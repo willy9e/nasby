@@ -2,7 +2,7 @@
 // serves them then). The list of kept files lives in the browser's own storage, next to them.
 // What was kept is cleared when nobody is signed in any more (signed-out.ts).
 import type { Actions, Item } from "./types";
-import { esc, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
+import { esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
 import { toSignIn } from "./signed-out";
 import { S, onPage, view } from "./state";
 
@@ -72,7 +72,7 @@ export async function viewOffline() {
     ${k.length ? `<div class="list">${k.map(x => `<div class="it row"><span class="tn">${icon(x.kind === "image" ? "photo" : "file")}</span>
         <a class="grow" href="/api/file/${x.id}" target="_blank" rel="noopener">${esc(x.name)}</a><span class="muted small">${x.size ? fmtBytes(x.size) + " · " : ""}kept ${fmtDateTime(x.at)}</span>
         <button class="sm ghost" data-act="offlineForget" data-id="${x.id}">Remove</button></div>`).join("")}</div>`
-      : `<div class="empty">Nothing kept offline on this device yet.</div>`}`;
+      : emptyHTML("offline", "Nothing kept offline on this device yet")}`;
 }
 
 export const actions = {

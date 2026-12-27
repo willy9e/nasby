@@ -3,7 +3,7 @@ import { integrityCard } from "./safety";
 import type { Integrity, Storage } from "./api-types";
 import { poolsCard } from "./storage";
 import type { Actions, Backups, DriveHealth, Intake, Move, Stats } from "./types";
-import { KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
+import { KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
 import { can, mayOpen, parseHash, renderNav, renderSideFoot } from "./router";
 import { backupsReload } from "./settings";
 import { S, onPage, view } from "./state";
@@ -42,10 +42,10 @@ async function historyPart(older: boolean) {
 function drawHistory() {
   const list = past.list;
   // "What changed" is a page of its own, and on the web the owner's: its button is for whoever can open it
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">What changed on the NAS</a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length) : `
+  view().innerHTML = `<div class="toolbar phead"><h2>History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">What changed on the NAS</a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length) : `
     <tr><td class="small">${fmtDateTime(m.moved_at)}</td><td class="small">${esc(m.from_path)}</td><td class="small">${esc(m.to_path)}</td>
     <td>${m.undone_at ? '<span class="muted small">undone</span>' : `<button class="sm" data-act="undo" data-id="${m.id}">Undo</button>`}</td></tr>`).join("")}</table></div>
-    ${past.more ? `<div class="row" style="justify-content:center"><button class="sm" data-act="historyOlder">Show older</button></div>` : ""}` : `<div class="empty">No files moved yet.</div>`}`;
+    ${past.more ? `<div class="row" style="justify-content:center"><button class="sm" data-act="historyOlder">Show older</button></div>` : ""}` : emptyHTML("history", "No files moved yet")}`;
 }
 
 /** After an Undo: the moves it took back are marked in the rows that are shown, and those are drawn again. Asked anew, the NAS would

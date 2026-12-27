@@ -112,6 +112,11 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 /* A toolbar's buttons on the right go on to a second line when there are more than fit beside each other: in a
    window some 1,000 px wide, and on a phone, the one line of them ran off the page's edge, and the page could be pushed sideways */
 .toolbar>.right.row{flex-wrap:wrap;justify-content:flex-end}
+/* A page's header (class="toolbar phead"): h2, a muted .count, controls, and .right at the end. On a phone the gear stays up beside
+   the title and everything else goes under them (.right steps aside so the gear can be moved; ::after breaks the line) */
+.toolbar.phead{column-gap:10px}.phead>h2{margin:0}.phead>.count{font-size:var(--t-m)}.phead+p{max-width:70ch}
+@media (max-width:520px){.phead>.right{display:contents}.phead>h2{order:-3}.phead>.count{order:-2}.phead .optbtn{order:-1;margin-left:auto}
+  .phead::after{content:"";order:-1;flex-basis:100%;margin-top:-8px}}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-m);font-weight:500;padding:3px 11px;border-radius:var(--r-pill);background:var(--chip);color:var(--accent);border:0}
 .chip.cat{background:transparent;border:1px solid var(--accent)}
@@ -143,6 +148,13 @@ html[data-mode="dark"] .tn>img.page{filter:brightness(.82)}
 .grid .it .ck{position:absolute;top:8px;left:8px;z-index:2}
 .more{display:flex;justify-content:center;margin:16px 0}
 .empty{padding:40px 10px;text-align:center;color:var(--muted)}
+/* a page with nothing on it yet (emptyHTML in dom.ts) */
+.empty.es{display:flex;flex-direction:column;align-items:center;gap:6px;padding:32px 16px 24px}
+.es-ic{display:grid;place-items:center;width:56px;height:56px;margin-bottom:6px;border-radius:var(--r-pill);background:var(--soft);color:var(--accent)}
+.es-ic svg.i{width:26px;height:26px}
+.es h3{margin:0;font-size:var(--t-l);color:var(--ink);text-wrap:balance}
+.es p{margin:0;max-width:46ch;text-wrap:pretty}
+.es>.btn,.es>button{margin-top:10px}
 
 /* folders */
 /* Browse's header: the path is the page's title, the last folder of it large; under it one row of what can be done, and a line */
@@ -1099,6 +1111,7 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
   .top.greets .q:has(input:placeholder-shown):not(:focus-within) svg{left:12px;top:12px}
   .toolbar button,.toolbar .btn,button.sm,.btn.sm{min-width:44px;min-height:44px}
   .toolbar select{min-height:44px}
+  .es>.btn,.es>button{display:inline-flex;align-items:center;min-height:44px}
   .bmore summary{width:44px;height:44px}.bmore>span button{min-height:44px}
   .folder .fmenu{min-width:44px;min-height:44px}
   .viewseg{padding:0}.viewseg button{height:44px}

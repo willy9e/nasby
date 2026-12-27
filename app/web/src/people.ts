@@ -1,6 +1,6 @@
 // People: the faces OneNAS found in the NAS's photos, grouped by person (faces.py)
 import type { Actions, FaceInPhoto, People, PersonPage } from "./types";
-import { $maybe, api, esc, guard, icon, toast } from "./dom";
+import { $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { nasTile } from "./photos";
 import { askAnyway } from "./prefs";
 import { canAll, parseHash } from "./router";
@@ -28,7 +28,7 @@ export async function viewPeople(params: { hidden?: string; all?: string }, rest
     ${note}
     ${named.length ? `<h3>Named</h3><div class="peoplegrid">${named.map(card).join("")}</div>` : ""}
     ${unnamed.length ? `<h3>${named.length ? "Not named yet" : "People found"}</h3><div class="peoplegrid">${unnamed.map(card).join("")}</div>` : ""}
-    ${!d.people.length && d.available && d.on ? `<div class="empty">No people yet. ${d.left ? "They'll appear as OneNAS looks through your photos." : "No faces were found in the photos."}</div>` : ""}`;
+    ${!d.people.length && d.available && d.on ? emptyHTML("people", "No people yet", d.left ? "They'll appear as OneNAS looks through your photos." : "No faces were found in the photos.") : ""}`;
 }
 
 async function viewPerson(id: number, more = false) {

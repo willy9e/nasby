@@ -1,6 +1,6 @@
 import { hasAddon } from "./addons";
 import type { ActEl, Actions, BulkResult, DupeGroup, Duplicates, FolderPairs, FoundFilms, QueueRow, ReviewView, Rule, SuggestionGroup, SuggestionGroups, HistoryRow } from "./types";
-import { $, $$, $maybe, api, debounce, errText, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, tgtEl, toast, typeName } from "./dom";
+import { $, $$, $maybe, api, debounce, errText, esc, emptyHTML, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, tgtEl, toast, typeName } from "./dom";
 import { thumbHTML } from "./items";
 import { mayOpen, parseHash, renderNav, runsIt } from "./router";
 import { ensureFolderList } from "./search";
@@ -238,7 +238,7 @@ export async function viewReview() {
           ${rvWhy(s)}</div>
         <div class="row wrap" style="flex-direction:column"><button class="sm primary" data-act="rvOne" data-v="approve" data-id="${s.id}">Approve</button><button class="sm" data-act="rvOne" data-v="reject" data-id="${s.id}">Reject</button>
           ${runsIt() && !s.folder ? `<button class="sm ghost" data-act="rvRule" data-id="${s.id}" title="Always file files like this here">Make a rule</button>` : ""}</div>
-      </div>`).join("") : `<div class="empty">Nothing waiting for review.</div>`}</div>`;
+      </div>`).join("") : emptyHTML("review", "Nothing waiting for review")}</div>`;
   // The page is drawn again after others were decided or a rule was made. A file that still waits keeps what was typed for it,
   // also one that couldn't go there: not the suggested place again, without a word. (A box that was on the page is put back
   // just as it was, an emptied one too; a row that wasn't is drawn with the place kept for its file, above.)
@@ -362,7 +362,7 @@ export async function viewDupes() {
           <span class="grow path" style="color:var(--ink)">${esc(f.path)}</span><span class="small muted">${fmtDate(f.mtime)}</span>
           <a href="javascript:void 0" class="small" data-act="open" data-id="${f.id}">view</a></label>`).join("")}
         <div class="small muted" style="margin-top:6px">The selected copy is kept.</div>
-      </div>`).join("") || `<div class="empty">No duplicates found (files are hashed as they're processed).</div>`}</div>`;
+      </div>`).join("") || emptyHTML("dupes", "No duplicates found", "Files are hashed as they're processed.")}</div>`;
   S.dupes = Object.fromEntries(d.groups.map(g => [g.hash, g]));
   folderPairs();
 }
@@ -450,7 +450,7 @@ export async function viewRules() {
       <button class="toggle ${r.enabled ? "on" : ""}" data-act="ruleToggle" data-id="${r.id}" aria-label="Enabled"></button>
       <b class="grow">${esc(r.name)}</b>
       <button class="sm" data-act="ruleApply" data-id="${r.id}">Apply to existing files</button><button class="sm" data-act="ruleEdit" data-id="${r.id}">Edit</button><button class="sm danger" data-act="ruleDel" data-id="${r.id}">Delete</button></div>
-      <div class="small" style="margin-top:6px">${desc(r)}</div></div>`).join("") || `<div class="empty">No rules yet. Example: if the text contains "electric company", file into Bills/Utilities and tag #utility.</div>`}`;
+      <div class="small" style="margin-top:6px">${desc(r)}</div></div>`).join("") || emptyHTML("rules", "No rules yet", 'Example: if the text contains "electric company", file into Bills/Utilities and tag #utility.')}`;
   S.rules = Object.fromEntries(rows.map(r => [r.id, r]));
 }
 

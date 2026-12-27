@@ -1,6 +1,6 @@
 import type { PlayerState } from "./state";
 import type { Actions, Album, Artist, Item, Params, Playlist, PlaylistDetail } from "./types";
-import { $, $$, $maybe, api, esc, guard, icon, ls, need, toast } from "./dom";
+import { $, $$, $maybe, api, esc, emptyHTML, guard, icon, ls, need, toast } from "./dom";
 import { A } from "./events";
 import { refreshPending } from "./main";
 import { canAll, render, runsIt } from "./router";
@@ -43,7 +43,7 @@ export async function viewMusic(params: Params) {
       <div class="mualbum">${coverHTML(t[0] && t[0].id, "big")}<div><div class="muted small">Playlist</div><h2 style="margin:4px 0">${esc(pl.name)}</h2>
         <div class="muted">${t.length} song${t.length === 1 ? "" : "s"}</div>
         <div class="row wrap" style="margin-top:14px">${playBtns(t.length)}${canAll("organize") ? `<button class="sm" data-act="plRename">Rename</button><button class="sm" data-act="plDelete">Delete playlist</button>` : ""}</div></div></div>
-      ${t.length ? tracksHTML(t, true, true) : `<div class="empty">Empty.${canAll("organize") ? " Add songs with the + next to any song." : ""}</div>`}`;
+      ${t.length ? tracksHTML(t, true, true) : emptyHTML("music", "This playlist is empty", canAll("organize") ? "Add songs with the + next to any song." : "")}`;
     return;
   }
   if (tab === "playlists") {
@@ -51,7 +51,7 @@ export async function viewMusic(params: Params) {
     if (!here()) return;
     view().innerHTML = `${head("")}${muTabs(tab, q)}${canAll("organize") ? `<div class="row" style="margin-bottom:12px"><button class="sm primary" data-act="plNew">New playlist</button></div>` : ""}
       ${pls.length ? `<div class="mugrid">${pls.map(p => `<a href="#/music?playlist=${p.id}" class="mucard">${coverHTML(p.cover)}<b>${esc(p.name)}</b><span class="muted small">${p.n} song${p.n === 1 ? "" : "s"}</span></a>`).join("")}</div>`
-        : `<div class="empty">No playlists yet.${canAll("organize") ? " Make one here, or press + next to any song." : ""}</div>`}`;
+        : emptyHTML("music", "No playlists yet", canAll("organize") ? "Make one here, or press + next to any song." : "")}`;
     return;
   }
   if (tab === "recent") {
@@ -96,7 +96,8 @@ export async function viewMusic(params: Params) {
 
 export const muTabs = (tab: string, q: string) => `<div class="rvtabs" role="tablist">${MU_TABS.map(([k, l]) => `<a href="#/music?tab=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}" class="${k === tab ? "on" : ""}">${l}</a>`).join("")}</div>`;
 
-export const muEmpty = (q: string) => `<div class="empty">${q ? "Nothing matches." : "No music yet. OneNAS shows audio files here as it finds them (MP3, M4A, FLAC, WAV and more), sorted by the artist and album in their tags."}</div>`;
+export const muEmpty = (q: string) => q ? `<div class="empty">Nothing matches.</div>`
+  : emptyHTML("music", "No music yet", "OneNAS shows audio files here as it finds them (MP3, M4A, FLAC, WAV and more), sorted by the artist and album in their tags.");
 
 export function tracksHTML(t: Item[], showAlbum: boolean, inPl: boolean) {
   return `<div class="card mutracks"><table>${t.map((x, i) => `<tr data-act="muPlay" data-i="${i}" class="${S.player?.cur?.id === x.id ? "on" : ""}">

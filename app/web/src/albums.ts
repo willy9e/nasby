@@ -1,7 +1,7 @@
 // Albums (picked by hand, or smart: a saved search that fills itself) and what's shared between
 // the accounts on this NAS (albums.py)
 import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
-import { $maybe, api, errText, esc, fmtDate, guard, icon, tgtEl, toast } from "./dom";
+import { $maybe, api, errText, esc, emptyHTML, fmtDate, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
 import { parseHash, runsIt } from "./router";
 import { S, onPage, sameAddress, view } from "./state";
@@ -30,7 +30,7 @@ export async function viewAlbums(_p: unknown, rest?: string) {
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Albums</h2><span class="right row"><button class="sm primary" data-act="albumNew">${icon("plus")} New album</button><button class="sm" data-act="albumNewSmart">${icon("search")} New smart album</button></span></div>
     <p class="muted small">Pick photos and files for an album from Photos, Search or Browse (Select, then Add to album), or make a smart album: a search that keeps itself up to date ("receipts this year", "Anna at the beach"). Share an album with the other accounts on this NAS.</p>
     <div id="albumform"></div>
-    ${mine.length ? `<div class="albumgrid">${mine.map(albumCard).join("")}</div>` : `<div class="empty">No albums yet.</div>`}
+    ${mine.length ? `<div class="albumgrid">${mine.map(albumCard).join("")}</div>` : emptyHTML("album", "No albums yet")}
     ${shared.length ? `<h3>Shared with you</h3><div class="albumgrid">${shared.map(albumCard).join("")}</div>` : ""}`;
 }
 
@@ -91,7 +91,7 @@ async function viewAlbum(id: number, more = false) {
     ${d.shared_with.length && a.mine ? `<p class="muted small">Shared with ${esc(d.shared_with.map(u => u.name).join(", "))}.</p>` : ""}
     ${S.selecting && !a.smart ? `<div class="row" style="margin-bottom:10px"><span class="small" id="alsel">${S.sel.size} selected</span><button class="sm" data-act="albumRemove" data-id="${id}">Take out of the album</button></div>` : ""}
     <div id="albumform"></div>
-    ${p.items.length ? `<div class="pgrid">${p.items.map(it => tileFor(a, it)).join("")}</div>` : `<div class="empty">${a.smart ? "Nothing matches this search yet." : "Nothing in this album yet. Select photos or files elsewhere and choose Add to album."}</div>`}
+    ${p.items.length ? `<div class="pgrid">${p.items.map(it => tileFor(a, it)).join("")}</div>` : emptyHTML("album", "Nothing in this album yet", a.smart ? "Nothing matches this search yet." : "Select photos or files elsewhere and choose Add to album.")}
     ${A.shown < d.total ? `<div style="text-align:center;margin:14px"><button class="sm" data-act="albumMore" data-id="${id}">Show more</button></div>` : ""}`;
 }
 

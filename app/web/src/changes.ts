@@ -1,6 +1,6 @@
 // What changed: files added, changed, gone and moved, by day and by folder
 import type { Actions, Changes, Params } from "./types";
-import { api, esc, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
+import { api, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
 import { go, render, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { pathText } from "./trash";
@@ -36,7 +36,7 @@ export async function viewChanges(params: Params) {
       <h3>Latest</h3><div class="list">${d.events.map(e => `<div class="it"><div class="grow"><div class="name"><span class="chip ${e.kind === "deleted" ? "due" : ""}">${WORD[e.kind]}</span> ${esc(e.path.split("/").pop() || e.path)}</div>
         <div class="path">${esc(pathText(e.path))}${e.to_path ? ` → ${esc(pathText(e.to_path))}` : ""}${e.size != null ? ` · ${fmtBytes(e.size)}` : ""} · ${fmtDateTime(e.at)}</div></div></div>`).join("")}
         ${d.total > d.events.length ? `<div class="muted small">…and ${(d.total - d.events.length).toLocaleString()} more</div>` : ""}</div>`
-      : `<div class="empty">Nothing changed in this period${folder ? " in this folder" : ""}.</div>`}`;
+      : emptyHTML("history", `Nothing changed in this period${folder ? " in this folder" : ""}`)}`;
 }
 
 const at = () => new URLSearchParams(location.hash.split("?")[1] || "");

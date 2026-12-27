@@ -1,5 +1,5 @@
 import type { Actions, BrowseResult, FsResult, LockedFile, LockedList, Params, Uploaded } from "./types";
-import { $, $maybe, SORT_LABEL, api, esc, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
+import { $, $maybe, SORT_LABEL, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
 import { rerenderItems } from "./events";
 import { itemsHTML, layoutButtons, updateBulk } from "./items";
 import { closePreview, stillOpen } from "./preview";
@@ -38,7 +38,7 @@ export async function viewBrowse(params: Params, rest?: string) {
     ${rest2.length ? `<h3 class="sect">Folders</h3><div class="folders">${rest2.map(folderHTML).join("")}</div>` : ""}
     ${d.more ? `<div class="note small">This folder has more files than the ${d.files.length.toLocaleString()} shown here. Search to find the others.</div>` : ""}
     ${d.files.length && d.folders.length ? `<h3 class="sect">Files</h3>` : ""}
-    <div id="results">${d.files.length ? itemsHTML(d.files) : d.folders.length ? "" : `<div class="empty">${d.missing ? GONE : can("add", path) ? "Nothing here yet. Drop files on this page to upload them." : "Nothing indexed here yet."}</div>`}</div>
+    <div id="results">${d.files.length ? itemsHTML(d.files) : d.folders.length ? "" : d.missing ? `<div class="empty">${GONE}</div>` : can("add", path) ? emptyHTML("folder", "Nothing here yet", "Drop files on this page to upload them.") : emptyHTML("folder", "Nothing indexed here yet")}</div>
     <input type="file" id="fsFiles" multiple hidden>`;
   if (can("add", path)) dropUpload(view(), () => S.browsePath || "");
 }

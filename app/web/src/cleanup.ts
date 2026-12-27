@@ -1,6 +1,6 @@
 // Clean-up: what could go to free space, ticked and sent to the Trash in one go
 import type { Actions, CleanupPlan } from "./types";
-import { $, $$, api, esc, fmtBytes, fmtDate, guard, toast } from "./dom";
+import { $, $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, toast } from "./dom";
 import { comparing } from "./review";
 import { onPage, view } from "./state";
 
@@ -24,7 +24,7 @@ function draw() {
       <p class="small muted" style="margin:6px 0">${esc(g.why)}${g.files > g.items.length ? ` Showing the ${g.items.length} largest.` : ""}</p>
       <div class="list">${g.items.map(x => `<label class="it cuit"><input type="checkbox" data-act="cuPick" data-id="${x.id}" data-k="${g.key}"><div class="grow"><div class="name">${esc(x.name)}</div>
         <div class="path">${esc(x.path)} · ${fmtBytes(x.size ?? 0)}${x.mtime ? ` · ${fmtDate(x.mtime)}` : ""}</div></div><a href="javascript:void 0" class="small" data-act="open" data-id="${x.id}">Look</a></label>`).join("")}</div></details>`).join("")
-    : `<div class="empty">Nothing obvious to clear. Duplicates, similar photos, old installers and big old videos show here when there are some.</div>`}
+    : emptyHTML("check", "Nothing obvious to clear", "Duplicates, similar photos, old installers and big old videos show here when there are some.")}
     <div class="cubar card" id="cubar" hidden><span id="cusum" class="grow"></span><button class="primary sm" data-act="cuTrash">Move to Trash</button></div>`;
 }
 

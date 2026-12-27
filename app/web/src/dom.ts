@@ -192,6 +192,13 @@ export const ICONS: Record<string, string> = {
 
 export const icon = (n: string) => `<svg class="i" viewBox="0 0 24 24">${ICONS[n] || XICONS[n] || ""}</svg>`;
 
+/** The one empty state of a whole page (or of its only list): an icon in a round tile, a short heading, a sentence and at most one
+ *  button. ic is a name in ICONS. title is plain words written here; text and action are trusted HTML, so a caller esc()s any data
+ *  in them. Give an action only where it helps, the account has the right to it, and the page's header doesn't show that button already.
+ *  A list a filter left empty, an error or "Loading" stays a plain .empty line. */
+export const emptyHTML = (ic: string, title: string, text = "", action = "") =>
+  `<div class="empty es"><span class="es-ic">${icon(ic)}</span><h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ""}${action}</div>`;
+
 export const KIND_LABEL: Record<string, string> = { image: "Images", video: "Videos", audio: "Audio", pdf: "PDFs", document: "Documents", spreadsheet: "Spreadsheets", presentation: "Presentations", archive: "Archives", code: "Code & config", email: "Email", model3d: "3D & CAD", design: "Design files", ebook: "E-books", calendar: "Calendars", contact: "Contacts", track: "GPS tracks", finance: "Bank exports", sidecar: "Photo sidecars", other: "Other" };
 
 /** A document type as it's shown: "other" isn't a file format, so it says what it means. */
