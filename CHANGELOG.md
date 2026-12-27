@@ -5,6 +5,28 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.31.0 - 2026-12-27
+
+### Changed
+- **Browse starts with the folder's name and one row of buttons.** The folder's name is the page's heading, with how
+  many folders and files, the order, list or grid, New folder and Upload beside it. The other buttons (Select, Search
+  here, Share folder, Ask, Share, Get files, Options) are under **More**; none was taken away.
+- **Files are listed as two-line rows**, with when each needs you (due, renews, ends), its size and its date in columns
+  of their own, so many more fit on a screen. Tags and the summary are in the file's details. "Roomy rows" in Browse's
+  options brings the cards back.
+- **In a wide window a file's details open beside the list**, not over it (Browse, 1280 px and wider).
+- **A page's tip is one slim line**; a click unfolds it.
+- **"Clean up" and "Files" are named alike everywhere**: the Clean up page is no longer headed "Clean-up", and Browse's
+  path starts at "Files", not at a second "Home".
+
+### Fixed
+- **A document's thumbnail has an edge**, so a white page shows on a white card, and in dark mode pages are dimmed.
+- **The side menu's foot stays in view** (storage, backups, Online) when a group is open: it used to slide under the
+  window's edge.
+- **On a touch screen nothing to tap is smaller than 44 px**, and a page's Options gear sits in its header row, not on
+  a line of its own.
+- **The Filters funnel no longer shows beside the search box on a desktop**, where the filters are on the page already.
+
 ## 0.30.0 - 2026-12-27
 
 ### Changed
