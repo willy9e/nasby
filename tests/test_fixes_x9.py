@@ -489,7 +489,7 @@ def test_commands_and_buttons_are_only_offered_to_whom_the_nas_lets(cl):
     assert "if (runsIt()) groups().forEach(" in items and 'if (["owner", "editor"].includes(addonRole() ?? "")) addonPalette().forEach(' in items      # an add-on's commands all make something
     assert 'if (hasAddon("ai") && mayOpen("ask"))' in items
     due, music = _src("deadlines.ts"), _src("music.ts")
-    assert '${runsIt() ? `<button class="sm right" data-act="calSub">' in due and due.count('data-act="calSub"') == 1
+    assert '${runsIt() ? `<button class="sm" data-act="calSub">' in due and due.count('data-act="calSub"') == 1
     assert '${runsIt() ? `<button class="sm" data-act="muOrganize"' in music and music.count('data-act="muOrganize"') == 1
     for a, asks in (("plRename", '${canAll("organize") ? `'), ("plDelete", '${canAll("organize") ? `'), ("plNew", '${canAll("organize") ? `'),
                     ("plMove", '${!canAll("organize") ? "" : inPl ? `'), ("plRemove", '${!canAll("organize") ? "" : inPl ? `'), ("plAdd", '${!canAll("organize") ? "" : inPl ? `')):
