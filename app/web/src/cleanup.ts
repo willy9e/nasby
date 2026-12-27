@@ -16,7 +16,7 @@ export async function viewCleanup() {
 
 function draw() {
   const p = plan; if (!p) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Clean-up</h2><span class="muted">${fmtBytes(p.bytes)} could be freed</span>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Clean up</h2><span class="muted">${fmtBytes(p.bytes)} could be freed</span>
       <span class="right row"><a class="btn sm" href="#/analytics">Analytics</a><a class="btn sm" href="#/trash">Trash (${fmtBytes(p.trash.bytes)})</a></span></div>
     <p class="muted small">Tick what to clear. It goes to the Trash, not deleted: you can put it back for ${p.trash_days ? `${p.trash_days} days` : "as long as you keep it there"}. Nothing here is chosen for you.</p>
     ${p.groups.length ? p.groups.map(g => `<details class="card cleang" ${p.groups.length <= 2 ? "open" : ""}><summary class="row"><input type="checkbox" data-act="cuGroup" data-k="${g.key}" aria-label="All of ${esc(g.label)}">

@@ -46,6 +46,9 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 /* The menu is dark in light mode too: it has its own set of colors, the dark ones, so everything in it follows */
 .side{--card:#25232b;--ink:#f1eff4;--muted:#a3a0ac;--line:#322f39;--field:#25232b;--warn:#f08a6c;--accent:var(--side-accent);--fill:var(--side-fill);--accent-ink:var(--side-ink);--soft:#2b2832;--chip:#2b2832;--ring:0 0 0 1px #2b2832;color-scheme:dark;color:var(--ink);
   position:sticky;top:12px;height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3742 transparent;padding:22px 14px 14px;background:var(--nav);border-radius:24px 0 0 24px;display:flex;flex-direction:column}
+/* only the list scrolls, so an open group can't push the storage and status at the foot off the window */
+.sidescroll{flex:1;min-height:120px;overflow:auto;margin-inline:-14px;padding-inline:14px}
+.side>.brand,.side>.sidefoot{flex:none}
 .brand{font-weight:650;font-size:17px;letter-spacing:-.02em;padding:2px 10px 18px;display:flex;gap:10px;align-items:center}
 .brand .logo{width:26px;height:26px;flex:none}.logo rect,.logo .eye{fill:var(--fill)}.logo .body{fill:var(--accent-ink)}.logo .arm{fill:none;stroke-width:26;stroke-linecap:round}.logo .s0{stop-color:var(--accent-ink)}.logo .a1{fill:var(--arm1);stop-color:var(--arm1)}.logo .a2{fill:var(--arm2);stop-color:var(--arm2)}.logo .a3{fill:var(--arm3);stop-color:var(--arm3)}
 .brand span:first-of-type{letter-spacing:-.01em}
@@ -85,7 +88,8 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .hello{display:flex;align-items:center;gap:9px;white-space:nowrap;text-align:left;line-height:1.2}.hello h2{margin:0;font-size:19px}.hello .muted{font-size:12.5px}
 .hello .logo{display:none;width:34px;height:34px;flex:none}
 .content{padding:18px 32px 90px;min-width:0}
-.mobile-only{display:none}
+/* !important: a button with an icon is display:inline-flex further down, which showed the Filters funnel on desktop */
+@media (min-width:821px){.mobile-only{display:none!important}}
 
 /* search layout */
 .split{display:grid;grid-template-columns:240px 1fr;gap:20px;align-items:start}
@@ -117,6 +121,9 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .it.sel{outline:2px solid var(--accent)}
 .it .tn{width:52px;height:52px;border-radius:11px;flex:none;overflow:hidden;background:var(--chip);display:flex;align-items:center;justify-content:center}
 .tn img{width:100%;height:100%;object-fit:cover;display:block}
+/* a white page on a white card had no edge: a thin line inside each thumbnail, and in dark mode the pages (not photos) are dimmed */
+.it .tn,.hthumbs .tn{outline:1px solid color-mix(in srgb,var(--ink) 16%,transparent);outline-offset:-1px}
+html[data-mode="dark"] .tn>img.page{filter:brightness(.82)}
 .badge-ext{font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--accent);text-transform:uppercase}
 .it .name{font-weight:600;word-break:break-word}
 .it .path{color:var(--muted);font-size:12.5px;word-break:break-all}
@@ -798,6 +805,7 @@ html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-moti
 html.navcompact{--side:72px}html.navcompact .side{padding-inline:12px}html.navcompact .side .brand{padding-inline:0;justify-content:center}
 html.navcompact .side .brand span,html.navcompact .side .navl,html.navcompact .side .navsub,html.navcompact .side h4,html.navcompact .side .saved,html.navcompact .side .sidefoot,html.navcompact .side .navgroup{display:none}
 html.navcompact .side .nav a{justify-content:center;position:relative}
+html.navcompact .sidescroll{margin-inline:-12px;padding-inline:12px}
 html.navcompact .side .nav a .badge{position:absolute;top:0;right:4px}
 .navgroup{display:flex;width:100%;align-items:center;justify-content:space-between;background:none;border:0;padding:14px 12px 5px;font-size:12px;font-weight:500;color:var(--muted);opacity:.75;cursor:pointer}.navgroup:hover{background:none;opacity:1}
 .navlast{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
@@ -1005,3 +1013,12 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
 /* Smart features: "On" and its button beside the words, level with each other; under them on a phone */
 #smart .it{align-items:center;cursor:default}#smart .it:hover{border-color:var(--line)}#smart .it>.chip,#smart .it>button{flex:none}
 @media (max-width:640px){#smart .it{flex-wrap:wrap}#smart .it>.grow{flex:1 0 100%}#smart .it>button{margin-left:auto}}
+/* fingers: nothing to tap is smaller than 44px (last, to win over the sizes above) */
+@media (pointer:coarse){
+  .top .iconbtn,.top button.ghost{min-width:44px;min-height:44px}
+  .top.greets .q:has(input:placeholder-shown):not(:focus-within){width:44px;height:44px}
+  .top.greets .q:has(input:placeholder-shown):not(:focus-within) svg{left:12px;top:12px}
+  .toolbar button,.toolbar .btn,button.sm,.btn.sm{min-width:44px;min-height:44px}
+  .toolbar select{min-height:44px}
+  .crumbs a,.segl a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+}

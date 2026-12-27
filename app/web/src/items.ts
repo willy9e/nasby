@@ -14,7 +14,8 @@ export function thumbHTML(it: ThumbOf) {
   // NAS sends it no picture, but the browser may have kept one from before that was chosen.
   const sens = it.sensitive ? S.cfg.ui?.["photos.sensitive"] : "";
   const tryThumb = sens !== "hide" && (it.kind === "image" || it.kind === "pdf" || (S.cfg.thumb_exts || []).includes((it.ext || "").toLowerCase()));
-  const img = tryThumb ? `<img loading="lazy" decoding="async" src="/api/thumb/${it.id}" alt="" data-fallback="${esc((it.ext || "").replace(".", "") || it.kind)}">` : extBadge(it);
+  const page = ["pdf", "document", "spreadsheet", "presentation", "finance", "email"].includes(it.kind || "");     // white paper, dimmed in dark mode
+  const img = tryThumb ? `<img${page ? ' class="page"' : ""} loading="lazy" decoding="async" src="/api/thumb/${it.id}" alt="" data-fallback="${esc((it.ext || "").replace(".", "") || it.kind)}">` : extBadge(it);
   return sens === "blur" ? `<span class="sens">${img}</span>` : img;
 }
 

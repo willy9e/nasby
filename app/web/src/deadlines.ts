@@ -63,7 +63,7 @@ export async function viewDeadlines(params: Params) {
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Coming up</h2>
       <select data-act="ddays" aria-label="Range">${[...new Set([30, 60, 120, 365, days])].sort((a, b) => a - b).map(d => `<option value="${d}" ${d === days ? "selected" : ""}>Next ${d === 365 ? "year" : d + " days"}</option>`).join("")}</select>
       <div class="segl"><a href="#/deadlines?view=list${params.days ? `&days=${params.days}` : ""}" class="${calFirst ? "" : "on"}">List</a><a href="#/deadlines?view=calendar${params.days ? `&days=${params.days}` : ""}" class="${calFirst ? "on" : ""}">Calendar</a></div>
-      ${runsIt() ? `<button class="sm right" data-act="calSub">${icon("cal")} Add to my calendar</button>` : ""}</div>
+      <span class="right row">${runsIt() ? `<button class="sm" data-act="calSub">${icon("cal")} Add to my calendar</button>` : ""}</span></div>
     <p class="muted small">Passports, licenses, registrations, policies, warranties, leases and bills: dates from your documents, your home inventory and your leases. Each kind reminds you in time for it (a passport 6 months ahead, a warranty a month).${can("organize") ? " Fix a document's date in its preview." : ""}</p>
     ${calFirst ? `<div id="calbox">${calendarHTML(cal)}</div>` : ""}
     ${rows.length ? groups.map(([label, f]) => { const g = rows.filter(f); return g.length ? `<h3>${label}</h3><div class="list">${g.map(dlRow).join("")}</div>` : ""; }).join("")

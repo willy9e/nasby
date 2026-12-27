@@ -39,7 +39,7 @@ export async function viewReviewHistory() {
   h.total = d.total;
   const c = d.counts, all = Object.values(c).reduce((t, n) => t + n, 0);
   const undoable = h.rows.filter(r => r.can_undo), filtered = h.status || h.q;
-  view().innerHTML = `<h2>Review</h2>${rvTabs("history", S.pending)}
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("history", S.pending)}
     <div class="toolbar"><label class="small">Show <select data-act="rvhStatus">${[["", `All (${all.toLocaleString()})`], ["approved", `Approved (${(c.approved || 0).toLocaleString()})`], ["rejected", `Rejected (${(c.rejected || 0).toLocaleString()})`], ["failed", `Failed (${(c.failed || 0).toLocaleString()})`]].map(([v, l]) => `<option value="${v}" ${v === h.status ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <input type="search" class="rvhq" data-act="rvhQ" placeholder="Filter by folder or name" value="${esc(h.q || "")}" maxlength="300" aria-label="Filter History by folder or name">
       <span class="muted small">Undo an approval to move the file back; undo a rejection to see the suggestion again.</span></div>
@@ -212,7 +212,7 @@ export async function viewReview() {
   rvCounts = g;
   const active = views.find(rvViewMatch), typed = $$<HTMLInputElement>(".rvto").filter(b => b.value !== b.dataset.orig);
   for (const s of rows) { const p = rvPlaces.get(s.item_id); if (p) p.sid = s.id; }          // a rule may have given the file a new suggestion: the place is the file's
-  view().innerHTML = `<h2>Review</h2>${rvTabs("queue", g.total)}
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("queue", g.total)}
     <div class="rvviews"><button class="chip ${!rvFiltered() && S.rv.by === "to" ? "on" : ""}" data-act="rvView" data-i="-1">Everything</button>
       ${views.map((v, i) => `<span class="chip ${v === active ? "on" : ""}"><a href="javascript:void 0" data-act="rvView" data-i="${i}">${esc(v.name)}</a><button class="x" data-act="rvViewDel" data-i="${i}" aria-label="Delete view ${esc(v.name)}">×</button></span>`).join("")}
       ${rvFiltered() && !active ? `<button class="chip add" data-act="rvViewSave">+ Save this view</button>` : ""}</div>

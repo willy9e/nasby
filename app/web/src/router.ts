@@ -306,7 +306,9 @@ function renderHello(route: string) {
 export function addOptsButton(route: string) {
   if (!PAGE_SECTION[route] || $maybe("#view .optbtn")) return;
   const bar = $maybe("#view .toolbar");
-  if (bar) bar.insertAdjacentHTML("beforeend", `<span class="${bar.querySelector(".right") ? "" : "right"}">${optsButton(route)}</span>`);
+  const right = bar?.querySelector("span.right");   // in with the other buttons there: after them, it wrapped to a line of its own on a phone
+  if (right) right.insertAdjacentHTML("beforeend", optsButton(route));
+  else if (bar) bar.insertAdjacentHTML("beforeend", `<span class="${bar.querySelector(".right") ? "" : "right"}">${optsButton(route)}</span>`);
   else $("#view").insertAdjacentHTML("afterbegin", `<div class="toolbar"><span class="right">${optsButton(route)}</span></div>`);
 }
 
@@ -321,12 +323,12 @@ export function renderMergeTabs(route: string) {
 }
 
 export function renderSaved() {
-  const where = S.saved.length ? pref("menu.saved") : "hide", side = $(".side"), h = $("#savedh"), box = $("#saved");
+  const where = S.saved.length ? pref("menu.saved") : "hide", side = $(".sidescroll"), h = $("#savedh"), box = $("#saved");
   // Not for an account kept to folders: it can't read them. A viewer runs the ones the others saved, without the bell and the ×.
   const off = where === "hide" || limited();
   h.classList.toggle("hidden", off); box.classList.toggle("hidden", off);
   if (where === "top") { side.insertBefore(box, $("#nav")); side.insertBefore(h, box); }
-  else { side.insertBefore(h, $("#sidefoot")); side.insertBefore(box, $("#sidefoot")); }
+  else side.append(h, box);
   $("#saved").innerHTML = S.saved.map(s =>
     `<a href="javascript:void 0" data-act="runSaved" data-id="${s.id}">${icon("star")}<span class="grow">${esc(s.name)}</span>${can("organize") ? `<button class="x bell ${s.watch ? "on" : ""}" data-act="watchSaved" data-id="${s.id}" aria-pressed="${s.watch ? "true" : "false"}" aria-label="${s.watch ? "Stop alerts for new matches" : "Alert me when something new matches"}" title="${s.watch ? "Alerts on for new matches" : "Alert me when something new matches"}">${icon("bell")}</button><button class="x" data-act="delSaved" data-id="${s.id}" aria-label="Delete">${icon("x")}</button>` : ""}</a>`).join("");
 }

@@ -27,7 +27,7 @@ export async function viewBrowse(params: Params, rest?: string) {
   };
   const dfold = d.folders.filter(f => drives.has(f.name)), rest2 = d.folders.filter(f => !drives.has(f.name));
   const parts = path ? path.split("/") : [];
-  const crumbs = [`<a href="#/browse">Home</a>`].concat(parts.map((p, i) =>
+  const crumbs = [`<a href="#/browse">Files</a>`].concat(parts.map((p, i) =>
     `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
   view().innerHTML = `
     <div class="crumbs">${icon("folder")}${crumbs}</div>
@@ -124,7 +124,7 @@ export async function viewLocked(path: string) {
   const here = onPage("browse");
   dropUpload(view(), () => path);        // the NAS says no to that. It used to go into the folder seen before this one, for all to find
   const parts = path.split("/");
-  const crumbs = [`<a href="#/browse">Home</a>`].concat(parts.map((p, i) => `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
+  const crumbs = [`<a href="#/browse">Files</a>`].concat(parts.map((p, i) => `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
   let d: LockedList;
   try { d = await api<LockedList>(`/api/locked/list?path=${encodeURIComponent(path)}`); }
   catch (e) {
