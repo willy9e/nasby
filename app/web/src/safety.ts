@@ -1,6 +1,6 @@
 // Keeping files safe: the bit-rot check and earlier versions of documents
 import type { Actions, FileVersion, Integrity, Item, VersionsSummary } from "./types";
-import { $, $maybe, api, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
+import { $, $maybe, api, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, toast, stateChip } from "./dom";
 import { ago } from "./analytics";
 import { openPreview, stillOpen } from "./preview";
 import { can, mayOpen } from "./router";
@@ -9,9 +9,9 @@ import { S } from "./state";
 
 /** Status: how far the bit-rot check has got, and any file it found changed by itself */
 export function integrityCard(g: Integrity) {
-  if (!g.on) return `<div class="card"><b>Bit-rot check</b> <span class="muted small">· off (Settings → Backups)</span></div>`;
+  if (!g.on) return `<div class="card"><b>Bit-rot check</b> ${stateChip("off", "off")} <span class="muted small">(Settings → Backups)</span></div>`;
   const pct = g.files ? Math.round(g.checked / g.files * 100) : 100;
-  return `<div class="card ${g.issues.length ? "intg" : ""}" id="intgcard"><div class="row"><b class="grow">Bit-rot check</b>${g.issues.length ? `<span class="chip due over">${g.issues.length} problem${g.issues.length === 1 ? "" : "s"}</span>` : '<span class="chip">no problems</span>'}</div>
+  return `<div class="card ${g.issues.length ? "intg" : ""}" id="intgcard"><div class="row"><b class="grow">Bit-rot check</b>${g.issues.length ? stateChip("warn", `${g.issues.length} problem${g.issues.length === 1 ? "" : "s"}`) : stateChip("good", "no problems")}</div>
     <div class="small" style="margin-top:4px">${g.checked.toLocaleString()} of ${g.files.toLocaleString()} files (${pct}%) re-read and matched in the last ${g.days} days${g.last ? ` · last ${ago(g.last)}` : ""}.
       <span class="muted">Each file is re-read every ${g.days} days, slowly, and compared with how it was when OneNAS first read it. A file that changed while its size and date didn't was damaged, not edited.</span></div>
     ${g.issues.length ? `<div class="list" style="margin-top:8px">${g.issues.map(x => `<div class="it"><div class="grow"><div class="name">${x.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${x.item_id}">${esc(x.path)}</a>` : esc(x.path)}</div>

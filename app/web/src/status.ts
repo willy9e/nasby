@@ -3,7 +3,7 @@ import { integrityCard } from "./safety";
 import type { Integrity, Storage } from "./api-types";
 import { poolsCard } from "./storage";
 import type { Actions, Backups, DriveHealth, Intake, Move, Stats } from "./types";
-import { KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
+import { KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
 import { can, mayOpen, parseHash, renderNav, renderSideFoot } from "./router";
 import { backupsReload } from "./settings";
 import { S, onPage, view } from "./state";
@@ -81,14 +81,14 @@ export async function viewStatus() {
   const maxK = Math.max(1, ...s.kinds.map(k => Number(k.bytes)));
   S.pending = s.pending; renderNav("status");
   const H = (p: string) => hiddenPart("status.hidden", p);
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Status</h2><span class="right row"><a class="btn" href="#/check">${icon("shield")} Check everything</a><button class="primary" data-act="scan">Scan now</button></span></div>
-    ${H("stats") ? "" : `<div class="stats">
+  view().innerHTML = `<div class="toolbar phead"><h2>Status</h2><span class="right row"><a class="btn" href="#/check">${icon("shield")} Check everything</a><button class="primary" data-act="scan">Scan now</button></span></div>
+    ${H("stats") ? "" : `<div class="stats two">
       <div class="card stat"><div class="muted">Indexed</div><div class="v">${total.toLocaleString()}</div><div class="muted">${fmtBytes(bytes)}</div></div>
       <div class="card stat"><div class="muted">Fully processed</div><div class="v">${(by.done || 0).toLocaleString()}</div><div class="muted">${(by.new || 0).toLocaleString()} to extract · ${(by.extracted || 0).toLocaleString()} to tag</div></div>
       <div class="card stat"><div class="muted">Waiting for review</div><div class="v">${s.pending}</div><div class="muted"><a href="#/review">Review now</a></div></div>
-      <div class="card stat"><div class="muted">${hasAddon("ai") ? `<a href="#/ai">AI</a>` : "Reading files"}</div><div class="v">${s.state.ai_ok === "0" ? '<span class="err">Offline</span>' : "OK"}</div><div class="muted small">Last scan ${s.state.last_scan ? fmtDateTime(s.state.last_scan) : "never"}${s.state.scan_running === "1" ? " · scanning" : ""}</div></div>
+      <div class="card stat"><div class="muted">${hasAddon("ai") ? `<a href="#/ai">AI</a>` : "Reading files"}</div><div class="v">${s.state.ai_ok === "0" ? stateChip("warn", "Offline") : "OK"}</div><div class="muted small">Last scan ${s.state.last_scan ? fmtDateTime(s.state.last_scan) : "never"}${s.state.scan_running === "1" ? " · scanning" : ""}</div></div>
     </div>`}
-    ${H("connections") ? "" : `<div class="card"><b>Connections</b><div style="margin-top:4px">Immich: ${s.immich ? "connected" : '<span class="muted">not configured</span>'}</div></div>`}
+    ${H("connections") ? "" : `<div class="card"><b>Connections</b><div style="margin-top:4px">Immich: ${s.immich ? stateChip("good", "connected") : stateChip("off", "not configured")}</div></div>`}
     ${ib && !H("inbox") ? intakeCard(ib) : ""}
     ${ig && !H("integrity") ? integrityCard(ig) : ""}
     ${H("pools") ? "" : poolsCard(stor)}
@@ -107,17 +107,19 @@ export async function viewStatus() {
 export function backupCard(b: Backups) {
   const st = b.status || {}, last = b.files[0];
   const when = (d: string) => fmtDateTime(d);
-  const head = !b.online ? '<span class="err small">· backup service not running (run install.sh on the NAS once to add it)</span>'
-    : st.state === "running" ? '<span class="small muted">· backing up now…</span>'
-    : st.state === "failed" ? `<span class="err small">· last backup failed: ${esc(st.message || "")}</span>` : "";
   const age = last ? (Date.now() - new Date(`${last.day}T${last.time}`).getTime()) / 864e5 : null;
-  return `<div class="card"><b>Backups of OneNAS</b> ${head}
+  const old = age !== null && age > 2;
+  const state = !b.online || st.state === "failed" || (b.verify && !b.verify.ok) || old ? stateChip("warn", "needs attention")
+    : st.state === "running" ? stateChip("good", "backing up now…") : last ? stateChip("good", "no problems") : stateChip("off", "no backups yet");
+  const wrong = !b.online ? `<div class="small" style="margin-top:4px">The part that makes OneNAS's backups isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the backup service).")}`
+    : st.state === "failed" ? `<div class="err small" style="margin-top:4px">Last backup failed: ${esc(st.message || "")}</div>` : "";
+  return `<div class="card"><b>Backups of OneNAS</b> ${state}${wrong}
     <div class="small" style="margin-top:4px">${last
-      ? `Last: <b>${esc(last.day)} ${esc(last.time)}</b> (${fmtBytes(last.bytes)})${age !== null && age > 2 ? ' <span class="err">· more than 2 days old</span>' : ""} · ${b.count} kept (newest ${b.keep}), ${fmtBytes(b.total_bytes)} in all`
+      ? `Last: <b>${esc(last.day)} ${esc(last.time)}</b> (${fmtBytes(last.bytes)})${old ? ' <span class="err">· more than 2 days old</span>' : ""} · ${b.count} kept (newest ${b.keep}), ${fmtBytes(b.total_bytes)} in all`
       : "No backups yet."} ${b.online ? '<button class="sm" data-act="backupNow">Back up now</button>' : ""}</div>
     ${last ? `<div class="small" style="margin-top:6px">${b.verify ? (b.verify.ok
-        ? `<span class="chip">restore checked</span> ${esc(b.verify.file)} restored into a scratch database on ${when(b.verify.at ?? "")}, with ${Number(b.verify.items).toLocaleString()} file records.`
-        : `<span class="chip due over">restore check failed</span> ${esc(b.verify.message || "")} (${when(b.verify.at ?? "")})`)
+        ? `${stateChip("good", "restore checked")} ${esc(b.verify.file)} restored into a scratch database on ${when(b.verify.at ?? "")}, with ${Number(b.verify.items).toLocaleString()} file records.`
+        : `${stateChip("warn", "restore check failed")} ${esc(b.verify.message || "")} (${when(b.verify.at ?? "")})`)
       : "The newest backup hasn't been test-restored yet."} ${b.online ? '<button class="sm" data-act="verifyNow">Test a restore now</button>' : ""}
       <span class="muted">Checked by itself every ${b.verify_days || 30} days.</span></div>` : ""}
     <div class="muted small" style="margin-top:4px">Every night at ${esc(String(b.hour))}:00: OneNAS's database (tags, summaries, filing history, settings) and its <code>.env</code>, into ${esc(b.dir)}. Your files aren't copied. Set <code>BACKUP_DIR</code> in <code>.env</code> to another disk so a failed drive can't take them too.${st.at && st.state === "done" ? ` Last run ${when(st.at)}.` : ""}</div></div>`;
@@ -125,15 +127,17 @@ export function backupCard(b: Backups) {
 
 // Each drive's SMART health, read by the health container
 export function drivesCard(h: DriveHealth) {
-  const st: Record<string, [string, string]> = { ok: ["Healthy", ""], warn: ["Needs attention", "due soon"], fail: ["Failing", "due over"], unknown: ["No health data", "lock"] };
+  const st: Record<string, [look: "good" | "warn" | "off", word: string]> = { ok: ["good", "Healthy"], warn: ["warn", "Needs attention"], fail: ["warn", "Failing"], unknown: ["off", "No health data"] };
+  const state = h.note?.includes("DRIVE_HEALTH=off") ? stateChip("off", "off") : (!h.online && !h.drives.length) || h.drives.some(d => d.status === "warn" || d.status === "fail") ? stateChip("warn", "needs attention")
+    : h.drives.some(d => d.status === "ok") ? stateChip("good", "healthy") : stateChip("off", "no reports");
   const row = (d: DriveHealth["drives"][number]) => `<a class="it drive" href="#/drives/${encodeURIComponent(d.key)}" title="Details"><div class="tn">${icon("drive")}</div><div class="grow">
-      <div class="name">${esc(d.name)} <span class="chip ${st[d.status][1]}">${st[d.status][0]}</span></div>
+      <div class="name">${esc(d.name)} ${stateChip(...st[d.status])}</div>
       <div class="path">${[d.device, d.size && fmtBytes(d.size), d.serial && `serial …${d.serial}`, d.temp != null && `${d.temp}°C`, d.hours != null && `${Math.round(d.hours / 24).toLocaleString()} days powered on`, d.wear != null && `${d.wear}% worn`].filter(Boolean).map(esc).join(" · ")}</div>
       ${d.notes.length ? `<div class="small ${d.status === "fail" ? "err" : "muted"}" style="margin-top:4px">${d.notes.map(esc).join(" · ")}</div>` : ""}</div><span class="muted">${icon("arrow")}</span></a>`;
   const list = (ds: DriveHealth["drives"]) => `<div class="list" style="margin-top:8px">${ds.map(row).join("")}</div>`;
   const usb = h.drives.filter(d => d.usb), rest = h.drives.filter(d => !d.usb);          // headings only when there's something to tell apart
   const part = (title: string, ds: DriveHealth["drives"]) => ds.length ? `<h4 class="muted small" style="margin:12px 0 0">${title} (${ds.length})</h4>${list(ds)}` : "";
-  return `<div class="card"><div class="row"><b class="grow">Drives</b>${h.online ? '<button class="sm" data-act="healthNow">Check now</button>' : ""}</div>
+  return `<div class="card"><div class="row"><span class="grow"><b>Drives</b> ${state}</span>${h.online ? '<button class="sm" data-act="healthNow">Check now</button>' : ""}</div>
     ${h.drives.length ? (usb.length ? part(rest.every(d => d.usb === false) ? "Inside the NAS" : "Other drives", rest) + part("Connected by USB", usb) : list(h.drives))
       : `<div class="small muted" style="margin-top:4px">${esc(h.note || "No drive reports yet.")}</div>`}
     <div class="muted small" style="margin-top:6px">${h.checked ? `Checked ${fmtDateTime(h.checked)}. ` : ""}Click a drive for its full report. Read once an hour. A drive that needs attention or is failing sends an alert if alerts for “Trouble with the disks” are on.</div></div>`;
@@ -145,7 +149,9 @@ export function intakeCard(ib: Intake) {
   const mail = !ib.mail_enabled ? '<span class="muted">Email import off</span>'
     : `Email: ${ib.mail_files.toLocaleString()} attachment${ib.mail_files === 1 ? "" : "s"} from ${ib.mail_emails.toLocaleString()} email${ib.mail_emails === 1 ? "" : "s"} · ${ib.mail_last ? "checked " + fmtDateTime(ib.mail_last) : "not checked yet"} <button class="sm" data-act="mailCheck">Check now</button>${ib.mail_error ? `<div class="err small">${esc(ib.mail_error)}</div>` : ""}`;
   const pdf = `Searchable PDFs: ${(o.done || 0).toLocaleString()} made${o.queued ? ` · ${o.queued.toLocaleString()} in line` : ""}${ocrFailedLine(ib)}${ib.pdf_unchecked ? ` · <button class="sm" data-act="searchableAll">Check ${ib.pdf_unchecked.toLocaleString()} PDFs for scans</button>` : ""}`;
-  return `<div class="card"><b>Inbox</b> ${ib.online ? "" : '<span class="err small">· intake container not running</span>'}
+  const state = !ib.online || (ib.mail_enabled && ib.mail_error) ? stateChip("warn", "needs attention") : stateChip("good", "running");
+  const wrong = ib.online ? "" : `<div class="small" style="margin-top:4px">The part that brings in emailed and dropped files isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the intake container).")}`;
+  return `<div class="card"><b>Inbox</b> ${state}${wrong}
     <div class="small" style="margin-top:4px;line-height:1.9">${inbox}<br>${mail}<br>${pdf}</div>${ocrFailedList(ib)}</div>`;
 }
 
