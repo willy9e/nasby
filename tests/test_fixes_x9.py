@@ -480,7 +480,7 @@ def test_commands_and_buttons_are_only_offered_to_whom_the_nas_lets(cl):
     acts = _part(pal, "export const ACTIONS: ", "\n];")
     owner = "() => runsIt()"
     for start, when in (('["Back up OneNAS now"', owner), ('["Look for new files now"', owner), ('["Drives & folders"', owner), ('["Rename files in bulk', '() => can("organize")'),
-                        ('["Review history (undo)"', '() => mayOpen("review")'), ('["Free up space: clean up old files"', '() => mayOpen("cleanup")'), ('["Import from ', '() => mayOpen("import")'),
+                        ('["Review history (undo)"', '() => mayOpen("review")'), ('["Clean up old files"', '() => mayOpen("cleanup")'), ('["Import from ', '() => mayOpen("import")'),
                         ('["Apps: ', '() => mayOpen("apps")'), ('["What changed', '() => mayOpen("changes")')):
         line = next(x.strip() for x in acts.splitlines() if x.strip().startswith(start))
         assert line.endswith(f", {when}],"), line
