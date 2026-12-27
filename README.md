@@ -15,6 +15,9 @@ notification service.
 - **Search everything**: one box over all your files, by name, contents (with OCR for scans) or meaning,
   forgiving of typos, and including what's inside zip files.
   Filter by type, date, size, folder, category and tag, and save searches.
+- **Compressed files** (zip, rar, 7z, tar and more): in a file's details, **Look inside** lists what's in it,
+  one file can be viewed or saved by itself, and **Unpack** puts everything, or what you tick, beside it.
+  Ones with a password work too (it's asked for and not saved). The archive itself is never changed or removed.
 - **Ask**: plain-English questions like "when does my car insurance renew?", answered from your
   documents with links to the sources (with the AI add-on).
 - **Filing that waits for you**: summaries, tags, categories, key details (title, sender, amount,
@@ -632,7 +635,7 @@ the reader reads one to four files at once by its processor and memory (`READER_
 
 ```bash
 pip install -r app/requirements.txt pytest httpx2 reportlab
-# needs Postgres with pgvector, plus poppler, tesseract, ghostscript, ffmpeg, librsvg
+# needs Postgres with pgvector, plus poppler, tesseract, ghostscript, ffmpeg, librsvg, 7zip
 ONENAS_TESTS=1 DATABASE_URL=postgresql://onenas:onenas@localhost:5432/onenas pytest -q tests   # wipes that database
 ```
 

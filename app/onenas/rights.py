@@ -73,6 +73,9 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/(file|thumb)/\d+", _ALL),
     ("GET", r"/api/items/\d+(/versions(/\d+/file)?|/faces|/reminders)?", _ALL),
     ("GET", r"/api/people/\d+", _ALL),
+    ("POST", r"/api/items/\d+/archive(/file)?", _ALL),          # looking inside a compressed file (archives.py)
+    ("GET", r"/api/unpack/[^/]+", _ALL),                      # whose it is, is asked there
+    ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
     ("GET", r"/api/faces/\d+/thumb", _ALL),
     ("GET", r"/api/albums/\d+(/(thumb|file)/\d+)?", _ALL),
     ("GET", r"/api/pdf/\d+(/page/\d+|/form)?", _ALL),
@@ -106,7 +109,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/capture/save", _FILE),
     ("POST", r"/api/capture/page", _ALL),
     ("PATCH", r"/api/items/\d+", _FILE),
-    ("POST", r"/api/items/(bulk|\d+/(sensitive|reminders|pdf-password|versions/\d+/restore))", _FILE),
+    ("POST", r"/api/items/(bulk|\d+/(sensitive|reminders|pdf-password|unpack|versions/\d+/restore))", _FILE),
     ("DELETE", r"/api/reminders/\d+", _FILE),
     ("POST", r"/api/pdf/(save|split|fill)", _FILE),
     ("POST", r"/api/rename/(preview|apply)", _FILE),

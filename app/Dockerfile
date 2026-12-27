@@ -10,7 +10,8 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # poppler: PDF thumbnails and text checks. tesseract + ghostscript + pngquant: OCRmyPDF
 # (searchable PDFs). ffmpeg: video details, frames, audio for transcripts. librsvg: SVG previews.
-# rclone: cloud drives. tzdata: local time for the daily summary (set TZ in .env).
+# rclone: cloud drives. 7zip: looking inside and unpacking compressed files (7zip-rar, below, for RAR).
+# tzdata: local time for the daily summary (set TZ in .env).
 # LibreOffice (without its windows) draws the first page of Word, Excel and PowerPoint files for
 # their thumbnails; the Liberation, Carlito and Caladea fonts stand in for Arial, Times, Calibri and
 # Cambria so those pages look right.
@@ -19,13 +20,18 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ARG SYSTEM=0
 RUN echo "System tools as of $SYSTEM" && apt-get update && apt-get install -y --no-install-recommends poppler-utils \
         tesseract-ocr tesseract-ocr-eng ghostscript pngquant \
-        ffmpeg librsvg2-bin rclone tzdata \
+        ffmpeg librsvg2-bin rclone tzdata 7zip \
         libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui libreoffice-draw-nogui \
         fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
+# Unpacking RAR: in Debian's non-free section. On the usual processors the build fails when it can't be had;
+# on others, where Debian may not have it, OneNAS works without (all but RAR).
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && apt-get update \
+    && { apt-get install -y --no-install-recommends 7zip-rar || [ "$(dpkg --print-architecture)" != amd64 ]; } \
+    && rm -rf /var/lib/apt/lists/*
 # Drivers for converting video on the graphics chip: AMD's (Mesa), and Intel's, which Debian keeps in
 # its non-free section. Not every kind of processor has them; OneNAS works without.
-RUN (sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources; apt-get update \
+RUN (apt-get update \
         && apt-get install -y --no-install-recommends mesa-va-drivers \
         && { [ "$(dpkg --print-architecture)" != amd64 ] || apt-get install -y --no-install-recommends intel-media-va-driver-non-free; }) \
     || echo "No graphics drivers for this kind of processor"; rm -rf /var/lib/apt/lists/*

@@ -5,6 +5,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Added
+- **Look inside and unpack compressed files**: zip, rar, 7z, tar and more, also with a password. A file's details list
+  what's in it, show or save one file without unpacking, and Unpack puts everything, or what you tick, beside the archive.
+  The archive is never changed or removed.
+
+### Fixed
+- **A long folder name stays in its card** in Browse, instead of running out of it and under the ⋯ button.
+
 ## 0.32.0 - 2026-12-27
 
 ### Changed

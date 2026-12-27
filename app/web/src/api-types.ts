@@ -1,6 +1,40 @@
 // Made by app/web/tools/gen_api_types.py from app/onenas/schemas.py. Don't edit by hand:
 // change schemas.py and run the script. The tests check real replies against the same shapes.
 
+export interface ArchiveFile {
+  path: string;
+  size: number | null;
+  modified: string | null;
+  locked: boolean;
+}
+
+/** What's in a compressed file (POST /api/items/{id}/archive). */
+export interface ArchiveInside {
+  format: string;
+  files: ArchiveFile[];
+  count: number;
+  size: number | null;
+  locked: boolean;
+  needs_password: boolean;
+  cut: boolean;
+}
+
+/** An unpacking (POST /api/items/{id}/unpack, GET /api/unpack/{job}). */
+export interface UnpackJob {
+  id: string;
+  item_id: number;
+  name: string;
+  state: "waiting" | "running" | "done" | "failed" | "cancelled";
+  written: number;
+  total: number | null;
+  files: number;
+  path: string | null;
+  is_folder: boolean;
+  left_out: number;
+  error: string | null;
+  password: boolean;
+}
+
 /** A filing suggestion waiting in Review, as a file's details show it. */
 export interface Suggestion {
   id: number;
