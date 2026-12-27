@@ -1,4 +1,5 @@
-"""Home's greeting ("Good evening" and the date) stands in the bar at the top, in the middle, as it does in the iPhone app."""
+"""Home's greeting ("Good evening" and the date) stands in the bar at the top, at its left. The search box is a round
+button at the right there, with the others, and opens into a box when it's clicked."""
 import os
 import re
 
@@ -12,9 +13,9 @@ def _read(path):
 
 def test_the_greeting_is_in_the_top_bar_and_only_on_home():
     page, router, home = _read("onenas/static/index.html"), _read("web/src/router.ts"), _read("web/src/home.ts")
-    # between the search box and the buttons
+    # at the left, and the search box with the buttons at the right
     bar = page[page.index('<div class="top">'):page.index('<div class="mergetabs')]
-    assert bar.index('id="qform"') < bar.index('id="hello"') < bar.index('class="top-actions"')
+    assert bar.index('id="hello"') < bar.index('id="qform"') < bar.index('class="top-actions"')
     hello = router[router.index("function renderHello("):]
     hello = hello[:hello.index("\n}\n")]
     assert 'route === "home" && pref("home.greeting")' in hello       # and nowhere for somebody who hid it (Options, Greeting)
@@ -24,13 +25,19 @@ def test_the_greeting_is_in_the_top_bar_and_only_on_home():
     assert 'class="logo"' in page and re.search(r"replace\(/\\barm\(\?=", hello)
 
 
-def test_the_greeting_is_in_the_middle_at_every_width():
+def test_the_greeting_is_at_the_left_and_search_is_a_round_button_at_the_right():
     css = _read("onenas/static/app.css")
-    assert ".top.greets{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr)" in css      # the same room on both sides
+    closed = ".top.greets .q:has(input:placeholder-shown):not(:focus-within)"
+    assert ".top.greets .hello{flex:1;min-width:0}.top.greets .top-actions{margin-left:0}" in css      # the greeting takes the room, the rest is at the right
+    assert "display:grid" not in css[css.index("/* Home's greeting"):css.index(".hello .logo{")]
+    # a round button the others' size until it's clicked or something is typed in it, then a box
+    assert closed + "{width:38px;height:38px;border-radius:50%" in css and ".top.greets .q{flex:none;width:340px;" in css
+    assert closed + " input::placeholder{color:transparent}" in css and closed + " .sugbox{display:none}" in css
     phone = css[css.index("/* phone */"):css.index("@media (min-width:821px){.tabbar")]
-    # no room for a search box there: it's a round button until it's tapped or something is typed in it
-    assert ".top.greets .q:has(input:placeholder-shown):not(:focus-within){width:36px" in phone
-    assert ".top.greets:has(.q:focus-within,.q input:not(:placeholder-shown)) .hello{display:none}" in phone
+    assert closed + "{width:36px;height:36px}" in phone
+    # where there's no room for both, the box takes the bar while it's open
+    opened = ".top.greets:has(.q:focus-within,.q input:not(:placeholder-shown))"
+    assert opened + " .hello{display:none}" in phone and opened + " .q{flex:1;width:auto;" in phone
 
 
 def test_homes_options_are_at_its_foot_and_open_above_their_button():

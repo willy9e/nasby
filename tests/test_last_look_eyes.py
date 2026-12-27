@@ -267,8 +267,8 @@ def test_homes_search_box_takes_the_bar_on_a_tablet_too():
     typing = ".top.greets:has(.q:focus-within,.q input:not(:placeholder-shown))"
     for width in (375, 768, 834, 900, 1000, 1032):                      # phones, tablets held upright, half a screen
         now = _holds(css, width)
-        assert typing + "{grid-template-columns:minmax(0,1fr) max-content}" in now and typing + " .hello{display:none}" in now, width
-        assert " .q{max-width:none}" in now, width                       # 340 px are for beside the greeting
+        assert typing + " .hello{display:none}" in now, width
+        assert typing + " .q{flex:1;width:auto;" in now, width           # 340 px are for beside the greeting
     assert typing not in _holds(css, 1280)                              # there's room for both
 
 
