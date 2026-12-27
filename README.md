@@ -448,7 +448,7 @@ Accounts → Menu & options) and lock menu items off, or the sensitive-photo set
 
 - **Settings → Personalize → Menu**: show, hide and reorder the menu (drag, or the arrows); put it under headings
   (Files, Media, Add-ons) that fold away; let related pages share one menu item,
-  as tabs (Photos + Videos + Map, Duplicates + Similar photos + Free up space + Trash + Recycle bin,
+  as tabs (Photos + Videos + Map, Duplicates + Similar photos + Clean up + Trash + Recycle bin,
   History + What changed, Status + Tasks + Apps + Analytics, Review + Rules + Automations); choose the phone's four tabs, the start page, which
   counts show, where saved searches go, the storage card, and an icons-only sidebar.
 - **Settings → Personalize → Pages**, and each page's **Options** button: Home's cards, Search's sort, layout,

@@ -22,7 +22,7 @@ export const ACTIONS: [label: string, icon: string, run: () => unknown, when?: (
   ["Switch to light mode", "bolt", () => { ls("mode", "light"); refreshAppearance(); }, () => document.documentElement.dataset.mode === "dark"],
   ["Rename files in bulk (select files in Search or Browse first)", "bolt", () => S.sel.size ? openRename([...S.sel]) : go("browse"), () => can("organize")],
   ["Review history (undo)", "history", () => { S.rv = { ...S.rv, tab: "history" }; go("review"); }, () => mayOpen("review")],
-  ["Clean up: free space", "trash", () => go("cleanup"), () => mayOpen("cleanup")],
+  ["Clean up old files", "trash", () => go("cleanup"), () => mayOpen("cleanup")],
   ["Recycle bin: what's in it", "trash", () => go("recycle"), () => runsIt()],
   ["Import from Google Takeout or iCloud", "download", () => go("import"), () => mayOpen("import")],
   ["Apps: Docker containers", "box", () => go("apps"), () => mayOpen("apps")],

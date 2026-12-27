@@ -161,3 +161,20 @@ def test_nobodys_private_files_are_left_behind_for_the_others(nas):
     assert nas.post("/api/config-backup/preview", json={"file": file}).json()["settings"]["skipped"] == ["homes_folder"]
     assert nas.post("/api/config-backup/restore", json={"file": file, "password": TEST_PASSWORD}).status_code == 200
     assert config.HOMES_FOLDER == "People" and finds(bob) == []
+
+
+# ---------------------------------------------------------------- Search and Status
+def test_the_line_of_words_found_never_cuts_into_the_word_found():
+    """The cut looked for a plain space from 24 characters before the mark. With none there (a line break, a long name) it found
+    one after the word, and the word itself was gone from the line."""
+    why = _part(_src("items.ts"), "function why(", "\n}\n")
+    assert r"s.slice(at - 24, at).search(/\s/)" in why and "c < 0 ? at : at - 24 + c + 1" in why
+
+
+def test_drives_are_not_called_healthy_when_nothing_checks_them():
+    """Old reports stay after the health container stops, and Status went on saying “healthy” from them."""
+    card = _part(_src("status.ts"), "export function drivesCard(", "\n}\n")
+    state = _part(card, "const state = ", "\n  const row")
+    assert re.search(r'DRIVE_HEALTH=off"\) \? stateChip\("off", "off"\) : !h\.online \|\| ', state)
+    assert state.index("!h.online") < state.index('"healthy"')
+    assert "aren't being checked now" in card and "howFix(" in card

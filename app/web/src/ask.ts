@@ -1,7 +1,7 @@
 import type { Actions, AskApplied, AskChunk, AskPlan, AskTotals, AskUndone, ChatMsg, Params } from "./types";
 import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
-import { $, api, errText, esc, fmtDate, guard, icon, isPhone, need, noAnswer, toast } from "./dom";
+import { $, api, errText, esc, emptyHTML, fmtDate, guard, icon, isPhone, need, noAnswer, toast } from "./dom";
 import { money } from "./items";
 import { nasTile } from "./photos";
 import { can, go, parseHash, runsIt } from "./router";
@@ -34,7 +34,7 @@ export const EXAMPLES = ["When does my car insurance renew?", "How much did I pa
 export async function viewAsk(params: Params = {}) {
   if (!hasAddon("ai")) {
     const own = runsIt();
-    view().innerHTML = `<div class="empty"><b>Ask needs the AI add-on</b><p>It answers questions from your own files, with links to them. ${own ? "It runs on this NAS or on another computer on your network." : "The owner of this NAS can add it."}</p>${own ? '<a class="btn primary" href="#/addons">Open Add-ons</a>' : ""}</div>`;
+    view().innerHTML = emptyHTML("ask", "Ask needs the AI add-on", `It answers questions from your own files, with links to them. ${own ? "It runs on this NAS or on another computer on your network." : "The owner of this NAS can add it."}`, own ? '<a class="btn primary" href="#/addons">Open Add-ons</a>' : "");
     return;
   }
   if (params.folder === undefined && S.askFolder === undefined && pref("ask.scope")) S.askFolder = pref("ask.scope");

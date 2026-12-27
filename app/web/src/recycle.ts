@@ -1,6 +1,6 @@
 // The Recycle bin page: the NAS's own recycle folders as last measured, and what's inside them. Look and open only.
 import type { Actions, BinFile, BinFolder, BinListing, Params, RecyclePage } from "./types";
-import { $$, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, toast } from "./dom";
+import { $$, api, dirOf, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, toast } from "./dom";
 import { ago } from "./analytics";
 import { parseHash } from "./router";
 import { S, onPage, sameAddress, view } from "./state";
@@ -39,9 +39,10 @@ export async function viewRecycle(params: Params = {}) {
       Nothing can be changed here: to put files back or empty a recycle folder, use your NAS's file app. Things deleted in OneNAS are in <a href="#/trash">its own Trash</a>.</p>
     ${b ? `<p class="muted small">Measured ${ago(b.at)}, in ${where}. Other volumes and drives aren't included. Dates are when a file was last changed, not when it was deleted.
       ${b.truncated ? "The measurement stopped early because there is so much to go through, so some files may be missing." : ""}</p>
-      ${b.folders.length ? b.folders.map((f, i) => folder(f, drawn.length ? opened.has(f.path) : i === 0)).join("") : `<div class="empty">No files in any recycle folder here.</div>`}
+      ${b.folders.length ? b.folders.map((f, i) => folder(f, drawn.length ? opened.has(f.path) : i === 0)).join("") : emptyHTML("trash", "No files in any recycle folder here")}
       ${b.count > b.folders.length ? `<p class="small muted">Showing the ${b.folders.length} largest of ${b.count.toLocaleString()} recycle folders.</p>` : ""}`
-    : `<div class="empty">${r.running ? "Measuring your NAS. This can take a while on a big one; the page updates by itself." : "Nothing measured yet. Press Measure again to look through the recycle folders."}</div>`}`;
+    : r.running ? `<div class="empty">Measuring your NAS. This can take a while on a big one; the page updates by itself.</div>`
+    : emptyHTML("trash", "Nothing measured yet", "Press Measure again to look through the recycle folders.")}`;
   if (r.running) { clearTimeout(S.anPoll); S.anPoll = setTimeout(() => { const h = parseHash(); if (h.route === "recycle" && !h.params.folder) guard(() => viewRecycle()); }, 15000); }
 }
 

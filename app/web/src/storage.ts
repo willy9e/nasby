@@ -4,7 +4,7 @@
 import { parseHash } from "./router";
 import { drawPart } from "./settings";
 import type { Actions, DriveChoice, Storage, StoragePool } from "./types";
-import { $, $$, $maybe, api, copyText, esc, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
+import { $, $$, $maybe, api, copyText, esc, fmtBytes, fmtDateTime, guard, icon, toast, stateChip } from "./dom";
 import { S } from "./state";
 
 const POOL_STATE: Record<string, [string, string]> = { healthy: ["Healthy", ""], checking: ["Checking", "due soon"], rebuilding: ["Rebuilding", "due soon"],
@@ -30,7 +30,7 @@ function poolRow(p: StoragePool) {
   const missing = p.want != null && p.have != null && p.have < p.want ? p.want - p.have : 0;
   const act = p.progress != null ? `${p.action === "recovery" ? "Rebuilding" : p.action === "reshape" ? "Reshaping" : "Checking"} ${p.progress.toFixed(1)}%${p.finish_min != null ? `, about ${p.finish_min > 90 ? `${(p.finish_min / 60).toFixed(1)} hours` : `${Math.round(p.finish_min)} minutes`} left` : ""}` : "";
   return `<div class="it"><div class="tn">${icon("drive")}</div><div class="grow">
-      <div class="name">${esc(p.name)} <span class="muted small">${esc(p.level)}</span> <span class="chip ${cls}">${label}</span></div>
+      <div class="name">${esc(p.name)} <span class="muted small">${esc(p.level)}</span> ${stateChip(cls ? "warn" : "good", label)}</div>
       <div class="path">${[p.kind === "mdadm" ? "Software RAID (mdadm)" : p.kind === "btrfs" ? "btrfs" : "ZFS", p.size && fmtBytes(p.size), p.volumes.length && `holds ${p.volumes.join(", ")}`].filter(Boolean).map(x => esc(x)).join(" · ")}</div>
       ${drives ? `<div class="small" style="margin-top:4px">${drives}</div>` : ""}
       ${act ? `<div class="sfbar" style="margin-top:6px"><i style="width:${(p.progress ?? 0).toFixed(1)}%"></i></div><div class="small muted">${esc(act)}</div>` : ""}

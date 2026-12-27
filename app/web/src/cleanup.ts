@@ -1,6 +1,6 @@
 // Clean-up: what could go to free space, ticked and sent to the Trash in one go
 import type { Actions, CleanupPlan } from "./types";
-import { $, $$, api, esc, fmtBytes, fmtDate, guard, toast } from "./dom";
+import { $, $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, toast } from "./dom";
 import { comparing } from "./review";
 import { onPage, view } from "./state";
 
@@ -16,7 +16,7 @@ export async function viewCleanup() {
 
 function draw() {
   const p = plan; if (!p) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Clean up</h2><span class="muted">${fmtBytes(p.bytes)} could be freed</span>
+  view().innerHTML = `<div class="toolbar phead"><h2>Clean up</h2><span class="muted count">${fmtBytes(p.bytes)} could be freed</span>
       <span class="right row"><a class="btn sm" href="#/analytics">Analytics</a><a class="btn sm" href="#/trash">Trash (${fmtBytes(p.trash.bytes)})</a></span></div>
     <p class="muted small">Tick what to clear. It goes to the Trash, not deleted: you can put it back for ${p.trash_days ? `${p.trash_days} days` : "as long as you keep it there"}. Nothing here is chosen for you.</p>
     ${p.groups.length ? p.groups.map(g => `<details class="card cleang" ${p.groups.length <= 2 ? "open" : ""}><summary class="row"><input type="checkbox" data-act="cuGroup" data-k="${g.key}" aria-label="All of ${esc(g.label)}">
@@ -24,7 +24,7 @@ function draw() {
       <p class="small muted" style="margin:6px 0">${esc(g.why)}${g.files > g.items.length ? ` Showing the ${g.items.length} largest.` : ""}</p>
       <div class="list">${g.items.map(x => `<label class="it cuit"><input type="checkbox" data-act="cuPick" data-id="${x.id}" data-k="${g.key}"><div class="grow"><div class="name">${esc(x.name)}</div>
         <div class="path">${esc(x.path)} · ${fmtBytes(x.size ?? 0)}${x.mtime ? ` · ${fmtDate(x.mtime)}` : ""}</div></div><a href="javascript:void 0" class="small" data-act="open" data-id="${x.id}">Look</a></label>`).join("")}</div></details>`).join("")
-    : `<div class="empty">Nothing obvious to clear. Duplicates, similar photos, old installers and big old videos show here when there are some.</div>`}
+    : emptyHTML("check", "Nothing obvious to clear", "Duplicates, similar photos, old installers and big old videos show here when there are some.")}
     <div class="cubar card" id="cubar" hidden><span id="cusum" class="grow"></span><button class="primary sm" data-act="cuTrash">Move to Trash</button></div>`;
 }
 

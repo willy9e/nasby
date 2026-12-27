@@ -44,7 +44,7 @@ import { refreshUpdatePill } from "./updates";
 export const NAV = [
   ["home", "Home", "home"], ["search", "Search", "search"], ["ask", "Ask", "ask"], ["deadlines", "Coming up", "cal"], ["review", "Review", "review"], ["rules", "Rules", "rules"], ["automations", "Automations", "wand"],
   ["browse", "Browse", "folder"], ["shared", "Shared", "link"], ["offline", "Offline", "offline"], ["scan", "Scan", "camera"],
-  ["dupes", "Duplicates", "dupes"], ["similar", "Similar photos", "similar"], ["cleanup", "Free up space", "drive"], ["trash", "Trash", "trash"], ["recycle", "Recycle bin", "trash"],
+  ["dupes", "Duplicates", "dupes"], ["similar", "Similar photos", "similar"], ["cleanup", "Clean up", "drive"], ["trash", "Trash", "trash"], ["recycle", "Recycle bin", "trash"],
   ["history", "History", "history"], ["changes", "What changed", "history"],
   ["photos", "Photos", "photo"], ["videos", "Videos", "video"], ["map", "Map", "map"], ["people", "People", "users"], ["albums", "Albums", "album"], ["music", "Music", "music"], ["library", "Movies & books", "shelf"],
   ["addons", "Manage add-ons", "puzzle"],
@@ -106,7 +106,7 @@ export const MERGES: [k: "menu.merge_files" | "menu.merge_photos" | "menu.merge_
   ["menu.merge_photos", "Photos", "photo", ["photos", "videos", "map", "people", "albums"]], ["menu.merge_cleanup", "Clean up", "dupes", ["dupes", "similar", "cleanup", "trash", "recycle"]],
   ["menu.merge_history", "History", "history", ["history", "changes"]], ["menu.merge_system", "System", "status", ["status", "tasks", "apps", "analytics"]],
   ["menu.merge_review", "Review", "review", ["review", "rules", "automations"]]];
-export const MERGE_TAB: Record<string, string> = { browse: "Browse", shared: "Shared", offline: "Offline", photos: "Photos", videos: "Videos", map: "Map", people: "People", albums: "Albums", dupes: "Duplicates", similar: "Similar photos", cleanup: "Free up space",
+export const MERGE_TAB: Record<string, string> = { browse: "Browse", shared: "Shared", offline: "Offline", photos: "Photos", videos: "Videos", map: "Map", people: "People", albums: "Albums", dupes: "Duplicates", similar: "Similar photos", cleanup: "Clean up",
   history: "History", changes: "What changed", trash: "Trash", recycle: "Recycle bin", status: "Status", tasks: "Tasks", apps: "Apps", analytics: "Analytics", review: "Review", rules: "Rules", automations: "Automations" };
 
 // The menu's groups, in order, by the names accounts' options are saved under. What's shown is
@@ -285,7 +285,6 @@ export function renderNav(route: string) {
   const small = pref("menu.compact"), fold = $("#navFold");
   fold.innerHTML = icon("chevl"); fold.title = small ? "Show names in the menu" : "Fold the menu to icons";
   fold.setAttribute("aria-label", fold.title); fold.setAttribute("aria-expanded", String(!small));
-  $("#themeBtn").innerHTML = icon("palette");
   drawMe(["settings", "setup", "me", ...SETUP_PAGES].includes(route));
   refreshUpdatePill();
   $("#filterBtn").classList.toggle("hidden", route !== "search");

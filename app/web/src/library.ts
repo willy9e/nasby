@@ -1,16 +1,17 @@
 // The Library: movies, TV shows, books and audiobooks (library.py). The player is in player.ts, the
 // book and comic reader in reader.ts.
 import type { Actions, Item, LibCard, LibFile, LibGoing, LibList, LibOne, Library, Params, PlayInfo } from "./types";
-import { $, $maybe, api, esc, guard, icon, toast } from "./dom";
+import { $, $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { hms, marked, playOn, playQueue } from "./music";
 import { openPlayer } from "./player";
 import { openReader, readable } from "./reader";
-import { pref } from "./prefs";
+import { optsButton, pref } from "./prefs";
 import { parseHash, render, runsIt } from "./router";
 import { onPage, sameAddress, view } from "./state";
 
 type Tab = "movies" | "shows" | "books" | "audiobooks";
 const TABS: [Tab, string, string][] = [["movies", "Movies", "film"], ["shows", "TV shows", "tv"], ["books", "Books", "book"], ["audiobooks", "Audiobooks", "headphones"]];
+const COUNTED: Record<Tab, [string, string]> = { movies: ["movie", "movies"], shows: ["show", "shows"], books: ["book", "books"], audiobooks: ["audiobook", "audiobooks"] };
 const TAB_OF: Record<string, Tab> = { movie: "movies", episode: "shows", show: "shows", book: "books", audiobook: "audiobooks" };
 let one: LibOne | null = null, going: LibGoing[] = [];
 
@@ -44,7 +45,7 @@ export async function viewLibrary(params: Params, rest?: string) {
   const tab = TABS.find(x => x[0] === t)?.[0];
   if (tab && Number(id)) return viewOne(tab, Number(id));
   const here = onPage("library");
-  const head = (right = "") => `<div class="toolbar"><h2 style="margin:0">Movies &amp; books</h2><span class="right row">${right}</span></div>`;
+  const head = (right = "", count = "") => `<div class="toolbar phead library"><h2>Movies &amp; books</h2>${count ? `<span class="muted count">${count}</span>` : ""}<span class="right row">${right}${optsButton("library")}</span></div>`;
   if (!tab) {
     const d = await api<Library>("/api/library");
     if (!here()) return;
@@ -52,7 +53,7 @@ export async function viewLibrary(params: Params, rest?: string) {
     const any = Object.values(d.counts).some(Boolean);
     view().innerHTML = `${head()}${any ? tabsHTML("all", d.counts) : ""}${foundHTML(d.found)}${goingHTML(d.going)}
       ${TABS.filter(([k]) => d.recent[k]?.length).map(([k, l]) => `<a class="hhead librow" href="#/library/${k}?sort=added"><h3>New in ${l === "TV shows" ? "TV" : l}</h3>${icon("arrow")}</a><div class="libline">${(d.recent[k] ?? []).map(cardHTML).join("")}</div>`).join("")}
-      ${any ? "" : emptyHTML()}
+      ${any ? "" : libEmpty()}
       ${d.waiting ? `<p class="muted small">${d.waiting.toLocaleString()} more file${d.waiting === 1 ? " is" : "s are"} being sorted. They show up here as they're done.</p>` : ""}
       ${d.tmdb_said ? `<p class="muted small">${esc(d.tmdb_said)}</p>` : ""}
       ${d.tmdb ? `<p class="muted small">Some posters and descriptions come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>` : ""}`;
@@ -62,11 +63,11 @@ export async function viewLibrary(params: Params, rest?: string) {
   const d = await api<LibList>(`/api/library/${tab}/list?q=${encodeURIComponent(q)}&sort=${sort}&genre=${encodeURIComponent(genre)}`);
   if (!here()) return;
   const sorts: [string, string][] = [["title", "Title"], ["added", "Newest here"], ["year", "Year"], ...(tab === "books" || tab === "audiobooks" ? [["author", "Author"] as [string, string]] : [["rating", "Rating"] as [string, string]])];
-  view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search" style="max-width:220px">
+  view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search">
       ${d.genres.length ? `<select id="libg" aria-label="Genre"><option value="">Every genre</option>${d.genres.map(g => `<option ${g === genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
       <select id="libs" aria-label="Sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${l}</option>`).join("")}</select>
-      ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`)}
-    ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${d.items.map(cardHTML).join("")}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : emptyHTML(tab)}`;
+      ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`, `${d.items.length.toLocaleString()} ${COUNTED[tab][d.items.length === 1 ? 0 : 1]}`)}
+    ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${d.items.map(cardHTML).join("")}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : libEmpty(tab)}`;
   random = d.items.filter(x => x.seen < x.n).map(x => x.id);
   const jump = (p: Record<string, string>) => { const n = new URLSearchParams(Object.entries({ q, sort: params.sort || "", genre, ...p }).filter(([, v]) => v)).toString(); location.hash = `#/library/${tab}${n ? "?" + n : ""}`; };
   $("#libq").onchange = e => jump({ q: (e.target as HTMLInputElement).value.trim() });
@@ -78,10 +79,11 @@ let random: number[] = [];
 /** Movies and shows that lie elsewhere wait in Review: said here too, where they're missed */
 const foundHTML = (n: number) => n ? `<div class="card row wrap"><span class="grow">Found ${n.toLocaleString()} folder${n === 1 ? "" : "s"} with movies or TV shows elsewhere on your NAS. Once ${n === 1 ? "it's" : "they're"} moved, ${n === 1 ? "it shows" : "they show"} up here.</span><a class="btn sm primary" href="#/review">See ${n === 1 ? "it" : "them"} in Review</a></div>` : "";
 
-const emptyHTML = (tab?: Tab) => {
-  const where: Record<Tab, string> = { movies: "<code>Movies</code>", shows: "<code>TV Shows</code>", books: "<code>Books</code>", audiobooks: "<code>Audiobooks</code>" };
-  return `<div class="empty">${tab ? `Nothing here yet. Files in a folder named ${where[tab]} show up here by themselves.` : `Nothing here yet. Files in folders named <code>Movies</code>, <code>TV Shows</code>, <code>Books</code> or <code>Audiobooks</code> show up here by themselves.`}
-    ${runsIt() ? `<br><a href="#/settings/library">Use other folders</a>` : ""}</div>`;
+const libEmpty = (tab?: Tab) => {
+  const where: Record<Tab, [string, string]> = { movies: ["film", "<code>Movies</code>"], shows: ["tv", "<code>TV Shows</code>"], books: ["book", "<code>Books</code>"], audiobooks: ["headphones", "<code>Audiobooks</code>"] };
+  return emptyHTML(tab ? where[tab][0] : "film", "Nothing here yet",
+    tab ? `Files in a folder named ${where[tab][1]} show up here by themselves.` : `Files in folders named <code>Movies</code>, <code>TV Shows</code>, <code>Books</code> or <code>Audiobooks</code> show up here by themselves.`,
+    runsIt() ? `<a class="btn" href="#/settings/library">Use other folders</a>` : "");
 };
 
 // ---------------------------------------------------------------- one movie, show or book

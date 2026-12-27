@@ -47,7 +47,7 @@ export async function viewSimilar(_p?: unknown, _rest?: string, goesOn = false) 
   d.groups = d.groups.filter(g => !simLeft.has(simKey(g)));
   S.sim = d.groups;
   simNow = d.total;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Similar photos</h2><span class="muted small"><span id="simtotal">${simTotal()}</span>${d.still_checking ? ` · still looking at ${d.still_checking.toLocaleString()} photos` : ""}</span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Similar photos</h2><span class="muted count"><span id="simtotal">${simTotal()}</span>${d.still_checking ? ` · still looking at ${d.still_checking.toLocaleString()} photos` : ""}</span></div>
     <p class="muted small">Bursts and near-copies (not just identical files). The sharpest is marked; keeping it moves the others to the Trash, where you can put them back. Nothing happens unless you choose.${S.cfg.immich ? " Immich drops moved photos on its next scan." : ""}</p>
     ${d.groups.length ? d.groups.map((g, gi) => `<div class="card simg" style="padding:12px;margin-bottom:12px"><div class="row"><b class="small">${g.photos.length} photos</b><span class="muted small simfree">${frees(g)}</span>
         <span class="right row"><button class="sm" data-act="simSkip" data-g="${gi}">Leave them</button><button class="primary sm" data-act="simKeep" data-g="${gi}">Keep the marked one</button></span></div>

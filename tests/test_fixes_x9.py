@@ -455,7 +455,7 @@ def test_saving_a_search_is_offered_only_to_whoever_the_nas_lets(cl):
     assert who["Lim"].get("/api/saved").status_code == who["Edlim"].get("/api/saved").status_code == 403
     assert "export const canAll = (right: Right) => can(right) && !limited();" in _src("router.ts")
     # the results page's Save
-    assert '${canAll("organize") ? `<button class="sm" data-act="saveSearch">' in _src("search.ts")
+    assert '${canAll("organize") ? `<button data-act="saveSearch">' in _src("search.ts")
     # the menu's list: run by everyone who can read it, changed by who may
     saved = _part(_src("router.ts"), "export function renderSaved() {", "\n}\n")
     assert 'off = where === "hide" || limited()' in saved and saved.count('classList.toggle("hidden", off)') == 2
@@ -480,7 +480,7 @@ def test_commands_and_buttons_are_only_offered_to_whom_the_nas_lets(cl):
     acts = _part(pal, "export const ACTIONS: ", "\n];")
     owner = "() => runsIt()"
     for start, when in (('["Back up OneNAS now"', owner), ('["Look for new files now"', owner), ('["Drives & folders"', owner), ('["Rename files in bulk', '() => can("organize")'),
-                        ('["Review history (undo)"', '() => mayOpen("review")'), ('["Clean up: free space"', '() => mayOpen("cleanup")'), ('["Import from ', '() => mayOpen("import")'),
+                        ('["Review history (undo)"', '() => mayOpen("review")'), ('["Clean up old files"', '() => mayOpen("cleanup")'), ('["Import from ', '() => mayOpen("import")'),
                         ('["Apps: ', '() => mayOpen("apps")'), ('["What changed', '() => mayOpen("changes")')):
         line = next(x.strip() for x in acts.splitlines() if x.strip().startswith(start))
         assert line.endswith(f", {when}],"), line

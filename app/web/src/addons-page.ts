@@ -7,7 +7,7 @@ export async function viewAddons() {
   const here = onPage("addons");
   await loadAddonsList();
   if (!here()) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Add-ons</h2></div><div id="xbox" style="max-width:820px">${addonsHTML()}</div>`;
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Manage add-ons</h2></div><div id="xbox">${addonsHTML()}</div>`;
 }
 
 export async function loadAddonsList(fresh = false) {
@@ -17,15 +17,24 @@ export async function loadAddonsList(fresh = false) {
 export function addonsHTML() {
   const d = S.xs, owner = !S.cfg.me || S.cfg.me.owner;
   if (!d) return `<p class="muted small">Couldn't load the list of add-ons.</p>`;
+  requestAnimationFrame(watchFolds);        // once it's on the page, the long descriptions can be measured
   return `<p class="small muted">OneNAS keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs. They come from the same place as OneNAS's updates and update with it. Removing one keeps its data unless you say otherwise.</p>
     ${d.error ? `<div class="card note small" style="margin-bottom:10px">${esc(d.error)} <a href="javascript:void 0" data-act="xRetry">Try again</a></div>` : ""}
     ${d.pending.length ? `<div class="card note small" style="margin-bottom:10px">This NAS has data for ${d.pending.map(p => `<b>${esc(p)}</b>`).join(", ")}, but OneNAS couldn't download ${d.pending.length === 1 ? "that add-on" : "those add-ons"} yet. Add ${d.pending.length === 1 ? "it" : "them"} below to see that data again.</div>` : ""}
     <div class="xlist">${d.addons.map(x => `<div class="card xcard ${x.installed ? "on" : ""}"><div class="row"><span class="xic">${icon(x.icon || "box")}</span><div class="grow"><b>${esc(x.name)}</b>${x.installed ? ` <span class="chip">${x.running ? "added" : "added, not running"}</span>` : ""}
         <div class="small">${esc(x.summary)}</div></div>
         ${owner ? x.installed ? `<button class="sm" data-act="xRemove" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Remove</button>` : `<button class="sm primary" data-act="xAdd" data-id="${esc(x.id)}">${icon("plus")} Add</button>` : ""}</div>
-      <p class="small muted" style="margin:8px 0 0">${esc(x.description)}</p>
+      <p class="small muted xdesc" id="xd-${esc(x.id)}">${esc(x.description)}</p>
+      <button class="xmore small" data-act="xMore" data-name="${esc(x.name)}" aria-controls="xd-${esc(x.id)}" aria-expanded="false" aria-label="More about ${esc(x.name)}" hidden>More</button>
       ${x.problem ? `<p class="small warnt" style="margin:6px 0 0">${esc(x.problem)}</p>` : ""}</div>`).join("") || `<div class="muted small">No add-ons listed.</div>`}</div>`;
 }
+
+// "More" is there only where three lines aren't the whole of it, which changes with the card's width
+const folds = new ResizeObserver(all => all.forEach(({ target: p }) => {
+  const b = p.nextElementSibling as HTMLElement;
+  if (!p.classList.contains("open")) b.hidden = p.scrollHeight <= p.clientHeight + 1;
+}));
+function watchFolds() { folds.disconnect(); document.querySelectorAll(".xdesc").forEach(p => folds.observe(p)); }
 
 const redraw = () => { const box = document.getElementById("xbox"); if (box) box.innerHTML = addonsHTML(); };
 
@@ -43,5 +52,9 @@ export const actions = {
     S.xs = await api<Addons>(`/api/addons/${el.dataset.id}`, { method: "DELETE", body: { delete_data: wipe } });
     toast("Removed. Reloading…"); setTimeout(() => location.reload(), 700);
   }),
+  xMore: el => {
+    const open = el.previousElementSibling!.classList.toggle("open"), word = open ? "Less" : "More";
+    el.textContent = word; el.setAttribute("aria-label", `${word} about ${el.dataset.name}`); el.setAttribute("aria-expanded", String(open));
+  },
   xRetry: () => guard(async () => { await loadAddonsList(true); redraw(); }),
 } satisfies Actions;
