@@ -71,9 +71,18 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .top .q input{width:100%;padding:10px 16px 10px 44px;font-size:14px;border-radius:99px;background:var(--field);border-color:transparent}
 .top .q input:focus{background:var(--card)}
 .top .q svg{position:absolute;left:17px;top:12px;color:var(--muted)}
-/* Home's greeting, in the middle of the bar: what's left of it and right of it get the same room */
-.top.greets{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);gap:16px}.top.greets .q{max-width:340px}
-.hello{display:flex;align-items:center;gap:9px;white-space:nowrap;text-align:center;line-height:1.2}.hello h2{margin:0;font-size:19px}.hello .muted{font-size:12.5px}
+/* Home's greeting, at the left of the bar. The search box is a round button there, with the others at the right, until it's clicked
+   or something is typed in it: then it opens into a box beside them */
+.top.greets .hello{flex:1;min-width:0}.top.greets .top-actions{margin-left:0}
+.top.greets .q{flex:none;width:340px;max-width:none;transition:width .18s}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within){width:38px;height:38px;border-radius:50%;border:1px solid var(--line)}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within):hover{background:var(--field)}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within) input{padding:0;height:100%;background:transparent;border:0;cursor:pointer}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within) input::placeholder{color:transparent}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within) svg{left:8px;top:8px;width:20px;height:20px;pointer-events:none}
+.top.greets .q:has(input:placeholder-shown):not(:focus-within) .sugbox{display:none}
+@media (prefers-reduced-motion:reduce){.top.greets .q{transition:none}}
+.hello{display:flex;align-items:center;gap:9px;white-space:nowrap;text-align:left;line-height:1.2}.hello h2{margin:0;font-size:19px}.hello .muted{font-size:12.5px}
 .hello .logo{display:none;width:34px;height:34px;flex:none}
 .content{padding:18px 32px 90px;min-width:0}
 .mobile-only{display:none}
@@ -218,13 +227,10 @@ html[data-mode="dark"] .bulkbar button{border-color:rgba(0,0,0,.25)}
   .top{border-radius:0}
   .mobile-only{display:flex}
   .top{padding:8px 10px}
-  .top.greets{gap:8px}.hello{text-align:left}.hello .logo{display:block}.hello h2{font-size:17px}.hello .muted{font-size:12px}
-  /* The search box is a round button beside it, until it's tapped: then it takes the bar (below) */
-  .top.greets .q:has(input:placeholder-shown):not(:focus-within){width:36px;height:36px;border-radius:50%;border:1px solid var(--line)}
-  .top.greets .q:has(input:placeholder-shown):not(:focus-within) input{padding:0;height:100%;background:transparent;border:0;cursor:pointer}
-  .top.greets .q:has(input:placeholder-shown):not(:focus-within) input::placeholder{color:transparent}
-  .top.greets .q:has(input:placeholder-shown):not(:focus-within) svg{left:7px;top:7px;width:20px;height:20px;pointer-events:none}
-  .top.greets .q:has(input:placeholder-shown):not(:focus-within) .sugbox{display:none}
+  .hello .logo{display:block}.hello h2{font-size:17px}.hello .muted{font-size:12px}
+  /* The search button is the others' size here; tapped, it takes the bar (below) */
+  .top.greets .q:has(input:placeholder-shown):not(:focus-within){width:36px;height:36px}
+  .top.greets .q:has(input:placeholder-shown):not(:focus-within) svg{left:7px;top:7px}
   .content{padding:12px 14px 96px}
   .card,.hcard,.hrecent{padding:16px 18px}
   .split{grid-template-columns:1fr}
@@ -246,9 +252,8 @@ html[data-mode="dark"] .bulkbar button{border-color:rgba(0,0,0,.25)}
 /* The search box takes Home's bar while something is typed: on a phone, and in a window that isn't much wider (a tablet held upright),
    where the side menu and the greeting leave it some 160 px. What it finds is listed as wide as the box is */
 @media (max-width:1100px){
-  .top.greets:has(.q:focus-within,.q input:not(:placeholder-shown)){grid-template-columns:minmax(0,1fr) max-content}
   .top.greets:has(.q:focus-within,.q input:not(:placeholder-shown)) .hello{display:none}
-  .top.greets:has(.q:focus-within,.q input:not(:placeholder-shown)) .q{max-width:none}
+  .top.greets:has(.q:focus-within,.q input:not(:placeholder-shown)) .q{flex:1;width:auto;transition:none}
   /* and a new version is a mark on the round button with one's initial: its name would push the greeting aside, or under the box */
   .top.greets .updpill:not(.hidden){position:absolute;right:-3px;top:-5px;z-index:1;display:grid;place-items:center;width:18px;height:18px;margin:0;padding:0;border-radius:50%;font-size:0}
   .top.greets .updpill::after{content:"\2191";font-size:12px;line-height:1}
@@ -993,7 +998,7 @@ input.switch:checked{background:var(--fill)}input.switch:checked::after{transfor
 .mepop a:hover,.mepop button:hover,.mepop .on{background:var(--soft)}.mepop a:focus-visible,.mepop button:focus-visible{outline:2px solid var(--accent)}.mepop a svg.i,.mepop button svg.i{width:18px;height:18px;color:var(--muted)}
 .hello h2{overflow:hidden;text-overflow:ellipsis;max-width:420px}
 /* a phone: the round buttons and a name leave no room for the squid, and a long name goes on a line of its own */
-@media (max-width:520px){.hello .logo{display:none}.top.greets{grid-template-columns:36px minmax(0,1fr) max-content}.hello h2{white-space:normal;text-wrap:balance;overflow-wrap:anywhere}}
+@media (max-width:520px){.hello .logo{display:none}.hello h2{white-space:normal;text-wrap:balance;overflow-wrap:anywhere}}
 .door{max-width:440px;margin:6vh auto;padding:28px}.door h2{margin:0 0 4px}
 body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.alone .tip{display:none}body.alone .app{display:block}
 

@@ -63,7 +63,7 @@ def test_a_recent_search_can_be_pressed_on_home_on_an_iphone():
         css = f.read()
     phone = _part(css, "/* phone */", "@media (min-width:821px){.tabbar")
     button = ".top.greets .q:has(input:placeholder-shown):not(:focus-within)"
-    assert button + "{width:36px" in phone and button + " .sugbox{display:none}" in phone
+    assert button + "{width:36px" in phone and button + " .sugbox{display:none}" in css         # a round button at every width now
 
 
 # ---------------------------------------------------------------- the menu
