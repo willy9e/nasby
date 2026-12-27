@@ -24,6 +24,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - **"Clean up" is called that in the side menu's list too**, where it said "Free up space".
 - Text comes in seven sizes and corners in five, where there were 24 and 19.
 
+### Fixed
+- **On a touch screen every button and list to choose from is at least 44 px high.** Some in Settings, Tasks, Setup, Search
+  and Review were still smaller.
+- **A drive isn't called healthy when nothing checks the drives any more.** Status says since when they aren't checked.
+
 ## 0.31.0 - 2026-12-27
 
 ### Changed
