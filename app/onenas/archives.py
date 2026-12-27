@@ -185,7 +185,7 @@ def _why(code: int, said: str, password: str) -> Refused:
 def _only_links(said: str) -> bool:
     """Did nothing go wrong but links that were left out?"""
     errors = [line for line in said.splitlines() if line.startswith("ERROR")]
-    ours = r"Dangerous link path|Cannot create (hard|symbolic) link|Cannot set file attribute"
+    ours = r"Dangerous link path|Cannot create (hard|symbolic) link|Temporary link file is not empty|Cannot set file attribute"
     return bool(errors) and all(re.search(ours, e) for e in errors) and any(" link" in e for e in errors)
 
 

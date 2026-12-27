@@ -120,7 +120,7 @@ jobs:
         run: docker run --rm -e MEANING_MODEL=/tmp/meaning -e DATABASE_URL=postgresql://x -v "$PWD/tests/meaning_check.py:/meaning_check.py:ro" -v "$PWD/tests/ai:/ai:ro" onenas:ci python /meaning_check.py
       - name: Shipping labels printed or scanned sideways are turned and read (the real OCR)
         run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/label_check.py:/label_check.py:ro" onenas:ci python /label_check.py
-      - name: The image unpacks a RAR with a password
+      - name: The image unpacks a RAR with a password, and nothing outside the folder it's for
         run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/rar_check.py:/rar_check.py:ro" onenas:ci python /rar_check.py
       - name: The image can convert video on a graphics chip, and starts on a NAS without one
         run: |

@@ -1,7 +1,13 @@
-"""Run inside the built image (CI): does its 7z unpack a RAR5 with a password? (7zip-rar, from Debian's non-free.)"""
+"""Run inside the built image (CI), with the 7-Zip a NAS gets, which isn't the version the tests have: does it unpack a RAR5
+with a password (7zip-rar, from Debian's non-free), and does a tar made to do harm still come to nothing outside its folder?"""
 import base64
+import io
+import os
 import subprocess
+import tarfile
 import tempfile
+
+from onenas import archives
 
 RAR = """
 UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAxnwFcFwCAzywBAT0A6SDAm6gNKOAAwENdG9wL3N1Yi9iLmJpbjABAAMPyIlfBPd/aQ/p6wRxwenx3WCjoJeeYM3+
@@ -24,3 +30,34 @@ with tempfile.TemporaryDirectory() as d:
     with open(f"{d}/out/top/a.txt", "rb") as f:
         assert f.read() == b"hello from a rar\n"
 print("ok: a RAR with a password unpacks")
+
+with tempfile.TemporaryDirectory() as d:
+    theirs, out = f"{d}/theirs", f"{d}/a/b/out"
+    os.makedirs(theirs)
+    os.makedirs(out)
+    with open(f"{theirs}/kept.txt", "w") as f:
+        f.write("precious")
+    with tarfile.open(f"{d}/x.tar", "w") as t:
+        def link(name, to, kind):
+            i = tarfile.TarInfo(name)
+            i.type, i.linkname = kind, to
+            t.addfile(i)
+
+        def file(name, body):
+            i = tarfile.TarInfo(name)
+            i.size = len(body)
+            t.addfile(i, io.BytesIO(body))
+        link("sym", theirs, tarfile.SYMTYPE)
+        file("sym/kept.txt", b"written through a link")
+        for n, to in (("hard", f"{theirs}/kept.txt"), ("hard2", "../../../theirs/kept.txt")):
+            link(n, to, tarfile.LNKTYPE)
+            file(n, b"written through a second name")
+        for n in ("../../../theirs/kept.txt", f"{theirs}/kept.txt", "../../../theirs/new.txt"):
+            file(n, b"written by its path")
+    archives.SPARE = 0
+    archives._extract(archives.Job(1, "x.tar"), f"{d}/x.tar", out, [""], [], ["sym"], None)
+    archives._tidy(out, d)
+    assert os.listdir(theirs) == ["kept.txt"] and open(f"{theirs}/kept.txt").read() == "precious"
+    assert os.stat(f"{theirs}/kept.txt").st_nlink == 1 and sorted(os.listdir(d)) == ["a", "theirs", "x.tar"]
+    assert not [x for r, ds, fs in os.walk(out) for x in ds + fs if os.path.islink(os.path.join(r, x))]
+print("ok: a tar made to do harm wrote nothing outside its folder")
