@@ -29,6 +29,20 @@ export const SET_SUB: Record<string, string> = { welcome: "What OneNAS should kn
   connect: "Calendars, Home Assistant, transcripts and photo descriptions.", cloud: "Copy cloud drives onto the NAS.",
   appearance: "Make OneNAS yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of OneNAS, and how often to look for them." };
 
+/** The set-up's steps in five stages: one line of progress instead of twelve pills */
+const STAGES: [name: string, steps: string[]][] = [["Your files", ["welcome", "drives"]], ["Extras", ["ai", "addons", "immich"]], ["Filing", ["organize", "inbox"]],
+  ["Connections", ["alerts", "connect", "cloud"]], ["Finish", ["updates", "done"]]];
+const OPTIONAL = ["ai", "addons", "immich", "inbox", "alerts", "connect", "cloud"];
+
+function stagesHTML(steps: typeof STEPS, i: number) {
+  const at = (k: string) => steps.findIndex(s => s[0] === k), now = Math.max(0, STAGES.findIndex(s => s[1].includes(steps[i][0])));
+  const name = STAGES[now][0];
+  return `<nav class="wzprog" aria-label="Set-up progress"><ol class="wzstages">${STAGES.map(([n, keys], j) => `<li class="${j === now ? "on" : j < now ? "done" : ""}"><a href="#/setup/${keys[0]}" ${j === now ? 'aria-current="step"' : ""}><span>${j < now ? "✓ " : ""}${n}</span></a></li>`).join("")}</ol>
+    <b class="wznow" aria-hidden="true">${name}</b>
+    <div class="wzsteps">${STAGES[now][1].map(k => { const j = at(k); return `<a href="#/setup/${k}" class="${j === i ? "on" : ""}" ${j === i ? 'aria-current="page"' : ""}>${j < i ? "✓ " : ""}${steps[j][1]}</a>`; }).join("")}
+      <span class="small muted right">Step ${i + 1} of ${steps.length}</span></div></nav>`;
+}
+
 export const STEPS: [step: string, label: string][] = [["welcome", "Welcome"], ["drives", "Drives & folders"], ["ai", "Smart features"], ["addons", "Add-ons"], ["immich", "Immich"], ["organize", "Organizing"], ["inbox", "Inbox & email"], ["alerts", "Alerts"], ["connect", "Connections"], ["cloud", "Cloud drives"], ["appearance", "Appearance"], ["updates", "Updates"], ["done", "Finish"]];
 
 // Settings, grouped (the setup wizard still walks STEPS one at a time)
@@ -130,7 +144,6 @@ export async function viewSettings(params: Params, rest?: string) {
   if (!here()) return;
   const steps = wizard ? STEPS.filter(s => s[0] !== "appearance") : STEPS.filter(s => s[0] !== "done");
   const i = Math.max(0, steps.findIndex(s => s[0] === S.step));
-  const base = wizard ? "setup" : "settings";
   const buttons = S.step === "appearance" ? "" : `<div class="row wrap setbtns">
       ${wizard && i > 0 ? `<button data-act="wzGo" data-to="${steps[i - 1][0]}">Back</button>` : ""}
       <span class="right row">
@@ -140,7 +153,8 @@ export async function viewSettings(params: Params, rest?: string) {
       </span></div>${wizard && S.step !== "done" ? `<p class="small muted" style="text-align:right;margin-top:10px"><a href="javascript:void 0" data-act="wzLater">Not now: take me to OneNAS</a>. Everything here is in Settings too.</p>` : ""}`;
   view().innerHTML = wizard ? `<div class="wizard">
     <h2>Set up OneNAS</h2><p class="muted">A few quick steps. You can change any of this later in Settings.</p>
-    <div class="steps">${steps.map(([k, l], j) => `<a href="#/${base}/${k}" class="${k === S.step ? "on" : ""} ${j < i ? "done" : ""}"><span class="num">${j < i ? "✓" : j + 1}</span>${l}</a>`).join("")}</div>
+    ${stagesHTML(steps, i)}
+    <div class="wzhead"><h3>${steps[i][1]}</h3>${OPTIONAL.includes(steps[i][0]) ? `<span class="chip">Optional</span>` : ""}</div>
     <div class="card wz" id="wz">${(SETUP_PARTS[S.step] ?? [S.step]).map(p => WZ[p]()).join("")}</div>${buttons}</div>`
     : `<div class="setwrap">
     <nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
