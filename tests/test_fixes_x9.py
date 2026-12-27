@@ -455,7 +455,7 @@ def test_saving_a_search_is_offered_only_to_whoever_the_nas_lets(cl):
     assert who["Lim"].get("/api/saved").status_code == who["Edlim"].get("/api/saved").status_code == 403
     assert "export const canAll = (right: Right) => can(right) && !limited();" in _src("router.ts")
     # the results page's Save
-    assert '${canAll("organize") ? `<button class="sm" data-act="saveSearch">' in _src("search.ts")
+    assert '${canAll("organize") ? `<button data-act="saveSearch">' in _src("search.ts")
     # the menu's list: run by everyone who can read it, changed by who may
     saved = _part(_src("router.ts"), "export function renderSaved() {", "\n}\n")
     assert 'off = where === "hide" || limited()' in saved and saved.count('classList.toggle("hidden", off)') == 2

@@ -52,6 +52,7 @@ SPEC: dict[str, tuple[str, Any, Any]] = {
     "search.layout": ("enum", "list", ("list", "grid")),
     "search.limit": ("int", 50, (20, 200)),
     "search.snippets": ("bool", True, None),
+    "search.roomy": ("bool", False, None),
     "search.mode": ("enum", "smart", ("smart", "exact")),
     "search.history": ("bool", True, None),
     "search.suggest": ("bool", True, None),

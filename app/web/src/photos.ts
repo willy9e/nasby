@@ -2,7 +2,7 @@ import type { Actions, MapFile, MapPoints, NasPhotos, Params, Photo, PhotoPage, 
 import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPhone, ls } from "./dom";
 import { go, render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
-import { pref } from "./prefs";
+import { optsButton, pref } from "./prefs";
 
 export async function viewPhotos(params: Params) {
   const here = onPage("photos", "videos"), kind = params.kind || "";             // "photos" | "videos" | "" (both)
@@ -15,9 +15,9 @@ export async function viewPhotos(params: Params) {
   const q = params.q || "";
   const seg = together ? `<div class="segl">${[["", "All"], ["photos", "Photos"], ["videos", "Videos"]].map(([k, l]) =>
     `<a href="#/photos${k || q ? "?" + new URLSearchParams({ ...(k ? { kind: k } : {}), ...(q ? { q } : {}) }) : ""}" class="${kind === k ? "on" : ""}">${l}</a>`).join("")}</div>` : "";
-  view().innerHTML = `<div class="row wrap toolbar" style="margin-bottom:12px;gap:10px">${nas && !S.cfg.pictures ? `<span class="muted small">Photos and videos in the NAS's folders</span>` : `<form class="row grow" id="pform" style="max-width:560px"><input class="grow" name="q" placeholder="${nas ? `Describe ${what}: dog on the beach, red car at night…` : `Search ${what}: beach, birthday, a person's name…`}" value="${esc(q)}" ${nas ? `maxlength="300"` : ""}><button class="primary">Search</button></form>`}${seg}
+  view().innerHTML = `<div class="toolbar phead media"><h2>${kind === "videos" ? "Videos" : "Photos"}</h2>${nas && !S.cfg.pictures ? `<span class="muted count">Photos and videos in the NAS's folders</span>` : `<form class="row grow" id="pform"><input class="grow" name="q" placeholder="${nas ? `Describe ${what}: dog on the beach, red car at night…` : `Search ${what}: beach, birthday, a person's name…`}" value="${esc(q)}" ${nas ? `maxlength="300"` : ""}><button class="primary">Search</button></form>`}${seg}
     ${q ? `<a href="#/${base}${together && kind ? "?kind=" + kind : ""}" class="small">Back to timeline</a>` : ""}
-    <label class="psize small muted" title="Thumbnail size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${tileSize()}" data-act="ptile" aria-label="Thumbnail size"></label></div><div id="pbody"></div><div id="psent" style="height:40px"></div>`;
+    <span class="right row"><label class="psize small muted" title="Thumbnail size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${tileSize()}" data-act="ptile" aria-label="Thumbnail size"></label>${optsButton(base)}</span></div><div id="pbody"></div><div id="psent" style="height:40px"></div>`;
   applyTileSize();
   const pf = $maybe("#pform");
   if (nas && runsIt()) pictureNote();
@@ -114,10 +114,11 @@ export const nasTile = (a: { id: number; name: string; kind: string | null; sens
 async function pictureNote() {
   const d = await api<PictureState>("/api/pictures").catch(() => null), b = $maybe("#pbody"); if (!d || !b) return;
   $maybe("#picnote")?.remove();
-  const html = d.downloading ? `${icon("spin")} Downloading the part that recognizes pictures… ${d.percent ?? 0}%` : !d.on || !d.ready ? `<span class="grow">${d.error ? `<span class="err">${esc(d.error)}</span> ` : ""}Search your photos by what's in them, like “dog on the beach”. It runs on the NAS; no photo leaves it.</span><button class="sm primary" data-act="picOn">Turn on (${fmtBytes(d.bytes)} download)</button><button class="x" data-act="picNo" aria-label="Not now">${icon("x")}</button>`
+  const offer = !d.downloading && (!d.on || !d.ready);
+  const html = d.downloading ? `${icon("spin")} Downloading the part that recognizes pictures… ${d.percent ?? 0}%` : offer ? `${icon("search")}<span class="grow">${d.error ? `<span class="err">${esc(d.error)}</span> ` : ""}Search your photos by what's in them, like “dog on the beach”. It runs on the NAS; no photo leaves it.</span><button class="sm primary" data-act="picOn">Turn on (${fmtBytes(d.bytes)} download)</button><button class="x" data-act="picNo" aria-label="Not now">${icon("x")}</button>`
     : d.left ? `${icon("spin")} Learning what's in your photos: ${d.left.toLocaleString()} to go. Search finds the ones done so far.` : "";
-  if (!html || ((!d.on || !d.ready) && !d.downloading && ls("picno") === "1")) return;
-  b.insertAdjacentHTML("beforebegin", `<div class="note small row" id="picnote">${html}</div>`);
+  if (!html || (offer && ls("picno") === "1")) return;
+  b.insertAdjacentHTML("beforebegin", `<div class="${offer ? "offer" : "note small row"}" id="picnote">${html}</div>`);
   if (d.downloading) setTimeout(async () => { if ($maybe("#picnote")) { await pictureNote(); const n = await api<PictureState>("/api/pictures").catch(() => null); if (n?.on && n.ready) { S.cfg.pictures = true; render(); } } }, 2500);
 }
 
@@ -160,9 +161,10 @@ export async function viewMap(params: Params) {
   const here = onPage("map");
   renderNav("map");
   const show = params.show || pref("map.show");
-  view().innerHTML = `<div class="toolbar wrap"><h2 style="margin:0">Map</h2>
+  view().innerHTML = `<div class="toolbar phead"><h2>Map</h2><span id="mapinfo" class="muted count"></span>
       <div class="segl" id="mapseg">${[["all", "Everything"], ["media", "Photos & videos"], ["files", "Other files"]].map(([k, l]) => `<a href="#/map?show=${k}" class="${show === k ? "on" : ""}">${l}</a>`).join("")}</div>
-      <span id="mapinfo" class="small muted"></span></div>
+      <span class="right row">${optsButton("map")}</span></div>
+    <p class="muted small" id="mapnone"></p>
     <div id="map" class="mapbox"><div class="empty">Loading map…</div></div>`;
   let pts: MapPoints;
   try { [, pts] = await Promise.all([loadMapLib(), api<MapPoints>("/api/map/points")]); }
@@ -243,10 +245,10 @@ export async function viewMap(params: Params) {
     nMedia ? `<span class="mkey media"></span>${nMedia === 1 ? "1 photo or video" : `${nMedia.toLocaleString()} photos & videos`}` : "",
     other.length ? `<span class="mkey files"></span>${other.length.toLocaleString()} other file${other.length === 1 ? "" : "s"}` : "",
     pts.immich_error ? `<span class="err">${esc(pts.immich_error)}</span>` : "",
-    // an empty map: is it this tab only, or does nothing have a place yet?
-    bounds.length || pts.immich_error ? "" : show === "files" && nMedia ? "No other files have a location."
-      : `${show === "media" && other.length ? "No photos or videos have a location yet" : "Nothing with a location yet"}. Photos from a phone usually have one; ${S.cfg.immich ? "Immich needs to finish reading them first" : "they show here once OneNAS has read them"}.`,
   ].filter(Boolean).join(" · ");
+  // an empty map: is it this tab only, or does nothing have a place yet? It's a sentence, so it stands under the header
+  $("#mapnone").textContent = bounds.length || pts.immich_error ? "" : show === "files" && nMedia ? "No other files have a location."
+      : `${show === "media" && other.length ? "No photos or videos have a location yet" : "Nothing with a location yet"}. Photos from a phone usually have one; ${S.cfg.immich ? "Immich needs to finish reading them first" : "they show here once OneNAS has read them"}.`;
   S.cleanup = () => map.remove();
 }
 

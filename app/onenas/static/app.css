@@ -1104,6 +1104,25 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
 /* Smart features: "On" and its button beside the words, level with each other; under them on a phone */
 #smart .it{align-items:center;cursor:default}#smart .it:hover{border-color:var(--line)}#smart .it>.chip,#smart .it>button{flex:none}
 @media (max-width:640px){#smart .it{flex-wrap:wrap}#smart .it>.grow{flex:1 0 100%}#smart .it>button{margin-left:auto}}
+/* Search, Photos, Videos, Music and Movies & books: their headers, and an offer to turn something on */
+#mapnone:empty{display:none}
+.shead #total{font-size:var(--t-m);font-weight:500}
+.phead.media>form{max-width:560px;min-width:200px}
+.phead.media .psize{margin:0}
+.phead.music>input[type=search]{max-width:260px;margin-left:auto}
+.phead.library input[type=search]{width:220px}
+@media (max-width:1100px){.phead.library input[type=search]{width:160px}}
+.offer{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px 12px 10px 16px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--card)}
+.offer>svg.i{flex:none;width:20px;height:20px;color:var(--accent)}
+.offer>.x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;background:none;color:var(--muted)}
+.offer>.x svg{width:16px;height:16px}
+@media (max-width:520px){
+  .offer{flex-wrap:wrap}.offer>.grow{flex-basis:calc(100% - 104px)}.offer>.x{order:1}.offer>.primary{order:2;margin-left:32px}
+  .phead.media>form,.phead.media>.count{order:1;flex:1;min-width:0}.phead.media .psize{order:2;margin-left:auto}.phead.media .psize input{width:72px}
+  .phead.media>.segl{order:-2}.phead.media .segl a{padding-inline:8px}
+  .phead.music>input[type=search]{flex:1;min-width:0;max-width:none;margin:0}
+  .phead.library>.count{font-size:var(--t-s)}.phead.library input[type=search]{flex:1 1 60px;min-width:0}.phead.library select{max-width:104px}
+}
 /* fingers: nothing to tap is smaller than 44px (last, to win over the sizes above) */
 @media (pointer:coarse){
   .top .iconbtn,.top button.ghost{min-width:44px;min-height:44px}
@@ -1113,6 +1132,7 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
   .toolbar select{min-height:44px}
   .es>.btn,.es>button{display:inline-flex;align-items:center;min-height:44px}
   .bmore summary{width:44px;height:44px}.bmore>span button{min-height:44px}
+  .offer>.x{width:44px;height:44px}.phead input[type=search],.phead select,.phead.media>form input{min-height:44px}
   .folder .fmenu{min-width:44px;min-height:44px}
   .viewseg{padding:0}.viewseg button{height:44px}
   .tip .iconbtn{width:44px;height:44px;margin:-8px -6px}

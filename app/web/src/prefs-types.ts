@@ -29,6 +29,7 @@ export interface PrefValues {
   "search.layout": "list" | "grid";
   "search.limit": number;
   "search.snippets": boolean;
+  "search.roomy": boolean;
   "search.mode": "smart" | "exact";
   "search.history": boolean;
   "search.suggest": boolean;
@@ -159,6 +160,7 @@ export const PREF_DEFAULTS: PrefValues = {
   "search.layout": "list",
   "search.limit": 50,
   "search.snippets": true,
+  "search.roomy": false,
   "search.mode": "smart",
   "search.history": true,
   "search.suggest": true,

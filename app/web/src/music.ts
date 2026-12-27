@@ -4,7 +4,7 @@ import { $, $$, $maybe, api, esc, emptyHTML, guard, icon, ls, need, toast } from
 import { A } from "./events";
 import { refreshPending } from "./main";
 import { canAll, render, runsIt } from "./router";
-import { pref } from "./prefs";
+import { optsButton, pref } from "./prefs";
 import { S, onPage, sameAddress, view } from "./state";
 
 export const MU_TABS: [tab: string, label: string][] = [["albums", "Albums"], ["recent", "Recently added"], ["artists", "Artists"], ["songs", "Songs"], ["playlists", "Playlists"]];
@@ -32,9 +32,9 @@ export const coverHTML = (id: number | null | undefined, cls = "") => id ? `<spa
 export async function viewMusic(params: Params) {
   const here = onPage("music");
   const tab = params.tab || ({ tracks: "songs" } as Record<string, string>)[pref("music.tab")] || pref("music.tab"), q = params.q || "", artist = params.artist, album = params.album;
-  const head = (n: string) => `<div class="toolbar"><h2 style="margin:0">Music</h2>${n}
-      <input type="search" class="right" data-act="muQ" placeholder="Search music…" value="${esc(q)}" maxlength="100" aria-label="Search music" style="max-width:260px">
-      ${runsIt() ? `<button class="sm" data-act="muOrganize" title="Suggest where audio files outside your music folder belong">Find where music belongs</button>` : ""}</div>`;
+  const head = (n: string) => `<div class="toolbar phead music"><h2>Music</h2>${n ? `<span class="muted count">${n}</span>` : ""}
+      <input type="search" data-act="muQ" placeholder="Search music…" value="${esc(q)}" maxlength="100" aria-label="Search music">
+      ${runsIt() ? `<button class="sm" data-act="muOrganize" title="Suggest where audio files outside your music folder belong">Find where music belongs</button>` : ""}${optsButton("music")}</div>`;
   if (params.playlist) {
     const pl = await api<PlaylistDetail>(`/api/music/playlists/${Number(params.playlist)}`), t = pl.tracks;
     if (!here()) return;
@@ -76,13 +76,13 @@ export async function viewMusic(params: Params) {
     const t = await api<Item[]>(`/api/music/tracks?q=${encodeURIComponent(q)}&limit=1000`);
     if (!here()) return;
     S.muList = t;
-    view().innerHTML = `${head(`<span class="muted small">${t.length.toLocaleString()} song${t.length === 1 ? "" : "s"}${t.length === 1000 ? " (first 1,000)" : ""}</span>`)}${muTabs(tab, q)}${t.length ? `<div class="row" style="margin-bottom:12px">${playBtns(t.length)}</div>${tracksHTML(t, true, false)}` : muEmpty(q)}`;
+    view().innerHTML = `${head(`${t.length.toLocaleString()} song${t.length === 1 ? "" : "s"}${t.length === 1000 ? " (first 1,000)" : ""}`)}${muTabs(tab, q)}${t.length ? `<div class="row" style="margin-bottom:12px">${playBtns(t.length)}</div>${tracksHTML(t, true, false)}` : muEmpty(q)}`;
     return;
   }
   if (tab === "artists" && !artist) {
     const a = await api<Artist[]>(`/api/music/artists?q=${encodeURIComponent(q)}`);
     if (!here()) return;
-    view().innerHTML = `${head(`<span class="muted small">${a.length.toLocaleString()} artist${a.length === 1 ? "" : "s"}</span>`)}${muTabs(tab, q)}
+    view().innerHTML = `${head(`${a.length.toLocaleString()} artist${a.length === 1 ? "" : "s"}`)}${muTabs(tab, q)}
       ${a.length ? `<div class="list">${a.map(x => `<a class="it" href="#/music?tab=albums&artist=${encodeURIComponent(x.artist)}"><div class="tn">${coverHTML(x.cover)}</div><div class="grow"><div class="name">${esc(x.artist)}</div>
         <div class="path">${x.albums} album${x.albums === 1 ? "" : "s"} · ${x.n} song${x.n === 1 ? "" : "s"}</div></div></a>`).join("")}</div>` : muEmpty(q)}`;
     return;
@@ -90,7 +90,7 @@ export async function viewMusic(params: Params) {
   const [d, cont] = await Promise.all([api<{ albums: Album[]; tracks: number; artists: number }>(`/api/music/albums?q=${encodeURIComponent(q)}${artist ? `&artist=${encodeURIComponent(artist)}` : ""}`),
     artist || q ? [] : api<Item[]>("/api/music/continue")]);
   if (!here()) return;
-  view().innerHTML = `${head(`<span class="muted small">${d.tracks.toLocaleString()} song${d.tracks === 1 ? "" : "s"} · ${d.artists.toLocaleString()} artist${d.artists === 1 ? "" : "s"}</span>`)}${artist ? `<a class="small" href="#/music?tab=artists">‹ Artists</a><h3>${esc(artist)}</h3>` : muTabs("albums", q)}
+  view().innerHTML = `${head(`${d.tracks.toLocaleString()} song${d.tracks === 1 ? "" : "s"} · ${d.artists.toLocaleString()} artist${d.artists === 1 ? "" : "s"}`)}${artist ? `<a class="small" href="#/music?tab=artists">‹ Artists</a><h3>${esc(artist)}</h3>` : muTabs("albums", q)}
     ${continueHTML(cont)}${d.albums.length ? albumCards(d.albums) : muEmpty(q)}`;
 }
 

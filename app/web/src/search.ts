@@ -1,6 +1,6 @@
 import type { Actions, FacetRow, Facets, Params, PersonPage, PhotoSearch, PictureHits, SearchResult, Suggestions } from "./types";
 import { $, $maybe, KIND_LABEL, SORT_LABEL, api, errText, esc, guard, icon, ls, qs, typeName } from "./dom";
-import { pref } from "./prefs";
+import { optsButton, pref } from "./prefs";
 import { itemsHTML, layoutButtons, thumbHTML } from "./items";
 import { nasTile, photoTile } from "./photos";
 import { canAll, go, setParams } from "./router";
@@ -43,11 +43,11 @@ export async function viewSearch(params: Params) {
   view().innerHTML = `<div class="split">
     <div class="facets" id="facets"><div class="muted small">Loading filters…</div></div>
     <div class="grow">
-      <div class="toolbar"><strong id="total" class="muted"></strong>
+      <div class="toolbar shead"><strong id="total" class="muted"></strong>
         ${params.q ? `<select data-act="mode" aria-label="Search mode">
           ${[["hybrid", "Smart + keyword"], ["keyword", "Keyword"], ["semantic", "Smart only"]].map(([v, l]) => `<option value="${v}" ${(params.mode || usualMode(params)) === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
         <select data-act="sort" aria-label="Sort">${Object.entries(SORT_LABEL).filter(([k]) => params.q || k !== "relevance").map(([k, l]) => `<option value="${k}" ${(params.sort || usualSort(params)) === k ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <span class="right row">${layoutButtons()}${canAll("organize") ? `<button class="sm" data-act="saveSearch">${icon("star")}<span class="hide-sm">Save</span></button>` : ""}<button class="sm" data-act="saveSmart" title="Save as a smart album: an album that keeps itself up to date">${icon("album")}<span class="hide-sm">Smart album</span></button></span>
+        <span class="right row">${layoutButtons()}${moreMenu()}</span>
       </div>
       <div class="chips active-filters" id="activef" style="margin-bottom:10px"></div>
       <div id="note"></div><div id="photostrip"></div><div id="picstrip"></div>
@@ -63,6 +63,15 @@ export async function viewSearch(params: Params) {
   // Refused (a size or a date the NAS can't read): it says why where the results would be, until it's put right
   const box = $("#results");
   await loadResults(true).catch((e: unknown) => { box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; });
+}
+
+/** What a search can do beyond the buttons beside it, and the page's options */
+function moreMenu() {
+  return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
+    <button data-act="selecting">${icon("check")}<span>${S.selecting ? "Stop selecting" : "Select"}</span></button>
+    ${canAll("organize") ? `<button data-act="saveSearch">${icon("star")}<span>Save</span></button>` : ""}
+    <button data-act="saveSmart" title="Save as a smart album: an album that keeps itself up to date">${icon("album")}<span>Smart album</span></button>
+    ${optsButton("search")}</span></details>`;
 }
 
 // ---------------------------------------------------------------- recent searches (this browser)

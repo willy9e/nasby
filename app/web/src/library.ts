@@ -5,12 +5,13 @@ import { $, $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { hms, marked, playOn, playQueue } from "./music";
 import { openPlayer } from "./player";
 import { openReader, readable } from "./reader";
-import { pref } from "./prefs";
+import { optsButton, pref } from "./prefs";
 import { parseHash, render, runsIt } from "./router";
 import { onPage, sameAddress, view } from "./state";
 
 type Tab = "movies" | "shows" | "books" | "audiobooks";
 const TABS: [Tab, string, string][] = [["movies", "Movies", "film"], ["shows", "TV shows", "tv"], ["books", "Books", "book"], ["audiobooks", "Audiobooks", "headphones"]];
+const COUNTED: Record<Tab, [string, string]> = { movies: ["movie", "movies"], shows: ["show", "shows"], books: ["book", "books"], audiobooks: ["audiobook", "audiobooks"] };
 const TAB_OF: Record<string, Tab> = { movie: "movies", episode: "shows", show: "shows", book: "books", audiobook: "audiobooks" };
 let one: LibOne | null = null, going: LibGoing[] = [];
 
@@ -44,7 +45,7 @@ export async function viewLibrary(params: Params, rest?: string) {
   const tab = TABS.find(x => x[0] === t)?.[0];
   if (tab && Number(id)) return viewOne(tab, Number(id));
   const here = onPage("library");
-  const head = (right = "") => `<div class="toolbar"><h2 style="margin:0">Movies &amp; books</h2><span class="right row">${right}</span></div>`;
+  const head = (right = "", count = "") => `<div class="toolbar phead library"><h2>Movies &amp; books</h2>${count ? `<span class="muted count">${count}</span>` : ""}<span class="right row">${right}${optsButton("library")}</span></div>`;
   if (!tab) {
     const d = await api<Library>("/api/library");
     if (!here()) return;
@@ -62,10 +63,10 @@ export async function viewLibrary(params: Params, rest?: string) {
   const d = await api<LibList>(`/api/library/${tab}/list?q=${encodeURIComponent(q)}&sort=${sort}&genre=${encodeURIComponent(genre)}`);
   if (!here()) return;
   const sorts: [string, string][] = [["title", "Title"], ["added", "Newest here"], ["year", "Year"], ...(tab === "books" || tab === "audiobooks" ? [["author", "Author"] as [string, string]] : [["rating", "Rating"] as [string, string]])];
-  view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search" style="max-width:220px">
+  view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search">
       ${d.genres.length ? `<select id="libg" aria-label="Genre"><option value="">Every genre</option>${d.genres.map(g => `<option ${g === genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
       <select id="libs" aria-label="Sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${l}</option>`).join("")}</select>
-      ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`)}
+      ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`, `${d.items.length.toLocaleString()} ${COUNTED[tab][d.items.length === 1 ? 0 : 1]}`)}
     ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${d.items.map(cardHTML).join("")}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : libEmpty(tab)}`;
   random = d.items.filter(x => x.seen < x.n).map(x => x.id);
   const jump = (p: Record<string, string>) => { const n = new URLSearchParams(Object.entries({ q, sort: params.sort || "", genre, ...p }).filter(([, v]) => v)).toString(); location.hash = `#/library/${tab}${n ? "?" + n : ""}`; };

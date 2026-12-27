@@ -187,11 +187,14 @@ export async function saveItem(patch: Partial<Record<keyof Item, unknown>>, reop
   });
 }
 
-/** Marks the row of the file whose details are open. In a wide window Browse's list makes room for them (.pvdock in app.css) */
+/** Marks the row of the file whose details are open. In a wide window Browse's and Search's lists make room for them (.pvdock in app.css) */
 function markOpen(id: number | null) {
   $$("#results .it.on").forEach(x => x.classList.remove("on"));
   if (id !== null) $$(`#results .it[data-id="${id}"]`).forEach(x => x.classList.add("on"));
-  document.documentElement.classList.toggle("pvdock", id !== null && parseHash().route === "browse");
+  const root = document.documentElement, route = parseHash().route;
+  // Search has its filters beside the list too: it docks only where the list keeps 420 px (380 + 12 go to the details)
+  const room = () => ($maybe("#results")?.clientWidth ?? 0) - (root.classList.contains("pvdock") ? 0 : 392) >= 420;
+  root.classList.toggle("pvdock", id !== null && (route === "browse" || route === "search" && room()));
 }
 
 export function closePreview() { asked++; markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }

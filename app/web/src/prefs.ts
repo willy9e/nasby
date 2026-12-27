@@ -103,6 +103,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
     { k: "search.sort", label: "Sort results by", opts: [["relevance", "Best match"], ["newest", "Newest"], ["oldest", "Oldest"], ["largest", "Largest"], ["name", "Name"]] },
     { k: "search.layout", label: "Show results as", opts: [["list", "A list"], ["grid", "A grid"]] },
     { k: "search.limit", label: "Results per page" },
+    { k: "search.roomy", label: "Roomy rows", opts: yes("On: a card for each file, with its summary and tags", "Off: two lines in columns") },
     { k: "search.snippets", label: "Text matches under each result", opts: yes("Show them", "Hide them") },
     { k: "search.mode", label: "Search for", opts: [["smart", "Meaning too (smart, with the AI)"], ["exact", "The exact words only"]] },
     { k: "search.suggest", label: "Suggestions while you type", opts: yes("Show the best matches as you type", "Off") },

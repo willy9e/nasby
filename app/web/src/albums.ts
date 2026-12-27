@@ -27,7 +27,7 @@ export async function viewAlbums(_p: unknown, rest?: string) {
   const here = onPage("albums"), list = await api<AlbumCard[]>("/api/albums");
   if (!here()) return;
   const mine = list.filter(a => a.mine), shared = list.filter(a => !a.mine);
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Albums</h2><span class="right row"><button class="sm primary" data-act="albumNew">${icon("plus")} New album</button><button class="sm" data-act="albumNewSmart">${icon("search")} New smart album</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Albums</h2><span class="muted count">${list.length.toLocaleString()} album${list.length === 1 ? "" : "s"}</span><span class="right row"><button class="sm primary" data-act="albumNew">${icon("plus")} New album</button><button class="sm" data-act="albumNewSmart">${icon("search")} New smart album</button></span></div>
     <p class="muted small">Pick photos and files for an album from Photos, Search or Browse (Select, then Add to album), or make a smart album: a search that keeps itself up to date ("receipts this year", "Anna at the beach"). Share an album with the other accounts on this NAS.</p>
     <div id="albumform"></div>
     ${mine.length ? `<div class="albumgrid">${mine.map(albumCard).join("")}</div>` : emptyHTML("album", "No albums yet")}

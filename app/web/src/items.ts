@@ -59,8 +59,14 @@ export const tnHTML = (it: Item) => it.live_id && pref("photos.live")
   : it.kind === "video" && pref("photos.autoplay") ? `<div class="tn hoverplay" data-live-src="/api/file/${it.id}">${thumbHTML(it)}</div>`
   : `<div class="tn">${thumbHTML(it)}</div>`;
 
-/** Browse's list is rows of two lines in columns, unless its options ask for the roomy cards. Search keeps the cards: they show the words found */
-const dense = () => S.layout === "list" && !pref("browse.roomy") && parseHash().route === "browse";
+/** Browse's and Search's lists are rows of two lines in columns, unless the page's options ask for the roomy cards */
+const dense = () => { const r = parseHash().route; return S.layout === "list" && (r === "browse" && !pref("browse.roomy") || r === "search" && !pref("search.roomy")); };
+
+/** The words found, as a row's second line. It's cut at the end, so what comes long before the first of them is left out */
+function why(s: string) {
+  const at = s.indexOf("<mark>");
+  return `…${snip(at > 30 ? s.slice(s.indexOf(" ", at - 24) + 1 || at) : s)}…`;
+}
 
 /** The color of the small tag with a file's type on its picture */
 const EXT_TONE: Record<string, string> = { pdf: "pdf", document: "doc", spreadsheet: "xls", finance: "xls", image: "img" };
@@ -69,10 +75,12 @@ function rowHTML(it: Item, ck: string) {
   const type = it.doc_type ? typeName(it.doc_type) : "", ext = (it.ext || "").replace(".", "").slice(0, 4);
   let facts = [esc(type.charAt(0).toUpperCase() + type.slice(1)), esc(it.correspondent), money(it.amount)].filter(Boolean);
   if (!facts.length) facts = [it.title ? esc(it.name) : "", where(it)].filter(Boolean);        // nothing is known about it yet
+  else if (parseHash().route === "search") facts.push(where(it));                              // what's found comes from all over
+  const found = parseHash().route === "search" && pref("search.snippets") && it.snippet;
   const open = S.current?.id === it.id && $("#pv").classList.contains("open");
   return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}${open ? " on" : ""}" data-act="open" data-id="${it.id}">${ck}
     <span class="tnbox">${tnHTML(it)}${ext ? `<em class="ext ${EXT_TONE[it.kind ?? ""] ?? ""}">${esc(ext)}</em>` : ""}</span>
-    <div class="grow"><div class="name" title="${esc(it.name)}">${esc(it.title || it.name)}</div><div class="path">${facts.join(" · ")}</div></div>
+    <div class="grow"><div class="name" title="${esc(parseHash().route === "search" ? it.path : it.name)}">${esc(it.title || it.name)}</div><div class="path">${found ? why(found) : facts.join(" · ")}</div></div>
     ${it.expires ? `<span class="c-due">${dueChip(it.expires)}</span>` : `<span class="c-due none" aria-hidden="true">–</span>`}
     <span class="c-size">${fmtBytes(it.size)}</span><span class="c-date">${fmtDate(it.mtime)}</span></div>`;
 }
@@ -123,13 +131,9 @@ export function itemsHTML(items: Item[]) {
 }
 
 export function layoutButtons() {
-  // Browse has the two views as one control, and Select in its More menu: while selecting, it's ended from here
-  if (parseHash().route === "browse")
-    return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done selecting" aria-label="Done selecting">${icon("check")}<span class="hide-sm">Done selecting</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
-      `<button class="${S.layout === v ? "on" : ""}" data-act="layout" data-v="${v}" aria-label="${v === "list" ? "List" : "Grid"}" aria-pressed="${S.layout === v}">${icon(v)}</button>`).join("")}</span>`;
-  return `<button class="sm ${S.layout === "list" ? "primary" : ""}" data-act="layout" data-v="list" aria-label="List">${icon("list")}</button>
-          <button class="sm ${S.layout === "grid" ? "primary" : ""}" data-act="layout" data-v="grid" aria-label="Grid">${icon("grid")}</button>
-          <button class="sm ${S.selecting ? "primary" : ""}" data-act="selecting">Select</button>`;
+  // Browse and Search have the two views as one control, and Select in their More menu: while selecting, it's ended from here
+  return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done selecting" aria-label="Done selecting">${icon("check")}<span class="hide-sm">Done selecting</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
+    `<button class="${S.layout === v ? "on" : ""}" data-act="layout" data-v="${v}" aria-label="${v === "list" ? "List" : "Grid"}" aria-pressed="${S.layout === v}">${icon(v)}</button>`).join("")}</span>`;
 }
 
 /** Everything selected is a PDF or a picture */
