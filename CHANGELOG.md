@@ -5,6 +5,25 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- **Search lists files as Browse does**: two-line rows with when each needs you, its size and its date, and the words that
+  matched as the second line. Select, Save, Smart album and Options are under **More**. "Roomy rows" in Search's options brings
+  the cards back.
+- **Every page starts the same way**: its name, how much is on it and its buttons in one row. Photos and Videos have a
+  heading too.
+- **A page with nothing on it says so in one way**: a picture, a heading, a sentence and at most one button.
+- **Status and Tasks speak plainly.** Each part says "good", "needs attention" or "off" in words and color, and what to do
+  about it is under "How to fix".
+- **Home's storage card is one bar** with what fills it, in place of five columns, and cards are as tall as what's in them.
+- **Review has one filled button at a time.** Approve selected and Reject selected show once something is ticked, a single
+  group no longer has a card of its own, and on a phone the filters are behind a Filter button.
+- **First-time setup shows five stages** in place of twelve buttons, and says which steps are optional.
+- **Appearance is in the menu behind your initial**, not a button of its own at the top.
+- **Manage add-ons has two columns** in a wide window, and long descriptions fold.
+- **The button that folds the side menu shows when the mouse is on the menu**, and stays while it's folded.
+- **"Clean up" is called that in the side menu's list too**, where it said "Free up space".
+- Text comes in seven sizes and corners in five, where there were 24 and 19.
+
 ## 0.31.0 - 2026-12-27
 
 ### Changed
