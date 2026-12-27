@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.30.0 - 2026-12-27
+
 ### Changed
 - **Home opens with one "Needs you" card.** A hold on the off-site copies, the files waiting for your yes and the PDFs
   that need a password were three boxes of three kinds, one on the other. They are rows of one card now, in your color:
