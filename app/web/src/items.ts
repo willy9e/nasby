@@ -2,7 +2,7 @@ import type { Actions, Item } from "./types";
 import { $, UI, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, snip, tgtEl, toast, typeName } from "./dom";
 import { rerenderItems } from "./events";
 import { pref } from "./prefs";
-import { can, render } from "./router";
+import { can, parseHash, render } from "./router";
 import { S } from "./state";
 
 export function extBadge(it: ThumbOf) { return `<span class="badge-ext">${esc((it.ext || "").replace(".", "") || it.kind || "file").slice(0, 5)}</span>`; }
@@ -14,7 +14,8 @@ export function thumbHTML(it: ThumbOf) {
   // NAS sends it no picture, but the browser may have kept one from before that was chosen.
   const sens = it.sensitive ? S.cfg.ui?.["photos.sensitive"] : "";
   const tryThumb = sens !== "hide" && (it.kind === "image" || it.kind === "pdf" || (S.cfg.thumb_exts || []).includes((it.ext || "").toLowerCase()));
-  const img = tryThumb ? `<img loading="lazy" decoding="async" src="/api/thumb/${it.id}" alt="" data-fallback="${esc((it.ext || "").replace(".", "") || it.kind)}">` : extBadge(it);
+  const page = ["pdf", "document", "spreadsheet", "presentation", "finance", "email"].includes(it.kind || "");     // white paper, dimmed in dark mode
+  const img = tryThumb ? `<img${page ? ' class="page"' : ""} loading="lazy" decoding="async" src="/api/thumb/${it.id}" alt="" data-fallback="${esc((it.ext || "").replace(".", "") || it.kind)}">` : extBadge(it);
   return sens === "blur" ? `<span class="sens">${img}</span>` : img;
 }
 
@@ -58,11 +59,30 @@ export const tnHTML = (it: Item) => it.live_id && pref("photos.live")
   : it.kind === "video" && pref("photos.autoplay") ? `<div class="tn hoverplay" data-live-src="/api/file/${it.id}">${thumbHTML(it)}</div>`
   : `<div class="tn">${thumbHTML(it)}</div>`;
 
+/** Browse's list is rows of two lines in columns, unless its options ask for the roomy cards. Search keeps the cards: they show the words found */
+const dense = () => S.layout === "list" && !pref("browse.roomy") && parseHash().route === "browse";
+
+/** The color of the small tag with a file's type on its picture */
+const EXT_TONE: Record<string, string> = { pdf: "pdf", document: "doc", spreadsheet: "xls", finance: "xls", image: "img" };
+
+function rowHTML(it: Item, ck: string) {
+  const type = it.doc_type ? typeName(it.doc_type) : "", ext = (it.ext || "").replace(".", "").slice(0, 4);
+  let facts = [esc(type.charAt(0).toUpperCase() + type.slice(1)), esc(it.correspondent), money(it.amount)].filter(Boolean);
+  if (!facts.length) facts = [it.title ? esc(it.name) : "", where(it)].filter(Boolean);        // nothing is known about it yet
+  const open = S.current?.id === it.id && $("#pv").classList.contains("open");
+  return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}${open ? " on" : ""}" data-act="open" data-id="${it.id}">${ck}
+    <span class="tnbox">${tnHTML(it)}${ext ? `<em class="ext ${EXT_TONE[it.kind ?? ""] ?? ""}">${esc(ext)}</em>` : ""}</span>
+    <div class="grow"><div class="name" title="${esc(it.name)}">${esc(it.title || it.name)}</div><div class="path">${facts.join(" · ")}</div></div>
+    ${it.expires ? `<span class="c-due">${dueChip(it.expires)}</span>` : `<span class="c-due none" aria-hidden="true">–</span>`}
+    <span class="c-size">${fmtBytes(it.size)}</span><span class="c-date">${fmtDate(it.mtime)}</span></div>`;
+}
+
 export function itemHTML(it: Item) {
   S.byId.set(it.id, it);
   const ck = S.selecting ? `<input type="checkbox" class="ck" data-act="pick" data-id="${it.id}" ${S.sel.has(it.id) ? "checked" : ""}>` : "";
   if (S.layout === "grid")
     return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}" data-act="open" data-id="${it.id}">${ck}${tnHTML(it)}<div class="cap" title="${esc(it.name)}">${esc(it.title || it.name)}</div></div>`;
+  if (dense()) return rowHTML(it, ck);
   return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}" data-act="open" data-id="${it.id}">${ck}
     ${tnHTML(it)}
     <div class="grow"><div class="name">${esc(it.title || it.name)}</div>
@@ -93,14 +113,20 @@ new MutationObserver(() => document.querySelectorAll<HTMLElement>(".growmark:not
   .observe(document.documentElement, { childList: true, subtree: true });
 
 export function itemsHTML(items: Item[]) {
-  if (items.length <= CHUNK * 1.5) return `<div class="${S.layout}">${items.map(itemHTML).join("")}</div>`;
+  const cls = dense() ? `list rows${S.selecting ? " picking" : ""}` : S.layout;
+  const head = dense() ? `<div class="rowhd"><span></span><span>Name</span><span class="c-due">Needs you by</span><span class="c-size">Size</span><span class="c-date">Changed</span></div>` : "";
+  if (items.length <= CHUNK * 1.5) return `<div class="${cls}">${head}${items.map(itemHTML).join("")}</div>`;
   if (LATER.size > 20) LATER.clear();                   // lists already replaced
   const key = String(++laterN);
   LATER.set(key, items.slice(CHUNK));
-  return `<div class="${S.layout}">${items.slice(0, CHUNK).map(itemHTML).join("")}<div class="growmark" data-k="${key}" aria-hidden="true"></div></div>`;
+  return `<div class="${cls}">${head}${items.slice(0, CHUNK).map(itemHTML).join("")}<div class="growmark" data-k="${key}" aria-hidden="true"></div></div>`;
 }
 
 export function layoutButtons() {
+  // Browse has the two views as one control, and Select in its More menu: while selecting, it's ended from here
+  if (parseHash().route === "browse")
+    return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done selecting" aria-label="Done selecting">${icon("check")}<span class="hide-sm">Done selecting</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
+      `<button class="${S.layout === v ? "on" : ""}" data-act="layout" data-v="${v}" aria-label="${v === "list" ? "List" : "Grid"}" aria-pressed="${S.layout === v}">${icon(v)}</button>`).join("")}</span>`;
   return `<button class="sm ${S.layout === "list" ? "primary" : ""}" data-act="layout" data-v="list" aria-label="List">${icon("list")}</button>
           <button class="sm ${S.layout === "grid" ? "primary" : ""}" data-act="layout" data-v="grid" aria-label="Grid">${icon("grid")}</button>
           <button class="sm ${S.selecting ? "primary" : ""}" data-act="selecting">Select</button>`;

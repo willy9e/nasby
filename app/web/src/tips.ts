@@ -38,7 +38,9 @@ export function showTip(route: string) {
   const t = TIPS[route], seen = pref("tips.seen");
   if (!t || !pref("ui.tips") || seen.includes(route) || (route === "photos" && limited())) return;
   if (!can("organize") && ["ask", "browse", "people"].includes(route)) return;          // these are about changing things, which this account can't
-  el.innerHTML = `${icon("bulb")}<span class="grow">${esc(t)}${runsIt() && OWNER_TIPS[route] ? ` ${esc(OWNER_TIPS[route])}` : ""}</span><button class="iconbtn" data-act="tipClose" aria-label="Got it">${icon("x")}</button>`;
+  const all = esc(t + (runsIt() && OWNER_TIPS[route] ? ` ${OWNER_TIPS[route]}` : ""));
+  el.classList.remove("open");                           // one line; tapped, all of it
+  el.innerHTML = `${icon("bulb")}<span class="grow" data-act="tipMore" title="${all}">${all}</span><button class="iconbtn" data-act="tipClose" aria-label="Got it">${icon("x")}</button>`;
   el.hidden = false;
   if (S.cfg.ui) S.cfg.ui["tips.seen"] = [...seen, route];
   // Only this page is added, to the list as the NAS has it now and in line with the other saves, as a folded heading of the menu is (main.ts).
@@ -53,5 +55,6 @@ export function showTip(route: string) {
 
 export const actions = {
   tipClose: () => { $("#tip").hidden = true; },
+  tipMore: () => { $("#tip").classList.toggle("open"); },
   tipsAgain: () => guard(async () => { await setPrefs({ "tips.seen": [], "ui.tips": true }); toast("Tips will show again as you open each page"); }),
 } satisfies Actions;

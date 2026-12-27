@@ -109,6 +109,7 @@ export async function openPreview(id: number) {
       ${words ? `<div id="pvp-text" role="tabpanel" aria-labelledby="pvtab-text" ${tab === "text" ? "" : "hidden"}><pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre></div>` : ""}
     </div>`;
   pv.classList.add("open"); pv.setAttribute("aria-hidden", "false");
+  markOpen(it.id);
   const more = $<HTMLDetailsElement>("#pv .pvmore"); more.ontoggle = () => { if (more.open) more.lastElementChild?.scrollIntoView({ block: "nearest" }); };
   // More closes when something in it is chosen, or on a click elsewhere in the panel
   pv.onclick = e => { const m = $maybe<HTMLDetailsElement>("#pv .pvmore"); if (m?.open && !(e.target as Element).closest(".pvmore>summary")) m.open = false; };
@@ -186,7 +187,14 @@ export async function saveItem(patch: Partial<Record<keyof Item, unknown>>, reop
   });
 }
 
-export function closePreview() { asked++; const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
+/** Marks the row of the file whose details are open. In a wide window Browse's list makes room for them (.pvdock in app.css) */
+function markOpen(id: number | null) {
+  $$("#results .it.on").forEach(x => x.classList.remove("on"));
+  if (id !== null) $$(`#results .it[data-id="${id}"]`).forEach(x => x.classList.add("on"));
+  document.documentElement.classList.toggle("pvdock", id !== null && parseHash().route === "browse");
+}
+
+export function closePreview() { asked++; markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {

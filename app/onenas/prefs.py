@@ -72,6 +72,7 @@ SPEC: dict[str, tuple[str, Any, Any]] = {
     "browse.hidden": ("bool", False, None),
     "browse.click": ("enum", "preview", ("preview", "download")),
     "browse.drives": ("enum", "mixed", ("mixed", "group")),
+    "browse.roomy": ("bool", False, None),
     # ---- Scan
     "scan.folder": ("str", "", 500),
     "scan.name": ("str", "", 120),

@@ -66,7 +66,8 @@ export function rerenderItems() {
   const r = $("#results"); if (!r) return;
   const { route } = parseHash();
   if (route === "search" || route === "browse") { if (S.results.length) r.innerHTML = itemsHTML(S.results); }
-  $$(".toolbar .right").forEach(el => { const keep = [...el.children].filter(c => !["layout", "selecting"].includes((c as HTMLElement).dataset.act ?? "")); el.innerHTML = layoutButtons(); keep.forEach(c => el.appendChild(c)); });
+  $$(".toolbar .right").forEach(el => { const keep = [...el.children].filter(c => !c.matches("[data-act=layout],[data-act=selecting],.viewseg")); el.innerHTML = layoutButtons(); keep.forEach(c => el.appendChild(c)); });
+  $$(".bmore [data-act=selecting] span").forEach(el => { el.textContent = S.selecting ? "Stop selecting" : "Select"; });
 }
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */
@@ -141,6 +142,8 @@ $("#qform").addEventListener("submit", e => {
 // Escape takes away the box that lies over the page, but not one with something that's shown only once (data-once: the recovery codes, a
 // new phone's key): that one stays until its own button is pressed, as when another page opens (closeBoxes in main.ts).
 document.addEventListener("keydown", e => {
+  const menu = e.key === "Escape" ? $maybe<HTMLDetailsElement>(".bmore[open]") : null;      // Browse's More, before what's under it
+  if (menu) { menu.open = false; $("summary", menu).focus(); return; }
   if (!pref("ui.shortcuts")) { if (e.key === "Escape") { $maybe(".modal-bg:not([data-once])")?.remove(); if ($("#pv").classList.contains("open")) closePreview(); } return; }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); $maybe(".palette") ? closePalette() : openPalette(); return; }
   if ($maybe(".palette")) return paletteKey(e);
