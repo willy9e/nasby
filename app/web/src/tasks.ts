@@ -1,7 +1,7 @@
 // Tasks: what OneNAS is doing right now, what's waiting and why, and the CPU and memory it uses
 // (tasks.py). The sidebar's card shows the short version and opens this page.
 import type { Actions, Task, Tasks, TasksNow } from "./types";
-import { $, $$, $maybe, api, esc, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
+import { $, $$, $maybe, api, esc, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
 import { parseHash, runsIt } from "./router";
 import { view } from "./state";
 
@@ -40,7 +40,7 @@ function row(t: Task): string {
     t.state !== "running" && t.last ? `last ${fmtDateTime(t.last)}` : "",
   ].filter(Boolean).join(" · ");
   return `<div class="taskrow ${t.state}"><span class="tico">${icon(t.icon)}</span><div class="grow" style="min-width:0">
-      <div class="row"><b>${esc(t.name)}</b>${t.state === "failed" ? '<span class="chip err">Failed</span>' : ""}</div>
+      <div class="row"><b>${esc(t.name)}</b>${t.state === "failed" ? stateChip("warn", "Failed") : t.state === "paused" ? stateChip("off", "Paused") : ""}</div>
       <div class="small muted">${t.state === "running" && t.detail ? `<span class="ellip" title="${esc(t.detail)}">${esc(t.detail)}</span>` : esc(t.why || t.what)}</div>
       ${bits ? `<div class="small">${bits}</div>` : ""}
       ${t.progress && t.progress[1] ? `<span class="sfbar"><i style="width:${Math.min(100, t.progress[0] / t.progress[1] * 100).toFixed(1)}%"></i></span>` : ""}</div>
@@ -68,8 +68,9 @@ export async function viewTasks() {
   const run = by("running"), wait = by("waiting", "paused", "failed"), idle = by("idle").filter(t => t.key !== "update"), off = by("off");
   const card = (title: string, list: Task[], none = "") => list.length || none ? `<h3>${title}</h3><div class="card tasklist">${list.length ? list.map(row).join("") : `<div class="muted small" style="padding:12px 14px">${none}</div>`}</div>` : "";
   const top = Math.max(1, ...d.containers.map(c => c.mem ?? 0));
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Tasks</h2><span class="muted small">Updates by itself</span></div>
-    ${d.worker_ok ? "" : `<div class="note err">The background worker hasn't reported in for a while. It may be restarting; if this stays, check it on <a href="#/apps">Apps</a>.</div>`}
+  const fixOpen = $maybe<HTMLDetailsElement>("#wfix")?.open;          // the page redraws every few seconds
+  view().innerHTML = `<div class="toolbar phead"><h2>Tasks</h2><span class="muted count">Updates by itself</span></div>
+    ${d.worker_ok ? "" : `<div class="note">${stateChip("warn", "needs attention")} The part that does the background work hasn't answered for a while. It may just be restarting.${howFix('If this stays, check the background worker on <a href="#/apps">Apps</a>.', "wfix")}</div>`}
     ${d.ai_ok ? "" : `<div class="note">The AI isn't answering, so reading new files is waiting. Everything else carries on, and OneNAS looks for it again every minute. See <a href="#/ai">AI</a>.</div>`}
     <div class="stats tasknums"><div class="stat"><div class="small muted">CPU</div><div class="v">${pct(d.cpu) || "–"}</div><div class="small muted">of this NAS's ${d.cores} cores, by OneNAS</div></div>
       <div class="stat"><div class="small muted">Memory</div><div class="v">${d.mem != null ? fmtBytes(d.mem) : "–"}</div><div class="small muted">${d.mem_total ? `of ${fmtBytes(d.mem_total)}, by OneNAS` : "used by OneNAS"}</div></div>
@@ -82,6 +83,7 @@ export async function viewTasks() {
       <div class="small muted" style="margin-top:8px">The bars are memory. CPU here is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.</div></div>` : ""}
     ${card("Done for now", idle)}
     ${off.length ? `<p class="small muted">Turned off or not set up: ${off.map(t => esc(t.name)).join(", ")}.</p>` : ""}`;
+  if (fixOpen) { const x = $maybe<HTMLDetailsElement>("#wfix"); if (x) x.open = true; }
   $$<HTMLSelectElement>(".tmode").forEach(x => { x.onchange = () => control({ jobs: { [x.dataset.job ?? ""]: x.value } }); });
   $<HTMLSelectElement>("#tcNight").onchange = e => control({ night_all: !!(e.target as HTMLSelectElement).value });
   $("#tcA").onchange = $("#tcB").onchange = () => control({ night: [Number($<HTMLSelectElement>("#tcA").value), Number($<HTMLSelectElement>("#tcB").value)] });

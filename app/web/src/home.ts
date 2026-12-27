@@ -48,8 +48,9 @@ async function spaceBars() {
   const size = (kinds: string[]) => a.index.kinds.filter(k => kinds.includes(k.kind ?? "")).reduce((t, k) => t + Number(k.bytes), 0);
   const rows = SPACE.map(([label, kinds]) => ({ label, bytes: size(kinds) })), all = a.index.kinds.reduce((t, k) => t + Number(k.bytes), 0);
   rows.push({ label: "Other", bytes: all - rows.reduce((t, x) => t + x.bytes, 0) });
-  const max = Math.max(...rows.map(x => x.bytes)); if (max <= 0) return;
-  el.innerHTML = `<div class="hbars5" role="img" aria-label="${esc(`Space by kind of file: ${rows.map(x => `${x.label} ${fmtBytes(x.bytes)}`).join(", ")}`)}">${rows.map(x => `<div title="${esc(`${x.label}: ${fmtBytes(x.bytes)}, ${(x.bytes / all * 100).toFixed(1)}% of your files`)}"><b>${fmtBytes(x.bytes).replace(/(\d{3})\.\d+/, "$1")}</b><i style="height:${x.bytes ? Math.max(3, x.bytes / max * 100).toFixed(1) : 0}%"></i><span>${x.label}</span></div>`).join("")}</div>`;
+  const used = rows.map((x, i) => ({ ...x, look: `s${i + 1}` })).filter(x => x.bytes > 0); if (!used.length) return;
+  el.innerHTML = `<div class="segbar" role="img" aria-label="${esc(`Space by kind of file: ${used.map(x => `${x.label} ${fmtBytes(x.bytes)}`).join(", ")}`)}">${used.map(x => `<i class="${x.look}" style="flex-grow:${x.bytes}" title="${esc(`${x.label}: ${fmtBytes(x.bytes)}, ${(x.bytes / all * 100).toFixed(1)}% of your files`)}"></i>`).join("")}</div>
+    <div class="seglegend">${used.map(x => `<span><b class="sw ${x.look}"></b>${x.label} <span class="muted">${fmtBytes(x.bytes)}</span></span>`).join("")}</div>`;
 }
 
 export async function viewHome() {

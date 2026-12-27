@@ -140,7 +140,7 @@ export async function viewAnalytics() {
     <div class="small muted">${fc.per_day != null ? `Growing about ${fmtBytes(Math.max(0, fc.per_day))} a day, over the last ${fc.days} daily measurements.` : `Needs two weeks of daily measurements (${fc.days} so far).`}${fc.days_left != null && fc.days_left < 60 ? " Time to free up space or add a drive: Free up space and Duplicates can help." : ""}</div></div>`;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Analytics</h2></div>
     ${H("forecast") ? "" : forecast}
-    ${H("hero") ? "" : hero}${H("tiles") ? "" : `<div class="stats">${tiles}</div>`}
+    ${H("hero") ? "" : hero}${H("tiles") ? "" : `<div class="stats two">${tiles}</div>`}
     <div class="vgrid">${H("backups") ? "" : backups}${H("cleanup") ? "" : cleanupCard}
       ${H("types") ? "" : vizCard("By file type", "Space used by each kind of file OneNAS has indexed", hbars(kinds), kinds.map(k => [esc(k.label), k.text]), ["Type", "Size"])}
       ${H("folders") ? "" : vizCard("Biggest folders", volFolders ? "Across the whole NAS" : "In your OneNAS folder", hbars(folders), folders.map(f => [esc(f.label), f.text]), ["Folder", "Size"])}

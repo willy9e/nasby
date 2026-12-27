@@ -192,6 +192,11 @@ export const ICONS: Record<string, string> = {
 
 export const icon = (n: string) => `<svg class="i" viewBox="0 0 24 24">${ICONS[n] || XICONS[n] || ""}</svg>`;
 
+/** A part's state: the words say it, the colour only helps */
+export const stateChip = (look: "good" | "warn" | "off", text: string) => `<span class="state ${look}">${esc(text)}</span>`;
+/** The technical part of what's wrong (commands, service names), for who needs it. `how` is trusted HTML. */
+export const howFix = (how: string, id = "") => `<details class="howfix"${id ? ` id="${id}"` : ""}><summary>How to fix</summary><div>${how}</div></details>`;
+
 /** The one empty state of a whole page (or of its only list): an icon in a round tile, a short heading, a sentence and at most one
  *  button. ic is a name in ICONS. title is plain words written here; text and action are trusted HTML, so a caller esc()s any data
  *  in them. Give an action only where it helps, the account has the right to it, and the page's header doesn't show that button already.

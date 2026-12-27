@@ -1,7 +1,7 @@
 // System check (#/check): tries each part of OneNAS for real, one after another, and says how to fix
 // what doesn't work (selfcheck.py). The last run stays on the page until the next.
 import type { Actions, CheckRow, SelfCheck } from "./types";
-import { $$, $maybe, api, copyText, errText, esc, fmtDateTime, guard, icon, toast } from "./dom";
+import { $$, $maybe, api, copyText, errText, esc, fmtDateTime, guard, icon, stateChip, toast } from "./dom";
 import { parseHash } from "./router";
 import { onPage, view } from "./state";
 
@@ -19,7 +19,7 @@ export async function viewCheck() {
 function rowHTML(c: CheckRow) {
   const busy = running === c.key, st = SAY[c.state ?? ""];
   return `<div class="it ckrow ${busy ? "busy" : c.state ?? ""}" data-key="${c.key}"><span class="ckmark" aria-hidden="true">${busy ? icon("spin") : st?.[1] ?? ""}</span>
-    <div class="grow"><div class="name">${esc(c.name)} <span class="small muted">${busy ? "Checking…" : st?.[0] ?? "Not checked yet"}</span></div>
+    <div class="grow"><div class="name">${esc(c.name)} ${busy ? stateChip("off", "Checking…") : stateChip(c.state === "ok" ? "good" : c.state === "warn" || c.state === "fail" ? "warn" : "off", st?.[0] ?? "Not checked yet")}</div>
       ${!busy && c.said ? `<div class="small">${esc(c.said)}</div>` : ""}
       ${!busy && c.fix ? `<div class="small ckfix"><b>${c.state === "off" ? "To use it:" : "What to do:"}</b> ${esc(c.fix)}</div>` : ""}</div>
     <div class="row">${!busy && c.link && (c.state !== "ok" || c.link.startsWith("act:")) ? (c.link.startsWith("act:") ? `<button class="sm" data-act="${esc(c.link.slice(4))}">${esc(DO[c.link.slice(4)] ?? "Do it")}</button>`
