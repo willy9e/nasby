@@ -4,10 +4,12 @@ import base64
 import io
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 
-from onenas import archives
+sys.path.insert(0, "/app")
+from onenas import archives  # noqa: E402
 
 RAR = """
 UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAxnwFcFwCAzywBAT0A6SDAm6gNKOAAwENdG9wL3N1Yi9iLmJpbjABAAMPyIlfBPd/aQ/p6wRxwenx3WCjoJeeYM3+
