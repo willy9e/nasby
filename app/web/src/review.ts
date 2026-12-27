@@ -479,7 +479,7 @@ export async function viewRules() {
     const then = [r.set_category && `category <b>${esc(r.set_category)}</b>`, r.add_tags.length && `tags ${r.add_tags.map(t => "#" + esc(t)).join(" ")}`, r.target_folder && `file into <b>${esc(r.target_folder)}</b>`].filter(Boolean).join(", ");
     return `If ${what} → ${then || "nothing"}`;
   };
-  view().innerHTML = `<h2>Filing rules</h2>
+  view().innerHTML = `<h2>Rules</h2>
     <div class="toolbar"><button class="primary" data-act="ruleEdit">New rule</button><span class="muted small">Rules run before the AI and win over it. Moves still wait in Review.</span></div>
     ${rows.map(r => `<div class="card"><div class="row wrap">
       <button class="toggle ${r.enabled ? "on" : ""}" data-act="ruleToggle" data-id="${r.id}" aria-label="Enabled"></button>
