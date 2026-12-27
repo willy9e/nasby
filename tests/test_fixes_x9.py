@@ -745,7 +745,7 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
     from onenas import api
     out = TestClient(api.app)
     for method, url in (("POST", "/api/fs/upload?path=&name=a.txt"), ("POST", "/api/capture/page"), ("GET", "/api/file/1"), ("GET", "/api/thumb/1"),
-                        ("POST", "/api/config-backup/export")):
+                        ("POST", "/api/items/1/archive/file"), ("POST", "/api/config-backup/export")):
         r = out.request(method, url, content=b"{}" if method == "POST" else None)
         assert r.status_code == 401 and r.json()["needs_password"] is False, url       # what toSignIn (signed-out.ts) goes by
     # a wrong password for the settings file is another thing: that is said on the page
@@ -758,7 +758,7 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
     for name in sorted(n for n in os.listdir(web) if n.endswith(".ts") and n != "login.ts"):
         for m in re.finditer(r"const (\w+) = await (?:fetch|get)\(.*\n(.*\n)", _src(name)):
             asks.setdefault(name, []).append(m[2].strip())
-    assert set(asks) == {"ask.ts", "browse.ts", "dom.ts", "offline.ts", "scan.ts", "security.ts"}, asks
+    assert set(asks) == {"archive.ts", "ask.ts", "browse.ts", "dom.ts", "offline.ts", "scan.ts", "security.ts"}, asks
     for name, lines in asks.items():
         assert lines[0].startswith("if (r.status === 401) { ") and "toSignIn(r)" in lines[0], (name, lines[0])
     # The backup file of a move is sent the older way, which can say how far it is

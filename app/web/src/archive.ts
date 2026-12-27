@@ -131,13 +131,15 @@ const holdUnpack = (c: Open) => { $$<HTMLButtonElement>("#pv [data-act=arcUnpack
 
 // Showing or saving one file from inside
 
+/** For .catch() on what's asked for with this signal: no answer, unless it was the page that stopped waiting (the details were closed) */
+const unanswered = (signal: AbortSignal) => (e: unknown): never => { if (signal.aborted) throw e; return noAnswer(); };
+
 /** api() reads JSON only: this asks for a file's bytes, and says what went wrong the way api() does */
 async function fileBytes(id: number, path: string, password: string | undefined, signal: AbortSignal): Promise<Blob> {
-  const r = await fetch(`/api/items/${id}/archive/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, password }), signal })
-    .catch((e: unknown) => { if (signal.aborted) throw e; return noAnswer(); });
+  const r = await fetch(`/api/items/${id}/archive/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, password }), signal }).catch(unanswered(signal));
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
   if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new Error(m); }
-  return await r.blob().catch((e: unknown) => { if (signal.aborted) throw e; return noAnswer(); });
+  return await r.blob().catch(unanswered(signal));
 }
 
 /** A download, typed as plain bytes so that no browser shows it as a page */
