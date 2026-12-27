@@ -48,7 +48,8 @@ export async function openPreview(id: number) {
   else if (it.kind === "audio") media = `<div class="audiopv"><img src="/api/thumb/${it.id}?size=large" alt="" onerror="this.remove()"><audio controls preload="none" src="${file}"></audio></div>`;
   else if (it.kind === "video") media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
   else if ((S.cfg.thumb_exts || []).includes(ext)) media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
-  const text = !media && it.text_preview ? `<pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre>` : "";
+  // What's in an archive is told by Look inside, not listed a second time above its name
+  const text = !media && !isArchive(it) && it.text_preview ? `<pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre>` : "";
   const words = !!media && !!it.text_preview;
   const edit = can("organize", it.path);
   // Who may only look reads all that's known about it in one place

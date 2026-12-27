@@ -1196,7 +1196,7 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
   .bmore summary{width:44px;height:44px}.bmore>span button{min-height:44px}
   .offer>.x{width:44px;height:44px}.phead input[type=search],.phead select,.phead.media>form input{min-height:44px}
   .folder .fmenu{min-width:44px;min-height:44px}
-  #pv .actions [data-act^=arc],#pvarc button,#pvarc input:not(.ck){min-height:44px}#pvarc button.sm{min-width:44px}.arctick{min-width:44px;min-height:44px}
+  #pv .pvmore summary{padding-block:12px}#pv header button,#pv .actions button,#pv .actions a.btn,#pv .actions summary,#pvarc button,#pvarc input:not(.ck){min-height:44px}#pvarc button.sm{min-width:44px}.arctick{min-width:44px;min-height:44px}
   .viewseg{padding:0}.viewseg button{height:44px}
   .tip .iconbtn{width:44px;height:44px;margin:-8px -6px}
   .crumbs a,.segl a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
