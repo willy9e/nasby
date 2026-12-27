@@ -47,6 +47,7 @@ export interface PrefValues {
   "browse.hidden": boolean;
   "browse.click": "preview" | "download";
   "browse.drives": "mixed" | "group";
+  "browse.roomy": boolean;
   "scan.folder": string;
   "scan.name": string;
   "scan.multipage": boolean;
@@ -176,6 +177,7 @@ export const PREF_DEFAULTS: PrefValues = {
   "browse.hidden": false,
   "browse.click": "preview",
   "browse.drives": "mixed",
+  "browse.roomy": false,
   "scan.folder": "",
   "scan.name": "",
   "scan.multipage": true,

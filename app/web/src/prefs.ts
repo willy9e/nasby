@@ -126,6 +126,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
     { k: "browse.hidden", label: "Hidden folders (starting with a dot)", opts: yes("Show them", "Hide them") },
     { k: "browse.click", label: "Clicking a file", opts: [["preview", "Opens its preview"], ["download", "Downloads it"]] },
     { k: "browse.drives", label: "Other drives", opts: [["mixed", "With the other folders"], ["group", "In their own row at the top"]] },
+    { k: "browse.roomy", label: "Roomy rows", opts: yes("On: a card for each file, with its summary and tags", "Off: two lines in columns") },
   ]],
   ["scan", "Scan", [
     { k: "scan.folder", label: "Save scans in (empty for the inbox)" },
@@ -356,7 +357,7 @@ export const actions: Actions = {
       <div class="small muted" style="margin-top:8px">${!S.cfg.me || S.cfg.me.owner ? `Every page's options are also in <a href="#/settings/pages" data-act="pageOptsClose">Settings → Personalize → Pages</a>.`
         : `Your menu and the options for everywhere are in <a href="#/me" data-act="pageOptsClose">Your account</a>.`}</div>`;
     document.body.appendChild(pop);
-    const r = el.getBoundingClientRect();
+    const r = (el.closest("details")?.querySelector("summary") ?? el).getBoundingClientRect();      // a button in a menu goes by the menu's
     // Under the button, or over it when that's far down the page (Home's is at its foot), and never past an edge of the window
     const over = r.top > innerHeight / 2 && r.bottom + pop.offsetHeight > innerHeight;
     pop.style.top = `${window.scrollY + (over ? Math.max(8, r.top - pop.offsetHeight - 6) : Math.min(r.bottom + 6, innerHeight - 80))}px`;

@@ -4,7 +4,7 @@ import { rerenderItems } from "./events";
 import { itemsHTML, layoutButtons, updateBulk } from "./items";
 import { closePreview, stillOpen } from "./preview";
 import { can, canAll, go, isOwner, mayOpen, parseHash, render, runsIt } from "./router";
-import { pref, setPrefs } from "./prefs";
+import { optsButton, pref, setPrefs } from "./prefs";
 import type { PrefValues } from "./prefs-types";
 import { askPassword } from "./security";
 import { toSignIn } from "./signed-out";
@@ -30,17 +30,39 @@ export async function viewBrowse(params: Params, rest?: string) {
   const crumbs = [`<a href="#/browse">Files</a>`].concat(parts.map((p, i) =>
     `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
   view().innerHTML = `
-    <div class="crumbs">${icon("folder")}${crumbs}</div>
-    <div class="toolbar"><span class="muted">${sizes ? `${d.folders.length} folders · ${d.files.length}${d.more ? "+" : ""} files` : ""}</span>
+    <div class="crumbs">${crumbs}</div>
+    <div class="toolbar"><span class="muted pcount">${sizes ? `<span>${d.folders.length} folders</span><span class="sep"> · </span><span>${d.files.length}${d.more ? "+" : ""} files</span>` : ""}</span>
       <select data-act="bsort" aria-label="Sort">${["name", "newest", "oldest", "largest"].map(k => `<option value="${k}" ${sort === k ? "selected" : ""}>${SORT_LABEL[k]}</option>`).join("")}</select>
-      <span class="right row">${layoutButtons()}${path ? `<button class="sm" data-act="searchHere" data-path="${esc(path)}">${icon("search")}<span class="hide-sm">Search here</span></button>` : ""}${path && can("share", path) ? `<button class="sm" data-act="shareFolderHere" data-path="${esc(path)}" title="Share this folder with other accounts on this NAS">${icon("users")}<span class="hide-sm">Share folder</span></button>` : ""}${path && mayOpen("ask") ? `<button class="sm" data-act="askHere" data-path="${esc(path)}">${icon("ask")}<span class="hide-sm">Ask</span></button>` : ""}${path && can("share", path) ? `<button class="sm" data-act="shareFolder" data-path="${esc(path)}">${icon("link")}<span class="hide-sm">Share</span></button>` : ""}${path && can("share", path) && can("add", path) ? `<button class="sm" data-act="ulHere" data-path="${esc(path)}" title="Get files from someone: a link for adding files to this folder">${icon("download")}<span class="hide-sm">Get files</span></button>` : ""}${!path && runsIt() ? `<button class="sm" data-act="goImport" title="Import a Google Takeout or iCloud export">${icon("download")}<span class="hide-sm">Import</span></button>` : ""}${can("add", path) ? `<button class="sm" data-act="fsNewFolder">${icon("plus")}<span class="hide-sm">New folder</span></button><button class="sm" data-act="fsUpload">${icon("upload")}<span class="hide-sm">Upload</span></button>` : ""}</span></div>
-    ${dfold.length ? `<h3 class="small muted">Drives</h3><div class="folders">${dfold.map(folderHTML).join("")}</div>${rest2.length ? `<h3 class="small muted">Folders</h3>` : ""}` : ""}
-    ${rest2.length ? `<div class="folders">${rest2.map(folderHTML).join("")}</div>` : ""}
+      <span class="right row">${layoutButtons()}${moreMenu(path)}${can("add", path) ? `<button class="sm" data-act="fsNewFolder" title="New folder" aria-label="New folder">${icon("plus")}<span class="hide-sm">New folder</span></button><button class="sm primary" data-act="fsUpload" title="Upload" aria-label="Upload">${icon("upload")}<span class="hide-sm">Upload</span></button>` : ""}</span></div>
+    ${dfold.length ? `<h3 class="sect">Drives</h3><div class="folders">${dfold.map(folderHTML).join("")}</div>` : ""}
+    ${rest2.length ? `<h3 class="sect">Folders</h3><div class="folders">${rest2.map(folderHTML).join("")}</div>` : ""}
     ${d.more ? `<div class="note small">This folder has more files than the ${d.files.length.toLocaleString()} shown here. Search to find the others.</div>` : ""}
+    ${d.files.length && d.folders.length ? `<h3 class="sect">Files</h3>` : ""}
     <div id="results">${d.files.length ? itemsHTML(d.files) : d.folders.length ? "" : `<div class="empty">${d.missing ? GONE : can("add", path) ? "Nothing here yet. Drop files on this page to upload them." : "Nothing indexed here yet."}</div>`}</div>
     <input type="file" id="fsFiles" multiple hidden>`;
   if (can("add", path)) dropUpload(view(), () => S.browsePath || "");
 }
+
+/** What Browse can do with a folder beyond the buttons beside it, and the page's options */
+function moreMenu(path: string) {
+  const item = (act: string, ic: string, label: string, more = "") => `<button data-act="${act}" data-path="${esc(path)}"${more}>${icon(ic)}<span>${label}</span></button>`;
+  const share = !!path && can("share", path);
+  return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
+    ${item("selecting", "check", S.selecting ? "Stop selecting" : "Select")}
+    ${path ? item("searchHere", "search", "Search here") : ""}
+    ${share ? item("shareFolderHere", "users", "Share folder", ' title="Share this folder with other accounts on this NAS"') : ""}
+    ${path && mayOpen("ask") ? item("askHere", "ask", "Ask about this folder") : ""}
+    ${share ? item("shareFolder", "link", "Share") : ""}
+    ${share && can("add", path) ? item("ulHere", "download", "Get files", ' title="Get files from someone: a link for adding files to this folder"') : ""}
+    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import a Google Takeout or iCloud export"') : ""}
+    ${optsButton("browse")}</span></details>`;
+}
+
+// The More menu closes once something in it is chosen, and on a click elsewhere (Escape: events.ts)
+document.addEventListener("click", e => {
+  const m = $maybe<HTMLDetailsElement>(".bmore[open]");
+  if (m && !(e.target as Element).closest(".bmore>summary")) m.open = false;
+});
 
 // Upload: the Upload button, or files dropped anywhere on the Browse page. The place that pages are drawn in stays when another one is
 // opened, and this with it: a file dropped on Photos went into the folder that was seen last
