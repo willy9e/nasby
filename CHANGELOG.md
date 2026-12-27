@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.32.0 - 2026-12-27
+
 ### Changed
 - **Search lists files as Browse does**: two-line rows with when each needs you, its size and its date, and the words that
   matched as the second line. Select, Save, Smart album and Options are under **More**. "Roomy rows" in Search's options brings
