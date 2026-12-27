@@ -73,9 +73,6 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/(file|thumb)/\d+", _ALL),
     ("GET", r"/api/items/\d+(/versions(/\d+/file)?|/faces|/reminders)?", _ALL),
     ("GET", r"/api/people/\d+", _ALL),
-    ("POST", r"/api/items/\d+/archive(/file)?", _ALL),          # looking inside a compressed file (archives.py)
-    ("GET", r"/api/unpack/[^/]+", _ALL),                      # whose it is, is asked there
-    ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
     ("GET", r"/api/faces/\d+/thumb", _ALL),
     ("GET", r"/api/albums/\d+(/(thumb|file)/\d+)?", _ALL),
     ("GET", r"/api/pdf/\d+(/page/\d+|/form)?", _ALL),
@@ -91,6 +88,8 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
     ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", _FULL),
     # an account's own things
+    ("GET", r"/api/unpack/[^/]+", _ALL),                  # an unpacking it started: to anybody else it isn't there (archives.py)
+    ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
     ("GET", r"/api/me/sessions", _ALL),
     ("PUT", r"/api/me", _ALL),
     ("POST", r"/api/me/sessions/[^/]+/end", _ALL),
@@ -110,6 +109,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/capture/page", _ALL),
     ("PATCH", r"/api/items/\d+", _FILE),
     ("POST", r"/api/items/(bulk|\d+/(sensitive|reminders|pdf-password|unpack|versions/\d+/restore))", _FILE),
+    ("POST", r"/api/items/\d+/archive(/file)?", _FILE),      # looking inside a compressed file: for whoever may open it
     ("DELETE", r"/api/reminders/\d+", _FILE),
     ("POST", r"/api/pdf/(save|split|fill)", _FILE),
     ("POST", r"/api/rename/(preview|apply)", _FILE),

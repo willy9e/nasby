@@ -379,9 +379,9 @@ def test_who_may(nas, make):
     from onenas import api
     from fastapi.testclient import TestClient
 
-    def account(name, on=(), level="viewer"):
-        role, disabled = rights.legacy(level, on, [], None, False)
-        v = {"name": name, "pw_hash": auth.hash_password("Probe-Horse-77-Long"), "level": level, "rights": list(on), "folders": [], "role": role, "disabled": disabled}
+    def account(name, on=(), level="viewer", folders=()):
+        role, disabled = rights.legacy(level, on, list(folders), None, False)
+        v = {"name": name, "pw_hash": auth.hash_password("Probe-Horse-77-Long"), "level": level, "rights": list(on), "folders": list(folders), "role": role, "disabled": disabled}
         with db.connect() as c:
             c.execute(f"INSERT INTO users ({', '.join(v)}) VALUES ({', '.join(['%s'] * len(v))})", list(v.values()))
         (nas.root / "Users" / name).mkdir(parents=True, exist_ok=True)
@@ -404,6 +404,13 @@ def test_who_may(nas, make):
     for other in (bob, nas.api):
         assert other.get(f"/api/unpack/{j['id']}").status_code == 404
         assert other.post(f"/api/unpack/{j['id']}/cancel").status_code == 404
+    # Kept to a folder, with every switch on: what's in there, and nothing beside it
+    cat = account("Cat", rights.RIGHTS, "editor", ["Shared"])
+    beside = nas.put("Other/x.zip", data)
+    assert nas.look(shared, as_=cat).status_code == 200 and nas.unpack(shared, as_=cat)["path"] == "Shared/a.txt"
+    for url in ("archive", "archive/file", "unpack"):
+        assert cat.post(f"/api/items/{beside}/{url}", json={"path": "a.txt"}).status_code == 404
+    assert "Other/a.txt" not in nas.tree()
 
 
 def test_locked_folder(nas, monkeypatch):
