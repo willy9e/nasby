@@ -1,5 +1,5 @@
 import type { Actions } from "./types";
-import { $, $$, ls, tgt } from "./dom";
+import { $, $$, $maybe, ls, tgt } from "./dom";
 import { runsIt } from "./router";
 
 // The ready-made colors: tameAccent keeps the hue, fixes the lightness for the mode and caps the
@@ -145,20 +145,30 @@ export function appearanceHTML(full?: boolean) {
 
 export function refreshAppearance() {
   applyTheme();
-  const pop = $(".themepop"); if (pop) pop.innerHTML = appearanceHTML(false);
+  const pop = $(".themepop");
+  if (pop) {   // drawn anew, the button that had the keyboard is gone: the same one gets it back
+    const d = pop.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
+    pop.innerHTML = appearanceHTML(false);
+    if (d?.mode) $maybe(`[data-mode="${d.mode}"]`, pop)?.focus();
+  }
   const wz = $("#wz .appear"); if (wz) wz.outerHTML = appearanceHTML(true);
 }
 
+/** Opened from the account menu (accounts-page.ts): the keyboard goes into it, and back to that button when it's closed */
 export function themeMenu() {
-  const old = $(".themepop"); if (old) { old.remove(); $("#themeBtn").classList.remove("on"); return; }
+  if (closeTheme()) return;
   const pop = document.createElement("div"); pop.className = "themepop";
+  pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Appearance");
   pop.innerHTML = appearanceHTML(false);
-  $(".top-actions").appendChild(pop); $("#themeBtn").classList.add("on");
+  $(".top-actions").appendChild(pop); $maybe(".seg .on", pop)?.focus();
+}
+/** Closes it. Says whether it was open */
+function closeTheme() {
+  const pop = $maybe(".themepop"); pop?.remove(); return !!pop;
 }
 
-document.addEventListener("click", e => {
-  if ($(".themepop") && !tgt(e).closest(".themepop") && !tgt(e).closest("#themeBtn")) { $(".themepop").remove(); $("#themeBtn").classList.remove("on"); }
-});
+document.addEventListener("click", e => { if (!tgt(e).closest(".themepop, [data-act=themeMenu]")) closeTheme(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$maybe(".palette, .modal-bg") && closeTheme()) { e.stopPropagation(); $("#meBtn").focus(); } }, true);
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {

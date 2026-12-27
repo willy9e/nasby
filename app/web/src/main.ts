@@ -43,7 +43,7 @@ import { type PrefValues, applyUi, inTurn } from "./prefs";
 import { startOffline } from "./offline";
 import { refreshTasks } from "./tasks";
 import { loadAddons } from "./addons";
-import { $, $$, $maybe, api, guard, toast } from "./dom";
+import { $$, $maybe, api, guard, toast } from "./dom";
 import { closePreview } from "./preview";
 import { closeMe } from "./accounts-page";
 import { parseHash, render, renderNav, renderSaved, renderSideFoot, runsIt } from "./router";
@@ -58,7 +58,7 @@ export async function refreshPending() { const s = await api<{ pending: number; 
 function closeBoxes() {
   $$(".modal-bg:not([data-once]), .lightbox").forEach(b => { b.click(); b.remove(); });
   closeMe(); $maybe(".optpop")?.remove(); $maybe("#vtip")?.classList.add("hidden");
-  const colors = $maybe(".themepop"); if (colors) { colors.remove(); $("#themeBtn").classList.remove("on"); }
+  $maybe(".themepop")?.remove();
 }
 
 window.addEventListener("hashchange", () => { closeBoxes(); if (S.cleanup) { S.cleanup(); S.cleanup = null; } closePreview(); render(); });

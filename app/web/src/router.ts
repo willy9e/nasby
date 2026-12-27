@@ -285,7 +285,6 @@ export function renderNav(route: string) {
   const small = pref("menu.compact"), fold = $("#navFold");
   fold.innerHTML = icon("chevl"); fold.title = small ? "Show names in the menu" : "Fold the menu to icons";
   fold.setAttribute("aria-label", fold.title); fold.setAttribute("aria-expanded", String(!small));
-  $("#themeBtn").innerHTML = icon("palette");
   drawMe(["settings", "setup", "me", ...SETUP_PAGES].includes(route));
   refreshUpdatePill();
   $("#filterBtn").classList.toggle("hidden", route !== "search");

@@ -104,6 +104,7 @@ function meMenu() {
   m.innerHTML = `${me ? `<div class="mewho">${face(me.name)}<div><b>${esc(me.name)}</b><div class="small muted">${LEVEL[me.level]}</div></div></div>` : ""}
     ${runsIt() ? to("#/settings", "gear", "Settings", at.route === "settings" && at.rest !== "accounts") : ""}
     ${to(runsIt() ? "#/settings/accounts" : "#/me", "user", "Your account", at.route === "me" || at.rest === "accounts")}
+    <button data-act="themeMenu">${icon("palette")}Appearance</button>
     <button data-act="signOut">${icon("logout")}Sign out</button>`;
   $(".top-actions").appendChild(m); $("#meBtn").setAttribute("aria-expanded", "true");
 }

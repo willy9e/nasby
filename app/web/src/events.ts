@@ -148,7 +148,6 @@ document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); $maybe(".palette") ? closePalette() : openPalette(); return; }
   if ($maybe(".palette")) return paletteKey(e);
   if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName ?? "")) { e.preventDefault(); $("#q").focus(); }
-  if (e.key === "Escape") { const pop = $maybe(".themepop"); if (pop) { pop.remove(); return; } }
   if (e.key === "Escape") { const m = $maybe(".modal-bg:not([data-once])"); if (m) m.remove(); else if ($("#pv").classList.contains("open")) closePreview(); else closeFacets(); }
 });
 
