@@ -153,11 +153,12 @@ document.addEventListener("input", e => {
   const file = Number(box.dataset.item);
   if (box.value.trim() && box.value !== box.dataset.orig) rvPlaces.set(file, { sid: Number(box.dataset.id), to: box.value }); else rvPlaces.delete(file);
 });
-/** "Approve selected" and "Reject selected" are there only once something is ticked, with how many */
+/** "Approve selected" and "Reject selected" show once something is ticked, with how many. Their room in the list's heading row
+ *  is kept while they're hidden, so no row moves under the mouse */
 function rvTicked() {
   const bar = $maybe("#rvsel"); if (!bar) return;
   const n = $$(".rvrow .rvck:checked").length;
-  bar.hidden = !n; $("#rvseln", bar).textContent = `${n.toLocaleString()} selected`;
+  bar.classList.toggle("off", !n); bar.parentElement?.classList.toggle("ticked", !!n); $("#rvseln", bar).textContent = `${n.toLocaleString()} selected`;
 }
 document.addEventListener("change", e => { if ((e.target as HTMLElement).classList?.contains("rvck")) rvTicked(); });
 
@@ -237,22 +238,22 @@ export async function viewReview() {
   // One group, none opened: its card would show the same files as the list, so its line goes by the list's heading
   const one = g.groups.length === 1 && S.rv.key === null ? g.groups[0] : undefined, byGroup = rvByGroup();
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("queue", g.total)}
-    <div class="rvviews"><button class="chip ${!rvFiltered() && S.rv.by === "to" ? "on" : ""}" data-act="rvView" data-i="-1">Everything</button>
+    <div class="rvhead"><div class="rvviews"><button class="chip ${!rvFiltered() && S.rv.by === "to" ? "on" : ""}" data-act="rvView" data-i="-1">Everything</button>
       ${views.map((v, i) => `<span class="chip ${v === active ? "on" : ""}"><a href="javascript:void 0" data-act="rvView" data-i="${i}">${esc(v.name)}</a><button class="x" data-act="rvViewDel" data-i="${i}" aria-label="Delete view ${esc(v.name)}">×</button></span>`).join("")}
       ${rvFiltered() && !active ? `<button class="chip add" data-act="rvViewSave">+ Save this view</button>` : ""}</div>
     <details class="rvfilt" ${rvWide().matches || rvFiltOpen ? "open" : ""}><summary>Filter${rvOn() ? ` <b>${rvOn()}</b>` : ""}</summary><div class="toolbar rvfilters"><label class="small">Group by <select data-act="rvBy">${Object.entries(RV_BY).map(([k, v]) => `<option value="${k}" ${k === S.rv.by ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <select data-act="rvSure" aria-label="Confidence">${RV_SURE.map(([v, l]) => `<option value="${v}" ${v === `${S.rv.min}-${S.rv.max}` ? "selected" : ""}>${l}</option>`).join("")}</select>
       <select data-act="rvKind" aria-label="Type">${RV_KIND.map(([v, l]) => `<option value="${v}" ${v === S.rv.kind ? "selected" : ""}>${l}</option>`).join("")}</select>
       <input type="search" data-act="rvSrc" placeholder="In folder…" value="${esc(S.rv.src)}" maxlength="200" aria-label="Only files in a folder">
-      <input type="search" data-act="rvQ" placeholder="Name contains…" value="${esc(S.rv.q)}" maxlength="200" aria-label="Only names containing"></div></details>
+      <input type="search" data-act="rvQ" placeholder="Name contains…" value="${esc(S.rv.q)}" maxlength="200" aria-label="Only names containing"></div></details></div>
     <div id="rvfound">${g.found.map(rvFoundHTML).join("")}</div>
     <div class="toolbar" id="rvn">${rvWaiting(g)}</div>
     ${g.groups.length && !one ? `<div class="card rvgroups"><table>${g.groups.map(x => rvGroupHTML(x) + (x.key === S.rv.key ? rvPeekHTML(x, rows) : "")).join("")}</table>
       ${g.groups.length >= 200 ? '<div class="muted small">Showing the 200 biggest groups.</div>' : ""}</div>` : ""}
     <div class="toolbar" id="rvlist"><b>${S.rv.key !== null ? `${esc(rvKeyLabel(S.rv.key))} <a class="small" href="javascript:void 0" data-act="rvShow" data-k="__all__">show all</a>` : `Most confident first${g.total > rows.length ? ` (top ${rows.length})` : ""}`}</b>
       ${one ? `<span class="small muted" id="rvplan">${rvOnePlan(one, rows.length)}</span>` : ""}
+      <span class="rvsel off" id="rvsel"><span class="small" id="rvseln" aria-live="polite"></span><button class="sm" data-act="rvBulk" data-v="approve">Approve selected</button><button class="sm" data-act="rvBulk" data-v="reject">Reject selected</button></span>
       <button class="sm right" data-act="rvAll">Select all</button></div>
-    <div class="rvbulk rvsel" id="rvsel" hidden><span class="small" id="rvseln" aria-live="polite"></span><button class="sm" data-act="rvBulk" data-v="approve">Approve selected</button><button class="sm" data-act="rvBulk" data-v="reject">Reject selected</button></div>
     <div class="list">${rows.length ? rows.map(s => `
       <div class="it rvrow" data-sid="${s.id}" data-g="${esc(rvKey(s, asked.by))}"${s.folder && s.found ? ` data-found="${esc(rvFoundKey(s.found, rvKey(s, "to")))}"` : ""}${!s.folder && rvFolder(s.from_path) === rvFolder(s.to_path) ? ` data-stays="1"` : ""}>
         <input type="checkbox" class="ck rvck" value="${s.id}">
@@ -327,8 +328,9 @@ function rvPeekHTML(x: SuggestionGroup, rows: QueueRow[]) {
 /** With two groups or more and none opened, the groups' Approve is the filled button. Else the files' own */
 const rvByGroup = () => S.rv.key === null && (rvCounts?.groups.length ?? 0) > 1;
 
-/** The only group's line, by the list's heading. With more files than the list shows, they can still be rejected together */
-const rvOnePlan = (x: SuggestionGroup, shown: number) => !x.n ? "" : `${rvPlan(x, esc(rvKeyLabel(x.key)))}${x.n > shown ? ` <button class="sm ghost" data-act="rvGroup" data-v="reject" data-k="${esc(x.key)}" data-n="${x.n}">Reject all ${Math.min(x.n, RV_MOST).toLocaleString()}</button>` : ""}`;
+/** The only group's line, by the list's heading. With more files than the list shows, the group can be opened for more of them,
+ *  and they can still be rejected together */
+const rvOnePlan = (x: SuggestionGroup, shown: number) => !x.n ? "" : `${S.rv.by === "to" ? "" : `<b>${esc(rvKeyLabel(x.key))}</b>: `}${rvPlan(x, esc(rvKeyLabel(x.key)))}${x.n > shown ? ` <a class="small" href="javascript:void 0" data-act="rvShow" data-k="${esc(x.key ?? "")}">Show more</a> <button class="sm ghost" data-act="rvGroup" data-v="reject" data-k="${esc(x.key)}" data-n="${x.n}">Reject all ${Math.min(x.n, RV_MOST).toLocaleString()}</button>` : ""}`;
 
 const rvGroupHTML = (x: SuggestionGroup) => `<tr class="rvg ${x.key === S.rv.key ? "on" : ""}">
         <td><a href="javascript:void 0" data-act="rvShow" data-k="${esc(x.key ?? "")}" aria-expanded="${x.key === S.rv.key}"><b>${esc(rvKeyLabel(x.key))}</b></a>${x.n ? `<div class="small">${rvPlan(x)}</div>` : ""}<div class="muted small">${esc((x.examples || []).join(", "))}</div></td>
@@ -386,10 +388,9 @@ export async function viewDupes() {
   const groups = d0.groups.map(g => ({ ...g, files: g.files.filter(f => !ex.some(e => f.path.startsWith(e))) })).filter(g => g.files.length > 1).map(g => ({ ...g, copies: g.files.length }));
   const d = { ...d0, groups };
   dupNow = { sets: d.total_groups, bytes: d.total_wasted };
-  view().innerHTML = `<h2>Duplicates</h2>
+  view().innerHTML = `<div class="toolbar phead"><h2>Duplicates</h2><span class="right row">${d.groups.length ? `<button class="sm" data-act="dupAuto">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</button>` : ""}</span></div>
     <div class="card"><span id="dtop">${dupTop()}</span>
       <div class="small muted" style="margin-top:4px">Extra copies go to the <a href="#/trash">Trash</a>. Put them back from there, or undo from History. ${!d.trash_days && !runsIt() ? "Nothing is deleted until the owner empties the Trash." : d.trash_days ? `Each is deleted for good ${d.trash_days} day${d.trash_days === 1 ? "" : "s"} after it went in${runsIt() ? " (change it in Settings → Drives & folders)" : ""}.` : "Nothing is deleted until you empty the Trash."}</div></div>
-    ${d.groups.length ? `<div class="toolbar"><button class="sm" data-act="dupAuto">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</button></div>` : ""}
     <div id="dgroups">${d.groups.map(g => `
       <div class="card dgroup" data-hash="${esc(g.hash)}">
         <div class="row"><b>${g.copies} copies</b><span class="muted">${fmtBytes(g.size)} each</span><button class="sm right" data-act="dupResolve" data-hash="${esc(g.hash)}">Move extras to the Trash</button></div>
@@ -479,8 +480,8 @@ export async function viewRules() {
     const then = [r.set_category && `category <b>${esc(r.set_category)}</b>`, r.add_tags.length && `tags ${r.add_tags.map(t => "#" + esc(t)).join(" ")}`, r.target_folder && `file into <b>${esc(r.target_folder)}</b>`].filter(Boolean).join(", ");
     return `If ${what} → ${then || "nothing"}`;
   };
-  view().innerHTML = `<h2>Rules</h2>
-    <div class="toolbar"><button class="primary" data-act="ruleEdit">New rule</button><span class="muted small">Rules run before the AI and win over it. Moves still wait in Review.</span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Rules</h2><span class="right row"><button class="primary" data-act="ruleEdit">New rule</button></span></div>
+    <p class="muted small">Rules run before the AI and win over it. Moves still wait in Review.</p>
     ${rows.map(r => `<div class="card"><div class="row wrap">
       <button class="toggle ${r.enabled ? "on" : ""}" data-act="ruleToggle" data-id="${r.id}" aria-label="Enabled"></button>
       <b class="grow">${esc(r.name)}</b>

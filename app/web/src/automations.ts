@@ -21,7 +21,7 @@ export async function viewAutomations() {
   const here = onPage("automations"), now = await api<Automation[]>("/api/automations");
   if (!here()) return;
   list = now;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Automations</h2><span class="right"><button class="primary" data-act="auNew">New automation</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Automations</h2><span class="right row"><button class="primary" data-act="auNew">New automation</button></span></div>
     <p class="muted small">When a file arrives, OneNAS does these by itself, once its text has been read. Unlike filing rules, they don't wait for the AI. Moves are in History, where you can undo them.</p>
     ${list.map((a, i) => `<div class="card"><div class="row wrap"><button class="toggle ${a.enabled ? "on" : ""}" data-act="auToggle" data-i="${i}" aria-label="${a.enabled ? "Turn off" : "Turn on"}"></button><b class="grow auname">${esc(a.name)}</b>
         <button class="sm" data-act="auRun" data-i="${i}" ${a.enabled ? "" : 'disabled title="Turn it on first"'}>Run on files already here</button><button class="sm" data-act="auEdit" data-i="${i}">Edit</button><button class="sm danger" data-act="auDel" data-i="${i}">Delete</button></div>

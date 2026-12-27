@@ -1127,11 +1127,9 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
 .rvfilt>summary{display:inline-flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:5px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--card);font-size:var(--t-m);font-weight:500}
 .rvfilt>summary::-webkit-details-marker{display:none}.rvfilt[open]>summary{background:var(--field)}
 .rvfilt>summary b{padding:0 7px;border-radius:var(--r-pill);background:var(--fill);color:var(--accent-ink);font-size:var(--t-s)}
-.rvsel{position:sticky;top:66px;z-index:10;justify-content:flex-end;padding-block:6px}.rvsel[hidden]{display:none}.rvsel>span{margin-right:auto;font-weight:600}
 #rvlist #rvplan{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;overflow-wrap:anywhere;min-width:0}
 .rvacts{flex-direction:column}
 @media (min-width:821px){.rvfilt>summary{display:none}}
-@media (max-width:820px){.rvsel{top:52px}}
 @media (max-width:520px){.list .it.rvrow{flex-wrap:wrap}.rvrow>.rvacts{flex-direction:row;flex-basis:100%}.rvrow>.rvacts>button{flex:1 1 auto}}
 .wzstages{display:flex;gap:6px;list-style:none;margin:6px 0 10px;padding:0}
 .wzstages li{flex:1;min-width:0}
@@ -1158,6 +1156,20 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
 #view>#xbox{max-width:820px}
 @media (min-width:1200px){#view>#xbox{max-width:1200px}#view>#xbox .xlist{grid-template-columns:1fr 1fr}}
 @media (pointer:coarse){.xmore{min-width:44px;min-height:44px;text-align:left}.mepop a,.mepop button[data-act]{min-height:44px}}
+
+/* Review's heading rows and Shared's empty sections. The selection's buttons keep their room while hidden (visibility, so
+   they can't be tabbed to or read out); the row stays at the top while something is ticked */
+.rvsel{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}.rvsel.off{visibility:hidden}
+#rvseln{min-width:8em;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+#rvlist>.rvsel+button{margin-left:0}
+#rvlist.ticked{position:sticky;top:77px;z-index:10;background:var(--canvas);box-shadow:0 0 0 6px var(--canvas)}
+@media (max-width:820px){#rvlist.ticked{top:66px}}
+@media (max-width:520px){#rvlist>[data-act="rvAll"]{order:1;margin-left:auto}#rvlist>#rvplan{order:2;flex-basis:100%}
+  #rvlist>.rvsel{order:3;flex-basis:100%;margin:0;gap:6px}#rvseln{min-width:6.5em;text-align:left;margin-right:auto}}
+.rvhead{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px}
+.rvhead>.rvfilt[open]{flex-basis:100%}
+#rvn>span{flex:1 1 200px;min-width:0}
+.shnone .empty.es{padding:12px 16px}.shnone .es-ic{width:40px;height:40px;margin:0}
 
 /* fingers: nothing to tap is smaller than 44px (last, to win over the sizes above) */
 @media (pointer:coarse){

@@ -23,11 +23,11 @@ export async function viewChanges(params: Params) {
   const d = await api<Changes>(`/api/changes?days=${days}&kind=${kind}&folder=${encodeURIComponent(folder)}`);
   if (!here()) return;
   const n = (x: { added: number; changed: number; deleted: number; moved: number }) => (["added", "changed", "deleted", "moved"] as const).filter(k => x[k]).map(k => `<span class="chip ${k === "deleted" ? "due" : ""}">${x[k].toLocaleString()} ${WORD[k]}</span>`).join("");
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">What changed</h2>
+  view().innerHTML = `<div class="toolbar phead"><h2>What changed</h2>
       <select data-act="chDays" aria-label="Period">${[1, 7, 30, 90].map(v => `<option value="${v}" ${v === days ? "selected" : ""}>${v === 1 ? "Today" : `Last ${v} days`}</option>`).join("")}</select>
       <select data-act="chKind" aria-label="Kind">${KINDS.map(([v, l]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${folder ? `<span class="chip">${icon("folder")} ${esc(pathText(folder))} <a href="javascript:void 0" data-act="chFolder" data-v="">✕</a></span>` : ""}
-      <span class="right">${!d.hold && runsIt() ? `<button class="sm" data-act="chHold" title="Stop the off-site copy and clean-ups until you say">Put on hold</button> ` : ""}<a class="btn sm" href="#/history">Moves and approvals</a></span></div>
+      <span class="right row">${!d.hold && runsIt() ? `<button class="sm" data-act="chHold" title="Stop the off-site copy and clean-ups until you say">Put on hold</button>` : ""}<a class="btn sm" href="#/history">Moves and approvals</a></span></div>
     ${holdHTML(d.hold)}
     ${d.alert && !d.hold ? `<div class="card note bad" style="margin-bottom:12px"><b>${icon("shield")} Lots changed at once.</b> ${esc(d.alert)}</div>` : ""}
     <p class="muted small">Files added, changed, gone or moved on the NAS, as OneNAS saw them on its scans (every few minutes). A burst of changes you didn't make can be ransomware or a sync gone wrong: OneNAS alerts you when it sees one.</p>

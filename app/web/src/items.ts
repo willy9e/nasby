@@ -65,7 +65,9 @@ const dense = () => { const r = parseHash().route; return S.layout === "list" &&
 /** The words found, as a row's second line. It's cut at the end, so what comes long before the first of them is left out */
 function why(s: string) {
   const at = s.indexOf("<mark>");
-  return `…${snip(at > 30 ? s.slice(s.indexOf(" ", at - 24) + 1 || at) : s)}…`;
+  // only what comes before the mark is looked through for a place to cut: the found word itself is never cut into
+  const c = at > 30 ? s.slice(at - 24, at).search(/\s/) : 0;
+  return `…${snip(at > 30 ? s.slice(c < 0 ? at : at - 24 + c + 1) : s)}…`;
 }
 
 /** The color of the small tag with a file's type on its picture */

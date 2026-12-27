@@ -113,7 +113,8 @@ export function backupCard(b: Backups) {
     : st.state === "running" ? stateChip("good", "backing up now…") : last ? stateChip("good", "no problems") : stateChip("off", "no backups yet");
   const wrong = !b.online ? `<div class="small" style="margin-top:4px">The part that makes OneNAS's backups isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the backup service).")}`
     : st.state === "failed" ? `<div class="err small" style="margin-top:4px">Last backup failed: ${esc(st.message || "")}</div>` : "";
-  return `<div class="card"><b>Backups of OneNAS</b> ${state}${wrong}
+  const running = b.online && st.state === "running" ? `<div class="small" style="margin-top:4px">Backing up now…</div>` : "";
+  return `<div class="card"><b>Backups of OneNAS</b> ${state}${wrong}${running}
     <div class="small" style="margin-top:4px">${last
       ? `Last: <b>${esc(last.day)} ${esc(last.time)}</b> (${fmtBytes(last.bytes)})${old ? ' <span class="err">· more than 2 days old</span>' : ""} · ${b.count} kept (newest ${b.keep}), ${fmtBytes(b.total_bytes)} in all`
       : "No backups yet."} ${b.online ? '<button class="sm" data-act="backupNow">Back up now</button>' : ""}</div>
@@ -128,7 +129,7 @@ export function backupCard(b: Backups) {
 // Each drive's SMART health, read by the health container
 export function drivesCard(h: DriveHealth) {
   const st: Record<string, [look: "good" | "warn" | "off", word: string]> = { ok: ["good", "Healthy"], warn: ["warn", "Needs attention"], fail: ["warn", "Failing"], unknown: ["off", "No health data"] };
-  const state = h.note?.includes("DRIVE_HEALTH=off") ? stateChip("off", "off") : (!h.online && !h.drives.length) || h.drives.some(d => d.status === "warn" || d.status === "fail") ? stateChip("warn", "needs attention")
+  const state = h.note?.includes("DRIVE_HEALTH=off") ? stateChip("off", "off") : !h.online || h.drives.some(d => d.status === "warn" || d.status === "fail") ? stateChip("warn", "needs attention")
     : h.drives.some(d => d.status === "ok") ? stateChip("good", "healthy") : stateChip("off", "no reports");
   const row = (d: DriveHealth["drives"][number]) => `<a class="it drive" href="#/drives/${encodeURIComponent(d.key)}" title="Details"><div class="tn">${icon("drive")}</div><div class="grow">
       <div class="name">${esc(d.name)} ${stateChip(...st[d.status])}</div>
@@ -137,10 +138,13 @@ export function drivesCard(h: DriveHealth) {
   const list = (ds: DriveHealth["drives"]) => `<div class="list" style="margin-top:8px">${ds.map(row).join("")}</div>`;
   const usb = h.drives.filter(d => d.usb), rest = h.drives.filter(d => !d.usb);          // headings only when there's something to tell apart
   const part = (title: string, ds: DriveHealth["drives"]) => ds.length ? `<h4 class="muted small" style="margin:12px 0 0">${title} (${ds.length})</h4>${list(ds)}` : "";
-  return `<div class="card"><div class="row"><span class="grow"><b>Drives</b> ${state}</span>${h.online ? '<button class="sm" data-act="healthNow">Check now</button>' : ""}</div>
+  // the container isn't running: old reports say nothing about the drives now
+  const off = !h.online && !h.note?.includes("DRIVE_HEALTH=off");
+  const stopped = off ? `<div class="small" style="margin-top:4px">The drives aren't being checked now${h.checked ? `, not since ${fmtDateTime(h.checked)}` : ""}.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the health container).")}` : "";
+  return `<div class="card"><div class="row"><span class="grow"><b>Drives</b> ${state}</span>${h.online ? '<button class="sm" data-act="healthNow">Check now</button>' : ""}</div>${stopped}
     ${h.drives.length ? (usb.length ? part(rest.every(d => d.usb === false) ? "Inside the NAS" : "Other drives", rest) + part("Connected by USB", usb) : list(h.drives))
-      : `<div class="small muted" style="margin-top:4px">${esc(h.note || "No drive reports yet.")}</div>`}
-    <div class="muted small" style="margin-top:6px">${h.checked ? `Checked ${fmtDateTime(h.checked)}. ` : ""}Click a drive for its full report. Read once an hour. A drive that needs attention or is failing sends an alert if alerts for “Trouble with the disks” are on.</div></div>`;
+      : off ? "" : `<div class="small muted" style="margin-top:4px">${esc(h.note || "No drive reports yet.")}</div>`}
+    <div class="muted small" style="margin-top:6px">${h.checked && !off ? `Checked ${fmtDateTime(h.checked)}. ` : ""}Click a drive for its full report. Read once an hour. A drive that needs attention or is failing sends an alert if alerts for “Trouble with the disks” are on.</div></div>`;
 }
 
 export function intakeCard(ib: Intake) {

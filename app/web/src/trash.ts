@@ -1,5 +1,5 @@
 import type { Actions, DeletedForGood, PutBack, TrashEntry, TrashList } from "./types";
-import { $$, api, esc, fmtBytes, fmtDate, guard, icon, need, toast } from "./dom";
+import { $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, need, toast } from "./dom";
 import { runsIt } from "./router";
 import { pref } from "./prefs";
 import { S, onPage, view } from "./state";
@@ -17,7 +17,7 @@ export async function viewTrash() {
     ${d.items.length ? `<div class="list">${d.items.map((e: TrashEntry, i: number) => `<label class="it trit"><input type="checkbox" data-act="trPick" data-i="${i}"><div class="tn"><span class="tnicon">${icon(e.folder ? "folder" : "file")}</span></div>
       <div class="grow"><div class="name">${esc(e.from.split("/").pop())}${e.folder ? ` <span class="muted small">· folder, ${e.files} file${e.files === 1 ? "" : "s"}</span>` : ""}</div>
       <div class="path">was in ${esc(e.from.split("/").slice(0, -1).join("/") || "the top folder")} · ${fmtBytes(e.bytes)} · ${fmtDate(e.at)}${e.empties ? ` · deleted ${fmtDate(e.empties)}` : ""}</div></div>
-      <button class="sm" data-act="trRestore" data-i="${i}">Put back</button></label>`).join("")}</div>` : `<div class="empty">The Trash is empty.</div>`}`;
+      <button class="sm" data-act="trRestore" data-i="${i}">Put back</button></label>`).join("")}</div>` : emptyHTML("trash", "The Trash is empty")}`;
 }
 
 /** A path as a person reads it: the Trash's folder is called _to_delete on the disk */

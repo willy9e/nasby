@@ -176,14 +176,17 @@ export async function viewShared() {
   A.users = d.users;
   const byPath = new Map<string, string[]>();
   for (const m of d.mine) byPath.set(m.path, [...(byPath.get(m.path) ?? []), m.user_name ?? ""]);
+  // Both sections empty: each says so with its picture, smaller than a page's (.shnone) so both are seen at once
+  const bare = !d.folders.length && !d.albums.length && !d.mine.length;
+  const none = (title: string, text = "") => bare ? `<div class="shnone">${emptyHTML("link", title, text)}</div>` : `<div class="empty">${title}. ${text}</div>`;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Shared</h2></div>
     <p class="muted small">Folders and albums the accounts on this NAS share with each other. A shared folder shows in Browse and search as if it were yours; a shared album shows here and in Albums. (To send a link to someone without an account, use Share in a file's details.)</p>
     <h3>Shared with you</h3>
     ${d.folders.length || d.albums.length ? `<div class="list">${d.folders.map(f => `<div class="it row"><span>${icon("folder")}</span><a class="grow" href="${browseLink(f.path)}">${esc(f.path)}</a><span class="muted small">from ${esc(f.shared_by ?? "")}</span></div>`).join("")}
-      ${d.albums.map(a => `<div class="it row"><span>${icon("album")}</span><a class="grow" href="#/albums/${a.id}">${esc(a.name)}</a><span class="muted small">from ${esc(a.shared_by ?? "")}</span></div>`).join("")}</div>` : `<div class="empty">Nothing shared with you yet.</div>`}
+      ${d.albums.map(a => `<div class="it row"><span>${icon("album")}</span><a class="grow" href="#/albums/${a.id}">${esc(a.name)}</a><span class="muted small">from ${esc(a.shared_by ?? "")}</span></div>`).join("")}</div>` : none("Nothing shared with you yet")}
     <h3>You've shared</h3>
     ${d.mine.length ? `<div class="list">${[...byPath].map(([path, who]) => `<div class="it row"><span>${icon("folder")}</span><a class="grow" href="${browseLink(path)}">${esc(path)}</a><span class="muted small">with ${esc(who.join(", "))}</span>
-        ${d.mine.filter(m => m.path === path).map(m => `<button class="sm ghost" data-act="unshareFolder" data-id="${m.id}" title="Stop sharing with ${esc(m.user_name ?? "")}">Stop (${esc(m.user_name ?? "")})</button>`).join("")}</div>`).join("")}</div>` : `<div class="empty">You haven't shared a folder. Open one in Browse and choose Share folder.</div>`}`;
+        ${d.mine.filter(m => m.path === path).map(m => `<button class="sm ghost" data-act="unshareFolder" data-id="${m.id}" title="Stop sharing with ${esc(m.user_name ?? "")}">Stop (${esc(m.user_name ?? "")})</button>`).join("")}</div>`).join("")}</div>` : none("You haven't shared a folder", "Open one in Browse and choose Share folder.")}`;
 }
 
 export async function shareFolder(path: string) {
