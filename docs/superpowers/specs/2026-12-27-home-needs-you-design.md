@@ -41,7 +41,7 @@ Needs you · 3
 - **The card** shows when at least one row exists and is absent otherwise. Its heading is "Needs you" with the number of rows.
 - **Order** is fixed: hold, review, PDFs.
 - **Hold row**: red tint, both lines of text as today, the same buttons as today for each cause (changes: "These changes were mine: carry on" + "See what changed"; emptied main folder: "I took them out: carry on" + "See what changed"; unfinished move: "Finish the move"). No ⌄.
-- **Review row**: the count sentence as today, the button "Review them/it" in the person's color (the only gold left), ⌄ opens the top four destination folders with their counts, each leading to Review on that folder as today. It appears under the rule the hero has today (Review is first in the person's card order and something waits); otherwise the Review card stays in the grid as today.
+- **Review row**: the count sentence as today, the button "Review them/it", ⌄ opens the top four destination folders with their counts, each leading to Review on that folder as today. It appears under the rule the hero has today (Review is first in the person's card order and something waits); otherwise the Review card stays in the grid as today.
 - **PDF row**: the count sentence, "Skip all/it", ⌄ opens the first five names (each opens the file to type its password) and "and N more".
 - **Opening a row** uses the browser's own disclosure (`<details>`), closed at first; nothing is remembered between visits.
 - **Narrow screens**: a row's buttons wrap under its text.
@@ -49,7 +49,7 @@ Needs you · 3
 
 ## Calls made by the builder (not decided by the owner)
 
-- The gold hero block goes away; its sentence and folders live on in the review row.
+- ~~The gold hero block goes away.~~ Overruled by the owner on reading this: "keep the gold hero look to it so it stands out". The whole card is in the hero's color, and the hold is a panel of its own inside it, in the warning's color. The hero's sentence and folders live on in the review row.
 - The explanatory line "OneNAS worked out where they belong. Nothing moves until you approve it." moves into the opened part of the review row.
 - Rows are closed at first, including when there is only one row.
 

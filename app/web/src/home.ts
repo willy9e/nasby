@@ -3,7 +3,7 @@ import { dueAct } from "./deadlines";
 import type { Due, Integrity } from "./api-types";
 import type { Actions, Analytics, Changes, DriveHealth, SearchResult, SuggestionGroups } from "./types";
 import { addonHome } from "./addons";
-import { holdHTML } from "./changes";
+import { holdRowHTML } from "./changes";
 import { $maybe, api, errText, esc, fmtBytes, guard, icon, toast } from "./dom";
 import { dueChip, thumbHTML } from "./items";
 import { rvKeyLabel } from "./review";
@@ -14,12 +14,28 @@ import { HOME_LEADS, pref } from "./prefs";
 /** A card on Home (add-ons use it for theirs) */
 export const homeCard = (title: string, href: string, body: string, cls = "") => `<section class="hcard ${cls}"><a class="hhead" href="${href}"><h3>${title}</h3>${icon("arrow")}</a>${body}</section>`;
 
-/** What's waiting for a yes, in the person's color across the top of Home */
-function heroHTML(g: Pick<SuggestionGroups, "total" | "groups">) {
+/** A row of "Needs you" that opens: its words and its button show, what's behind them comes with a click */
+const needRow = (ic: string, line: string, btn: string, inside: string) => `<details class="hneed-r"><summary>${icon(ic)}<b class="grow">${line}</b>${btn}${icon("chevl")}</summary><div class="hneed-d">${inside}</div></details>`;
+
+/** What's waiting for a yes, and where the most of it would go */
+function reviewRow(g: Pick<SuggestionGroups, "total" | "groups">) {
   const one = g.total === 1;
-  return `<section class="hhero"><div class="hhero-t"><h3>${g.total.toLocaleString()} file${one ? " is" : "s are"} waiting for your yes</h3>
-      <p>OneNAS worked out where ${one ? "it belongs" : "they belong"}. Nothing moves until you approve it.</p><a class="btn" href="#/review">Review ${one ? "it" : "them"}</a></div>
-    <div class="hhero-l">${g.groups.slice(0, 4).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><b>${x.n.toLocaleString()}</b></a>`).join("")}</div></section>`;
+  return needRow("review", `${g.total.toLocaleString()} file${one ? " is" : "s are"} waiting for your yes`, `<a class="btn sm" href="#/review">Review ${one ? "it" : "them"}</a>`,
+    `<p>OneNAS worked out where ${one ? "it belongs" : "they belong"}. Nothing moves until you approve it.</p>${g.groups.slice(0, 4).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><b>${x.n.toLocaleString()}</b></a>`).join("")}`);
+}
+
+/** PDFs that need a password: opening one asks for it */
+function lockedRow(files: { id: number; name: string; path: string }[]) {
+  const n = files.length, one = n === 1; if (!n) return "";
+  return needRow("lock", `${n === 200 ? "200 or more" : n} PDF${one ? " needs" : "s need"} a password`, `<button class="sm" data-act="homeSkipLocked">Skip ${one ? "it" : "all"}</button>`,
+    `<p>Open ${one ? "it" : "one"} to type it, or skip ${one ? "it" : "them"} to leave ${one ? "it" : "them"} filed by name.</p>${files.slice(0, 5).map(f => `<a href="javascript:void 0" data-act="open" data-id="${f.id}" title="${esc(f.path)}"><span class="grow">${esc(f.name)}</span></a>`).join("")}${n > 5 ? `<p>and ${n - 5} more</p>` : ""}`);
+}
+
+/** Everything that waits for the person, as one card in their color across the top of Home: a hold on the off-site copies first, then what's
+    waiting for a yes, then the PDFs that need a password. They stood as three boxes of three kinds, and pushed the rest of Home down. */
+function needsHTML(hold: Changes["hold"], g: Pick<SuggestionGroups, "total" | "groups"> | null, locked: { id: number; name: string; path: string }[]) {
+  const rows = [holdRowHTML(hold), g ? reviewRow(g) : "", lockedRow(locked)].filter(Boolean);
+  return rows.length ? `<section class="hneed"><h3>Needs you <span>${rows.length}</span></h3>${rows.join("")}</section>` : "";
 }
 
 /** The kinds of file as the few people think in; anything else is Other */
@@ -34,13 +50,6 @@ async function spaceBars() {
   rows.push({ label: "Other", bytes: all - rows.reduce((t, x) => t + x.bytes, 0) });
   const max = Math.max(...rows.map(x => x.bytes)); if (max <= 0) return;
   el.innerHTML = `<div class="hbars5" role="img" aria-label="${esc(`Space by kind of file: ${rows.map(x => `${x.label} ${fmtBytes(x.bytes)}`).join(", ")}`)}">${rows.map(x => `<div title="${esc(`${x.label}: ${fmtBytes(x.bytes)}, ${(x.bytes / all * 100).toFixed(1)}% of your files`)}"><b>${fmtBytes(x.bytes).replace(/(\d{3})\.\d+/, "$1")}</b><i style="height:${x.bytes ? Math.max(3, x.bytes / max * 100).toFixed(1) : 0}%"></i><span>${x.label}</span></div>`).join("")}</div>`;
-}
-
-/** PDFs that need a password: opening one asks for it */
-function lockedHTML(files: { id: number; name: string; path: string }[]) {
-  const n = files.length;
-  return n ? `<div class="card note"><div class="row"><span class="grow">${icon("lock")} <b>${n === 200 ? "200 or more" : n} PDF${n === 1 ? " needs" : "s need"} a password</b> <span class="muted small">Open one to type it, or skip ${n === 1 ? "it" : "them"} to leave ${n === 1 ? "it" : "them"} filed by name.</span></span><button class="sm" data-act="homeSkipLocked">Skip ${n === 1 ? "it" : "all"}</button></div>
-    <div class="hlist">${files.slice(0, 5).map(f => `<a href="javascript:void 0" data-act="open" data-id="${f.id}" title="${esc(f.path)}"><span class="grow">${esc(f.name)}</span></a>`).join("")}</div>${n > 5 ? `<div class="muted small">and ${n - 5} more</div>` : ""}</div>` : "";
 }
 
 export async function viewHome() {
@@ -90,9 +99,7 @@ export async function viewHome() {
   const hero = order[0] === "review" && g.total > 0;
   const grid = order.filter(c => c !== "recent" && !(hero && c === "review")).map(c => cards[c]).join(""), wide = order.includes("recent") ? cards.recent : "";
   view().innerHTML = `<div class="home">
-    ${holdHTML(hold)}
-    ${lockedHTML(lockedPdfs)}
-    ${hero ? heroHTML(g) : ""}<div class="hgrid">${grid}</div>${wide}
+    ${needsHTML(hold, hero ? g : null, lockedPdfs)}<div class="hgrid">${grid}</div>${wide}
     <div class="hfoot">${pref("home.tip") && pref("ui.shortcuts") ? `<span class="muted small">Tip: press <kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd> to jump anywhere or run an action.</span>` : ""}<button class="sm ghost optbtn" data-act="pageOpts" data-route="home">${icon("gear")}Customize Home</button></div></div>`;
   (recent.results || []).forEach(r => S.byId.set(r.id, r)); due.forEach(r => { if (r.id) S.byId.set(r.id, { ...r, id: r.id }); });
   spaceBars();

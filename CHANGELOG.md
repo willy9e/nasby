@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- **Home opens with one "Needs you" card.** A hold on the off-site copies, the files waiting for your yes and the PDFs
+  that need a password were three boxes of three kinds, one on the other. They are rows of one card now, in your color:
+  each row has its button, and a click on the row shows what's behind it (where the files would go, which PDFs). The
+  hold leads the card and is never folded away.
+
 ## 0.29.1 - 2026-12-26
 
 ### Fixed

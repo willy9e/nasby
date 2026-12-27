@@ -9,9 +9,13 @@ const KINDS: [string, string][] = [["", "Everything"], ["added", "Added"], ["cha
 const WORD: Record<string, string> = { added: "added", changed: "changed", deleted: "gone", moved: "moved" };
 
 /** Off-site copies and clean-ups are on hold: why, and the way on. (By "main", the main folder came up empty: nobody's computer did that.) */
+type Held = NonNullable<Changes["hold"]>;
+const holdWhy = (h: Held) => h.by === "move" ? "" : h.by === "main" ? "So good copies aren't cleared out for an empty folder." : "So good copies aren't replaced by damaged ones. If these changes were yours, carry on. If not, turn off the computer that made them first.";
+const holdBtns = (h: Held) => h.by === "move" ? `<a class="btn sm" href="#/settings/move">Finish the move</a>` : `<button class="primary sm" data-act="chFine">${h.by === "main" ? "I took them out" : "These changes were mine"}: carry on</button><a class="btn sm" href="#/changes?days=1">See what changed</a>`;
 export const holdHTML = (h: Changes["hold"]) => !h ? "" : `<div class="card note bad" style="margin-bottom:12px"><b>${icon("shield")} Off-site copies and clean-ups are on hold.</b> ${esc(h.text)}
-    ${h.by === "move" ? `<div style="margin-top:8px"><a class="btn sm" href="#/settings/move">Finish the move</a></div>` : `<div class="small" style="margin:6px 0">${h.by === "main" ? "So good copies aren't cleared out for an empty folder." : "So good copies aren't replaced by damaged ones. If these changes were yours, carry on. If not, turn off the computer that made them first."}</div>
-      <div class="row wrap"><button class="primary sm" data-act="chFine">${h.by === "main" ? "I took them out" : "These changes were mine"}: carry on</button><a class="btn sm" href="#/changes?days=1">See what changed</a></div>`}</div>`;
+    ${holdWhy(h) ? `<div class="small" style="margin:6px 0">${holdWhy(h)}</div><div class="row wrap">${holdBtns(h)}</div>` : `<div style="margin-top:8px">${holdBtns(h)}</div>`}</div>`;
+/** The same as a row of Home's "Needs you" card. It leads the card and is never folded away: it is the one row where waiting can cost files. */
+export const holdRowHTML = (h: Changes["hold"]) => !h ? "" : `<div class="hneed-r hold">${icon("shield")}<div class="grow"><b>Off-site copies and clean-ups are on hold.</b> ${esc(h.text)}<div class="small">${holdWhy(h)}</div></div><div class="row wrap">${holdBtns(h)}</div></div>`;
 
 export async function viewChanges(params: Params) {
   const days = Number(params.days) || 7, kind = params.kind || "", folder = params.folder || "";
