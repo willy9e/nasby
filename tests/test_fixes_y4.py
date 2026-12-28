@@ -570,6 +570,13 @@ def _round(when):
     return n, [(m["title"], m["message"]) for m in (json.loads(h[2]) for h in HOOKS)]
 
 
+def _count_as_of(monkeypatch, when):
+    """Settings counts what's kept by today's clock, and these alerts are from a fixed day: more than a week on they'd be
+    given up, and the count would depend on the day the tests are run."""
+    from onenas import db, notify
+    monkeypatch.setattr(notify, "waiting", lambda conn: len(notify._waiting(db.get_state(conn, "notify_unsent"), when)))
+
+
 def _three_things(cl, when):
     """A place for alerts that works, and three things worth one: the NAS is 95% full, a lease ends in 3 days, and a
     reminder somebody set is for today."""
@@ -592,6 +599,7 @@ def test_an_alert_that_no_place_took_comes_when_one_can_be_reached_again(cl, mon
     _put_back(monkeypatch, *ALERTS)
     at = datetime(2026, 12, 21, 15, 0)
     _three_things(cl, at)
+    _count_as_of(monkeypatch, at + timedelta(minutes=10))
     asked, one = [], notify._send_one
     monkeypatch.setattr(notify, "_send_one", lambda ch, title, *a: asked.append(title) or one(ch, title, *a))
     _place(cl, AWAY)                                        # the alert service can't be reached just now
@@ -616,6 +624,7 @@ def test_an_alert_the_service_refuses_isnt_in_the_way_of_the_others(cl, monkeypa
     _put_back(monkeypatch, *ALERTS)
     at = datetime(2026, 12, 21, 15, 0)
     _three_things(cl, at)
+    _count_as_of(monkeypatch, at + timedelta(minutes=10))
     one = notify._send_one
 
     def picky(ch, title, *a):

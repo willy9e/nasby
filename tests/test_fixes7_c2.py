@@ -98,8 +98,8 @@ def test_a_line_says_that_the_nas_is_at_work_on_many_files():
     in a browser.)"""
     items, browse = _src("items.ts"), _actions("browse.ts")
     work = _part(items, "export async function atWork<T>(", "\n}\n")
-    at = [work.index(x) for x in ('t.className = "toast"; t.textContent = what; document.body.appendChild(t);', 'busy++; showBar($(".bulkbar"));',
-                                  'try { return await run(); } finally { busy--; t.remove(); showBar($(".bulkbar")); }')]
+    at = [work.index(x) for x in ('t.className = "toast"; t.textContent = what; document.body.appendChild(t);', 'busy++; showBar($maybe<HTMLElement>(".bulkbar"));',
+                                  'try { return await run(); } finally { busy--; t.remove(); showBar($maybe<HTMLElement>(".bulkbar")); }')]
     assert at == sorted(at)                 # the line goes however it ends, and the bar is back when files are still ticked
     # The bar isn't made by that, only shown where there is one: the ticks in an album are the album's own, and have no bar
     assert 'const showBar = (bar: HTMLElement | null) => { if (bar) bar.style.display = busy ? "none" : ""; };' in items
