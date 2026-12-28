@@ -50,7 +50,7 @@ function whoBar() {
  *  without it, nothing is left out), or whoever is signed in */
 const formWho = (): Who => {
   const t = S.prefTarget, a = t ? (S.accts ?? []).find(x => x.id === t.id) : S.cfg.me;
-  return a ? { admin: "admin" in a ? a.admin : a.level === "admin", rights: a.rights, folders: a.folders } : EVERYTHING;
+  return a ? { owner: "owner" in a && !!a.owner, admin: "admin" in a ? a.admin : a.level === "admin", rights: a.rights, folders: a.folders } : EVERYTHING;
 };
 setFormOpens(page => opens(formWho(), page));          // for the options that are about a page (prefs.ts), like Home's cards
 

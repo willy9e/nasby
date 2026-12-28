@@ -52,14 +52,18 @@ export const NAV = [
 ];
 
 /** Add-on pages that are for setting something up: they open from Settings (settings.ts) */
-export const SETUP_PAGES = ["ai", "remote"];
+/** Each with the part of Settings it opens from, for the way back */
+const SETUP_FROM: Record<string, string> = { ai: "aipage", remote: "remotepage", assistants: "assistantspage" };
+export const SETUP_PAGES = Object.keys(SETUP_FROM);
+/** Add-on pages that are the owner's alone: an Admin can't open them */
+const OWNER_PAGES = ["assistants"];
 /** Not listed in the menu: the search box is on every page (Search can still be one of the phone's tabs) */
 const NOT_LISTED = ["search", ...SETUP_PAGES];
 
 type Right = Me["rights"][number];
 /** What an account may do, as far as the pages go by it: whoever is signed in, or one whose options the owner is setting up */
-export type Who = Pick<Me, "admin" | "rights" | "folders">;
-export const EVERYTHING: Who = { admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
+export type Who = Pick<Me, "admin" | "rights" | "folders"> & { owner?: boolean };
+export const EVERYTHING: Who = { owner: true, admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
 
 /** The owner, and nobody else: for what somebody could take over the owner's account with, and locked folders */
 export const isOwner = () => !S.cfg.me || S.cfg.me.owner;
@@ -90,6 +94,7 @@ export const addonRole = (who: Who = S.cfg.me ?? EVERYTHING) => who.admin ? "own
 
 /** Whether an account can open a page */
 export const opens = (who: Who, r: string): boolean => {
+  if (OWNER_PAGES.includes(r)) return !!who.owner;
   if (who.admin) return true;
   if (SWITCHED[r]) return SWITCHED[r].every(x => who.rights.includes(x)) && (r === "ask" || !limited(who));
   const role = addonRole(who);
@@ -320,7 +325,7 @@ new MutationObserver(() => { if (optsFor) addOptsButton(optsFor); }).observe($("
 export function renderMergeTabs(route: string) {
   const el = $("#mergetabs"), tabs = mergePages(route), setup = SETUP_PAGES.includes(route);
   el.classList.toggle("back", setup);
-  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${route === "ai" ? "aipage" : "remotepage"}">‹ Settings</a>`; return; }
+  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${SETUP_FROM[route]}">‹ Settings</a>`; return; }
   if (!tabs.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
   el.innerHTML = `<div class="segl">${tabs.map(r => `<a href="${hrefOf(r)}" class="${r === route ? "on" : ""}">${MERGE_TAB[r] ?? r}</a>`).join("")}</div>`;
