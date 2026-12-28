@@ -5,6 +5,21 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.34.0 - 2026-12-27
+
+### Added
+- **Shared links use a public address when one is on**: with Cloudflare Tunnel or Pangolin set up, share links use its
+  address, while alerts and phones keep theirs. Point the tunnel at `http://web:8090`: it opens shared links and upload
+  pages, and nothing else.
+- **OneNAS tests the public address from outside** and says what's in the way: it works, it opens all of OneNAS, a
+  sign-in page is in front of it, or it can't be reached.
+
+### Changed
+- **The Share box says who can open a link** before it's made: anyone with the link, or only people on your Tailscale or
+  home network, with a button to set up a public address.
+- **The Cloudflare and Pangolin guides are rewritten** as numbered steps with drawn pictures and today's button names.
+- **A tunnel to `http://web:8080` keeps opening all of OneNAS** until you change that one field to `http://web:8090`.
+
 ## 0.33.0 - 2026-12-27
 
 ### Added

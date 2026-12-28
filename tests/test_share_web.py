@@ -1,0 +1,27 @@
+"""What the pages say about public addresses for shared links, read from the web app's own code."""
+import os
+
+from conftest import ROOT
+
+
+def _page(*path):
+    with open(os.path.join(ROOT, *path), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_the_guide_sends_a_tunnel_to_the_port_for_shared_links():
+    text = _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts")
+    assert 'LINKS_ADDRESS = "http://web:8090"' in text
+    assert "8080" not in text       # a tunnel there opens all of OneNAS
+
+
+def test_the_old_advice_about_sign_ins_is_gone():
+    text = _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts")
+    assert "under Access" not in text and "Leave that on" not in text
+    assert "Turn that off for this one" in text
+
+
+def test_links_are_not_judged_by_the_address_of_the_page():
+    text = _page("app", "web", "src", "security.ts") + _page("app", "web", "src", "phone.ts")
+    assert "location.hostname" not in text and "r.url)}/.test" not in text
+    assert text.count("madeReach(") == 3 and text.count("void sayReach(") == 2

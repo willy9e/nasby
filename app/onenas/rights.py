@@ -118,6 +118,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/ask", _ASK),
     ("POST", r"/api/ask/(plan|apply|actions/\d+/undo)", Need("file", frozenset({"ask"}), True)),
     # sharing with whoever has the link
+    ("GET", r"/api/shares/address", _SHARE),
     ("POST", r"/api/(shares|upload-links)", _SHARE),
     # putting things in order
     ("POST", r"/api/suggestions/(\d+/(approve|reject|undo)|bulk|undo)", _ORG),
@@ -142,6 +143,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(security/.+|settings/password|setup/(password|complete)|locked(/close|/open|/remove)?|move/(folder|ready|restore|ticket))", _OWNER),
     ("POST", r"/api/(config-backup/(preview|restore)|offsite/(test|files/(follow|restore))|reset/email(/confirm|/remove)?)", _OWNER),
     ("PUT", r"/api/move/upload", _OWNER),
+    ("POST", r"/api/shares/address/check", _ADMIN),
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
     ("GET", r"/api/(health|ha/[^/]+)", _ALL),
     ("POST", r"/api/(login|send|passkeys/login/(start|finish)|reset/(request|finish))", _ALL),

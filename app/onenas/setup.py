@@ -245,6 +245,7 @@ ADDRESSES = {
     "immich_public_url": ("The address you open Immich at", "http://192.168.1.20:2283"),
     "transcribe_url": ("The speech-to-text server's address", "http://192.168.1.20:8000/v1"),
     "onenas_url": ("The address you open OneNAS at", "http://192.168.1.10:8484"),
+    "share_url": ("The address for shared links", "https://share.example.com"),
     "notify_url": ("The topic or webhook address for alerts", "https://ntfy.sh/my-nas-8f3k2"),
     "ntfy_url": ("The ntfy topic's address", "https://ntfy.sh/my-nas-8f3k2"),
 }

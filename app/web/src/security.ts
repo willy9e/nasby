@@ -1,6 +1,7 @@
 import type { SettingKey } from "./settings-types";
 import type { ActivityState, OffsiteState, PasskeyState, ResetSetup, SecurityState, ShareTarget } from "./state";
-import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Share } from "./types";
+import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Share, ShareAddress, ShareCheck } from "./types";
+import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
 import { can, go, isOwner, mayOpen, parseHash, renderNav, runsIt } from "./router";
@@ -136,16 +137,60 @@ export function linksHTML(list: Share[], compact: boolean) {
     ${old.length && !compact ? `<details style="margin-top:10px"><summary class="small muted">${old.length} ended</summary><div class="list">${old.slice(0, 50).map(row).join("")}</div></details>` : ""}</div>`;
 }
 
+/** Who can open a link, and for one that few can, what to do about it */
+export function reachHTML(reach: Reach, canSet: boolean) {
+  if (reach === "public") return `<p class="small">Anyone with the link can open it.</p>`;
+  return `<div class="warn-note small" style="margin:10px 0">Only people on your Tailscale or home network can open it. ${canSet
+    ? `<a class="btn sm" href="#/${hasAddon("remote") ? "remote" : "addons"}" data-act="closeModal">Set up a public address</a>` : "Ask the owner for a public address."}</div>`;
+}
+
+/** Says it in a box before the link is made. A link made meanwhile has said its own, which stays */
+export async function sayReach(where: HTMLElement) {
+  const a = await api<ShareAddress>("/api/shares/address").catch(() => null);
+  if (a && !where.dataset.made) where.innerHTML = reachHTML(a.reach, a.can_set);
+}
+
+/** The same once the link is made, by what the NAS says of that link */
+export function madeReach(where: HTMLElement, reach: Reach | undefined) {
+  if (!reach) return;
+  where.dataset.made = "1"; where.innerHTML = reachHTML(reach, isOwner());
+}
+
+let shAddr: ShareAddress | null = null;
+export const loadShareAddress = async () => { shAddr = await api<ShareAddress>("/api/shares/address").catch(() => null); };
+
+const BY = { typed: "You typed this one.", cloudflare: "It's your Cloudflare tunnel's.", pangolin: "It's the one you have at Pangolin.", "": "" };
+const checkHTML = (c: ShareCheck) => `<p class="small ${c.state === "links" ? "" : "warn-note"}">${esc(c.said)} <span class="muted">Tested ${fmtDateTime(c.at)}.</span></p>`;
+
+export function shareAddressHTML() {
+  const a = shAddr; if (!a) return "";
+  return `<div id="shaddr" style="margin-bottom:18px"><b class="small">Address for shared links</b>
+    <p class="small" style="margin:4px 0;overflow-wrap:anywhere">${a.url && a.by ? `<code>${esc(a.url)}</code> ${BY[a.by]}` : "None of their own yet, so links use the address you open OneNAS at."}</p>
+    ${reachHTML(a.reach, a.can_set)}
+    ${a.can_set ? `<div class="field"><label for="shurl">Your own address (optional)</label><input id="shurl" data-k="share_url" value="${esc(V("share_url") || "")}" placeholder="https://share.example.com" autocomplete="off" spellcheck="false"></div>
+    <div class="row wrap"><button class="sm" data-act="shSave">Save</button><button class="sm" data-act="shTest">Test it</button></div>${a.check ? checkHTML(a.check) : ""}` : ""}</div>`;
+}
+
+/** Saves what's typed, when it differs, and draws the part again */
+async function saveShareAddress() {
+  const typed = $<HTMLInputElement>("#shurl").value.trim();
+  if (typed !== (V("share_url") || "")) await saveSettings({ share_url: typed });
+  settle("#shurl");
+  await loadShareAddress();
+}
+
 export function shareDialog(target: ShareTarget) {
   const bg = document.createElement("div"); bg.className = "modal-bg";
   bg.innerHTML = `<div class="modal" style="max-width:460px"><h3 style="margin-top:0">Share ${esc(target.label)}</h3>
-    <p class="small muted">Anyone with the link can ${target.path ? "see the files in this folder (and its folders)" : "see this file"} without signing in, until the link ends. ${runsIt() ? "You" : "The owner"} can turn it off any time in Settings → Sharing.</p>
+    <p class="small muted">The link shows ${target.path ? "the files in this folder (and its folders)" : "this file"} without signing in, until it ends. ${runsIt() ? "You" : "The owner"} can turn it off any time in Settings → Sharing.</p>
+    <div id="shWho"></div>
     <div class="grid2"><div class="field"><label>Link works for</label><select id="shDays"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="365">1 year</option>${runsIt() ? `<option value="">No end date</option>` : ""}</select></div>
       <div class="field"><label>They can</label><select id="shDl"><option value="1">View and download</option><option value="0">View only</option></select></div></div>
     <div class="field"><label>Note for them (optional)</label><input id="shNote" maxlength="200" placeholder="Receipts for the driveway job"></div>
     <div id="shOut"></div>
     <div class="row" style="justify-content:flex-end"><button data-act="closeModal">Close</button><button class="primary" data-act="shMake">Make link</button></div></div>`;
   S.shTarget = target; document.body.appendChild(bg);
+  void sayReach($("#shWho", bg));
 }
 
 
@@ -267,9 +312,20 @@ export const actions = {
     const out = box?.isConnected ? $maybe("#shOut", box) : null;          // the box it was asked for in: another file's may be open by now, and this isn't the link to that
     if (!out) { toast(`The link was made. ${runsIt() ? "You find it" : "The owner finds it"} in Settings → Sharing.`, 5000); return; }   // the box was closed meanwhile
     out.innerHTML = `<div class="field"><label>Link</label><div class="row"><input readonly value="${esc(r.url)}" id="shUrl" onfocus="this.select()"><button class="primary" data-act="copyText" data-v="${esc(r.url)}">Copy</button></div>
-      <div class="small muted" style="margin-top:4px">${r.expires_at ? `Works until ${fmtDateTime(r.expires_at)}` : "Works until you turn it off"}. ${location.hostname.match(/^(\d+\.){3}\d+$|^100\.|\.ts\.net$/) ? "This address only works for people on your Tailscale network or home network" + (runsIt() ? ": set OneNAS's public address in Settings → Connections if you have one." : ". For others the owner has to give OneNAS a public address.") : ""}</div></div>`;
+      <div class="small muted" style="margin-top:4px">${r.expires_at ? `Works until ${fmtDateTime(r.expires_at)}` : "Works until you turn it off"}.</div></div>`;
+    madeReach($("#shWho", box!), r.reach);
     el.remove();
     if (r.url && navigator.share && matchMedia("(pointer:coarse)").matches) navigator.share({ url: r.url }).catch(() => {});
+  }),
+  shSave: () => guard(async () => { await saveShareAddress(); drawPart("links", WZ.links); toast("Saved"); }),
+  shTest: el => guard(async () => {
+    el.disabled = true; el.textContent = "Testing…";
+    try {
+      await saveShareAddress();
+      if (shAddr?.url) { const check = await api<ShareCheck>("/api/shares/address/check", { method: "POST" }); if (shAddr) shAddr.check = check; }
+      else toast("Type an address first, or set up Cloudflare or Pangolin in Remote access.", 5000);
+    } finally { el.disabled = false; el.textContent = "Test it"; }
+    drawPart("links", WZ.links);
   }),
   linkEnd: el => guard(async () => { if (!confirm("Turn off this link? It stops working right away.")) return;
     await api(`/api/shares/${el.dataset.id}/end`, { method: "POST" }); S.links = await api<Share[]>("/api/shares"); const b = $maybe("#linkbox"); if (b) b.outerHTML = linksHTML(S.links, false); toast("Link turned off"); }),
