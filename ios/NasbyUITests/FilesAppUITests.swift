@@ -277,8 +277,10 @@ final class FilesAppUITests: XCTestCase {
         keepNoPassword(app)
         app.buttons["settings"].firstMatch.tap()
         let out = app.buttons["Sign out"].firstMatch
+        // It's the last row, which the list only makes once it's scrolled to
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 20))
+        for _ in 0..<6 where !(out.exists && out.isHittable) { app.swipeUp() }
         XCTAssertTrue(out.waitForExistence(timeout: 20))
-        for _ in 0..<6 where !out.isHittable { app.swipeUp() }
         out.tap()
         XCTAssertTrue(app.sheets.buttons["Sign out"].firstMatch.waitForExistence(timeout: 20))
         return app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "added in the Files app may still be waiting")).firstMatch.exists

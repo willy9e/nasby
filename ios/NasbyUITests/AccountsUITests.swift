@@ -488,7 +488,7 @@ final class AccountsUITests: XCTestCase {
         try signIn(app)
         XCTAssertTrue(isHome(app))
         openSettings(app)
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["nasAddress"].waitForExistence(timeout: 10))
         XCTAssertFalse(one("yourAccount", of: app).exists)
         picture("older-owner-settings")
         for title in ["NAS settings", "Security"] {
@@ -510,7 +510,7 @@ final class AccountsUITests: XCTestCase {
         try signIn(app, as: "mira")
         XCTAssertTrue(isHome(app))
         openSettings(app)
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["nasAddress"].waitForExistence(timeout: 10))
         XCTAssertFalse(one("yourAccount", of: app).exists)
         picture("older-account-settings")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your account'")).firstMatch

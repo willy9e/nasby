@@ -11,6 +11,7 @@ struct ItemView: View {
     @Environment(\.dismiss) private var dismiss
     /// What the list that led here knew. The rest is fetched.
     var item: Item
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Set where the page stands beside its folder's list, or over it in the same page.
     var pane: ItemPane? = nil
     @State private var full: Item?
@@ -382,13 +383,24 @@ struct ItemView: View {
         }
     }
 
+    /// Whether the bar shows the file's name, all of it: not where it keeps the folder's, or has to cut the name short.
+    private var barHasName: Bool {
+        guard pane?.title == nil, !typeSize.isAccessibilitySize else { return false }
+        let width = (it.name as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .headline)]).width
+        // What's left of the bar beside Back and the menu
+        return width <= (Space.shared.bar > 0 ? Space.shared.bar : Space.shared.width) - 150
+    }
+
     private var name: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(it.displayName).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            // The file's name is said once. Where the bar has it in full, it isn't said again here
+            if it.displayName != it.name || !barHasName {
+                Text(it.displayName).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             // A title stands in for the file's name, which is still worth knowing
-            if it.title?.isEmpty == false {
+            if it.displayName != it.name, !barHasName {
                 Text(it.name).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("File name: \(it.name)")
             }
@@ -682,11 +694,11 @@ struct ItemView: View {
                       sensitive: it.sensitive == true)
     }
 
-    /// The web's facts, in its order: where the file is, what it is, then what its own format
-    /// says (a photo's camera, a song's album), and how reading it went.
+    /// The web's facts, in its order: what it is, then what its own format says (a photo's camera,
+    /// a song's album), and how reading it went, while that isn't done. Where it is stands at the top.
     private var facts: [FileFact] {
-        var all = [FileFact("Location", it.path)]
-        let type = [it.kind.map(SearchWords.kind), it.ext?.lowercased()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        var all: [FileFact] = []
+        let type = Self.typeWords(kind: it.kind, ext: it.ext)
         if !type.isEmpty { all.append(FileFact("Type", type)) }
         if let size = Words.size(it.size) { all.append(FileFact("Size", size)) }
         if let changed = it.mtime { all.append(FileFact("Modified", changed.asMoment)) }
@@ -695,11 +707,40 @@ struct ItemView: View {
         for (label, value) in [("Artist", it.artist ?? item.artist), ("Album", it.album ?? item.album)] {
             if let value, !value.isEmpty, !all.contains(where: { $0.label == label }) { all.append(FileFact(label, value)) }
         }
-        let status = FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
         let error = extras.error?.isEmpty == false ? extras.error : nil
+        let status = it.status == "done" && error == nil ? "" : FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
         if !status.isEmpty || error != nil { all.append(FileFact("Status", status, trouble: error)) }
         return all
     }
+
+    /// What a file is, as one kind: "PDF", "JPEG picture", "Word document". One that isn't known goes by its ending,
+    /// and one without an ending by its kind.
+    nonisolated static func typeWords(kind: String?, ext: String?) -> String {
+        let ending = (ext ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if let words = endings[ending] { return words }
+        if !ending.isEmpty { return "\(ending.uppercased()) file" }
+        switch kind {
+        case "image": return "Picture"
+        case "video": return "Video"
+        case "audio": return "Audio"
+        case "pdf": return "PDF"
+        case "email": return "Email"
+        default: return kind?.isEmpty == false ? "File" : ""
+        }
+    }
+
+    private nonisolated static let endings: [String: String] = [
+        "pdf": "PDF", "jpg": "JPEG picture", "jpeg": "JPEG picture", "png": "PNG picture", "heic": "HEIC picture", "gif": "GIF picture",
+        "tif": "TIFF picture", "tiff": "TIFF picture", "webp": "WebP picture", "mp4": "MP4 video", "m4v": "MP4 video",
+        "mov": "QuickTime video", "mkv": "MKV video", "avi": "AVI video", "webm": "WebM video", "mp3": "MP3 audio", "m4a": "M4A audio",
+        "wav": "WAV audio", "flac": "FLAC audio", "aac": "AAC audio", "m4b": "Audiobook", "doc": "Word document", "docx": "Word document",
+        "xls": "Excel spreadsheet", "xlsx": "Excel spreadsheet", "ppt": "PowerPoint presentation", "pptx": "PowerPoint presentation",
+        "pages": "Pages document", "numbers": "Numbers spreadsheet", "key": "Keynote presentation", "odt": "OpenDocument text",
+        "ods": "OpenDocument spreadsheet", "odp": "OpenDocument presentation", "rtf": "Rich text document", "txt": "Text file",
+        "md": "Markdown file", "csv": "CSV spreadsheet", "json": "JSON file", "html": "Web page", "htm": "Web page", "zip": "ZIP archive",
+        "7z": "7z archive", "rar": "RAR archive", "tar": "TAR archive", "gz": "GZ archive", "epub": "EPUB book", "mobi": "Kindle book",
+        "eml": "Email", "ics": "Calendar file", "vcf": "Contact card",
+    ]
 
     /// The web's warning on a file the check for damage found. Status, where the rest is, is for whoever runs Nasby.
     @ViewBuilder
@@ -753,7 +794,7 @@ struct ItemView: View {
         return TitledCard(title: "Extracted text") {
             VStack(alignment: .leading, spacing: 10) {
                 Text(whole)
-                    .lineLimit(showsAllText ? nil : 12)
+                    .lineLimit(showsAllText ? nil : 6)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
@@ -771,7 +812,7 @@ struct ItemView: View {
                     .padding(12)
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 if showsAllText || wholeTextHeight > textHeight + 1 {
-                    TextButton(showsAllText ? "Show less" : "Show all of it", small: true) { showsAllText.toggle() }
+                    TextButton(showsAllText ? "Show less" : "Show all", small: true) { showsAllText.toggle() }
                 }
             }
         }

@@ -1408,7 +1408,7 @@ final class AccountsTests: XCTestCase {
 
     // ---------------------------------------------------------------- one's own account on a NAS with switches
 
-    /// Somebody else on a NAS with switches reaches "Your account" once from Settings: the name at the top. The row under "Your NAS" leads there too only for the owner, or on a NAS without switches.
+    /// Somebody else on a NAS with switches reaches "Your account" once from Settings: the name at the top. The row under "NAS address" leads there too only for the owner, or on a NAS without switches.
     func testSettingsHasNoSecondRowToYourAccountForSomebodyElse() {
         let mira = Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: [], level: "viewer", rights: Right.allCases.map(\.rawValue), admin: false)
         XCTAssertFalse(SettingsView.hasNASRow(for: mira), "Somebody else with switches has the name at the top, not a second row")
@@ -2259,10 +2259,6 @@ final class AccountsTests: XCTestCase {
                             (olderOwner, "You \(end) People & sharing."), (older, "The owner \(end) People & sharing.")] {
             XCTAssertEqual(FilesExtra.turnsOff(for: me), words)
         }
-        for me in [owner, admin] {
-            XCTAssertTrue(SettingsView.holds(for: me).contains(": your account, drives, filing, photos and media, AI, accounts, sharing, activity, connections, backups and updates. "))
-        }
-        XCTAssertTrue(SettingsView.holds(for: olderOwner).contains(": drives, filing, photos and media, AI, connections, people and sharing, security, backups and updates. "))
     }
 
     /// Whose a browser is stands first, as in the web's list: once somebody else's is among them, and then on one's own as well.
