@@ -946,7 +946,7 @@ struct NASSettingsView: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("The web app's Personalize isn't here: how you like the menu and each page is one step back, in Settings, under Your options, and how this app looks is under This iPhone.")
+                Text("How the menu, the pages and this app look is one step back, in Settings.")
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }

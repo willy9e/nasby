@@ -122,7 +122,7 @@ struct SettingsView: View {
                 Text("Photo backup")
             } footer: {
                 Text(PhotoBackup.about(videos: backup.videos)
-                     + (session.config?.immich == true ? " With the Immich app backing up, you don't need this." : ""))
+                     + (session.config?.immich == true ? " If the Immich app backs them up, you don't need this." : ""))
             }
             }
 
