@@ -240,7 +240,7 @@ struct ReviewScreen: View {
         }
         if !entries.isEmpty {
             if !review.rows.isEmpty {
-                SectionHeading("Most confident first" + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
+                SectionHeading(Filing.SuggestionCard.order(review.rows.first?.reason) + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
                     .id(Self.listID)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > 0 } action: { aboveList = $0 }
             }
