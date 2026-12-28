@@ -1230,7 +1230,7 @@ private struct FolderHead: View {
                 Image(systemName: icon).font(.system(size: 15, weight: .medium))
                 if !isShort { Text(text).font(.subheadline.weight(.medium)) }
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.shared.accent)
             .padding(.horizontal, isShort ? 0 : 13)
             .frame(width: isShort ? 44 : nil, height: 44)
             .contentShape(Rectangle())

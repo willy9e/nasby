@@ -585,17 +585,23 @@ struct LibPoster: View {
                 .overlay(alignment: .topTrailing) { badge }
                 .contentShape(Rectangle())          // a filled picture is wider than its frame; a tap outside isn't this poster's
                 .accessibilityHidden(true)
-            Text(card.title ?? "Untitled").font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
-                .lineLimit(wraps ? 4 : 2, reservesSpace: isLevel)
-            // A strip keeps the line, or a cover without one would stand shorter than the next
-            if !card.detail.isEmpty || isLevel {
-                Text(card.detail.isEmpty ? " " : card.detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(wraps ? 2 : 1)
+            ZStack(alignment: .topLeading) {
+                // On a strip the room is kept under the words, so the year stands right under a short name
+                if isLevel { words("A\nA", "A", wraps: false).hidden().accessibilityHidden(true) }
+                words(card.title ?? "Untitled", card.detail, wraps: wraps)
             }
         }
         .frame(width: width, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(card.isFinished ? "Finished" : card.left.map { "\($0) left" } ?? "")
+    }
+
+    private func words(_ title: String, _ detail: String, wraps: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(wraps ? 4 : 2)
+            if !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(wraps ? 2 : 1) }
+        }
     }
 
     /// The web's corner marks: a tick once it's finished, the number left of a show that's under way.
