@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### iPhone app
+- The pages are calmer and show more at once: each explains itself once, in fewer words, and nothing is said in two places. Home shows storage as one bar and has one card for what needs you.
+- Movies, TV, books and music stand on shelves right on the page, and a title's page takes its colors from its cover.
+- Status shows what needs attention in a card of its own with how to fix it, and Duplicates and Settings use plainer words.
+- There are no scroll bars any more, on any page, list or sheet. Only Apple's own file viewer still shows its own.
+
 ## 0.35.0 - 2026-12-28
 
 ### iPhone app
