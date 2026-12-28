@@ -268,7 +268,7 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     # on the whole screen before the file's details that stand open beside the page: it took both
     events = _src("events.ts")
     escape = _part(events, "const escapeBox = () => {", "\n};\n")
-    assert 'const box = onTop() ?? $maybe(".popmenu, .optpop, .themepop"); if (!box) return false;' in escape
+    assert 'const box = onTop() ?? $maybe<HTMLElement>(".popmenu, .optpop, .themepop"); if (!box) return false;' in escape
     assert 'if (box.matches(".themepop")) themeMenu();' in escape           # its button is lit while it's open
     assert '$maybe(".themepop")' not in _part(events, 'document.addEventListener("keydown", e => {', "\n});")
     # a folder's menu near the foot of the window opens over its button, not past the edge, and says whose it is
