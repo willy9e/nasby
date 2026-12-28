@@ -73,11 +73,12 @@ is offered right where it's connected.
 **What it read.** Each assistant's row lists the files whose text it was given, with the time, for 90 days. Connecting, changing
 and turning off are in History.
 
-**Turning off** ends it with the next request. Its suggestions stay in Review. Removing the add-on, or resetting the owner's
-password, turns off all of them.
+**Turning off** ends it with the next request. Its suggestions stay in Review, and it stays in the list, muted, with what it
+read, for 90 days or until it's taken out. Removing the add-on, or changing or resetting the owner's password, turns off all.
 
 **From outside.** The public address for shared links doesn't open this. Whoever still has a tunnel to all of Nasby has only
-the key between this and the internet; the page says so there. Wrong keys count like wrong passwords.
+the key between this and the internet; the page says so there. A key is too long to guess, so wrong ones lock nobody out: an app
+that was turned off goes on asking with its old one.
 
 **When something's wrong** the assistant gets a sentence it can pass on: "This assistant was turned off in Nasby", "Too many
 requests, wait a minute", "This file's text hasn't been read yet". The page shows "Not connected yet" until the first request.

@@ -142,7 +142,12 @@ def end_session(conn, token):
 
 
 def end_all_sessions(conn):
+    """For a password that's new or reset: whatever got in before it is out."""
+    from . import db
     conn.execute("DELETE FROM sessions")
+    # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
+    # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
+    db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])
 
 
 def set_cookie(response, token, secure=False):

@@ -1,0 +1,6 @@
+{
+  "name": "Assistants",
+  "icon": "bot",
+  "summary": "Let Claude, Ollama or another AI app search and read your files, and suggest where they belong.",
+  "description": "Connect an AI app on your computer to Nasby. It can search your files, read their text, see what's due, and suggest a folder or a better name. Suggestions wait in Review: nothing moves until you approve it, and an assistant can't change, delete or share anything. Each one has a key of its own and sees all files or only the folders you pick, never locked folders, other people's private folders or pictures marked sensitive. You see what each has read, and can turn it off any time. What an assistant reads goes to the company behind it, unless its model runs on your own computer. Works at home and over Tailscale."
+}

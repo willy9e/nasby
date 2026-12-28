@@ -52,7 +52,11 @@ export const NAV = [
 ];
 
 /** Add-on pages that are for setting something up: they open from Settings (settings.ts) */
-export const SETUP_PAGES = ["ai", "remote"];
+/** Each with the part of Settings it opens from, for the way back */
+const SETUP_FROM: Record<string, string> = { ai: "aipage", remote: "remotepage", assistants: "assistantspage" };
+export const SETUP_PAGES = Object.keys(SETUP_FROM);
+/** Add-on pages that are the owner's alone: an Admin can't open them */
+const OWNER_PAGES = ["assistants"];
 /** Not listed in the menu: the search box is on every page (Search can still be one of the phone's tabs) */
 const NOT_LISTED = ["search", ...SETUP_PAGES];
 
@@ -98,7 +102,7 @@ export const opens = (who: Who, r: string): boolean => {
 /** @deprecated for add-ons from before there were switches */
 export const meRole = () => runsIt() ? "owner" : limited() ? "limited" : can("organize") ? "editor" : "viewer";
 /** The same for whoever is signed in. The menu and render() both ask this. */
-export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);
+export const mayOpen = (r: string) => (!OWNER_PAGES.includes(r) || isOwner()) && opens(S.cfg.me ?? EVERYTHING, r);
 
 /** Pages that can share one menu item, as tabs (Settings → Personalize → Menu): [option, label, icon, pages] */
 export const MERGES: [k: "menu.merge_files" | "menu.merge_photos" | "menu.merge_cleanup" | "menu.merge_history" | "menu.merge_system" | "menu.merge_review", label: string, icon: string, routes: string[]][] = [
@@ -320,7 +324,7 @@ new MutationObserver(() => { if (optsFor) addOptsButton(optsFor); }).observe($("
 export function renderMergeTabs(route: string) {
   const el = $("#mergetabs"), tabs = mergePages(route), setup = SETUP_PAGES.includes(route);
   el.classList.toggle("back", setup);
-  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${route === "ai" ? "aipage" : "remotepage"}">‹ Settings</a>`; return; }
+  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${SETUP_FROM[route]}">‹ Settings</a>`; return; }
   if (!tabs.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
   el.innerHTML = `<div class="segl">${tabs.map(r => `<a href="${hrefOf(r)}" class="${r === route ? "on" : ""}">${MERGE_TAB[r] ?? r}</a>`).join("")}</div>`;

@@ -96,6 +96,11 @@ def _group_filter(c, by, key, min_conf, extra=None):
     return sql, params
 
 
+# An assistant's (the Assistants add-on). It's asked for in a chat somebody is still having, and comes first: kept without any
+# certainty, it would stand at the end of a long list, and past what the page shows of it
+ASSISTANTS = r"(coalesce(s.reason, '') LIKE 'Assistant (%%')"
+
+
 @router.get("/api/suggestions")
 def suggestions(status: str = "pending", limit: int = Query(200, ge=1, le=1000),
                 by: str = "", key: str | None = None, min_conf: float = Query(0, ge=0, le=1),
@@ -110,12 +115,22 @@ def suggestions(status: str = "pending", limit: int = Query(200, ge=1, le=1000),
             where, params = "s.status = %s" + sc, [status, *sp]
         # sensitive: the page shows a file's picture, and blurs a marked one for an account that blurs those. One that
         # hides them gets the row all the same, without the picture: the file still has to be filed
-        return c.execute(
+        return _reasons(c.execute(
             f"""SELECT s.*, i.summary, i.category, i.tags, i.size, i.ext, i.kind, i.correspondent, i.doc_type,
                        coalesce(i.sensitive, false) AS sensitive
                 FROM suggestions s JOIN items i ON i.id = s.item_id
-                WHERE {where} ORDER BY s.confidence DESC, s.created_at DESC LIMIT %s""",
-            (*params, limit)).fetchall()
+                WHERE {where} ORDER BY {ASSISTANTS} DESC, s.confidence DESC, s.created_at DESC LIMIT %s""",
+            (*params, limit)).fetchall())
+
+
+def _reasons(rows):
+    """An assistant wrote its reason from all it could see, so it may name files that this account may not: only whoever
+    runs Nasby gets the words, everybody else whose suggestion it is."""
+    if not accounts.runs_it():
+        for r in rows:
+            if (r["reason"] or "").startswith("Assistant ("):
+                r["reason"] = r["reason"].partition("): ")[0] + "): "
+    return rows
 
 
 @router.get("/api/suggestions/groups")
@@ -127,7 +142,7 @@ def suggestion_groups(by: str = "to", min_conf: float = Query(0, ge=0, le=1), ma
     with conn() as c:
         where, params = _group_filter(c, "", None, min_conf, {"max_conf": max_conf, "kind": kind, "src": src, "q": q})
         groups = c.execute(
-            f"""SELECT {GROUP_BY[by]} AS key, count(*) AS n, count(*) FILTER (WHERE s.folder) AS folders, round(avg(s.confidence)::numeric, 2)::float AS avg_conf,
+            f"""SELECT {GROUP_BY[by]} AS key, count(*) AS n, count(*) FILTER (WHERE s.folder) AS folders, round(avg(s.confidence) FILTER (WHERE NOT {ASSISTANTS})::numeric, 2)::float AS avg_conf,
                        count(*) FILTER (WHERE NOT s.folder AND {GROUP_BY["to"]} = {GROUP_BY["from"]}) AS renames,
                        (array_agg(regexp_replace(s.from_path, '^.*/', '') ORDER BY s.confidence DESC))[1:3] AS examples
                 FROM suggestions s JOIN items i ON i.id = s.item_id
