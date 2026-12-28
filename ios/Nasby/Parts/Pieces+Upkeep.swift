@@ -602,39 +602,6 @@ extension Upkeep {
         }
     }
 
-    /// A part of the NAS on its card: its name, how it's doing at the other end of that line, then what there is to
-    /// say about it. It's drawn as a `TitledCard`, which has no place for a chip beside its name.
-    struct PartCard<Content: View>: View {
-        var title: String
-        /// How many there are, before the chip.
-        var note: String?
-        var state: String
-        /// Quiet for a part that's well or turned off: only trouble has a color.
-        var tone: Tone = .quiet
-        var warn = false
-        @ViewBuilder var content: Content
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
-            VStack(alignment: .leading, spacing: Space.shared.isTight ? 9 : 12) {
-                NameAndChips {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                } chips: {
-                    if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
-                    ToneChip(text: state, tone: tone)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                content
-            }
-            .padding(Space.edge)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(0.5) : Theme.line.opacity(0.7)))
-        }
-    }
-
     /// What to do about something that isn't well, folded away until it's wanted: the web's "How to fix".
     struct HowToFix<Content: View>: View {
         @ViewBuilder var content: Content

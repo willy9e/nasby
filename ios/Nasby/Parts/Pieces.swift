@@ -242,6 +242,12 @@ struct OutlineChip: View {
     }
 }
 
+/// How what's on a card is doing. Quiet for what's well or turned off: only trouble has a color.
+struct CardState {
+    var words: String
+    var tone = Tone.quiet
+}
+
 /// A card with its name at the top, as the web app draws its Home cards. The name leads to the
 /// page behind the card when there is one.
 struct TitledCard<Link: Hashable, Content: View>: View {
@@ -249,6 +255,8 @@ struct TitledCard<Link: Hashable, Content: View>: View {
     /// A few words beside the arrow: how many there are.
     var note: String?
     var to: Link?
+    /// How it's doing, on a chip at the other end of the name's line.
+    var state: CardState?
     /// Something on it needs looking at: its edge says so.
     var warn = false
     @ViewBuilder var content: Content
@@ -279,10 +287,18 @@ struct TitledCard<Link: Hashable, Content: View>: View {
     }
 
     private func head(leads: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+        let name = Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        return HStack(spacing: 6) {
+            if let state {
+                Upkeep.NameAndChips { name } chips: {
+                    if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+                    ToneChip(text: state.words, tone: state.tone)
+                }
+            } else {
+                name
+                Spacer(minLength: 8)
+                if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+            }
             if leads { Chevron() }
         }
         .contentShape(Rectangle())
@@ -293,8 +309,8 @@ struct TitledCard<Link: Hashable, Content: View>: View {
 
 extension TitledCard where Link == Route {
     /// A card whose name leads nowhere.
-    init(title: String, note: String? = nil, warn: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, note: note, to: nil, warn: warn, content: content)
+    init(title: String, note: String? = nil, state: CardState? = nil, warn: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, to: nil, state: state, warn: warn, content: content)
     }
 }
 

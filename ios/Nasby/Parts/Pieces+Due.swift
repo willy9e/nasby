@@ -224,9 +224,8 @@ extension DuePieces {
         }
     }
 
-    /// An entry in a list, as the web app's page draws one: the file's picture or the add-on's
-    /// icon, its name, what the date is with who it's from and the amount, and chips for how long
-    /// is left, the date and how far ahead it warns.
+    /// One date on Coming up: what it is, what and who, then how long is left on a chip with the day
+    /// and the reminder in plain words beside it.
     struct Row: View {
         @Environment(\.dynamicTypeSize) private var typeSize
         var entry: DueEntry
@@ -235,12 +234,12 @@ extension DuePieces {
 
         var body: some View {
             let left = entry.left
-            // At the largest type two lines hold only a few words, and a chip, which is one line,
-            // hasn't the room for the reminder: the words take all the lines they need, it among them
+            // At the largest type two lines hold only a few words: they take all the lines they need
             let large = typeSize.isAccessibilitySize
             let lines = large ? nil : 2
+            let details = DuePieces.details(entry)
             let reminder = DuePieces.reminder(entry, left: left)
-            let details = [DuePieces.details(entry), large ? reminder ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            let when = DuePieces.when(entry.expires, daysLeft: left, reminder: reminder)
             HStack(spacing: 8) {
                 HStack(alignment: .top, spacing: 12) {
                     if let file = entry.file {
@@ -253,15 +252,17 @@ extension DuePieces {
                         if !details.isEmpty {
                             Text(details).font(.footnote).foregroundStyle(Theme.muted).lineLimit(lines).multilineTextAlignment(.leading)
                         }
-                        Flow(spacing: 6, lineSpacing: 5) {
-                            DueChip(expires: entry.expires, daysLeft: left)
-                            // The chip that counts days names no date; the one that names it needs no second
-                            if (0...60).contains(left) { DayChip(day: entry.expires) }
-                            if !large, let reminder { Chip(text: reminder) }
+                        Flow(spacing: 8, lineSpacing: 4) {
+                            // A date that's wider than the row at the largest size shrinks to fit, rather than being cut short
+                            DueChip(expires: entry.expires, daysLeft: left).minimumScaleFactor(large ? 0.5 : 1)
+                            if !when.isEmpty {
+                                // The chip is read out with the date in full
+                                Text(when).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                                    .accessibilityLabel(reminder ?? "")
+                                    .accessibilityHidden(reminder == nil)
+                            }
                         }
-                        // A date that's wider than the row at that size shrinks to fit, rather than being cut short
-                        .minimumScaleFactor(large ? 0.5 : 1)
-                        .padding(.top, 3)
+                        .padding(.top, 2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -277,15 +278,9 @@ extension DuePieces {
         }
     }
 
-    /// The date itself, beside the chip that counts the days to it: the web's chip with a dashed edge.
-    struct DayChip: View {
-        var day: Date
-
-        var body: some View {
-            DashedChip(text: DueChip.date(day))
-                // The chip beside it is read out with the date in full
-                .accessibilityHidden(true)
-        }
+    /// "Jan 1, 2027 · reminds you 30 days ahead". The day only beside a chip that counts days: the others name it.
+    nonisolated static func when(_ expires: Date, daysLeft: Int, reminder: String?) -> String {
+        [(0...60).contains(daysLeft) ? DueChip.date(expires) : nil, reminder].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

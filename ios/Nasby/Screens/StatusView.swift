@@ -61,7 +61,7 @@ struct StatusView: View {
                 FoldedCards {
                     if shows("connections"), let immich = s.stats?.immich {
                         let word: Word = immich ? .good : .off
-                        Upkeep.PartCard(title: "Connections", state: word.words, tone: word.tone) {
+                        TitledCard(title: "Connections", state: word.chip) {
                             Upkeep.Fact(label: "Immich", value: immich ? "Connected" : "Not set up")
                         }
                     }
@@ -192,7 +192,7 @@ struct StatusView: View {
             }
         }
         /// Only trouble has a color.
-        var tone: Tone { self == .attention ? .soon : .quiet }
+        var chip: CardState { .init(words: words, tone: self == .attention ? .soon : .quiet) }
     }
 
     /// The drives, as a whole. Old reports say nothing about them once nobody is looking.
@@ -275,7 +275,7 @@ struct StatusView: View {
     /// can be done about it.
     private func bitRot(_ g: Integrity) -> some View {
         let word: Word = !g.on ? .off : g.issues.isEmpty ? .good : .attention
-        return Upkeep.PartCard(title: "Bit-rot check", state: word.words, tone: word.tone, warn: word == .attention) {
+        return TitledCard(title: "Bit-rot check", state: word.chip, warn: word == .attention) {
             if g.on {
                 if !g.issues.isEmpty {
                     trouble("\(Upkeep.count(g.issues.count, "file", "files")) changed or couldn't be read.")
@@ -388,8 +388,8 @@ struct StatusView: View {
 
     private func drives(_ d: DriveHealth) -> some View {
         let word = Self.word(drives: d), off = Self.isUnchecked(d)
-        return Upkeep.PartCard(title: "Drives", note: d.drives.isEmpty ? nil : Upkeep.count(d.drives.count, "drive", "drives"),
-                               state: word.words, tone: word.tone, warn: word == .attention) {
+        return TitledCard(title: "Drives", note: d.drives.isEmpty ? nil : Upkeep.count(d.drives.count, "drive", "drives"),
+                               state: word.chip, warn: word == .attention) {
             if off {
                 trouble(Self.unchecked(d))
                 Upkeep.HowToFix { Text(Self.fix("health container")) }
@@ -449,7 +449,7 @@ struct StatusView: View {
         let made = last.flatMap { Upkeep.moment("\($0.day)T\($0.time)") }
         let old = made.map { Date.now.timeIntervalSince($0) > 2 * 86_400 } ?? false
         let word = Self.word(backups: b)
-        return Upkeep.PartCard(title: "Backups of Nasby", state: word.words, tone: word.tone, warn: word == .attention) {
+        return TitledCard(title: "Backups of Nasby", state: word.chip, warn: word == .attention) {
             if !b.online {
                 VStack(alignment: .leading, spacing: 6) {
                     trouble("The part that makes Nasby's backups isn't running.")

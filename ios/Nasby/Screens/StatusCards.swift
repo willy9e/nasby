@@ -21,7 +21,7 @@ struct StatusInboxCard: View {
 
     var body: some View {
         let word: StatusView.Word = !intake.online || (intake.mailEnabled && intake.mailError != nil) ? .attention : .good
-        return Upkeep.PartCard(title: "Inbox", state: word.words, tone: word.tone, warn: intake.isTroubled) {
+        return TitledCard(title: "Inbox", state: word.chip, warn: intake.isTroubled) {
             if !intake.online {
                 VStack(alignment: .leading, spacing: 8) {
                     warning("The part that brings in emailed and dropped files isn't running.")
