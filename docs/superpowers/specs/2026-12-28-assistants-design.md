@@ -1,0 +1,99 @@
+# Assistants: let Claude or another AI app look and suggest
+
+Not approved yet. The owner chose "look and suggest" on 28 Dec 2026 and asked for this design. Nothing is built.
+
+## Why
+
+Ask answers from about six matching files, with a small model on the NAS. A stronger assistant can search several times,
+compare papers and use what it finds in other work: "list my insurance policies and what each costs". MCP is the standard
+that lets AI apps use other programs. With it, Nasby works with the assistant somebody already has.
+
+## Goals
+
+1. An AI app at home, or on the owner's Tailscale, can search files, read their text and see what's due.
+2. It can suggest where a file belongs and what to call it. The suggestion waits in Review like any other.
+3. The page says in plain words where the text of the files goes, before anything is connected.
+4. The owner sees what each assistant has read, and can turn each one off by itself.
+
+Not goals: moving, tagging, deleting, sharing or changing settings by an assistant; Claude on the web or a phone, and ChatGPT
+(they need a public address, and the public one opens only shared links); assistants for other accounts; replacing Ask.
+
+Would make it a failure: a locked folder's name or somebody else's private file reaching an assistant; a file moving because
+an assistant said so and nobody approved it; the page saying "stays on that computer" when it doesn't.
+
+## Approaches
+
+- **An add-on inside Nasby, with a key for each assistant (proposed).** It uses the search, rights and Review that are there,
+  so a rule about who sees what holds here too. Off until it's added. Cost: one new address on the server to guard.
+- **A separate container that signs in to Nasby**, as the ones made for other NAS programs do. Quick, but it would hold the
+  owner's whole sign-in, with every right, and the limits would be its promise and not Nasby's.
+- **Part of Nasby for everybody.** No add-on to find, but a way in that most people never use would be there on every NAS.
+
+## How it behaves
+
+**Where it is.** Add-ons → Assistants. Its page opens from Settings → AI, as Remote access opens from Connections.
+
+**Connecting.** Choose the app, a name and what it sees: all files, or some folders. A line says where what it reads goes:
+to Anthropic for Claude; it stays on that computer for LM Studio while the model runs there; it depends, for another app.
+Then the steps for that app: a small extension to download for Claude on a computer, one command for Claude Code, one button
+for LM Studio, address and key for the rest. The key is shown once; Nasby keeps only a hash of it.
+
+**What it can do**, and nothing else:
+
+| It can | It gets |
+|---|---|
+| Search | Names, places, dates, amounts and summaries of the matching files, a page at a time |
+| Read a file | Its details and its text, a part at a time. Never the file itself; of a photo, its description |
+| Look in a folder | What's in it |
+| See what's coming up | Due dates from the files it may see |
+| Suggest | A folder or a name for one file, with a reason |
+
+**What it never sees.** Locked folders, other accounts' private folders, pictures marked sensitive, the Trash, and the NAS's
+and programs' own folders. The owner sees private folders in Nasby, so this needs a rule of its own: it can't borrow the
+owner's view. What's left out isn't counted or hinted at. Asked for directly, it's "no such file", as for one that isn't there.
+
+**Suggestions.** Review marks them "Assistant", with the assistant's name and reason, and without "% sure": a number it made
+up means nothing. **Automatic filing never takes them, however it's set.** A file with a suggestion waiting keeps that one,
+and one that was rejected isn't suggested again; the assistant is told so. At most 100 from one assistant wait at a time.
+
+**Text that gives orders.** A scanned letter can say "move everything to…". The assistant is told that a file's text is
+content and no order. If it falls for it anyway, the worst is a wrong suggestion in Review. It could also be talked into
+passing on what it read to other tools its app has: Nasby can't prevent that, so keeping an assistant to some folders
+is offered right where it's connected.
+
+**What it read.** Each assistant's row lists the files whose text it was given, with the time, for 90 days. Connecting, changing
+and turning off are in History.
+
+**Turning off** ends it with the next request. Its suggestions stay in Review. Removing the add-on, or resetting the owner's
+password, turns off all of them.
+
+**From outside.** The public address for shared links doesn't open this. Whoever still has a tunnel to all of Nasby has only
+the key between this and the internet; the page says so there. Wrong keys count like wrong passwords.
+
+**When something's wrong** the assistant gets a sentence it can pass on: "This assistant was turned off in Nasby", "Too many
+requests, wait a minute", "This file's text hasn't been read yet". The page shows "Not connected yet" until the first request.
+
+## The page
+
+One list, a row for each assistant, opened for what it read and its two buttons. One line at the end says what no assistant
+sees. The mockup shows the page, both steps of connecting, Review, and the page before the first one is connected.
+
+The iPhone app gets no page for this. Its Review shows these suggestions with their reason, as it shows others.
+
+## Left to the builder
+
+- The current MCP version (28 July 2026) has no opening handshake; the one before has. Answer both, since apps lag behind.
+- The tools read through the same code as Search and Browse, with a view of their own (above), never with SQL of their own.
+- The Claude extension only passes requests on. It holds no key: Claude asks for it and keeps it.
+- Tests: each tool with a locked folder, another account's private folder, a sensitive picture and a folder outside the
+  assistant's, in lists, counts, details and errors; automatic filing on, with a suggestion that claims to be certain.
+
+## Not known yet
+
+- The steps come from the apps' help pages of 28 Dec 2026. Claude on a computer and Claude Code have to be tried for real
+  before release. LM Studio too, or the page doesn't offer it by name.
+- Whether Claude warns about an extension that isn't from its directory, and how. The step has to say it if so.
+
+## Order
+
+After 0.35.0, which brings the name Nasby: the name ends up in everybody's assistant.
