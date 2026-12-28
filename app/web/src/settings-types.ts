@@ -95,6 +95,7 @@ export interface SettingValues {
   volume_scan: boolean;
   backup_warn_days: number;
   onenas_url: string;
+  share_url: string;
   notify_provider: string;
   notify_url: string;
   notify_token: SecretSetting;

@@ -9,7 +9,7 @@ import { alertsHTML, cloudHTML, connectHTML, failed } from "./connections";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
 import { isOwner, parseHash, runsIt } from "./router";
 import { accountsHTML, loadMine, loadPerson, personHTML, wirePerson } from "./accounts-page";
-import { actHTML, actLoad, linksHTML, offsiteHTML, resetHTML } from "./security";
+import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, resetHTML, shareAddressHTML } from "./security";
 import { S, onPage, view } from "./state";
 import { addonsHTML, loadAddonsList } from "./addons-page";
 import { followMove, loadMove, moveHTML } from "./movein";
@@ -211,7 +211,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}) {
   if (parts.includes("sessions")) loads.push(api<SecurityState>("/api/security").then(v => { S.sec = v; }));
   if (parts.includes("reset")) loads.push(api<ResetSetup>("/api/reset/setup").then(v => { S.rs = v; }));
   if (parts.includes("accounts")) loads.push(params.person ? loadPerson(params.person) : Promise.all([loadMine(), api<Account[]>("/api/accounts").then(v => { S.accts = v; })]));
-  if (parts.includes("links")) loads.push(api<Share[]>("/api/shares").then(v => { S.links = v; }));
+  if (parts.includes("links")) loads.push(api<Share[]>("/api/shares").then(v => { S.links = v; }), loadShareAddress());
   if (parts.includes("uploads")) loads.push(loadUploads());
   if (parts.includes("phones")) loads.push(loadPhones());
   if (parts.includes("move")) loads.push(loadMove());
@@ -326,7 +326,7 @@ export const WZ: Record<string, () => string> = {
   move: () => moveHTML(),
   reset: () => resetHTML(),
   accounts: () => accountsHTML(),
-  links: () => linksHTML(S.links, false),
+  links: () => shareAddressHTML() + linksHTML(S.links, false),
   offsite: () => offsiteHTML(),
   sessions: () => {
     const ss = S.sec?.sessions || [];
