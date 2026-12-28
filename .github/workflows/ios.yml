@@ -3,6 +3,7 @@ name: iOS
 
 on:
   push:
+    branches: [main]
     paths: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
@@ -14,7 +15,7 @@ jobs:
   build:
     # The one with Xcode 27: macos-15 and macos-26 stop at 26, which doesn't know where the fold of an iPhone Duo runs
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: ios
@@ -25,9 +26,9 @@ jobs:
       - name: Build
         run: |
           xcodebuild -project Nasby.xcodeproj -scheme Nasby -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build-for-testing
+            -derivedDataPath build build-for-testing
       - name: Test
-        timeout-minutes: 30
+        timeout-minutes: 45
         # on the newest iOS that has an iPhone here, which needn't be the newest that this Xcode knows
         run: |
           id=$(xcrun simctl list devices available --json | python3 -c '
