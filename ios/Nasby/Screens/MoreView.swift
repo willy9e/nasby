@@ -387,7 +387,6 @@ struct ActivityView: View {
         } else if let alert = d.alert, !alert.isEmpty {
             Upkeep.Notice(icon: "exclamationmark.shield", title: "Lots changed at once.", text: alert, warn: true)
         }
-        PageWords(Self.about, at: .top)
         if d.total > 0 {
             // Side by side on a wide screen, as the web app has them
             FoldedCards {
@@ -443,7 +442,7 @@ struct ActivityView: View {
             .buttonStyle(.doorLink)
             .padding(.horizontal, -6)
             .accessibilityIdentifier("activityMoves")
-        PageWords(Self.about, at: .foot)
+        PageWords(Self.about)
     }
 
     /// The folder the lists are kept to, and the way back out of it.

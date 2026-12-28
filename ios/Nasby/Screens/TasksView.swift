@@ -22,7 +22,6 @@ struct TasksView: View {
             // Waiting, paused or failed; and any state a newer NAS adds, so no job goes unseen
             let waiting = t.tasks.filter { !["running", "idle", "off"].contains($0.state) }
             Upkeep.Scroll {
-                PageWords("Updates by itself", at: .top)
                 notices(t)
                 figures(t, running: running.count, waiting: waiting.count)
                 // Side by side on a wide screen, as Home's cards are

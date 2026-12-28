@@ -68,10 +68,9 @@ struct ReviewHistoryView: View {
         LoadedView(state: page, retry: load) { counts in
             Upkeep.Scroll {
                 if !PageBarRoom.holds() { choice(counts).stepsBack(while: picks.isOn) }
-                PageWords(Self.about, at: .top)
                 Filing.TakesLong(underway: underway, words: "Going through the decisions.")
                 LoadedPart(state: listed, retry: load) { list($0) }
-                PageWords(Self.about, at: .foot)
+                PageWords(Self.about)
             }
             .keepsPlace { (listed.value?.list.rows ?? []).map(\.id) }
             .scrollDismissesKeyboard(.immediately)

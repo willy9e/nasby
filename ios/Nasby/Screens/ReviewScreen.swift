@@ -175,7 +175,7 @@ struct ReviewScreen: View {
                 Upkeep.Scroll {
                     if group == nil, total > 0 { head(total) }
                     LoadedPart(state: listed, retry: load) { list($0, of: total) }
-                    if group == nil, total > 0 { PageWords(Self.promise, at: .foot) }
+                    if group == nil, total > 0 { PageWords(Self.promise) }
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .pulledDown { await refresh() }
@@ -382,7 +382,6 @@ struct ReviewScreen: View {
                 .padding(.trailing, isTight ? 4 : 0)
                 .headPart(.number)
             VStack(alignment: .leading, spacing: 10) {
-                PageWords(Self.promise, at: .top).padding(.horizontal, -4)
                 Filing.TakesLong(underway: underway)
             }
             .headPart(.words)

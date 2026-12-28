@@ -322,12 +322,11 @@ struct OffsiteBackupView: View {
     var body: some View {
         Offsite.OwnersPage(state: state, retry: load) { off in
             Upkeep.Scroll {
-                PageWords(Self.intro, at: .top)
                 if let status = off.status {
                     Offsite.StandingCard(stage: Offsite.Stage(status.state), message: status.message ?? "", details: Self.details(status)) { EmptyView() }
                 }
                 if off.configured == true { ready(off) } else { setUpFirst }
-                PageWords(Self.intro, at: .foot)
+                PageWords(Self.intro)
             }
             .pulledDown { await load() }
             .keepsCurrent(every: 3, while: Offsite.Stage(off.status?.state) == .running || expecting != nil, load)

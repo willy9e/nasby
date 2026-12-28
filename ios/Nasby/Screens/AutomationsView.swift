@@ -19,7 +19,6 @@ struct AutomationsView: View {
     var body: some View {
         LoadedView(state: automations, retry: load) { list in
             Upkeep.Scroll {
-                PageWords(Self.about, at: .top)
                 if list.isEmpty { ideas }
                 FoldedCards(fits: true) {
                     ForEach(list) { automation in
@@ -28,7 +27,7 @@ struct AutomationsView: View {
                                        count: { await count(automation) }, run: { run(automation) }, delete: { delete(automation) })
                     }
                 }
-                PageWords(Self.about, at: .foot)
+                PageWords(Self.about)
                 // The web app's menu has History beside this page; here it's a step from it
                 NavigationLink("Open History", value: Page.moves.route)
                     .buttonStyle(.doorLink)

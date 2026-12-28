@@ -185,7 +185,7 @@ enum RecentSearches {
 // MARK: - Chips
 
 /// Something to tap, as a chip: a filter with how many files it would leave, a search made
-/// before. One that's in force is filled with the accent, as the web app marks its filters.
+/// before. One that's in force is filled with the accent, and only that one: with a tint on each, a page of them was all accent.
 struct SearchChip: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.isOnPage) private var isOnPage
@@ -203,8 +203,7 @@ struct SearchChip: View {
         HStack(spacing: 6) {
             if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
             Text(text)
-            // Set apart by its weight alone: fainter, it was too faint to read on the chip's own tint
-            if let count { Text(count.formatted()).fontWeight(.regular).monospacedDigit() }
+            if let count { Text(count.formatted()).fontWeight(.regular).monospacedDigit().foregroundStyle(on ? theme.accentInk : Theme.muted) }
             if removes { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
             if opens { Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)) }
         }
@@ -214,8 +213,9 @@ struct SearchChip: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .frame(minHeight: 34)
-        .foregroundStyle(on ? theme.accentInk : theme.accent)
-        .background(on ? theme.fill : isOnPage ? theme.softOnPage : theme.soft, in: Capsule())
+        .foregroundStyle(on ? theme.accentInk : Theme.ink)
+        .background(on ? theme.fill : isOnPage ? Theme.card : Theme.field, in: Capsule())
+        .overlay { if !on { Capsule().strokeBorder(Theme.line.opacity(0.7)) } }
         // Easier to hit than it looks: the gap around a chip takes the tap too, up to the next chip
         .padding(.horizontal, 4).padding(.vertical, 5)
         .contentShape(Rectangle())

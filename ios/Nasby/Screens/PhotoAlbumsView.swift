@@ -47,7 +47,6 @@ struct PhotoAlbumsView: View {
                         .padding(.top, 32)
                     } else {
                         // The web's line under its heading, with the iPhone's words for the ways there
-                        PageWords(Self.about, at: .top)
                         if mine.isEmpty {
                             CardEmpty(icon: "rectangle.stack", text: "No albums yet.").card()
                         } else {
@@ -57,7 +56,7 @@ struct PhotoAlbumsView: View {
                             SectionHeading("Shared with you")
                             grid(shared)
                         }
-                        PageWords(Self.about, at: .foot)
+                        PageWords(Self.about)
                     }
                 }
                 .padding(.horizontal, Space.edge)

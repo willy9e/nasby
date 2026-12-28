@@ -143,7 +143,7 @@ enum Tone: Sendable, Equatable {
 
     @MainActor var back: Color {
         switch self {
-        case .quiet: Theme.shared.chip
+        case .quiet: Theme.field
         case .soon: Color(light: 0xf6e3b3, dark: 0x4d3b10)
         case .over: Color(light: 0xf5d2c4, dark: 0x4a2516)
         }
@@ -280,8 +280,7 @@ struct TitledCard<Link: Hashable, Content: View>: View {
 
     private func head(leads: Bool) -> some View {
         HStack(spacing: 6) {
-            // Quiet, as the web app's card names are: what's on the card is what's read first.
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
             if leads { Chevron() }
@@ -562,19 +561,14 @@ struct TwoParts<First: View, Second: View>: View {
     }
 }
 
-/// What a page is for, in a sentence or two. It opens the page or, where room counts, stands at its foot: a page gives it in
-/// both places, and it shows in one.
+/// What a page is for, in a sentence or two. It stands at the page's foot: what's on the page comes first.
 struct PageWords: View {
-    enum Place { case top, foot }
     var text: String
-    var place: Place
 
-    init(_ text: String, at place: Place) { (self.text, self.place) = (text, place) }
+    init(_ text: String) { self.text = text }
 
     var body: some View {
-        if (place == .foot) == Space.shared.isTight {
-            Text(text).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
-        }
+        Text(text).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4).padding(.top, 2).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -770,11 +764,10 @@ struct BigNumber: View {
     var words: String
 
     var body: some View {
-        let isTight = Space.shared.isTight
-        let way = isTight ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-        way {
-            Text(value).font((isTight ? Font.title2 : .largeTitle).weight(.semibold)).tracking(isTight ? -0.4 : -1).foregroundStyle(Theme.ink)
-            Text(words).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        // One line: a number over its words would take a band of the page for itself
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(value).font(.title2.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(words).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

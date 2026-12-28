@@ -46,7 +46,6 @@ struct OwnerActivityView: View {
             let all = SecurityView.latest(s.sessions), shown = showsAll ? all : Array(all.prefix(few))
             // Not a list, which would begin at its top again when the iPhone is opened, folded or turned
             Upkeep.Scroll {
-                PageWords(words, at: .top)
                 SectionHeading("Signed-in browsers")
                 Upkeep.Rows(items: shown, inset: 66, least: 310, isShort: true) { row in
                     SignInRow(row: row, whose: s.whose(row), ending: ending) { end(row.id) { await SecurityView.end(row, on: session) } }
@@ -67,7 +66,7 @@ struct OwnerActivityView: View {
                     .accessibilityIdentifier("whatHappened")
                     .spansColumns(columns)
                 }
-                PageWords(words, at: .foot)
+                PageWords(words)
             }
             .keepsPlace { shown.map(\.id) }
             .pulledDown { await load() }

@@ -15,12 +15,11 @@ struct SharedView: View {
     var body: some View {
         LoadedView(state: page, retry: load) { shared in
             Upkeep.Scroll {
-                PageWords(intro, at: .top)
                 FoldedCards(fits: true) {
                     withYou(shared)
                     byYou(shared.groups)
                 }
-                PageWords(intro, at: .foot)
+                PageWords(intro)
             }
             .pulledDown { await load() }
         }

@@ -27,7 +27,6 @@ struct RulesView: View {
     var body: some View {
         LoadedView(state: rules, retry: load) { list in
             Upkeep.Scroll {
-                PageWords(Self.about, at: .top)
                 if list.isEmpty {
                     EmptyNote(icon: "list.bullet.rectangle", title: "No rules yet",
                                  text: "Example: if the text contains “electric company”, file into Bills/Utilities and tag #utility.") {
@@ -45,7 +44,7 @@ struct RulesView: View {
                                  apply: { apply(rule) }, delete: { delete(rule) })
                     }
                 }
-                PageWords(Self.about, at: .foot)
+                PageWords(Self.about)
             }
             .pulledDown { await load() }
         }

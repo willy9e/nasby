@@ -202,10 +202,9 @@ private struct SideBySide<Content: View>: View {
 
     var body: some View {
         Group(sections: content) { sections in
-            // Where room counts, what a page is for is said under what it's for
-            let isTight = Space.shared.isTight
-            let main = sections.filter { !isTight || !$0.containerValues.isAside }
-            let last = isTight ? sections.filter(\.containerValues.isAside) : []
+            // What a page is for is said under what it's for
+            let main = sections.filter { !$0.containerValues.isAside }
+            let last = sections.filter(\.containerValues.isAside)
             let shapes = main.map { section in
                 let rows = section.content.count
                 return ListColumns.Shape(id: section.id, rows: rows, hasHeader: !section.header.isEmpty, hasFooter: !section.footer.isEmpty,
@@ -521,7 +520,8 @@ extension View {
     }
 }
 
-/// A small label in the accent on its tint, the web's chip: tags, kinds, counts.
+/// A small label: tags, kinds, counts. It's quiet, so that the accent is left for what can be tapped or was chosen; `filled` is
+/// the one that was.
 struct Chip: View {
     @Environment(\.isTicked) private var isTicked
     var text: String
@@ -530,7 +530,7 @@ struct Chip: View {
     var body: some View {
         let theme = Theme.shared
         Text(text)
-            .foregroundStyle(filled ? theme.accentInk : theme.accent)
-            .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : theme.soft))
+            .foregroundStyle(filled ? theme.accentInk : Theme.ink.opacity(0.85))
+            .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : Theme.field))
     }
 }

@@ -156,17 +156,19 @@ struct ItemThumb: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 RemoteImage(url: waits ? nil : url, oneAtATime: drawn, paper: drawn, missed: $missed) {
-                    // As the web app marks a file it has no picture of: its ending, in the accent.
-                    // A picture that's on its way gets the bare tile.
-                    Text(url == nil || missed ? Self.badge(for: item) : "")
-                        .font(.system(size: max(9, (size ?? 78) * 0.23), weight: .bold))
-                        .tracking(0.3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(Theme.shared.accent)
-                        .padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.shared.chip)
+                    // A file there's no picture of: the sign for its kind over its ending, both quiet, or a page of
+                    // songs would shout "MP3" from every tile. A picture that's on its way gets the bare tile.
+                    let side = size ?? 100, isBare = url != nil && !missed
+                    VStack(spacing: side * 0.06) {
+                        Image(systemName: Kind.icon(item.kind, type: item.type)).font(.system(size: side * 0.3, weight: .regular))
+                            .foregroundStyle(Theme.ink.opacity(0.7))
+                        Text(Self.badge(for: item)).font(.system(size: max(8, side * 0.12), weight: .semibold)).tracking(0.4)
+                            .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Theme.muted)
+                    }
+                    .opacity(isBare ? 0 : 1)
+                    .padding(.horizontal, 3)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.field)
                 }
                 .veiled(hides, size: size)
             }
