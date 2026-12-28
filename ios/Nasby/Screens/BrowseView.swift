@@ -1213,29 +1213,44 @@ private struct FolderHead: View {
     private func top(isShort: Bool) -> some View {
         HStack(spacing: isShort ? 8 : 10) {
             BarName(name: FilesExtra.name(path))
-            chip("Shared", "person.2", id: "browseShared", isShort: isShort) { router.push(.page(.shared)) }.padding(.leading, isShort ? 2 : 6)
-            chip(Page.offline.title, Page.offline.icon, id: "browseOffline", isShort: isShort) { router.push(.offline) }
+            // One piece of glass for the two, as iOS joins the buttons at the other end of the bar
+            HStack(spacing: 0) {
+                door("Shared", "person.2", id: "browseShared", isShort: isShort) { router.push(.page(.shared)) }
+                door(Page.offline.title, Page.offline.icon, id: "browseOffline", isShort: isShort) { router.push(.offline) }
+            }
+            .modifier(BarGlass())
+            .padding(.leading, isShort ? 2 : 6)
         }
         .fixedSize()
     }
 
-    private func chip(_ text: String, _ icon: String, id: String, isShort: Bool, go: @escaping () -> Void) -> some View {
+    private func door(_ text: String, _ icon: String, id: String, isShort: Bool, go: @escaping () -> Void) -> some View {
         Button(action: go) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 15, weight: .medium))
                 if !isShort { Text(text).font(.subheadline.weight(.medium)) }
             }
-            .foregroundStyle(Theme.shared.accent)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, isShort ? 0 : 13)
-            .frame(width: isShort ? 38 : nil, height: 36)
-            .background(Theme.shared.softOnPage, in: Capsule())
-            .contentShape(Capsule())
+            .frame(width: isShort ? 44 : nil, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityLabel(text)
         .accessibilityShowsLargeContentViewer { Label(text, systemImage: icon) }
         .accessibilityIdentifier(id)
+    }
+}
+
+/// What iOS puts its own bar buttons on: glass where it has it, else the ground of the bar's field.
+private struct BarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(Theme.field, in: Capsule()).overlay { Capsule().stroke(Theme.line, lineWidth: 0.5) }
+        }
     }
 }
 

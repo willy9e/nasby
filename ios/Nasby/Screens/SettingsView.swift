@@ -52,7 +52,12 @@ struct SettingsView: View {
                 if session.warnsAboutHTTP {
                     SettingsWarning(text: "This address isn't encrypted and isn't on your home network. Use Tailscale or https away from home.")
                 }
-                SignOutRow(signingOut: signingOut)
+                // For whoever runs Nasby it's the web app's Settings; anyone else's is its "Your account".
+                if Self.hasNASRow(for: me) {
+                    PageLink { NASSettingsView() } label: {
+                        SettingsLabel(title: runsIt ? "NAS settings" : "Your account", icon: runsIt ? "server.rack" : "person.crop.circle")
+                    }
+                }
             }
 
             Section {
@@ -67,7 +72,7 @@ struct SettingsView: View {
             } header: {
                 Text("This iPhone")
             } footer: {
-                Text("Kept on this iPhone. The web app's own look and layout aren't changed.")
+                Text("Kept on this iPhone only.")
             }
 
             Section {
@@ -80,7 +85,7 @@ struct SettingsView: View {
             } header: {
                 Text("Your options")
             } footer: {
-                Text("How you like the menu and each page, kept with your account: the web app goes by them too.")
+                Text("Kept with your account, so the web app follows them.")
             }
 
             // Backing up adds files, which not every account may. One that had it on when that was
@@ -117,7 +122,7 @@ struct SettingsView: View {
                 Text("Photo backup")
             } footer: {
                 Text(PhotoBackup.about(videos: backup.videos)
-                     + (session.config?.immich == true ? " If you already back up with the Immich app, you don't need this as well." : ""))
+                     + (session.config?.immich == true ? " With the Immich app backing up, you don't need this." : ""))
             }
             }
 
@@ -126,22 +131,7 @@ struct SettingsView: View {
             } header: {
                 Text("Sharing from other apps")
             } footer: {
-                Text("In any app, tap Share and choose Nasby to send a file, photo, link or text to your NAS.")
-            }
-
-            Section {
-                // For whoever runs Nasby it's the web app's Settings; anyone else's is its "Your account".
-                if Self.hasNASRow(for: me) {
-                    PageLink { NASSettingsView() } label: {
-                        SettingsLabel(title: runsIt ? "NAS settings" : "Your account", icon: runsIt ? "server.rack" : "person.crop.circle")
-                    }
-                }
-            } header: {
-                Text("Your NAS")
-            } footer: {
-                Text(runsIt
-                     ? Self.holds(for: me)
-                     : "Your account holds \(hasSwitches ? "your name, your password and where you're signed in" : "your password"). The rest of the NAS's settings are \(hasSwitches ? "for \(session.whoRuns)" : "the owner's").")
+                Text("Send to your NAS with Share in any app.")
             }
 
             Section("About") {
@@ -152,6 +142,11 @@ struct SettingsView: View {
                 } else {
                     version
                 }
+            }
+
+            // Last, on its own: it isn't something to hit on the way to anything else
+            Section {
+                SignOutRow(signingOut: signingOut)
             }
         }
         .navigationTitle("Settings")
@@ -166,16 +161,8 @@ struct SettingsView: View {
         .problem($problem)
     }
 
-    /// Whether "Your NAS" has a row of its own. Somebody else on a NAS with switches reaches "Your account" from the name at the top, so a second row would lead to the same page. A NAS without switches has no name to tap, so the row stays for them.
+    /// Whether the top card has a row for the NAS. Somebody else on a NAS with switches reaches "Your account" from the name at the top, so a second row would lead to the same page. A NAS without switches has no name to tap, so the row stays for them.
     nonisolated static func hasNASRow(for me: Me?) -> Bool { me?.runsIt == true || me?.hasSwitches != true }
-
-    /// What's in "NAS settings", in its order there.
-    nonisolated static func holds(for me: Me?) -> String {
-        let pages = me?.hasSwitches == true
-            ? "your account, drives, filing, photos and media, AI, accounts, sharing, activity, connections, backups and updates"
-            : "drives, filing, photos and media, AI, connections, people and sharing, security, backups and updates"
-        return "What the web app's Settings holds, under the same names: \(pages). Add-ons are there too. Status, Tasks, Trash and the other pages are in the menu at the top of Home."
-    }
 
     /// The version on the NAS, and the one there is to install.
     private var version: some View {

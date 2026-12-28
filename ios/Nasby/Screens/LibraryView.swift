@@ -72,6 +72,8 @@ struct LibraryView: View {
     /// Bigger type gets wider covers: under a narrow one a name is cut to a few letters.
     @ScaledMetric(relativeTo: .caption) private var coverWidth: CGFloat = 104
     @ScaledMetric(relativeTo: .subheadline) private var albumWidth: CGFloat = 120
+    /// A strip's posters where there's room to spare: see `posterWidth`.
+    @ScaledMetric(relativeTo: .caption) private var roomyWidth: CGFloat = 118
 
     /// The first page: what's new, and the newest albums.
     private struct Front {
@@ -179,13 +181,18 @@ struct LibraryView: View {
         // On a wide screen a shelf with little on it shares its line with the next
         FoldedCards {
             if !lib.going.isEmpty {
-                TitledCard(title: "Carry on") { GoingShelf(going: lib.going, desk: desk, changed: load) }.spansColumns(Self.columns(for: lib.going.count))
+                let span = Self.columns(for: lib.going.count)
+                ShelfSection(title: "Carry on") {
+                    // Its strip runs on past its own edges, which beside another shelf would be into that one
+                    GoingShelf(going: lib.going, desk: desk, changed: load).clipShape(Rectangle().inset(by: -Self.bleed(spanning: span)))
+                }
+                .spansColumns(span)
             }
             ForEach(LibraryTab.shelves) { shelf in
                 let new = lib.recent[shelf.rawValue] ?? []
                 if !new.isEmpty {
                     // On to all of them, the newest first
-                    TitledCard(title: shelf.newest, to: LibTab(tab: shelf.rawValue, title: shelf.title, sort: "added")) { covers(new, of: shelf) }
+                    ShelfSection(title: shelf.newest, to: LibTab(tab: shelf.rawValue, title: shelf.title, sort: "added")) { covers(new, of: shelf) }
                         .accessibilityIdentifier("shelf-\(shelf.rawValue)")
                         .spansColumns(Self.columns(for: new.count))
                 }
@@ -223,14 +230,21 @@ struct LibraryView: View {
     /// How many columns a card takes for so many covers: two fit in one, five in two.
     nonisolated static func columns(for covers: Int) -> Int { covers <= 2 ? 1 : covers <= 5 ? 2 : .max }
 
-    /// A strip of a shelf's covers, on its card. Hundreds, which a search for one letter can find, are
-    /// only made as they're scrolled to, each with room for a name on two lines.
+    /// How far a shelf's strip runs past the page's margin, to the screen's edge. Where room counts, one that may stand beside
+    /// another keeps to its own column.
+    private static func bleed(spanning columns: Int) -> CGFloat { !Space.shared.isTight || columns == .max ? Space.edge : 0 }
+
+    /// Bigger where there's room. Where there isn't, as many as fit.
+    private var posterWidth: CGFloat { min(Space.shared.isTight ? coverWidth : roomyWidth, LibPoster.widest) }
+
+    /// A strip of a shelf's covers. Hundreds, which a search for one letter can find, are only made as
+    /// they're scrolled to. Each has room for a name on two lines, so that nothing jumps.
     private func covers(_ cards: [LibCard], of shelf: LibraryTab) -> some View {
         let isLong = cards.count > 30
-        return Strip(bleed: 16, uneven: !isLong) {
+        return Strip(bleed: Self.bleed(spanning: Self.columns(for: cards.count)), uneven: !isLong) {
             ForEach(cards) { card in
                 NavigationLink(value: LibRef(tab: shelf.rawValue, id: card.id, title: card.title ?? "")) {
-                    LibPoster(card: card, width: min(coverWidth, LibPoster.widest), isLevel: isLong)
+                    LibPoster(card: card, width: posterWidth, isLevel: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -238,8 +252,8 @@ struct LibraryView: View {
     }
 
     private func records(_ title: String, _ albums: [Album]) -> some View {
-        TitledCard(title: title, to: Page.music.route) {
-            Strip(bleed: 16) {
+        ShelfSection(title: title, to: Page.music.route) {
+            Strip(bleed: Self.bleed(spanning: Self.columns(for: albums.count))) {
                 ForEach(albums, id: \.self) { album in
                     NavigationLink(value: album) { AlbumCard(album: album).lineLimit(1).frame(width: min(albumWidth, LibPoster.widest)) }
                         .buttonStyle(.plain)
@@ -256,7 +270,7 @@ struct LibraryView: View {
         "\(files.formatted()) more file\(files == 1 ? " is" : "s are") being sorted. They show up here as they're done."
     }
 
-    /// Everything that has the words, a card for each shelf that has any.
+    /// Everything that has the words, a strip for each shelf that has any.
     @ViewBuilder private func foundPane(_ found: Found) -> some View {
         if found.isEmpty {
             EmptyNote(icon: "magnifyingglass", title: "Nothing matches", text: "Try another name.")
@@ -264,7 +278,7 @@ struct LibraryView: View {
         FoldedCards {
             ForEach(LibraryTab.shelves) { shelf in
                 if let cards = found.cards[shelf], !cards.isEmpty {
-                    TitledCard(title: shelf.title, note: cards.count.formatted()) { covers(cards, of: shelf) }.spansColumns(Self.columns(for: cards.count))
+                    ShelfSection(title: shelf.title, note: cards.count.formatted()) { covers(cards, of: shelf) }.spansColumns(Self.columns(for: cards.count))
                 }
             }
             if !found.albums.isEmpty { records("Music", found.albums).spansColumns(Self.columns(for: found.albums.count)) }
@@ -371,6 +385,47 @@ struct LibraryView: View {
         case "audiobook": "audiobooks"
         default: "books"
         }
+    }
+}
+
+/// A shelf straight on the page: its name, the door to all of it on the same line, and what's on it.
+private struct ShelfSection<Link: Hashable, Content: View>: View {
+    var title: String
+    /// How many there are.
+    var note: String?
+    var to: Link?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let to {
+                NavigationLink(value: to) { head(leads: true) }.buttonStyle(.plain)
+            } else {
+                head(leads: false)
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func head(leads: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.headline).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+            if leads { Chevron() }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension ShelfSection where Link == Route {
+    /// A shelf whose name leads nowhere.
+    init(title: String, note: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, to: nil, content: content)
     }
 }
 
@@ -532,8 +587,9 @@ struct LibPoster: View {
                 .accessibilityHidden(true)
             Text(card.title ?? "Untitled").font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
                 .lineLimit(wraps ? 4 : 2, reservesSpace: isLevel)
-            if !card.detail.isEmpty {
-                Text(card.detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(wraps ? 2 : 1)
+            // A strip keeps the line, or a cover without one would stand shorter than the next
+            if !card.detail.isEmpty || isLevel {
+                Text(card.detail.isEmpty ? " " : card.detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(wraps ? 2 : 1)
             }
         }
         .frame(width: width, alignment: .leading)
