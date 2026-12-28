@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.33.1 - 2026-12-27
+
 ### Fixed
 - **Searching for a file ending lists only those files**: `.zip`, `*.jpg` or `.jpg .png` typed in the search box shows the
   files that end so and nothing else, also in the suggestions, the filters' counts, smart albums and saved searches. `.zip`
