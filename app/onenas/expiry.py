@@ -7,7 +7,9 @@ The AI already reads an "expires" date off documents. For documents it read befo
 or without the AI, a pattern pass looks for "Expires 03/14/2029", "EXP 03/2029", "Valid thru…",
 "Warranty until…" in the text. Add-ons add their own dates (warranties, lease ends) to the same list."""
 import calendar
+import hashlib
 import re
+from collections import Counter
 from datetime import date
 
 from . import config
@@ -86,8 +88,32 @@ def find_expiry(text, doc_date=None):
     return best
 
 
+def _look_again(conn, limit: int) -> int:
+    """Once, a few hundred at each turn: the documents without a date that were looked at before. A date found here used to go
+    when the document was read after that, by the AI or the rules, with no date named, and wasn't looked for again. (Since
+    then the reading asks for another look.) Not in a file whose details were changed by hand: there the date may have been
+    taken away. Their words are read where they are, and only a document that gets its date back is written: marking all of
+    them to be looked at again, in one statement, kept the database at it for minutes where there are many, and whatever
+    else changes a file waiting that long. Returns how many got their date back."""
+    from . import db
+    upto = int(db.get_state(conn, "expiry_after_reading") or 2 ** 62)      # the number below which they're still to be looked at: 1 when it's done
+    if upto <= 1:
+        return 0
+    rows = conn.execute("""SELECT id, doc_date, left(text_content, 30000) AS text FROM items
+                           WHERE id < %s AND expiry_checked AND expires IS NULL AND NOT locked AND text_content IS NOT NULL
+                           ORDER BY id DESC LIMIT %s""", (upto, limit)).fetchall()
+    found = [(r["id"], d) for r in rows if (d := find_expiry(r["text"], r["doc_date"]))]
+    if found:                            # (asked again what it is by now: it may have been read or edited this moment)
+        conn.execute("""UPDATE items i SET expires = f.d FROM unnest(%s::bigint[], %s::date[]) AS f(id, d)
+                        WHERE i.id = f.id AND i.expires IS NULL AND i.expiry_checked AND NOT i.locked""",
+                     ([x for x, _ in found], [d for _, d in found]))
+    db.set_state(conn, "expiry_after_reading", str(rows[-1]["id"] if len(rows) == limit else 1))
+    return len(found)
+
+
 def backfill(conn, limit=300):
     """Look for expiry dates in text the AI didn't date. Worker calls this; returns how many found."""
+    again = _look_again(conn, limit)
     rows = conn.execute("""SELECT id, doc_date, left(text_content, 30000) AS text FROM items
                            WHERE expires IS NULL AND NOT expiry_checked AND text_content IS NOT NULL
                            ORDER BY id DESC LIMIT %s""", (limit,)).fetchall()
@@ -96,7 +122,7 @@ def backfill(conn, limit=300):
         conn.execute("""UPDATE items i SET expiry_checked = true, expires = coalesce(i.expires, f.d)
                         FROM unnest(%s::bigint[]) AS a(id) LEFT JOIN unnest(%s::bigint[], %s::date[]) AS f(id, d) USING (id) WHERE i.id = a.id""",
                      ([r["id"] for r in rows], [x for x, _ in found], [d for _, d in found]))
-    return len(found)
+    return len(found) + again
 
 
 # ---------------------------------------------------------------- one list for Coming up and alerts
@@ -125,16 +151,38 @@ def upcoming(conn, days=120, past=60):
     return out
 
 
+def _told_as(x, stage):
+    """(what an alert for this thing at this stage is remembered by, what it was remembered by before). A thing with a number
+    goes by that, as it always did. One without (somebody's record in Family, a car's dates, a trip) went by where it comes
+    from and the day alone: of a car's registration, insurance and inspection that end on one day, or of two children's
+    passports, only the first was ever told. It goes by what ends, its page and its title as well now."""
+    n = x.get("id") or x.get("inventory_id") or x.get("unit_id")
+    before = f"expiry:{x['source']}:{n}:{x['expires']}:{stage}"
+    if n:
+        return before, before
+    own = hashlib.sha256(f"{x.get('link') or ''}\n{x.get('title') or x.get('name') or ''}".encode(errors="replace")).hexdigest()[:16]
+    return f"expiry:{x['source']}:{x['what']}:{own}:{x['expires']}:{stage}", before
+
+
 def alerts(conn):
     """Things reaching their warning time (and a week out). One message per thing per stage."""
     from . import notify
     msgs = []
+    due = []
     for x in upcoming(conn, days=200, past=0):
         left, lead = x["days_left"], x["warn_days"]
         stage = "week" if left <= 7 else "lead" if left <= lead else None
         if not stage or x["what"] in ("bill", "other", "reminder"):
             continue                         # bills and other due dates are in the daily summary
-        key = f"expiry:{x['source']}:{x.get('id') or x.get('inventory_id') or x.get('unit_id')}:{x['expires']}:{stage}"
+        due.append((x, *_told_as(x, stage)))
+    shared = Counter(before for _, _, before in due)
+    for x, key, before in due:
+        left = x["days_left"]
+        if key != before and shared[before] == 1:
+            # Told by an older Nasby, which can only have meant this one: it stays told, from when it was. Where several
+            # things have those words, nobody can say which of them was told, and each is told once
+            conn.execute("""INSERT INTO notify_log (key, at) SELECT %s, at FROM notify_log WHERE key = %s AND at > now() - make_interval(hours => %s)
+                            ON CONFLICT (key) DO NOTHING""", (key, before, 24 * 400))
         if notify._once(conn, key, 24 * 400):
             when = "today" if left == 0 else "tomorrow" if left == 1 else f"in {left} days"
             link = x.get("link") or "#/deadlines"

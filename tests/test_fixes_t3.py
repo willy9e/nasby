@@ -425,7 +425,7 @@ def test_the_web_keeps_a_name_from_a_list_whole():
 
 # ---------------------------------------------------------------- the backup script: numbers aren't handed out twice
 class Nas:
-    """A small OneNAS database of its own, and the backup script working on it as it does on the NAS."""
+    """A small Nasby database of its own, and the backup script working on it as it does on the NAS."""
     def __init__(self, folder):
         u = urlsplit(os.environ["DATABASE_URL"])
         self.db, self.out, self.st = f"onenas_fix_{os.getpid()}", folder / "out", folder / "st"
@@ -480,7 +480,7 @@ def nas(tmp_path):
 
 
 def test_the_first_backup_waits_until_onenas_has_started_once(nas):
-    """On a new installation the database is there a little before OneNAS has made its tables. The backup was made in between: with
+    """On a new installation the database is there a little before Nasby has made its tables. The backup was made in between: with
     nothing in it, so its check failed, and System check and an alert said so until the next night."""
     nas.env["BACKUP_VERIFY_DAYS"] = "30"
     shutil.rmtree(nas.out)

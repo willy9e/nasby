@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional: set up Ollama (the local AI OneNAS uses) on a Mac or Linux computer, and let the NAS
+# Optional: set up Ollama (the local AI Nasby uses) on a Mac or Linux computer, and let the NAS
 # reach it. Run it on the computer that will do the AI work (the more memory, the better):
 #
 #   bash setup-ollama.sh                 # the recommended models
@@ -52,5 +52,5 @@ if [ -z "$IP" ]; then
 fi
 
 say "Done"
-echo "In OneNAS (Add-ons > AI), use this address:  http://${IP:-this-computer-ip}:11434"
+echo "In Nasby (Add-ons > AI), use this address:  http://${IP:-this-computer-ip}:11434"
 echo "Keep this computer awake during the first big indexing run (it can take hours on a large NAS)."

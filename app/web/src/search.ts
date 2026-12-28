@@ -3,7 +3,7 @@ import { $, $maybe, KIND_LABEL, SORT_LABEL, api, errText, esc, guard, icon, ls, 
 import { optsButton, pref } from "./prefs";
 import { itemsHTML, layoutButtons, thumbHTML } from "./items";
 import { nasTile, photoTile } from "./photos";
-import { canAll, go, setParams } from "./router";
+import { canAll, go, limited, setParams } from "./router";
 import { S, onPage, view } from "./state";
 
 export const FILTER_KEYS = ["person", "kind", "doc_type", "correspondent", "category", "tag", "folder", "ext", "date_from", "date_to", "size_min", "size_max"];
@@ -58,7 +58,8 @@ export async function viewSearch(params: Params) {
   renderActiveFilters();
   if (params.person) nameThem(csvValues(params.person));
   loadFacets();
-  if (params.q && S.cfg.immich) loadPhotoStrip(params.q);
+  // Immich's photos are everybody's: an account that's kept to some folders gets none of them
+  if (params.q && S.cfg.immich && !limited()) loadPhotoStrip(params.q);
   if (params.q && S.cfg.pictures && !params.kind) loadPictureStrip(params.q);
   // Refused (a size or a date the NAS can't read): it says why where the results would be, until it's put right
   const box = $("#results");
@@ -88,7 +89,9 @@ let sugT: ReturnType<typeof setTimeout> | undefined, sugSeq = 0, sugIdx = -1;
 /** It can have the focus itself (not by Tab): Safari takes the focus out of the box when a link in the list is pressed, and Home's
  *  search box on a phone is a round button without it. The list went from under the finger, and the press came to nothing */
 function sugBox() { let b = document.getElementById("sugbox"); if (!b) { b = document.createElement("div"); b.id = "sugbox"; b.className = "sugbox"; b.tabIndex = -1; b.setAttribute("role", "listbox"); $("#qform").appendChild(b); } return b; }
-export function closeSuggest() { document.getElementById("sugbox")?.remove(); sugIdx = -1; }
+/** The list goes, and with it what's still on its way: suggestions the NAS hasn't answered yet, and those for a letter typed just now. They were
+ *  drawn when they arrived: over the results, after Enter. */
+export function closeSuggest() { clearTimeout(sugT); sugSeq++; document.getElementById("sugbox")?.remove(); sugIdx = -1; }
 async function suggest(q: string) {
   const seq = ++sugSeq;
   if (q.length < 2) {
@@ -175,8 +178,10 @@ export async function loadFacets() {
   const here = onPage("search");
   // Counted for the search as it's run: with this account's defaults, and within one person's photos
   const p = Object.fromEntries(Object.entries(withDefaults(S.params)).filter(([k]) => ["q", "exact", "not_kind", "not_category", "person", "sensitive"].includes(k) || FILTER_KEYS.includes(k)));
-  // No lists when the search is refused, but the boxes are there, with what was typed in them to put right
-  const f = await api<Facets>("/api/facets?" + qs(p)).catch((): Facets => ({ kind: [], category: [], doc_type: [], correspondent: [], tag: [], year: [] }));
+  // No lists when the search is refused, but the boxes are there, with what was typed in them to put right. Nor for an account that's kept to
+  // some folders: they are counted over everybody's files, and the NAS doesn't give it them
+  const none: Facets = { kind: [], category: [], doc_type: [], correspondent: [], tag: [], year: [] };
+  const f = limited() ? none : await api<Facets>("/api/facets?" + qs(p)).catch(() => none);
   if (!here()) return;
   const P = S.params, has = (k: string, v: string) => csvValues(P[k]).includes(v);
   const values = (key: string, rows: FacetRow[]) => rows.map(r =>
@@ -193,13 +198,13 @@ export async function loadFacets() {
     return `<div class="fv ${on ? "on" : ""}" data-act="year" data-v="${r.v}">${r.v}<span class="n">${r.n.toLocaleString()}</span></div>`;
   }).join("")}</div>` : "";
   $("#facets").innerHTML = `
-    <div class="row mobile-only" style="margin-bottom:10px"><strong class="grow">Filters</strong><button class="ghost" data-act="toggleFacets">${icon("x")}</button></div>
+    <div class="row mobile-only" style="margin-bottom:10px"><strong class="grow">Filters</strong><button class="ghost" data-act="toggleFacets" aria-label="Close the filters">${icon("x")}</button></div>
     ${list("kind", f.kind, "File type")}${types(f.doc_type || [])}${list("correspondent", f.correspondent || [], "From")}${list("category", f.category, "Category")}
     ${f.tag.length ? `<div class="facet"><h5>Tags</h5><div class="chips">${f.tag.map(r => `<span class="chip" style="cursor:pointer;${has("tag", r.v) ? "background:var(--fill);color:var(--accent-ink)" : ""}" data-act="facet" data-k="tag" data-v="${esc(r.v)}">${esc(r.v)} <span${has("tag", r.v) ? "" : ' class="muted"'}>${r.n}</span></span>`).join("")}</div></div>` : ""}
     ${years}
     <div class="facet"><h5>Date</h5><div class="two"><input type="date" data-act="fin" data-k="date_from" value="${esc(P.date_from || "")}" aria-label="From"><input type="date" data-act="fin" data-k="date_to" value="${esc(P.date_to || "")}" aria-label="To"></div></div>
-    <div class="facet"><h5>Size (MB)</h5><div class="two"><input inputmode="decimal" placeholder="min" data-act="fin" data-k="size_min" value="${esc(P.size_min || "")}"><input inputmode="decimal" placeholder="max" data-act="fin" data-k="size_max" value="${esc(P.size_max || "")}"></div></div>
-    <div class="facet"><h5>Folder</h5><input list="folderlist" placeholder="e.g. Documents/Taxes" data-act="fin" data-k="folder" value="${esc(P.folder || "")}" style="width:100%"></div>`;
+    <div class="facet"><h5>Size (MB)</h5><div class="two"><input inputmode="decimal" placeholder="min" data-act="fin" data-k="size_min" value="${esc(P.size_min || "")}" aria-label="Size in MB, at least"><input inputmode="decimal" placeholder="max" data-act="fin" data-k="size_max" value="${esc(P.size_max || "")}" aria-label="Size in MB, at most"></div></div>
+    <div class="facet"><h5>Folder</h5><input list="folderlist" placeholder="e.g. Documents/Taxes" data-act="fin" data-k="folder" value="${esc(P.folder || "")}" style="width:100%" aria-label="Folder"></div>`;
   ensureFolderList();
 }
 

@@ -1,4 +1,4 @@
-"""Admins run OneNAS along with the owner. Kept from them: what somebody could take over the owner's account with, by every
+"""Admins run Nasby along with the owner. Kept from them: what somebody could take over the owner's account with, by every
 road to it, and that there are locked folders."""
 import os
 import re
@@ -164,7 +164,7 @@ def test_no_page_tells_an_admin_of_a_locked_folder(nas):
         c.execute("INSERT INTO shares (token, path, is_dir, created_by) VALUES ('tok', 'Zvault', true, '')")
     nas.api.put("/api/settings", json={"files_offsite": ["Zvault", "Shared"], "exclude_folders": ["Zvault/tmp"], "about": "Deeds and wills are in Zvault."})
     assert nas.api.post("/api/locked", json={"path": "Zvault"}).status_code == 200
-    activity.log("security", "Stopped locking Zvault; OneNAS will index it again")
+    activity.log("security", "Stopped locking Zvault; Nasby will index it again")
     activity.log("download", "Opened Zvault/deed.txt (locked)")
     assert "Zvault" in nas.api.get("/api/settings").text and "Zvault" in nas.api.get("/api/browse").text        # the owner is told
     told, asked = {}, 0
@@ -232,7 +232,7 @@ def boss(nas):
     return quiet
 
 
-@pytest.mark.parametrize("folder", ["Scans", "Music", "Audio", "Inbox", "Users", "OneNAS", "Backup", "Categories", "Set"])
+@pytest.mark.parametrize("folder", ["Scans", "Music", "Audio", "Inbox", "Users", "Nasby", "Backup", "Categories", "Set"])
 def test_a_locked_folder_called_like_a_word_of_onenas_own(nas, boss, folder):
     """The usual settings are full of them: a choice ("scans"), a folder's usual name, one of the alerts, and what a setting itself is called. That says
     nothing of a folder here, and an Admin gets it as it is."""
@@ -280,7 +280,7 @@ def test_what_an_admin_changes_is_saved_beside_what_they_werent_told(nas, boss):
 
 
 def test_an_admin_can_put_right_what_came_with_the_installation(nas, boss, monkeypatch):
-    """What's in .env isn't checked: an address that OneNAS wouldn't take in Settings can be there."""
+    """What's in .env isn't checked: an address that Nasby wouldn't take in Settings can be there."""
     from onenas import config
     monkeypatch.setattr(config, "NOTIFY_EMAIL", "ann")
     assert _settings(boss)["notify_email"] == "ann"
@@ -390,7 +390,7 @@ def test_the_top_of_the_diagnostics_is_the_same_whether_something_is_locked_or_n
     """It says that locked folders aren't named in it. An Admin's had that line for as long as there were none."""
     top = lambda who: [line.split(", ")[0] for line in who.get("/api/diagnostics").text.split("\n")[:2]]
     as_it_was = top(boss)
-    _lock("Recipes", "OneNAS", "Keys")
+    _lock("Recipes", "Nasby", "Keys")
     assert top(boss) == as_it_was == top(nas.api) and as_it_was[1].startswith("No file contents")
 
 

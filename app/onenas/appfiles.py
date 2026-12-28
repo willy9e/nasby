@@ -94,8 +94,8 @@ class Sorter:
 
     def _note(self, rel: str, why: str) -> None:
         self.count += 1
-        if len(self.found) < SHOWN:
-            self.found.append({"path": rel, "why": why})
+        if len(self.found) < SHOWN:             # a name that isn't text is written out (scanner.is_text): the pages show these
+            self.found.append({"path": os.fsencode(rel).decode("utf-8", "backslashreplace"), "why": why})
 
     def _kept(self, rel: str) -> bool:
         return any(rel == k or rel.startswith(k + "/") for k in self.keep)

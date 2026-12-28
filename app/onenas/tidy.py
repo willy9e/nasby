@@ -1,5 +1,5 @@
 """Tidy names: a scan or download called scan0001.pdf, IMG_2231.jpg or document (3).pdf gets a
-suggested name made from what OneNAS read in it, like "2026-03 Duke Energy bill.pdf". The new name
+suggested name made from what Nasby read in it, like "2026-03 Duke Energy bill.pdf". The new name
 goes to Review like a filing suggestion: nothing is renamed until you approve it, and it can be
 undone. Names that already say something are left alone, and so are photos in your photo folders.
 """
@@ -31,7 +31,7 @@ def _clean(s: str, n: int = 60) -> str:
 
 
 def tidy_name(item: dict) -> str | None:
-    """'2026-03 Duke Energy bill.pdf' from the date, sender and kind OneNAS read; None if too little is known."""
+    """'2026-03 Duke Energy bill.pdf' from the date, sender and kind Nasby read; None if too little is known."""
     ext = os.path.splitext(item["name"])[1].lower()
     d = item.get("doc_date")
     when = str(d)[:7] if d else ""            # a date or "2026-03-01" text: its year and month

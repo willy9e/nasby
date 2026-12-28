@@ -186,7 +186,7 @@ def test_recycle_folders_can_be_looked_through_and_opened_but_nothing_else(monke
     r = get(main, "Docs/note.txt")
     assert r.status_code == 200 and len(r.content) == 700 and r.headers["content-disposition"].startswith("inline")
     assert r.headers["cache-control"] == "private, no-store" and r.headers["x-content-type-options"] == "nosniff"
-    assert get(main, "Docs/page.html").headers["content-disposition"].startswith("attachment")   # a web page could run as OneNAS
+    assert get(main, "Docs/page.html").headers["content-disposition"].startswith("attachment")   # a web page could run as Nasby
     assert get(main, "Docs/note.txt", download=True).headers["content-disposition"].startswith("attachment")
     assert len(get(big, "film.mkv").content) == 5000
 

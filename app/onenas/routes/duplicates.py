@@ -7,14 +7,14 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from .. import accounts, activity, config, extract, memo, organize
+from .. import accounts, activity, config, extract, integrity, memo, organize
 from .common import _id, _ids, conn
 
 router = APIRouter()
 
 
 def on_disk(row) -> bool:
-    """True while the file a row (path, size, mtime) is about is on the disk as OneNAS last saw it:
+    """True while the file a row (path, size, mtime) is about is on the disk as Nasby last saw it:
     there, the same size, and not written since (its date within a second of the row's, as the
     bit-rot check compares them). Which file may stay when others are set aside is decided by this,
     not by the index alone: a file deleted or written over since the last scan, or on a drive that's
@@ -34,7 +34,7 @@ def as_listed(r) -> None:
     newer of the two, and an old file that was saved again is in use."""
     if not on_disk(r):
         there = os.path.lexists(os.path.join(config.DATA_ROOT, r["path"]))
-        raise organize.MoveError("it changed since OneNAS last looked at it, so it stays where it is" if there else "it no longer exists")
+        raise organize.MoveError("it changed since Nasby last looked at it, so it stays where it is" if there else "it no longer exists")
 
 
 def undamaged(alias: str = "items.") -> str:
@@ -98,12 +98,16 @@ def _one_file(r, kept) -> bool:
 class Aside:
     """One request's files that go to the Trash because others like them stay. Every place that offers that does it
     here. The index the files were found in may be an hour behind the disk, so both are looked at right before each
-    move, and the one that stays right after it. A row here has the file's id, path, size, mtime and hash."""
+    move, and the one that stays right after it. What Nasby read in a file can be a month old (the bit-rot check comes
+    by that often), so the one that stays is read through as well. A row here has the file's id, path, size, mtime
+    and hash."""
 
     def __init__(self, c) -> None:
         self.c = c
         self._stop = ""                                         # why nothing more is moved for this request
         self._read: dict[tuple[str, int, int], str] = {}        # what _whole found, by path, size and date
+        self._sound: dict[tuple[str, int, int], bool] = {}      # what _holds found, the same way
+        self._told: dict[int, bool] = {}                        # what _noted found, by the file's number
 
     def _whole(self, row) -> str:
         """The checksum of all of a file, which is read once for a request."""
@@ -114,24 +118,58 @@ class Aside:
                 self._read[key] = hashlib.file_digest(f, "blake2b").hexdigest()
         return self._read[key]
 
+    def _holds(self, row) -> bool:
+        """Does a file read, and as what its checksum says (when it has one)? Read once for a request, as the bit-rot
+        check reads it."""
+        full = os.path.join(config.DATA_ROOT, row["path"])
+        try:
+            st = os.stat(full)
+            key = (row["path"], st.st_size, st.st_mtime_ns)
+            if key not in self._sound:
+                self._sound[key] = row["hash"] in (None, extract.file_hash(full, st.st_size))
+            return self._sound[key]
+        except OSError:
+            return False
+
+    def _noted(self, row) -> bool:
+        """A file didn't read as it should. The bit-rot check looks at it right now, as it would at its next round, once
+        for a request: has it written a problem down? Then Status has it, and it's settled there. Not while that check
+        is turned off: its card shows nothing then, and the answer here says by itself what's wrong."""
+        if not row["hash"] or config.INTEGRITY_DAYS <= 0:
+            return False
+        if row["id"] not in self._told:
+            self._told[row["id"]] = integrity.check_one(self.c, row) in ("bad", "unreadable")
+        return self._told[row["id"]]
+
     def _why_not(self, r, k, bad: set[int]) -> str:
         """Why the file `r` can't be set aside for `k`. Empty when it can."""
-        gone = "the one that would stay isn't on the disk as OneNAS last saw it, so this one stays"
+        gone = "the one that would stay isn't on the disk as Nasby last saw it, so this one stays"
+        found = "the bit-rot check found that the one that would stay may be damaged, so this one stays. Settle that under Status first"
         if not on_disk(k) or not _opens(k):
             return gone
         if k["id"] in bad:
-            return "the bit-rot check found that the one that would stay may be damaged, so this one stays. Settle that under Status first"
-        # The checksum of a big file is of its start, its middle and its end alone (extract.file_hash)
-        if r["hash"] and r["hash"] == k["hash"] and (r["size"] or 0) > extract.FULL_HASH_LIMIT:
+            return found
+        if r["hash"] and r["hash"] == k["hash"]:
+            # Two with one checksum are compared from start to end before one of them goes. The checksum is as old as
+            # the bit-rot check's last look at the file, and a big file's is of its start, its middle and its end alone
+            # (extract.file_hash). The one that stays may have gone bad on the disk since, and the good one would be
+            # on its way to the Trash, which empties itself. Or the one that goes was changed by something that kept
+            # its date, and is the only one of its kind.
             try:
-                same = self._whole(r) == self._whole(k)
+                why = "" if self._whole(r) == self._whole(k) else "it isn't the same all the way through as the one that would stay, so it stays"
             except OSError as e:
-                return f"it couldn't be compared with the one that would stay ({e.strerror or e}), so it stays"
-            if not same:
-                return "it isn't the same all the way through as the one that would stay, so it stays"
+                why = f"it couldn't be compared with the one that would stay ({e.strerror or e}), so it stays"
+            if why:
+                if self._noted(k):      # which of the two it is, the bit-rot check tells
+                    return found
+                if self._noted(r):
+                    as_known(self.c, r)
+                return why
             as_listed(r)                # reading them can take minutes
             if not on_disk(k):
                 return gone
+        elif not self._holds(k):        # a better shot of the same: there's only what Nasby read in it to hold it against
+            return found if self._noted(k) else "the one that would stay can't be read, or isn't what Nasby read in it any more, so this one stays"
         return ""
 
     def move(self, r, kept) -> str:
@@ -168,7 +206,7 @@ class Aside:
     def _go(self, r, k) -> str:
         """Moves the file `r`, and sees that `k` is still there. When it went too, the two were one file and nothing
         told so beforehand: then it goes straight back, as if nothing had happened, and the rest of the request,
-        which may well be more of the same, is left alone. The same when OneNAS is stopped in between (organize.recover)."""
+        which may well be more of the same, is left alone. The same when Nasby is stopped in between (organize.recover)."""
         def look(_: str) -> None:
             if not _opens(k):
                 self._stop = "left as it is, since one before it turned out to be the only one there is: files here can be reached in two ways"
@@ -265,7 +303,7 @@ def resolve_duplicates(request: Request, body: dict = Body(...)):
         if not k or not k["hash"] or keep not in seen:
             raise HTTPException(404, "keeper not found")
         if not on_disk(k):          # or its "extra" copies are all there is
-            raise HTTPException(409, "The copy you're keeping isn't on the disk as OneNAS last saw it, so nothing was moved")
+            raise HTTPException(409, "The copy you're keeping isn't on the disk as Nasby last saw it, so nothing was moved")
         if damaged(c, k):
             raise HTTPException(409, "The bit-rot check found that the copy you're keeping may be damaged, so nothing was moved. Settle that under Status first")
         failed += [{"id": i, "error": "not a copy of the kept file"} for i in remove if i not in seen]

@@ -1,5 +1,6 @@
 """All settings come from environment variables (see .env.example)."""
 import copy
+import json
 import os
 import re
 from typing import Any
@@ -94,7 +95,7 @@ IMAGE_EXT = PIL_IMAGE_EXT | RAW_EXT
 MEDIA_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".wmv", ".webm", ".mts", ".m2ts", ".3gp", ".aiff",
              ".mp3", ".m4a", ".flac", ".wav", ".aac", ".ogg", ".opus", ".wma"}
 # App libraries: folders an app owns and keeps in step with its own database (a Lightroom catalog's
-# previews, an Apple Photos library, a git repo). Moving one file inside breaks the app, so OneNAS
+# previews, an Apple Photos library, a git repo). Moving one file inside breaks the app, so Nasby
 # doesn't index inside them, and never suggests moving the catalog files that sit beside them.
 LIBRARY_DIR_SUFFIXES = (".lrdata", ".lrcat-data", ".lrlibrary", ".photoslibrary", ".photolibrary", ".aplibrary",
                         ".migratedphotolibrary", ".fcpbundle", ".imovielibrary", ".tvlibrary", ".musiclibrary",
@@ -109,7 +110,7 @@ _LIB_RE = None
 
 
 def library_dir(name):
-    """Whether a folder name is an app library that OneNAS leaves alone."""
+    """Whether a folder name is an app library that Nasby leaves alone."""
     low = name.lower()
     return name in LIBRARY_DIR_NAMES or low.endswith(LIBRARY_DIR_SUFFIXES)
 
@@ -154,7 +155,7 @@ UPDATE_CHECK = env("UPDATE_CHECK", "daily").lower()   # daily, weekly, monthly o
 GITHUB_API = env("GITHUB_API", "https://api.github.com").rstrip("/")
 
 # ---- inbox, email import, searchable PDFs (all handled by the intake container)
-INBOX_FOLDER = env("INBOX_FOLDER", "Inbox")      # relative to the NAS folder; "" turns the inbox off
+INBOX_FOLDER = env("INBOX_FOLDER", "Inbox").replace("\\", "/").strip().strip("/")      # relative to the NAS folder; "" turns the inbox off
 AUTO_FILE = env("AUTO_FILE", "false").lower() == "true"
 AUTO_FILE_MIN = float(env("AUTO_FILE_MIN", "0.9"))
 OCR_INBOX = env("OCR_INBOX", "true").lower() == "true"    # make scans in the inbox searchable PDFs
@@ -251,7 +252,7 @@ VOLUME_SCAN = env("VOLUME_SCAN", "true").lower() == "true"       # measure the w
 BACKUP_WARN_DAYS = int(env("BACKUP_WARN_DAYS", "3"))             # a backup older than this is "overdue"
 
 # ---- connections
-ONENAS_URL = env("ONENAS_URL", env("HUB_URL", "")).rstrip("/")            # the address you open OneNAS at (for links in alerts)
+ONENAS_URL = env("ONENAS_URL", env("HUB_URL", "")).rstrip("/")            # the address you open Nasby at (for links in alerts)
 SHARE_URL = env("SHARE_URL", "")                # a public address for shared links only (public.py)
 # Notifications: off | ntfy | pushover | telegram | webhook
 NOTIFY_PROVIDER = env("NOTIFY_PROVIDER", "off")
@@ -365,11 +366,18 @@ def _host(v):
     return v
 
 
+def _folder(v):
+    """The folder (relative to the main folder) that a setting names. What's typed is tidied, and what's between slashes is
+    a name to the letter (setup.to_the_letter)."""
+    p = str(v or "").strip()
+    return (p if p[:1] == p[-1:] == "/" else p.replace("\\", "/").strip()).strip("/")
+
+
 def _folders(v):
-    """Folders (relative to the main folder) to leave out of the index."""
+    """Folders, to leave out of the index for one."""
     out = []
     for p in _as_list(v):
-        p = os.path.normpath(p.replace("\\", "/").strip().strip("/")).replace(os.sep, "/")
+        p = os.path.normpath(_folder(p)).replace(os.sep, "/")
         if p and p != "." and not p.startswith("..") and p not in out:
             out.append(p)
     return out[:200]
@@ -393,7 +401,7 @@ SETTINGS = {
     "filing_model": ("FILING_MODEL", lambda v: str(v or "").strip(), False),
     "ai_parallel": ("AI_PARALLEL", lambda v: max(1, min(4, int(v or 1))), False),
     "vision_mode": ("VISION_MODE", lambda v: v if v in ("off", "scans") else "scans", False),
-    "photo_folders": ("PHOTO_FOLDERS", _as_list, False),
+    "photo_folders": ("PHOTO_FOLDERS", lambda v: [p for p in (x.strip("/") for x in _as_list(v)) if p], False),
     "immich_url": ("IMMICH_URL", _url, False),
     "immich_public_url": ("IMMICH_PUBLIC_URL", _url, False),
     "immich_api_key": ("IMMICH_API_KEY", str, True),
@@ -408,7 +416,7 @@ SETTINGS = {
     "reader_rests": ("READER_RESTS", _bool, False),
     "github_token": ("GITHUB_TOKEN", str, True),
     "update_check": ("UPDATE_CHECK", _update_freq, False),
-    "inbox_folder": ("INBOX_FOLDER", lambda v: str(v or "").replace("\\", "/").strip().strip("/"), False),
+    "inbox_folder": ("INBOX_FOLDER", _folder, False),
     "auto_file": ("AUTO_FILE", _bool, False),
     "auto_file_min": ("AUTO_FILE_MIN", lambda v: min(1.0, max(0.5, float(v))), False),
     "ocr_inbox": ("OCR_INBOX", _bool, False),
@@ -457,7 +465,7 @@ SETTINGS = {
     "ntfy_token": ("NTFY_TOKEN", lambda v: str(v or "").strip()[:200], True),
     "pushover_token": ("PUSHOVER_TOKEN", lambda v: _plain(v, 64), True),
     "pushover_user": ("PUSHOVER_USER", lambda v: _plain(v, 64), True),
-    "homes_folder": ("HOMES_FOLDER", lambda v: (str(v or "Users").strip().strip("/") or "Users")[:1000] if ".." not in str(v).split("/") else _bad(), False),
+    "homes_folder": ("HOMES_FOLDER", lambda v: (str(v or "Users").strip().strip("/") or "Users")[:1000] if ".." not in str(v).split("/") and "\0" not in str(v) else _bad(), False),
     "hold_on_change": ("HOLD_ON_CHANGE", _bool, False),
     "picture_search": ("PICTURE_SEARCH", _bool, False),
     "meaning_search": ("MEANING_SEARCH", _bool, False),
@@ -501,7 +509,7 @@ AUTH: dict[str, Any] = {"hash": None, "secret": None, "totp": None, "recovery": 
 SETUP_DONE = False
 _refreshed = 0.0
 IN_AUTH = {"password_hash": "hash", "secret_key": "secret", "totp_secret": "totp", "totp_recovery": "recovery"}
-# What everything is when OneNAS starts, from .env or the usual, and what was last read from the table for each key:
+# What everything is when Nasby starts, from .env or the usual, and what was last read from the table for each key:
 # a setting whose row is gone goes back to its start (_gone)
 _START: dict[str, Any] = copy.deepcopy({**{attr: globals()[attr] for attr, _, _ in SETTINGS.values()}, **AUTH, "SETUP_DONE": SETUP_DONE})
 _read: dict[str, Any] = {}
@@ -510,6 +518,18 @@ _read: dict[str, Any] = {}
 def current(key):
     attr, _, _ = SETTINGS[key]
     return globals()[attr]
+
+
+def checked(key, value):
+    """What a setting is with this value. A TypeError or a ValueError when it can't be that, and also when the database can't
+    keep the value, whatever the setting would make of it: a number beyond all bounds (1e999), one that isn't any (NaN), or
+    half an emoji, as only a script or a file written by hand has."""
+    try:
+        new = SETTINGS[key][1](value)
+    except OverflowError as e:
+        raise ValueError(str(e)) from e
+    json.dumps(value, allow_nan=False, ensure_ascii=False).encode()
+    return new
 
 
 def _name(key):
@@ -548,7 +568,7 @@ def apply(rows):
 def _gone(keys):
     """Settings that were read from the table and aren't in it any more are put back to what they are at a start, the
     password and the setup state too. A backup from before they were made has been restored, say: a place for alerts
-    or an inbox that was set up on this NAS went on being used, and shown in Settings, until OneNAS was next started.
+    or an inbox that was set up on this NAS went on being used, and shown in Settings, until Nasby was next started.
     One that has been changed here since it was read (by a test, or a tool) is left as it is."""
     for key in keys:
         (where, name), was = _name(key), _read.pop(key)

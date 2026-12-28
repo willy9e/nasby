@@ -28,7 +28,7 @@ export async function viewVehicles(params: Params, rest?: string) {
     ${list.length ? `<div class="propgrid">${list.map(v => `<a class="card propcard" href="#/vehicles/${v.id}"><div class="row">${icon("car")}<b class="grow">${esc(v.name)}</b>${v.overdue ? `<span class="chip due over">${v.overdue} due</span>` : ""}</div>
         <div class="muted small">${[v.year, v.make, v.model].filter(Boolean).map(String).map(esc).join(" ")}${v.plate ? ` · ${esc(v.plate)}` : ""}</div>
         <div class="propstats">${v.miles_now != null ? `<span><b>${mi(v.miles_now)}</b></span>` : ""}${v.next ? `<span>${esc(v.next.what)} <b>${d(v.next.due_on)}</b></span>` : ""}<span><b>${money(v.spent_this_year)}</b> this year</span></div></a>`).join("")}</div>`
-      : `<div class="empty">No vehicles yet. Add one with its plate or VIN, and OneNAS finds its receipts and papers.</div>`}`;
+      : `<div class="empty">No vehicles yet. Add one with its plate or VIN, and Nasby finds its receipts and papers.</div>`}`;
   if (params.add) actions.vhNew();
 }
 

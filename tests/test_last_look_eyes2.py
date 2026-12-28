@@ -37,7 +37,7 @@ def _write(rel, body=b"x"):
 
 
 def _file(rel, body=b"x"):
-    """A file on the disk that OneNAS knows, as after a scan a minute ago. Its number."""
+    """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
     from onenas import db, scanner
     _write(rel, body)
     with db.connect() as c:
@@ -107,7 +107,7 @@ def test_a_folder_locked_while_another_gets_its_new_place_stays_locked(cl, monke
 
 
 def test_the_recycle_bin_page_names_nothing_thats_on_a_locked_drive(cl, monkeypatch, tmp_path_factory):
-    """That page shows nothing of what was in a locked folder. It looked for that folder's path in OneNAS along the path on the NAS. A drive
+    """That page shows nothing of what was in a locked folder. It looked for that folder's path in Nasby along the path on the NAS. A drive
     has another name there, so when all of it was locked, its recycle bin was read out with the files' names, and gave them out."""
     from onenas import analytics, db, locked
     nas = tmp_path_factory.mktemp("nas")                # all of the NAS, as it's measured. The pages have the added drives by the names they're given
@@ -140,7 +140,7 @@ def test_the_recycle_bin_page_names_nothing_thats_on_a_locked_drive(cl, monkeypa
     hidden = {"/mnt/usb1/.recycle": [], "/mnt/usb10/.recycle": both, "/mnt/#recycle": ["open.pdf"]}
 
     def shut():
-        assert page() == hidden
+        assert page() == {bin: files for bin, files in hidden.items() if files}        # nor that there's one on the locked drive
         for bin, path in (("/mnt/usb1/.recycle", "will.pdf"), ("/mnt/usb1/.recycle", "tax/passport.pdf"), ("/mnt/#recycle", "usb1/letter.pdf")):
             assert opened(bin, path) == 404
         assert inside("/mnt/usb1/.recycle").status_code == inside("/mnt/usb1/.recycle", "tax").status_code == 404
@@ -190,12 +190,12 @@ def test_the_main_folders_own_recycle_bin_is_shown_though_the_drive_around_it_is
     for root in ("/volume2/nas", "/home/me"):               # the second: the NAS has another path for it, and the measurement met it where it is
         monkeypatch.setenv("NAS_ROOT", root)
         assert named("") == every
-        assert named("Volume2") == {**every, drive: [], above: []}
+        assert named("Volume2") == {main: every[main], films: every[films]}
         if root == "/volume2/nas":
             assert opened(main, "mine.pdf") == 200 and cl.get("/api/recycle/list", params={"folder": main}).status_code == 200
         assert opened(drive, "theirs.pdf") == 404 and cl.get("/api/recycle/list", params={"folder": drive}).status_code == 404
-        assert named("Tax") == {**every, main: ["mine.pdf"], drive: [], above: []}
-        assert named("Films") == {main: ["mine.pdf"], films: [], drive: [], above: []} and opened(main, "Tax/bill.pdf") == 404
+        assert named("Tax") == {main: ["mine.pdf"], films: every[films]}
+        assert named("Films") == {main: ["mine.pdf"]} and opened(main, "Tax/bill.pdf") == 404
         for f in ("Volume2", "Tax", "Films"):
             assert cl.post("/api/locked/remove", json={"path": f, "password": TEST_PASSWORD}).status_code == 200
     # Another folder is the main one since it was measured: the one before is a folder on the locked drive like any other
@@ -409,7 +409,7 @@ def _known():
 
 
 def _told(cl):
-    """What OneNAS is on hold for, and what it says is gone."""
+    """What Nasby is on hold for, and what it says is gone."""
     return (cl.get("/api/changes").json()["hold"] or {}).get("by"), [r["path"] for r in _rows("SELECT path FROM file_events WHERE kind = 'deleted'")]
 
 

@@ -422,6 +422,13 @@ def _all_listed(it: dict[str, Any]) -> None:
                                  "so it can't be replaced. Save a new file instead")
 
 
+def listed(c, rel: str, replaced: bool = False) -> int | None:
+    """Takes a PDF that was just written into the index, as far as scans keep one there: not when its folder has been locked
+    while it was made. None then. One that was `replaced` is there already, among a program's files too, where scans pass it
+    by: nobody else would have it read again."""
+    return scanner.index_one(c, rel) if files._scans_keep(c, rel, yours=replaced) else None
+
+
 def save_new(c, folder: str, name: str, data: bytes) -> str:
     """A new PDF in that folder, never over another file. Returns its path. Its name is made from another file's as a rule,
     and what nobody sees in that one becomes a space here: it isn't refused for it, as a name that's typed is."""
@@ -429,6 +436,7 @@ def save_new(c, folder: str, name: str, data: bytes) -> str:
     accounts.need("add", organize.posixpath.join(rel_dir, "x"))
     files._guard(c, organize.posixpath.join(rel_dir, "x"))
     files._not_ours(organize.posixpath.join(rel_dir, "x"))
+    files._its_there(c, full_dir)
     if not os.path.isdir(full_dir):
         raise HTTPException(400, "Pick an existing folder")
     dest = _write(os.path.join(full_dir, files._name((name if name.lower().endswith(".pdf") else name + ".pdf").translate(organize.UNSEEN))), data)
@@ -454,7 +462,7 @@ def save(request: Request, body: dict = Body(...)):
         else:
             folder = str(body.get("folder") if body.get("folder") is not None else organize.posixpath.dirname(srcs[0]["path"]))
             rel = save_new(c, folder, str(body.get("name") or os.path.splitext(srcs[0]["name"])[0] + " (edited)"), data)
-        iid = scanner.index_one(c, rel)
+        iid = listed(c, rel, bool(body.get("replace")))
     activity.log("move", f"{'Changed' if body.get('replace') else 'Made'} {rel} with PDF tools" + (" (parts blacked out)" if blacked else ""), request)
     return {"id": iid, "path": rel, "name": os.path.basename(rel), "bytes": len(data)}
 
@@ -488,6 +496,6 @@ def split(request: Request, body: dict = Body(...)):
             data, _, _ = build(c, [{"item": it["id"], "page": x} for x in p])
             dest = _write(os.path.join(full_dir, files._name(f"{stem} - part {i:0{len(str(len(parts)))}d}.pdf")), data)
             rel = os.path.relpath(dest, os.path.realpath(config.DATA_ROOT))
-            made.append({"id": scanner.index_one(c, rel), "path": rel})
+            made.append({"id": listed(c, rel), "path": rel})
     activity.log("move", f"Split {it['path']} into {len(made)} files", request)
     return {"made": made}

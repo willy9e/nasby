@@ -1,7 +1,7 @@
-"""Tries the programs inside the image OneNAS runs in: python -m onenas.imagecheck
+"""Tries the programs inside the image Nasby runs in: python -m onenas.imagecheck
 
 The updater runs it in a freshly built image before switching to it (updater/updater.sh), so a
-broken ffmpeg or LibreOffice from a system refresh never reaches the running OneNAS. It needs no
+broken ffmpeg or LibreOffice from a system refresh never reaches the running Nasby. It needs no
 database and changes nothing outside a temporary folder.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ def main() -> int:
 
         def office():
             with open(f"{d}/a.txt", "w") as f:
-                f.write("OneNAS image check 4711")
+                f.write("Nasby image check 4711")
             run(["soffice", f"-env:UserInstallation=file://{d}/lo", "--headless", "--convert-to", "pdf", "--outdir", d, f"{d}/a.txt"], env=env)
             text = subprocess.run(["pdftotext", f"{d}/a.pdf", "-"], check=True, capture_output=True, text=True, timeout=60).stdout
             if "4711" not in text:
@@ -98,7 +98,7 @@ def main() -> int:
             bad = []
             if not red(formats.video_frame(f"{p}/red.mp4")):
                 raise RuntimeError("an ordinary video wasn't drawn")
-            if control:                                     # what the same files do without OneNAS's precautions
+            if control:                                     # what the same files do without Nasby's precautions
                 formats.MEDIA_ONLY[:] = []
             bad += [n for n in ("video", "list") if red(formats.video_frame(f"{s}/{n}.mp4"))]
             if control:
@@ -123,7 +123,7 @@ def main() -> int:
             elif bad:
                 raise RuntimeError("shows a private file: " + ", ".join(bad))
 
-        step("OneNAS itself", app)
+        step("Nasby itself", app)
         step("Pictures", pictures)
         step("Video (ffmpeg)", video)
         step("Word, Excel, PowerPoint (LibreOffice)", office)

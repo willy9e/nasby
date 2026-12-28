@@ -1,4 +1,4 @@
-"""Faults found by reading and using OneNAS, in importing, first set-up and the other apps on the NAS
+"""Faults found by reading and using Nasby, in importing, first set-up and the other apps on the NAS
 (importer.py, setup.py, apps.py, and a name accounts.py let through): tests that failed before each fix."""
 import json
 import os
@@ -167,7 +167,7 @@ def _tree(top):
 
 
 def test_import_never_writes_outside_its_folders(imp):
-    """An export's own file names decide where each file goes, and "../" in one led anywhere OneNAS can write."""
+    """An export's own file names decide where each file goes, and "../" in one led anywhere Nasby can write."""
     c = imp
     outside = os.path.join(os.path.dirname(NAS), "S6a-outside")        # beside the NAS's folder, not in it
     shutil.rmtree(outside, ignore_errors=True)
@@ -264,7 +264,7 @@ def test_an_import_cut_short_by_a_restart_says_so_and_can_go_again(imp):
 
 def test_an_import_that_ends_while_its_state_is_read_stays_done(imp, monkeypatch):
     """The state was read first and looked at after. An import that ended between the two had written
-    "done", and "Stopped when OneNAS restarted" was written over it for good."""
+    "done", and "Stopped when Nasby restarted" was written over it for good."""
     from onenas import importer
     c = imp
     with zipfile.ZipFile(os.path.join(NAS, "S6a", "takeout-20261201T000000Z-001.zip"), "w") as zf:
@@ -480,7 +480,7 @@ def test_the_second_photo_of_a_name_has_a_record_of_its_own(imp):
 
 
 def test_a_live_photo_and_its_clip_stay_together(imp):
-    """A Live Photo is a photo and a short clip of the same name, and OneNAS plays it when the two are in
+    """A Live Photo is a photo and a short clip of the same name, and Nasby plays it when the two are in
     one folder. Only the photo has a record, or a date in it: it went to the month it was taken, and the
     clip to the export's month, where it was a video of its own."""
     from onenas import db, extract

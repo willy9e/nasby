@@ -1,4 +1,4 @@
-"""Check GitHub for new OneNAS versions and hand updates to the updater container.
+"""Check GitHub for new Nasby versions and hand updates to the updater container.
 
 The web app never touches Docker itself: it writes a request file into the shared
 state folder, and the small `updater` container (which has the Docker socket) fetches
@@ -26,7 +26,7 @@ def ver(tag):
 
 
 def _headers(raw=False):
-    h = {"Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json", "User-Agent": "OneNAS"}
+    h = {"Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json", "User-Agent": "Nasby"}
     if config.GITHUB_TOKEN:
         h["Authorization"] = f"Bearer {config.GITHUB_TOKEN}"
     return h
@@ -163,7 +163,7 @@ def system_info():
     except ValueError:
         old = 0
     if st.get("state") == "running" and old > 3 * 3600:        # the NAS was turned off in the middle
-        st.update(state="failed", message="It stopped partway. OneNAS kept what it had; try it again.")
+        st.update(state="failed", message="It stopped partway. Nasby kept what it had; try it again.")
     waiting = os.path.exists(os.path.join(STATE_DIR, "system-refresh-now"))
     return {"auto": not os.path.exists(os.path.join(STATE_DIR, "system-refresh-off")), "done": _stamp("system-refreshed"),
             "state": "queued" if waiting else st.get("state"), "message": str(st.get("message") or ""), "at": st.get("at")}
@@ -177,7 +177,7 @@ def busy() -> str:
     except ValueError:
         status = None
     if isinstance(status, dict) and status.get("state") in ("queued", "running"):
-        return "an update of OneNAS"
+        return "an update of Nasby"
     if system_info()["state"] in ("queued", "running"):
         return "the refresh of the system tools"
     if (_read("chip-status") or "").strip() == "building":
@@ -209,18 +209,18 @@ def system(body: dict = Body(default={})):
 
 @router.post("/api/updates/restart")
 def restart():
-    """Restart OneNAS itself (its pages, worker and inbox; not the database, and not other apps on the NAS).
+    """Restart Nasby itself (its pages, worker and inbox; not the database, and not other apps on the NAS).
     The updater does it, since a container can't restart its own group."""
     from . import activity
     with db.connect() as c:
         st = info(c)
         if not st["updater_online"]:
-            raise HTTPException(409, "The updater isn't running, so OneNAS can't restart itself from here. On the NAS, in OneNAS's folder: docker compose restart web worker intake")
+            raise HTTPException(409, "The updater isn't running, so Nasby can't restart itself from here. On the NAS, in Nasby's folder: docker compose restart web worker intake")
         if (st["status"] or {}).get("state") in ("queued", "running") or st["system"]["state"] in ("queued", "running"):
-            raise HTTPException(409, "An update or a refresh is running: it restarts OneNAS itself when it's done.")
+            raise HTTPException(409, "An update or a refresh is running: it restarts Nasby itself when it's done.")
         if job := busy():
             raise HTTPException(409, f"The updater is busy with {job}. Try again when it's done.")
-        activity.log("system", "Restarted OneNAS from Settings", conn=c)
+        activity.log("system", "Restarted Nasby from Settings", conn=c)
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(os.path.join(STATE_DIR, "restart-request"), "w") as f:
         f.write(str(int(time.time())))
@@ -261,8 +261,13 @@ def apply(body: dict = Body(default={})):
     with os.fdopen(fd, "w") as f:
         json.dump({"tag": tag, "sha": sha, "repo": config.UPDATE_REPO, "branch": config.UPDATE_BRANCH,
                    "token": config.GITHUB_TOKEN or ""}, f)
-    os.replace(path + ".tmp", path)
-    with open(os.path.join(STATE_DIR, "update-status.json"), "w") as f:
+    # Noted as waiting before the updater can see the request, or this would be written over what it says of the update. Put
+    # in place as a whole: the updater writes that file too, as a user whose file the pages can't write into. (Its own
+    # unfinished one has another name)
+    status = os.path.join(STATE_DIR, "update-status.json")
+    with open(status + ".new", "w") as f:
         json.dump({"state": "queued", "tag": tag, "message": f"Waiting for the updater to start {tag}",
                    "at": datetime.now(timezone.utc).isoformat()}, f)
+    os.replace(status + ".new", status)
+    os.replace(path + ".tmp", path)
     return {"ok": True, "tag": tag}

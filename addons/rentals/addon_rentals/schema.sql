@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS units (
     deposit       NUMERIC(12,2),
     lease_start   DATE,
     lease_end     DATE,
-    lease_item_id BIGINT,                        -- the lease document, if OneNAS found it
+    lease_item_id BIGINT,                        -- the lease document, if Nasby found it
     notes         TEXT NOT NULL DEFAULT '',
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()

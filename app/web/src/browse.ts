@@ -1,7 +1,7 @@
 import type { Actions, BrowseResult, FsResult, LockedFile, LockedList, Params, Uploaded } from "./types";
 import { $, $maybe, SORT_LABEL, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
 import { rerenderItems } from "./events";
-import { itemsHTML, layoutButtons, updateBulk } from "./items";
+import { atWork, itemsHTML, layoutButtons, nFiles } from "./items";
 import { closePreview, stillOpen } from "./preview";
 import { can, canAll, go, isOwner, mayOpen, parseHash, render, runsIt } from "./router";
 import { optsButton, pref, setPrefs } from "./prefs";
@@ -101,7 +101,7 @@ export async function uploadFiles(fs: File[], path: string) {
     }
   } finally { t.remove(); }            // however it ends: the line doesn't stay as if the upload were still going
   // One that scans leave out isn't in the folder's list, which is drawn next: it would look lost
-  const aside = unlisted.length ? ` ${unlisted.length === 1 ? `${unlisted[0]} is` : `${unlisted.length} of them are`} on the NAS, but not in the list here: OneNAS leaves out programs' own files, and what's left out in Settings.` : "";
+  const aside = unlisted.length ? ` ${unlisted.length === 1 ? `${unlisted[0]} is` : `${unlisted.length} of them are`} on the NAS, but not in the list here: Nasby leaves out programs' own files, and what's left out in Settings.` : "";
   toast((failed.length ? `Uploaded ${done}; couldn't upload ${failed.length} (${failed[0]})${aside && "."}` : `Uploaded ${done} file${done === 1 ? "" : "s"}.`) + aside, 5000);
   if (here()) render();        // not another page, opened during a long upload: drawn again, it would lose what's half done there
 }
@@ -112,11 +112,13 @@ const stayed = (errors: string[], why: string) => errors.length ? `${errors.leng
 /** For add-ons from before there were switches: the pages here ask can() for the right itself */
 export const canManage = () => canAll("organize");
 
-// A folder picker: type to filter every folder OneNAS knows
+// A folder picker: type to filter every folder Nasby knows. scanned: only those that scans look into, to move a file to.
+// In one of the folders to leave out (Settings) it would drop out of Nasby, and the NAS says no to that
 type FolderEntry = string | { path?: string; name?: string };
-export async function pickFolder(title: string, start = ""): Promise<string | null> {
-  const here = sameAddress("over"), all = await api<FolderEntry[] | { folders?: FolderEntry[] }>("/api/folders?depth=4");
+export async function pickFolder(title: string, start = "", scanned = false): Promise<string | null> {
+  const here = sameAddress("over"), all = await api<FolderEntry[] | { folders?: FolderEntry[] }>("/api/folders?depth=4" + (scanned ? "&scanned=1" : ""));
   if (!here()) return null;            // the page was left while it was on its way: a box doesn't go along (main.ts)
+  if ($maybe("#pfq")) return null;         // pressed twice before the folders had come: its box is open already, not a second one over it
   const list = (Array.isArray(all) ? all : all.folders) || [];
   const names = list.map(f => typeof f === "string" ? f : f.path || f.name || "").filter(Boolean);
   // The NAS lists 1,000 folders at most, the ones nearest the top. A list that long may not be all of them:
@@ -180,32 +182,35 @@ export const actions = {
   cd: el => { closePreview(); go("browse", {}, el.dataset.path); },
   searchHere: el => go("search", { folder: el.dataset.path }),
   fsNewFolder: () => guard(async () => { const n = prompt("Name the new folder"); if (!n || !n.trim()) return;
-    await api("/api/fs/folder", { method: "POST", body: { path: S.browsePath || "", name: n.trim(), there: true } }); render(); }),
+    const here = sameAddress(); await api("/api/fs/folder", { method: "POST", body: { path: S.browsePath || "", name: n.trim(), there: true } }); if (here()) render(); }),
   fsUpload: () => { const i = $<HTMLInputElement>("#fsFiles"); i.onchange = () => { const fs = [...(i.files ?? [])]; i.value = ""; if (fs.length) uploadFiles(fs, S.browsePath || ""); }; i.click(); },
   // Pressing OK without changing the name asks for nothing, also when it ends in a space (what's typed is sent without it)
   fsRenameItem: el => guard(async () => { const id = Number(el.dataset.id), old = el.dataset.name, n = prompt("Rename to", old); if (!n || n === old || n.trim() === old) return;
-    await api("/api/fs/rename", { method: "POST", body: { item_id: id, name: n.trim() } }); toast("Renamed. Undo it from History."); if (stillOpen(id)) closePreview(); render(); }),
+    const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { item_id: id, name: n.trim() } }); toast(`Renamed. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}`); if (stillOpen(id)) closePreview(); if (here()) render(); }),
   fsRenameFolder: el => guard(async () => { const old = (el.dataset.path ?? "").split("/").pop(), n = prompt("Rename the folder to", old); if (!n || n === old || n.trim() === old) return;
-    await api("/api/fs/rename", { method: "POST", body: { path: el.dataset.path, name: n.trim() } }); render(); }),
-  fsMoveFolder: el => guard(async () => { const to = await pickFolder(`Move ${(el.dataset.path ?? "").split("/").pop()} to…`); if (to === null) return;
-    const r = await api<FsResult>("/api/fs/move", { method: "POST", body: { folders: [el.dataset.path], to } }); toast(r.errors.length ? r.errors[0] : r.moved ? "Moved" : r.missing ? "It isn't there any more" : "It's in that folder already"); render(); }),
-  fsMoveSel: () => guard(async () => { const to = await pickFolder(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to…`, S.browsePath || ""); if (to === null) return;
-    const r = await api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: [...S.sel], to } }), left = stayed(r.errors, "couldn't be moved");
-    toast(r.moved ? `Moved ${r.moved}. Undo it from History. ${left}` : left || "Nothing was moved: it's in that folder already, or isn't there any more", left ? 6000 : 4000); S.sel.clear(); updateBulk(); render(); }),
+    const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { path: el.dataset.path, name: n.trim() } }); if (here()) render(); }),
+  // Which page it is, is noted as it's pressed (here), and what's ticked on it once it's sure (ids): by the time the NAS has answered,
+  // another page may be open, with ticks of its own. That one isn't drawn again, which would lose what's typed or half done there
+  fsMoveFolder: el => guard(async () => { const here = sameAddress(), name = (el.dataset.path ?? "").split("/").pop(), to = await pickFolder(`Move ${name} to…`, "", true); if (to === null) return;
+    const r = await atWork(`Moving ${name}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { folders: [el.dataset.path], to } })); toast(r.errors.length ? r.errors[0] : r.moved ? "Moved" : r.missing ? "It isn't there any more" : "It's in that folder already"); if (here()) render(); }),
+  fsMoveSel: () => guard(async () => { const here = sameAddress(), to = await pickFolder(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to…`, S.browsePath || "", true); if (to === null) return;
+    const ids = [...S.sel], r = await atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: ids, to } })), left = stayed(r.errors, "couldn't be moved");
+    toast(r.moved ? `Moved ${r.moved}. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."} ${left}` : left || "Nothing was moved: it's in that folder already, or isn't there any more", left ? 6000 : 4000); if (here()) render(); }),
   fsTrashItem: el => guard(async () => { const id = Number(el.dataset.id); if (!confirm("Move this file to the Trash? You can put it back from the Trash.")) return;
-    const r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: [id] } });
+    const here = sameAddress(), r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: [id] } });
     if (r.errors.length) { toast(r.errors[0], 6000); return; }            // it stays where it is, and its details open
-    toast(r.trashed ? "In the Trash" : "It isn't there any more"); if (stillOpen(id)) closePreview(); render(); }),
+    toast(r.trashed ? "In the Trash" : "It isn't there any more"); if (stillOpen(id)) closePreview(); if (here()) render(); }),
   fsTrashSel: () => guard(async () => { if (!confirm(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to the Trash? You can put them back from the Trash.`)) return;
-    const r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: [...S.sel] } }), left = stayed(r.errors, "couldn't go there");
-    toast(`${r.trashed} in the Trash${left && `; ${left}`}`, left ? 6000 : undefined); S.sel.clear(); updateBulk(); render(); }),
+    const ids = [...S.sel], here = sameAddress(), r = await atWork(`Moving ${nFiles(ids.length)} to the Trash…`, () => api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: ids } })), left = stayed(r.errors, "couldn't go there");
+    toast(`${r.trashed} in the Trash${left && `; ${left}`}`, left ? 6000 : undefined); if (here()) render(); }),
   fsTrashFolder: el => guard(async () => { if (!confirm(`Move the folder ${el.dataset.path} and everything in it to the Trash? You can put it back from the Trash.`)) return;
-    const r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { folders: [el.dataset.path] } }); toast(r.errors.length ? r.errors[0] : r.trashed ? "In the Trash" : "It isn't there any more"); render(); }),
+    const here = sameAddress(), name = (el.dataset.path ?? "").split("/").pop(), r = await atWork(`Moving ${name} to the Trash…`, () => api<FsResult>("/api/fs/trash", { method: "POST", body: { folders: [el.dataset.path] } }));
+    toast(r.errors.length ? r.errors[0] : r.trashed ? "In the Trash" : "It isn't there any more"); if (here()) render(); }),
   lockFolder: el => guard(async () => {
-    if (!confirm(`Lock ${el.dataset.path}?\n\nOneNAS will forget what it knows of the files inside: they won't be in search, Ask, Home or alerts. The tags, details and reminders you gave them, their places in albums and their earlier versions are gone for good, also if you stop locking the folder later.\n\nIts share links are turned off, and opening it asks for your password. The files themselves don't change.`)) return;
-    const n = (await api<{ forgot?: number }>("/api/locked", { method: "POST", body: { path: el.dataset.path } })).forgot;
-    toast(n === undefined ? "It was locked already" : `Locked. OneNAS forgot ${n} indexed file${n === 1 ? "" : "s"} inside.`, 4500); render(); }),
-  unlockFolder: el => guard(async () => { const pw = await askPassword(`Stop locking ${el.dataset.path}? OneNAS will index it again, as new files.`); if (!pw) return;
-    await api("/api/locked/remove", { method: "POST", body: { path: el.dataset.path, password: pw } }); render(); }),
-  lockClose: () => guard(async () => { await api("/api/locked/close", { method: "POST" }); render(); }),
+    if (!confirm(`Lock ${el.dataset.path}?\n\nNasby will forget what it knows of the files inside: they won't be in search, Ask, Home or alerts. The tags, details and reminders you gave them, their places in albums and their earlier versions are gone for good, also if you stop locking the folder later.\n\nIts share links are turned off, and opening it asks for your password. The files themselves don't change.`)) return;
+    const here = sameAddress(), n = (await api<{ forgot?: number }>("/api/locked", { method: "POST", body: { path: el.dataset.path } })).forgot;
+    toast(n === undefined ? "It was locked already" : `Locked. Nasby forgot ${n} indexed file${n === 1 ? "" : "s"} inside.`, 4500); if (here()) render(); }),
+  unlockFolder: el => guard(async () => { const here = sameAddress(), pw = await askPassword(`Stop locking ${el.dataset.path}? Nasby will index it again, as new files.`); if (!pw) return;
+    await api("/api/locked/remove", { method: "POST", body: { path: el.dataset.path, password: pw } }); if (here()) render(); }),
+  lockClose: () => guard(async () => { const here = sameAddress(); await api("/api/locked/close", { method: "POST" }); if (here()) render(); }),
 } satisfies Actions;

@@ -2,6 +2,7 @@
 import type { Actions } from "@core/types";
 import { $maybe, api, esc, fmtDate, guard, toast } from "@core/dom";
 import { askAnyway } from "@core/prefs";
+import { isOwner } from "@core/router";
 import { view } from "@core/state";
 import { CF, LINKS_ADDRESS, steps } from "./guide";
 
@@ -16,7 +17,7 @@ interface Way {
 interface State { ways: Way[]; links: string; twofa: boolean }
 
 const ABOUT: Record<Kind, [string, string]> = {
-  tailscale: ["The easiest. OneNAS gets an https address only your own devices can open. Install the Tailscale app on each, signed in to the same account.",
+  tailscale: ["The easiest. Nasby gets an https address only your own devices can open. Install the Tailscale app on each, signed in to the same account.",
     "Its free plan is for personal use."],
   cloudflare: ["A public address for shared links, on a domain you have at Cloudflare. No app needed, and links work for everyone.",
     "Uploads over 100 MB don't go through on its Free and Pro plans, its terms limit streaming video, and Cloudflare can see what passes through."],
@@ -42,9 +43,9 @@ function progress(w: Way): string {
     case "starting": return wait("Starting…") + said;
     case "error": return `<p class="err"><b>It isn't working.</b></p>${said}`;
     case "signin": return w.link
-      ? `<p>${w.again ? "Tailscale signed OneNAS out, as it does every few months. Sign in again:" : "Sign in to Tailscale to add OneNAS to your network:"}</p><p>${ext(w.link, "Sign in to Tailscale")}, or scan this with your phone.</p><div class="raqr">${w.qr ?? ""}</div>`
+      ? `<p>${w.again ? "Tailscale signed Nasby out, as it does every few months. Sign in again:" : "Sign in to Tailscale to add Nasby to your network:"}</p><p>${ext(w.link, "Sign in to Tailscale")}, or scan this with your phone.</p><div class="raqr">${w.qr ?? ""}</div>`
       : (said || wait("Asking Tailscale for a sign-in link…"));
-    case "approve": return `<p>One step left: ${ext(w.link ?? "", "approve OneNAS in Tailscale")}. Your network asks for that with each new machine.</p>`;
+    case "approve": return `<p>One step left: ${ext(w.link ?? "", "approve Nasby in Tailscale")}. Your network asks for that with each new machine.</p>`;
     case "route": return w.kind === "tailscale" ? "" : `<p>Connected. Now give it an address.</p>${steps(w.kind, "route")}${w.kind === "pangolin"
       ? `<p class="small muted">Then type the address you gave it there in <a href="#/settings/sharing">Settings → Sharing</a>, so links can use it.</p>` : ""}`;
     case "on": return working(w);
@@ -52,10 +53,10 @@ function progress(w: Way): string {
   }
 }
 
-/** What the public address opens, as OneNAS found when it tried it, and what to change when that isn't shared links only */
+/** What the public address opens, as Nasby found when it tried it, and what to change when that isn't shared links only */
 function reached(w: Way): string {
   if (!w.public) return "";
-  if (w.opens === "all") return `<p class="warn-note small">This address opens all of OneNAS, with its sign-in page. To open only shared links, ${w.kind === "cloudflare" ? `open your tunnel's <b>${CF.routes}</b> tab ${ext(CF.page, "at Cloudflare")} and change this address's <b>${CF.serviceURL}</b>` : "change its target in Pangolin"} to <code>${LINKS_ADDRESS}</code> <button class="sm" data-act="copyText" data-v="${LINKS_ADDRESS}">Copy</button></p>`;
+  if (w.opens === "all") return `<p class="warn-note small">This address opens all of Nasby, with its sign-in page. To open only shared links, ${w.kind === "cloudflare" ? `open your tunnel's <b>${CF.routes}</b> tab ${ext(CF.page, "at Cloudflare")} and change this address's <b>${CF.serviceURL}</b>` : "change its target in Pangolin"} to <code>${LINKS_ADDRESS}</code> <button class="sm" data-act="copyText" data-v="${LINKS_ADDRESS}">Copy</button></p>`;
   const c = w.check;
   if (c?.state === "links" || c?.state === "all" || w.kind === "tailscale") return "";
   // A way that was given its address up front (Pangolin) never stops at "route": until a test got through, what's left to do there is said here
@@ -70,7 +71,7 @@ function working(w: Way): string {
     w.said ? `<p class="warn-note small">${esc(w.said)}${w.link ? ` ${ext(w.link, "Open its settings")}` : ""}</p>` : "",
     w.kind === "tailscale" && w.url && !w.https ? `<p class="warn-note small">Works, but only as http so far. Turn on HTTPS certificates for your network (free, one click) to get passkeys, offline files and the phone app: ${ext(w.https_link || "https://login.tailscale.com/admin/dns", "turn on HTTPS")}. This page notices by itself.</p>` : "",
     w.cert === "getting" ? `<p class="small muted"><span class="spin"></span> Getting its certificate. The address opens in a minute or so.</p>` : w.cert && w.cert !== "ok" ? `<p class="warn-note small">Tailscale couldn't get a certificate yet: ${esc(w.cert)}</p>` : "",
-    days !== null && days < 1000 ? `<p class="small ${days < 14 ? "warn-note" : "muted"}">Tailscale signs OneNAS out on ${fmtDate(w.expires)}. To avoid that, open ${ext("https://login.tailscale.com/admin/machines", "Machines")}, then <b>⋯ → Disable key expiry</b> beside OneNAS.</p>` : "",
+    days !== null && days < 1000 ? `<p class="small ${days < 14 ? "warn-note" : "muted"}">Tailscale signs Nasby out on ${fmtDate(w.expires)}. To avoid that, open ${ext("https://login.tailscale.com/admin/machines", "Machines")}, then <b>⋯ → Disable key expiry</b> beside Nasby.</p>` : "",
   ].join("");
   const devs = (w.devices ?? []).map(d => `<div class="it"><div class="grow"><div class="name">${esc(d.name)}</div><div class="path">${[d.os, d.who, d.online ? "connected" : "not connected", d.path].filter(Boolean).map(esc).join(" · ")}</div></div></div>`).join("");
   return `<div class="row wrap" style="align-items:flex-start;gap:18px"><div class="grow" style="min-width:240px">
@@ -91,7 +92,7 @@ function card(w: Way, s: State): string {
   const locked = w.public && !s.twofa;
   return `<details class="card" style="padding:14px 18px;margin-bottom:12px" data-way="${w.kind}"><summary><b>${esc(w.name)}</b>${w.kind === "tailscale" ? ` <span class="chip">Recommended</span>` : ""}<div class="small muted" style="margin-top:3px">${what}</div></summary>
     <p class="small muted">${note}</p>${locked
-      ? `<p class="warn-note small">This is a public address, so two-step sign-in has to be on first. <a href="#/settings/twofa">Turn it on</a></p>`
+      ? `<p class="warn-note small">This is a public address, so ${isOwner() ? `two-step sign-in has to be on first. <a href="#/settings/twofa">Turn it on</a>` : "the owner has to turn on their two-step sign-in first."}</p>`
       : `${FORM[w.kind]()}<button class="primary" style="margin-top:12px" data-act="raOn" data-k="${w.kind}">${w.kind === "tailscale" ? "Connect with Tailscale" : "Connect"}</button>`}</details>`;
 }
 
@@ -109,9 +110,9 @@ export async function viewRemote() {
     const typed = [...(box?.querySelectorAll<HTMLInputElement>("details[data-way] input") ?? [])].filter(i => i.value).map(i => [i.closest<HTMLElement>("[data-way]")?.dataset.way, i.id, i.value]);
     const on = s.ways.filter(w => w.on), off = s.ways.filter(w => !w.on), part = (title: string, sub: string, ws: Way[]) => ws.length ? `<h3 style="margin:18px 0 4px">${title}</h3><p class="small muted" style="margin:0 0 10px">${sub}</p>${ws.map(w => card(w, s)).join("")}` : "";
     view().innerHTML = `<div id="remote" style="max-width:820px"><div class="toolbar"><h2 style="margin:0">Remote access</h2></div>
-      <p class="muted">Open OneNAS away from home. Nothing is opened on your router.</p>
+      <p class="muted">Open Nasby away from home. Nothing is opened on your router.</p>
       ${on.map(w => card(w, s)).join("")}
-      ${part("Private", "Only your own devices can reach OneNAS. Best for you and your family.", off.filter(w => !w.public))}
+      ${part("Private", "Only your own devices can reach Nasby. Best for you and your family.", off.filter(w => !w.public))}
       ${part("Public", "Anyone on the internet can reach these. For shared links that work for everyone, on a domain of your own.", off.filter(w => w.public))}</div>`;
     drawn = text;
     if (open) view().querySelector(`details[data-way="${open}"]`)?.setAttribute("open", "");
@@ -132,8 +133,8 @@ export const actions: Actions = {
     const { k, url, n } = el.dataset, here = !!url && location.origin === new URL(url).origin;
     // Away from home there's no way back in without it, so it's asked also where only deleting is. Whether this page came by it isn't
     // always known: Pangolin's address can be left out, a tunnel can have two, and there's none to go by while it's starting
-    if (!askAnyway(here ? `Turn off ${n}? You're using it right now: this page stops working as soon as it's off, so be somewhere you can reach OneNAS at home. You'd have to connect it again to use it later.`
-      : `Turn off ${n}? If you opened this page through it, it stops working as soon as it's off, so be somewhere you can reach OneNAS at home. You'd have to connect it again to use it later.`)) return;
+    if (!askAnyway(here ? `Turn off ${n}? You're using it right now: this page stops working as soon as it's off, so be somewhere you can reach Nasby at home. You'd have to connect it again to use it later.`
+      : `Turn off ${n}? If you opened this page through it, it stops working as soon as it's off, so be somewhere you can reach Nasby at home. You'd have to connect it again to use it later.`)) return;
     await api(`/api/remote/${k}/off`, { method: "POST" });
     toast(`${n} is off`);
     await viewRemote();

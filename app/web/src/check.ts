@@ -1,4 +1,4 @@
-// System check (#/check): tries each part of OneNAS for real, one after another, and says how to fix
+// System check (#/check): tries each part of Nasby for real, one after another, and says how to fix
 // what doesn't work (selfcheck.py). The last run stays on the page until the next.
 import type { Actions, CheckRow, SelfCheck } from "./types";
 import { $$, $maybe, api, copyText, errText, esc, fmtDateTime, guard, icon, stateChip, toast } from "./dom";
@@ -80,7 +80,7 @@ export const actions = {
   }),
   ckCopy: () => {
     if (!d) return;
-    const text = [`OneNAS ${d.version} system check`, navigator.userAgent, ...d.checks.map(c => `${(SAY[c.state ?? ""]?.[0] ?? "Not checked").padEnd(13)} ${c.name}: ${c.said}${c.seconds != null ? ` (${c.seconds}s)` : ""}`)].join("\n");
+    const text = [`Nasby ${d.version} system check`, navigator.userAgent, ...d.checks.map(c => `${(SAY[c.state ?? ""]?.[0] ?? "Not checked").padEnd(13)} ${c.name}: ${c.said}${c.seconds != null ? ` (${c.seconds}s)` : ""}`)].join("\n");
     void copyText(text, "Copied. It has no passwords or keys in it, but it may name other computers' addresses on your network.");
   },
 } satisfies Actions;

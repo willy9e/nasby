@@ -13,7 +13,7 @@ import unicodedata
 from . import config, db
 
 STEP, DIGITS, WINDOW = 30, 6, 1          # a code is good for its 30 s and the ones either side
-ISSUER = "OneNAS"
+ISSUER = "Nasby"
 
 
 def new_secret():
@@ -50,7 +50,7 @@ def check_code(secret, code, conn=None, now=None):
     return step is not None
 
 
-def uri(secret, label="OneNAS"):
+def uri(secret, label="Nasby"):
     from urllib.parse import quote
     return f"otpauth://totp/{quote(ISSUER)}:{quote(label)}?secret={secret}&issuer={quote(ISSUER)}&digits={DIGITS}&period={STEP}"
 

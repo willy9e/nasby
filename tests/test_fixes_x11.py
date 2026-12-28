@@ -97,7 +97,7 @@ def test_a_scan_gets_the_name_the_ai_gave_it_though_theres_a_dot_in_it(cl, monke
     assert cl.post(f"/api/suggestions/{waiting[ids['scan0001.pdf']]['id']}/approve", json={}).status_code == 200
     assert _here("Papers") == ["Dr. Smith referral.pdf"]
 
-    # And the names OneNAS makes up itself, from who wrote it and what it is
+    # And the names Nasby makes up itself, from who wrote it and what it is
     paper = {"name": "scan0001.pdf", "doc_date": None, "correspondent": "St. Mary Hospital", "doc_type": "bill", "title": None}
     assert tidy.tidy_name(paper) == "St. Mary Hospital bill.pdf"
     assert tidy.tidy_name({**paper, "correspondent": None, "doc_type": None, "title": "Dr. Smith referral"}) == "Dr. Smith referral.pdf"
@@ -256,7 +256,7 @@ def test_a_pdf_thats_there_under_such_a_name_can_be_split_and_saved_anew(cl):
 
 
 def test_a_file_thats_sent_with_such_a_name_is_taken_with_a_space_there(cl):
-    """Nobody typed that name for OneNAS, or sees what's wrong with it: the file isn't refused for it."""
+    """Nobody typed that name for Nasby, or sees what's wrong with it: the file isn't refused for it."""
     _folder("In")
     name = "Water\tbill\x002024.pdf"
     link = urlparse(cl.post("/api/upload-links", json={"folder": "In", "ask_name": False}).json()["url"]).path
@@ -356,7 +356,7 @@ def test_a_move_that_moved_nothing_has_nothing_looked_through_again(cl):
 
 def test_what_a_move_finds_gone_is_looked_for_though_nothing_was_moved(cl):
     """Renamed over the network since the last look through the NAS: it's said not to be there any more, and Browse would go
-    on showing it until the next one, up to an hour later. One that has another name in OneNAS too is no reason to look."""
+    on showing it until the next one, up to an hour later. One that has another name in Nasby too is no reason to look."""
     from onenas import db
     a, b, c = _file("Docs/a.txt"), _file("Docs/b.txt"), _file("Docs/Sub/c.txt")
     _file("Docs/Old/d.txt")
@@ -520,8 +520,8 @@ def test_a_new_folder_doesnt_bring_back_the_one_that_was_renamed_meanwhile(cl):
     for path, made in (("Travels/Italy", "Travels/Italy/New"), ("", "New"), ("/", "Newer")):
         r = cl.post("/api/fs/folder", json={"path": path, "name": posixpath.basename(made), "there": True})
         assert (r.status_code, r.json()) == (200, {"path": made}) and os.path.isdir(_full(made))
-    # Who doesn't ask for that still has the ones above it made: a phone's backup goes on when its folder's gone
-    assert cl.post("/api/fs/folder", json={"path": "Photos/iPhone", "name": "2026"}).json() == {"path": "Photos/iPhone/2026"}
+    # Who asks for that has the ones above it made: a phone's backup goes on when its folder's gone
+    assert cl.post("/api/fs/folder", json={"path": "Photos/iPhone", "name": "2026", "parents": True}).json() == {"path": "Photos/iPhone/2026"}
 
 
 def test_browse_makes_a_new_folder_only_in_one_that_is_there():

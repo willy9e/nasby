@@ -31,7 +31,7 @@ export async function viewResumes(params: Params) {
     ${r.people.length ? r.people.map(p => `<div class="card"><div class="row"><b class="grow">${icon("people")} ${esc(p.name)}</b><span class="small muted">${p.resumes.length} resume${p.resumes.length === 1 ? "" : "s"}${p.covers.length ? `, ${p.covers.length} cover letter${p.covers.length === 1 ? "" : "s"}` : ""}</span></div>
         ${p.resumes.length ? `<div class="list" style="margin-top:8px">${p.resumes.map(x => doc(x, p.name)).join("")}</div>` : ""}
         ${p.covers.length ? `<h4 class="small muted" style="margin:12px 0 4px">Cover letters</h4><div class="list">${p.covers.map(x => doc(x, p.name)).join("")}</div>` : ""}</div>`).join("")
-      : `<div class="empty">No resumes found yet. OneNAS finds documents whose title or name says resume, CV or cover letter once the AI has read them.</div>`}`;
+      : `<div class="empty">No resumes found yet. Nasby finds documents whose title or name says resume, CV or cover letter once the AI has read them.</div>`}`;
 }
 
 async function viewApps() {
@@ -146,7 +146,7 @@ export const actions = {
   jaDel: el => guard(async () => { if (!confirm("Delete this application?")) return; const here = sameAddress(); await api(`/api/job-apps/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("resumes", { tab: "apps" }); }),
 } satisfies Actions;
 
-/** "Add to Resumes" in a document's details, for one OneNAS didn't recognize */
+/** "Add to Resumes" in a document's details, for one Nasby didn't recognize */
 export const drawerButton = (it: { id: number; kind?: string | null; title?: string | null; name: string; summary?: string | null }) =>
   ["pdf", "document"].includes(it.kind ?? "") && !/resume|résumé|\bcv\b|curriculum|cover letter/i.test(`${it.title ?? ""} ${it.name}`)
     && /resume|résumé|curriculum|work history|professional experience|cover letter|job application/i.test(it.summary ?? "")

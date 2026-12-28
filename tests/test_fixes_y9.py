@@ -360,8 +360,11 @@ def test_a_persons_page_says_which_of_their_photos_is_a_live_photo(cl):
 
 
 def _alike(rel, look, sharp, **cols):
-    """A photo OneNAS has looked at: the ones with the same `look` look alike."""
-    return _file(rel, os.urandom(40), phash=look, sharp=sharp, px=12_000_000, hash=os.path.basename(rel), **cols)
+    """A photo Nasby has looked at: the ones with the same `look` look alike. With the checksum of what's in it: the
+    one that stays for the others is read again before they go."""
+    from onenas import extract
+    iid = _file(rel, os.urandom(40), phash=look, sharp=sharp, px=12_000_000, **cols)
+    return _rows("UPDATE items SET hash = %s WHERE id = %s RETURNING id", extract.file_hash(_full(rel), 40), iid)[0]["id"]
 
 
 def test_similar_photos_says_which_is_a_live_photo(cl):
@@ -505,9 +508,9 @@ def test_a_size_typed_with_a_comma_is_searched_for(cl):
 
 
 def test_a_folder_called_users_elsewhere_on_the_volume_is_nobodys_home(cl, monkeypatch):
-    """The daily measuring walks the whole volume, where OneNAS's own folder is one of several. So that no other
+    """The daily measuring walks the whole volume, where Nasby's own folder is one of several. So that no other
     account's home folder is named, anything under a "Users/<name>" anywhere on the volume was left out for all but
-    the owner: a share of that name beside OneNAS's folder, the backup on an old Mac's disk that was copied there."""
+    the owner: a share of that name beside Nasby's folder, the backup on an old Mac's disk that was copied there."""
     from onenas import analytics, config, db
     _account(cl, "Ann"), _account(cl, "Bob")
     ann, bob = _signin("Ann"), _signin("Bob")
@@ -535,7 +538,7 @@ def test_a_folder_called_users_elsewhere_on_the_volume_is_nobodys_home(cl, monke
     assert folders(cl) == folders(ann) == folders(bob) == {"nas/Users", "nas/Shared", "Users/Guest", "Old Mac/Users"}
     assert volume(cl).keys() == volume(ann).keys() and not {"home", "host"} & volume(cl).keys()         # the answer is what it was
 
-    # Where the walk can't say where OneNAS's folder is, nothing under a Users/<name> is named, as before: a measuring
+    # Where the walk can't say where Nasby's folder is, nothing under a Users/<name> is named, as before: a measuring
     # from before it said so (the NAS keeps the last one), or one that stopped before it got there
     with db.connect() as c:
         kept = json.loads(db.get_state(c, "analytics_volume"))
@@ -547,7 +550,7 @@ def test_a_folder_called_users_elsewhere_on_the_volume_is_nobodys_home(cl, monke
     twice = "/volume1/disk1/nas/Users/Bob/Macs/Bob's MacBook.sparsebundle"
     measure(top, top + "/nas", "disk1/nas/Users/Bob/Macs/Bob's MacBook.sparsebundle/bands/0")
     assert backups(ann) == {old_mac} and backups(bob) == backups(cl) == {macbook, old_mac, twice}
-    # And when the volume isn't there to be walked, OneNAS's own folder is: what's in it is whose it is
+    # And when the volume isn't there to be walked, Nasby's own folder is: what's in it is whose it is
     measure("/tmp/does-not-exist", top + "/nas")
     assert folders(ann) == {"Users/Ann", "Shared"} and folders(bob) == {"Users/Bob", "Shared"} and folders(cl) == {"Users/Ann", "Users/Bob", "Shared"}
     assert backups(ann) == set() and backups(bob) == {"/volume1/Users/Bob/Macs/Bob's MacBook.sparsebundle"}
@@ -555,7 +558,7 @@ def test_a_folder_called_users_elsewhere_on_the_volume_is_nobodys_home(cl, monke
 
 def test_a_backup_that_was_put_away_is_still_whose_it_was(cl, monkeypatch):
     """What goes into the Trash lies in there by the path it had, and so do the originals of scans. The backup of Bob's
-    Mac, set aside from his home folder, is under _to_delete/Users/Bob then, which isn't in OneNAS's own Users: looked
+    Mac, set aside from his home folder, is under _to_delete/Users/Bob then, which isn't in Nasby's own Users: looked
     at like that it was nobody's, and Analytics named it to every account."""
     from onenas import analytics, config, db
     _account(cl, "Ann"), _account(cl, "Bob")
@@ -564,7 +567,7 @@ def test_a_backup_that_was_put_away_is_still_whose_it_was(cl, monkeypatch):
     monkeypatch.setattr(analytics, "VOLUME_HOST", "/volume1"), monkeypatch.setattr(config, "DATA_ROOT", top + "/nas")
     for rel in (f"nas/_to_delete/{his}", f"nas/_to_delete/{ours}", "nas/_originals/Users/Bob/Phone backup",
                 f"disk1/nas/_to_delete/{his}",                                  # pooled drives: each is on the volume too
-                "nas/Users/Bob/FileHistory", "nas/Drive 2/nas/Users/Bob/FileHistory"):          # a drive that has OneNAS's folder in it again
+                "nas/Users/Bob/FileHistory", "nas/Drive 2/nas/Users/Bob/FileHistory"):          # a drive that has Nasby's folder in it again
         os.makedirs(f"{top}/{rel}")
         with open(f"{top}/{rel}/a.bin", "wb") as f:
             f.write(b"x")
@@ -572,7 +575,7 @@ def test_a_backup_that_was_put_away_is_still_whose_it_was(cl, monkeypatch):
     def named(who):
         vol = who.get("/api/analytics").json()["volume"]
         return {b["path"] for b in vol["backups"]}, {f["path"] for f in vol["folders"]}
-    for walked, nas in ((top, "/volume1/nas"), ("/tmp/does-not-exist", "/volume1")):          # the whole volume, and OneNAS's folder alone
+    for walked, nas in ((top, "/volume1/nas"), ("/tmp/does-not-exist", "/volume1")):          # the whole volume, and Nasby's folder alone
         monkeypatch.setattr(analytics, "VOLUME", walked)
         with db.connect() as c:
             analytics.scan_volume(c)
@@ -754,7 +757,7 @@ def _said(cl, url, body, done):
 
 
 def _saved_again(*rels):
-    """Edited over the share since OneNAS last looked: what it's asked to do with these now, it refuses."""
+    """Edited over the share since Nasby last looked: what it's asked to do with these now, it refuses."""
     for rel in rels:
         with open(_full(rel), "ab") as f:
             f.write(b", and a page more")
@@ -835,10 +838,10 @@ def test_browse_and_the_trash_leave_no_line_for_what_wasnt_done(cl):
         assert [x.split(" (")[0] for x in _logged()[len(had):]] == ["Deleted 1 item from the Trash for good"][:left]
 
 
-# ---------------------------------------------------------------- what a page asks by itself isn't somebody using OneNAS
+# ---------------------------------------------------------------- what a page asks by itself isn't somebody using Nasby
 def _holds_off(monkeypatch, ask):
     """Whether thumbnails, faces and the other heavy work wait after this was asked, as they do for 20 seconds after
-    somebody used OneNAS."""
+    somebody used Nasby."""
     from onenas import background, db
     monkeypatch.setattr(background, "_last_seen", 0.0)
     with db.connect() as c:
@@ -850,7 +853,7 @@ def _holds_off(monkeypatch, ask):
 
 
 def test_a_page_that_goes_on_asking_doesnt_hold_off_the_work_in_the_background(cl, monkeypatch):
-    """Status, Import and some others no longer did. These still counted as somebody using OneNAS each time they asked
+    """Status, Import and some others no longer did. These still counted as somebody using Nasby each time they asked
     again, every few seconds, so for as long as one was open the heavy work got a turn once a minute."""
     add_addons(("ai", "docedit", "remote"))
     from addon_docedit import docedit
@@ -864,7 +867,7 @@ def test_a_page_that_goes_on_asking_doesnt_hold_off_the_work_in_the_background(c
                                       "/api/integrity", "/api/apps", "/api/selfcheck", "/api/updates")}
     held = {page: [p for p in asked if _holds_off(monkeypatch, lambda: cl.get(p))] for page, asked in pages.items()}
     assert {page: asked for page, asked in held.items() if asked} == {}
-    # pressing something on one of them is using OneNAS, and so is opening Settings
+    # pressing something on one of them is using Nasby, and so is opening Settings
     assert _holds_off(monkeypatch, lambda: cl.put("/api/ai", json={"vision_mode": "off"}))
     assert _holds_off(monkeypatch, lambda: cl.get("/api/settings")) and _holds_off(monkeypatch, lambda: cl.get("/api/connections"))
 

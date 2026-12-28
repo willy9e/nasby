@@ -463,7 +463,7 @@ def test_parts_and_no_7z(nas, monkeypatch):
     assert said == "A part of it is missing: vol.part2.rar" and nas.tree() == before
     monkeypatch.setattr(archives.shutil, "which", lambda name: None)
     r = nas.look(first)
-    assert r.status_code == 501 and r.json()["detail"] == "This OneNAS can't open compressed files yet: update it"
+    assert r.status_code == 501 and r.json()["detail"] == "This Nasby can't open compressed files yet: update it"
 
 
 def test_a_tar_that_ends_before_its_file_does(nas):
@@ -547,3 +547,23 @@ def test_many_files(nas):
     assert (j["state"], j["files"]) == ("done", n)
     assert nas.rows("SELECT count(*) AS n FROM items WHERE path LIKE 'Docs/Many/%%'")[0]["n"] == archives.SHOWN
     assert nas.rows("SELECT value FROM state WHERE key = 'scan_requested'")
+
+
+def test_one_file_out_of_it_has_its_line_and_a_locked_folders_name_stays_free(nas, monkeypatch):
+    """Neither needs 7z: the line in the activity log for a file that's taken out, and that nothing unpacks into the place of a locked folder
+    that has been deleted outside Nasby."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from onenas import api, archives, db
+    opened = []
+    monkeypatch.setattr(api, "_record_open", lambda iid, request, *a: opened.append(iid))
+    api._to_record(SimpleNamespace(method="POST", headers={}), "/api/items/7/archive/file")()
+    assert opened == [7]
+    (nas.root / "d").mkdir()
+    with db.connect() as c:
+        db.set_state(c, "locked_folders", json.dumps(["d/Vault"]))
+    with pytest.raises(HTTPException) as no:
+        archives._checks("d", "Vault", True)
+    assert "still locked" in no.value.detail

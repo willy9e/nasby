@@ -111,7 +111,7 @@ def _wait(doing, seconds=8):
     try:
         return asyncio.run(go())
     except TimeoutError:
-        pytest.fail(f"after {seconds} seconds OneNAS is still waiting for the rest")
+        pytest.fail(f"after {seconds} seconds Nasby is still waiting for the rest")
 
 
 def _form(*pieces):
@@ -122,7 +122,7 @@ def _form(*pieces):
 
 @pytest.mark.parametrize("way", WAYS)
 def test_an_upload_thats_gone_silent_is_ended(cl, monkeypatch, way):
-    """A phone that leaves the Wi-Fi in the middle of a film doesn't say goodbye. OneNAS waited for the rest for ever, with
+    """A phone that leaves the Wi-Fi in the middle of a film doesn't say goodbye. Nasby waited for the rest for ever, with
     the half of it that it had, hidden, in the folder."""
     from onenas import files
     monkeypatch.setattr(files, "SILENCE", .3, raising=False)
@@ -140,8 +140,8 @@ def test_an_upload_thats_gone_silent_is_ended(cl, monkeypatch, way):
 
 
 def test_eight_guests_who_vanished_dont_keep_the_others_out(cl, monkeypatch):
-    """OneNAS takes eight files at a time through its upload links. Eight guests whose phone lost the Wi-Fi held every one of
-    those places until OneNAS was restarted: "Too many files at once" was all that anybody else heard, on any link."""
+    """Nasby takes eight files at a time through its upload links. Eight guests whose phone lost the Wi-Fi held every one of
+    those places until Nasby was restarted: "Too many files at once" was all that anybody else heard, on any link."""
     from onenas import files
     monkeypatch.setattr(files, "SILENCE", 4, raising=False)        # long enough for all eight, and the ninth, on a busy computer
     how, other = _sending(cl, "an upload link"), _sending(cl, "an upload link")
@@ -219,7 +219,7 @@ def _whose():
 
 
 def _plays(cl, photo):
-    """The clip that OneNAS plays with this photo in In."""
+    """The clip that Nasby plays with this photo in In."""
     i = _rows("SELECT id FROM items WHERE path = %s", f"In/{photo}")[0]["id"]
     clip = cl.get(f"/api/items/{i}").json().get("live_id")
     return clip and os.path.basename(_rows("SELECT path FROM items WHERE id = %s", clip)[0]["path"])
@@ -246,7 +246,7 @@ def test_a_live_photos_clip_gets_the_number_of_its_photo(cl, way):
         for _ in range(2):
             r = send("IMG_7.MOV", b"a half of bob")
             assert (r.status_code, r.json()["name"]) == (200, "IMG_7 (2).MOV") and _names("In") == before
-            phone._stored.clear()       # OneNAS was restarted
+            phone._stored.clear()       # Nasby was restarted
 
 
 ANN, BOB = "10:00:00", "12:30:15"
@@ -478,7 +478,7 @@ def test_a_full_nas_says_so_whoever_sends(cl, monkeypatch, tmp_path_factory, way
             named = _link(cl, ask_name=True)
             r = _anon().put(named, params={"name": "a.txt", "who": "Kit"}, content=b"x")
             assert (r.status_code, r.json()) == (507, {"detail": "The NAS is full"}) and _names("In") == [], r.text
-        elif way == "a scan":           # nor for the photo of a page, which waits in OneNAS's own folder
+        elif way == "a scan":           # nor for the photo of a page, which waits in Nasby's own folder
             from PIL import Image
             photo = _photo()
             m.setattr(Image.Image, "save", no(errno.ENOSPC))
@@ -487,7 +487,7 @@ def test_a_full_nas_says_so_whoever_sends(cl, monkeypatch, tmp_path_factory, way
     assert go().status_code == 200 and len(_names("In")) == 1
 
 
-# ---------------------------------------------------------------- what OneNAS was still writing when it was stopped
+# ---------------------------------------------------------------- what Nasby was still writing when it was stopped
 def _scan():
     from onenas import db, scanner
     with db.connect() as c:
@@ -523,7 +523,7 @@ def _under(rel="."):
 
 
 def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
-    """An upload, a mail's attachment and a copy from another drive have a hidden name until all of them is there. When OneNAS was
+    """An upload, a mail's attachment and a copy from another drive have a hidden name until all of them is there. When Nasby was
     stopped in the middle of one, it kept that name: no list shows it and no scan counts it, so it took up room for good."""
     half = {"Docs/.onenas-upload-k3j_9abc": b"half a film", ".onenas-upload-00000000": b"half at the top", "Docs/.onenas-mail-abcdefgh": b"half a bill",
             "Docs/.onenas-moving-7/Film/film.mkv": b"half of another film", "Scans/.onenas-qwertyui/page.png": b"a page",
@@ -575,7 +575,7 @@ def test_and_so_does_what_an_earlier_version_never_finished(cl, monkeypatch):
 
 def test_what_isnt_finished_yet_is_left_alone(cl, monkeypatch):
     """What's still being written, a copy whose move waits for its drive, what's in a folder locked since the scan, and all of it
-    while OneNAS is on hold."""
+    while Nasby is on hold."""
     from onenas import changes, db, storage
     left = ["Docs/.onenas-upload-aaaaaaaa", "Docs/.onenas-moving-7/film.mkv", "Docs/.onenas-moving-8/Box/new.mkv", "Safe/.onenas-upload-bbbbbbbb",
             "Scans/.onenas-upload-cccccccc", "Moved/Sub/.onenas-upload-dddddddd"]
@@ -624,10 +624,10 @@ def _move(cl, item, to):
     assert cl.post("/api/fs/move", json={"item_ids": [item], "to": to}).json()["moved"] == 1
 
 
-@pytest.mark.parametrize("since", ["without a name", "moved", "renamed", "made searchable", "a big one, and OneNAS was restarted"])
+@pytest.mark.parametrize("since", ["without a name", "moved", "renamed", "made searchable", "a big one, and Nasby was restarted"])
 def test_a_second_try_from_a_phone_finds_the_first_wherever_it_is(cl, monkeypatch, since):
     """The NAS had stored it, only the answer got lost. When each try is named after its own second, the first one had another name or
-    place by then, or it's too big to be read again and OneNAS was restarted, it was stored once more."""
+    place by then, or it's too big to be read again and Nasby was restarted, it was stored once more."""
     from onenas import db, intake, phone
     send = _sends(cl, monkeypatch)
     sent = {"without a name": (PICTURE,), "made searchable": (b"%PDF-1.4 a scan", "scan.pdf", "application/pdf")}.get(since, (PICTURE, "IMG_1.jpg"))
@@ -643,7 +643,7 @@ def test_a_second_try_from_a_phone_finds_the_first_wherever_it_is(cl, monkeypatc
         monkeypatch.setattr(intake, "_ocrmypdf", lambda src, dst, image=False: _write(os.path.relpath(dst, _full("")), b"%PDF-1.7 with its text"))
         with db.connect() as c:
             assert intake.convert_item(c, it)
-    elif since == "a big one, and OneNAS was restarted":
+    elif since == "a big one, and Nasby was restarted":
         monkeypatch.setattr(phone, "READ_AGAIN", 64)
         phone._stored.clear()
     there = _under()
@@ -870,7 +870,7 @@ def test_the_lists_say_when_nobody_knows_any_more_who_made_a_link(cl, kits):
     """A link knows its maker by the name. Before links went along with an account's new name, it was left with the old one: it's
     refused, and rightly, as nobody knows whose it was. But the lists went on calling it live, with its address to copy."""
     assert _work(kits) == [200, 200, 200] and _said(cl) == _said(kits.kit) == [[(True, None)]] * 2
-    _rows("UPDATE users SET name = 'Kitty' RETURNING 1")        # the way an older OneNAS did it: the links stayed behind
+    _rows("UPDATE users SET name = 'Kitty' RETURNING 1")        # the way an older Nasby did it: the links stayed behind
     owners = _link(cl, "Trip")                  # has nothing to do with it
     assert _work(kits) == [404] * 3 and _said(cl) == [[(True, None), (True, OLD_NAME)], [(True, OLD_NAME)]]
     assert _anon().put(owners, params={"name": "c.txt"}, content=b"c").status_code == 200
@@ -904,17 +904,23 @@ def test_and_when_its_maker_cant_open_what_it_points_to_any_more(cl, kits):
 
 @pytest.mark.parametrize("renamed", [False, True], ids=["a new account", "one that gets another name"])
 def test_links_left_under_a_name_arent_whose_it_is_next(cl, kits, renamed):
-    """They're somebody else's. They would have worked again, for whatever is in the next one's folders by those names."""
+    """They're somebody else's. They would have worked again, for whatever is in the next one's folders by those names.
+    So nobody gets that name while they're listed under it."""
     from onenas import auth
     word = "An0ther-word-of-his"
     _rows("UPDATE users SET name = 'Kitty' RETURNING 1")
     assert _work(kits) == [404] * 3
-    uid = cl.post("/api/accounts", json={"name": "Bob" if renamed else "Kit", "password": word, "role": "editor"}).json()["id"]
-    auth.reset_limits()
-    him = _anon()
-    assert him.post("/api/login", json={"name": "Bob" if renamed else "Kit", "password": word}).status_code == 200
-    his = _link(him, "Trip")
     if renamed:
-        assert cl.put(f"/api/accounts/{uid}", json={"name": "Kit"}).status_code == 200
-    assert _work(kits) == [404] * 3 and _said(cl) == _said(him) == [[(True, None), (False, None)], [(False, None)]]
-    assert _anon().put(his, params={"name": "c.txt"}, content=b"c").status_code == 200
+        uid = cl.post("/api/accounts", json={"name": "Bob", "password": word, "role": "editor"}).json()["id"]
+        auth.reset_limits()
+        him = _anon()
+        assert him.post("/api/login", json={"name": "Bob", "password": word}).status_code == 200
+        his = _link(him, "Trip")
+        r = cl.put(f"/api/accounts/{uid}", json={"name": "Kit"})
+    else:
+        r = cl.post("/api/accounts", json={"name": "Kit", "password": word, "role": "editor"})
+    assert r.status_code == 409 and "links it made" in r.json()["detail"], r.text
+    assert _work(kits) == [404] * 3
+    if renamed:                 # and his own goes on working
+        assert _said(him) == [[(True, None)], []]
+        assert _anon().put(his, params={"name": "c.txt"}, content=b"c").status_code == 200

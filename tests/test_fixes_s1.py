@@ -200,7 +200,7 @@ def _pdf(pages=2):
 
 def test_the_top_of_the_nas_takes_folders_uploads_and_pdfs(cl):
     """Nothing could be written at the top: New folder, Upload, and saving or splitting a PDF that sits there
-    all answered "That isn't a place inside OneNAS", though the web offers every one of them."""
+    all answered "That isn't a place inside Nasby", though the web offers every one of them."""
     from onenas import db
     assert cl.post("/api/fs/folder", json={"path": "", "name": "Top"}).json() == {"path": "Top"}
     assert cl.post("/api/fs/folder", json={"path": "/", "name": "Also"}).json() == {"path": "Also"}
@@ -220,12 +220,12 @@ def test_the_top_of_the_nas_takes_folders_uploads_and_pdfs(cl):
     assert cl.post("/api/fs/folder", json={"name": "Nowhere"}).status_code == 400
     assert not os.path.exists(os.path.join(_root(), "Nowhere"))
 
-    # OneNAS's own names there stay its own. A folder called _to_delete at the top would be the Trash from
+    # Nasby's own names there stay its own. A folder called _to_delete at the top would be the Trash from
     # then on (and what's in the Trash is emptied by its date); a file of that name would be in the Trash's way.
     assert not os.path.exists(os.path.join(_root(), "_to_delete"))
     for own in ("_to_delete", "_originals"):
         no = cl.post("/api/fs/folder", json={"path": "", "name": own})
-        assert no.status_code == 400 and no.json()["detail"] == "OneNAS keeps that name for itself"
+        assert no.status_code == 400 and no.json()["detail"] == "Nasby keeps that name for itself"
         assert cl.post("/api/fs/upload", params={"path": "", "name": own}, content=b"x").status_code == 400
         assert cl.post("/api/fs/rename", json={"path": "Top", "name": own}).status_code == 400
         assert cl.post("/api/fs/rename", json={"item_id": up.json()["id"], "name": own}).status_code == 400
@@ -271,22 +271,22 @@ def test_files_and_folders_can_be_moved_to_the_top(cl):
     assert cl.post("/api/fs/rename", json={"path": "", "name": "Mine"}).status_code == 400
     assert sorted(os.listdir(_root())) == ["In", "Other", "Sub", "a.txt"]
 
-    # a thing keeps its name when it moves, so OneNAS's own names are looked for where it would land
+    # a thing keeps its name when it moves, so Nasby's own names are looked for where it would land
     own = _file("In/_originals")                                 # a file that happens to be called that
     for d in ("In/_to_delete", "In/.onenas-versions/objects"):
         os.makedirs(os.path.join(_root(), d))
     r = cl.post("/api/fs/move", json={"item_ids": [own], "folders": ["In/_to_delete", "In/.onenas-versions"], "to": ""}).json()
-    assert r["moved"] == 0 and len(r["errors"]) == 3 and all("OneNAS keeps that name for itself" in e for e in r["errors"])
+    assert r["moved"] == 0 and len(r["errors"]) == 3 and all("Nasby keeps that name for itself" in e for e in r["errors"])
     assert sorted(os.listdir(os.path.join(_root(), "In"))) == [".onenas-versions", "_originals", "_to_delete", "b.txt"]
     assert not os.path.exists(os.path.join(_root(), "_to_delete")) and not os.path.exists(os.path.join(_root(), "_originals"))
-    # and what OneNAS names its own working files can't be carried anywhere else either
+    # and what Nasby names its own working files can't be carried anywhere else either
     os.makedirs(os.path.join(_root(), "Else"))
     assert cl.post("/api/fs/move", json={"folders": ["In/.onenas-versions"], "to": "Else"}).json()["errors"]
 
 
 # ---------------------------------------------------------------- whose a new file is
 def test_uploads_and_versions_put_back_get_the_rights_of_where_they_are(cl, monkeypatch):
-    """Both were left as their temporary file was made: for the user OneNAS runs as and nobody else, so the
+    """Both were left as their temporary file was made: for the user Nasby runs as and nobody else, so the
     NAS's own file sharing and other apps could be refused them."""
     from onenas import db, intake, versions
     for folder, rights, want in (("Private", 0o750, 0o640), ("Shared", 0o775, 0o664), ("Usual", 0o755, 0o644)):
@@ -307,7 +307,7 @@ def test_uploads_and_versions_put_back_get_the_rights_of_where_they_are(cl, monk
         assert f.read() == b"%PDF version one"
     assert _mode("Usual/lease.pdf") == 0o664
 
-    # Where OneNAS doesn't run as root it can't hand a file to the folder's owner. The rights are set all the same.
+    # Where Nasby doesn't run as root it can't hand a file to the folder's owner. The rights are set all the same.
     def not_root(*a, **k):
         raise PermissionError(errno.EPERM, "Operation not permitted")
     monkeypatch.setattr(os, "chown", not_root)
@@ -422,7 +422,7 @@ def test_a_name_too_long_for_the_disk_is_refused_with_words(cl, monkeypatch):
     assert set(os.listdir(os.path.join(_root(), "L"))) == {"Sub", "a.txt", fits, fits[:78] + ".txt"}    # and nothing half written
     assert cl.get(f"/api/items/{doc}").json()["path"] == "L/a.txt"
 
-    # A name OneNAS makes up is cut to fit, between two characters, and keeps its ending
+    # A name Nasby makes up is cut to fit, between two characters, and keeps its ending
     made = rename.render("{title}", {"name": "a.pdf", "path": "L/a.pdf", "title": "\u9577" * 200}, 1)
     assert made == "\u9577" * 66                                    # 198 bytes: with its ending and a (2) it fits
     assert rename.render("{title}", {"name": "a.pdf", "path": "L/a.pdf", "title": "x" * 300}, 1) == "x" * 180
@@ -481,7 +481,7 @@ def test_an_upload_whose_folder_is_renamed_meanwhile_is_told_so(cl, monkeypatch)
 
 
 def test_what_the_disk_refuses_is_said_in_words(cl, monkeypatch):
-    """A full disk, a drive that can only be read, a folder that OneNAS may not write to: each was a server error
+    """A full disk, a drive that can only be read, a folder that Nasby may not write to: each was a server error
     without a word. None of them is a 403: the phone's photo backup takes that to mean that this account may
     not add files, and stops."""
     from onenas import db, files, organize
@@ -807,7 +807,7 @@ def test_a_name_that_is_not_text_does_not_stop_the_emptying(cl, monkeypatch):
 
 
 def test_what_was_put_in_such_a_folder_before_is_listed_as_itself_too(cl, monkeypatch):
-    """What an older OneNAS left: files from a folder of that name, inside the place the folder had in the Trash. Each goes
+    """What an older Nasby left: files from a folder of that name, inside the place the folder had in the Trash. Each goes
     by its own day there, not by the folder's."""
     from onenas import db, files
 

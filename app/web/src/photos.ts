@@ -15,7 +15,7 @@ export async function viewPhotos(params: Params) {
   const q = params.q || "";
   const seg = together ? `<div class="segl">${[["", "All"], ["photos", "Photos"], ["videos", "Videos"]].map(([k, l]) =>
     `<a href="#/photos${k || q ? "?" + new URLSearchParams({ ...(k ? { kind: k } : {}), ...(q ? { q } : {}) }) : ""}" class="${kind === k ? "on" : ""}">${l}</a>`).join("")}</div>` : "";
-  view().innerHTML = `<div class="toolbar phead media"><h2>${kind === "videos" ? "Videos" : "Photos"}</h2>${nas && !S.cfg.pictures ? `<span class="muted count">Photos and videos in the NAS's folders</span>` : `<form class="row grow" id="pform"><input class="grow" name="q" placeholder="${nas ? `Describe ${what}: dog on the beach, red car at night…` : `Search ${what}: beach, birthday, a person's name…`}" value="${esc(q)}" ${nas ? `maxlength="300"` : ""}><button class="primary">Search</button></form>`}${seg}
+  view().innerHTML = `<div class="toolbar phead media"><h2>${kind === "videos" ? "Videos" : "Photos"}</h2>${nas && !S.cfg.pictures ? `<span class="muted count">Photos and videos in the NAS's folders</span>` : `<form class="row grow" id="pform"><input class="grow" name="q" aria-label="Search ${what}" placeholder="${nas ? `Describe ${what}: dog on the beach, red car at night…` : `Search ${what}: beach, birthday, a person's name…`}" value="${esc(q)}" ${nas ? `maxlength="300"` : ""}><button class="primary">Search</button></form>`}${seg}
     ${q ? `<a href="#/${base}${together && kind ? "?kind=" + kind : ""}" class="small">Back to timeline</a>` : ""}
     <span class="right row"><label class="psize small muted" title="Thumbnail size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${tileSize()}" data-act="ptile" aria-label="Thumbnail size"></label>${optsButton(base)}</span></div><div id="pbody"></div><div id="psent" style="height:40px"></div>`;
   applyTileSize();
@@ -161,8 +161,10 @@ export async function viewMap(params: Params) {
   const here = onPage("map");
   renderNav("map");
   const show = params.show || pref("map.show");
+  // The three choices go on to a second line where a phone is too narrow for them: the whole page was as wide as they are, and could be
+  // pushed sideways. (No room between them, or they'd do that on a phone of 375 points too)
   view().innerHTML = `<div class="toolbar phead"><h2>Map</h2><span id="mapinfo" class="muted count"></span>
-      <div class="segl" id="mapseg">${[["all", "Everything"], ["media", "Photos & videos"], ["files", "Other files"]].map(([k, l]) => `<a href="#/map?show=${k}" class="${show === k ? "on" : ""}">${l}</a>`).join("")}</div>
+      <div class="segl" id="mapseg" style="flex-wrap:wrap;gap:4px 0">${[["all", "Everything"], ["media", "Photos & videos"], ["files", "Other files"]].map(([k, l]) => `<a href="#/map?show=${k}" class="${show === k ? "on" : ""}">${l}</a>`).join("")}</div>
       <span class="right row">${optsButton("map")}</span></div>
     <p class="muted small" id="mapnone"></p>
     <div id="map" class="mapbox"><div class="empty">Loading map…</div></div>`;
@@ -248,7 +250,7 @@ export async function viewMap(params: Params) {
   ].filter(Boolean).join(" · ");
   // an empty map: is it this tab only, or does nothing have a place yet? It's a sentence, so it stands under the header
   $("#mapnone").textContent = bounds.length || pts.immich_error ? "" : show === "files" && nMedia ? "No other files have a location."
-      : `${show === "media" && other.length ? "No photos or videos have a location yet" : "Nothing with a location yet"}. Photos from a phone usually have one; ${S.cfg.immich ? "Immich needs to finish reading them first" : "they show here once OneNAS has read them"}.`;
+      : `${show === "media" && other.length ? "No photos or videos have a location yet" : "Nothing with a location yet"}. Photos from a phone usually have one; ${S.cfg.immich ? "Immich needs to finish reading them first" : "they show here once Nasby has read them"}.`;
   S.cleanup = () => map.remove();
 }
 

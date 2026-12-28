@@ -69,7 +69,7 @@ def check(url_or_host):
     except BadTarget:
         raise
     except ValueError:  # it can't be one on any network: "http://nas:abc", "http://192.168.1..20"
-        raise BadTarget("That isn't an address OneNAS can use. It should look like " + ("http://192.168.1.20:11434" if _web(s) else "imap.gmail.com")) from None
+        raise BadTarget("That isn't an address Nasby can use. It should look like " + ("http://192.168.1.20:11434" if _web(s) else "imap.gmail.com")) from None
     for info in infos:
         ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
         if ip.is_link_local or ip.is_multicast or ip.is_unspecified or (

@@ -44,7 +44,7 @@ def test_an_addons_date_box_is_filled_in_with_the_day_it_is_here():
     tomorrow, in Asia and the Pacific in the morning yesterday, and it was saved like that when nobody noticed. The Meal
     plan in Recipes started its week on a Tuesday or a Sunday then, and in New Zealand its arrows went six days on and eight back."""
     # the app's own way to say today (dom.ts), which add-ons get as "@core/dom": an add-on is only ever added to the
-    # OneNAS it was made for (addons.py's load() and _download() refuse another version's), so its page can count on it
+    # Nasby it was made for (addons.py's load() and _download() refuse another version's), so its page can count on it
     assert "export const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;" in _src("dom.ts")
     assert "mods: { browse, deadlines, dom," in _src("main.ts")
     with open(os.path.join(ROOT, "app", "onenas", "addons.py"), encoding="utf-8") as f:
@@ -129,7 +129,7 @@ def test_an_addons_page_left_while_it_loads_isnt_drawn_over_the_next_one():
                     break
                 asked = bool(asks.search(line)) or (asked and "await " not in line)
     assert late == [] and len(seen) >= 20
-    # the app's own way to ask (state.ts), which add-ons get as "@core/state": an add-on is only ever added to the OneNAS
+    # the app's own way to ask (state.ts), which add-ons get as "@core/state": an add-on is only ever added to the Nasby
     # it was made for, so its page can count on it (test_an_addons_date_box_is_filled_in_with_the_day_it_is_here)
     assert "export const onPage = (...names: string[]) => { const n = opened; return () => n === opened && names.includes(page); };" in _src("state.ts")
     assert "home, items, prefs, preview, router, search, state }" in _src("main.ts")

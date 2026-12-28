@@ -13,7 +13,7 @@ from test_fixes_x2 import cl as nas  # noqa: F401
 # ---------------------------------------------------------------- your files off-site
 def test_a_chosen_folder_that_comes_up_empty_keeps_its_copy(cl, there):  # noqa: F811
     """A shared folder that's encrypted and not unlocked, or another disk in the main folder that isn't there, is an empty folder to
-    OneNAS. The night's copy took all of it for deleted, and thirty days later it was gone there: of a vault that's opened twice a year,
+    Nasby. The night's copy took all of it for deleted, and thirty days later it was gone there: of a vault that's opened twice a year,
     say, with a check mark on the page every night."""
     for i in range(12):
         _file(f"X15/Vault/{i:02}.pdf", f"paper {i}")
@@ -72,7 +72,7 @@ def test_diagnostics_names_nothing_in_a_private_or_a_locked_folder(cl):  # noqa:
 def test_a_settings_file_brings_the_folder_for_private_ones_to_another_nas(nas):  # noqa: F811
     """The files were copied there first, and it has accounts already, with nothing in their folders yet: what's private in the file's
     folder is private from then on. But nobody got one in there, and a link of Bob's to the folder around it showed everybody's
-    private files, until OneNAS started again; typed into Settings, both are seen to at once."""
+    private files, until Nasby started again; typed into Settings, both are seen to at once."""
     from onenas import config
     x2._account(nas, "Ann"), x2._account(nas, "Bob")
     diary, ann, bob = x2._file("Family/Private/Ann/diary.txt"), x2._signin("Ann"), x2._signin("Bob")

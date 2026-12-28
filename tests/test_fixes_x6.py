@@ -111,7 +111,7 @@ def ed(cl, monkeypatch, tmp_path):
 
 
 def _editor_saves(ed, monkeypatch, item_id, data):
-    """What the editor's server does when a document it has open is saved: it says so, and OneNAS fetches it there."""
+    """What the editor's server does when a document it has open is saved: it says so, and Nasby fetches it there."""
     from addon_docedit import docedit
     cfg = ed.get(f"/api/docedit/config/{item_id}").json()["config"]
     monkeypatch.setattr(docedit, "_fetch_edited", lambda url: data)
@@ -287,15 +287,23 @@ def test_a_rule_or_an_automation_may_still_name_a_private_folder(cl):
     assert _waiting() == {"X6/Post/electric bill.pdf": "Users/Dad/Bills/electric bill.pdf"}
     rules.invalidate()
 
-    def automation(pattern, folder, item_id, **more):
+    def run(pattern, folder, **more):
         a = {"name": "a", "match": {"field": "name", "pattern": pattern}, "actions": {"folder": folder, **more}}
         aid = cl.post("/api/automations", json=a).json()["id"]
         cl.post(f"/api/automations/{aid}/existing")
         with db.connect() as c:
             assert automations.next_batch(c) == 1
+        return aid
+
+    def automation(pattern, folder, item_id, **more):
+        aid = run(pattern, folder, **more)
+        with db.connect() as c:
             return c.execute("SELECT path FROM items WHERE id = %s", (item_id,)).fetchone()["path"], next(x["recent"][0]["said"] for x in cl.get("/api/automations").json() if x["id"] == aid)
-    # one that moves files by itself goes on doing so, into a locked folder too; one that asks first can't
-    assert automation("gas", "X6Vault/Inner", ids["gas bill"]) == ("X6Vault/Inner/gas bill.pdf", "moved to X6Vault/Inner")
+    # one that moves files by itself goes on doing so, into a locked folder too, where nothing is listed; one that asks first can't
+    run("gas", "X6Vault/Inner")
+    with db.connect() as c:
+        assert c.execute("SELECT to_path FROM moves WHERE item_id = %s", (ids["gas bill"],)).fetchone()["to_path"] == "X6Vault/Inner/gas bill.pdf"
+        assert not c.execute("SELECT 1 FROM items WHERE id = %s", (ids["gas bill"],)).fetchone()
     path, said = automation("phone", "X6Vault/Inner", ids["phone bill"], review=True)
     assert path == "X6/Post/phone bill.pdf" and "X6/Post/phone bill.pdf" not in _waiting() and "locked" in said
     assert automation("phone", "Users/Dad/Bills", ids["phone bill"], review=True) == ("X6/Post/phone bill.pdf", "a move waiting in Review")

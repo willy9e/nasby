@@ -6,7 +6,7 @@ APP = pathlib.Path(__file__).resolve().parent.parent / "app"
 
 
 def test_locking_a_folder_says_what_is_gone_for_good():
-    """The question before it said that OneNAS forgets what it had indexed. That the tags, reminders and albums people gave
+    """The question before it said that Nasby forgets what it had indexed. That the tags, reminders and albums people gave
     those files go with it, and don't come back when the folder isn't locked any more, nobody was told."""
     js = (APP / "web/src/browse.ts").read_text()
     asked = js[js.index("  lockFolder:"):js.index("  unlockFolder:")]
@@ -27,7 +27,7 @@ def test_leaving_a_folder_out_says_so_too():
 
 
 def test_approving_many_asks_first_as_its_option_says():
-    """"Approving many at once" stands on "Ask first" as OneNAS comes, and nobody was asked: "Ask are you sure?" stands on "Only
+    """"Approving many at once" stands on "Ask first" as Nasby comes, and nobody was asked: "Ask are you sure?" stands on "Only
     before deleting or emptying", and answered this question yes unseen. "Approve all" moves up to 5,000 files."""
     from onenas import prefs
     assert prefs.SPEC["review.confirm"][1] is True and prefs.SPEC["ui.confirm"][1] == "deletes"
@@ -40,7 +40,7 @@ def test_approving_many_asks_first_as_its_option_says():
 
 
 def test_what_signs_others_out_or_loses_something_is_asked_first():
-    """As OneNAS comes it asks only before something is deleted or emptied, and which questions those are goes by their words
+    """As Nasby comes it asks only before something is deleted or emptied, and which questions those are goes by their words
     (prefs.ts, applyUi). These had none of them: the other accounts were signed out, their browsers forgot their offline files,
     a system volume was taken in and what had been drawn on a page was gone, without anybody seeing the question."""
     src = {f: (APP / "web/src" / f).read_text() for f in ("prefs.ts", "security.ts", "storage.ts", "pdf.ts")}
@@ -73,7 +73,7 @@ def test_leaving_a_folder_out_says_that_earlier_versions_go_too():
 
 def test_home_says_when_it_could_not_be_loaded():
     """Without a connection, or with one request that failed, Home read as if the NAS were empty: "All caught up", "Nothing in the next
-    60 days", "Nothing indexed yet. OneNAS looks for new files every few minutes." Each card says now what kept it from loading."""
+    60 days", "Nothing indexed yet. Nasby looks for new files every few minutes." Each card says now what kept it from loading."""
     home = (APP / "web/src/home.ts").read_text()
     for card, empty in (("review", "All caught up."), ("due", "Nothing in the next"), ("recent", "Nothing indexed yet.")):
         assert re.search(rf'\.catch\(or<[^(]+>\("{card}", ', home), card

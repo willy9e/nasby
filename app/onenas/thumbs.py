@@ -392,7 +392,7 @@ def get(item, size=SIZE):
             _save(_text_page(text, size), tmp, size)
         elif ext in DOC_TEXT_EXT:
             # its own preview picture if it has one, else its first page drawn by LibreOffice, else
-            # the words OneNAS read from it
+            # the words Nasby read from it
             im = None
             if ext in PACKAGE_EXT:
                 try:

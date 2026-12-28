@@ -231,7 +231,8 @@ def test_what_a_button_brings_late_isnt_put_over_the_page_opened_since():
     in_turn(_part(reader, "export async function openReader(", "\n}\n"), "await pages(", "if (!R) return;", '$("#rdx").onclick')
     for file, view, acts in (("albums.ts", "viewAlbum", ("albumRemove", "albumRename", "albumShare")), ("people.ts", "viewPerson", ("personName", "personHide"))):
         src = _src(file)
-        assert f"const again = (id: number) => {{ if (parseHash().rest === String(id)) {view}(id); }};" in src
+        still = 'const at = parseHash(); if (at.route === "albums" && at.rest === String(id))' if view == "viewAlbum" else "if (parseHash().rest === String(id))"
+        assert f"const again = (id: number) => {{ {still} {view}(id); }};" in src
         for act in acts:
             assert re.search(rf"^  {act}: el => guard\(async \(\) => {{(?:(?!^  \w+: ).)*?; again\((?:id|Number\(el\.dataset\.id\))\);", src, re.S | re.M), act
 
@@ -276,7 +277,7 @@ def test_whats_typed_in_a_files_details_is_saved_to_that_file():
     assert web.count("S.current = ") == 2
     assert "export function closePreview() { asked++;" in web                 # they're closed when a page is left (main.ts)
     # nor do they open again by themselves, once something was done to the file, when they were closed meanwhile
-    assert 'export const stillOpen = (id: number) => $("#pv").classList.contains("open") && S.current?.id === id;' in web
+    assert 'export const stillOpen = (id: number) => $("#pv").classList.contains("open") && S.current?.id === id && (coming ?? id) === id;' in web
     for part in (_part(web, "async function openLocked(", "\n}\n"), _part(web, "  pdfSkip:", "\n"), _part(web, "  searchable:", "\n"),
                  _part(web, "  restoreOrig:", "  markSensitive:"), _part(_src("safety.ts"), "  verRestore:", "  intgRestore:")):
         assert "if (stillOpen(id)) await openPreview(id);" in part and part.count("openPreview(") == 1
@@ -479,7 +480,7 @@ def test_commands_and_buttons_are_only_offered_to_whom_the_nas_lets(cl):
     pal = _src("palette.ts")
     acts = _part(pal, "export const ACTIONS: ", "\n];")
     owner = "() => runsIt()"
-    for start, when in (('["Back up OneNAS now"', owner), ('["Look for new files now"', owner), ('["Drives & folders"', owner), ('["Rename files in bulk', '() => can("organize")'),
+    for start, when in (('["Back up Nasby now"', owner), ('["Look for new files now"', owner), ('["Drives & folders"', owner), ('["Rename files in bulk', '() => can("organize")'),
                         ('["Review history (undo)"', '() => mayOpen("review")'), ('["Clean up old files"', '() => mayOpen("cleanup")'), ('["Import from ', '() => mayOpen("import")'),
                         ('["Apps: ', '() => mayOpen("apps")'), ('["What changed', '() => mayOpen("changes")')):
         line = next(x.strip() for x in acts.splitlines() if x.strip().startswith(start))
@@ -508,7 +509,7 @@ def test_a_rule_is_only_offered_to_the_owner(cl):
     assert '${runsIt() && !s.folder ? `<button class="sm ghost" data-act="rvRule"' in review and review.count('data-act="rvRule"') == 1
     assert 'if (v === "approve" && runsIt() && !row?.dataset.found && dir(went) !== dir(to.dataset.orig ?? ""))' in review
     # and the line on top of the page, the first time, only tells the owner of it
-    assert "make a rule" not in _part(tips, "const TIPS: ", "\n};") and "OneNAS offers to make a rule" in _part(tips, "const OWNER_TIPS: ", " };\n")
+    assert "make a rule" not in _part(tips, "const TIPS: ", "\n};") and "Nasby offers to make a rule" in _part(tips, "const OWNER_TIPS: ", " };\n")
 
 
 # ---------------------------------------------------------------- today's date
@@ -525,7 +526,7 @@ def test_the_app_has_one_way_to_say_today():
 
 # ---------------------------------------------------------------- Duplicates' options
 def test_the_largest_copy_isnt_offered_and_reads_as_the_oldest(cl):
-    """Copies are the same file, so they're all one size: with "The largest" chosen OneNAS kept the oldest, and the button
+    """Copies are the same file, so they're all one size: with "The largest" chosen Nasby kept the oldest, and the button
     on the page said so. It isn't offered any more. Where it was chosen, or is by an iPhone app that still has it, it says
     what it does: the oldest."""
     from onenas import db
@@ -571,7 +572,7 @@ def test_the_trash_is_called_the_trash(cl, tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- a file's details, for whoever can't change them
 def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path, monkeypatch):
-    """A viewer had a box for everything OneNAS knows about a file, with Read with AI vision and Make searchable above
+    """A viewer had a box for everything Nasby knows about a file, with Read with AI vision and Make searchable above
     them, and was refused whatever they typed or pressed. So was anyone kept to folders. An editor was refused the two
     buttons too, and Restore original: the NAS does those for the owner."""
     from onenas import config
@@ -620,7 +621,7 @@ def test_passkeys_are_said_to_be_missing_only_where_they_are(cl):
     https = TestClient(api.app, base_url="https://nas.tail1234.ts.net", cookies={"onenas_session": cl.cookies.get("onenas_session")})
     assert https.get("/api/passkeys").json()["usable"] is True
     keys = _part(_src("security.ts"), "export function passkeysHTML", "\n}\n")
-    assert keys.index("p.usable ?") < keys.index("Add a passkey on this device") < keys.index("Passkeys need OneNAS on an <b>https</b>")
+    assert keys.index("p.usable ?") < keys.index("Add a passkey on this device") < keys.index("Passkeys need Nasby on an <b>https</b>")
     assert "Passkeys need" not in _src("settings.ts") and 'api<PasskeyState>("/api/passkeys")' in _part(_src("accounts-page.ts"), "export async function loadMine", "\n}\n")
 
 
@@ -663,7 +664,7 @@ def test_only_the_owner_is_sent_to_settings(cl):
     assert '!can("organize") && ["ask", "browse", "people"].includes(route)' in _src("tips.ts")
     # links there, too: in the pop-up with the colors, which every account can open, and in the words about passkeys on "Your account"
     assert """${runsIt() ? '<a href="#/settings/appearance">More in Settings</a>' : '<a href="#/me">More in your account</a>'}""" in _src("appearance.ts")
-    keys = next(x for x in _src("security.ts").splitlines() if "Passkeys need OneNAS on an <b>https</b> address" in x)
+    keys = next(x for x in _src("security.ts").splitlines() if "Passkeys need Nasby on an <b>https</b> address" in x)
     assert keys.index("""${runsIt() ? '""") < keys.index('<a href="#/addons">') < keys.index(''' : "The owner can give it one ''')
 
 
@@ -722,9 +723,9 @@ def test_a_recovery_code_can_be_typed_on_a_phone(cl):
 
 # ---------------------------------------------------------------- offline mode, installed while nobody is signed in
 def test_the_sign_in_page_isnt_kept_as_the_app(cl):
-    """What opens OneNAS without a connection (sw.js) keeps the app's page as it is installed, and a new version of it
+    """What opens Nasby without a connection (sw.js) keeps the app's page as it is installed, and a new version of it
     installs by itself. With nobody signed in the NAS answers "go to the sign-in page" there; the browser did, and that
-    page was kept as the app: without a connection there was nothing else until OneNAS had been opened with one again."""
+    page was kept as the app: without a connection there was nothing else until Nasby had been opened with one again."""
     from fastapi.testclient import TestClient
     from onenas import api
     assert cl.get("/", follow_redirects=False).status_code == 200

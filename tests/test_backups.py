@@ -1,4 +1,4 @@
-"""Backups of OneNAS itself: the backup container's script (with a fake pg_dump) and the page's API."""
+"""Backups of Nasby itself: the backup container's script (with a fake pg_dump) and the page's API."""
 import json, os, stat, subprocess, time
 from conftest import ROOT, reset_db, client
 

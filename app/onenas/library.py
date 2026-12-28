@@ -191,7 +191,7 @@ PICS = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def _pic(folder: str, *names: str) -> str | None:
-    """A picture beside the file by one of these names, as a path inside OneNAS."""
+    """A picture beside the file by one of these names, as a path inside Nasby."""
     full = os.path.join(config.DATA_ROOT, folder)
     try:
         have = {n.lower(): n for n in os.listdir(full)}
@@ -217,8 +217,9 @@ TODO = """i.want IS NOT NULL AND i.status <> 'new'
 
 
 def left(conn) -> int:
+    from . import scanner
     f, p = _todo_sql()
-    return conn.execute(f"SELECT count(*) AS n {f} WHERE {TODO}", p).fetchone()["n"]
+    return conn.execute(f"SELECT count(*) AS n {f} WHERE {TODO}{scanner.reachable_sql(conn, 'i.')}", p).fetchone()["n"]         # as next_batch takes them
 
 
 _swept = 0.0

@@ -16,6 +16,7 @@ from . import (
     extract,
     faces,
     filetypes,
+    formats,
     films,
     health,
     integrity,
@@ -85,6 +86,7 @@ def connections_loop():
             worked += min(1, tasks.run_rested("small", expiry.backfill, conn))
             worked += min(1, tasks.run_rested("small", tidy.backfill, conn))
             worked += min(1, tasks.run_rested("small", shipping.older, conn))
+            worked += min(1, tasks.run_rested("small", sensitive.pass_on, conn))       # needs no AI, so not with the check below
             if time.time() >= next_drives:
                 next_drives = time.time() + 3600
                 health.record(conn)                  # each drive's readings, day by day
@@ -225,6 +227,7 @@ def main():
         scanner.look_first(conn)
         scanner.forget_libraries(conn)
         scanner.reread_new_images(conn)
+        formats.unescape_book_names(conn)
         extract.retry_unread(conn)
         extract.after_a_stop(conn)
     except Exception as e:

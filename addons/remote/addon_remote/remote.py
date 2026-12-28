@@ -4,7 +4,7 @@ Turning one on writes what it needs into state/remote/<name>/ (only its own cont
 and asks the updater to start it (compose.<name>.json); turning it off signs it out, removes the
 container and deletes what it was given. The database keeps only which are on, and their addresses.
 
-  private  tailscale              only devices on your own network there can open OneNAS
+  private  tailscale              only devices on your own network there can open Nasby
   public   cloudflare, pangolin   anyone can reach the sign-in page, so two-step sign-in is required
 """
 import base64
@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import addon_services, config, db, public, setup, twofa
+from onenas import accounts, addon_services, config, db, public, setup, twofa
 
 from . import tailscale
 
@@ -142,7 +142,7 @@ def _cloudflare(_v: dict[str, Any]) -> dict[str, Any]:
         return {"step": "starting"}
     if not n:
         return {"step": "error", "said": "It isn't connected to Cloudflare. If this lasts more than a minute, the token may be wrong or the tunnel deleted."}
-    hosts: dict[str, str] = {}                   # the first name pointed at each of OneNAS's two ports
+    hosts: dict[str, str] = {}                   # the first name pointed at each of Nasby's two ports
     try:
         cfg = requests.get(f"{CLOUDFLARED}/config", timeout=4).json()
         for r in (cfg.get("config") or cfg).get("ingress") or []:
@@ -153,7 +153,7 @@ def _cloudflare(_v: dict[str, Any]) -> dict[str, Any]:
         pass
     if not hosts:
         return {"step": "route"}
-    # 8090 opens shared links and nothing else (door.py), so links take that one. "full" is one that opens OneNAS itself
+    # 8090 opens shared links and nothing else (door.py), so links take that one. "full" is one that opens Nasby itself
     return {"step": "on", "url": hosts.get("8090") or hosts["8080"], "full": hosts.get("8080", ""), "opens": "links" if "8090" in hosts else "all"}
 
 
@@ -196,7 +196,7 @@ def look(kind: str, v: dict[str, Any]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- what an address opens, and following it
 def _full(e: dict[str, Any]) -> str:
-    """The address among a way's own that opens OneNAS itself ("" when it only has one for shared links)."""
+    """The address among a way's own that opens Nasby itself ("" when it only has one for shared links)."""
     return e.get("full", e.get("url")) or ""
 
 
@@ -210,7 +210,7 @@ def _elsewhere(st: dict[str, Any], gone: str) -> str:
 
 
 def _note(conn, kind: str, r: dict[str, Any]) -> None:
-    """Keep what was just found out about a way, and OneNAS's own address in links pointing at an address that opens it."""
+    """Keep what was just found out about a way, and Nasby's own address in links pointing at an address that opens it."""
     st = _read(conn)                              # read afresh: it may have been changed meanwhile
     if kind not in st["on"]:
         return
@@ -268,7 +268,7 @@ _last = 0.0
 
 def worker(conn) -> int:
     """Every ten minutes: what's served kept in step with Tailscale (its name can change there), when its
-    sign-in ends, OneNAS's own address in links kept pointing to where it now is, and the public addresses
+    sign-in ends, Nasby's own address in links kept pointing to where it now is, and the public addresses
     tried from outside: a new one, once a day, and every time while it doesn't work."""
     global _last
     if time.time() - _last < 600:
@@ -315,8 +315,8 @@ def check() -> dict[str, Any]:
             (wait if found["state"] == "all" else bad).append(f"{KINDS[k]}: {r['url']}")
             fix = fix or found["said"]
         elif r["step"] == "on":
-            left = (d - datetime.now(timezone.utc)).days if (d := tailscale.when(r.get("expires"))) else 999
-            (wait if left < 14 else good).append(f"{KINDS[k]}: {r['url']}" + (f", signs out in {max(left, 0)} days" if left < 14 else ""))
+            left = max(0, (d - datetime.now(timezone.utc)).days) if (d := tailscale.when(r.get("expires"))) else 999
+            (wait if left < 14 else good).append(f"{KINDS[k]}: {r['url']}" + (f", signs out in {left} day{'s' if left != 1 else ''}" if left < 14 else ""))
         elif r["step"] == "error":
             bad.append(f"{KINDS[k]}: {r['said'] or 'not connected'}"[:200])
         else:
@@ -395,7 +395,7 @@ def links(body: dict = Body(...)):
             raise HTTPException(409, "That one has no address yet")
         url = _full(e)
         if not url:
-            raise HTTPException(409, "That address opens only shared links, so alerts can't use it to open OneNAS.")
+            raise HTTPException(409, "That address opens only shared links, so alerts can't use it to open Nasby.")
         if config.ONENAS_URL not in [a for x in st["seen"].values() for a in (x.get("url"), _full(x))]:
             st["before"] = config.ONENAS_URL
         _write(c, st)
@@ -435,7 +435,9 @@ def name(body: dict = Body(...)):
 def turn_on(kind: str, body: dict = Body(default={})):
     _kind(kind)
     if kind in PUBLIC and not config.AUTH["totp"]:
-        raise HTTPException(409, "Anyone on the internet could try your password there. Turn on two-step sign-in first (Settings → Accounts).")
+        # it's the owner's two-step sign-in that counts: an Admin who turns on their own changes nothing here
+        raise HTTPException(409, "Anyone on the internet could try your password there. " + ("Turn on two-step sign-in first (Settings → Accounts)."
+                                 if accounts.is_owner() else "The owner has to turn on their two-step sign-in first."))
     with db.connect() as c:
         st = _read(c)
         if kind in st["on"]:

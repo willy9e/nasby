@@ -1,11 +1,11 @@
-"""Write each add-on's addon.json and addons/index.json: what OneNAS downloads to add an add-on.
+"""Write each add-on's addon.json and addons/index.json: what Nasby downloads to add an add-on.
 
     python3 scripts/build_addons.py          # after changing an add-on (and after building its web.js)
     python3 scripts/build_addons.py --check  # CI: fails if they're out of date
 
 An add-on's files are its Python package (addon_<id>/, without tests or caches) and its built
 web.js. addon.json lists each file's SHA-256 and is itself listed, by SHA-256, in index.json, so a
-NAS can check everything it downloads. Both carry OneNAS's version: a NAS only adds the add-ons
+NAS can check everything it downloads. Both carry Nasby's version: a NAS only adds the add-ons
 made for its own version.
 """
 import hashlib

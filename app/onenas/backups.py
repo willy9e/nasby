@@ -1,4 +1,4 @@
-"""Backups of OneNAS's own data, made by the backup container (backup/backup.sh).
+"""Backups of Nasby's own data, made by the backup container (backup/backup.sh).
 
 The web page only reads what that container writes (status in /state, files in /backups) and
 asks it for a backup now by leaving a request file. It never runs pg_dump itself."""
@@ -62,7 +62,7 @@ def said() -> dict[str, Any] | None:
     if not isinstance(status, dict):
         return None
     if status.pop("busy", None) is True and status.get("state") == "running" and not before and not os.path.exists(busy):
-        status.update(state="failed", message="The backup ended, but the backup service couldn't write down how it went. The disk that OneNAS keeps "
+        status.update(state="failed", message="The backup ended, but the backup service couldn't write down how it went. The disk that Nasby keeps "
                                               "its state on may be full. Look at that, then press Back up now.")
     return status
 
@@ -85,7 +85,7 @@ def info():
         "total_bytes": sum(b["bytes"] for b in files),
         "keep": int(os.environ["BACKUP_KEEP"]) if os.environ.get("BACKUP_KEEP", "").isdigit() else 14,
         "hour": os.environ.get("BACKUP_HOUR", "3"),
-        "dir": os.environ.get("BACKUP_DIR", "") or "the backups folder inside OneNAS's folder",
+        "dir": os.environ.get("BACKUP_DIR", "") or "the backups folder inside Nasby's folder",
     }
 
 
@@ -104,7 +104,7 @@ def _ask(name):
             f.write(datetime.now(timezone.utc).isoformat())
     except OSError as e:
         if not os.path.exists(path):
-            raise HTTPException(500, f"OneNAS couldn't ask the backup service, as it can't write to the disk it keeps its state on ({e.strerror or e}).") from None
+            raise HTTPException(500, f"Nasby couldn't ask the backup service, as it can't write to the disk it keeps its state on ({e.strerror or e}).") from None
 
 
 @router.post("/api/backups/verify")

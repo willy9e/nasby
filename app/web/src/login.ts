@@ -91,7 +91,7 @@ const postJSON = (url: string, body?: unknown) =>
   };
 
   el(creating ? "create" : "signin").hidden = false;
-  if (creating) { go.textContent = "Create account and continue"; document.title = "Create your account · OneNAS"; suggestName(field("on"), field("ol")); field("on").focus(); } else field("pw").focus();
+  if (creating) { go.textContent = "Create account and continue"; document.title = "Create your account · Nasby"; suggestName(field("on"), field("ol")); field("on").focus(); } else field("pw").focus();
 
   // Quick hints while typing. The server checks the same rules (and a list of common passwords).
   const weak = (p: string) => {
@@ -104,7 +104,7 @@ const postJSON = (url: string, body?: unknown) =>
 
   el<HTMLFormElement>("f").onsubmit = async e => {
     e.preventDefault(); say("");
-    if (resetting) { go.disabled = true; try { await resetStep(); } catch { say("Couldn't reach OneNAS"); } go.disabled = false; return; }
+    if (resetting) { go.disabled = true; try { await resetStep(); } catch { say("Couldn't reach Nasby"); } go.disabled = false; return; }
     let url = "/api/login";
     let body: Record<string, string | undefined> = { password: field("pw").value, code: field("code").value.trim() || undefined, name: field("nm").value.trim() || undefined };
     if (creating) {
@@ -129,7 +129,7 @@ const postJSON = (url: string, body?: unknown) =>
       }
       if (r.status === 409) { location.reload(); return; }
       say(m);
-    } catch { say("Couldn't reach OneNAS"); }
+    } catch { say("Couldn't reach Nasby"); }
     go.disabled = false;
   };
 })();

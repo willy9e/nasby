@@ -58,7 +58,7 @@ def init():
         from . import accounts
         rows: Any = dict_row                # (the type of a connection says which rows it was made for)
         conn.row_factory = rows
-        accounts.reconcile(conn)            # what an older OneNAS made or changed of the accounts
+        accounts.reconcile(conn)            # what an older Nasby made or changed of the accounts
 
 
 def delete_many(conn, table: str, where: str, params: tuple | list = (), size: int = 5000) -> int:
@@ -160,7 +160,7 @@ def connect() -> Any:          # a psycopg connection (dict rows), or one borrow
 def reconnect(conn=None) -> Any:
     """For the loops in the background: a connection in place of the one that failed (or a first one), as soon as there's a
     database to connect to. It's away for a moment when it's started again, or when a backup is put in its place. A loop
-    that ended over that left its work undone until OneNAS was restarted: nothing else starts its thread again."""
+    that ended over that left its work undone until Nasby was restarted: nothing else starts its thread again."""
     try:
         if conn is not None:
             conn.close()

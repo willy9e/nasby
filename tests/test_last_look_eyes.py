@@ -14,7 +14,7 @@ from test_fixes_x4 import _anon, _link, _phone
 
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
-    """Signed in as the owner of a NAS with folders of its own, set as OneNAS comes."""
+    """Signed in as the owner of a NAS with folders of its own, set as Nasby comes."""
     from onenas import config, memo
     reset_db()
     t = client(addons=())
@@ -57,7 +57,7 @@ def _scan(sub=None):
         return scanner.scan(c, sub)
 
 
-# ---------------------------------------------------------------- the updater, when Docker refuses to start OneNAS
+# ---------------------------------------------------------------- the updater, when Docker refuses to start Nasby
 # What Docker did, as its Compose does it: the scanner is made anew when its volumes aren't the ones that it runs with
 SCANNER = """
   has=$(jq -r '.services.worker.volumes[]?.source' "$ST/drives.compose.yml")
@@ -78,7 +78,7 @@ def _anew(box):
     "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): failed to bind host port 0.0.0.0:8484/tcp: address already in use",
     "Error response from daemon: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): failed to bind host port for 192.168.1.5:8484:172.18.0.4:8080/tcp: cannot assign requested address"])
 def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(volumes, nas, says):
-    """Another app has OneNAS's port, or the address that OneNAS is to answer at isn't the NAS's. Every half hour the updater tried
+    """Another app has Nasby's port, or the address that Nasby is to answer at isn't the NAS's. Every half hour the updater tried
     without the volumes, which has nothing to do with it, and then with them again. The scanner and the inbox, which do run
     then, were made anew each time, and whatever they were doing was cut off."""
     volumes.docker(ONENAS.replace("start() {\n", "start() {" + SCANNER + """
@@ -89,7 +89,7 @@ def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(vo
     (volumes.at / "stopped").write_text(says)
     before = (volumes.st / "drives.compose.yml").read_text()
     volumes.turn(LATE="0", TAKEN=says)
-    assert "OneNAS couldn't be started" in volumes.log() and _anew(volumes) == [], volumes.log()
+    assert "Nasby couldn't be started" in volumes.log() and _anew(volumes) == [], volumes.log()
     assert (volumes.st / "drives.compose.yml").read_text() == before and _drives_page(nas) == (False, None)
     volumes.turn(LATE="0")                                              # the port is free
     assert _runs(volumes) == ["v1", T7, FILMS] and _anew(volumes) == [] and _drives_page(nas) == (False, None)
@@ -98,7 +98,7 @@ def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(vo
 @pytest.mark.parametrize("dead", ["", T7])
 def test_a_start_that_works_in_the_end_isnt_called_a_failure(volumes, nas, dead):
     """Docker refused twice, with and without the volumes, and said nothing about any. Then they were put back, that worked, and
-    the log said that OneNAS couldn't be started."""
+    the log said that Nasby couldn't be started."""
     volumes.docker(ONENAS.replace("start() {\n", """start() {
   { [ -n "$DEAD" ] && grep -q "$DEAD" "$ST/drives.compose.yml"; } || [ ! -s "$HOME/refuses" ] || {
     sed -i.bak 1d "$HOME/refuses"; rm -f "$HOME/onenas"; echo "Error response from daemon: context deadline exceeded" | tee "$HOME/stopped" >&2; exit 1; }
@@ -171,7 +171,7 @@ def test_a_programs_file_comes_back_from_the_trash_as_scans_have_it(cl, how, mon
     """Put back, it was listed until the next scan. But those that somebody did something with stay, and with all that's known of them."""
     from onenas import config, db, organize
     names = ["old.dump", "edited.dump", "album.dump", "played.dump", "letter.txt"]
-    monkeypatch.setattr(config, "APP_FILES", False)                     # OneNAS listed them all, before it knew of programs' files
+    monkeypatch.setattr(config, "APP_FILES", False)                     # Nasby listed them all, before it knew of programs' files
     _write(*(f"In/{n}" for n in names))
     _scan()
     ids = {r["name"]: r["id"] for r in _rows("SELECT id, name FROM items")}
@@ -366,7 +366,7 @@ def test_skipping_a_name_says_what_is_gone_for_good(cl, monkeypatch):
 # ---------------------------------------------------------------- the disk in one bar
 def test_the_room_that_a_disk_keeps_back_isnt_called_not_measured(monkeypatch):
     """An ext4 disk keeps 5% of itself for the system. That's neither free nor used, and Analytics listed it as "Not measured",
-    200 GB of it on a 4 TB disk where everything had been measured, as if files were in it that OneNAS couldn't see."""
+    200 GB of it on a 4 TB disk where everything had been measured, as if files were in it that Nasby couldn't see."""
     from types import SimpleNamespace
     from onenas import analytics
     block, all_, left = 4096, 1_000_000_000, 250_000_000
@@ -381,7 +381,7 @@ def test_the_room_that_a_disk_keeps_back_isnt_called_not_measured(monkeypatch):
 # ---------------------------------------------------------------- the option for alerts on backups
 def test_the_option_for_backup_alerts_says_all_it_turns_off():
     """It was called "A backup is overdue". Whoever took the tick out, tired of an old Time Machine, wasn't told either when the
-    off-site backup or copy failed, nor when OneNAS's own backup couldn't be restored."""
+    off-site backup or copy failed, nor when Nasby's own backup couldn't be restored."""
     label = re.search(r'\["backup", "([^"]+)"\]', _src("connections.ts"))[1]
     for word in ("overdue", "off-site", "restored"):
         assert word in label, word
@@ -448,13 +448,13 @@ def test_giving_a_person_a_name_that_is_taken_asks_before_they_are_merged():
 
 
 def test_turning_off_the_way_in_that_you_came_by_is_asked_first():
-    """Away from home, one press on "Turn off" and OneNAS was out of reach: the question that said so was answered yes without being
+    """Away from home, one press on "Turn off" and Nasby was out of reach: the question that said so was answered yes without being
     shown, as "Ask are you sure?" comes."""
     [(way, said)] = [(way, said) for page, way, said in _asks() if page == "remote.ts"]
     assert way == "askAnyway" and said.startswith("here ? `Turn off ${n}? You're using it right now: ")
 
 
-# As OneNAS comes ("Ask are you sure?": only before deleting or emptying), these are answered yes and nobody sees them. Each with why
+# As Nasby comes ("Ask are you sure?": only before deleting or emptying), these are answered yes and nobody sees them. Each with why
 # that's right: it can be undone, nothing of anybody's is lost, or it's what the option was chosen for. A new question that says
 # nothing of deleting comes here with its reason, or is asked with askAnyway (prefs.ts).
 UNSEEN = {
@@ -470,7 +470,7 @@ UNSEEN = {
     ("review.ts", "msg"): "Undo in History, for many at once: the files go back where they were, and can be approved again",
     ("review.ts", "Move this file back where it was"): "the same for one file",
     ("safety.ts", "Put this version back?"): "the file as it is now is kept as a version first",
-    ("safety.ts", "Put back the good copy OneNAS kept?"): "what it replaces is what the check found damaged",
+    ("safety.ts", "Put back the good copy Nasby kept?"): "what it replaces is what the check found damaged",
     ("safety.ts", "Mark this file as changed on purpose?"): "the file and its kept versions stay as they are",
     ("security.ts", "Turn off this link?"): "a new one is made as quickly",
     ("security.ts", "Replace your filing rules, saved searches"): "the password is asked for next; where a property would go, it says removed, and is asked",
@@ -479,7 +479,7 @@ UNSEEN = {
     ("settings.ts", "Stop copying …?"): "what was copied stays; while a copy runs it speaks of the Trash, and is asked",
     ("status.ts", "Check every PDF and turn scans into searchable PDFs?"): "each original is kept in _originals",
     ("status.ts", "Put the …… file"): "Undo in History, once more: they can be moved or renamed again",
-    ("updates.ts", "Restart OneNAS now?"): "it's back in half a minute",
+    ("updates.ts", "Restart Nasby now?"): "it's back in half a minute",
     ("updates.ts", "Install …?"): "the button says so itself, and nothing is lost",
 }
 
@@ -493,11 +493,11 @@ def test_what_is_answered_yes_without_being_shown_is_known():
     asks = _asks()
     assert len(asks) > 60
     unseen = [(page, said) for page, way, said in asks if way == "confirm" and not words.search(said)]
-    # this one's words are put together by forgets(), which says of every drive that goes or gets another name what OneNAS forgets
+    # this one's words are put together by forgets(), which says of every drive that goes or gets another name what Nasby forgets
     unseen.remove(("storage.ts", "ask"))
     said = _src("storage.ts")
     said = said[said.index("function forgets("):said.index("async function applyDrives(")]
-    assert len(re.findall(r"OneNAS (?:would )?forgets? ", said)) == 3
+    assert len(re.findall(r"Nasby (?:would )?forgets? ", said)) == 3
     new = [q for q in unseen if sum(q[0] == page and q[1].startswith(begins) for page, begins in UNSEEN) != 1]
     assert not new, f"answered yes without being shown: ask with askAnyway (prefs.ts), or say in UNSEEN why that's right: {new}"
     old = [k for k in UNSEEN if not any(page == k[0] and q.startswith(k[1]) for page, q in unseen)]

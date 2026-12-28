@@ -89,7 +89,7 @@ def test_a_search_that_finds_nothing_does_not_read_every_file_for_an_account_kep
 
 
 def test_a_file_that_goes_does_not_have_every_decision_and_every_move_read_for_it(cl):
-    """What OneNAS knows of a file goes with it into the Trash and comes back with it, and Review's history shows the move of
+    """What Nasby knows of a file goes with it into the Trash and comes back with it, and Review's history shows the move of
     each decision. After a year there are tens of thousands of both: they were read from end to end for each single file."""
     whole = _rows("""SELECT c.conrelid::regclass::text AS tab FROM pg_constraint c
                      WHERE c.contype = 'f' AND c.confrelid IN ('items'::regclass, 'suggestions'::regclass)
@@ -126,8 +126,8 @@ def test_private_folders_under_a_long_path_stay_private_after_the_update(cl, sai
 
 # ---------------------------------------------------------------- a backup that 0.26.0 made, put back into this version
 def test_what_was_made_of_a_private_paper_stays_private_after_a_backup_from_before_the_update(ad, tmp_path, monkeypatch):  # noqa: F811
-    """What this version keeps in the database for its add-ons is made when they're loaded, as OneNAS starts. A backup from before the
-    update takes the database's place while OneNAS runs: until its next start, everybody was shown the recipe of a private paper that
+    """What this version keeps in the database for its add-ons is made when they're loaded, as Nasby starts. A backup from before the
+    update takes the database's place while Nasby runs: until its next start, everybody was shown the recipe of a private paper that
     went into the Trash."""
     from onenas import backups, movein
     kid = _account(ad, "Kid")

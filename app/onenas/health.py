@@ -134,7 +134,7 @@ def info():
     checked = (_read(os.path.join(smart, "checked")) or "").strip() or None
     note = None
     if not online and not drives:
-        note = "Drive health isn't running on the NAS. Update OneNAS or run install.sh to add it."
+        note = "Drive health isn't running on the NAS. Update Nasby or run install.sh to add it."
     elif not drives and checked:
         note = "No drives were found. The NAS may not let containers read them."
     return {"online": online, "drives": drives, "checked": checked, "note": note}
@@ -148,7 +148,7 @@ def get_health():
 @router.post("/api/drives/check")
 def check_now():
     if not info()["online"]:
-        raise HTTPException(409, "Drive health isn't running on the NAS. Update OneNAS or run install.sh to add it.")
+        raise HTTPException(409, "Drive health isn't running on the NAS. Update Nasby or run install.sh to add it.")
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(os.path.join(STATE_DIR, "health-request"), "w") as f:
         f.write("1")
@@ -167,10 +167,10 @@ EXPLAIN = {
     199: ("Cable errors (CRC)", "Data damaged on the way between the drive and the NAS: almost always the cable or the connector, not the disk."),
 }
 ADVICE = {
-    "ok": "Nothing to do. OneNAS reads it again every hour and tells you if that changes.",
+    "ok": "Nothing to do. Nasby reads it again every hour and tells you if that changes.",
     "warn": "Make sure what's on this drive is backed up (Settings → Backups → Your files off-site). Watch whether the numbers below grow: if they do over the next weeks, plan to replace the drive.",
     "fail": "Copy anything important off this drive now, and replace it. A drive that reports failing can stop working without more warning.",
-    "unknown": "This drive doesn't share its health, so OneNAS can't tell. USB enclosures often hide it; a drive inside the NAS usually doesn't.",
+    "unknown": "This drive doesn't share its health, so Nasby can't tell. USB enclosures often hide it; a drive inside the NAS usually doesn't.",
 }
 
 
@@ -274,7 +274,7 @@ def get_drive(key: str):
 
 _asking = threading.Lock()         # one request is written at a time (the web app is one process)
 WAIT = 10.0                        # seconds a request waits for the health container to take the one before it
-_asked: dict[str, float] = {}      # the drives whose self-test was asked for since OneNAS started, and when (see _testing)
+_asked: dict[str, float] = {}      # the drives whose self-test was asked for since Nasby started, and when (see _testing)
 
 
 def _asked_as(dev) -> str:
@@ -287,7 +287,7 @@ def _testing(drive: str) -> bool:
     """Whether this drive's self-test (_asked_as) is running, or waiting to be started. It's said of that drive alone: said
     of all, as it was, no other drive's test could be asked for from its page for those three minutes.
     health.sh notes which drives' are under way (smart/test-on, a line for each: when it's done, and the drive). An older
-    one writes down a time only, for whichever it started last: then it's the drives OneNAS has asked for itself in that
+    one writes down a time only, for whichever it started last: then it's the drives Nasby has asked for itself in that
     time, and where it knows of none (it was started since), any of them, as before."""
     if (_read(os.path.join(STATE_DIR, "health-test")) or "").strip() == drive:
         return True
@@ -308,11 +308,13 @@ def start_test(key: str):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key):
         raise HTTPException(400, "bad drive")
     if not info()["online"]:
-        raise HTTPException(409, "Drive health isn't running on the NAS. Update OneNAS or run install.sh to add it.")
+        raise HTTPException(409, "Drive health isn't running on the NAS. Update Nasby or run install.sh to add it.")
     d = _find(key)
     dev = (d or {}).get("device") or {}
     name, typ = dev.get("name") or "", dev.get("type") or ""
-    if not d or not re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,40}", name) or not re.fullmatch(r"[A-Za-z0-9,_-]{0,30}", typ):
+    # The type goes onto smartctl's command line in the health container, so it's made of what smartctl's own types are written
+    # with and nothing else: "sat+megaraid,8" is a SATA drive on a RAID controller, "areca,2/3" one in an Areca's enclosure.
+    if not d or not re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,40}", name) or not re.fullmatch(r"[A-Za-z0-9,_+/-]{0,30}", typ):
         raise HTTPException(404, "That drive isn't in the latest check")
     # One request at a time, as in apps._ask. health.sh takes this one file every few seconds (an older one every
     # thirty), and a second drive's test asked for before that took the first one's place: that was never

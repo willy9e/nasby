@@ -6,7 +6,7 @@ shrunk to 16 kHz mono first. Music (files with artist/album tags) is skipped. A 
 added to the file's searchable text and the file goes back through the AI for a summary.
 
 Photo descriptions come from the AI add-on, which looks at Immich's preview of each photo; they're
-stored in OneNAS (Immich isn't changed) and searched together with Immich's own search.
+stored in Nasby (Immich isn't changed) and searched together with Immich's own search.
 """
 import io
 import logging
@@ -188,10 +188,11 @@ def _describe(a_i, asset_id) -> str | None:
 
 
 def _gone(asset_id) -> bool:
-    """Is a photo that couldn't be described again not in Immich any more? (Deleted there since it was set aside.) Immich
-    answers 400 or 404 then. Any other no, as while it's being restarted, says nothing of the photo."""
+    """Is a photo that couldn't be described again not in Immich's timeline any more? (Deleted or archived there since it
+    was set aside.) Of a deleted one Immich answers 400 or 404. Any other no, as while it's being restarted, says nothing
+    of the photo. One that comes back to the timeline is listed again, and has its turn as a new one."""
     try:
-        immich.asset(asset_id)
+        return bool(immich.asset(asset_id).get("hidden"))
     except requests.HTTPError as e:
         return e.response is not None and e.response.status_code in (400, 404)
     except requests.RequestException:

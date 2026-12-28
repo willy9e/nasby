@@ -91,7 +91,7 @@ class _ItemFields(TypedDict, total=False):
     text_preview: str | None
     text_len: int | None
     copies: list["Copy"]
-    conversion: "Conversion | None"  # the searchable PDF OneNAS made, and where the original went
+    conversion: "Conversion | None"  # the searchable PDF Nasby made, and where the original went
     suggestion: Suggestion | None
     has_thumb: bool
     versions: int                   # earlier versions kept (a file's details)
@@ -111,10 +111,11 @@ class _ItemFields(TypedDict, total=False):
 
 
 class Item(_ItemFields):
-    """A file OneNAS has indexed. Lists send some of these fields; a file's details send most."""
+    """A file Nasby has indexed. Lists send some of these fields; a file's details send most."""
     id: int
     path: str
     name: str
+    state: NotRequired[str]         # in one file's details: the state to save over it with (/api/fs/replace)
     expires: NotRequired[ISODate | None]
 
 
@@ -204,6 +205,7 @@ class BrowseFolder(TypedDict):
     bytes: int
     mtime: ISOTime | None
     locked: NotRequired[bool]
+    number: NotRequired[int]        # its own, also after it's renamed or moved in Nasby; a later one of the name has another
 
 
 class BrowseResult(TypedDict):
@@ -215,11 +217,20 @@ class BrowseResult(TypedDict):
     locked: NotRequired[bool]       # sent to the owner for a locked folder: what's in it is in /api/locked/list, once it's open
 
 
+class Saved(TypedDict):
+    """A changed file saved over the original (POST /api/fs/replace)."""
+    path: str
+    id: int
+    bytes: int
+    state: str                      # its state now, for the next save
+
+
 class Uploaded(TypedDict):
     """A file added in Browse (POST /api/fs/upload)."""
     path: str                       # where it is now: a taken name got (2)
     bytes: int
-    id: int | None                  # None: a file OneNAS doesn't index (.DS_Store, a program's own, a folder that's left out)
+    already: NotRequired[bool]      # sent with a `key` that had brought this file: nothing was stored
+    id: int | None                  # None: a file Nasby doesn't index (.DS_Store, a program's own, a folder that's left out)
 
 
 TrashEntry = TypedDict("TrashEntry", {
@@ -429,7 +440,7 @@ class ReviewView(TypedDict):
 
 
 class Move(TypedDict):
-    """A file moved or renamed (a bulk rename's moves share a batch)."""
+    """A file or a folder moved or renamed (a bulk rename's moves share a batch)."""
     id: int
     suggestion_id: int | None
     item_id: int | None
@@ -437,7 +448,7 @@ class Move(TypedDict):
     to_path: str
     moved_at: ISOTime
     undone_at: ISOTime | None
-    folder: bool        # a whole folder, filed by Review
+    folder: bool        # a whole folder, renamed or moved in Browse, or filed by Review
     batch: str | None
 
 
@@ -479,6 +490,14 @@ class Rule(TypedDict):
     created_at: ISOTime
 
 
+class RuleApplied(TypedDict):
+    """What "Apply to existing files" did."""
+    matched: int
+    updated: int                    # files that got its category and tags (not those edited by hand)
+    suggested: int                  # moves sent to Review
+    why: NotRequired[str]           # why the rule files nothing: its folder is locked, isn't there, or takes no files
+
+
 # ---------------------------------------------------------------- status
 class DiskSpace(TypedDict):
     used: int
@@ -517,7 +536,7 @@ class TaskNow(TypedDict):
 
 
 class TasksNow(TypedDict):
-    """The sidebar's line: what's being worked on, and OneNAS's CPU and memory."""
+    """The sidebar's line: what's being worked on, and Nasby's CPU and memory."""
     jobs: list[TaskNow]
     cpu: float | None                   # percent of the whole processor
     mem: int | None
@@ -635,6 +654,7 @@ class OcrFailed(TypedDict):
 class Intake(TypedDict):
     online: bool
     inbox: str
+    inbox_error: str                # why nothing in it is looked at right now: its drive isn't connected ("" as a rule)
     in_inbox: int
     auto_file: bool
     mail_enabled: bool
@@ -870,11 +890,13 @@ class Storage(TypedDict):
     pools: list[StoragePool]
     lvm: list[str]
     main: str
-    unknown: list[str]                  # volumes OneNAS can't tell the drives of
+    unknown: list[str]                  # volumes Nasby can't tell the drives of
     drives: list[DriveChoice]
     pending: bool
-    error: str | None                   # why the updater couldn't start OneNAS with the list that's pending
+    restored: bool                      # the list that's pending came with a backup: nobody chose it here, and nothing is applying it
+    error: str | None                   # why the updater couldn't start Nasby with the list that's pending
     offline: list[str]
+    in_main: list[str]                  # volumes on the list that are folders of the main folder here: taken off it, nothing is forgotten
     exclude_folders: list[str]
     app_files: AppFiles | None          # null before the first scan, or when it's turned off
     updater: bool
@@ -933,7 +955,7 @@ class ImportStatus(TypedDict):
     dated: int
     bytes: int
     errors: list[str]          # the first 50 files that couldn't be imported, and why
-    failed: NotRequired[int]   # how many there were (an import that an older OneNAS did doesn't say)
+    failed: NotRequired[int]   # how many there were (an import that an older Nasby did doesn't say)
     folders: list[str]
     message: str
     at: str
@@ -988,7 +1010,7 @@ class Me(TypedDict):
     level: Literal["owner", "admin", "editor", "contributor", "viewer"]
     rights: list[Right]
     owner: bool
-    admin: bool                 # runs OneNAS: the owner, or an Admin
+    admin: bool                 # runs Nasby: the owner, or an Admin
     folders: list[str]
     home: str | None
     needs_profile: bool
@@ -1046,7 +1068,7 @@ class PersonCard(TypedDict):
 
 class People(TypedDict):
     people: list[PersonCard]
-    available: bool                     # the face models are in this OneNAS
+    available: bool                     # the face models are in this Nasby
     on: bool                            # Settings → Smart features: find faces
     left: int                           # photos not looked at yet
     faces: int
@@ -1319,6 +1341,7 @@ class RecycleBin(TypedDict):
     files: int
     count: int
     folders: list[BinFolder]
+    locked: NotRequired[int]        # sent to the owner: the bytes in recycle folders inside a locked folder, which aren't listed until it's opened
 
 
 class BinEntry(TypedDict):
@@ -1383,13 +1406,15 @@ class Artist(TypedDict):
 
 # ---------------------------------------------------------------- bit-rot check and versions
 class IntegrityIssue(TypedDict):
-    """A file whose contents changed while its size and date stayed the same, or that can't be read any more."""
+    """A file whose contents changed while its size and date stayed the same, or that can't be read any more. Or a whole
+    drive that gives nothing back: that has no file, and says so in `path`."""
     id: int
     item_id: int | None
     path: str
     size: int | None
     found_at: ISOTime
     unreadable: bool                # it's there and the disk doesn't give it back (the others changed by themselves)
+    drive: bool                     # it's a whole drive
     has_good_copy: bool             # an earlier version has the contents it should have
 
 
@@ -1435,7 +1460,7 @@ class FilesOffsiteRestored(TypedDict):
     night: str
     ok: bool
     at: ISOTime                     # when it ended
-    to: NotRequired[str]            # none for one that failed on an older OneNAS
+    to: NotRequired[str]            # none for one that failed on an older Nasby
     error: NotRequired[str]
 
 
@@ -1584,6 +1609,7 @@ class AskUndone(TypedDict):
     """What came of taking a change made by asking back."""
     undone: int                    # files put back as they were
     skipped: list[AskSkipped]      # moved files that couldn't go back (their old place is taken, or they're gone); Undo can be tried again
+    changed_since: NotRequired[int]     # of a tag or a category: files that were given another by hand since, and stay as they are
 
 
 # ---------------------------------------------------------------- add-ons
@@ -1684,6 +1710,7 @@ class PhoneKey(TypedDict):
     created_at: str
     last_used: str | None
     files: int
+    stopped: NotRequired[str]       # nothing it sends is taken, and why: its folder is locked, say
 
 
 class Phones(TypedDict):
@@ -2020,6 +2047,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/facets"): Facets,
     ("GET", "/api/browse"): BrowseResult,
     ("POST", "/api/fs/upload"): Uploaded,
+    ("POST", "/api/fs/replace"): Saved,
     ("POST", "/api/items/{item_id}/archive"): ArchiveInside,
     ("POST", "/api/items/{item_id}/unpack"): UnpackJob,
     ("GET", "/api/unpack/{job}"): UnpackJob,
@@ -2042,6 +2070,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/moves"): list[Move],
     ("GET", "/api/duplicates"): Duplicates,
     ("GET", "/api/rules"): list[Rule],
+    ("POST", "/api/rules/{rid}/apply"): RuleApplied,
     ("GET", "/api/sidebar"): Sidebar,
     ("GET", "/api/stats"): Stats,
     ("GET", "/api/intake"): Intake,

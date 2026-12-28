@@ -1,4 +1,4 @@
-"""The last warnings and errors from each of OneNAS's processes, kept in the database so that Download
+"""The last warnings and errors from each of Nasby's processes, kept in the database so that Download
 diagnostics (diagnostics.py) can include them: a container's own log can only be read from the NAS's
 command line. Nothing is written while nothing goes wrong, and a flood (a million files failing the same
 way) keeps only its latest lines and a count of the rest."""

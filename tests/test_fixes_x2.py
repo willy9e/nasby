@@ -127,7 +127,8 @@ def test_the_links_of_an_account_stop_with_it(cl):
     assert save(name="Anna") and _opens(*theirs) == [True] * 3                      # its links go by its name, and follow it
     assert save(disabled=True) and _opens(*theirs) == [False] * 3
     assert cl.delete(f"/api/accounts/{uid}").status_code == 200 and _opens(*theirs) == [False] * 3
-    _account(cl, "Anna")                                                            # somebody else, by now
+    r = cl.post("/api/accounts", json={"name": "Anna", "password": "Another-Strong-Pass-88", "role": "editor"})
+    assert r.status_code == 409, r.text                                             # they're listed under that name: nobody else gets it
     assert _opens(*theirs) == [False] * 3 and _opens(*his) == [True] * 3
 
 
@@ -238,7 +239,7 @@ def test_a_folder_left_between_two_names_gets_the_new_one(cl, monkeypatch):
     for _ in range(2):
         _scan()
         assert _known() == {"Users/kim/list.txt": (mine, ["keep"])}
-    accounts.ensure_homes()                                                         # OneNAS starts: the account has no folder, and gets an empty one
+    accounts.ensure_homes()                                                         # Nasby starts: the account has no folder, and gets an empty one
     with db.connect() as c:
         assert organize.recover(c) == 1
     assert os.listdir(_full("Users")) == ["Kim"] and _known() == {"Users/Kim/list.txt": (mine, ["keep"])}
@@ -468,7 +469,7 @@ def test_what_goes_into_a_private_folder_is_private(cl):
 
 def test_a_folder_goes_out_of_sight_of_who_shared_it(cl):
     """What an account passed on of a folder ends with its own sight of it, and its phone doesn't get to send where it may not
-    itself. What it had made when it could, and can't see any more, is as it was."""
+    itself. What it had made when it could, and can't see any more, is kept as it was, and open to nobody meanwhile."""
     from onenas import db
     trip, song = _file("Family/Trips/boat.txt"), _file("Attic/Songs/song.txt")
     _folder("Archive"), _file("Users/Vic/Camera/a.jpg")
@@ -481,13 +482,14 @@ def test_a_folder_goes_out_of_sight_of_who_shared_it(cl):
     key = _key(vic, "Users/Vic/Camera")
     assert cl.put(f"/api/accounts/{vid}", json={"folders": ["Family"]}).status_code == 200
     sees = lambda: [kids.get(f"/api/items/{i}").status_code for i in (trip, song)]
-    assert sees() == [200, 200]
+    assert sees() == [200, 404]
     assert cl.post("/api/fs/move", json={"folders": ["Family/Trips", "Users/Vic/Camera"], "to": "Archive"}).json()["moved"] == 2
     assert cl.post("/api/fs/rename", json={"path": "Attic", "name": "Loft"}).status_code == 200
-    assert sees() == [404, 200]
+    assert sees() == [404, 404]
     assert _sends(key, "b.jpg").status_code == 200 and os.listdir(_full("Users/Vic/Camera")) == ["b.jpg"] and os.listdir(_full("Archive/Camera")) == ["a.jpg"]
     with db.connect() as c:
         assert [r["path"] for r in c.execute("SELECT path FROM folder_shares")] == ["Loft/Songs"]
+    assert cl.put(f"/api/accounts/{vid}", json={"folders": ["Family", "Loft"]}).status_code == 200 and sees() == [404, 200]
 
 
 def test_a_link_to_a_folder_in_the_trash_waits_for_it(cl):
@@ -509,7 +511,7 @@ def test_a_new_folder_isnt_shared_because_an_earlier_one_was(cl):
     for f in ("Family/Trips", "Family/TripsToo"):
         assert cl.post("/api/shared/folders", json={"path": f, "users": [kid]}).status_code == 200
     assert cl.post("/api/fs/trash", json={"folders": ["Family/Trips"]}).json()["trashed"] == 1
-    assert cl.post("/api/fs/folder", json={"path": "Family/Trips", "name": "Deep"}).json() == {"path": "Family/Trips/Deep"}       # with the one above it
+    assert cl.post("/api/fs/folder", json={"path": "Family/Trips", "name": "Deep", "parents": True}).json() == {"path": "Family/Trips/Deep"}       # with the one above it
     diary, lost = _file("Family/Trips/diary.txt"), _file("Family/Trips/Deep/lost.txt")
     kids = _signin("Kid")
     assert [kids.get(f"/api/items/{i}").status_code for i in (diary, lost)] == [404, 404] and _finds(kids) == []
@@ -678,13 +680,13 @@ def test_private_folders_stay_private_when_the_folder_they_are_in_gets_another_n
     kin = "Kin of 1950..2026, " + "and all who came with them, " * 3 + "in one place"         # a long name, and with dots in it
     assert cl.post("/api/fs/rename", json={"path": "Family", "name": kin}).status_code == 200 and private(f"{kin}/People")
     _account(cl, "Cleo")
-    monkeypatch.setattr(config, "HOMES_FOLDER", "Users")            # OneNAS starts again, and hasn't read its settings yet
+    monkeypatch.setattr(config, "HOMES_FOLDER", "Users")            # Nasby starts again, and hasn't read its settings yet
     accounts.ensure_homes()
     assert os.path.isdir(_full(f"{kin}/People/Cleo")) and not os.path.exists(_full("Users"))
 
 
 def test_private_folders_that_come_into_a_shared_folder_are_private_there(cl):
-    """The owner takes Users into Family, which Ed shares with Kid: until OneNAS started the next time, Kid had everybody's
+    """The owner takes Users into Family, which Ed shares with Kid: until Nasby started the next time, Kid had everybody's
     private files."""
     _account(cl, "Ann")
     kid, _ = _account(cl, "Kid", "viewer", folders=["Kids"]), _account(cl, "Ed")
@@ -701,7 +703,7 @@ def test_private_folders_that_come_into_a_shared_folder_are_private_there(cl):
 
 def test_another_folder_for_the_private_ones_is_private_at_once(cl):
     """The same when the owner picks a folder for them in Settings that's in one which an account shares. And it had nobody's folder
-    in it until OneNAS started the next time."""
+    in it until Nasby started the next time."""
     kid, _, _ = _account(cl, "Kid", "viewer", folders=["Kids"]), _account(cl, "Ed"), _account(cl, "Ann")
     _file("Family/plan.txt")
     ed, kids = _signin("Ed"), _signin("Kid")
@@ -847,7 +849,7 @@ def test_the_main_folder_in_a_volume_is_no_way_into_private_and_locked_folders(c
         assert ed.post("/api/fs/rename", json={"path": at, "name": "Open"}).status_code == no[0]
         assert ed.post("/api/fs/move", json={"folders": [at], "to": "In"}).json()["moved"] == 0
         assert ed.post("/api/fs/trash", json={"folders": [at]}).json()["trashed"] == 0
-    # nor right in the folder of the private folders, nor where OneNAS keeps its own
+    # nor right in the folder of the private folders, nor where Nasby keeps its own
     for folder in ("Users", "_to_delete", "_originals", "_originals/Users"):
         assert all(r.status_code in (400, 403, 404) or r.json().get("moved") == 0 for r in _ways_in(ed, f"{road}/{folder}", page, doc, pdf).values()), folder
     assert _all_there() == was

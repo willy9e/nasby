@@ -63,7 +63,7 @@ export const EVERYTHING: Who = { admin: true, rights: ["add", "organize", "delet
 
 /** The owner, and nobody else: for what somebody could take over the owner's account with, and locked folders */
 export const isOwner = () => !S.cfg.me || S.cfg.me.owner;
-/** Whoever runs OneNAS: the owner, and Admins */
+/** Whoever runs Nasby: the owner, and Admins */
 export const runsIt = () => !S.cfg.me || S.cfg.me.admin;
 const inside = (path: string, folder: string | null | undefined) => !!folder && (path === folder || path.startsWith(`${folder}/`));
 /** Whether the account that's signed in may do this: to these files or folders, or without any, at all. As the NAS decides it (accounts.why_not):
@@ -204,7 +204,7 @@ export function go(route: string, params: Record<string, string | number | null 
 
 export function setParams(patch: Params) { go("search", { ...S.params, ...patch, }); }
 
-// Bottom of the sidebar: space used on the NAS, OneNAS's backups, and whether everything's up
+// Bottom of the sidebar: space used on the NAS, Nasby's backups, and whether everything's up
 let sideNow: Promise<Sidebar | null> | null = null;
 /** The sidebar's numbers. Home and the sidebar ask at the same moment, so they share one request. */
 export const sidebarData = () => sideNow ??= api<Sidebar>("/api/sidebar").catch(() => null).finally(() => { sideNow = null; });
@@ -217,7 +217,7 @@ export async function renderSideFoot() {
   }
   const d = await sidebarData();
   if (!pref("menu.foot") && d) { el.innerHTML = `<div class="sfcard">${tasksRowHTML()}</div><div class="sfstat"><span class="dot ${d.ai_ok ? "" : "warn"}"></span>${d.ai_ok ? "Online" : "Online · AI offline"}<span class="right muted">v${esc(d.version)}</span></div>`; return; }
-  if (!d) { el.innerHTML = `<div class="sfstat"><span class="dot off"></span>Can't reach OneNAS</div>`; return; }
+  if (!d) { el.innerHTML = `<div class="sfstat"><span class="dot off"></span>Can't reach Nasby</div>`; return; }
   const b = d.backup, bad = b.state === "off" || b.state === "failed";
   const ago = b.day ? (() => { const h = (Date.now() - new Date(`${b.day}T${b.time}`).getTime()) / 36e5;
     return h < 1 ? "just now" : h < 24 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago`; })() : "";
@@ -310,6 +310,11 @@ export function addOptsButton(route: string) {
   else if (bar) bar.insertAdjacentHTML("beforeend", `<span class="${bar.querySelector(".right") ? "" : "right"}">${optsButton(route)}</span>`);
   else $("#view").insertAdjacentHTML("afterbegin", `<div class="toolbar"><span class="right">${optsButton(route)}</span></div>`);
 }
+/** The page that has opened, for its button. A page draws itself again after much that's done on it (an option changed, an Undo in History,
+ *  a page of a PDF ticked), and the button went with what was there before, until the page was opened again: it's put back whenever what
+ *  the page shows was replaced. Not while a page is opening: what it draws first may be no more than "Loading…". */
+let optsFor = "";
+new MutationObserver(() => { if (optsFor) addOptsButton(optsFor); }).observe($("#view"), { childList: true });
 
 /** Tabs above a page that shares a menu item with others (Settings → Personalize → Menu), where the menu can't list them: phones, and a folded menu */
 export function renderMergeTabs(route: string) {
@@ -320,6 +325,8 @@ export function renderMergeTabs(route: string) {
   el.classList.remove("hidden");
   el.innerHTML = `<div class="segl">${tabs.map(r => `<a href="${hrefOf(r)}" class="${r === route ? "on" : ""}">${MERGE_TAB[r] ?? r}</a>`).join("")}</div>`;
 }
+/** On a phone that row can be wider than the screen: the tab of the page that's opening is brought into it, as Settings does with its groups */
+const tabInRow = () => $maybe("#mergetabs .on")?.scrollIntoView({ inline: "center", block: "nearest" });
 
 export function renderSaved() {
   const where = S.saved.length ? pref("menu.saved") : "hide", side = $(".sidescroll"), h = $("#savedh"), box = $("#saved");
@@ -332,20 +339,29 @@ export function renderSaved() {
     `<a href="javascript:void 0" data-act="runSaved" data-id="${s.id}">${icon("star")}<span class="grow">${esc(s.name)}</span>${can("organize") ? `<button class="x bell ${s.watch ? "on" : ""}" data-act="watchSaved" data-id="${s.id}" aria-pressed="${s.watch ? "true" : "false"}" aria-label="${s.watch ? "Stop alerts for new matches" : "Alert me when something new matches"}" title="${s.watch ? "Alerts on for new matches" : "Alert me when something new matches"}">${icon("bell")}</button><button class="x" data-act="delSaved" data-id="${s.id}" aria-label="Delete">${icon("x")}</button>` : ""}</a>`).join("");
 }
 
+/** The pages that have no name in the menu */
+const PAGE_NAME: Record<string, string> = { settings: "Settings", setup: "Set up", me: "Your account", pdf: "Edit pages", form: "Fill in a form", check: "System check", drives: "Drive", import: "Import" };
+/** The window's title says which page is open: among the browser's tabs, in its history, and to whoever has it read out */
+function nameWindow(route: string) {
+  const name = PAGE_NAME[route] ?? [...NAV, ...addonNav()].find(n => n[0] === route)?.[1];
+  document.title = name ? `${name} · Nasby` : "Nasby";
+}
+
 export async function render() {
+  optsFor = "";
   if (asksProfile()) { viewProfile(render); return; }
   const { route, rest, params } = parseHash();
   // Only Settings changes another account's options (the owner's "Options for…"). Anywhere else a change is one's own.
   leaveTarget(params.account);
   closeFacets(); $(".popmenu")?.remove();
   if (route !== "search") $<HTMLInputElement>("#q").value = "";
-  renderNav(route); showTip(route);
+  renderNav(route); tabInRow(); showTip(route);
   S.sel.clear(); S.selecting = false; updateBulk();
   window.scrollTo(0, 0);
   if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: (p: Params) => viewPhotos({ ...p, kind: S.cfg.media_tabs === "together" ? (p.kind || "") : "photos" }), videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
   const name = pages[route] ? route : "search", fn = pages[name];
-  opening(name);
+  opening(name); nameWindow(name);
   const here = onPage(name);
   onPrefsChange(() => guard(() => fn(params, rest)));
   await guard(() => fn(params, rest));
@@ -353,6 +369,6 @@ export async function render() {
   // isn't drawn again for it either: somebody may be typing there.
   if (!here()) return;
   arrived();
-  addOptsButton(route);
+  addOptsButton(route); optsFor = route;
   if (Number(params.open)) guard(() => openPreview(Number(params.open)));        // an alert's link to one file
 }

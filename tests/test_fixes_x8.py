@@ -145,7 +145,8 @@ def test_replace_keeps_what_hangs_on_a_property_or_a_saved_search(rentals):
     leases, bills = _watch(cl, "Leases", q="lease"), _watch(cl, "Bills", category="Bills")
     everything = lambda: [_rows(f"SELECT * FROM {t} ORDER BY 1") for t in ("properties", "units", "bank_accounts", "bank_payees", "bank_txns", "saved_searches")]
     f, before = _export(cl), everything()
-    assert _load(cl, f, replace=True)["done"] == {"settings": 0, "rules": 0, "saved_searches": 2, "review_views": 0, "properties": 2, "playlists": 0, "play_positions": 0}
+    assert _load(cl, f, replace=True)["done"] == {"settings": 0, "rules": 0, "saved_searches": 2, "review_views": 0, "properties": 2, "playlists": 0, "play_positions": 0,
+                                                  "locked_folders": 0}
     assert everything() == before
     # what the file says of one is taken on, by the same property and the same search
     f["properties"] = [{**f["properties"][0], "name": "DUPLEX", "address": "1 Oak Street", "folders": ["Homes/Oak"], "keywords": ["Oak"]}, {"name": "Barn"}]
@@ -202,7 +203,7 @@ def _made(**parts):
 
 
 def test_one_review_view_that_cant_be_used_doesnt_empty_the_list(cl):
-    """One view in the file that OneNAS refuses (no name, or a grouping from a newer version) removed every Review view,
+    """One view in the file that Nasby refuses (no name, or a grouping from a newer version) removed every Review view,
     the ones already here too, also with "Add to the ones here"."""
     from onenas import db
     mine = [{"name": "Sure ones", "min": 0.9}, {"name": "By folder", "by": "to"}]
@@ -499,7 +500,7 @@ def test_an_automation_for_a_folder_outside_the_nas_is_refused(cl):
     aid = cl.post("/api/automations", json=looks("X8/Papers")).json()["id"]
     for bad in ("..", "../Photos", "X8/../..", " .. ", "/..", "..\\Photos"):
         for r in (cl.post("/api/automations", json=looks(bad)), cl.put(f"/api/automations/{aid}", json=looks(bad)), cl.post("/api/automations/test", json=looks(bad))):
-            assert r.status_code == 400 and r.json()["detail"] == "The folder must be inside OneNAS", (bad, r.text)
+            assert r.status_code == 400 and r.json()["detail"] == "The folder must be inside Nasby", (bad, r.text)
         assert kept() == [{"f": "X8/Papers"}], bad
     # no folder, and the top of the NAS however it's written, is still all of it
     for top in ("", None, "/", ".", "./", " ", "X8/.."):
@@ -507,7 +508,7 @@ def test_an_automation_for_a_folder_outside_the_nas_is_refused(cl):
 
 
 def test_run_on_files_already_here_takes_the_oldest_too(cl):
-    """Files from before OneNAS wrote down when each one came in have no such day. The page counted them in ("Do this for
+    """Files from before Nasby wrote down when each one came in have no such day. The page counted them in ("Do this for
     the 2 matching files already here?"), and the run passed them by."""
     old = _file("X8/old.txt", text_content="a lease agreement", added_at=None, mtime="2019-03-04T12:00:00Z")
     new = _file("X8/new.txt", text_content="a lease agreement", doc_date="2024-05-06")

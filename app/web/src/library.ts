@@ -170,7 +170,8 @@ async function read(id: number) {
   return openReader(id, f?.ext ?? "", d.title ?? f?.title ?? "", f?.done ? "" : f?.place ?? "", () => { if (parseHash().route === "library") { one = null; render(); } });
 }
 
-const seen = (ids: number[], done: boolean) => guard(async () => { await api("/api/library/seen", { method: "POST", body: { ids, done } }); marked(ids, done); one = null; render(); });
+// Drawn again only where it was pressed, here and below: a page opened meanwhile would lose what's typed or half done there
+const seen = (ids: number[], done: boolean) => guard(async () => { const here = sameAddress(); await api("/api/library/seen", { method: "POST", body: { ids, done } }); marked(ids, done); one = null; if (here()) render(); });
 
 export const actions = {
   libPlay: el => guard(() => playVideo(Number(el.dataset.id), el.dataset.at == null ? undefined : Number(el.dataset.at), !!el.dataset.next)),
@@ -182,6 +183,6 @@ export const actions = {
   libSeenOne: el => seen([Number(el.dataset.id)], !!el.dataset.done),
   libSeenSeason: (el, e) => { e.preventDefault(); if (one) seen(one.files.filter(f => (f.season ?? 1) === Number(el.dataset.s)).map(f => f.id), !!el.dataset.done); },
   libRandom: () => { if (!random.length) { toast("Everything here is watched"); return; } location.hash = `#/library/${parseHash().rest.split("/")[0]}/${random[Math.floor(Math.random() * random.length)]}`; },
-  libForget: el => guard(async () => { await api(`/api/library/progress/${el.dataset.id}`, { method: "PUT", body: { forget: true } }); render(); }),
+  libForget: el => guard(async () => { const here = sameAddress(); await api(`/api/library/progress/${el.dataset.id}`, { method: "PUT", body: { forget: true } }); if (here()) render(); }),
 } satisfies Actions;
 

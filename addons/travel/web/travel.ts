@@ -21,7 +21,7 @@ export async function viewTrips(params: Params, rest?: string) {
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Travel</h2>${can ? `<button class="sm primary right" data-act="trNew">${icon("plus")} Add a trip</button>` : ""}</div>
     <p class="muted small">Each trip's confirmations, tickets and itineraries, found among what's on the NAS, and whether everyone's passport is good for it.</p>
     <div id="trform"></div>
-    ${up.length ? `<div class="propgrid">${up.map(card).join("")}</div>` : `<div class="empty">No trips coming up.${can ? " Add one and OneNAS finds its bookings." : ""}</div>`}
+    ${up.length ? `<div class="propgrid">${up.map(card).join("")}</div>` : `<div class="empty">No trips coming up.${can ? " Add one and Nasby finds its bookings." : ""}</div>`}
     ${past.length ? `<h3>Past trips</h3><div class="propgrid">${past.map(card).join("")}</div>` : ""}`;
 }
 

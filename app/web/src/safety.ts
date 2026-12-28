@@ -13,20 +13,26 @@ export function integrityCard(g: Integrity) {
   const pct = g.files ? Math.round(g.checked / g.files * 100) : 100;
   return `<div class="card ${g.issues.length ? "intg" : ""}" id="intgcard"><div class="row"><b class="grow">Bit-rot check</b>${g.issues.length ? stateChip("warn", `${g.issues.length} problem${g.issues.length === 1 ? "" : "s"}`) : stateChip("good", "no problems")}</div>
     <div class="small" style="margin-top:4px">${g.checked.toLocaleString()} of ${g.files.toLocaleString()} files (${pct}%) re-read and matched in the last ${g.days} days${g.last ? ` · last ${ago(g.last)}` : ""}.
-      <span class="muted">Each file is re-read every ${g.days} days, slowly, and compared with how it was when OneNAS first read it. A file that changed while its size and date didn't was damaged, not edited.</span></div>
+      <span class="muted">Each file is re-read every ${g.days} days, slowly, and compared with how it was when Nasby first read it. A file that changed while its size and date didn't was damaged, not edited.</span></div>
     ${g.issues.length ? `<div class="list" style="margin-top:8px">${g.issues.map(x => `<div class="it"><div class="grow"><div class="name">${x.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${x.item_id}">${esc(x.path)}</a>` : esc(x.path)}</div>
-        <div class="path">Found ${fmtDate(x.found_at)}${x.size != null ? ` · ${fmtBytes(x.size)}` : ""} · ${x.unreadable ? "can't be read · " : ""}${x.has_good_copy ? "OneNAS has a good copy" : "no copy kept: restore it from your backup"}</div></div>
+        <div class="path" style="word-break:normal">${x.drive ? `Since ${fmtDate(x.found_at)} · its folders still show, but nothing on it can be read. If it wasn't unplugged, the drive or its cable is failing`
+          : `Found ${fmtDate(x.found_at)}${x.size != null ? ` · ${fmtBytes(x.size)}` : ""} · ${x.unreadable ? "can't be read · " : ""}${x.has_good_copy ? "Nasby has a good copy" : "no copy kept: restore it from your backup"}`}</div></div>
         <div class="row" style="gap:6px">${x.has_good_copy ? `<button class="sm primary" data-act="intgRestore" data-id="${x.id}">Put back the good copy</button>` : ""}
-          <button class="sm" data-act="intgAccept" data-id="${x.id}" title="${x.unreadable ? "You've put a good copy in its place" : "You changed it with something that kept its date"}">It's fine</button></div></div>`).join("")}</div>
+          ${x.drive ? `<button class="sm" data-act="intgAccept" data-id="${x.id}" data-drive="1" title="Whether it can be read now">Look again</button>`
+            : `<button class="sm" data-act="intgAccept" data-id="${x.id}" title="${x.unreadable ? "You've put a good copy in its place" : "You changed it with something that kept its date"}">It's fine</button>`}</div></div>`).join("")}</div>
       <p class="small muted" style="margin-top:8px">More than one or two of these, or new ones every month, usually means a disk or memory is failing: check Drives below and the NAS's own disk health.</p>` : ""}</div>`;
 }
 
-/** What the check found of its files: they changed without being saved, or the disk doesn't give them back */
-const found = (g: Integrity) => { const n = g.issues.filter(x => x.unreadable).length; return !n ? "changed by itself" : n === g.issues.length ? "can't be read" : "changed by itself or can't be read"; };
+/** What the check found: drives that give nothing back, and files that changed without being saved or that the disk doesn't give back */
+function found(g: Integrity) {
+  const files = g.issues.filter(x => !x.drive), drives = g.issues.length - files.length, n = files.filter(x => x.unreadable).length;
+  return [drives ? `${drives === 1 ? "A whole drive" : `${drives} whole drives`} can't be read` : "", files.length
+    ? `${files.length} file${files.length === 1 ? "" : "s"} ${!n ? "changed by itself" : n === files.length ? "can't be read" : "changed by itself or can't be read"}` : ""].filter(Boolean).join(", ");
+}
 
 /** Home: a line in Storage & backups when the check found something */
 export const integrityHomeRow = (g: Integrity | null) => g && g.issues.length
-  ? `<div class="hrow">${icon("shield")}<span class="grow"><b class="warnt">${g.issues.length} file${g.issues.length === 1 ? "" : "s"} ${found(g)}</b></span><a class="small" href="#/status">See</a></div>` : "";
+  ? `<div class="hrow">${icon("shield")}<span class="grow"><b class="warnt">${found(g)}</b></span><a class="small" href="#/status">See</a></div>` : "";
 
 /** A file's details: its kept versions */
 export const versionsHTML = (it: Item) => (it.versions ?? 0) > 1
@@ -68,11 +74,11 @@ export const actions = {
     toast("Put back"); if (stillOpen(id)) await openPreview(id);
   }),
   intgRestore: el => guard(async () => {
-    if (!confirm("Put back the good copy OneNAS kept? The damaged file is replaced.")) return;
+    if (!confirm("Put back the good copy Nasby kept? The damaged file is replaced.")) return;
     await api(`/api/integrity/${el.dataset.id}/restore`, { method: "POST" }); toast("Good copy put back"); refreshIntegrity();
   }),
   intgAccept: el => guard(async () => {
-    if (!confirm("Mark this file as changed on purpose? Its contents now become the ones it's checked against.")) return;
+    if (!el.dataset.drive && !confirm("Mark this file as changed on purpose? Its contents now become the ones it's checked against.")) return;
     await api(`/api/integrity/${el.dataset.id}/accept`, { method: "POST" }); refreshIntegrity();
   }),
 } satisfies Actions;

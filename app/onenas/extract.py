@@ -268,23 +268,26 @@ def tika_up() -> bool:
 def retry_failed(conn) -> int:
     """Files that couldn't be read or filed get three more tries by themselves, after an hour, six hours
     and a day and a half: most failures pass (a busy disk, a reader out of memory, an AI that timed out).
-    Ones that stopped OneNAS itself ("gave up") wait for you."""
+    Ones that stopped Nasby itself ("gave up") wait for you."""
     return conn.execute("""UPDATE items SET status = CASE WHEN error LIKE 'ai:%%' THEN 'extracted' ELSE 'new' END, error = NULL, tries = tries + 1
                            WHERE status = 'error' AND tries < 3 AND coalesce(error, '') NOT LIKE 'gave up:%%'
                              AND updated_at < now() - interval '1 hour' * power(6, tries)""").rowcount
 
 
 def retry_unread(conn) -> int:
-    """Files marked as errors only because Tika was away (OneNAS did that before 0.21.3) are read again."""
-    return conn.execute("""UPDATE items SET status = 'new', error = NULL WHERE status = 'error' AND
-                           (error LIKE 'extract: HTTPConnectionPool(%%' OR error LIKE 'extract: (''Connection aborted%%')""").rowcount
+    """Files marked as errors only because Tika was away (Nasby did that before 0.21.3) are read again. So are those that
+    ended as errors for want of the AI's answer, which was Nasby's doing too (up to 0.29.1: a spreadsheet that read like
+    a shipping label, asked about together with other files). Their words are known: they wait for the AI again."""
+    n = conn.execute("""UPDATE items SET status = 'new', error = NULL WHERE status = 'error' AND
+                        (error LIKE 'extract: HTTPConnectionPool(%%' OR error LIKE 'extract: (''Connection aborted%%')""").rowcount
+    return n + conn.execute("UPDATE items SET status = 'extracted', error = NULL, tries = 0 WHERE status = 'error' AND error = %s", ("ai: 'result'",)).rowcount
 
 
-# A file that takes the worker down with it (more memory than OneNAS may use, a crash in a reader) would
+# A file that takes the worker down with it (more memory than Nasby may use, a crash in a reader) would
 # do so again after every restart. So the files being read are written down first. Found there at the next
-# start, they're suspects, read again one at a time; the one that stops OneNAS a second time is given up on.
+# start, they're suspects, read again one at a time; the one that stops Nasby a second time is given up on.
 _suspects: list[int] = []
-GAVE_UP = "gave up: OneNAS stopped twice while reading this file. It may need more memory than OneNAS may use (WORKER_MEMORY in .env)."
+GAVE_UP = "gave up: Nasby stopped twice while reading this file. It may need more memory than Nasby may use (WORKER_MEMORY in .env)."
 
 
 def _ids(raw) -> list[int]:
@@ -300,7 +303,7 @@ def after_a_stop(conn) -> None:
     now, sus = _ids(db.get_state(conn, "reading_now")), _ids(db.get_state(conn, "reading_suspects"))
     if len(now) == 1 and now[0] in sus:
         conn.execute("UPDATE items SET status = 'error', error = %s, updated_at = now() WHERE id = %s AND status = 'new'", (GAVE_UP, now[0]))
-        log.warning("gave up on file %s: OneNAS stopped twice while reading it", now[0])
+        log.warning("gave up on file %s: Nasby stopped twice while reading it", now[0])
         sus.remove(now[0])
     elif now:
         sus = sorted(set(sus) | set(now))

@@ -206,8 +206,8 @@ export const actions = {
     const d = D, here = sameAddress(); if (!d) return;
     if (!d.values.size && !d.stamps.length) { toast("Nothing filled in yet"); return; }
     const o = await askSave(); if (!o) return;
-    let r: { id: number; path: string };
-    try { r = await api<{ id: number; path: string }>("/api/pdf/fill", { method: "POST", body: { item: d.form.id, state: d.form.state, values: Object.fromEntries(d.values), marks: d.stamps.map(s => ({ kind: "stamp", ...s })), lock: o.lock, ...(o.replace ? { replace: true } : { name: o.name }) } }); }
+    let r: { id: number | null; path: string };
+    try { r = await api<{ id: number | null; path: string }>("/api/pdf/fill", { method: "POST", body: { item: d.form.id, state: d.form.state, values: Object.fromEntries(d.values), marks: d.stamps.map(s => ({ kind: "stamp", ...s })), lock: o.lock, ...(o.replace ? { replace: true } : { name: o.name }) } }); }
     catch (e) {
       // Refused because the PDF is no longer the one these boxes were read from (pdf_tools.Changed, by its words)? A draft is kept for
       // as long as the tab is open, so without this it could never be saved. Read the form as it is now and keep what was filled in, to
@@ -219,6 +219,7 @@ export const actions = {
     }
     drafts.delete(d.form.id); toast(`Saved ${r.path}`, 5000);
     if (!here()) return;                                         // another page, or another form, was opened while it was being saved
+    if (!r.id) return;                                           // its folder was locked meanwhile: it isn't listed, and can't be opened
     if (o.replace) await viewForm({}, String(r.id)); else { D = { ...d, values: new Map(), stamps: [] }; drafts.set(d.form.id, D); draw(); }
     if (here()) openPreview(r.id); }),
 } satisfies Actions;

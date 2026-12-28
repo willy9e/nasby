@@ -38,7 +38,7 @@ def _write(rel, body=b"x"):
 
 
 def _file(rel, body=b"x"):
-    """A file on the disk that OneNAS knows, as after a scan a minute ago. Its number."""
+    """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
     from onenas import db, scanner
     _write(rel, body)
     with db.connect() as c:
@@ -193,7 +193,7 @@ def test_no_folder_is_locked_where_it_was_while_its_on_its_way_to_another_place(
     monkeypatch.setattr(organize, "_transfer", slowly)
     assert cl.post("/api/fs/move", json={"folders": ["Box"], "to": "Else"}).json() == {"moved": 1, "errors": []}
     said.pop("waits").join(20)
-    assert said == {"busy": (409, {"detail": organize.BUSY}), "then": (400, {"detail": "Pick a folder inside OneNAS"})}
+    assert said == {"busy": (409, {"detail": organize.BUSY}), "then": (400, {"detail": "Pick a folder inside Nasby"})}
     assert cl.get("/api/locked").json()["folders"] == []    # nothing says that it's locked when it isn't
     assert _lock(cl, "Else/Box/IDs") == {"folders": ["Else/Box/IDs"], "forgot": 1}
     _scan()
@@ -214,7 +214,7 @@ def _disks(state, places):
 
 @pytest.mark.parametrize("known", [True, False], ids=["by its UUID", "by its place"])
 def test_whats_locked_on_a_volume_stays_locked_when_the_volumes_folder_gets_another_name(cl, tmp_path_factory, monkeypatch, known):
-    """Drives & folders gives the folder of a volume another name. The lock stayed with the old one, and when OneNAS had started
+    """Drives & folders gives the folder of a volume another name. The lock stayed with the old one, and when Nasby had started
     again it read in what was locked, for every account to find."""
     from onenas import db, storage
     state, ed = tmp_path_factory.mktemp("state"), _account(cl, "Ed")
@@ -227,7 +227,7 @@ def test_whats_locked_on_a_volume_stays_locked_when_the_volumes_folder_gets_anot
         assert r.status_code == 200, r.text
 
     def started_again(**names):
-        """The updater has started OneNAS with the new list: the disk is at its new name, and nothing at the old one."""
+        """The updater has started Nasby with the new list: the disk is at its new name, and nothing at the old one."""
         for was, now in names.items():
             os.rmdir(_full(now)), os.rename(_full(was), _full(now)), os.makedirs(_full(was))
         with db.connect() as c:
@@ -244,7 +244,7 @@ def test_whats_locked_on_a_volume_stays_locked_when_the_volumes_folder_gets_anot
     # one gets another name, and so does the stick, which the NAS mounts at another place since it was plugged in again
     _disks(state, {"/volume2": one, "/mnt/sdc": two} if known else {"/volume2": one, "/mnt/sdb": two})
     index(_volume2="Films", **{"_mnt_sdc" if known else "_mnt_sdb": "Holiday"})
-    for path in ("Media/Vault", "T7/IDs"):          # they're still there until OneNAS starts again
+    for path in ("Media/Vault", "T7/IDs"):          # they're still there until Nasby starts again
         assert cl.get("/api/browse", params={"path": path}).json() == {"path": path, "folders": [], "files": [], "locked": True}
     started_again(Media="Films", T7="Holiday")
     assert _listed() == ["Films/Vaults/a.txt", "Holiday/b.txt", "In/Vault/c.txt"]
@@ -306,7 +306,7 @@ def test_a_folder_locked_by_the_address_of_a_link_to_it_is_locked(cl):
     os.symlink("..", _full("In/Top")), os.symlink("/", _full("In/Out")), os.symlink("nowhere", _full("In/Dead"))
     for path in ("In/Top", "In/Out", "In/Dead", "In/note.txt"):
         r = cl.post("/api/locked", json={"path": path})
-        assert (r.status_code, r.json()["detail"]) == (400, "Pick a folder inside OneNAS"), path
+        assert (r.status_code, r.json()["detail"]) == (400, "Pick a folder inside Nasby"), path
 
 
 def test_browse_shows_a_locked_folder_the_same_by_the_address_of_a_link_to_the_one_around_it(cl):
@@ -342,7 +342,7 @@ def test_a_locked_folder_thats_moved_elsewhere_with_a_link_left_in_its_place_sta
         assert _listed() == ["In/note.txt"] and cl.get("/api/locked").json()["folders"] == ["Big disk/Vault"]
         assert ed.get("/api/search", params={"q": "plans"}).json()["results"] == []
     # one whose disk isn't there keeps its lock as it is
-    os.rename(_full("Big disk"), _full("Away"))
+    os.rename(_full("Big disk"), os.path.normpath(_full("")) + "-away")
     _scan()
     assert cl.get("/api/locked").json()["folders"] == ["Big disk/Vault"]
 
@@ -701,7 +701,7 @@ def _moves_before_the_lock(cl):
     assert cl.post("/api/fs/rename", json={"item_id": ids["Docs/Vault/old.txt"], "name": "new.txt"}).status_code == 200
     assert cl.post("/api/fs/trash", json={"item_ids": [ids["Docs/Vault/back.txt"], ids["Docs/Vault/gone.txt"]]}).json()["trashed"] == 2
     assert cl.post("/api/trash/restore", json={"paths": ["_to_delete/Docs/Vault/back.txt"]}).status_code == 200
-    # one that went there by way of a link is recorded where that leads to by now. An older OneNAS wrote down the way
+    # one that went there by way of a link is recorded where that leads to by now. An older Nasby wrote down the way
     from onenas import db
     with db.connect() as c:
         assert c.execute("UPDATE moves SET to_path = 'In/Short/bill.txt' WHERE to_path = 'Docs/Vault/bill.txt'").rowcount == 1
@@ -710,7 +710,7 @@ def _moves_before_the_lock(cl):
 
 
 def test_undo_takes_nothing_out_of_a_folder_locked_since_and_puts_nothing_into_it(cl):
-    """OneNAS moves nothing in a locked folder. But a file that it had taken there before that was locked came out again with
+    """Nasby moves nothing in a locked folder. But a file that it had taken there before that was locked came out again with
     Undo in History, without the password, and the next scan listed it for everybody. Another one went in that way."""
     moves = _moves_before_the_lock(cl)
     _lock(cl, "Docs/Vault")
@@ -808,7 +808,7 @@ def test_an_original_isnt_put_back_into_a_folder_locked_since(cl):
 # ---------------------------------------------------------------- Analytics
 def _measured(monkeypatch, *files, walked=None):
     """The daily look at what takes the room on the volume, after these files were put there: of the whole volume, or of
-    OneNAS's own folder when that's all there is to be seen."""
+    Nasby's own folder when that's all there is to be seen."""
     from onenas import analytics, db
     monkeypatch.setattr(analytics, "VOLUME", walked or "/tmp/does-not-exist"), monkeypatch.setattr(analytics, "VOLUME_HOST", "/volume1")
     for path in files:
@@ -855,8 +855,8 @@ def test_analytics_names_nothing_thats_in_a_locked_folder_until_its_opened(cl, m
 
 
 def test_a_locked_folder_is_found_wherever_onenas_is_on_the_volume(cl, tmp_path, monkeypatch):
-    """The whole volume is measured, and OneNAS's own folder is one of those on it. A share that only has the name of a
-    locked folder is an ordinary one, but not OneNAS's own folder that shows a second time, as on pooled drives."""
+    """The whole volume is measured, and Nasby's own folder is one of those on it. A share that only has the name of a
+    locked folder is an ordinary one, but not Nasby's own folder that shows a second time, as on pooled drives."""
     from onenas import config, db
     top, ed = str(tmp_path / "volume"), _account(cl, "Ed")
     monkeypatch.setattr(config, "DATA_ROOT", top + "/nas")
@@ -867,7 +867,7 @@ def test_a_locked_folder_is_found_wherever_onenas_is_on_the_volume(cl, tmp_path,
     for who, more in ((cl, {"nas/Vault"}), (ed, set())):
         folders, macs = _takes_the_room(who)
         assert folders.keys() == everybodys | more and macs == {films}
-    # what an older version had measured doesn't say where OneNAS's folder is: each of that name counts as the locked one then
+    # what an older version had measured doesn't say where Nasby's folder is: each of that name counts as the locked one then
     with db.connect() as c:
         kept = json.loads(db.get_state(c, "analytics_volume"))
         db.set_state(c, "analytics_volume", json.dumps({k: v for k, v in kept.items() if k not in ("home", "host", "tops")}))

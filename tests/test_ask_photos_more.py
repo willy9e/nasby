@@ -1,4 +1,4 @@
-"""Asking for photos (addon_ai/ask.py), together with what the rest of OneNAS holds about them: whose they are, which are
+"""Asking for photos (addon_ai/ask.py), together with what the rest of Nasby holds about them: whose they are, which are
 sensitive, which are Live Photos, when they were taken, and that there can be very many of them."""
 import contextlib
 import json
@@ -161,3 +161,24 @@ def test_an_account_is_shown_told_of_and_counted_only_what_it_may_see(cl):
         names, said = _ask(mom, q)
         assert set(names) == {"ours.jpg", "hers.jpg"} and said.startswith("2 photos "), (q, said)
         assert "bath.jpg" in _ask(dad, q)[0], q
+
+
+def test_and_by_the_day_as_the_document_reader_keeps_it(cl):
+    """The usual pictures, JPEG and HEIC, have their day under the document reader's name for it, and only Nasby's own name
+    was asked, which RAW pictures and videos have: for nearly every photo Ask and Photos went by the day of the copy after
+    all. And a day that never was (a clock that was never set, a 30th of February) took the whole answer down, under
+    either name: such a photo goes by the date of its file."""
+    from onenas import db
+    with db.connect() as c:
+        sam = _person(c, "Sam")
+        _photo(c, "Trip/june.jpg", 0.30, [sam], mtime="2026-12-01", meta=Jsonb({"exif:DateTimeOriginal": "2024-06-05T10:00:00"}))
+        _photo(c, "Trip/march.heic", 0.29, [sam], mtime="2026-03-01")
+        _photo(c, "Trip/unset.jpg", 0.28, [sam], mtime="2026-02-01", meta=Jsonb({"exif:DateTimeOriginal": "0000-00-00T00:00:00"}))
+        _photo(c, "Trip/never.arw", 0.27, [sam], mtime="2026-01-01", meta=Jsonb({"DateTimeOriginal": "2024-06-31T10:00:00"}))
+    newest = ["march.heic", "unset.jpg", "never.arw", "june.jpg"]
+    assert [p["name"] for p in cl.get("/api/photos/nas").json()["items"]] == newest
+    assert _ask(cl, "photos of Sam") == (newest, "4 photos of Sam, newest first.")
+    for who in ("Sam", "a dog"):
+        assert _ask(cl, f"photos of {who} from June 2024")[0] == ["june.jpg"], who
+        assert _ask(cl, f"photos of {who} from December 2026")[0] == [], who
+        assert _ask(cl, f"photos of {who} in 2026")[0] == ["march.heic", "unset.jpg", "never.arw"], who

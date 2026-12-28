@@ -6,5 +6,5 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_the_readme_shows_the_same_yaml():
     readme = (ROOT / "README.md").read_text()
-    shown = readme.split("```yaml\n# Installs OneNAS", 1)[1].split("```", 1)[0]
-    assert "# Installs OneNAS" + shown == (ROOT / "onenas-install.yml").read_text()
+    shown = readme.split("```yaml\n# Installs Nasby", 1)[1].split("```", 1)[0]
+    assert "# Installs Nasby" + shown == (ROOT / "onenas-install.yml").read_text()

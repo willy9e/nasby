@@ -24,10 +24,10 @@ const open = (href: string, text: string) => `<a href="${esc(href)}" target="_bl
 const STEPS: Record<Guided, Record<"connect" | "route", () => string>> = {
   cloudflare: {
     connect: () => `<p class="small">You need a free Cloudflare account and a domain that's on it.</p><ol class="small">
-      <li>Open <b>${open(CF.page, `${CF.networking} → ${CF.tunnels}`)}</b> at Cloudflare, press <b>${CF.create}</b> and name it <code>onenas</code>.
+      <li>Open <b>${open(CF.page, `${CF.networking} → ${CF.tunnels}`)}</b> at Cloudflare, press <b>${CF.create}</b> and name it <code>nasby</code>.
         ${picture(`Under ${CF.networking}, open ${CF.tunnels}, then press ${CF.create} at the top right.`,
           `<span style="display:flex;gap:6px;align-items:start"><span style="display:grid;gap:4px">${plain(CF.networking)}${box(CF.tunnels)}</span><span style="margin-left:auto">${press(`+ ${CF.create}`)}</span></span>`)}</li>
-      <li>Choose <b>${CF.docker}</b> and copy the command. Don't run it: paste it here and OneNAS does the rest.
+      <li>Choose <b>${CF.docker}</b> and copy the command. Don't run it: paste it here and Nasby does the rest.
         ${picture(`Choose ${CF.docker}, then copy the command it shows.`, press(CF.docker), box("docker run … --token …"))}</li></ol>`,
     route: () => `<ol class="small" start="3">
       <li>Under <b>${open(CF.page, `${CF.networking} → ${CF.tunnels}`)}</b>, click your tunnel's name. On its page open the <b>${CF.routes}</b> tab, press <b>${CF.addRoute}</b> and choose <b>${CF.published}</b>.
@@ -36,7 +36,7 @@ const STEPS: Record<Guided, Record<"connect" | "route", () => string>> = {
           `<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${plain("Overview")}${box(CF.routes)}${plain("Live logs")}<span style="margin-left:auto">${press(`+ ${CF.addRoute}`)}</span></span>`, box(CF.published))}</li>
       <li>In <b>${CF.sub}</b> type a name such as <code>share</code>, choose your <b>${CF.domain}</b> and leave <b>${CF.path}</b> empty. In <b>${CF.serviceURL}</b> paste <code>${LINKS_ADDRESS}</code> ${copy(LINKS_ADDRESS)}, then press <b>${CF.addRoute}</b>.
         ${picture(`${CF.sub} share, your ${CF.domain}, ${CF.path} empty, ${CF.serviceURL} ${LINKS_ADDRESS}, then press ${CF.addRoute}.`, entry(CF.sub, "share"), entry(CF.domain, "example.com"), entry(CF.path, "\u00a0"), entry(CF.serviceURL, LINKS_ADDRESS, true), press(CF.addRoute))}</li></ol>
-      <p class="small">OneNAS notices by itself and tests it.</p>`,
+      <p class="small">Nasby notices by itself and tests it.</p>`,
   },
   pangolin: {
     connect: () => `<ol class="small">

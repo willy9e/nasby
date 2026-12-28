@@ -1,4 +1,4 @@
-"""Made-up household documents with their right answers, to see how well a model (or OneNAS's own rules) reads them."""
+"""Made-up household documents with their right answers, to see how well a model (or Nasby's own rules) reads them."""
 D = []
 
 

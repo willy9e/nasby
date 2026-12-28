@@ -1,6 +1,6 @@
-"""Download diagnostics (System check): one text file that says how this OneNAS is doing, to send along
+"""Download diagnostics (System check): one text file that says how this Nasby is doing, to send along
 with a problem instead of running commands on the NAS. Versions, containers, settings that aren't secret,
-how much is indexed and what failed, the last scans, the database's size, the drives as OneNAS sees them,
+how much is indexed and what failed, the last scans, the database's size, the drives as Nasby sees them,
 and the last warnings from each process. No file contents, no passwords, keys or tokens (and anything that
 looks like one in a warning is blanked). It does name files that couldn't be read: that's usually the clue. But
 nothing that's in somebody's private folder or in a locked one: whoever it's sent to has no business there."""
@@ -96,7 +96,7 @@ def build() -> str:
                 f = named(r["f"])
                 n[f] = n.get(f, 0) + r["n"]
             return ", ".join(f"{f} {k:,}" for f, k in sorted(n.items(), key=lambda fk: -fk[1])[:most]) or "none"
-        out.append(f"OneNAS {__version__} diagnostics, {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+        out.append(f"Nasby {__version__} diagnostics, {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
         out.append("No file contents, passwords, keys or tokens. It names files that couldn't be read, but nothing that's in a private folder or in one that's locked.")
 
         part("this NAS", lambda: [f"processor: {os.cpu_count()} cores, {platform.machine()}", f"memory: {_mem_total()}", f"kernel: {platform.release()}",
@@ -108,7 +108,7 @@ def build() -> str:
             from . import apps, tasks
             rows = apps.listing()["apps"]
             project = next((a["project"] for a in rows if a["service"] == "worker" and "onenas" in a["image"]), "")
-            # OneNAS's own; never the other apps on this NAS
+            # Nasby's own; never the other apps on this NAS
             mine = [a for a in rows if (a["project"] == project if project else "onenas" in str(a.get("image")))]
             lines = [f"{a.get('service') or a.get('name')}: {a.get('state')}, cpu {a.get('cpu')}, memory {a.get('mem')}, image {a.get('image')}" for a in mine]
             procs = tasks._processes(c)
@@ -227,7 +227,7 @@ def build() -> str:
 
         part("drives and volumes", lambda: storage.details_text(c).splitlines())
         part("updates (end of the log)", lambda: [scrub(x) for x in _tail("update.log", 40)])
-        part("containers restarted by OneNAS", lambda: _tail("restarts.log", 20))
+        part("containers restarted by Nasby", lambda: _tail("restarts.log", 20))
         logs = keeplog.recent(c)
         for p in ("worker", "intake", "web"):
             section(f"last warnings: {p}", *([scrub(named(x)) for x in logs.get(p, [])] or ["(none)"]))
@@ -239,5 +239,5 @@ def build() -> str:
 def download():
     if not accounts.runs_it():
         raise HTTPException(403, "Only the owner can do that")
-    name = f"onenas-diagnostics-{datetime.now().strftime('%Y-%m-%d-%H%M')}.txt"
+    name = f"nasby-diagnostics-{datetime.now().strftime('%Y-%m-%d-%H%M')}.txt"
     return PlainTextResponse(build(), headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

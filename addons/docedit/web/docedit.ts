@@ -1,4 +1,4 @@
-// Document editor: ONLYOFFICE in a page of OneNAS (its server runs on the NAS; see docedit.py)
+// Document editor: ONLYOFFICE in a page of Nasby (its server runs on the NAS; see docedit.py)
 import type { Actions, Item, Params } from "@core/types";
 import { $maybe, api, esc, guard, icon, toast } from "@core/dom";
 import { canManage } from "@core/browse";

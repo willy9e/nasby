@@ -12,23 +12,23 @@ const TIPS: Record<string, string> = {
   ask: "Ask can do things as well: try “move all 2024 bills to Taxes”. You see the list before anything moves.",
   browse: "Select files to share, tag, move or combine them into one PDF.",
   photos: "Select photos to add them to an album, or save a search as an album that keeps itself up to date.",
-  people: "Name a face once and OneNAS finds the rest. Merge two groups if it split someone up.",
+  people: "Name a face once and Nasby finds the rest. Merge two groups if it split someone up.",
   albums: "A smart album fills itself: save any search as one.",
-  library: "Tap a movie or episode to play it here. OneNAS remembers where you stopped, on every device.",
+  library: "Tap a movie or episode to play it here. Nasby remembers where you stopped, on every device.",
   automations: "“When a file like this arrives, do that.” Start from an example, and see what it would have done before you turn it on.",
   review: "Approve what looks right, or correct the folder first.",
-  tasks: "Everything OneNAS is doing or waiting to do. Pause or slow it down here when the NAS is busy.",
+  tasks: "Everything Nasby is doing or waiting to do. Pause or slow it down here when the NAS is busy.",
   cleanup: "Nothing here is deleted for good: it goes to the Trash first.",
   pdf: "Tap a page to sign it, type on it or black something out. Drag pages to reorder them.",
   form: "Save your name and address under Options, then “Use my details” fills them in on any form.",
   scan: "Take several photos and they become one PDF you can search.",
-  status: "“Check everything” tries each part of OneNAS for real and says how to fix what doesn't work.",
+  status: "“Check everything” tries each part of Nasby for real and says how to fix what doesn't work.",
   offline: "Files you keep offline open on this device without a connection.",
   deadlines: "Due dates come from your documents.",
 };
 /** What only the owner can do there, said after the tip */
 const OWNER_TIPS: Record<string, string> = { deadlines: "Subscribe from your phone's calendar in Settings → Connections.",
-  review: "When you correct one, OneNAS offers to make a rule so it gets the next one right." };
+  review: "When you correct one, Nasby offers to make a rule so it gets the next one right." };
 let now = "";
 
 export function showTip(route: string) {

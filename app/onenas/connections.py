@@ -1,6 +1,6 @@
 """Connections: calendar feed, Home Assistant, notifications, speech-to-text, photo descriptions,
 cloud drives. The calendar feed and Home Assistant URLs carry their own private token (calendar
-apps and Home Assistant can't sign in), so they work without the OneNAS password; anyone with
+apps and Home Assistant can't sign in), so they work without the Nasby password; anyone with
 the link can read what they show, so they can be changed (rotated) at any time."""
 import hmac
 import json
@@ -62,8 +62,8 @@ def calendar_feed(token: str, request: Request):
             "SELECT id, name, path, title, doc_type, correspondent, amount, expires FROM items "
             "WHERE expires BETWEEN current_date - 60 AND current_date + 730 ORDER BY expires LIMIT 2000").fetchall()
     base, stamp = _base(request), datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OneNAS//Coming up//EN", "CALSCALE:GREGORIAN",
-             "X-WR-CALNAME:OneNAS - Coming up", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nasby//Coming up//EN", "CALSCALE:GREGORIAN",
+             "X-WR-CALNAME:Nasby - Coming up", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"]
     for r in rows:
         what = r["title"] or r["name"]
         extra = " · ".join(x for x in (r["doc_type"], r["correspondent"], f"${r['amount']:,.2f}" if r["amount"] is not None else "") if x)
@@ -118,9 +118,9 @@ HA_SENSORS = [("Review", "review", "mdi:inbox-arrow-down", None), ("Inbox", "inb
 def ha_yaml(url):
     s = [f"rest:\n  - resource: {url}\n    scan_interval: 300\n    sensor:"]
     for name, key, icon, unit in HA_SENSORS:
-        s.append(f"      - name: \"OneNAS {name}\"\n        unique_id: onenas_{key}\n        value_template: \"{{{{ value_json.{key} }}}}\"\n"
+        s.append(f"      - name: \"Nasby {name}\"\n        unique_id: onenas_{key}\n        value_template: \"{{{{ value_json.{key} }}}}\"\n"
                  f"        icon: {icon}" + (f"\n        unit_of_measurement: \"{unit}\"" if unit else ""))
-    s.append("    binary_sensor:\n      - name: \"OneNAS update available\"\n        unique_id: onenas_update\n"
+    s.append("    binary_sensor:\n      - name: \"Nasby update available\"\n        unique_id: onenas_update\n"
              "        value_template: \"{{ value_json.update_available }}\"")
     return "\n".join(s)
 
@@ -166,7 +166,7 @@ def notify_test():
     if not notify.enabled():
         raise HTTPException(400, "Pick a service and fill in its details, then Save, first.")
     try:
-        went = notify.send("OneNAS test", "Notifications are working. You'll get alerts and a daily summary here.", "", "test")
+        went = notify.send("Nasby test", "Notifications are working. You'll get alerts and a daily summary here.", "", "test")
     except notify.NotifyError as e:
         return {"ok": False, "message": str(e)}
     got, failed = [n for n, why in went if not why], [n for n, why in went if why]
@@ -201,7 +201,7 @@ def transcribe_test(body: dict = Body(default={})):
         except media_text.TranscribeError as e:
             return {"ok": False, "message": str(e)}
         except OSError:
-            return {"ok": False, "message": "ffmpeg, which makes the sound for the test, can't be started. Update OneNAS, then test again."}
+            return {"ok": False, "message": "ffmpeg, which makes the sound for the test, can't be started. Update Nasby, then test again."}
         except subprocess.TimeoutExpired:
             return {"ok": False, "message": "The NAS took more than half a minute to make the sound for the test. Try again when it's less busy."}
     return {"ok": True, "message": f"Connected: the server answered in {time.time() - t0:.1f}s"}

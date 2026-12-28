@@ -3,7 +3,7 @@ import { $, UI, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, snip, tgtEl, to
 import { rerenderItems } from "./events";
 import { pref } from "./prefs";
 import { can, parseHash, render } from "./router";
-import { S } from "./state";
+import { S, sameAddress } from "./state";
 
 export function extBadge(it: ThumbOf) { return `<span class="badge-ext">${esc((it.ext || "").replace(".", "") || it.kind || "file").slice(0, 5)}</span>`; }
 
@@ -141,6 +141,11 @@ export function layoutButtons() {
 /** Everything selected is a PDF or a picture */
 const canCombine = () => { const k = S.results.filter(r => S.sel.has(r.id)); return k.length === S.sel.size && k.every(r => r.kind === "pdf" || r.kind === "image"); };
 
+/** How many things are being done to the ticked files right now (atWork). Meanwhile a line says so in the bar's place: the bar is
+ *  there, for the files that are ticked, but not to be seen or pressed. */
+let busy = 0;
+const showBar = (bar: HTMLElement | null) => { if (bar) bar.style.display = busy ? "none" : ""; };
+
 export function updateBulk() {
   let bar = $(".bulkbar");
   if (!S.sel.size) { bar?.remove(); return; }
@@ -148,19 +153,35 @@ export function updateBulk() {
   // what may be done to the ones selected, as far as they're on this page (the NAS asks again for each)
   const paths = S.results.filter(r => S.sel.has(r.id)).map(r => r.path), edit = can("organize", ...paths);
   bar.innerHTML = `<strong>${S.sel.size} selected</strong>${edit ? `<button class="sm" data-act="bulkAddTag">Add tag</button><button class="sm" data-act="bulkRmTag">Remove tag</button><button class="sm" data-act="bulkCat">Set category</button><button class="sm" data-act="bulkRename">Rename…</button>` : ""}<button class="sm" data-act="albumAddSel">Add to album</button><button class="sm" data-act="keepOfflineSel">Keep offline</button>${canCombine() && can("add", ...paths) ? `<button class="sm" data-act="pdSel">${S.sel.size > 1 ? "Combine into a PDF" : "Edit pages"}</button>` : ""}${edit ? `<button class="sm" data-act="fsMoveSel">Move to…</button>` : ""}${can("delete", ...paths) ? `<button class="sm" data-act="fsTrashSel">Delete</button>` : ""}<button class="sm" data-act="selAll">All on page</button><button class="sm" data-act="selClear">Clear</button>`;
+  showBar(bar);
+}
+
+/** "1 file", "3,000 files" */
+export const nFiles = (n: number) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
+
+/** What's done to many files at once takes the NAS a while when they are thousands. As long as it does, a line says so, as one
+ *  does for an upload, and the bar over the ticked files is away: pressed again meanwhile, it sent the same files off once more.
+ *  It's back after, on whatever page has one by then, for what is ticked there. */
+export async function atWork<T>(what: string, run: () => Promise<T>): Promise<T> {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = what; document.body.appendChild(t);
+  busy++; showBar($(".bulkbar"));
+  try { return await run(); } finally { busy--; t.remove(); showBar($(".bulkbar")); }
 }
 
 export async function bulkEdit(body: { add_tags?: string[]; remove_tags?: string[]; category?: string }) {
   await guard(async () => {
-    await api("/api/items/bulk", { method: "POST", body: { ids: [...S.sel], ...body } });
-    toast(`Updated ${S.sel.size} files`); S.sel.clear(); updateBulk(); render();
+    // The files and the page as they are when it's pressed. Once the NAS has answered another page may be open, with ticks of its
+    // own: that one isn't drawn again, which would lose what's typed or half done there
+    const ids = [...S.sel], here = sameAddress();
+    await atWork(`Updating ${nFiles(ids.length)}…`, () => api("/api/items/bulk", { method: "POST", body: { ids, ...body } }));
+    toast(`Updated ${nFiles(ids.length)}`); if (here()) render();
   });
 }
 
 export function chooseCategory() {
   return new Promise<{ v: string } | null>(res => {
     const bg = document.createElement("div"); bg.className = "modal-bg";
-    bg.innerHTML = `<div class="modal"><h2>Set category</h2><select id="bcat" style="width:100%"><option value="">(none)</option>${S.cfg.categories.map(c => `<option>${esc(c)}</option>`).join("")}</select><div class="actions" style="justify-content:flex-end"><button data-m="cancel">Cancel</button><button class="primary" data-m="ok">Apply</button></div></div>`;
+    bg.innerHTML = `<div class="modal"><h2>Set category</h2><select id="bcat" aria-label="Category" style="width:100%"><option value="">(none)</option>${S.cfg.categories.map(c => `<option>${esc(c)}</option>`).join("")}</select><div class="actions" style="justify-content:flex-end"><button data-m="cancel">Cancel</button><button class="primary" data-m="ok">Apply</button></div></div>`;
     bg.onclick = e => { const m = tgtEl(e).dataset.m; if (e.target === bg || m === "cancel") { bg.remove(); res(null); } if (m === "ok") { const v = $<HTMLInputElement>("#bcat").value; bg.remove(); res({ v }); } };
     document.body.appendChild(bg);
   });

@@ -1,4 +1,4 @@
-"""Starts the web server, on two ports: OneNAS on 8080, and on 8090 only what somebody was sent a link to (door.py).
+"""Starts the web server, on two ports: Nasby on 8080, and on 8090 only what somebody was sent a link to (door.py).
 
     python -m onenas.serve
 """
@@ -28,7 +28,7 @@ def listen(host: str, port: int) -> list[socket.socket]:
     socks = [_bind(host, port)]
     try:
         socks.append(_bind(host, door.LINKS_PORT))
-    except OSError as e:                 # only with the NAS's own network, where something else may have it. OneNAS itself still starts
+    except OSError as e:                 # only with the NAS's own network, where something else may have it. Nasby itself still starts
         log.warning("Port %s is taken, so shared links have no door of their own: %s", door.LINKS_PORT, e)
     return socks
 

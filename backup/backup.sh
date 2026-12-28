@@ -1,5 +1,5 @@
 #!/bin/sh
-# OneNAS backup. Once a night (and when "Back up now" is pressed), saves OneNAS's own data:
+# Nasby backup. Once a night (and when "Back up now" is pressed), saves Nasby's own data:
 # the database (tags, summaries, filing history, settings) and a copy of .env, into BACKUP_DIR.
 # Your files aren't copied: they stay where they are. Keeps the newest BACKUP_KEEP backups.
 #
@@ -7,7 +7,7 @@
 set -u
 OUT=${OUT:-/backups}                # where backups go (BACKUP_DIR in .env)
 ST=${ST:-/state}                    # shared with the web page: requests and status
-ENVF=${ENVF:-/app.env}              # OneNAS's .env, read-only
+ENVF=${ENVF:-/app.env}              # Nasby's .env, read-only
 KEEP=${BACKUP_KEEP:-14}
 VERIFY_DAYS=${BACKUP_VERIFY_DAYS:-30}   # restore the newest backup into a scratch database this often (0: never)
 HOUR=${BACKUP_HOUR:-3}              # local hour to run at (TZ in .env)
@@ -31,7 +31,7 @@ put() { chmod 644 "$ST/$1.tmp" 2>/dev/null; mv "$ST/$1.tmp" "$ST/$1"; }
 # of a backup, a check or a restore that had failed.
 plain() ( export LC_ALL=C; printf '%s' "$1" | tr -d '"\\' | tr '[:cntrl:]' ' ' | cut -c1-300 | iconv -c -f UTF-8 -t UTF-8 2>/dev/null )
 
-# One of those files, written whole and then put in place. When that can't be done (the disk with OneNAS's state on it
+# One of those files, written whole and then put in place. When that can't be done (the disk with Nasby's state on it
 # is full), what was to be said is kept and tried again at each turn of the loop at the end: the page would go on
 # showing the last thing that could be written, for a backup and a restore "running" and for a check the one before it.
 unsaid_backup=; unsaid_check=; unsaid_restore=
@@ -73,7 +73,7 @@ run_backup() {
     status failed "The database backup failed: $(tail -c 200 "$ST/backup.log")"
     return 1
   fi
-  # A backup is the database with OneNAS's .env beside it, and its settings as a readable file (no passwords or
+  # A backup is the database with Nasby's .env beside it, and its settings as a readable file (no passwords or
   # keys), to load into a fresh install. Without one of them that was there to copy it's no backup: it isn't left
   # looking like one, the day isn't done, and the older ones stay until there's a whole one, one that was made in
   # the same minute too. So the three get their names once all of them are there, and the dump last: the pages and
@@ -131,7 +131,7 @@ verify() {
 }
 
 # A check that was cut short (the NAS restarted, this service was rebuilt) left its scratch database there, as big as
-# OneNAS's own, until the next check: a month, or for good with the check switched off. Nothing is being checked when
+# Nasby's own, until the next check: a month, or for good with the check switched off. Nothing is being checked when
 # this service starts, so it's cleared away then: at the first turn of the loop below at which the database answers.
 # The same when Postgres itself has gone away in the middle of a check (out of memory, or there was no room for a second
 # one as big): asked to clear up right after that it can't yet.
@@ -150,7 +150,7 @@ rstatus() {  # rstatus STATE MESSAGE [ITEMS]
 
 # A backup comes with the counters of its own day, so files added after a restore got numbers that other
 # files had been given since that day, and whatever knows a file by its number (a thumbnail the browser
-# keeps for a week, an offline file, a saved link) showed the wrong one. So before database $1 takes OneNAS's
+# keeps for a week, an offline file, a saved link) showed the wrong one. So before database $1 takes Nasby's
 # place, its counters go past those of the one that's there now. All of them: the pages remember their totals
 # by one too (memo.py). And by a million, because until the moment the two change places a scan may be adding
 # files, thousands a second.
@@ -178,7 +178,7 @@ is_backup() {  # is_backup NUMBER NAME: whether the database with that number is
   other=$(number "$2"); [ -n "$other" ] && [ "$1" -gt "$other" ]
 }
 
-# Which one is about to take OneNAS's place, written to the disk at once (sync): after a power cut this note has
+# Which one is about to take Nasby's place, written to the disk at once (sync): after a power cut this note has
 # to be there, and the request for the restore has to be gone, or it would be done a second time. On a full disk
 # there's none rather than an empty one, which would say that what's in $new can go.
 note() {
@@ -191,9 +191,9 @@ note() {
 unnoted=
 later() { note - "$1" || unnoted=$1; }  # later restore|undo
 
-# Put database $1 in OneNAS's place and keep the one that was there as $before. Everyone's disconnected for a
-# second; OneNAS connects again by itself. All the names change at once or not at all, so whatever goes wrong
-# in between (somebody doesn't leave in time, this service is stopped, the power goes), OneNAS keeps its
+# Put database $1 in Nasby's place and keep the one that was there as $before. Everyone's disconnected for a
+# second; Nasby connects again by itself. All the names change at once or not at all, so whatever goes wrong
+# in between (somebody doesn't leave in time, this service is stopped, the power goes), Nasby keeps its
 # database, and what was kept to go back to is still there. Only the door is closed before that, or everyone
 # would be back in straight away; settle opens it again.
 swap() {  # swap DATABASE restore|undo [ITEMS]
@@ -273,7 +273,7 @@ restore() {  # restore FILE | undo
   case "$1" in
     upload) file="$ST/restore/upload.dump" ;;
     onenas-*.dump) file="$OUT/$(basename "$1")" ;;
-    *) rstatus failed "That isn't a OneNAS backup."; return 1 ;;
+    *) rstatus failed "That isn't a Nasby backup."; return 1 ;;
   esac
   [ -f "$file" ] || { rstatus failed "The backup file isn't there."; return 1; }
   rstatus running "Restoring next to what's here now"
@@ -282,7 +282,7 @@ restore() {  # restore FILE | undo
     give_up "The backup didn't restore, so nothing was changed: $(tail -c 200 "$ST/restore.log")"; return
   fi
   n=$(psql -d "$new" -qAtc "SELECT count(*) FROM items" 2>> "$ST/restore.log" | tr -d ' ')
-  case "$n" in ''|*[!0-9]*) give_up "That backup isn't from OneNAS, so nothing was changed."; return ;; esac
+  case "$n" in ''|*[!0-9]*) give_up "That backup isn't from Nasby, so nothing was changed."; return ;; esac
   # Until you say your files are here too: no scan (it would forget every file it can't find) and no
   # off-site copy (it would clear out the copies there). One that doesn't know this isn't put in place.
   # And nothing has been said yet about where its folders are on this NAS: what the backup remembers of
@@ -311,7 +311,7 @@ cut_short() {
   rm -f "$ST/backup-busy"
   # What there was of it, up to the size of a whole one: nothing else would ever clear it away
   rm -f "$OUT"/.onenas-????-??-??_????.*.part
-  # A restore that was asked for just before this service was stopped, and it's started days later: OneNAS has gone on
+  # A restore that was asked for just before this service was stopped, and it's started days later: Nasby has gone on
   # since, and all of that would make way for the backup. Only looked at here: in the loop below one can rightly
   # have waited this long, behind a backup or a check.
   if [ -n "$(find "$ST/restore-request" -mmin +15 2>/dev/null)" ]; then
@@ -330,7 +330,7 @@ cut_short() {
   how=restore
   case "$(cat "$ST/restore-status.json")" in
     *'"message":"Putting back '*) how=undo; rstatus failed "Going back was interrupted when the backup service restarted." ;;
-    *'"message":"Changing places"'*) rstatus failed "The restore was interrupted when the backup service restarted, just as the two changed places. If OneNAS asks here whether your files are on this NAS, the backup is in place. If not, start it again." ;;
+    *'"message":"Changing places"'*) rstatus failed "The restore was interrupted when the backup service restarted, just as the two changed places. If Nasby asks here whether your files are on this NAS, the backup is in place. If not, start it again." ;;
     *) rstatus failed "The restore was interrupted when the backup service restarted, so nothing was changed. Start it again." ;;
   esac
   [ -z "${PGDATABASE:-}" ] || later "$how"      # what's left of it is put right or cleared away once the database answers
@@ -353,7 +353,7 @@ rested() {
   [ "$gone" -ge "$wait" ] || [ "$gone" -lt 0 ]       # (the clock was put back: it says nothing of how long it's been)
 }
 
-# A new database has no tables until OneNAS has started for the first time. The backup that was begun before that had nothing in
+# A new database has no tables until Nasby has started for the first time. The backup that was begun before that had nothing in
 # it, and System check said until the next night that it couldn't be read. (If the database doesn't answer, the backup says so.)
 filled() { [ "$(PGCONNECT_TIMEOUT=10 psql -qAtc "SELECT to_regclass('public.items') IS NULL" 2>/dev/null)" != t ]; }
 

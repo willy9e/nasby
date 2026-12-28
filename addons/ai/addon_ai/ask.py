@@ -10,7 +10,7 @@ import requests
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import StreamingResponse
 
-from onenas import accounts, config, db, faces, organize, pictures, reading, sensitive, times
+from onenas import accounts, config, db, faces, organize, pictures, reading, scanner, sensitive, times
 from onenas.routes.common import _live_pairs, _taken_sql
 from onenas.routes.search import _reads_on
 
@@ -31,9 +31,11 @@ COLS = ("id, path, name, title, doc_type, correspondent, amount, doc_date, expir
 
 def _in(folder):
     """SQL limiting to one folder (and below), and to what this account may see: like Search, without the pictures
-    marked sensitive when it hides those (their names and summaries would be in the answer)."""
+    marked sensitive when it hides those (their names and summaries would be in the answer). And without what's listed by
+    another road to a locked drive (scanner.locked_roads): the owner's Search still has that, but what's found here is
+    sent to the AI, which never gets to see what's locked."""
     sc, sp = accounts.scope_sql()
-    sc += sensitive.sql()
+    sc += sensitive.sql() + scanner.unlocked_sql("path")
     if not folder:
         return sc, sp
     return " AND path LIKE %s" + sc, [folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%", *sp]
@@ -143,7 +145,7 @@ def totals(c, q, folder=None):
             "rows": rows, "capped": len(rows) == 500}
 
 
-# "Show me all photos with a dog in them" is about what's in the pictures, which the words OneNAS keeps
+# "Show me all photos with a dog in them" is about what's in the pictures, which the words Nasby keeps
 # about a file rarely say. These go to picture search and the people named in photos, not to the AI.
 _NOUN = r"(?P<noun>photos?|pictures?|pics?|images?|snapshots?|videos?|clips?)"
 _LEAD = (r"^(?:please\s+)?(?:(?:can|could|would) you\s+(?:please\s+)?)?"
@@ -215,7 +217,7 @@ def find_photos(c, ask, folder=None):
         return [], f"I can't look for things in {kind} yet: search by what's in the picture is off. {own}, then ask again."
     rows = pictures.search(c, what, MOST_PHOTOS, kind, where, args)
     left = pictures.state(c)["left"] or 0
-    todo = f" OneNAS is still learning what's in your photos ({left:,} to go), so there may be more later." if left else ""
+    todo = f" Nasby is still learning what's in your photos ({left:,} to go), so there may be more later." if left else ""
     if not rows:
         return [], f"No {kind}{there} look like “{what}”.{todo}"
     return rows, (f"{_so_many(rows, kind)}{there} that look{'s' if len(rows) == 1 else ''} like “{what}”, best matches first. "
@@ -296,7 +298,7 @@ def ask(body: dict = Body(...)):
                     src = src + extra
         except Exception as e:          # the database restarting, say. The reply has begun by now, so it's said in it or not at all
             log.warning("Ask couldn't look for files: %s", e)
-            yield json.dumps({"error": "OneNAS couldn't search your files just now. Try again in a moment."}) + "\n"
+            yield json.dumps({"error": "Nasby couldn't search your files just now. Try again in a moment."}) + "\n"
             yield json.dumps({"done": True}) + "\n"
             return
         yield json.dumps({"sources": [{"n": i + 1, "id": r["id"], "title": r["title"] or r["name"],
@@ -322,7 +324,7 @@ def ask(body: dict = Body(...)):
             cites = {r["id"]: i + 1 for i, r in enumerate(src)}
             listed = "; ".join(f"[{cites[r['id']]}] ${float(r['amount']):,.2f}" for r in tot["rows"] if r["id"] in cites)
             when = " and ".join([f"in {', '.join(map(str, tot['years']))}"] * bool(tot["years"]) + [f"on {a}" if a == b else f"from {a} to {b}" for a, b in tot["days"]])
-            context += (f"\n\nTotal OneNAS worked out (use these numbers, don't add them up yourself): "
+            context += (f"\n\nTotal Nasby worked out (use these numbers, don't add them up yourself): "
                         f"{tot['n']} document{'s' if tot['n'] != 1 else ''} with an amount that mention "
                         f"{' and '.join(tot['words'])}{' ' + when if when else ''}: "
                         f"${tot['sum']:,.2f} in all{', by year ' + ', '.join(f'{y}: ${v:,.2f}' for y, v in tot['by_year'].items()) if len(tot['by_year']) > 1 else ''}."
@@ -369,7 +371,7 @@ def ask(body: dict = Body(...)):
                 else:                                   # no closing line: Ollama hangs up like that when a model only repeats itself
                     yield json.dumps({"error": "The AI stopped in the middle of the answer." if begun else "The AI gave no answer."}) + "\n"
         except (requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema, requests.exceptions.InvalidURL):
-            yield json.dumps({"error": "The AI's address isn't one OneNAS can use: it should look like http://192.168.1.20:11434. "
+            yield json.dumps({"error": "The AI's address isn't one Nasby can use: it should look like http://192.168.1.20:11434. "
                               + ("Change it on the AI page." if owner else "The owner of this NAS can change it.")}) + "\n"
         except (requests.RequestException, ValueError):  # ValueError: a line that isn't the AI's. In words, not by the name its program has for what went wrong
             yield json.dumps({"error": "The AI stopped answering." if begun else "The AI isn't answering right now."}) + "\n"

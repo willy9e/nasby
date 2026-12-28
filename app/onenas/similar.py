@@ -2,7 +2,7 @@
 original copy, a screenshot of a photo), not just byte-identical files. Each photo gets a small
 fingerprint of what it looks like (a 64-bit difference hash) and a sharpness score. Photos taken
 within 10 minutes of each other whose fingerprints differ in at most 10 of 64 bits are grouped, as
-are identical fingerprints anywhere. In each group OneNAS suggests the best one to keep: the
+are identical fingerprints anywhere. In each group Nasby suggests the best one to keep: the
 sharpest, and the bigger of two about as sharp.
 
 Nothing is removed unless you choose to; the others go to the Trash, where they can be put back.
@@ -14,7 +14,7 @@ from typing import Any, Collection, Sequence
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from . import accounts, activity, config, db, organize, tasks
-from .routes.common import _id, _ids, _live_pairs
+from .routes.common import _camera_sql, _id, _ids, _live_pairs
 
 router = APIRouter()
 WINDOW = 10 * 60          # seconds
@@ -104,7 +104,7 @@ def _excluded_sql(folders: Sequence[str]) -> str:
     run with values for its places: its percent signs are doubled."""
     out = ""
     for f in folders[:50]:
-        f = f.strip().strip("/").replace("\\", "\\\\").replace("'", "''").replace("%", "\\%%").replace("_", "\\_")
+        f = f.strip("/").replace("\\", "\\\\").replace("'", "''").replace("%", "\\%%").replace("_", "\\_")
         if f:
             out += f" AND path NOT LIKE '{f}/%%'"
     return out
@@ -116,9 +116,8 @@ def groups(conn, limit: int | None = 200, strict: str = "normal", exclude: Seque
     `without`: photos (by id) that aren't looked at. Nor are those the account that asks may not see: its groups, the
     best of each and the count are made of its own photos, as if the others weren't on the NAS."""
     from .routes.duplicates import undamaged
-    rows = conn.execute(r"""SELECT id, path, name, phash, sharp, px, size, hash, coalesce(sensitive, false) AS sensitive,
-                                  extract(epoch FROM coalesce(CASE WHEN meta->>'DateTimeOriginal' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'
-                                       THEN (meta->>'DateTimeOriginal')::timestamp AT TIME ZONE 'UTC' END, mtime, now())) AS t
+    rows = conn.execute(rf"""SELECT id, path, name, phash, sharp, px, size, hash, coalesce(sensitive, false) AS sensitive,
+                                  extract(epoch FROM coalesce(({_camera_sql()})::timestamp AT TIME ZONE 'UTC', mtime, now())) AS t
                            FROM items WHERE kind = 'image' AND phash IS NOT NULL AND phash <> 0 AND sharp >= 0
                              AND path NOT LIKE '\_to\_delete/%%'""" + _hide() + undamaged() + _excluded_sql(exclude) + " ORDER BY t", ()).fetchall()
     rows = [r for r in accounts.visible(rows) if r["id"] not in without]
@@ -179,7 +178,9 @@ def similar(limit: int = Query(60, ge=1, le=500)):
         p = prefs.effective(c)
         g, total = groups(c, limit, p["dupes.strict"], p["dupes.exclude"])
         own, op = accounts.scope_items()
-        left = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE kind = 'image' AND phash IS NULL", op).fetchone()["n"]
+        from . import scanner
+        left = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE kind = 'image' AND phash IS NULL{scanner.reachable_sql(c)}",        # (as compute_batch)
+                         op).fetchone()["n"]
         # A Live Photo plays its few seconds here too, as in Photos: they tell two takes apart. (Of the groups that
         # are sent only: clean-up reads all of them.)
         _live_pairs(c, [ph for x in g for ph in x["photos"]])
@@ -205,7 +206,7 @@ def keep(request: Request, body: dict = Body(...)):
         if not k or best not in seen:
             raise HTTPException(404, "The photo to keep isn't there any more")
         if not on_disk(k):
-            raise HTTPException(409, "The photo you're keeping isn't on the disk as OneNAS last saw it, so nothing was moved")
+            raise HTTPException(409, "The photo you're keeping isn't on the disk as Nasby last saw it, so nothing was moved")
         if damaged(c, k):
             raise HTTPException(409, "The bit-rot check found that the photo you're keeping may be damaged, so nothing was moved. Settle that under Status first")
         gone = len(set(remove)) - len(seen[1:])

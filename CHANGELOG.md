@@ -5,6 +5,55 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### A new name
+- OneNAS is now called **Nasby**. Updating keeps everything as it is: nothing to move, nobody is signed out, and older backups and settings files still load. Folders, files and settings on the NAS keep their old `onenas` names.
+
+### For apps
+- An app can save a changed file over the original. The original is kept as an earlier version, and nothing is written if the file changed on the NAS meanwhile.
+- An upload that is sent again after a lost answer no longer has to leave a second copy, when the app gives each file a key of its own.
+- A new folder is no longer made inside one that has been renamed or deleted, unless the app asks for that. Photo backup works as before.
+- Each folder has a number of its own in the list, which stays when you rename or move it in Nasby.
+
+### Safety of your files
+- A file that's moved, or a folder that's moved or renamed, can no longer land in a folder that's left out in Settings, where its tags and earlier versions were forgotten. Nasby says why.
+- A drive that isn't connected, an encrypted folder that isn't unlocked, or a folder that's missing for a moment during a scan no longer loses its tags, albums, people and earlier versions.
+- With a drive unplugged, or another stick in its socket, nothing new is saved in its place: new folders, imports, the inbox, email attachments and cloud drives wait for your own drive. The off-site copy keeps what belongs to it.
+- Before a second copy goes to the Trash, the copy that stays is read from start to end. A drive on which nothing can be read is reported once, as a whole.
+- Folders that end with a space are told apart from their neighbours, and a folder with a comma in its name stays one folder. Photo, movie, TV, book and audiobook folders now go one per line.
+- Folders keep what Settings says about them (copied off-site, Library, left out) when they're renamed or moved, or when a volume's folder gets another name.
+- Restores and backups from another NAS keep your files, tags and volume list, and say what's wrong when they can't go on.
+- A folder, drive or link to a drive can't be renamed or moved by a roundabout way, and nothing can be moved into another app's library.
+- Live Photos move, go to the Trash and are renamed together with their short video.
+
+### Privacy and accounts
+- Locked folders stay locked when they're renamed or moved outside Nasby, put back from the Trash under another name, shown at a second place, or on a drive that's also a folder of another one. A new settings file remembers which are locked.
+- Locked folders and drives stay out of the AI's reading, search, Analytics, the Recycle bin page and alerts, and nothing new lands in them unnoticed.
+- Accounts that are made to hide sensitive pictures are kept to that in History, the Trash, Undo and the document editor.
+- A new account can't take the name of a removed one while its files are still there, and a change that names no folder no longer opens every shared folder.
+- Turning off an account, or taking away its right to share, closes what it had shared until you give it back.
+- The limit of five wrong passwords now holds everywhere your password is asked for.
+- The activity log notes more of what was read, including in shared albums and through share links.
+- An account that's kept to some folders is only offered what it can do, and finds what's inside its folders.
+- Remote access tells an Admin that the owner has to turn on their two-step sign-in.
+
+### Web
+- Nasby can be used with the keyboard alone and reads out better with a screen reader.
+- Pressing a button twice no longer makes two of something, and what you type isn't lost when a page draws itself again or while Save is at work. Settings asks before you leave with unsaved changes.
+- Renamed and moved folders, and files moved together, have their line in History and can be undone, one by one or all at once.
+- Playlists over 2,000 songs can be rearranged, and changing one no longer drops songs someone else added.
+- Phones and tablets: the Map, lists, menus, long names and the Home greeting fit better.
+- Reading: PDFs among the books open in the reader. Books and comics that an older version marked as read a page or two early stay marked after the update; open one and press Mark as not finished.
+
+### Other
+- Photos and documents: dates, amounts and details you set by hand stay as you left them, and photos go by the day they were taken.
+- The AI and the sensitive-picture check no longer stop at one file, and labels and spreadsheets are read as they should be.
+- Review suggestions follow a file you moved yourself, and Undo pressed twice does it once.
+- Alerts that end on the same day each arrive, and alerts aren't lost when the database restarts.
+- One file with a name from an old computer no longer stops the scans.
+- Sending from a phone works with the inbox turned off and with all 20 keys taken. Cards say when a folder is locked.
+- Adding email from a mail server that can't move messages brings in everything in one check.
+- Many smaller fixes to wording, drive health, self-tests, updates and Status.
+
 ## 0.34.1 - 2026-12-27
 
 ### Fixed

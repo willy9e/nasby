@@ -263,7 +263,7 @@ def test_a_page_the_owner_locked_off_comes_back_when_the_lock_is_lifted(cl):
 
 # ---------------------------------------------------------------- the results page's two menus
 def _row(rel, **cols):
-    """A file OneNAS has read, as a row of its index (nothing is put on the disk: these tests only search)."""
+    """A file Nasby has read, as a row of its index (nothing is put on the disk: these tests only search)."""
     from onenas import db
     keys = ["path", "name", "ext", "status", "size", *cols]
     vals = [rel, os.path.basename(rel), os.path.splitext(rel)[1].lower(), "done", 100, *cols.values()]
@@ -411,7 +411,7 @@ def test_a_phone_tab_this_nas_doesnt_have_is_kept_when_another_is_changed(cl):
     assert '$$<HTMLSelectElement>("select[data-menutab]").map(s => s.value)' not in form and "routeOpts" not in form
     box = next(line for line in form.splitlines() if line.startswith("  const sel = "))
     assert '${has(v) ? "" : `<option value="${esc(v)}" selected>${esc(away(v))}</option>`}' in box and '${r === v ? "selected" : ""}' in box
-    assert '"not on this OneNAS"' in form
+    assert '"not on this Nasby"' in form
     pick = _part(form, "  } else if (el.dataset.menutab !== undefined) {", "\n  } else if")
     assert 'changeList("menu.tabs", saved => {' in pick and "page = el.value;" in pick and "other = tabs.indexOf(page);" in pick
     assert "if (other >= 0) tabs[other] = tabs[at];" in pick and "tabs[at] = page;" in pick
@@ -423,7 +423,7 @@ def test_a_phone_tab_this_nas_doesnt_have_is_kept_when_another_is_changed(cl):
 
 # ---------------------------------------------------------------- signing in, and coming back to where one was
 def test_signing_in_opens_the_page_the_link_was_for(cl):
-    """A link into OneNAS (an alert's, a bookmark) landed on Home when the person had to sign in first, and so did
+    """A link into Nasby (an alert's, a bookmark) landed on Home when the person had to sign in first, and so did
     anyone whose sign-in ran out in the middle of work: every way of signing in went to plain "/"."""
     from fastapi.testclient import TestClient
     from onenas import api

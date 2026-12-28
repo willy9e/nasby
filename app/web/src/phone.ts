@@ -21,8 +21,8 @@ const reUp = async () => { await loadUploads(); const b = $maybe("#ulbox"); if (
 
 export function phonesHTML(): string {
   const p = ph; if (!p) return "";
-  return `<div id="phbox"><p class="small muted">Send a photo, video or file to OneNAS from the iPhone's share menu, without opening it. Each phone gets its own key, which can only add files to one folder.</p>
-    ${p.devices.length ? `<div class="list">${p.devices.map(d => `<div class="it"><div class="tn">${icon("phone")}</div><div class="grow"><div class="name">${esc(d.name)}</div><div class="path">into <code>${esc(d.folder)}</code> · ${d.files ? `${d.files} sent, last ${fmtDateTime(d.last_used)}` : "nothing sent yet"}</div></div><button class="sm" data-act="phDel" data-id="${d.id}" data-n="${esc(d.name)}">Turn off</button></div>`).join("")}</div>` : ""}
+  return `<div id="phbox"><p class="small muted">Send a photo, video or file to Nasby from the iPhone's share menu, without opening it. Each phone gets its own key, which can only add files to one folder.</p>
+    ${p.devices.length ? `<div class="list">${p.devices.map(d => `<div class="it"><div class="tn">${icon("phone")}</div><div class="grow"><div class="name">${esc(d.name)}</div><div class="path">into <code>${esc(d.folder)}</code> · ${d.files ? `${d.files} sent, last ${fmtDateTime(d.last_used)}` : "nothing sent yet"}</div>${d.stopped ? `<div class="err small">${esc(d.stopped)}</div>` : ""}</div><button class="sm" data-act="phDel" data-id="${d.id}" data-n="${esc(d.name)}">Turn off</button></div>`).join("")}</div>` : ""}
     <button class="primary sm" data-act="phNew" style="margin-top:10px">Add a phone</button></div>`;
 }
 const rePh = async () => { await loadPhones(); const b = $maybe("#phbox"); if (b) b.outerHTML = phonesHTML(); };
@@ -30,16 +30,16 @@ const rePh = async () => { await loadPhones(); const b = $maybe("#phbox"); if (b
 function stepsHTML(url: string, key: string) {
   const copy = (v: string) => `<div class="row"><code class="grow ellip">${esc(v)}</code><button class="sm" data-act="copyText" data-v="${esc(v)}">Copy</button></div>`;
   return `<h3 style="margin-top:0">Set it up on the iPhone</h3>
-    ${/^https?:\/\/(localhost|127\.)/.test(url) ? `<div class="note err small">The phone can't reach <code>${esc(url)}</code>. Open OneNAS by the address the phone uses, then add the phone again.</div>` : ""}
+    ${/^https?:\/\/(localhost|127\.)/.test(url) ? `<div class="note err small">The phone can't reach <code>${esc(url)}</code>. Open Nasby by the address the phone uses, then add the phone again.</div>` : ""}
     <p class="small">Easiest is to open this page on the iPhone, so you can copy and paste. The key is shown only now.</p>
-    <ol class="small phsteps"><li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to OneNAS</b>.</li>
+    <ol class="small phsteps"><li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Send to Nasby</b>.</li>
       <li>Tap the <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>.</li>
       <li>Add the action <b>Repeat with Each</b>. It fills in <b>Shortcut Input</b>.</li>
       <li>Inside the repeat, add <b>Get Contents of URL</b>, and paste this as the URL: ${copy(url)}</li>
       <li>Tap the arrow to show more. Set <b>Method</b> to <b>POST</b>.</li>
       <li>Under <b>Headers</b>, add one named ${copy("Authorization")} with the value ${copy("Bearer " + key)}</li>
       <li>Set <b>Request Body</b> to <b>Form</b>. Tap <b>Add new field</b>, choose <b>File</b>, type <code>file</code> as its key, and pick <b>Repeat Item</b> as its value.</li></ol>
-    <p class="small">Then in Photos or Files: <b>Share → Send to OneNAS</b>. iPhone asks once whether it may connect. Away from home, the phone needs a way in, like Tailscale (the Remote access add-on).</p>
+    <p class="small">Then in Photos or Files: <b>Share → Send to Nasby</b>. iPhone asks once whether it may connect. Away from home, the phone needs a way in, like Tailscale (the Remote access add-on).</p>
     <div class="row" style="justify-content:flex-end"><button class="primary" data-act="closeModal">Done</button></div>`;
 }
 

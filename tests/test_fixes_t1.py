@@ -1,4 +1,4 @@
-"""What OneNAS knows about a file waits with it in the Trash, and comes back with it: its marks and details, its
+"""What Nasby knows about a file waits with it in the Trash, and comes back with it: its marks and details, its
 places in albums and playlists, its reminders, the people named in it, its earlier versions."""
 import logging
 import os
@@ -62,7 +62,7 @@ def _hanging():
 
 
 def _known(rel):
-    """A file on the disk with all that OneNAS can know about one. Its number."""
+    """A file on the disk with all that Nasby can know about one. Its number."""
     from onenas import db, extract, versions
     _write(rel, f"what {rel} holds".encode())
     st = os.stat(_full(rel))
@@ -96,7 +96,8 @@ def _known(rel):
                         ("INSERT INTO library (item_id, kind, path, title, grp, genres) VALUES (%s, 'book', %s, 'A book', 'g', '{Sea,Sun}')", i, rel),
                         ("INSERT INTO library_progress (who, item_id, position) VALUES ('owner', %s, 0.5)", i),
                         ("INSERT INTO listen_progress (who, item_id, position, duration) VALUES ('owner', %s, 31.5, 600)", i),
-                        ("INSERT INTO watch_told (item_id, search_id) VALUES (%s, %s)", i, watch)):
+                        ("INSERT INTO watch_told (item_id, search_id) VALUES (%s, %s)", i, watch),
+                        ("INSERT INTO sensitive_aside (item_id) VALUES (%s)", i)):
             c.execute(sql, a)
     return i
 
@@ -262,7 +263,7 @@ def test_what_is_kept_goes_when_the_file_is_deleted_for_good(cl, monkeypatch):
     assert files.empty_old() == 1
     assert _kept() == ["_to_delete/T1/Fxx/g.jpg", "_to_delete/T1/c.jpg", "_to_delete/T1/d.jpg"]
 
-    # over the NAS's own file sharing: OneNAS hears of that by looking, twice, since one being put back is missing for a moment too
+    # over the NAS's own file sharing: Nasby hears of that by looking, twice, since one being put back is missing for a moment too
     os.unlink(_full("_to_delete/T1/c.jpg"))
     monkeypatch.setattr(config, "TRASH_DAYS", 0)                          # also when it never empties by itself
     with db.connect() as c:
@@ -314,7 +315,7 @@ def test_what_is_gone_meanwhile_stays_gone(cl):
 
 
 def test_a_table_that_changed_meanwhile_takes_what_was_kept(cl):
-    """An update of OneNAS or of an add-on between the two: columns came and went."""
+    """An update of Nasby or of an add-on between the two: columns came and went."""
     i = _known("T1/pic.jpg")
     _trash(cl, i)
     for t in ("items", "reminders"):
@@ -336,7 +337,7 @@ def test_a_folder_locked_or_left_out_meanwhile_stays_unknown(cl, monkeypatch):
     _trash(cl, *ids)
     os.makedirs(_full("T1/Papers"), exist_ok=True)
     assert cl.post("/api/locked", json={"path": "T1/Papers"}).status_code == 200
-    assert _kept() == ["_to_delete/T1/Old/a.jpg", "_to_delete/T1/Paperwork/a.jpg"]      # locked: OneNAS keeps nothing of it, anywhere
+    assert _kept() == ["_to_delete/T1/Old/a.jpg", "_to_delete/T1/Paperwork/a.jpg"]      # locked: Nasby keeps nothing of it, anywhere
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["T1/Old"])
     assert len(_restore(cl, *[f"_to_delete/T1/{d}/a.jpg" for d in ("Papers", "Paperwork", "Old")])) == 3
     assert [r["path"] for r in _rows("SELECT path FROM items")] == ["T1/Paperwork/a.jpg"] and _kept() == []
@@ -365,7 +366,7 @@ def test_a_file_goes_to_the_trash_and_comes_back_also_when_nothing_can_be_kept(c
     assert cl.post("/api/trash/delete", json={"all": True}).status_code == 200
     _run("ALTER TABLE not_now RENAME TO trash_kept")
     _scan()
-    assert _at("T1/pic.jpg") not in (None, i) and _at("T1/Box/a.jpg") not in (None, j)      # as it was before OneNAS kept anything
+    assert _at("T1/pic.jpg") not in (None, i) and _at("T1/Box/a.jpg") not in (None, j)      # as it was before Nasby kept anything
 
 
 def test_one_that_cant_be_put_back_as_it_was_doesnt_hold_up_the_others(cl, caplog):
@@ -386,7 +387,7 @@ def test_one_that_cant_be_put_back_as_it_was_doesnt_hold_up_the_others(cl, caplo
 
 
 def test_what_was_in_the_trash_before_comes_back_as_it_always_did(cl):
-    _write("_to_delete/T1/Old/letter.txt", b"from before OneNAS kept anything")
+    _write("_to_delete/T1/Old/letter.txt", b"from before Nasby kept anything")
     _run("INSERT INTO moves (item_id, from_path, to_path) VALUES (5, 'T1/Old/letter.txt', '_to_delete/T1/Old/letter.txt')")
     assert _restore(cl, "_to_delete/T1/Old/letter.txt") == ["T1/Old/letter.txt"]
     assert _at("T1/Old/letter.txt") is None
@@ -691,7 +692,7 @@ def test_a_home_folder_with_its_accounts_new_name_takes_everything_along(cl, mon
 
 
 def test_a_folder_renamed_at_once_doesnt_wait_for_the_next_hour(cl, monkeypatch):
-    """OneNAS has just begun with what it knows about the files, and all of them are somewhere else."""
+    """Nasby has just begun with what it knows about the files, and all of them are somewhere else."""
     from onenas import files, organize
     a, b = _known("T1/Box/a.jpg"), _known("T1/Box/b.jpg")
     before = {i: _knows(i) for i in (a, b)}
@@ -736,7 +737,7 @@ def test_what_was_left_when_onenas_was_stopped_comes_back_too(cl, monkeypatch):
         os.rename(_full("T1-unplugged"), _full("T1"))
     assert len(_kept()) == 3
     assert cl.post("/api/locked", json={"path": "T1/Papers"}).status_code == 200
-    assert _kept() == ["T1/Box/a.jpg", "T1/Box/b.jpg"]                    # OneNAS keeps nothing about a locked folder
+    assert _kept() == ["T1/Box/a.jpg", "T1/Box/b.jpg"]                    # Nasby keeps nothing about a locked folder
     _run("UPDATE state SET value = '0' WHERE key = 'scan_requested'")
     files._finish()                                                       # as it does when it starts
     assert _at("T1/Box/a.jpg") == a and _at("T1/Box/b.jpg") == b and {i: _knows(i) for i in (a, b)} == before and _kept() == []
@@ -747,7 +748,7 @@ def test_what_was_left_when_onenas_was_stopped_comes_back_too(cl, monkeypatch):
 
 
 def test_onenas_stopped_while_a_folder_was_copied_back(cl, monkeypatch):
-    """To another drive a folder goes back file by file, and leaves the Trash when all of it has arrived. When OneNAS is
+    """To another drive a folder goes back file by file, and leaves the Trash when all of it has arrived. When Nasby is
     stopped before that, it's still in the Trash, and still known in there, whenever somebody tries again."""
     from onenas import files, organize
     a, b = _known("T1/Box/a.jpg"), _known("T1/Box/b.jpg")
@@ -914,7 +915,7 @@ def _in_the_middle(monkeypatch, where, name, *what, after=False, waits=True):
 
 
 def test_a_second_thought_while_a_big_folder_is_on_its_way_loses_nothing(cl, monkeypatch):
-    """The wrong folder went to the Trash and is put back at once, while OneNAS is still busy with its files. And the
+    """The wrong folder went to the Trash and is put back at once, while Nasby is still busy with its files. And the
     other way round."""
     from onenas import organize
     i = _known("T1/Box/a.jpg")
@@ -952,7 +953,7 @@ def test_a_folder_on_its_way_to_the_trash_isnt_renamed_or_moved(cl, monkeypatch)
 
 def test_nobody_waits_for_hours(cl, monkeypatch):
     """From another drive a folder is copied to the Trash, which can take hours. Whoever wants something with it meanwhile
-    is told so in words: each one that went on waiting would keep a connection to the database, and OneNAS has only a few."""
+    is told so in words: each one that went on waiting would keep a connection to the database, and Nasby has only a few."""
     from onenas import organize
     i, j = _known("T1/Box/a.jpg"), _known("T1/pic.jpg")
     before = _knows(i)
@@ -971,7 +972,7 @@ def test_nobody_waits_for_hours(cl, monkeypatch):
                           ask("other", "/api/fs/trash", item_ids=[j]), waits=False)
     _trash(cl, folders=["T1/Box"])
     done()
-    busy = "OneNAS is still busy with something there. Try again in a while"
+    busy = "Nasby is still busy with something there. Try again in a while"
     assert {k: (said[k].status_code, said[k].json()["detail"]) for k in ("back", "rename")} == {"back": (409, busy), "rename": (409, busy)}
     assert said["trash"].json() == {"trashed": 0, "errors": [f"T1/Box/a.jpg: {busy}", f"T1/Box: {busy}", f"T1: {busy}"]}
     assert said["move"].json() == {"moved": 0, "errors": [f"T1/Box: {busy}"]}
@@ -1113,7 +1114,7 @@ def test_one_that_is_put_straight_back_was_never_gone(cl):
 def test_the_original_taken_back_for_its_searchable_copy_is_what_onenas_knows(cl):
     """A scan that was made searchable, and the original is wanted back: the copy goes to the Trash and the original
     takes its place, under the copy's number (intake.restore). What's known stays with that one. Nothing of it waits in
-    the Trash with the copy, which comes back from there as a file OneNAS hasn't seen."""
+    the Trash with the copy, which comes back from there as a file Nasby hasn't seen."""
     i = _known("T1/scan.pdf")
     before = _knows(i)
     _write("_originals/T1/scan.jpg", b"the photo itself")
@@ -1198,7 +1199,7 @@ def test_onenas_stopped_right_after_a_folder_went_in_or_came_out(cl, monkeypatch
         _stops_after(m)
         with pytest.raises(RuntimeError):
             cl.post("/api/fs/trash", json={"folders": ["T1/Box"]})
-    for settled in (False, True):                                         # before OneNAS has looked at what it was in the middle of, and after
+    for settled in (False, True):                                         # before Nasby has looked at what it was in the middle of, and after
         assert _kept() == ["_to_delete/T1/Box/a.jpg", "_to_delete/T1/Box/b.jpg"]
         _scan()                                                           # their rows were still in the index: it finds the files gone,
         files.empty_old(), files.empty_old()                              # and What changed doesn't say that they disappeared
@@ -1221,10 +1222,10 @@ def test_onenas_stopped_right_after_a_folder_went_in_or_came_out(cl, monkeypatch
 
 
 def test_onenas_stopped_right_after_a_folder_went_in_and_its_name_is_taken_since(cl, monkeypatch):
-    """The folder is in the Trash, and OneNAS was stopped before its files were taken off the index. Started again, the
+    """The folder is in the Trash, and Nasby was stopped before its files were taken off the index. Started again, the
     folder is put back before a scan has come round, and gets another name, since there's a new folder of its name.
     Its files' own rows, still at the old place, were in the way of those that were kept: every file came back as one
-    that OneNAS had never seen, a picture without the mark that says it's sensitive."""
+    that Nasby had never seen, a picture without the mark that says it's sensitive."""
     a, b = _known("T1/Box/a.jpg"), _known("T1/Box/Deep/b.jpg")
     before = {i: _knows(i) for i in (a, b)}
     with monkeypatch.context() as m:

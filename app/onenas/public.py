@@ -1,6 +1,6 @@
 """Which address shared links get, and whether it works from outside.
 
-A link somebody is sent opens only when they can reach its address. The one the owner opens OneNAS at is often
+A link somebody is sent opens only when they can reach its address. The one the owner opens Nasby at is often
 Tailscale's or the home network's, which nobody else can open: so links have an address of their own when there is one,
 the typed one or one a way in from outside has (the Remote access add-on). Alerts, phones and the calendar keep theirs."""
 import ipaddress
@@ -24,13 +24,13 @@ KEPT = 8                                                  # results of the test,
 # What each result of the test means for whoever set the address up, and what to do about it
 SAID = {
     "links": "It works, and opens only shared links.",
-    "all": "It works, but it opens all of OneNAS, with its sign-in page. To open only shared links, point the tunnel at http://web:8090 instead of http://web:8080.",
+    "all": "It works, but it opens all of Nasby, with its sign-in page. To open only shared links, point the tunnel at http://web:8090 instead of http://web:8080.",
     "signin": "A sign-in page is in the way. Turn that sign-in off for this address, so whoever has a link can open it.",
-    "other": "Something else answers there, not OneNAS. Check that the tunnel points at http://web:8090.",
+    "other": "Something else answers there, not Nasby. Check that the tunnel points at http://web:8090.",
     "away": "It can't be reached. A new address can take a few minutes. After that, check how it's spelled and that the tunnel is on.",
 }
-# Cloudflare lets only browsers by, then: OneNAS can't see what's behind it, and somebody with a link may well get there
-CHALLENGE = "Cloudflare checks visitors there before it lets them in (\"Just a moment…\"), so OneNAS can't test it. Open a shared link on a phone that's not on your Wi-Fi to see that it works."
+# Cloudflare lets only browsers by, then: Nasby can't see what's behind it, and somebody with a link may well get there
+CHALLENGE = "Cloudflare checks visitors there before it lets them in (\"Just a moment…\"), so Nasby can't test it. Open a shared link on a phone that's not on your Wi-Fi to see that it works."
 
 
 def reach(url: str) -> str:

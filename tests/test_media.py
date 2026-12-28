@@ -94,7 +94,7 @@ def test_live_photos_on_the_nas_are_paired():
 
 
 def test_immich_videos_without_a_thumbnail_get_one(monkeypatch, tmp_path):
-    """When Immich has no thumbnail for a video (a codec it couldn't read), OneNAS makes one
+    """When Immich has no thumbnail for a video (a codec it couldn't read), Nasby makes one
     from the original with ffmpeg, caches it, and doesn't retry a failure right away."""
     reset_db()
     from onenas import thumbs

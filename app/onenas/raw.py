@@ -1,6 +1,6 @@
 """Camera RAW files (Sony ARW, Canon CR3/CR2, Nikon NEF, Fujifilm RAF, DNG, …).
 
-RAW files are photos, not documents: they're never sent to the AI. OneNAS reads two things:
+RAW files are photos, not documents: they're never sent to the AI. Nasby reads two things:
   - a preview picture: the full-size JPEG most cameras embed in the RAW file (fast, no decoding);
     if there isn't one, LibRaw decodes the RAW at half size
   - camera details: make, model, lens, exposure, date taken and GPS (so geotagged RAWs show on

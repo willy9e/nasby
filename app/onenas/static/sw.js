@@ -1,4 +1,4 @@
-/* OneNAS offline: keeps the app itself, the files you chose "Keep offline" for, and the last copy
+/* Nasby offline: keeps the app itself, the files you chose "Keep offline" for, and the last copy
    of a few pages (the emergency binder, your settings) so they open without a connection.
    Plain JavaScript (not built from app/web): browsers load a service worker on its own. */
 const SHELL = "onenas-shell-v3";      // the page, scripts and styles, and the logo (v3: the new squid)

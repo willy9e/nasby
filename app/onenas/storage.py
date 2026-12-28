@@ -1,14 +1,14 @@
 """The NAS's storage: every drive, how they're grouped into RAID arrays and pools, the volumes on them,
-and which of those OneNAS indexes.
+and which of those Nasby indexes.
 
-OneNAS doesn't build or change RAID: the NAS's own system does (UGOS, Synology's DSM, TrueNAS...). The
+Nasby doesn't build or change RAID: the NAS's own system does (UGOS, Synology's DSM, TrueNAS...). The
 health container reads the layout the kernel keeps (see health/health.sh) and this turns it into
 something a person can read: each pool's RAID level, its drives, and whether it's healthy, degraded,
 rebuilding or checking. Status shows the pools, and a degraded pool sends an alert.
 
 Settings → Drives & folders (and the setup wizard) choose what's indexed: the main folder (NAS_ROOT),
 plus any other volume, which then appears in Browse as a folder of its own at the top. Adding or removing
-one asks the updater to mount it into OneNAS's containers (state/drives.compose.yml) and restart them.
+one asks the updater to mount it into Nasby's containers (state/drives.compose.yml) and restart them.
 Folders inside any of them can be left out (the exclude_folders setting).
 """
 import contextlib
@@ -27,7 +27,7 @@ from . import accounts, activity, config, db, scanner
 log = logging.getLogger("onenas.storage")
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
-MOUNTS = "/proc/self/mountinfo"        # what's mounted in OneNAS's own container
+MOUNTS = "/proc/self/mountinfo"        # what's mounted in Nasby's own container
 SYSTEM = re.compile(r"^/(proc|sys|dev|run|boot|etc|usr|bin|sbin|lib|lib64|opt|tmp|var|snap|rom|overlay|root|home/root)(/|$)")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}$")
 MOST = 16              # volumes besides the main folder
@@ -163,7 +163,7 @@ def _passed_by(rel: str) -> bool:
 
 
 def _one_folder(a: str, b: str) -> bool:
-    """Whether these two folders of the main folder are one and the same to OneNAS, as a disk that's mounted on both is."""
+    """Whether these two folders of the main folder are one and the same to Nasby, as a disk that's mounted on both is."""
     try:
         return os.path.samefile(os.path.join(config.DATA_ROOT, a), os.path.join(config.DATA_ROOT, b))
     except OSError:
@@ -205,9 +205,10 @@ def overview(conn=None) -> dict[str, Any]:
     drives = configured(conn) if conn is not None else []
     added = {d["path"]: d["name"] for d in reversed(drives)}          # one that's in twice goes by its first name, as in scans
     other, since = another(drives), changed_since(drives)
+    runs = {path: name for name, path in _runs_with().items()} if conn is not None else {}
     vols: dict[str, dict[str, Any]] = {}
     inside: dict[str, str] = {}         # the volumes that are mounted somewhere inside the main folder as well, and where in it
-    unseen: dict[str, str] = {}         # and those that are only at a place there where OneNAS doesn't look
+    unseen: dict[str, str] = {}         # and those that are only at a place there where Nasby doesn't look
     cands: dict[str, list[tuple[dict[str, str], dict[str, Any] | None]]] = {}
     for m in parse_mountinfo(_file("mountinfo") or ""):
         mp = m["mp"]
@@ -243,7 +244,7 @@ def overview(conn=None) -> dict[str, Any]:
                 if x["root"] != "/" and _within(main, x["mp"]):
                     vols[mp]["main_inside"] = os.path.normpath(os.path.join(x["root"].lstrip("/"), os.path.relpath(main, x["mp"])))
         # Or the other way round: all that it shows is mounted somewhere inside the main folder too (the disk at /volume2
-        # is at /volume1/data/media as well). Its files are indexed there then: added, each would be in OneNAS twice.
+        # is at /volume1/data/media as well). Its files are indexed there then: added, each would be in Nasby twice.
         # Unless that place is left out: then they're indexed nowhere, and adding it is the way to have them.
         if not _within(mp, main):
             for x, _b in lst:
@@ -260,26 +261,28 @@ def overview(conn=None) -> dict[str, Any]:
         elif mp in added:
             v["indexed"], v["how"] = "added", f"Indexed as the folder “{added[mp]}”"
             if not MOUNTABLE.fullmatch(mp):
-                v["how"] = f"On the list as the folder “{added[mp]}”, but OneNAS can't mount it: {ODD_PATH}"
+                v["how"] = f"On the list as the folder “{added[mp]}”, but Nasby can't mount it: {ODD_PATH}"
             elif added[mp] in other:
                 v["other"] = True
-                v["how"] = (f"On the list as the folder “{added[mp]}”, but another disk is in its place now. OneNAS leaves this one alone, and keeps what "
+                v["how"] = (f"On the list as the folder “{added[mp]}”, but another disk is in its place now. Nasby leaves this one alone, and keeps what "
                             f"it knows of the one that was added until that's back. To index this one instead, give its folder another name")
             elif added[mp] in since:
-                v["how"] += ". It was connected after OneNAS had started, and OneNAS sees it when it's started again: Settings → Updates → Restart OneNAS"
-            # One that was added before OneNAS noticed: which of its two places is to go is for you to say, the tags are on
-            # the files of each. (Said only where OneNAS sees the two as one folder, and neither is left out already.)
+                v["how"] += ". It was connected after Nasby had started, and Nasby sees it when it's started again: Settings → Updates → Restart Nasby"
+            # One that was added before Nasby noticed: which of its two places is to go is for you to say, the tags are on
+            # the files of each. (Said only where Nasby sees the two as one folder, and neither is left out already.)
             elif mp in inside and _one_folder(added[mp], inside[mp]) and not _passed_by(added[mp]):
-                v["how"] += (f". It's inside the main folder too, as {inside[mp]}, so every file on it is in OneNAS twice. To have them once, untick it here, "
+                v["how"] += (f". It's inside the main folder too, as {inside[mp]}, so every file on it is in Nasby twice. To have them once, untick it here, "
                              f"or leave {inside[mp]} out")
         elif mp in inside:
             v["indexed"], v["how"] = "inside", f"Inside the main folder already, as {inside[mp]}"
         else:
-            v["indexed"], v["how"] = "no", "Not indexed" + (f". It's inside the main folder too, as {unseen[mp]}, where OneNAS doesn't look" if mp in unseen else "")
+            v["indexed"], v["how"] = "no", "Not indexed" + (f". It's inside the main folder too, as {unseen[mp]}, where Nasby doesn't look" if mp in unseen else "")
         if v["main_inside"] and v["indexed"] in ("no", "added"):
             v["how"] += f". The main folder is inside it ({v['main_inside']}); that part isn't indexed twice"
         v["system"] = "" if v["indexed"] != "no" else system_volume(v)
-        v["name"] = added.get(mp) or suggest_name(mp, v["label"] if v["removable"] else "")      # a stick by its label, a volume by its place (pool1 says little)
+        # a stick by its label, a volume by its place (pool1 says little). One that Nasby runs with and that isn't on the list,
+        # after a restore, by the name it's mounted under: its files are known by that
+        v["name"] = added.get(mp) or runs.get(mp) or suggest_name(mp, v["label"] if v["removable"] else "")
         v["rel"] = (inside.get(mp) or os.path.relpath(mp, main)) if v["indexed"] == "inside" else (added.get(mp) or None)
         volumes.append(v)
 
@@ -406,7 +409,7 @@ def pool_problems(info: dict[str, Any]) -> list[dict[str, Any]]:
     return [p for p in info["pools"] if p["state"] not in ("healthy", "checking")]
 
 
-# ---------------------------------------------------------------- the volumes OneNAS indexes besides the main folder
+# ---------------------------------------------------------------- the volumes Nasby indexes besides the main folder
 def configured(conn, key: str = "drives") -> list[dict[str, str]]:
     try:
         v = json.loads(db.get_state(conn, key) or "[]")
@@ -421,7 +424,7 @@ def same_volume(v: dict[str, str], d: dict[str, str]) -> bool:
 
 
 def removed(conn, key: str = "drives_removed") -> list[str]:
-    """Volumes taken off the list which OneNAS may still have mounted: until the pages have started again without
+    """Volumes taken off the list which Nasby may still have mounted: until the pages have started again without
     them (tidy_removed). A scan leaves them out: read in once more, their files would count as deleted after that."""
     try:
         v = json.loads(db.get_state(conn, key) or "[]")
@@ -444,15 +447,23 @@ def swapped(conn) -> list[str]:
     return [n for n in v if isinstance(n, str) and n in on] if isinstance(v, list) else []
 
 
+def _started_with() -> dict[str, str] | None:
+    """The volumes that Nasby was last started with, each folder's name with its place on the NAS, going by the file the
+    updater starts it with. None when that can't be read."""
+    try:
+        with open(os.path.join(STATE_DIR, "drives.compose.yml"), encoding="utf-8") as f:
+            return {os.path.basename(v["target"]): v["source"] for v in json.load(f)["services"]["worker"]["volumes"]}
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+
+
 def swapped_in(conn) -> list[str]:
-    """Those of them that OneNAS has been started with by now, going by the file the updater starts it with. As long as the
+    """Those of them that Nasby has been started with by now, going by the file the updater starts it with. As long as the
     updater hasn't come to it, or when Docker refused the new one and the one before is back, that's the one a scan reads:
     what's gone from it was deleted by somebody, and that's news as ever."""
     names = swapped(conn)
-    try:
-        with open(os.path.join(STATE_DIR, "drives.compose.yml"), encoding="utf-8") as f:
-            has = {os.path.basename(v["target"]): v["source"] for v in json.load(f)["services"]["worker"]["volumes"]}
-    except (OSError, ValueError, LookupError, TypeError):
+    has = _started_with()
+    if has is None:
         return names                       # the inbox's container can't see that folder
     on = {(d["name"], d["path"]) for d in configured(conn)}
     return [n for n in names if (n, has.get(n)) in on]
@@ -460,7 +471,7 @@ def swapped_in(conn) -> list[str]:
 
 def read_in(conn, away: list[str]) -> None:
     """A full scan is done, with all volumes but `away` there: what's gone from them after this was deleted by somebody.
-    Not before OneNAS has started again with the last choice, though: until then the scan read what was there before. (Or
+    Not before Nasby has started again with the last choice, though: until then the scan read what was there before. (Or
     with a part of it, when Docker refused another volume that's on the list too.)"""
     if not swapped(conn) and all(d.get("uuid") for d in configured(conn)):
         return
@@ -479,7 +490,7 @@ def _still_its_folder(name: str) -> bool:
     try:
         return _is_mounted(full) or not os.listdir(full)
     except OSError:
-        return True                        # pulled out: until OneNAS has restarted, its mount gives nothing but errors
+        return True                        # pulled out: until Nasby has restarted, its mount gives nothing but errors
 
 
 def forget(conn, name: str) -> None:
@@ -496,7 +507,7 @@ def applied() -> str | None:
 
 
 def why_not() -> str | None:
-    """Why the updater couldn't start OneNAS with the last list it was given: the end of its log, as it wrote it down."""
+    """Why the updater couldn't start Nasby with the last list it was given: the end of its log, as it wrote it down."""
     if os.path.exists(os.path.join(STATE_DIR, "drives-request")):
         return None                        # there's a newer list, which it hasn't tried yet
     try:
@@ -509,7 +520,7 @@ def why_not() -> str | None:
 
 
 def _updater() -> bool:
-    """Whether the updater, which starts OneNAS again with the list, is there. It says it's alive every half minute,
+    """Whether the updater, which starts Nasby again with the list, is there. It says it's alive every half minute,
     but an older one didn't while it built or downloaded something, which can take a slow NAS half an hour: only a
     longer silence means that it has stopped."""
     try:
@@ -525,11 +536,11 @@ def _digest(drives: list[dict[str, str]]) -> str:
 
 # ---------------------------------------------------------------- which disk a volume is
 # A volume is added by the place the NAS mounts it at, and for a USB drive that place is the socket's (/volumeUSB1/usbshare,
-# /mnt/@usb/sdc1): another stick that's in it when OneNAS starts would be taken for the first one, whose files would count as
+# /mnt/@usb/sdc1): another stick that's in it when Nasby starts would be taken for the first one, whose files would count as
 # deleted and lose their tags. So the filesystem's UUID is kept with the volume ("uuid", which the health service reads off
 # the NAS), and one whose place holds another disk counts as not there until the owner says it's the new one. A volume
 # without one, a share on another computer or one that was added before this, goes by its place alone.
-_BORN = time.time()        # OneNAS's containers keep what was mounted when they started: a look from before that says nothing about it
+_BORN = time.time()        # Nasby's containers keep what was mounted when they started: a look from before that says nothing about it
 LOOK_WAIT = 180            # seconds the health service has for a look that's asked of it (it takes half a minute at most): after that it isn't there
 LOOK_MOST = 900            # or it says that it is, and is waiting for drives that have to wake up: then it has this long
 SCAN_WAIT = 60             # and a scan waits this long for it
@@ -563,8 +574,8 @@ def _looks() -> bool:
 
 
 def _ask() -> None:
-    """Has the health service look now. The worker, which does the scans, can only read the folder where that's asked for: it
-    leaves word in the database, and the web app passes it on (pass_on)."""
+    """Has the health service look now. The worker, which does the scans, and the inbox's container can only read the folder where
+    that's asked for: they leave word in the database, and the web app passes it on (pass_on)."""
     try:
         open(os.path.join(STATE_DIR, "storage-request"), "w").close()
     except OSError:
@@ -573,7 +584,7 @@ def _ask() -> None:
 
 
 def pass_on() -> None:
-    """In the web app, every few seconds: the look that the worker wants (_ask)."""
+    """In the web app, every few seconds: the look that the worker or the inbox's container wants (_ask)."""
     with db.connect() as c:
         if db.get_state(c, "look_wanted") != "1":
             return
@@ -582,10 +593,10 @@ def pass_on() -> None:
 
 
 def _knows() -> str:
-    """Whether the health service's list tells which disks OneNAS was started with: "yes" when it has looked since then;
+    """Whether the health service's list tells which disks Nasby was started with: "yes" when it has looked since then;
     "wait" while a look that was asked for is still to come; "no" when none came, as the service isn't running: a volume goes
-    by its place alone then, as it did before, since "not connected" for good would be worse. (The same for the inbox's
-    container, which can't see the list.)"""
+    by its place alone then, as it did before, since "not connected" for good would be worse. (The same in a container that
+    isn't given the list's folder. All that write or read your files are, in docker-compose.yml.)"""
     global _asked
     if not os.path.isdir(STATE_DIR):
         return "no"
@@ -610,6 +621,12 @@ def unsure(drives: list[dict[str, str]]) -> bool:
     return any(d.get("uuid") for d in drives) and _knows() == "wait"
 
 
+def not_known_yet(conn, rel: str) -> bool:
+    """Whether this place is on an added volume of which it isn't known yet that it's the right disk (unsure). away() says
+    "not connected" of it until then. What has its next turn only in some hours waits for that instead of being told so."""
+    return unsure([d for d in configured(conn) if d["name"] == rel.split("/")[0]])
+
+
 def another(drives: list[dict[str, str]]) -> set[str]:
     """The volumes, by their folders' names, whose place holds another disk than the one that was added."""
     if not any(d.get("uuid") for d in drives) or _knows() != "yes":
@@ -619,13 +636,13 @@ def another(drives: list[dict[str, str]]) -> set[str]:
 
 
 def _has_another(d: dict[str, str], now: dict[str, tuple[str, str]]) -> bool:
-    """Whether what OneNAS has mounted for a volume is something else than the disk that's in its place on the NAS `now`."""
+    """Whether what Nasby has mounted for a volume is something else than the disk that's in its place on the NAS `now`."""
     here = _mount_on(os.path.join(config.DATA_ROOT, d["name"])) if d["path"] in now else None
     return here is not None and here["majmin"] != now[d["path"]][1]
 
 
 def changed_since(drives: list[dict[str, str]]) -> set[str]:
-    """The volumes whose disk was put in its place, or put back there, after OneNAS had started. OneNAS keeps what it was
+    """The volumes whose disk was put in its place, or put back there, after Nasby had started. Nasby keeps what it was
     started with: another stick, or what's left of one that was pulled out, which can be listed for a while yet. So they
     count as not there until it has started again, or a scan would take what it doesn't find there for deleted."""
     if not any(d.get("uuid") for d in drives) or _knows() != "yes":
@@ -635,7 +652,7 @@ def changed_since(drives: list[dict[str, str]]) -> set[str]:
 
 
 def _note_disks(conn, away: list[str]) -> None:
-    """After a full scan: writes down the disk of each volume that has none yet (it was added before OneNAS kept them, or the
+    """After a full scan: writes down the disk of each volume that has none yet (it was added before Nasby kept them, or the
     health service couldn't read it then) and that the scan has read, so not of those in `away`. It's the one in its place."""
     drives = configured(conn)
     if all(d.get("uuid") for d in drives) or _knows() != "yes":
@@ -647,19 +664,79 @@ def _note_disks(conn, away: list[str]) -> None:
         db.set_state(conn, "drives", json.dumps(new))
 
 
+def _in_main(conn, name: str) -> bool:
+    """For a volume on the list whose files are in its folder, going by those the index has there (movein.files_here): whether
+    nothing is mounted on that folder. Then it's no volume here: they were copied into the main folder, under the name it had."""
+    return (not _is_mounted(os.path.join(config.DATA_ROOT, name))
+            and conn.execute("SELECT 1 FROM items WHERE starts_with(path, %s) LIMIT 1", (name + "/",)).fetchone() is not None)
+
+
+def _a_folder(conn, name: str) -> bool:
+    """Whether a volume on the list is a folder of the main folder on this NAS, and no volume (_in_main): a backup from
+    another NAS brought it, and its files were copied here, into a folder of its name."""
+    from . import movein
+    return not _still_its_folder(name) and _in_main(conn, name) and movein.files_here(conn, name)
+
+
+def _runs_with() -> dict[str, str]:
+    """The volumes that Nasby runs with right now, each folder's name with its place on the NAS: the ones it was started
+    with (_started_with) that are mounted on their folders."""
+    return {name: path for name, path in (_started_with() or {}).items()
+            if isinstance(path, str) and NAME.match(name) and MOUNTABLE.fullmatch(path) and _is_mounted(os.path.join(config.DATA_ROOT, name))}
+
+
+def _waits(drives: list[dict[str, str]]) -> bool:
+    """Whether this list isn't the one that the updater has started Nasby with."""
+    return bool(drives or os.path.exists(os.path.join(STATE_DIR, "drives.json"))) and applied() != _digest(drives)
+
+
+def from_a_backup(conn) -> None:
+    """A backup has just been put in place, or what was here before it (movein._finish). The list of volumes in it is that
+    of the NAS it was made on, as it was that day: nobody chose it here, and nothing is applying it. The volumes that Nasby
+    runs with on this NAS are put on it, each by the name it's mounted under, with nothing forgotten: a scan reads whatever
+    is mounted, and sent as it came, the list would take them away at the restart, and their files would count as deleted.
+    One that's on it by that name, at the place it had on the other NAS, is the one that's mounted here. If the list still
+    isn't the one Nasby runs with after that, it's remembered where it's from (drives_restored), until somebody chooses:
+    Drives & folders says so then, where it would say that a choice is being applied."""
+    with conn.transaction():
+        conn.execute("SELECT 1 FROM state WHERE key = 'drives' FOR UPDATE")          # a choice made this moment waits for this
+        drives, gone = configured(conn), removed(conn)
+        now = [dict(d) for d in drives]
+        for name, path in _runs_with().items():
+            same = next((d for d in now if d["name"] == name), None)
+            if name in gone or any(d["path"] == path for d in now if d is not same):
+                continue                   # taken off the list, or on it under another name: that's for whoever chooses next
+            if same:                       # (its disk stays the one that's written down: another one counts as not there, until the files are said to be on it)
+                same["path"] = path
+            elif len(now) < MOST:
+                now.append({"path": path, "name": name})
+        if now != drives:
+            db.set_state(conn, "drives", json.dumps(now))
+        db.set_state(conn, "drives_restored", "1" if _waits(now) else None)
+
+
+def _unasked(conn, asked: list[dict[str, Any]], can: dict[str, Any]) -> list[dict[str, str]]:
+    """The volumes that Nasby runs with and knows files on, and that are neither on its list nor on the one that's sent, nor
+    were just taken off it: the list came with a backup, before Nasby put them on it by itself (from_a_backup), and the page
+    that sent this one had them unticked. They stay: left off, they'd be gone at the restart, and their files would count as
+    deleted. Taken off the list after that, they're forgotten as any other volume is, and the page asks first."""
+    on, gone = {d["name"] for d in configured(conn)} | {d["path"] for d in configured(conn)}, removed(conn)
+    sent = {str(d.get(k) or "").strip() for d in asked for k in ("path", "name")}
+    return [{"path": path, "name": name} for name, path in _runs_with().items()
+            if path in can and not {name, path} & (on | sent) and name not in gone
+            and conn.execute("SELECT 1 FROM items WHERE starts_with(path, %s) LIMIT 1", (name + "/",)).fetchone()]
+
+
 def disks_anew(conn, names: set[str]) -> None:
     """After a restore, once the files are said to be here: a backup has the disks of the NAS it was made on written down,
     and this can be another one. For these volumes, whose files are on what's in their places now, that's forgotten, and
     the scan that comes next notes the disks they're on here (_note_disks). One that isn't mounted, with its files there all
-    the same, is no volume here: they were copied into the main folder, under the name it had. It leaves the list, or it would
-    be waited for as one that isn't connected, and no scan would ever go into what's a folder like any other now."""
-    def in_main(name: str) -> bool:
-        return (not _is_mounted(os.path.join(config.DATA_ROOT, name))
-                and conn.execute("SELECT 1 FROM items WHERE starts_with(path, %s) LIMIT 1", (name + "/",)).fetchone() is not None)
+    the same, is no volume here (_in_main). It leaves the list, or it would be waited for as one that isn't connected, and
+    no scan would ever go into what's a folder like any other now."""
     with conn.transaction():
         conn.execute("SELECT 1 FROM state WHERE key = 'drives' FOR UPDATE")          # a choice made this moment waits for this
         drives = configured(conn)
-        now = [{"path": d["path"], "name": d["name"]} if d["name"] in names else d for d in drives if d["name"] not in names or not in_main(d["name"])]
+        now = [{"path": d["path"], "name": d["name"]} if d["name"] in names else d for d in drives if d["name"] not in names or not _in_main(conn, d["name"])]
         if now != drives:
             db.set_state(conn, "drives", json.dumps(now))
 
@@ -720,7 +797,7 @@ def _is_mounted(full: str) -> bool:
 
 def _only_its_folder(full: str, path: str) -> bool:
     """Whether what's mounted on this folder is the NAS's own one at the volume's path, and not the volume: Docker takes what's
-    there when OneNAS starts. It isn't empty any more once something was sent to it, and then it goes for the volume."""
+    there when Nasby starts. It isn't empty any more once something was sent to it, and then it goes for the volume."""
     here = _mount_on(full)
     if not here:
         return False
@@ -731,7 +808,7 @@ def _only_its_folder(full: str, path: str) -> bool:
 
 
 def wait_for_look(conn) -> None:
-    """Before a scan: a moment for the health service to say which disks OneNAS was started with."""
+    """Before a scan: a moment for the health service to say which disks Nasby was started with."""
     drives = configured(conn)
     for _ in range(SCAN_WAIT // 2):
         if not unsure(drives):
@@ -745,8 +822,8 @@ def _not_its_disk(drives: list[dict[str, str]]) -> set[str]:
 
 def offline(conn) -> list[str]:
     """Added volumes that aren't there right now (unplugged, not mounted yet, with another disk in their place, or connected
-    since OneNAS has started): the scanner leaves their files in the index instead of counting them as deleted. One that has
-    its disk written down counts as not there yet for as long as the health service hasn't said which disks OneNAS was
+    since Nasby has started): the scanner leaves their files in the index instead of counting them as deleted. One that has
+    its disk written down counts as not there yet for as long as the health service hasn't said which disks Nasby was
     started with."""
     drives = configured(conn)
     other = _not_its_disk(drives)
@@ -765,7 +842,7 @@ def offline(conn) -> list[str]:
 def away(conn, rel: str) -> bool:
     """Is this a place on an added volume that isn't there right now? A scan takes one with nothing on it for that. But a new
     one has nothing on it either until its first file is moved there: it is there when a drive is mounted on its folder,
-    and OneNAS knows of no file on it."""
+    and Nasby knows of no file on it."""
     d = next((d for d in configured(conn) if d["name"] == rel.split("/")[0]), None)
     if not d or d["name"] not in offline(conn):
         return False
@@ -781,7 +858,7 @@ def away(conn, rel: str) -> bool:
 def not_there(conn, rel: str) -> str:
     """Why nothing can go to this place right now, "" as a rule: no photo from a phone, no attachment, nothing that's moved. On an added
     volume that isn't there it would be in the empty folder that the volume leaves on the NAS, and out of sight as soon as that is back.
-    The same in the main folder, when that's empty and OneNAS is on hold with the question why (scanner.main_empty): an encrypted one
+    The same in the main folder, when that's empty and Nasby is on hold with the question why (scanner.main_empty): an encrypted one
     is, after a restart, until somebody has unlocked it."""
     if away(conn, rel):
         return "The drive it goes to isn't connected right now"
@@ -791,19 +868,97 @@ def not_there(conn, rel: str) -> str:
 
 
 def cant_tell(conn) -> list[str]:
-    """Added volumes of which it isn't known here whether another disk is in their place: the inbox's container can't see the
-    health service's list (_knows). What was cut short with one of them waits for the web app (organize.recover)."""
+    """Added volumes of which it isn't known here whether another disk is in their place: none, but in a container that isn't given
+    the health service's list (_knows). What was cut short with one of them waits for the web app (organize.recover)."""
     return [] if os.path.isdir(STATE_DIR) else [d["name"] for d in configured(conn) if d.get("uuid")]
 
 
 def request_apply(drives: list[dict[str, str]]) -> None:
     tmp = os.path.join(STATE_DIR, "drives.json.tmp")
-    with open(tmp, "w") as f:               # the updater mounts them by place and name: which disk each one is, is OneNAS's to know
+    with open(tmp, "w") as f:               # the updater mounts them by place and name: which disk each one is, is Nasby's to know
         json.dump({"drives": [{"path": d["path"], "name": d["name"]} for d in drives], "digest": _digest(drives)}, f)
     os.replace(tmp, os.path.join(STATE_DIR, "drives.json"))
     open(os.path.join(STATE_DIR, "drives-request"), "w").close()
     with contextlib.suppress(FileNotFoundError):
         os.remove(os.path.join(STATE_DIR, "drives-next"))
+
+
+def _left_out_follows(conn, was: list[dict[str, str]], now: list[dict[str, str]]) -> None:
+    """There's another list of volumes. What's left out in Settings on one whose folder has another name on it (it's known by
+    its disk, as for the locks: locked.volumes_chosen) is left out by the new path as well, or the next scan would read it in.
+    The same for an app's folder there that's indexed all the same. By the old path too: the volume is there by that one until
+    Nasby has started again."""
+    from . import setup
+    named = {v["name"]: d["name"] for v in was for d in now if same_volume(v, d) and v["name"] != d["name"]}
+    saved = lambda f: f"/{f}/" if f != f.strip() else f         # as settings are read, a name between slashes keeps the spaces at its ends
+    more = False
+    for key in ("exclude_folders", "app_files_keep"):
+        if named and (r := conn.execute("SELECT value FROM settings WHERE key = %s FOR UPDATE", (key,)).fetchone()):
+            listed = config.SETTINGS[key][1](r["value"])
+            there = dict.fromkeys(to + f[len(old):] for f in listed for old, to in named.items() if f"{f}/".startswith(f"{old}/"))
+            if new := [f for f in there if f not in listed]:
+                setup._save(conn, key, [saved(f) for f in (*listed, *new)])
+                more = True
+    if more:
+        setup._reload(conn)
+
+
+def _waiting_names(conn) -> list[dict[str, str]]:
+    """Volumes by the name they had, whose new one hasn't been followed yet (follow_renamed)."""
+    return configured(conn, "volumes_renamed") if db.get_state(conn, "volumes_renamed") not in (None, "", "[]") else []
+
+
+def _renames_wait(conn, was: list[dict[str, str]], now: list[dict[str, str]]) -> None:
+    """There's another list of volumes. One whose folder has another name on it is noted by the name that everything else still
+    calls it (follow_renamed): the first one, when it's renamed again before Nasby has started again."""
+    known = [*_waiting_names(conn), *was]
+    wait = []
+    for d in now:
+        v = next((v for v in known if same_volume(v, d)), None)
+        if v and v["name"] != d["name"]:
+            wait.append(v)
+    db.set_state(conn, "volumes_renamed", json.dumps(wait))
+
+
+def follow_renamed(conn) -> None:
+    """Once Nasby has started again with a volume under another name, what goes by a folder on it goes along: phones, filing
+    rules, automations, shares and so on. Not before: until then the new name is a folder of the main folder, and what was
+    sent there would be hidden by the volume. What's locked or left out went by both names at once (set_drives)."""
+    if not _waiting_names(conn):
+        return
+    from . import accounts, setup
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(770233)")        # the pages and the scans both ask (accounts.folder_moved)
+        early = set(swapped(conn)) - set(swapped_in(conn))          # another volume has that name until Nasby starts again
+        went, waits = {}, []
+        for v in _waiting_names(conn):
+            name = next((d["name"] for d in configured(conn) if same_volume(v, d)), None)
+            if name is None or name == v["name"]:
+                continue
+            if name not in early and _is_mounted(os.path.join(config.DATA_ROOT, name)):
+                went[v["name"]] = name
+            waits.append(v)
+        # Two that take each other's names go along together, or what's for the one would end up with the other's
+        held = {v["name"] for v in waits if v["name"] not in went}
+        while blocked := [old for old, new in went.items() if new in held]:
+            held.update(blocked)
+            for old in blocked:
+                del went[old]
+        # What's private has gone along already (accounts.follow_homes). If the volume it's on now has a name that another one
+        # had, what's written down by that name can't be told apart any more, and none of it may move a second time
+        if (top := config.HOMES_FOLDER.split("/")[0]) in went and top in went.values():
+            waits, went = [v for v in waits if v["name"] not in went], {}
+        db.set_state(conn, "volumes_renamed", json.dumps([v for v in waits if v["name"] not in went]))
+        if not went:
+            return
+        accounts.folder_moved(conn, went, fresh=False, volume=True)
+        # (the folders copied off-site aren't among what folder_moved takes along)
+        if r := conn.execute("SELECT value FROM settings WHERE key = 'files_offsite' FOR UPDATE").fetchone():
+            listed = config.SETTINGS["files_offsite"][1](r["value"])
+            now = [accounts._at(went, f) or f for f in listed]
+            if now != listed:
+                setup._save(conn, "files_offsite", now)
+    setup._reload(conn)
 
 
 # ---------------------------------------------------------------- API
@@ -819,10 +974,14 @@ def get_storage(request: Request):
         info = overview(c)
         drives = configured(c)
         info["drives"] = [{"path": d["path"], "name": d["name"]} for d in drives]
-        # (or OneNAS has just started, and the health service hasn't said yet which disks it was started with)
-        info["pending"] = bool(drives or os.path.exists(os.path.join(STATE_DIR, "drives.json"))) and applied() != _digest(drives) or unsure(drives)
+        # (or Nasby has just started, and the health service hasn't said yet which disks it was started with)
+        info["pending"] = _waits(drives) or unsure(drives)
+        # The list came with a backup, and nobody has chosen since (from_a_backup): it isn't being applied, and what's on it
+        # and not on this NAS is not connected, and stays that
+        info["restored"] = _waits(drives) and db.get_state(c, "drives_restored") == "1"
         info["error"] = why_not() if info["pending"] else None
-        info["offline"] = offline(c) if not info["pending"] else []
+        info["offline"] = offline(c) if not info["pending"] or info["restored"] else []
+        info["in_main"] = [d["name"] for d in drives if _a_folder(c, d["name"])]
         info["exclude_folders"] = locked.unsaid(c, list(config.EXCLUDE_FOLDERS))
         apps = info["app_files"] = json.loads(db.get_state(c, "app_files") or "null")
         if apps:                # what the last scan met: a folder can have been locked since
@@ -842,14 +1001,14 @@ def details_text(c) -> str:
     devs = [f"{'  ' * len(b['parents'])}{b.get('name')} {b.get('type')} {b.get('size')} {b.get('fstype') or '-'} {b.get('label') or '-'} {b.get('tran') or ''}".rstrip()
             for b in _blocks() if not str(b.get("name", "")).startswith(("zram", "ram"))]
     shown = [f"{v['path']} {v['fstype']} {v['indexed']} disks={','.join(v['disks']) or '?'}{' system' if v['system'] else ''}{' also=' + ','.join(v['also']) if v['also'] else ''}" for v in info["volumes"]]
-    text = "\n".join([f"OneNAS {__version__}, main folder {info['main']}, checked {info['checked']}, devices from {(_file('lsblk-from') or '?').strip()}", "", "== mounted (from the NAS)", *mounts, "", "== devices (lsblk)", *devs,
-                      "", "== RAID (mdstat)", (_file("mdstat") or "").strip(), "", "== what OneNAS lists", *shown])
+    text = "\n".join([f"Nasby {__version__}, main folder {info['main']}, checked {info['checked']}, devices from {(_file('lsblk-from') or '?').strip()}", "", "== mounted (from the NAS)", *mounts, "", "== devices (lsblk)", *devs,
+                      "", "== RAID (mdstat)", (_file("mdstat") or "").strip(), "", "== what Nasby lists", *shown])
     return text[:60000]
 
 
 @router.get("/api/storage/details")
 def details():
-    """What OneNAS sees of this NAS's volumes and drives, as text to paste into a bug report when a volume
+    """What Nasby sees of this NAS's volumes and drives, as text to paste into a bug report when a volume
     is missing or wrongly labelled. Mount points, device names, sizes and labels; no file names, no serial numbers."""
     _owner()
     with db.connect() as c:
@@ -864,7 +1023,7 @@ def refresh():
 
 
 # One choice of volumes at a time (the web app is one process). The files of one that's taken off can take minutes to
-# leave the index: a choice made meanwhile waits for that, or OneNAS would be started again in the middle of it, and
+# leave the index: a choice made meanwhile waits for that, or Nasby would be started again in the middle of it, and
 # the updater could be left with the older list of the two.
 _choosing = threading.Lock()
 
@@ -879,7 +1038,7 @@ def set_drives(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "Send drives as a list with a path and a name for each volume, or an empty one for none")
     if len(asked) > MOST:                  # the ones past it, left out without a word, would count as taken off the list
         n = len(asked) - MOST
-        raise HTTPException(400, f"OneNAS indexes up to {MOST} volumes besides the main folder. Untick {n} volume{'s' if n != 1 else ''}.")
+        raise HTTPException(400, f"Nasby indexes up to {MOST} volumes besides the main folder. Untick {n} volume{'s' if n != 1 else ''}.")
     with _choosing, db.connect() as c:
         info = overview(c)
         can = {v["path"]: v for v in info["volumes"] if v["indexed"] in ("no", "added")}
@@ -893,14 +1052,16 @@ def set_drives(request: Request, body: dict = Body(...)):
         top = set(os.listdir(config.DATA_ROOT)) if os.path.isdir(config.DATA_ROOT) else set()
         before, gone = {d["name"]: d["path"] for d in configured(c)}, set(removed(c))
         disks, now, new = {(d["path"], d["name"]): d.get("uuid") for d in configured(c)}, _uuids(), another(configured(c))
+        runs = _runs_with()
+        asked = [*asked, *_unasked(c, asked, can)]
         for d in asked:
             path, name = str(d.get("path") or ""), str(d.get("name") or "").strip()
             if path not in can and path not in away:
                 if rel := next((v["rel"] for v in info["volumes"] if v["path"] == path and v["indexed"] == "inside"), None):
-                    raise HTTPException(400, f"{path} is inside the main folder already, as {rel}, so its files are indexed there. Adding it would put each of them in OneNAS twice")
-                raise HTTPException(400, f"{path or 'That'} isn't a volume OneNAS can add")
+                    raise HTTPException(400, f"{path} is inside the main folder already, as {rel}, so its files are indexed there. Adding it would put each of them in Nasby twice")
+                raise HTTPException(400, f"{path or 'That'} isn't a volume Nasby can add")
             if not MOUNTABLE.fullmatch(path):
-                raise HTTPException(400, f"OneNAS can't mount {path}: {ODD_PATH}")
+                raise HTTPException(400, f"Nasby can't mount {path}: {ODD_PATH}")
             if name != away.get(path, name):
                 raise HTTPException(400, f"{path} isn't connected right now. Connect it before giving its folder another name")
             for w in want:                 # its files would be there under two names, each a "copy" of the other
@@ -915,7 +1076,8 @@ def set_drives(request: Request, body: dict = Body(...)):
                 raise HTTPException(400, f"“{name}” can't be used as a folder name: letters, numbers, spaces, dots and dashes")
             if name.lower() in names:
                 raise HTTPException(400, f"Two volumes are both called “{name}”")
-            if name in top and name not in before and not (name in gone and _still_its_folder(name)):
+            # (not the folder that this very volume is mounted on: Nasby runs with it, and a list out of a backup was without it)
+            if name in top and name not in before and not (name in gone and _still_its_folder(name)) and runs.get(name) != path:
                 raise HTTPException(400, f"The main folder already has a folder called “{name}”. Choose another name")
             names.add(name.lower())
             # Which disk it is: the one in its place when it's added. One that's on the list stays the disk it was, whatever
@@ -931,7 +1093,7 @@ def set_drives(request: Request, body: dict = Body(...)):
             try:
                 os.makedirs(os.path.join(config.DATA_ROOT, d["name"]), exist_ok=True)
             except OSError:
-                # A drive that was pulled out can leave a mount there that only gives errors, until OneNAS has
+                # A drive that was pulled out can leave a mount there that only gives errors, until Nasby has
                 # restarted: also when it's plugged in again, or another one is to take its place
                 if d["name"] not in before and d["name"] not in gone:
                     raise
@@ -939,19 +1101,25 @@ def set_drives(request: Request, body: dict = Body(...)):
         twice = {f"{d['name']}/{can[d['path']]['main_inside']}" for d in want if d["path"] in can and can[d["path"]].get("main_inside")}
         if twice - set(config.EXCLUDE_FOLDERS):
             from . import setup
-            setup._save(c, "exclude_folders", sorted(set(config.EXCLUDE_FOLDERS) | twice))
+            setup._save(c, "exclude_folders", setup.as_named("exclude_folders", sorted(set(config.EXCLUDE_FOLDERS) | twice)))
             setup._reload(c)
         off = sorted((set(before) | gone) - {d["name"] for d in want})
+        # One that was never a volume here only leaves the list (_a_folder). Its files are in the main folder: nothing of
+        # it is forgotten, and from the next scan on that folder is gone into like any other
+        off = [n for n in off if not (n in before and _a_folder(c, n))]
         # (one that comes back right after it was taken off can be another one too, and the old one is still mounted)
         other = set(swapped(c)) | taken | {d["name"] for d in want if d["name"] in gone or before.get(d["name"], d["path"]) != d["path"]}
         was = configured(c)
         with c.transaction():              # before its files go, which can take a while: a scan that's under way goes by it
             db.set_state(c, "drives", json.dumps(want))
+            db.set_state(c, "drives_restored", None)            # chosen here, whatever it was before (from_a_backup)
             db.set_state(c, "drives_removed", json.dumps(off))
             db.set_state(c, "drives_swapped", json.dumps([d["name"] for d in want if d["name"] in other]))
             # nor is the copy off-site of one that's new here, at another place, or said to be another disk now, cleared out for that one's files
             offsite_files.may_be_another(c, [d["name"] for d in want if d["name"] in taken or before.get(d["name"]) != d["path"]])
             locked.volumes_chosen(c, was, want)
+            _left_out_follows(c, was, want)
+            _renames_wait(c, was, want)
             open(os.path.join(STATE_DIR, "drives-next"), "w").close()       # there until the updater has been asked for it (start)
         try:
             for name in off:               # they leave the index now, not as deletions on the next scan, and with them what a failed try left
@@ -959,7 +1127,7 @@ def set_drives(request: Request, body: dict = Body(...)):
         finally:
             if taken:
                 # The places are as they were, so the list would count as applied already. It is once the updater has started
-                # OneNAS again: until then what's mounted here is the disk from before
+                # Nasby again: until then what's mounted here is the disk from before
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(STATE_DIR, "drives-applied"))
             request_apply(want)            # the list is saved: the updater has to have it, also when the database went away meanwhile
@@ -968,7 +1136,7 @@ def set_drives(request: Request, body: dict = Body(...)):
 
 
 def start() -> None:
-    """Tidies up after the volumes that were taken off, beside OneNAS's start and not before it: when forgetting a big
+    """Tidies up after the volumes that were taken off, beside Nasby's start and not before it: when forgetting a big
     one's files was cut short, the rest can still take minutes. The updater hadn't been asked for the new list then, so it
     is now. (Only then: a list it was asked for and Docker refused isn't tried again by itself, nor one out of a backup.)"""
     def tidy() -> None:

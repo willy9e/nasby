@@ -1,6 +1,6 @@
 #!/bin/bash
 # With real Docker (CI): onenas-install.yml, with its marked lines filled in the way a person would,
-# installs OneNAS and it answers; started again it keeps the settings; a wrong folder is refused.
+# installs Nasby and it answers; started again it keeps the settings; a wrong folder is refused.
 # Installs REPO's BRANCH from GitHub, so the branch has to be pushed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,7 +32,7 @@ sed "s|APPDATA: .*|APPDATA: /opt|" "$Y" > "$T/unmounted.yml"
 if install "$T/unmounted.yml"; then echo "FAILED: installed inside the container"; exit 1; fi
 [ ! -e "$D" ] || { echo "FAILED: something was installed"; exit 1; }
 
-echo "== it installs, and OneNAS answers"
+echo "== it installs, and Nasby answers"
 install "$Y"
 curl -fsS http://127.0.0.1:8499/api/health
 before=$(sudo sed -n 's/^DB_PASSWORD=//p' "$D/.env"); [ -n "$before" ]

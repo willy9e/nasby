@@ -4,7 +4,7 @@ import { pickFolder } from "./browse";
 import { $, api, errText, esc, emptyHTML, fmtDate, guard, icon, isPhone, need, noAnswer, toast } from "./dom";
 import { money } from "./items";
 import { nasTile } from "./photos";
-import { can, go, parseHash, runsIt } from "./router";
+import { can, go, mayOpen, parseHash, runsIt } from "./router";
 import { S, view } from "./state";
 import { pref } from "./prefs";
 import { forgotten, toSignIn } from "./signed-out";
@@ -55,7 +55,7 @@ export async function viewAsk(params: Params = {}) {
 const VERB: Record<string, string> = { move: "Move", tag: "Tag", category: "Set the category of" };
 
 /** A change's card. Once Undo was pressed: how many files it put back so far, how many it couldn't, and why not the
- *  first of those. (A card this browser kept from an older OneNAS has no `folder` and no `failed`, whatever the types say.) */
+ *  first of those. (A card this browser kept from an older Nasby has no `folder` and no `failed`, whatever the types say.) */
 interface Card extends ChatMsg { back?: number; stuck?: number; stuckWhy?: string }
 
 /** The cards whose change is being made right now. They say so however often they're drawn meanwhile: pressed again, a card
@@ -84,7 +84,7 @@ export function actionHTML(m: Card, i: number) {
     <div class="list small" style="margin:8px 0;max-height:260px;overflow:auto">${a.items.map(x => `<div class="it" data-act="open" data-id="${x.id}"><div class="grow"><div class="path">${esc(x.path)}${a.kind === "move" ? ` → <b>${esc(x.to)}</b>` : ""}</div></div></div>`).join("")}
       ${a.count > a.items.length ? `<div class="muted">…and ${(a.count - a.items.length).toLocaleString()} more</div>` : ""}</div>
     <div class="row"><button class="primary sm" data-act="askApply" data-i="${i}"${off}>${off ? "Working…" : `${VERB[a.kind]} ${a.count.toLocaleString()}`}</button><button class="sm" data-act="askCancel" data-i="${i}"${off}>Cancel</button>
-      <span class="muted small">${a.kind === "move" ? "You can undo it here or in History." : "You can undo it here."}</span></div>`;
+      <span class="muted small">${a.kind === "move" ? (mayOpen("history") ? "You can undo it here or in History." : "You can undo it here. Whoever runs Nasby can undo it in History.") : "You can undo it here."}</span></div>`;
 }
 
 export function fmtAnswer(m: ChatMsg) {
@@ -132,7 +132,7 @@ export async function sendAsk(text: string) {
   // "move all 2024 Duke bills into Bills/Duke": a change to files, shown first (ask_actions.py)
   if (can("organize") && pref("ask.changes") !== "off") {
     const p = await api<AskPlan>("/api/ask/plan", { method: "POST", body: { text, folder: S.askFolder || undefined } }).catch((e: unknown) => ({ action: null, error: errText(e) }));
-    if (p.action || "error" in p) {             // an error here means it was a change OneNAS can't make as asked
+    if (p.action || "error" in p) {             // an error here means it was a change Nasby can't make as asked
       S.chat.push(asked);
       S.chat.push(p.action ? { role: "assistant", content: "", action: p.action, request: text } : { role: "assistant", content: "", error: String((p as { error: string }).error) });
       keepChat(); renderChat(); return;
@@ -181,9 +181,12 @@ export const actions = {
       const stuck = r.skipped;                  // moved files that couldn't go back: Undo stays for them
       m.back = (m.back ?? 0) + r.undone; m.stuck = stuck.length; m.stuckWhy = stuck[0]?.reason;
       m.undone = !stuck.length;
-      // a tag or category somebody changed by hand since isn't taken back, and isn't counted
-      const kept = m.action?.kind === "move" ? 0 : m.applied.done - r.undone;
-      toast(`Put back ${r.undone} file${r.undone === 1 ? "" : "s"}` + (kept > 0 ? `. ${kept === 1 ? "One was" : `${kept.toLocaleString()} were`} changed since and stay${kept === 1 ? "s" : ""} as ${kept === 1 ? "it is" : "they are"}.` : ""), kept > 0 ? 6000 : undefined);
+      // a tag or category somebody changed by hand since isn't taken back, and the NAS says how many those are. What's missing in the count
+      // besides them is gone, or where this account can't see or change it any more: that's all the page can say, as the NAS doesn't tell which
+      const kept = r.changed_since ?? 0, gone = m.action?.kind === "move" ? 0 : m.applied.done - r.undone - kept;
+      const why = (kept > 0 ? ` ${kept === 1 ? "One was" : `${kept.toLocaleString()} were`} changed since and stay${kept === 1 ? "s" : ""} as ${kept === 1 ? "it is" : "they are"}.` : "")
+        + (gone > 0 ? ` ${gone === 1 ? "One isn't there any more, or isn't" : `${gone.toLocaleString()} aren't there any more, or aren't`} yours to change.` : "");
+      toast(`Put back ${r.undone} file${r.undone === 1 ? "" : "s"}` + (why && `.${why}`), why ? 6000 : undefined);
     } finally { keepChat(); renderChat(); }
   }),
   askClear: () => { S.chat = []; keepChat(); renderChat(); },

@@ -1,12 +1,12 @@
-"""Edit Word, Excel, PowerPoint and PDF files in OneNAS, with ONLYOFFICE Docs.
+"""Edit Word, Excel, PowerPoint and PDF files in Nasby, with ONLYOFFICE Docs.
 
 ONLYOFFICE Document Server runs in its own container (compose.json, started by the updater:
-onenas/addon_services.py). The browser reaches it through OneNAS at /office/ (proxy() and
-proxy_ws() below), so it works over the same address and HTTPS as the rest of OneNAS and needs no
-port of its own. The server fetches the file from OneNAS and hands back the edited one over the
-Docker network (/docedit/file and /docedit/save), each request carrying a signature only OneNAS
+onenas/addon_services.py). The browser reaches it through Nasby at /office/ (proxy() and
+proxy_ws() below), so it works over the same address and HTTPS as the rest of Nasby and needs no
+port of its own. The server fetches the file from Nasby and hands back the edited one over the
+Docker network (/docedit/file and /docedit/save), each request carrying a signature only Nasby
 can make; the server's own messages are signed too (JWT, with the secret in state/docedit.env,
-which only OneNAS and the server read).
+which only Nasby and the server read).
 
 Saving keeps the file as it was among its earlier versions first (Settings → Versions), so an edit
 can be undone.
@@ -36,13 +36,13 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from onenas import accounts, activity, addon_services, config, db, extract, intake, organize, versions
+from onenas import accounts, activity, addon_services, config, db, extract, intake, organize, sensitive, versions
 
 log = logging.getLogger("onenas.docedit")
 router = APIRouter()
 
 DS = os.environ.get("DOCEDIT_URL", "http://docedit")                  # the server, inside Docker
-SELF = os.environ.get("DOCEDIT_CALLBACK", "http://web:8080")         # OneNAS, as the server reaches it
+SELF = os.environ.get("DOCEDIT_CALLBACK", "http://web:8080")         # Nasby, as the server reaches it
 PREFIX = "/office"
 LINK_HOURS = 12
 SAVE_DAYS = 30            # a document may stay open for days: what's written in it is saved when it's closed, by the link from its opening
@@ -68,7 +68,7 @@ def _env_file() -> Path:
 
 
 def secret() -> str:
-    """The secret OneNAS and the ONLYOFFICE server sign their messages with (made once)."""
+    """The secret Nasby and the ONLYOFFICE server sign their messages with (made once)."""
     f = _env_file()
     try:
         for line in f.read_text().splitlines():
@@ -159,6 +159,7 @@ def _item(conn, item_id: int) -> dict[str, Any]:
     if not it:
         raise HTTPException(404, "not found")
     accounts.check_path(it["path"])
+    sensitive.check_item(conn, item_id)                 # all of it is shown here, so it's as with the file itself
     from onenas import locked
     if locked.is_locked(conn, it["path"]):
         raise HTTPException(403, "That file is in a locked folder")
@@ -219,7 +220,7 @@ def serve_file(item_id: int, k: str = "", u: int = 0, s: str = ""):
     full = os.path.join(config.DATA_ROOT, it["path"])
     if not os.path.isfile(full):
         raise HTTPException(404, "missing")
-    # a person's file, like any that OneNAS sends: whatever passes it on to the server isn't to keep a copy
+    # a person's file, like any that Nasby sends: whatever passes it on to the server isn't to keep a copy
     return FileResponse(full, filename=it["name"], headers={"Cache-Control": "private, no-store"})
 
 
@@ -235,7 +236,7 @@ def _fetch_edited(url: str) -> bytes:
 
 
 def save_bytes(conn, item_id: int, data: bytes, who: str = "") -> str:
-    """Write the edited file over the original, keeping what that holds now as an earlier version, also when OneNAS
+    """Write the edited file over the original, keeping what that holds now as an earlier version, also when Nasby
     hasn't read it since it changed. One that can't be kept isn't written over. When the save doesn't work out it's
     an OSError, the file is as it was, and the activity log says so: nobody may be looking at the editor any more."""
     it = conn.execute("SELECT id, path, ext, hash, size, mtime FROM items WHERE id = %s", (item_id,)).fetchone()
@@ -374,7 +375,7 @@ def convert(item_id: int):
     return {"ok": True, "path": rel, "id": new_id}
 
 
-# ---------------------------------------------------------------- /office/: the server, through OneNAS
+# ---------------------------------------------------------------- /office/: the server, through Nasby
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
        "transfer-encoding", "upgrade", "host", "content-length", "cookie"}
 
@@ -390,7 +391,7 @@ def _fwd_headers(request: Request) -> dict[str, str]:
 @router.api_route(PREFIX + "/{rest:path}", methods=["GET", "POST", "PUT", "HEAD", "OPTIONS"], include_in_schema=False)
 async def proxy(rest: str, request: Request):
     """ONLYOFFICE's pages, scripts and fonts for the editor in the browser (signed-in only: this
-    path isn't open, so OneNAS's sign-in check runs first)."""
+    path isn't open, so Nasby's sign-in check runs first)."""
     if ".." in rest.split("/"):
         raise HTTPException(400, "bad path")
     body = await request.body() if request.method in ("POST", "PUT") else None
@@ -409,7 +410,7 @@ async def proxy(rest: str, request: Request):
 
 @router.websocket(PREFIX + "/{rest:path}")
 async def proxy_ws(ws: WebSocket, rest: str):
-    """ONLYOFFICE's live connection (typing, co-editing, saving). WebSockets skip OneNAS's
+    """ONLYOFFICE's live connection (typing, co-editing, saving). WebSockets skip Nasby's
     sign-in middleware, so the session is checked here."""
     from onenas import auth
     with db.connect() as c:

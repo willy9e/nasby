@@ -125,7 +125,7 @@ def test_what_was_made_of_a_marked_picture_stays_hidden_when_that_goes(ad):
 
 
 def test_what_was_made_of_a_file_thats_in_a_locked_folder_now_is_the_owners(ad):
-    """OneNAS forgets the files of a folder that gets locked: to the others it isn't there. Their booking was."""
+    """Nasby forgets the files of a folder that gets locked: to the others it isn't there. Their booking was."""
     kid = _account(ad, "Kid")
     _, _, trip = _made_of(ad, "Papers/Health")
     assert _shown(kid, trip) == ALL
@@ -183,7 +183,7 @@ def test_documents_that_went_before_the_update_are_known_as_far_as_the_trash_kno
     from onenas import addons, db
     kid = _account(ad, "Kid")
     doc, rec, trip = _made_of(ad, "Users/Dad")
-    with db.connect() as c:             # an older OneNAS, that kept nothing about them
+    with db.connect() as c:             # an older Nasby, that kept nothing about them
         for t in ("recipes", "travel_bookings"):
             c.execute(f"DROP TRIGGER {t}_gone_trg ON items")
     _ok(ad.post("/api/fs/trash", json={"item_ids": [doc, rec]}))
@@ -320,7 +320,7 @@ def test_a_document_with_a_very_long_name_keeps_its_ending_in_the_binder(bd):
     assert _saved(bd)[0] == 3 and _opened(_read(PAGE).decode()) == [_read(r["path"]) for r in _rows("SELECT path FROM items ORDER BY id")]
     made = _tree(COPIES)
     assert sum(n.endswith(".pdf") for n in made) == 2 and all(len(n.removeprefix("Insurance - ")) <= 120 and len(n.encode()) <= 255 for n in made)
-    # the copy that an earlier OneNAS made of it, without the ending, is the binder's own: it goes to the Trash
+    # the copy that an earlier Nasby made of it, without the ending, is the binder's own: it goes to the Trash
     cut = f"Insurance - {long[:120]}"
     _write(f"{COPIES}/{cut}", b"%PDF as it was cut")
     st = os.stat(_full(f"{COPIES}/{cut}"))

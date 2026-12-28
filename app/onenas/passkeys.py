@@ -1,6 +1,6 @@
 """Passkeys: sign in with Face ID, Touch ID, Windows Hello or a security key instead of typing the
 password. Browsers only allow them on an https address with a name (for example the one Tailscale
-gives OneNAS with `tailscale serve`), so they're offered only there. A passkey belongs to the
+gives Nasby with `tailscale serve`), so they're offered only there. A passkey belongs to the
 address it was made on.
 
 A passkey proves two things at once (the device you have and the face, finger or PIN that unlocks
@@ -11,7 +11,7 @@ import json
 import secrets
 import time
 
-from fastapi import APIRouter, Body, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from webauthn import (
     generate_authentication_options,
     generate_registration_options,
@@ -78,7 +78,7 @@ def any_for(conn):
 
 def _need(request):
     if not usable(request):
-        raise HTTPException(400, "Passkeys need OneNAS on an https address with a name (see Settings → Accounts)")
+        raise HTTPException(400, "Passkeys need Nasby on an https address with a name (see Settings → Accounts)")
 
 
 def _remember(conn, data):
@@ -113,7 +113,7 @@ def mine(request: Request):
     return {"usable": usable(request), "here": rp_id(request), "passkeys": rows}
 
 
-@router.post("/api/passkeys/register/start")
+@router.post("/api/passkeys/register/start", dependencies=[Depends(auth.one_try)])
 def register_start(request: Request, body: dict = Body(...)):
     _need(request)
     u = accounts.current()
@@ -122,8 +122,8 @@ def register_start(request: Request, body: dict = Body(...)):
         have = c.execute("SELECT cred_id FROM passkeys WHERE user_id IS NOT DISTINCT FROM %s AND rp_id = %s",
                          (u["id"], rp_id(request))).fetchall()
         opts = generate_registration_options(
-            rp_id=rp_id(request), rp_name="OneNAS", user_id=_user_handle(u), user_name=u["name"] or "owner",
-            user_display_name=(u["name"] or "OneNAS owner"),
+            rp_id=rp_id(request), rp_name="Nasby", user_id=_user_handle(u), user_name=u["name"] or "owner",
+            user_display_name=(u["name"] or "Nasby owner"),
             authenticator_selection=AuthenticatorSelectionCriteria(resident_key=ResidentKeyRequirement.REQUIRED,
                                                                    user_verification=UserVerificationRequirement.REQUIRED),
             exclude_credentials=[PublicKeyCredentialDescriptor(id=_unb64(r["cred_id"])) for r in have])
@@ -188,7 +188,7 @@ def login_finish(request: Request, response: Response, body: dict = Body(...)):
         if not row or row["shut"] or (row["user_id"] is None and not auth.has_password()):
             auth.failed(addr)
             activity.log("signin_failed", "unknown passkey", request, conn=c, who="")
-            raise HTTPException(401, "OneNAS doesn't know that passkey")
+            raise HTTPException(401, "Nasby doesn't know that passkey")
         try:
             v = verify_authentication_response(credential=cred or {}, expected_challenge=_unb64(d["challenge"]), expected_rp_id=d["rp"],
                                                expected_origin=origin(request), credential_public_key=_unb64(row["public_key"]),

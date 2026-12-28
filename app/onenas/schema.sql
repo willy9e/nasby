@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS moves (
     undone_at      TIMESTAMPTZ
 );
 
-ALTER TABLE moves ADD COLUMN IF NOT EXISTS folder BOOLEAN NOT NULL DEFAULT false;   -- a whole folder that Review filed (item_id is empty)
+ALTER TABLE moves ADD COLUMN IF NOT EXISTS folder BOOLEAN NOT NULL DEFAULT false;   -- a whole folder that was renamed or moved, in Browse or by Review (item_id is empty)
 ALTER TABLE moves ADD COLUMN IF NOT EXISTS batch TEXT;   -- one bulk rename's moves share it
 CREATE INDEX IF NOT EXISTS moves_to_path_idx ON moves (to_path);   -- has anything been moved here before? (organize.trash_place)
 CREATE INDEX IF NOT EXISTS moves_suggestion_idx ON moves (suggestion_id) WHERE suggestion_id IS NOT NULL;   -- the move of a decision: for each one in Review's history
@@ -368,9 +368,9 @@ CREATE TABLE IF NOT EXISTS users (
     last_login  TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_name_key ON users (lower(name));
--- What counts since 0.28 (rights.py). `role` and `disabled` above are what an older OneNAS goes by, kept in step (accounts.reconcile)
+-- What counts since 0.28 (rights.py). `role` and `disabled` above are what an older Nasby goes by, kept in step (accounts.reconcile)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display TEXT NOT NULL DEFAULT '';           -- shown for the name one signs in with, when there is one
-ALTER TABLE users ADD COLUMN IF NOT EXISTS level TEXT;                                 -- viewer | contributor | editor | admin; NULL: made by an older OneNAS
+ALTER TABLE users ADD COLUMN IF NOT EXISTS level TEXT;                                 -- viewer | contributor | editor | admin; NULL: made by an older Nasby
 ALTER TABLE users ADD COLUMN IF NOT EXISTS rights TEXT[] NOT NULL DEFAULT '{}';        -- rights.RIGHTS
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ends_on DATE;                               -- its last day
 ALTER TABLE users ADD COLUMN IF NOT EXISTS turned_off BOOLEAN NOT NULL DEFAULT false;
@@ -410,7 +410,7 @@ CREATE INDEX IF NOT EXISTS items_phash_idx ON items (phash) WHERE phash IS NOT N
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS unlocked_until TIMESTAMPTZ;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS px INTEGER;                       -- width × height, for the best of a burst
 ALTER TABLE items ADD COLUMN IF NOT EXISTS expiry_checked BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE items ADD COLUMN IF NOT EXISTS added_at TIMESTAMPTZ;     -- when OneNAS first saw it (NULL for files from before 0.10)
+ALTER TABLE items ADD COLUMN IF NOT EXISTS added_at TIMESTAMPTZ;     -- when Nasby first saw it (NULL for files from before 0.10)
 ALTER TABLE items ALTER COLUMN added_at SET DEFAULT now();
 
 -- The bit-rot check: when each file's contents were last confirmed unchanged, and what it found
@@ -418,7 +418,7 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS verify_tried TIMESTAMPTZ;     -- when it last couldn't be checked, or didn't match: it's looked at again a day later
 CREATE TABLE IF NOT EXISTS integrity_issues (
     id        BIGSERIAL PRIMARY KEY,
-    item_id   BIGINT REFERENCES items(id) ON DELETE CASCADE,
+    item_id   BIGINT REFERENCES items(id) ON DELETE CASCADE,       -- none: it's a whole drive that gives nothing back, and path is the folder it shows as
     path      TEXT NOT NULL,
     expected  TEXT NOT NULL,                 -- the checksum from when it was read
     found     TEXT NOT NULL,                 -- the checksum now, with the same size and date ('': it couldn't be read at all)
@@ -428,6 +428,15 @@ CREATE TABLE IF NOT EXISTS integrity_issues (
     resolved_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS integrity_open_idx ON integrity_issues (item_id) WHERE resolved IS NULL;
+-- Problems found before the bit-rot check looked at them again a day later: those files are due now, not at their normal turn.
+-- The problem stays open until the file has been read
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM state WHERE key = 'migrated_integrity_open') THEN
+    UPDATE items SET verified_at = '2000-01-01'
+     WHERE verify_tried IS NULL AND id IN (SELECT item_id FROM integrity_issues WHERE resolved IS NULL);
+    INSERT INTO state (key, value) VALUES ('migrated_integrity_open', '1');
+  END IF;
+END $$;
 
 -- Earlier versions of documents (the copies are in .onenas-versions/ on the share, stored once per content)
 CREATE TABLE IF NOT EXISTS file_versions (
@@ -498,6 +507,19 @@ CREATE TABLE IF NOT EXISTS immich_sensitive (
     sensitive  BOOLEAN NOT NULL,
     by         TEXT NOT NULL DEFAULT 'ai',      -- ai, or you
     at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- The pictures that this check couldn't do when it was their turn: the AI failed at one and not at others, or Immich had no
+-- preview of one. They're tried again later (sensitive.AGAIN), and the others don't wait for them. One that's set aside has
+-- no answer: it isn't checked, and counts as one that's still to be looked at.
+CREATE TABLE IF NOT EXISTS sensitive_aside (
+    item_id  BIGINT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    at       TIMESTAMPTZ NOT NULL DEFAULT now(),        -- when it was set aside
+    tried    TIMESTAMPTZ NOT NULL DEFAULT now()         -- when it was last tried
+);
+CREATE TABLE IF NOT EXISTS immich_sensitive_aside (
+    asset_id  TEXT PRIMARY KEY,
+    at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    tried     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 0.18: the Home counts read this small index instead of the table (routes/status.py _counts)
@@ -796,7 +818,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- What OneNAS knows about the files in the Trash, kept until they're put back or deleted for good (organize.keep)
+-- What Nasby knows about the files in the Trash, kept until they're put back or deleted for good (organize.keep)
 CREATE TABLE IF NOT EXISTS trash_kept (
     path     TEXT PRIMARY KEY,                    -- its place in the Trash, or where it's back until its row is in items again
     item_id  BIGINT NOT NULL,                     -- the number it had, and gets back
@@ -832,7 +854,7 @@ BEGIN
   END IF;
   EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER DELETE ON items REFERENCING OLD TABLE AS gone
                     FOR EACH STATEMENT EXECUTE FUNCTION items_gone(%L)', tab || '_gone_trg', tab);
-  -- What went before that is known of what's in the Trash, or was put there by OneNAS
+  -- What went before that is known of what's in the Trash, or was put there by Nasby
   EXECUTE format('INSERT INTO gone_files (item_id, path, sensitive)
                     SELECT DISTINCT ON (r.item_id) r.item_id, w.path, w.sensitive
                     FROM %I r JOIN (SELECT item_id, item->>''path'' AS path, coalesce((item->>''sensitive'')::boolean, false) AS sensitive, 1 AS n, at FROM trash_kept
@@ -841,6 +863,27 @@ BEGIN
                     WHERE w.path IS NOT NULL AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = r.item_id)
                     ORDER BY r.item_id, w.n, w.at DESC
                     ON CONFLICT (item_id) DO NOTHING', tab);
+END $$;
+
+-- And where a sensitive picture was that's gone for good: History and What changed still name it, and an account that's made
+-- to hide such pictures isn't told (sensitive.moves_sql). What was known of it goes when the Trash is emptied.
+CREATE OR REPLACE FUNCTION sensitive_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO gone_files (item_id, path, sensitive)
+    SELECT g.id, g.path, coalesce(g.sensitive, false) FROM gone g
+     WHERE (g.sensitive OR EXISTS (SELECT 1 FROM gone_files f WHERE f.item_id = g.id)) AND NOT starts_with(g.path, '_to_delete/')
+    ON CONFLICT (item_id) DO UPDATE SET path = EXCLUDED.path, sensitive = EXCLUDED.sensitive;
+  RETURN NULL;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'items'::regclass AND tgname = 'sensitive_gone_trg') THEN
+    CREATE TRIGGER sensitive_gone_trg AFTER DELETE ON items REFERENCING OLD TABLE AS gone
+      FOR EACH STATEMENT EXECUTE FUNCTION sensitive_gone();
+    INSERT INTO gone_files (item_id, path, sensitive)        -- what's in the Trash already
+      SELECT DISTINCT ON (item_id) item_id, item->>'path', true FROM trash_kept
+       WHERE (item->>'sensitive')::boolean AND item->>'path' IS NOT NULL ORDER BY item_id, at DESC
+      ON CONFLICT (item_id) DO UPDATE SET sensitive = true;
+  END IF;
 END $$;
 
 -- What an import couldn't bring together. The parts of a Google export can be imported one after another, and the record of
@@ -886,4 +929,27 @@ CREATE TABLE IF NOT EXISTS trash_seen (
     place    BYTEA PRIMARY KEY,               -- where it is: files._place
     changed  DOUBLE PRECISION NOT NULL,       -- the disk's own date of it: with another one it's something else
     since    DOUBLE PRECISION NOT NULL
+);
+
+-- The details of a file that somebody set or emptied by hand ('expires', 'amount', 'summary'...): the reading leaves exactly those
+-- as they are, and fills the other blanks (reading._read). `locked` says only that something of the file was edited
+ALTER TABLE items ADD COLUMN IF NOT EXISTS by_hand TEXT[] NOT NULL DEFAULT '{}';
+
+-- Files that came with the sender's own key (files.upload): the same key again within a day stores nothing
+CREATE TABLE IF NOT EXISTS upload_keys (
+    who      TEXT NOT NULL,             -- 'owner' or 'user:<id>'
+    key      TEXT NOT NULL,
+    path     TEXT NOT NULL,
+    item_id  BIGINT,
+    bytes    BIGINT NOT NULL,
+    at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (who, key)
+);
+
+-- A number for each folder that goes along when Nasby renames or moves it (folders.py). `ino` tells a folder that was made
+-- again by the same name from the one before
+CREATE TABLE IF NOT EXISTS folder_numbers (
+    id    BIGSERIAL PRIMARY KEY,
+    path  TEXT NOT NULL UNIQUE,
+    ino   NUMERIC NOT NULL
 );

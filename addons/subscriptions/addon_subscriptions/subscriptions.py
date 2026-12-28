@@ -1,5 +1,5 @@
 """Subscriptions: what charges you again and again, found in two places:
-- receipts, bills and invoices OneNAS read, grouped by sender (the same company, a similar amount,
+- receipts, bills and invoices Nasby read, grouped by sender (the same company, a similar amount,
   at a steady interval);
 - bank transactions, if the Rentals add-on reads your bank exports (the same payee, the same way).
 
@@ -9,7 +9,7 @@ The next charge is the last one plus the usual interval. A price rise is the new
 more than 2% above the one before. You can rename one, mark it to cancel, say it's cancelled, or
 that it isn't a subscription at all.
 
-Free trials come from documents that mention a trial ending, with the date OneNAS read off them.
+Free trials come from documents that mention a trial ending, with the date Nasby read off them.
 """
 import re
 import statistics

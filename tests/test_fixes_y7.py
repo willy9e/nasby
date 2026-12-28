@@ -80,7 +80,7 @@ def _cant_read(monkeypatch, *endings):
 
 
 def _drive_gone(monkeypatch, folder, drive=True):
-    """A drive that was pulled out while OneNAS runs: its folders and files still look as if they were there, and
+    """A drive that was pulled out while Nasby runs: its folders and files still look as if they were there, and
     nothing on it can be read. Undone by the one it gives back. With drive=False it's a folder on the NAS's own disk
     in which every file is damaged."""
     from onenas import extract, integrity
@@ -268,7 +268,7 @@ def test_its_fine_doesnt_settle_a_file_that_still_cant_be_read(cl, monkeypatch):
     from onenas import db, versions
     beach, lease = _file("Docs/beach.jpg", b"\xff\xd8 a day at the beach", days=60), _file("Docs/lease.pdf", b"%PDF-1.4 the lease", days=60)
     with db.connect() as c:
-        assert versions.run_batch(c) == 1                       # OneNAS keeps a copy of the PDF, and none of the photo
+        assert versions.run_batch(c) == 1                       # Nasby keeps a copy of the PDF, and none of the photo
     reads_again = _cant_read(monkeypatch, "Docs/beach.jpg", "Docs/lease.pdf")
     _check()
     issues = {g["path"]: g for g in cl.get("/api/integrity").json()["issues"]}
@@ -469,7 +469,7 @@ NEXT = b"%PDF-1.7 the next scan: another page of somebody's"
 
 
 def _searchable_before_the_update(rel, original, days=30):
-    """A scan that OneNAS made searchable `days` ago, when it didn't write down how big the copy was: the copy at
+    """A scan that Nasby made searchable `days` ago, when it didn't write down how big the copy was: the copy at
     `rel`, its original kept. The file's id and the conversion's."""
     from onenas import db
     i = _file(rel, b"%PDF-1.7 with text", days=days)
@@ -484,7 +484,7 @@ def _searchable_before_the_update(rel, original, days=30):
 
 def test_the_next_scan_isnt_thrown_out_for_the_original_of_a_copy_from_before_the_update(cl):
     """The copy was taken out of the inbox over the network, and the scanner saved the next scan under its name before
-    OneNAS looked again: for the index that's the same file. For a copy made since the update its size tells them
+    Nasby looked again: for the index that's the same file. For a copy made since the update its size tells them
     apart. For one from before, "Put the original back" sent the new scan to the Trash."""
     from onenas import db, scanner
     doc, conv = _searchable_before_the_update("Inbox/scan.pdf", "Inbox/scan.jpg")
@@ -570,7 +570,7 @@ def test_an_unplugged_drive_doesnt_hold_up_the_bitrot_check(cl, monkeypatch, tmp
 
 
 def test_files_that_cant_be_checked_go_to_the_back_of_the_line(cl, tmp_path_factory):
-    """The same for files that were deleted since the last scan, or on a drive OneNAS doesn't know to be away: looked
+    """The same for files that were deleted since the last scan, or on a drive Nasby doesn't know to be away: looked
     at once, they wait a day, and the others have their turn. So does one that was saved since the index last saw it."""
     from onenas import db, scanner
     _films("Old")
@@ -871,7 +871,7 @@ def new_york(monkeypatch):
 
 @pytest.fixture()
 def probed(monkeypatch, tmp_path):
-    """What OneNAS reads out of a video whose own words on itself are these (as ffprobe gives them), and whose file has
+    """What Nasby reads out of a video whose own words on itself are these (as ffprobe gives them), and whose file has
     this date (long after it was taken, if none is given): a time on the clock in New York."""
     from datetime import datetime
     from types import SimpleNamespace
@@ -1233,7 +1233,7 @@ def _boxes(cl, item):
 
 
 def _needs_drawing(item):
-    """Whether the PDF asks whoever opens it to draw the answers (a viewer then draws those OneNAS didn't)."""
+    """Whether the PDF asks whoever opens it to draw the answers (a viewer then draws those Nasby didn't)."""
     import pikepdf
     with pikepdf.open(_full(_item(item)["path"])) as pdf:
         return bool(pdf.Root.AcroForm.get("/NeedAppearances", False))
@@ -1269,13 +1269,13 @@ def test_lock_still_closes_a_form_whose_boxes_are_all_shown(cl, monkeypatch):
         r = cl.post("/api/pdf/fill", json={"item": form, "values": {"applicant.name": "Ada"}, "lock": True, "name": f"locked {most}"})
         assert r.status_code == 200, r.text
         assert _boxes(cl, r.json()["id"]) == {} and cl.get(f"/api/pdf/{r.json()['id']}").json()["form"] == 0
-    # and one that's only filled in has all its answers drawn by OneNAS: nobody is asked to draw them again
+    # and one that's only filled in has all its answers drawn by Nasby: nobody is asked to draw them again
     r = cl.post("/api/pdf/fill", json={"item": form, "values": {"applicant.name": "Ada"}, "name": "filled"})
     assert r.status_code == 200 and _needs_drawing(form) and not _needs_drawing(r.json()["id"])
 
 
 def test_answers_in_boxes_that_arent_shown_are_still_drawn_by_whoever_opens_the_copy(cl, monkeypatch):
-    """A form can leave the drawing of its answers to the viewer. OneNAS draws those of the boxes it lists and took
+    """A form can leave the drawing of its answers to the viewer. Nasby draws those of the boxes it lists and took
     that request away: an answer already in a box past the last one listed was then drawn by nobody."""
     from onenas import pdf_forms
     from test_round21 import _form
@@ -1287,7 +1287,7 @@ def test_answers_in_boxes_that_arent_shown_are_still_drawn_by_whoever_opens_the_
 
 # ---------------------------------------------------------------- Photos: the first page behind a big copy's short videos
 def _live_photos(n, folder="Phone", first=1):
-    """Live Photos as a phone's copy leaves them until OneNAS has read the videos: each photo is dated by its camera,
+    """Live Photos as a phone's copy leaves them until Nasby has read the videos: each photo is dated by its camera,
     and each one's short video by the day it was copied, which is after every photo."""
     from onenas import db
     name = "'IMG_' || lpad(n::text, 6, '0')"
@@ -1422,7 +1422,7 @@ def test_nothing_is_left_beside_a_file_whose_version_couldnt_be_put_back(cl, mon
         _store_on_another_drive(m)
         r = put_back()
     assert r.status_code == 500 and r.json()["detail"] == "Couldn't put that version back: No space left on device. The file is as it was."
-    assert sorted(os.listdir(_full("Papers"))) == [".onenas-restore-notes.txt", "lease.txt"]      # OneNAS's own unfinished copy, and nothing else
+    assert sorted(os.listdir(_full("Papers"))) == [".onenas-restore-notes.txt", "lease.txt"]      # Nasby's own unfinished copy, and nothing else
     assert _read("Papers/lease.txt") == b"the lease as it is now" and "still beside it" not in caplog.text
     # the file as it was then is kept as a version all the same, and with room again the first one goes back
     assert len(cl.get(f"/api/items/{doc}/versions").json()) == 2
@@ -1472,7 +1472,7 @@ def test_a_version_goes_back_over_a_file_that_cant_be_read_and_wasnt_found_yet(c
 
 
 def test_a_file_that_may_be_somebodys_work_isnt_written_over_when_it_cant_be_kept(cl, monkeypatch):
-    """Saved since OneNAS last read it, or not OneNAS's to read, or no room for the copy: the check for damaged files
+    """Saved since Nasby last read it, or not Nasby's to read, or no room for the copy: the check for damaged files
     doesn't say it's damaged, so it stays, and the answer says what can be done instead."""
     from onenas import versions
     doc, first = _two_versions(cl)
@@ -1490,12 +1490,12 @@ def test_a_file_that_may_be_somebodys_work_isnt_written_over_when_it_cant_be_kep
         _write("Papers/lease.txt", b"the lease with what I wrote in today")
         refused("No space left on device")
         assert _read("Papers/lease.txt") == b"the lease with what I wrote in today"
-    # saved since OneNAS last read it, and the disk doesn't give it back right now
+    # saved since Nasby last read it, and the disk doesn't give it back right now
     with monkeypatch.context() as m:
         _cant_read(m, "Papers/lease.txt")
         refused("Input/output error")
         assert _read("Papers/lease.txt") == b"the lease with what I wrote in today"
-    # as OneNAS last read it, but not OneNAS's to read any more
+    # as Nasby last read it, but not Nasby's to read any more
     _file("Papers/lease.txt", b"the lease with what I wrote in today", days=60)
     with monkeypatch.context() as m:
         from onenas import extract
@@ -1509,7 +1509,7 @@ def test_a_file_that_may_be_somebodys_work_isnt_written_over_when_it_cant_be_kep
 
 
 def test_a_version_put_back_settles_the_problem_the_file_had(cl, monkeypatch):
-    """From the list of earlier versions, as from Status: the file is a version OneNAS kept, and nothing is wrong with it."""
+    """From the list of earlier versions, as from Status: the file is a version Nasby kept, and nothing is wrong with it."""
     doc, first = _two_versions(cl)
     _rot("Papers/lease.txt", b"the lease as it was singed")
     assert _check() == [1] and len(cl.get("/api/integrity").json()["issues"]) == 1

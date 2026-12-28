@@ -132,7 +132,7 @@ def tax_zip(year: int):
     fd, tmp = tempfile.mkstemp(suffix=".zip", dir=cache)
     os.close(fd)
     total = 0
-    lines = [f"Tax documents for {year}, gathered by OneNAS on {date.today():%B %-d, %Y}.",
+    lines = [f"Tax documents for {year}, gathered by Nasby on {date.today():%B %-d, %Y}.",
              "A starting point: check that everything is here and belongs, before using it.", ""]
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z, db.connect() as c:
         for g in data["groups"]:
@@ -161,5 +161,5 @@ def tax_zip(year: int):
             lines += ["", "Came last year but not found for this year yet:"]
             lines += [f"- {m['label']}" + (f" from {m['from']}" if m["from"] else "") for m in data["missing"]]
         z.writestr("README.txt", "\n".join(lines) + "\n")
-    return FileResponse(tmp, media_type="application/zip", filename=f"Taxes {year} (OneNAS).zip",
+    return FileResponse(tmp, media_type="application/zip", filename=f"Taxes {year} (Nasby).zip",
                         background=BackgroundTask(_remove, tmp))

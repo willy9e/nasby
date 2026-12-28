@@ -2,7 +2,7 @@
 
 Works with any IMAP account. Gmail, iCloud and Outlook need an app password, not your normal one.
 Messages are read with BODY.PEEK so nothing changes on the server unless you chose "mark as read"
-or "move to a folder" for imported emails. OneNAS never deletes email.
+or "move to a folder" for imported emails. Nasby never deletes email.
 """
 import base64
 import email
@@ -289,7 +289,7 @@ def problem(conn, owner=False):
         return said
     which = ": " + ", ".join(left[:3]) + (f" and {len(left) - 3} more" if len(left) > 3 else "") + ". If you need what's attached, save it yourself"
     return ((said.rstrip(".") + ". " if said else "") +
-            f"OneNAS can't read {len(left)} email{'s' if len(left) != 1 else ''} and no longer tries to{which if owner else ''}.")
+            f"Nasby can't read {len(left)} email{'s' if len(left) != 1 else ''} and no longer tries to{which if owner else ''}.")
 
 
 def fetch(conn, client):
@@ -348,7 +348,12 @@ def fetch(conn, client):
             if not moved_folder_ready:
                 client.create(_q(config.MAIL_MOVE_TO))     # fails harmlessly if it exists
                 moved_folder_ready = True
-            typ, _ = client.uid("MOVE", uid, _q(config.MAIL_MOVE_TO))
+            try:
+                typ, _ = client.uid("MOVE", uid, _q(config.MAIL_MOVE_TO))
+            except imaplib.IMAP4.abort:
+                raise                       # the line dropped: the check ends here
+            except imaplib.IMAP4.error:
+                typ = "BAD"                 # a server that doesn't know the command: the library raises that
             if typ != "OK":   # server without MOVE: just mark it read (never delete)
                 client.uid("STORE", uid, "+FLAGS", "(\\Seen)")
         elif config.MAIL_AFTER == "read":

@@ -1,4 +1,4 @@
-// Apps: the Docker containers on the NAS (OneNAS's own, Immich, Tailscale...), whether each is
+// Apps: the Docker containers on the NAS (Nasby's own, Immich, Tailscale...), whether each is
 // running and healthy, its CPU and memory, whether a newer image is out, a restart button and its log.
 import type { Actions, App, AppLog, Apps } from "./types";
 import { $, api, esc, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
@@ -49,13 +49,13 @@ export async function viewApps() {
   const head = '<colgroup><col><col style="width:150px"><col style="width:100px"><col style="width:70px"><col style="width:100px"><col style="width:120px"><col style="width:170px"></colgroup><thead><tr><th>App</th><th>State</th><th>Up for</th><th>CPU</th><th>Memory</th><th>Ports</th><th></th></tr></thead>';
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Apps</h2><span class="muted small">${d.apps.length} containers on this NAS</span>
       <button class="sm right" data-act="appsRefresh">${icon("history")}Refresh</button></div>
-    ${!d.online ? `<div class="card warn-note small">OneNAS's updater service isn't running, and it's what reads Docker. Run install.sh on the NAS once (or update OneNAS) to add it.</div>` : ""}
+    ${!d.online ? `<div class="card warn-note small">Nasby's updater service isn't running, and it's what reads Docker. Run install.sh on the NAS once (or update Nasby) to add it.</div>` : ""}
     ${d.problems.length ? `<div class="card small"><b class="err">Needs a look:</b> ${d.problems.map(esc).join(", ")}</div>` : ""}
-    ${d.updates.length ? `<div class="card small"><b>Newer images published:</b> ${d.updates.map(esc).join(", ")}. Update them the way you installed them (UGOS's Docker app, Portainer, or <code>docker compose pull && docker compose up -d</code>). OneNAS updates itself in Settings → Updates.</div>` : ""}
+    ${d.updates.length ? `<div class="card small"><b>Newer images published:</b> ${d.updates.map(esc).join(", ")}. Update them the way you installed them (UGOS's Docker app, Portainer, or <code>docker compose pull && docker compose up -d</code>). Nasby updates itself in Settings → Updates.</div>` : ""}
     ${[...groups].map(([g, list]) => `<div class="card"><b>${esc(g)}</b><div class="tablewrap"><table class="apps">${head}<tbody>${list.map(row).join("")}</tbody></table></div></div>`).join("")}
     ${!d.apps.length && d.online ? '<div class="empty">No containers reported yet. Give it a minute.</div>' : ""}
     <div id="applog"></div>
-    <p class="muted small">${d.checked ? `Read ${fmtDateTime(d.checked)}. ` : ""}${d.updates_checked ? `Image updates checked ${fmtDate(d.updates_checked)}. ` : ""}Refreshed every minute; newer images are looked up once a day. Images built on this NAS (like OneNAS's) aren't checked.</p>`;
+    <p class="muted small">${d.checked ? `Read ${fmtDateTime(d.checked)}. ` : ""}${d.updates_checked ? `Image updates checked ${fmtDate(d.updates_checked)}. ` : ""}Refreshed every minute; newer images are looked up once a day. Images built on this NAS (like Nasby's) aren't checked.</p>`;
 }
 
 export const actions: Actions = {

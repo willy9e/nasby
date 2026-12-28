@@ -17,7 +17,7 @@ def _has(models: list[str], m: str) -> bool:
 def check():
     url = config.OLLAMA_URL
     if not url:
-        return sc.off("Not set up. Filing, summaries and Ask need it; everything else works without.", "Run one on this NAS, or give OneNAS the address of a computer running Ollama.", "#/ai")
+        return sc.off("Not set up. Filing, summaries and Ask need it; everything else works without.", "Run one on this NAS, or give Nasby the address of a computer running Ollama.", "#/ai")
     where = sc._host(url)
     try:
         targets.check(url)

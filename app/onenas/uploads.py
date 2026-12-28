@@ -3,7 +3,7 @@
 Whoever has the link can add files there and nothing else: they can't see what's in the folder,
 change or replace anything (a name that's taken gets (2)), or reach any other folder. Each link has
 an end date and a limit on how much it takes, and stops while the disk is nearly full. The token is
-32 random bytes; the page's one script is OneNAS's own (static/drop.js)."""
+32 random bytes; the page's one script is Nasby's own (static/drop.js)."""
 from __future__ import annotations
 
 import html
@@ -43,7 +43,7 @@ def _live(conn, token: str) -> dict[str, Any] | None:
 def make(request: Request, body: dict = Body(...)):
     folder = organize.safe_rel(str(body.get("folder") or "").strip("/"), exact=True)
     if not folder:
-        raise HTTPException(400, "Pick a folder inside OneNAS")
+        raise HTTPException(400, "Pick a folder inside Nasby")
     # Before anything is said of whether it's there: that alone would give away what's in somebody's private folder.
     # The /x: Users itself may be seen by all, what's right in it may not
     files._abs(posixpath.join(folder, "x"))
@@ -58,7 +58,7 @@ def make(request: Request, body: dict = Body(...)):
     token = secrets.token_urlsafe(32)
     with db.connect() as c:
         if not os.path.isdir(files._into(c, folder)):
-            raise HTTPException(400, "Pick a folder inside OneNAS")
+            raise HTTPException(400, "Pick a folder inside Nasby")
         r = c.execute("""INSERT INTO upload_links (token, folder, title, note, ask_name, max_bytes, expires_at, created_by)
                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, folder, title, expires_at""",
                       (token, folder, title, str(body.get("note") or "")[:500], body.get("ask_name", True) is not False, mb << 20,
@@ -80,6 +80,12 @@ def list_links(request: Request):
                          (accounts.runs_it(u), u["name"])).fetchall()
         rows = locked.named(c, request, rows, "folder")
         shares.say_stopped(c, rows, "folder", "/api/upload-links")
+        for r in rows if accounts.is_owner() else ():           # (to the others a locked folder isn't there)
+            if r["live"] and "stopped" not in r:
+                try:
+                    files._guard(c, posixpath.join(r["folder"], "x"))
+                except HTTPException as e:                      # as every file is refused that's sent through it (receive)
+                    r["stopped"] = f"{e.detail}. Nobody can use it."
     base = public.base(request)
     reach = public.reach(base)
     for r in rows:
@@ -124,7 +130,7 @@ def page(token: str):
       <script src="/static/drop.js" defer></script>"""
     doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>{html.escape(link['title'])}</title><style>{shares.CSS}{PAGE_CSS}</style></head>
-<body><main><header>Sent to a OneNAS</header>{body}</main></body></html>"""
+<body><main><header>Sent to a Nasby</header>{body}</main></body></html>"""
     return HTMLResponse(doc, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                       "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"})
 
@@ -161,6 +167,8 @@ async def receive(token: str, request: Request, name: str = Query(...), who: str
                     raise HTTPException(413, "This link has taken as many files as it can")
                 rel = _theirs(link["folder"], who) if link["ask_name"] and who.strip() else link["folder"]
                 there = os.path.join(config.DATA_ROOT, link["folder"])
+                if not os.path.isdir(there):
+                    files._its_there(c, os.path.realpath(there))        # gone with its drive, it's back once that is
                 if not os.path.isdir(there) or not _reaches(link["maker"], rel):
                     raise HTTPException(409, "The folder this link points to isn't there any more")
                 full = files._comes_into(c, rel)

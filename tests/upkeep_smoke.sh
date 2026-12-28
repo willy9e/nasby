@@ -1,5 +1,5 @@
 #!/bin/bash
-# With real Docker (CI): what keeps OneNAS running by itself.
+# With real Docker (CI): what keeps Nasby running by itself.
 #  - every container with a health check becomes healthy (the pages, the worker, the inbox, the document reader)
 #  - the document reader stops when there's nothing to read, and starts again when a file needs it
 #  - a container that stops answering is restarted by the updater, and System check says so
@@ -39,12 +39,12 @@ if sudo -n true 2>/dev/null && command -v lvcreate >/dev/null; then
   sudo pvcreate -q "$LV" >/dev/null; sudo vgcreate -q onenastest "$LV" >/dev/null; sudo lvcreate -q -n volume1 -l 100%FREE onenastest >/dev/null
   sudo mkfs.ext4 -q -L LVTEST /dev/onenastest/volume1
   # The system notes a new volume's label a moment later, and now and then misses it: have it look again until
-  # it's there, or OneNAS has no label to find
+  # it's there, or Nasby has no label to find
   for _ in $(seq 1 15); do
     [ "$(lsblk -dno LABEL /dev/onenastest/volume1)" = LVTEST ] && break
     sudo udevadm trigger --action=change "$(readlink -f /dev/onenastest/volume1)" || true; sudo udevadm settle --timeout=10 || true; sleep 1
   done
-  [ "$(lsblk -dno LABEL /dev/onenastest/volume1)" = LVTEST ] || no "this machine itself doesn't see the volume's label (nothing to do with OneNAS)"
+  [ "$(lsblk -dno LABEL /dev/onenastest/volume1)" = LVTEST ] || no "this machine itself doesn't see the volume's label (nothing to do with Nasby)"
   sudo mkdir -p /mnt/onenas-lvtest; sudo mount /dev/onenastest/volume1 /mnt/onenas-lvtest
 else
   echo "(no sudo or LVM here: skipping that part)"
@@ -146,7 +146,7 @@ docker compose exec -T worker python -c "import onnxruntime as o; assert o.get_a
 
 echo "== Download diagnostics"
 A -D "$T/dh" -o "$T/diag.txt" $U/api/diagnostics
-grep -qi 'content-disposition: attachment; filename="onenas-diagnostics-' "$T/dh" || no "it isn't offered as a file: $(cat "$T/dh")"
+grep -qi 'content-disposition: attachment; filename="nasby-diagnostics-' "$T/dh" || no "it isn't offered as a file: $(cat "$T/dh")"
 for part in "== background jobs: what's waiting, and the pace" "== memory while each job ran" "== this NAS" "== containers" "== last full scans" "== what's indexed" "== database" "== drives and volumes" "== last warnings: worker"; do
   grep -qF "$part" "$T/diag.txt" || no "diagnostics has no \"$part\""
 done
@@ -154,7 +154,7 @@ grep -n "couldn't be read:" "$T/diag.txt" && no "a part of diagnostics couldn't 
 grep -q "$(grep '^DB_PASSWORD=' .env | cut -d= -f2)" "$T/diag.txt" && no "the database password is in diagnostics"
 sed -n '1,40p' "$T/diag.txt" | cut -c1-200
 
-echo "== Restart OneNAS, from Settings"
+echo "== Restart Nasby, from Settings"
 was=$(docker inspect "$(docker compose ps -q web)" --format '{{.State.StartedAt}}'); dbwas=$(docker inspect "$(docker compose ps -q db)" --format '{{.State.StartedAt}}')
 A -X POST $U/api/updates/restart | jq -e .ok >/dev/null || no "the restart wasn't accepted"
 for _ in $(seq 1 40); do [ "$(docker inspect "$(docker compose ps -q web)" --format '{{.State.StartedAt}}')" != "$was" ] && break; sleep 2; done

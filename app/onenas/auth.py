@@ -1,6 +1,6 @@
 """Sign-in: the password rules, password hashing, server-side sessions and sign-in limits.
 
-OneNAS always needs a password. On a new install the first page is "Create your password";
+Nasby always needs a password. On a new install the first page is "Create your password";
 nothing else works until one is set. Passwords are only ever hashed (scrypt) and compared:
 they never go into SQL, a shell command or a log. Every database call here uses query
 parameters, so nothing typed into a form can change a query.
@@ -12,6 +12,7 @@ import secrets
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 from fastapi import HTTPException, Request
 
@@ -35,7 +36,7 @@ password passw0rd p@ssword p@ssw0rd letmein welcome welcome1 admin administrator
 qwertyuiop asdfghjkl zxcvbnm iloveyou monkey dragon football baseball basketball soccer hockey
 sunshine princess shadow master superman batman trustno1 starwars whatever freedom secret
 changeme default login access hello charlie michael jennifer jessica ashley daniel computer
-internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin onenas nashub
+internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin onenas nashub nasby
 """.split())
 SEQUENCES = ("abcdefghijklmnopqrstuvwxyz", "0123456789012345678901234567890",
              "qwertyuiopasdfghjklzxcvbnm", "1qaz2wsx3edc4rfv5tgb6yhn7ujm")
@@ -58,7 +59,7 @@ def check_strength(pw):
         raise PasswordError("Don't use control characters (like tabs or line breaks)")
     low = pw.lower()
     core = re.sub(r"^[\W\d_]+|[\W\d_]+$", "", low)
-    if core in COMMON or low in COMMON or any(w in low for w in ("password", "onenas", "nashub", "qwerty")):
+    if core in COMMON or low in COMMON or any(w in low for w in ("password", "onenas", "nashub", "nasby", "qwerty")):
         raise PasswordError("That password is too common. Try a few unrelated words together")
     if len(set(pw)) < 6:
         raise PasswordError("Use more different characters")
@@ -170,14 +171,20 @@ def locked_for(addr):
     return 0
 
 
+def in_minutes(wait):
+    """So many seconds the way a sentence has them: "1 minute", "14 minutes"."""
+    n = max(1, wait // 60)
+    return f"{n} minute{'s' if n != 1 else ''}"
+
+
 def one_try(request: Request) -> Iterator[None]:
-    """For anything that checks a password or a code before a session exists: a try counts from when it starts.
-    Sent all at once, they'd otherwise all be checked before the first wrong one had counted."""
+    """For anything that checks a password or a code, also where whoever is signed in is asked for theirs again: a try
+    counts from when it starts. Sent all at once, they'd otherwise all be checked before the first wrong one had counted."""
     addr = request.client.host if request.client else "?"
     wait = locked_for(addr)
     with _lock:
         if wait or len(_fails.get(addr, [])) + _trying.get(addr, 0) >= FAIL_LIMIT:
-            raise HTTPException(429, f"Too many tries. Try again in {max(1, wait // 60)} minute(s).")
+            raise HTTPException(429, f"Too many tries. Try again in {in_minutes(wait)}.")
         _trying[addr] = _trying.get(addr, 0) + 1
     try:
         yield
@@ -186,6 +193,9 @@ def one_try(request: Request) -> Iterator[None]:
             _trying[addr] -= 1
             if not _trying[addr]:
                 del _trying[addr]
+
+
+trying = contextmanager(one_try)                 # the same around a part of a route, for one that doesn't always ask
 
 
 def failed(addr):

@@ -89,7 +89,7 @@ def send(to, subject, body):
     if not (host and user and pw):
         raise SendError("Sending email isn't set up (Settings → Accounts → Password reset by email)")
     msg = EmailMessage()
-    msg["From"] = f"OneNAS <{sender}>"
+    msg["From"] = f"Nasby <{sender}>"
     msg["To"] = to
     msg["Subject"] = subject
     msg["Message-ID"] = make_msgid(domain=sender.split("@")[-1] if "@" in sender else "onenas.local")

@@ -1,7 +1,7 @@
 """Bank transactions, read from the bank exports on the NAS (.ofx .qfx .qbo, and bank .csv files).
 
 Each transaction can be tagged to a property and a Schedule E line, and paired with its receipt
-(a document whose amount and date match). OneNAS tags and pairs what it can by itself: a payee you
+(a document whose amount and date match). Nasby tags and pairs what it can by itself: a payee you
 tagged before, an account that's all one property's, a property's words (its street address) in
 the payee, and a receipt with the same amount a few days earlier. A property's year can then be
 reported from the bank, and money out that has no receipt is easy to find.
@@ -261,7 +261,7 @@ def ingest(conn, item) -> int:
 
 
 def backfill(conn, limit=20) -> int:
-    """Read bank exports OneNAS hasn't read yet (or that changed). Runs in the worker's loop."""
+    """Read bank exports Nasby hasn't read yet (or that changed). Runs in the worker's loop."""
     rows = conn.execute("""SELECT i.id, i.path, i.name, i.ext, i.hash FROM items i LEFT JOIN bank_files b ON b.item_id = i.id
                            WHERE i.status = 'done' AND i.hash IS NOT NULL AND (lower(i.ext) = ANY(%s) OR lower(i.ext) = '.csv')
                              AND (b.item_id IS NULL OR b.hash IS DISTINCT FROM i.hash)
@@ -357,7 +357,7 @@ def reread(request: Request):
 @router.post("/api/bank/{tid}")
 def update_txn(tid: int, body: dict = Body(...)):
     """{"property_id", "line", "remember", "receipt_id", "no_receipt"}: what you set wins over what
-    OneNAS guessed. remember (on by default) uses the property and line for this payee from now on,
+    Nasby guessed. remember (on by default) uses the property and line for this payee from now on,
     and for its other transactions not yet tagged."""
     also = 0
     with db.connect() as c:
@@ -468,7 +468,7 @@ def report(property_id: int, year: int = Query(..., ge=1900, le=2200), format: s
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([f"{p['name']}: income and expenses for {year}, from the bank"])
-    w.writerow(["Made by OneNAS from the bank transactions tagged to this property. Check each line before using it."])
+    w.writerow(["Made by Nasby from the bank transactions tagged to this property. Check each line before using it."])
     w.writerow([])
     w.writerow(["Schedule E line", "Category", "Total"])
     for L in rep["lines"]:

@@ -1,4 +1,4 @@
-"""What an account is: its level, switches, folders and end date, and what an older OneNAS makes of them."""
+"""What an account is: its level, switches, folders and end date, and what an older Nasby makes of them."""
 from datetime import date, timedelta
 
 import pytest
@@ -152,7 +152,7 @@ def _new(cl, name="Kim", **body):
 def test_making_an_account_with_a_level(cl):
     r = _new(cl, level="contributor", everything=True, display="Kim Lee").json()
     assert (r["level"], r["rights"], r["display"], r["disabled"], r["role"], r["folders"]) == ("contributor", ["add", "ask"], "Kim Lee", False, "viewer", [])
-    assert _row(r["id"])["disabled"] is True                 # for an older OneNAS
+    assert _row(r["id"])["disabled"] is True                 # for an older Nasby
     assert cl.get("/api/accounts").json()[0]["disabled"] is False
     r = _new(cl, "Lou", level="viewer", rights=["share", "ask"], everything=True, ends_on="2099-01-31").json()
     assert (r["rights"], r["ends_on"], r["ended"]) == (["share", "ask"], "2099-01-31", False)

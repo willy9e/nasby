@@ -238,8 +238,8 @@ def test_smart_only_in_another_order_says_these_are_matches_by_words(cl, monkeyp
     for best in ({}, {"sort": "relevance"}, {"sort": ""}):
         got = look(mode="semantic", **best)
         assert (got["total"], got["note"]) == (5, None), best
-    # where nobody asked for meaning alone there's nothing to say either
-    assert look(mode="keyword", sort="newest")["note"] is None and look(mode="hybrid", sort="newest")["note"] is None and look(sort="name")["note"] is None
+    # by words alone there's nothing to say; "Smart + keyword" misses what only the meaning finds, and says so too (test_fixes7_b5.py)
+    assert look(mode="keyword", sort="newest")["note"] is None and look(mode="hybrid", sort="newest")["note"] == by_words == look(sort="name")["note"]
     # switched off, that is the reason, in any order
     monkeypatch.setattr(reading, "can_embed", lambda: False)
     monkeypatch.setattr(reading, "embed", lambda text, kind="document": (_ for _ in ()).throw(reading.AIDown("off")))

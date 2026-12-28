@@ -18,7 +18,7 @@ def _browser():
 
 @pytest.fixture
 def new():
-    """OneNAS before anybody has made a password. The settings have to be read again, or it goes by the last test's."""
+    """Nasby before anybody has made a password. The settings have to be read again, or it goes by the last test's."""
     from onenas import config, db
     reset_db()
     db.init()

@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 
 from . import (
     __version__,
@@ -105,14 +105,14 @@ async def lifespan(app):
         files.start()                        # empty the Trash of old things
         accounts.ensure_homes()              # a private folder for each account
         storage.start()                      # empty folders where a removed drive was mounted
-        importer.at_start()                  # an import that was cut off when OneNAS last stopped
+        importer.at_start()                  # an import that was cut off when Nasby last stopped
         versions.start()                     # keep earlier versions of documents
         movein.start()                       # finish a restore: bring its database up to date
     yield
 
 
 db.want_pool()                         # reuse database connections across requests (db.py)
-app = FastAPI(title="OneNAS", version=__version__, lifespan=lifespan)
+app = FastAPI(title="Nasby", version=__version__, lifespan=lifespan)
 if responses.ON:                       # tests only: check each reply against schemas.py
     app.add_middleware(responses.CheckResponses)
 STATIC = Path(__file__).parent / "static"
@@ -170,7 +170,7 @@ addons.attach(app)          # add-ons' routes join as they're loaded
 OPEN_EXACT = {"/login", "/sw.js", "/api/login", "/api/health", "/api/auth/state", "/api/passkeys/login/start",
               "/api/passkeys/login/finish", "/api/reset/request", "/api/reset/finish", "/api/send"}    # /api/send: a phone's own key (phone.py)
 # /docedit/: the Document editor's server fetching and saving a file; each link carries a signature
-# only OneNAS can make (addons/docedit), checked there
+# only Nasby can make (addons/docedit), checked there
 OPEN_PREFIX = ("/static/", "/calendar/", "/api/ha/", "/s/", "/u/", "/docedit/")
 SETUP_EXACT = {"/api/setup/password"}          # only while no password exists yet
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -222,8 +222,15 @@ def add_activity(rows):
     ACTIVITY.extend((m, _re.compile(p), k, d) for m, p, k, d in rows)
 
 
+# Where a person's files are sent from, for their line in the activity log. The routes themselves take a number in plain figures and
+# nothing else ({item_id:int}), so that every file they send is one that's known here
 FILE_PATH = _re.compile(r"^/api/file/(\d+)$")
-SHARE_FILE = _re.compile(r"^/s/[\w-]+/f/\d+$")
+ALBUM_FILE = _re.compile(r"^/api/albums/\d+/file/(\d+)$")          # in an album that somebody else shared
+SHARE_FILE = _re.compile(r"^/s/[\w-]+/f/(\d+)$")
+ARCHIVE_FILE = _re.compile(r"^/api/items/(\d+)/archive/file$")   # one file out of a compressed one (archives.py): that one is opened
+# A film is asked for in parts for as long as it plays, and a big file that's fetched in pieces is too. A part from further in is
+# no line of its own in the activity log for this long after the line that says who opened the file
+A_SITTING = 4 * 3600
 
 
 def _mind_reader() -> None:
@@ -234,14 +241,14 @@ def _mind_reader() -> None:
 
 # What a page sends by itself while you watch or listen: no reason for the background loops to look again
 NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck")
-# What an open tab asks on its own. Not somebody using OneNAS: Settings watching how far search by meaning or
+# What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
 # photo search has got (the last three) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",
          "/api/meaning", "/api/pictures", "/api/pictures/chip")
 # The same for the pages that ask again by themselves for as long as they're open: Status as often as you've set it (the
 # iPhone app's asks for the checks and for updates too), Remote access, and while something is under way Import, Move in,
 # Analytics, off-site copies, Apps, Updates, AI, System check (it compacts the database) and a document whose editor is
-# still starting. Only the asking (GET): pressing a button on one of them is using OneNAS.
+# still starting. Only the asking (GET): pressing a button on one of them is using Nasby.
 WATCHED = ("/api/ai", "/api/ai/pull", "/api/analytics", "/api/apps", "/api/backups", "/api/database", "/api/docedit/status",
            "/api/drives", "/api/import", "/api/intake", "/api/integrity", "/api/move", "/api/offsite", "/api/offsite/files",
            "/api/remote", "/api/selfcheck", "/api/storage", "/api/updates")
@@ -254,31 +261,56 @@ NO_TOUCH = ("/api/play/", "/api/library/progress", "/api/library/seen", "/api/mu
 
 
 def _asked_by_itself(request, path):
-    """Whether this comes from a page that's open, and not from somebody who's using OneNAS."""
+    """Whether this comes from a page that's open, and not from somebody who's using Nasby."""
     return path in QUIET or (request.method == "GET" and (path in WATCHED or request.headers.get(BY_ITSELF) == "1"))
 
 
-def _to_record(request, path):
-    """The line in the activity log a request is worth, as a function to run, or None (most requests)."""
+def _sent(request, reply):
+    """What a reply sends of a file, for the activity log: "all" (the file, or a part that begins where the file does), "part" (one from
+    further in) or None (nothing that's a line). By the reply, and not by what was asked for: a part can be asked for in many ways, and
+    the whole file is the answer to some of them."""
+    if reply["status"] == 304:                  # the browser has it, and shows that: a line when it asked for the file, as it always was
+        rng = request.headers.get("range") or ""
+        return "all" if not rng or rng.startswith("bytes=0-") else None
+    at = _re.match(r"bytes (\d+)-(\d+)/", Headers(raw=reply["headers"]).get("content-range", "")) if reply["status"] == 206 else None
+    if not at or not int(at[1]):                # (several parts in one reply have no place of their own to go by)
+        return "all"
+    # The second byte by itself is what the iPhone app asks for to hear whether a file is still as it was (its size and its tag are
+    # in the reply): nobody opened the file, and that's no line. Only that byte: any other part of a file is somebody reading it
+    return None if int(at[1]) == int(at[2]) == 1 else "part"
+
+
+def _to_record(request, path, sent="all"):
+    """The line in the activity log a request is worth, as a function to run, or None (most requests). `sent`: what its reply sends
+    of a file (_sent)."""
     if path.startswith("/api/") and not _asked_by_itself(request, path):
         background.seen()                    # someone is using the page: background work holds off
     if request.method == "GET":
-        m = FILE_PATH.match(path)
-        rng = request.headers.get("range") or ""
-        if m and (not rng or rng.startswith("bytes=0-")):        # not the rest of a video already logged
-            return lambda: _record_open(int(m.group(1)), request)
+        shared = SHARE_FILE.match(path)
+        if sent and (m := FILE_PATH.match(path) or ALBUM_FILE.match(path) or shared):
+            return lambda: _record_open(int(m.group(1)), request, sent == "part", bool(shared))
         return None
+    if request.method == "POST" and (m := ARCHIVE_FILE.match(path)):
+        return lambda: _record_open(int(m.group(1)), request)
     for meth, rx, kind, desc in ACTIVITY:
         if meth == request.method and (mm := rx.match(path)):
             return lambda: activity.log(kind, desc.format(*mm.groups()), request)
     return None
 
 
-def _record_open(item_id, request):
+def _record_open(item_id, request, part=False, shared=False):
+    """A file was sent: to an account, or to whoever has a share link for it. Once in ten minutes is enough, and a `part` from
+    further in only says it when the line isn't there already: the rest of a film that's playing (A_SITTING)."""
     with db.connect() as c:
         row = c.execute("SELECT path FROM items WHERE id=%s", (item_id,)).fetchone()
-    if row:         # a picture that plays under the mouse asks for the file too, and says so (livePlay in photos.ts): nobody opened it
-        activity.log("download", f"{'Played a preview of' if request.query_params.get('preview') else 'Opened'} {row['path']}", request, dedupe=600)
+    if not row:
+        return
+    if shared:
+        activity.log("download", f"Opened {row['path']} through a share link", request, dedupe=A_SITTING if part else 600, who="(share link)")
+        return
+    # a picture that plays under the mouse asks for the file too, and says so (livePlay in photos.ts): nobody opened it
+    activity.log("download", f"{'Played a preview of' if request.query_params.get('preview') else 'Opened'} {row['path']}", request,
+                 dedupe=A_SITTING if part else 600)
 
 
 def _refresh_settings(max_age):
@@ -318,7 +350,7 @@ class Guard:
                     memo.touched()                   # ...and now it has been changed: the Map's list from before isn't shown again
                 h = MutableHeaders(raw=msg["headers"])
                 if FILE_PATH.match(path) or SHARE_FILE.match(path) or path == "/api/locked/file" or path.startswith("/office/"):
-                    # The preview drawer shows PDFs in a frame on OneNAS's own page. Other sites still can't.
+                    # The preview drawer shows PDFs in a frame on Nasby's own page. Other sites still can't.
                     h.setdefault("X-Frame-Options", "SAMEORIGIN")
                     h.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
                 for k, v in SECURITY_HEADERS.items():
@@ -333,8 +365,9 @@ class Guard:
                     # but not when somebody goes Back to it or opens a closed tab again: it's kept for the cookie it came
                     # with. Signed out, or signed in as somebody else, the browser asks again, and is told no.
                     h.add_vary_header("Cookie")
-                if user is not None and msg["status"] < 400:
-                    note = _to_record(request, path)
+                # (a share link's file is sent to nobody who's signed in, and is a line all the same)
+                if (user is not None or SHARE_FILE.match(path)) and msg["status"] < 400:
+                    note = _to_record(request, path, _sent(request, msg))
                     if note:
                         try:
                             await run_in_threadpool(note)

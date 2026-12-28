@@ -1,5 +1,5 @@
 """The door for shared links (door.py): what a tunnel to port 8090 opens, and that it's nothing else.
-What the internet can reach is decided there, so every route OneNAS has is tried."""
+What the internet can reach is decided there, so every route Nasby has is tried."""
 import io
 import os
 import re
@@ -17,7 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from conftest import ROOT, client, reset_db
 
-OPENS = {("GET", "/s/{token}"), ("GET", "/s/{token}/f/{item_id}"), ("GET", "/s/{token}/t/{item_id}"), ("GET", "/s/check/{code}"),
+OPENS = {("GET", "/s/{token}"), ("GET", "/s/{token}/f/{item_id:int}"), ("GET", "/s/{token}/t/{item_id}"), ("GET", "/s/check/{code}"),
          ("GET", "/u/{token}"), ("PUT", "/u/{token}/file")}
 
 
@@ -43,7 +43,7 @@ def nas():
 
 
 def shut(r):
-    return r.status_code == 404 and "Nothing here" in r.text and "OneNAS" not in r.text
+    return r.status_code == 404 and "Nothing here" in r.text and "Nasby" not in r.text
 
 
 def test_shared_links_and_upload_pages_open(nas):

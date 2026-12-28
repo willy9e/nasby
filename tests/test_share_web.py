@@ -12,7 +12,7 @@ def _page(*path):
 def test_the_guide_sends_a_tunnel_to_the_port_for_shared_links():
     text = _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts")
     assert 'LINKS_ADDRESS = "http://web:8090"' in text
-    assert "8080" not in text       # a tunnel there opens all of OneNAS
+    assert "8080" not in text       # a tunnel there opens all of Nasby
 
 
 def test_the_old_advice_about_sign_ins_is_gone():

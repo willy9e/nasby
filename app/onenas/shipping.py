@@ -420,14 +420,18 @@ def direction(ship: dict[str, Any], own: set[tuple[str, str]]) -> str:
 
 
 # ---------------------------------------------------------------- the index
+KINDS = ("pdf", "image", "document", "email")          # what a label or a paper about a package comes as: look and is_label go by this
+TURNED = ("pdf", "image")                              # of these the file itself is opened, for a label that's saved sideways
+
+
 def look(item: dict[str, Any]) -> dict[str, Any] | None:
     """The package a file is about. A label scanned or saved sideways is turned and read again (that takes some
     seconds, so only a file that shows signs of being a label)."""
     text, name = item.get("text_content") or "", item.get("name") or ""
-    if item.get("kind") not in ("pdf", "image", "document", "email"):
+    if item.get("kind") not in KINDS:
         return None
     ship = read(text, name)
-    if item["kind"] not in ("pdf", "image") or item.get("pdf_lock") or len(text) > 1500 or (ship and (not ship["label"] or (ship.get("to") or {}).get("street"))):
+    if item["kind"] not in TURNED or item.get("pdf_lock") or len(text) > 1500 or (ship and (not ship["label"] or (ship.get("to") or {}).get("street"))):
         return ship
     if not ship and not carrier(text) and not re.search(r"\b(?:shipping|label|postage|waybill)\b", re.sub(r"[_.-]+", " ", name), re.I):
         return None
@@ -448,7 +452,9 @@ def _worth(ship: dict[str, Any]) -> tuple[int, int]:
 
 
 def is_label(item: dict[str, Any]) -> bool:
-    return bool((s := read(item.get("text_content") or "", item.get("name") or "")) and s["label"])
+    """Is it a label by its words alone: one the AI needn't be asked about (reading._ask)? Of the kinds that look takes: of
+    a spreadsheet with a tracking number in it look says nothing, and the reading, left without the AI's answer, had none."""
+    return item.get("kind") in KINDS and bool((s := read(item.get("text_content") or "", item.get("name") or "")) and s["label"])
 
 
 def save(conn, item_id: int, ship: dict[str, Any] | None) -> None:
@@ -458,10 +464,16 @@ def save(conn, item_id: int, ship: dict[str, Any] | None) -> None:
         conn.execute("UPDATE items SET meta = meta - 'shipping' WHERE id = %s AND meta ? 'shipping'", (item_id,))
 
 
-def apply(conn, item: dict[str, Any]) -> bool:
-    """Look at a file that was read before, and save what's found. One you edited keeps its details."""
+def apply(conn, item: dict[str, Any], wait: bool = False) -> bool | None:
+    """Look at a file that was read before, and save what's found. One you edited keeps its details. `wait`: the caller
+    comes back to a file that wasn't there to open (its drive is away, or it was moved a moment ago): nothing is written
+    down about that one, and the answer is None."""
     before = item.get("text_content")
     ship = look(item)
+    if wait and item.get("kind") in TURNED:
+        from . import scanner
+        if scanner.moved_on(conn, item):
+            return None
     save(conn, item["id"], ship)
     if ship and ship["label"]:
         d = details(ship)
@@ -478,7 +490,9 @@ STEP = 400
 
 
 def older(conn) -> int:
-    """Files read before OneNAS knew shipping labels, a few hundred at a time, once. Returns how many it looked at."""
+    """Files read before Nasby knew shipping labels, a few hundred at a time, once. Returns how many it looked at. It stops
+    before a file that isn't there to open (a drive that's not connected) and goes on from there when it's back: past it,
+    nobody would look at that one again."""
     done = int(db.get_state(conn, "shipping_upto") or 0)
     ids = conn.execute("SELECT id FROM items WHERE id > %s ORDER BY id LIMIT %s", (done, STEP)).fetchall()
     if not ids:
@@ -486,13 +500,16 @@ def older(conn) -> int:
     last = ids[-1]["id"]
     for r in conn.execute("""SELECT id, path, name, ext, kind, pdf_lock, text_content FROM items WHERE id > %s AND id <= %s AND status = 'done' AND kind IN ('pdf', 'image', 'document', 'email')
                              AND NOT coalesce(meta, '{}'::jsonb) ? 'shipping' AND path NOT LIKE '\\_to\\_delete/%%' AND path NOT LIKE '\\_originals/%%'
-                             AND (left(text_content, 20000) ~* %s OR replace(replace(name, '_', ' '), '-', ' ') ~* %s)""", (done, last, SIGNS, SIGNS)).fetchall():
+                             AND (left(text_content, 20000) ~* %s OR replace(replace(name, '_', ' '), '-', ' ') ~* %s) ORDER BY id""", (done, last, SIGNS, SIGNS)).fetchall():
         try:
-            apply(conn, dict(r))
+            if apply(conn, dict(r), wait=True) is None:
+                last = r["id"] - 1                     # (they come in the order of their numbers, so none before it is passed over)
+                break
         except Exception as e:                         # one odd file never holds up the rest
             log.info("couldn't look for a label in %s: %s", r["path"], e)
-    db.set_state(conn, "shipping_upto", str(last))
-    return len(ids)
+    if last > done:
+        db.set_state(conn, "shipping_upto", str(last))
+    return sum(1 for i in ids if i["id"] <= last)      # none while it waits: the worker rests then
 
 
 # ---------------------------------------------------------------- for the add-ons (Shipping, Small business)

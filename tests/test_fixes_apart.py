@@ -160,6 +160,7 @@ def test_a_deleted_accounts_folder_isnt_open_to_anybody_any_more(cl):
     assert cl.post("/api/shared/folders", json={"path": "Apart", "users": [bob, vic]}).status_code == 200
     assert bobs.get(f"/api/items/{boat}").status_code == 200 == _signin("Vic").get(f"/api/items/{plan}").status_code
     assert cl.delete(f"/api/accounts/{uid}").status_code == 200
+    assert cl.post("/api/fs/rename", json={"path": "Users/Ann", "name": "Ann before"}).status_code == 200      # or the name isn't free
     _account(cl, "Ann")
     assert [f["path"] for f in bobs.get("/api/shared").json()["folders"]] == ["Apart"]               # what the owner shared stays
     assert bobs.get(f"/api/items/{boat}").status_code == 404 and _signin("Vic").get(f"/api/items/{plan}").status_code == 200

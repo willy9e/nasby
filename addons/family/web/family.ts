@@ -18,7 +18,7 @@ export async function viewFamily(params: Params, rest?: string) {
     <div id="fmform"></div>
     ${list.length ? `<div class="propgrid">${list.map(p => `<a class="card propcard" href="#/family/${p.id}"><div class="row">${icon(p.kind === "pet" ? "paw" : "people")}<b class="grow">${esc(p.name)}</b>${p.species ? `<span class="muted small">${esc(p.species)}</span>` : ""}</div>
         <div class="propstats"><span><b>${p.records ?? 0}</b> records</span>${p.birthday ? `<span>born ${d(p.birthday)}</span>` : ""}${p.next_expiry ? `<span>next end <b>${d(p.next_expiry)}</b></span>` : ""}</div></a>`).join("")}</div>`
-      : `<div class="empty">No one yet. Add each person (and pet) and OneNAS suggests the documents that mention them.</div>`}`;
+      : `<div class="empty">No one yet. Add each person (and pet) and Nasby suggests the documents that mention them.</div>`}`;
 }
 
 function personForm(p: Partial<Person> = {}) {
@@ -52,7 +52,7 @@ export async function viewPerson(id: number, params: Params) {
         <td class="noprint"><select class="sm" data-act="fmKind" data-id="${r.id}" aria-label="Kind">${p.kinds.map(k => `<option value="${k.kind}" ${k.kind === r.kind ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select> <a href="javascript:void 0" data-act="fmRecDel" data-id="${r.id}" aria-label="Remove">✕</a></td></tr>`).join("")}</table></div>`).join("")
       || `<p class="muted">No records yet.</p>`}
     <div class="noprint" style="margin-top:16px"><div class="row"><button class="sm primary" data-act="fmFind">Find their documents</button><button class="sm" data-act="fmRecNew">${icon("plus")} Add a record without a document</button></div><div id="fmrec"></div><div id="fmsug"></div></div>
-    <p class="small muted onlyprint">From OneNAS, ${fmtDate(Date.now())}.</p>`;
+    <p class="small muted onlyprint">From Nasby, ${fmtDate(Date.now())}.</p>`;
   if (print) setTimeout(() => window.print(), 300);
 }
 

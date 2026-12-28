@@ -6,7 +6,7 @@
 (password, two-step sign-in, passkeys, signed-in browsers).
 
 **Approaches:** A, one Accounts page under a Security header (picked). B, the same with "Your account" and "Other
-people" as two pages: shorter pages, but a longer menu, and a nearly empty page for whoever uses OneNAS alone.
+people" as two pages: shorter pages, but a longer menu, and a nearly empty page for whoever uses Nasby alone.
 
 **The menu:** Files as before. **Security**: Accounts, Sharing, Activity. **System**: Connections, Backups, Updates.
 The headers stand out more from the items under them.

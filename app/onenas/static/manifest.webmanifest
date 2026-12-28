@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "OneNAS",
-  "short_name": "OneNAS",
+  "name": "Nasby",
+  "short_name": "Nasby",
   "description": "Your NAS, searchable and tidy",
   "start_url": "/",
   "scope": "/",

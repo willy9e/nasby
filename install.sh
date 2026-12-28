@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OneNAS installer. Run it ON your NAS (or any Linux machine with Docker), as root:
+# Nasby installer. Run it ON your NAS (or any Linux machine with Docker), as root:
 #
 #   curl -fsSL https://raw.githubusercontent.com/willy9e/onenas/main/install.sh -o install.sh
 #   sudo bash install.sh
@@ -46,9 +46,9 @@ elif [ -d /mnt/user/appdata ]; then PLATFORM="Unraid"; DEF_APP=/mnt/user/appdata
 elif [ -d /volume1 ]; then PLATFORM="NAS (/volume1)"; DEF_APP=/volume1/docker
 elif command -v midclt >/dev/null 2>&1; then PLATFORM="TrueNAS"; DEF_APP=$(ls -d /mnt/*/apps 2>/dev/null | head -1); DEF_APP=${DEF_APP:-/mnt/apps}
 else PLATFORM="Linux"; DEF_APP=/opt; fi
-bold "OneNAS installer ($PLATFORM)"
+bold "Nasby installer ($PLATFORM)"
 
-ask APPDATA "Folder for app data (OneNAS's database and settings go in an onenas folder inside it)" "$DEF_APP"
+ask APPDATA "Folder for app data (Nasby's database and settings go in an onenas folder inside it)" "$DEF_APP"
 ONENAS_FOLDER=onenas
 DIR="$APPDATA/$ONENAS_FOLDER"
 ENVF="$DIR/.env"
@@ -59,7 +59,7 @@ if [ -z "$DEF_ROOT" ]; then
   for d in /volume1/homes /volume1 /share/homes /mnt/user /mnt /srv /home; do [ -d "$d" ] && { DEF_ROOT=$d; break; }; done
 fi
 echo
-echo "OneNAS needs one folder to organize. It reads everything inside it, and moves files only"
+echo "Nasby needs one folder to organize. It reads everything inside it, and moves files only"
 echo "when you approve a suggestion. Pick your main share or home folder (you can skip subfolders later)."
 ask NAS_ROOT "Folder to organize" "${DEF_ROOT:-/}"
 # In a container (onenas-install.yml) only the volumes listed there are the NAS's own. Anything else
@@ -84,15 +84,15 @@ TZ_DEF=$(envget TZ "$ENVF")
 TZ="${TZ:-${TZ_DEF:-UTC}}"
 
 # ---------------------------------------------------------------- code
-say "Downloading OneNAS ($REPO, $BRANCH)"
+say "Downloading Nasby ($REPO, $BRANCH)"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 fetch "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar -xz --strip-components=1 -C "$TMP" \
-  || die "Couldn't download OneNAS from GitHub."
+  || die "Couldn't download Nasby from GitHub."
 mkdir -p "$DIR"
-# Replace the code, so files removed from OneNAS don't linger. Your settings (.env), database,
+# Replace the code, so files removed from Nasby don't linger. Your settings (.env), database,
 # cache, state, a docker-compose.override.yml and the updater's git folder are kept. Only done
-# in a folder that is clearly a OneNAS install, never anything else that happens to be there.
+# in a folder that is clearly a Nasby install, never anything else that happens to be there.
 if [ -f "$DIR/docker-compose.yml" ] && [ -d "$DIR/app" ]; then
   find "$DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name postgres ! -name cache ! -name state \
     ! -name .git ! -name docker-compose.override.yml ! -name backups -exec rm -rf {} +
@@ -116,7 +116,7 @@ setkv ONENAS_FOLDER "$ONENAS_FOLDER" "$ENVF"
 setkv COMPOSE_PROJECT_NAME "$ONENAS_FOLDER" "$ENVF"
 sh "$DIR/scripts/upgrade-env.sh" "$DIR"   # older .env files and databases; BACKUP_DIR
 mkdir -p "$DIR/postgres" "$DIR/cache" "$DIR/state" "$(envget BACKUP_DIR "$ENVF")"
-# Running as the share's owner (PUID/PGID in .env): let that user write OneNAS's cache and state
+# Running as the share's owner (PUID/PGID in .env): let that user write Nasby's cache and state
 PUID=$(envget PUID "$ENVF"); PGID=$(envget PGID "$ENVF")
 if [ -n "$PUID" ]; then chown -R "$PUID:${PGID:-$PUID}" "$DIR/cache" "$DIR/state"; fi
 
@@ -124,7 +124,7 @@ if [ -n "$PUID" ]; then chown -R "$PUID:${PGID:-$PUID}" "$DIR/cache" "$DIR/state
 say "Building and starting (the first build takes 5-15 minutes on a NAS)"
 (cd "$DIR" && $DC up -d --build)
 
-say "Waiting for OneNAS to answer"
+say "Waiting for Nasby to answer"
 for _ in $(seq 1 90); do
   if fetch "http://127.0.0.1:$ONENAS_PORT/api/health" >/dev/null 2>&1; then OK=1; break; fi
   sleep 2
@@ -132,10 +132,10 @@ done
 IP=$(hostname -I 2>/dev/null | awk '{print $1}') || true      # not every system's hostname knows -I
 [ -n "$IP" ] || IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}') || true
 if [ "${OK:-}" = "1" ]; then
-  bold "OneNAS is running."
+  bold "Nasby is running."
   echo
   echo "  Open  http://${IP:-your-nas}:$ONENAS_PORT  in a browser. A short setup wizard connects the AI,"
   echo "  Immich and anything else you want. Updates install from Settings > Updates after this."
 else
-  echo "OneNAS didn't answer yet. Check the logs with:  cd \"$DIR\" && $DC logs --tail 50 web"
+  echo "Nasby didn't answer yet. Check the logs with:  cd \"$DIR\" && $DC logs --tail 50 web"
 fi

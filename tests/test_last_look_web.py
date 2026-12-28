@@ -25,7 +25,7 @@ def _part(src, start, end):
 def test_whatever_onenas_would_forget_is_asked_about_as_onenas_comes():
     """Which questions are asked is an option, and it comes as “Only before deleting or emptying”: any other is answered yes unseen.
     It goes by the question's words, and three that said what would be lost had none of them. “It's the new USB” pressed for a stick
-    that's only away, or a drive's folder given another name, and OneNAS forgot every file there, with its tags, and hadn't asked."""
+    that's only away, or a drive's folder given another name, and Nasby forgot every file there, with its tags, and hadn't asked."""
     how = re.search(r'how === "deletes" && !/(.+)/i\.test\(msg \?\? ""\)\) return true;', _src("prefs.ts"))
     asked = re.compile(how[1], re.I)
     st, sec = _src("storage.ts"), _src("security.ts")
@@ -33,7 +33,7 @@ def test_whatever_onenas_would_forget_is_asked_about_as_onenas_comes():
     forgets = _part(st, "function forgets(", "\n}\n").split("return [", 1)[1]
     questions = {
         "another disk in a drive's place": re.search(r"confirm\(`(.+?)`\)", other)[1],
-        "a drive taken off the list": re.search(r"`(OneNAS forgets the files on .+?)` : \"\"", forgets)[1],
+        "a drive taken off the list": re.search(r"`(Nasby forgets the files on .+?)` : \"\"", forgets)[1],
         "a drive's folder with another name": re.search(r"renamed\.map\(r => `(.+?)`\)", forgets)[1],
         "a drive that's mounted somewhere else": re.search(r"moved\.map\(m => `(.+?)`\)", forgets)[1],
         "a property that isn't in the settings file": re.search(r'properties\.here \? "(.+?)" : ""', _part(sec, "  cfgLoad: () => ", "askPassword"))[1],
@@ -78,7 +78,7 @@ def test_a_tab_with_a_long_name_has_it_under_its_icon():
 # ---------------------------------------------------------------- Movies & books
 def test_read_pressed_twice_opens_one_reader():
     """Both presses waited for the book, and both opened a reader. The second lay over the first with nothing in it, and none of
-    its buttons did anything, not even the one that closes it: only loading OneNAS anew helped."""
+    its buttons did anything, not even the one that closes it: only loading Nasby anew helped."""
     shell = _part(_src("reader.ts"), "function shell(", "\nfunction closeReader()")
     assert "closeReader();" in shell and shell.index("closeReader();") < shell.index('createElement("div")')
 

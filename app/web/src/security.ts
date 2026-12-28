@@ -6,7 +6,7 @@ import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
 import { can, go, isOwner, mayOpen, parseHash, renderNav, runsIt } from "./router";
 import { followOffsite } from "./offfiles";
-import { V, WZ, drawPart, settle, saveSettings, viewSettings, wzCollect } from "./settings";
+import { V, WZ, drawPart, settle, saveSettings, typedSince, viewSettings, wzCollect } from "./settings";
 import { signedOut, toSignIn } from "./signed-out";
 import { S, sameAddress } from "./state";
 import { saveDrivesIfChanged } from "./storage";
@@ -22,7 +22,7 @@ export function actHTML() {
   const d = S.act.d || { rows: [], total: 0, failed_7d: 0 };
   return `<div id="actbox">${d.failed_7d ? `<p class="small warn-note">${d.failed_7d} failed sign-in${d.failed_7d === 1 ? "" : "s"} in the last 7 days. <a href="javascript:void 0" data-act="actFails">Show them</a></p>` : ""}
     <div class="toolbar"><select data-act="actKind" aria-label="Show">${ACT_KINDS.map(([k, l]) => `<option value="${k}" ${k === S.act.kind ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <input type="search" data-act="actQ" placeholder="Filter by file, address or browser" value="${esc(S.act.q)}" maxlength="200" style="flex:1 1 220px;max-width:360px">
+      <input type="search" data-act="actQ" aria-label="Filter by file, address or browser" placeholder="Filter by file, address or browser" value="${esc(S.act.q)}" maxlength="200" style="flex:1 1 220px;max-width:360px">
       <span class="muted small right">${d.total.toLocaleString()} event${d.total === 1 ? "" : "s"} · kept for a year</span></div>
     ${d.rows.length ? `<div class="card tablewrap acttab"><table class="small">${d.rows.map(r => `<tr class="${r.kind === "signin_failed" ? "bad" : ""}"><td class="nowrap">${fmtDateTime(r.at)}</td>
       <td><span class="chip ${r.kind === "signin_failed" ? "due over" : ""}">${ACT_LABEL[r.kind] || esc(r.kind)}</span></td><td class="wrap">${esc(r.detail)}</td><td class="muted nowrap">${esc(r.agent || "")}<br>${esc(r.ip || "")}</td></tr>`).join("")}</table></div>
@@ -61,7 +61,7 @@ export function askPassword(why: string): Promise<string | null> {
   return new Promise(res => {
     const bg = document.createElement("div"); bg.className = "modal-bg";
     bg.innerHTML = `<form class="modal" style="max-width:440px"><h3 style="margin-top:0;overflow-wrap:anywhere">${esc(why)}</h3>
-      <div class="field"><label>Your OneNAS password, to be sure it's you</label><input name="p" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label>Your Nasby password, to be sure it's you</label><input name="p" type="password" autocomplete="current-password" required></div>
       <div class="row" style="justify-content:flex-end"><button type="button" data-m="x">Cancel</button><button class="primary">Continue</button></div></form>`;
     const done = (pw: string | null) => { document.removeEventListener("keydown", key, true); bg.remove(); res(pw); };
     // Escape is caught here, ahead of the page's own (events.ts), which would take the box away and leave the question unanswered
@@ -99,7 +99,7 @@ export function passkeysHTML() {
       <button class="sm" data-act="pkRemove" data-id="${k.id}">Remove</button></div>`).join("")}</div>` : "";
   return `<div id="pkbox"><p class="small muted">Sign in with Face ID, Touch ID, Windows Hello or a security key instead of typing your password. A passkey also stands in for the two-step code.</p>
     ${list}${p.usable ? `<button class="primary sm" data-act="pkAdd" style="margin-top:10px">Add a passkey on this device</button>`
-      : `<div class="card note small">Passkeys need OneNAS on an <b>https</b> address with a name. You're on <code>${esc(location.host)}</code>. ${runsIt() ? 'The <a href="#/addons">Remote access add-on</a> gives OneNAS one through Tailscale; open that address, then add a passkey there.' : "The owner can give it one with the Remote access add-on. Open that address then, and add a passkey there."} <a href="https://github.com/willy9e/onenas#away-from-home" target="_blank" rel="noopener">More about it</a></div>`}</div>`;
+      : `<div class="card note small">Passkeys need Nasby on an <b>https</b> address with a name. You're on <code>${esc(location.host)}</code>. ${runsIt() ? 'The <a href="#/addons">Remote access add-on</a> gives Nasby one through Tailscale; open that address, then add a passkey there.' : "The owner can give it one with the Remote access add-on. Open that address then, and add a passkey there."} <a href="https://github.com/willy9e/onenas#away-from-home" target="_blank" rel="noopener">More about it</a></div>`}</div>`;
 }
 
 export async function pkReload() { S.pk = await api<PasskeyState>("/api/passkeys"); const b = $("#pkbox"); if (b) b.outerHTML = passkeysHTML(); }
@@ -107,6 +107,7 @@ export async function pkReload() { S.pk = await api<PasskeyState>("/api/passkeys
 export function resetHTML() {
   const r: Partial<ResetSetup> = S.rs || {}, sm: Partial<ResetSetup["smtp"]> = r.smtp || {};
   const saved = V("smtp_password").set;
+  // While no address is set, the box begins with the owner's own, the one they gave as theirs "for resetting your password"
   return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
     <div class="card" style="padding:14px 16px;margin-bottom:12px"><b class="small">Sending email</b>
       <p class="small muted" style="margin:4px 0 10px">Any email account can send the codes. Gmail, iCloud and Outlook need an <i>app password</i>, not your normal one.${V("mail_user") ? " Blank fields use your email-import account." : ""}</p>
@@ -117,9 +118,9 @@ export function resetHTML() {
       <div class="field"><label>Send as (optional)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="${esc(sm.from || "same as the user name")}"></div>
       <button class="sm" data-act="wzSave">Save</button></div>
     ${r.email ? `<p><span class="chip">On</span> Reset codes go to <b>${esc(r.email)}</b>. <a href="javascript:void 0" data-act="rsRemove">Turn off</a></p>` : ""}
-    <div class="field"><label>${r.email ? "Use a different address" : "Recovery email address"}</label><div class="row"><input id="rsEmail" type="email" placeholder="you@example.com" value="${esc(r.pending || "")}" autocomplete="email">
+    <div class="field"><label>${r.email ? "Use a different address" : "Recovery email address"}</label><div class="row"><input id="rsEmail" type="email" placeholder="you@example.com" value="${esc(r.pending || (r.email ? "" : S.cfg.me?.email ?? ""))}" autocomplete="email">
       <button class="sm ${r.email ? "" : "primary"}" data-act="rsSend" ${r.can_send ? "" : "disabled title='Set up sending email first'"}>Send a confirmation code</button></div>
-      <div class="small muted" style="margin-top:4px">Pick one only you can read, ideally not the same account OneNAS sends from.</div></div>
+      <div class="small muted" style="margin-top:4px">Pick one only you can read, ideally not the same account Nasby sends from.</div></div>
     <div id="rsConfirm" ${r.pending ? "" : "hidden"} class="field"><label>Code from that email</label><div class="row"><input id="rsCode" inputmode="numeric" maxlength="12" placeholder="1234 5678" autocomplete="one-time-code"><button class="primary sm" data-act="rsConfirm">Confirm</button></div></div></div>`;
 }
 
@@ -165,7 +166,7 @@ const checkHTML = (c: ShareCheck) => `<p class="small ${c.state === "links" ? ""
 export function shareAddressHTML() {
   const a = shAddr; if (!a) return "";
   return `<div id="shaddr" style="margin-bottom:18px"><b class="small">Address for shared links</b>
-    <p class="small" style="margin:4px 0;overflow-wrap:anywhere">${a.url && a.by ? `<code>${esc(a.url)}</code> ${BY[a.by]}` : "None of their own yet, so links use the address you open OneNAS at."}</p>
+    <p class="small" style="margin:4px 0;overflow-wrap:anywhere">${a.url && a.by ? `<code>${esc(a.url)}</code> ${BY[a.by]}` : "None of their own yet, so links use the address you open Nasby at."}</p>
     ${reachHTML(a.reach, a.can_set)}
     ${a.can_set ? `<div class="field"><label for="shurl">Your own address (optional)</label><input id="shurl" data-k="share_url" value="${esc(V("share_url") || "")}" placeholder="https://share.example.com" autocomplete="off" spellcheck="false"></div>
     <div class="row wrap"><button class="sm" data-act="shSave">Save</button><button class="sm" data-act="shTest">Test it</button></div>${a.check ? checkHTML(a.check) : ""}` : ""}</div>`;
@@ -209,19 +210,19 @@ export function offsiteHTML() {
     ${sendingHTML()}
     <div class="field"><label>Send backups to</label><select data-k="offsite_kind" data-act="offKind"><option value="" ${!k ? "selected" : ""}>Nowhere (off)</option>
       <option value="s3" ${k === "s3" ? "selected" : ""}>${esc(o.kinds ? o.kinds.s3 : "S3")}</option><option value="sftp" ${k === "sftp" ? "selected" : ""}>${esc(o.kinds ? o.kinds.sftp : "SFTP")}</option></select></div>
-    <div ${k === "s3" ? "" : "hidden"} id="offS3"><div class="grid2">${txt("offsite_endpoint", "Endpoint", "s3.us-west-004.backblazeb2.com")}${txt("offsite_region", "Region (if it asks)", "us-west-004")}</div>
-      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-onenas-backups")}${txt("offsite_path", "Folder in the bucket", "onenas")}</div>
+    <div ${k === "s3" ? "" : "hidden"} id="offS3" data-by="offsite_kind"><div class="grid2">${txt("offsite_endpoint", "Endpoint", "s3.us-west-004.backblazeb2.com")}${txt("offsite_region", "Region (if it asks)", "us-west-004")}</div>
+      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-nasby-backups")}${txt("offsite_path", "Folder in the bucket", "onenas")}</div>
       <div class="grid2">${txt("offsite_key_id", "Key ID", "keyID / access key", 'autocomplete="off"')}${sec("offsite_secret", "Secret key", "applicationKey / secret")}</div>
       <p class="small muted">Make a bucket just for this, and a key that can only reach that bucket.</p></div>
-    <div ${k === "sftp" ? "" : "hidden"} id="offSftp"><div class="grid2">${txt("offsite_host", "Computer or NAS", "parents-nas.tailnet.ts.net")}${txt("offsite_port", "Port", "22")}</div>
+    <div ${k === "sftp" ? "" : "hidden"} id="offSftp" data-by="offsite_kind"><div class="grid2">${txt("offsite_host", "Computer or NAS", "parents-nas.tailnet.ts.net")}${txt("offsite_port", "Port", "22")}</div>
       <div class="grid2">${txt("offsite_user", "User name", "backup")}${k === "sftp" ? sec("offsite_secret", "Password", "its SFTP password") : ""}</div>
       ${k === "sftp" ? txt("offsite_path", "Folder there", "onenas-backups") : ""}<p class="small muted">Another NAS at a friend's or family member's house works well, reached over Tailscale.</p></div>
-    <div ${k ? "" : "hidden"} id="offCommon"><div class="grid2">${sec("offsite_passphrase", "Encryption passphrase (10+ characters)", "Keep it in your password manager")}${txt("offsite_keep", "Copies to keep there", "14", 'type="number" min="1" max="365"')}</div>
+    <div ${k ? "" : "hidden"} id="offCommon" data-by="offsite_kind"><div class="grid2">${sec("offsite_passphrase", "Encryption passphrase (10+ characters)", "Keep it in your password manager")}${txt("offsite_keep", "Copies to keep there", "14", 'type="number" min="1" max="365"')}</div>
       <div class="card note small">Without the passphrase, the copies can't be opened, by anyone, you included. Save it in your password manager now.</div></div>
     <div class="row wrap" style="margin-top:12px"><button class="primary sm" data-act="wzSave">Save</button>${o.configured ? `<button class="sm" data-act="offTest">Test it</button><button class="sm" data-act="offSend">Send the newest backup now</button>` : ""}</div></div>`;
 }
 
-export const CFG_LABEL: Record<string, string> = { settings: "Settings", rules: "Filing rules", saved_searches: "Saved searches", properties: "Properties", playlists: "Playlists", review_views: "Review views", play_positions: "Places in audiobooks and podcasts" };
+export const CFG_LABEL: Record<string, string> = { settings: "Settings", rules: "Filing rules", saved_searches: "Saved searches", properties: "Properties", playlists: "Playlists", review_views: "Review views", play_positions: "Places in audiobooks and podcasts", locked_folders: "Locked folders" };
 
 /** This browser's own choices (theme, layout…), which a settings file carries too */
 export const browserPrefs = () => { const o: Record<string, string> = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("onenas.")) o[k] = localStorage.getItem(k) ?? ""; } } catch { } return o; };
@@ -242,13 +243,16 @@ export async function cfgPreview() {
   const theHere = (n: number) => n === 1 ? "the one here" : `the ${n.toLocaleString()} here`;
   const row = (k: string, v: (CfgCount & Partial<ConfigPlan["settings"]>) | undefined) => v && (v.in_file || v.here || k === "settings") ? `<tr><td>${CFG_LABEL[k]}</td><td class="num">${v.in_file ?? ""}</td><td class="muted">${k === "settings" ? (v.in_file ? ((v.change ?? []).length ? `${v.change?.length} will change` : "same as now") : "none chosen (defaults)") + ((v.skipped ?? []).length ? `, ${v.skipped?.length} not used here` : "")
     : v.needs ? `needs the ${esc(v.needs)} add-on: not loaded`
-    : v.here ? (v.in_file ? `${v.add ? `${v.add} ` : ""}replace${v.add === 1 ? "s" : ""} ${theHere(v.here)}` : `${theHere(v.here)} ${v.here === 1 ? "is" : "are"} removed`)
-    : v.add !== undefined ? (v.add ? `${v.add} new` : "already here") : c.replace && k !== "play_positions" ? "replace what's here" : "added if missing"}</td></tr>` : "";
+    : v.here ? (v.in_file > (v.left_out?.length ?? 0) ? `${v.add ? `${v.add} ` : ""}replace${v.add === 1 ? "s" : ""} ${theHere(v.here)}` : `${theHere(v.here)} ${v.here === 1 ? "is" : "are"} removed`)
+    : k === "locked_folders" ? (v.add ? `${v.add} will be locked: Nasby forgets what it knows of the files inside` : "already locked")
+    : v.add !== undefined ? (v.add ? `${v.add} new` : v.left_out?.length ? "none new" : "already here") : c.replace && k !== "play_positions" ? "replace what's here" : "added if missing"}${v.left_out?.length ? `; ${v.left_out.length} left out` : ""}</td></tr>` : "";
   box.innerHTML = `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.onenas ? ` by OneNAS ${esc(p.onenas)}` : ""}</div>
+    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.onenas ? ` by Nasby ${esc(p.onenas)}` : ""}</div>
     <table class="small cfgtab"><tr class="muted"><td></td><td class="num">In file</td><td></td></tr>${Object.keys(CFG_LABEL).map(k => row(k, (p as unknown as Record<string, CfgCount | undefined>)[k])).join("")}
       ${p.browser ? `<tr><td>Look and feel</td><td></td><td class="muted">this browser</td></tr>` : ""}</table>
     ${p.files_found.of ? `<div class="small muted">${p.files_found.found} of ${p.files_found.of} songs in playlists and audiobooks are on this NAS; the rest are skipped.</div>` : ""}
+    ${(p.rules.left_out ?? []).map(r => `<div class="small muted">The rule “${esc(r.name)}” is left out, because of its folder. ${esc(r.why)}.</div>`).join("")}
+    ${p.locked_folders === null ? `<div class="small muted">This file doesn't say which folders were locked. If some were, lock them again in Browse (Lock folder… in a folder's menu): what's locked here stays locked.</div>` : ""}
     ${p.has_secrets ? (p.secrets_opened ? `<div class="small" style="margin-top:8px">🔓 Passwords and keys will be loaded too.</div>`
       : `<div class="field" style="margin-top:10px"><label>This file has passwords and keys. Its passphrase, to load them too (optional):</label><div class="row"><input id="cfgOpen" type="password" maxlength="256"><button class="sm" data-act="cfgUnlock">Unlock</button></div></div>`) : ""}
     <div class="row wrap" style="margin-top:10px"><label class="row" style="gap:6px"><input type="radio" name="cfgMode" value="merge" ${c.replace ? "" : "checked"}> Add the file's rules, searches, properties and playlists to the ones here</label>
@@ -265,13 +269,13 @@ export const actions = {
   wzGo: el => go(parseHash().route, {}, el.dataset.to),
   wzSaveQuiet: () => saveSettings(wzCollect()),
   wzSave: el => guard(async () => {
-    const here = sameAddress(), vals = wzCollect();
+    const here = sameAddress(), vals = wzCollect(), since = typedSince();      // what's typed from here on isn't sent, and stays in its box
     await saveSettings(vals);
     await saveDrivesIfChanged();
     S.cfg = await api("/api/config"); renderNav(parseHash().route);
     toast("Saved");
     // The setup goes on to its next step, but not from a page that was opened while this was being saved
-    if (!el.dataset.next) viewSettings({}, S.step); else if (here()) go(parseHash().route, {}, el.dataset.next);
+    if (!el.dataset.next) viewSettings({}, S.step, since); else if (here()) go(parseHash().route, {}, el.dataset.next);
   }),
   wzLater: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); S.cfg = await api("/api/config"); if (here()) go("home"); }),
   wzFinish: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); S.cfg = await api("/api/config"); toast("Scanning started"); if (here()) go("status"); }),
@@ -300,8 +304,12 @@ export const actions = {
       lk || !can("share", p) ? "" : `<button data-act="shareFolder" data-path="${esc(p)}">Share</button>`, lk || !mayOpen("ask") ? "" : `<button data-act="askHere" data-path="${esc(p)}">Ask about it</button>`,
       isOwner() ? (lk ? `<button data-act="unlockFolder" data-path="${esc(p)}">Stop locking</button>` : `<button data-act="lockFolder" data-path="${esc(p)}">Lock folder…</button>`) : "",
       lk || !can("delete", p) ? "" : `<button data-act="fsTrashFolder" data-path="${esc(p)}">Delete</button>`].join("");
-    const b = el.getBoundingClientRect(); m.style.cssText = `position:fixed;top:${b.bottom + 4}px;left:${Math.min(b.left, innerWidth - 200)}px;z-index:60`;
-    document.body.appendChild(m); setTimeout(() => addEventListener("click", () => m.remove(), { once: true }), 0);
+    m.setAttribute("role", "group"); m.setAttribute("aria-label", el.getAttribute("aria-label") ?? "");
+    const b = el.getBoundingClientRect(); m.style.cssText = `position:fixed;left:${Math.min(b.left, innerWidth - 200)}px;z-index:60`;
+    document.body.appendChild(m);
+    // Under its button, or over it where there's no room left below
+    const h = m.offsetHeight; m.style.top = `${b.bottom + 4 + h > innerHeight ? Math.max(8, b.top - 4 - h) : b.bottom + 4}px`;
+    setTimeout(() => addEventListener("click", () => m.remove(), { once: true }), 0);
   },
   shareItem: el => shareDialog({ item_id: Number(el.dataset.id), label: el.dataset.name ?? "this file" }),
   shareFolder: el => { const path = el.dataset.path ?? ""; shareDialog({ path, label: path.split("/").pop() || path }); },
@@ -347,7 +355,7 @@ export const actions = {
     const label = el.textContent; el.disabled = true; el.textContent = "Testing…";
     try { await api("/api/offsite/test", { method: "POST" }); }
     finally { el.disabled = false; el.textContent = label; }
-    toast("It works: OneNAS wrote, read back and deleted a test file there, encrypted.");
+    toast("It works: Nasby wrote, read back and deleted a test file there, encrypted.");
   }),
   offSend: () => guard(async () => { await api("/api/offsite/send", { method: "POST" }).finally(() => followOffsite(true)); toast("Sending. This page shows how it went when it's done.", 3500); }),
   cfgExport: () => guard(async () => {
@@ -364,7 +372,7 @@ export const actions = {
     if (r.status === 401) { await toSignIn(r); return; }
     if (!r.ok) { let m = "Couldn't make the file"; try { m = ((await r.json()) as { detail?: string }).detail || m; } catch { } throw new Error(m); }
     const blob = await r.blob(), a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "onenas-settings.json";
+    a.href = URL.createObjectURL(blob); a.download = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "nasby-settings.json";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     emptied("#cfgP1", "#cfgP2"); toast(body.passphrase ? "Downloaded. Keep the passphrase with it, somewhere else." : "Downloaded");
   }),
@@ -377,10 +385,12 @@ export const actions = {
     if (c.replace && !confirm("Replace your filing rules, saved searches, properties, playlists and Review views with the ones in this file?"
       + (c.plan?.properties.here ? " A property that isn't in the file is removed, with its units and tenants." : ""))) return;
     const pw = await askPassword("Load this settings file"); if (!pw) return;
-    const r = await api<{ done: Record<string, number>; not_loaded?: Record<string, string>; browser: Record<string, string> | null }>("/api/config-backup/restore", { method: "POST", body: { file: c.text, replace: c.replace, passphrase: c.phrase || undefined, password: pw } });
+    const r = await api<{ done: Record<string, number>; not_loaded?: Record<string, string>; rules_left_out?: CfgCount["left_out"]; browser: Record<string, string> | null }>("/api/config-backup/restore", { method: "POST", body: { file: c.text, replace: c.replace, passphrase: c.phrase || undefined, password: pw } });
     if (r.browser) for (const [k, v] of Object.entries(r.browser)) { try { if (k.startsWith("onenas.")) localStorage.setItem(k, v); } catch { } }
     // What the file has for an add-on that isn't added here stayed out. Said in a box to close: the page loads itself anew, and a toast would go with it
     const left = Object.entries(r.not_loaded ?? {}).map(([k, addon]) => `The file's ${(CFG_LABEL[k] ?? k).toLowerCase()} weren't loaded: they need the ${addon} add-on. Add it in Manage add-ons, then load the file again.`);
+    // nor did a filing rule come in for a folder that Rules wouldn't take, each with what Rules says of it
+    for (const x of r.rules_left_out ?? []) left.push(`The rule “${x.name}” was left out, because of its folder. ${x.why}.`);
     S.cfgFile = null;
     if (left.length) { alert(`Settings loaded.\n\n${left.join("\n")}`); location.reload(); return; }
     toast("Settings loaded"); setTimeout(() => location.reload(), 700);

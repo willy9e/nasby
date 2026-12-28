@@ -13,7 +13,7 @@ router = APIRouter()
 KINDS = ("signin", "signin_failed", "signout", "security", "download", "edit", "move", "delete", "settings", "system")
 KEEP_DAYS = 365
 IN_LOCKED = "Something in a locked folder (open the folder to see what)"
-_recent: dict[tuple, float] = {}                       # (kind, detail, ip) -> time, so a song played twice isn't two rows
+_recent: dict[tuple, float] = {}                       # (kind, detail, ip, who) -> time, so a song played twice isn't two rows
 
 
 def agent(ua):
@@ -41,7 +41,7 @@ def log(kind, detail="", request=None, conn=None, dedupe=0, who=None):
         who = accounts.current()["name"]
     detail = re.sub(r"[\x00-\x1f]", " ", str(detail))[:400]
     if dedupe:
-        key, now = (kind, detail, ip), time.time()
+        key, now = (kind, detail, ip, who), time.time()        # each account by itself: two people can be behind one address
         if now - _recent.get(key, 0) < dedupe:
             return
         _recent[key] = now

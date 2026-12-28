@@ -86,7 +86,7 @@ def _collect(pdf, more: int = 0) -> dict[str, dict[str, Any]]:
                     x["boxes"].append(box)
                     continue
                 if len(out) >= MAX_FIELDS + more:
-                    return out
+                    continue          # no new names, but a box further on may repeat one of these and has to be drawn too
                 own = _owner_of(w)
                 v = f.value
                 if kind in ("check", "radio"):
@@ -344,7 +344,7 @@ def fill(pdf, values: dict[str, Any], marks: list[Any], lock: bool) -> None:
                     _draw(pdf, f, b, shown)
     if af is not None:
         # A second copy of the form that would win over ours, and "draw it yourself". That one stays while there are
-        # boxes OneNAS doesn't list: it hasn't drawn their answers, and whoever opens the PDF still has to.
+        # boxes Nasby doesn't list: it hasn't drawn their answers, and whoever opens the PDF still has to.
         for k in ("/XFA",) if more else ("/XFA", "/NeedAppearances"):
             if k in af:
                 del af[k]
@@ -391,7 +391,7 @@ def save(request: Request, body: dict = Body(...)):
             rel = it["path"]
         else:
             rel = pdf_tools.save_new(c, organize.posixpath.dirname(it["path"]), str(body.get("name") or os.path.splitext(it["name"])[0] + " (filled in)"), data)
-        iid = scanner.index_one(c, rel)
+        iid = pdf_tools.listed(c, rel, bool(body.get("replace")))
     activity.log("move", f"Filled in {rel}", request)
     return {"id": iid, "path": rel, "name": os.path.basename(rel), "bytes": len(data)}
 

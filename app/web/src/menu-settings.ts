@@ -72,7 +72,7 @@ export function menuHTML() {
   // the group of an item that account hasn't moved is the usual one, as in its menu: not the one it has in the menu of whoever is looking
   const groups = cur("menu.groups"), gof = cur("menu.group_of");
   const all = pages(), has = (r: string) => all.some(a => a[0] === r);
-  // The menu of an account that doesn't run OneNAS, whoever is looking at it: what means nothing to that account is left out
+  // The menu of an account that doesn't run Nasby, whoever is looking at it: what means nothing to that account is left out
   const less = !formWho().admin;
   const sets = MERGES.map(([k, label, , members]) => [k, label, less ? members.filter(has) : members] as const).filter(m => m[2].length > 1);
   // a tab of which item, going by the same sets: a page that's alone of its set for this account has an item of its own
@@ -81,9 +81,9 @@ export function menuHTML() {
   // A tab's choices are the pages there are. A saved tab that isn't one of them (Ask, one of the usual four, without
   // the AI add-on) is shown as what it is, so it is kept when another tab changes, and not as the list's first page.
   const there = navAll();
-  const away = (r: string) => `${there.find(n => n[0] === r)?.[1] ?? NAV.find(n => n[0] === r)?.[1] ?? MERGE_TAB[r] ?? r.charAt(0).toUpperCase() + r.slice(1)} (${there.some(n => n[0] === r) ? "not for this account" : "not on this OneNAS"})`;
+  const away = (r: string) => `${there.find(n => n[0] === r)?.[1] ?? NAV.find(n => n[0] === r)?.[1] ?? MERGE_TAB[r] ?? r.charAt(0).toUpperCase() + r.slice(1)} (${there.some(n => n[0] === r) ? "not for this account" : "not on this Nasby"})`;
   // The start page that's saved stays a choice, so the box shows it and any other can be picked. One that isn't a page of this account's is
-  // marked as a tab is, and the page OneNAS opens on in its place is said beside it (router.ts's render): every account comes with Home, and
+  // marked as a tab is, and the page Nasby opens on in its place is said beside it (router.ts's render): every account comes with Home, and
   // the box said just "Home" for one kept to some folders, which always lands on Browse.
   const start = cur("menu.start"), lands = limited(formWho()) ? "browse" : "home";
   const starts = there.filter(a => ["home", "search", "browse", "photos", "deadlines", "review", "status"].includes(a[0]) && (has(a[0]) || a[0] === start)).map((a): [string, string] => [a[0], has(a[0]) ? a[1] : away(a[0])]);
@@ -107,7 +107,7 @@ export function menuHTML() {
     ${sets.length ? `<div class="field"><label>Pages that share one menu item, as tabs at the top</label><div class="chips">${sets.map(([k, label, members]) =>
       `<label class="chip check"><input type="checkbox" data-pref="${k}" ${cur(k) ? "checked" : ""}> ${esc(label)}: ${members.map(m => esc(all.find(a => a[0] === m)?.[1] ?? MERGE_TAB[m] ?? m)).join(" + ")}</label>`).join("")}</div></div>` : ""}
     <h3>Start page, phone and badges</h3>
-    ${F({ k: "menu.start", label: "Open OneNAS on", opts: starts, help: has(start) ? "" : `OneNAS opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })}
+    ${F({ k: "menu.start", label: "Open Nasby on", opts: starts, help: has(start) ? "" : `Nasby opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })}
     <div class="field"><label>The phone's tab bar (4 tabs, then More)</label><div class="row wrap">${cur("menu.tabs").map((v, i) => sel(i, v)).join("")}</div>
       <div class="small muted" style="margin-top:4px">A tab whose page is hidden above, or isn't there, leaves its place to the next page of the menu.</div></div>
     ${!less || has("review") ? F({ k: "menu.badge_review", label: "Review's count", opts: yes("Show it", "Hide it") }) : ""}
@@ -244,7 +244,7 @@ export function lockSensitiveHTML() {
   const t = S.prefTarget; if (!t) return "";
   const v = String(t.locked["photos.sensitive"] ?? "");
   return `<div class="field"><label>Sensitive photos, locked for ${esc(t.name)}</label><select data-lockpref="photos.sensitive">
-    <option value="" ${!v ? "selected" : ""}>Not locked: they choose</option><option value="blur" ${v === "blur" ? "selected" : ""}>Always blurred</option><option value="hide" ${v === "hide" ? "selected" : ""}>Always hidden (enforced by OneNAS)</option></select></div>`;
+    <option value="" ${!v ? "selected" : ""}>Not locked: they choose</option><option value="blur" ${v === "blur" ? "selected" : ""}>Always blurred</option><option value="hide" ${v === "hide" ? "selected" : ""}>Always hidden (enforced by Nasby)</option></select></div>`;
 }
 
 export const actions: Actions = {

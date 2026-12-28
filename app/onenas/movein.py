@@ -1,12 +1,12 @@
-"""Moving OneNAS to a new NAS, and restoring a backup.
+"""Moving Nasby to a new NAS, and restoring a backup.
 
-On the old NAS you download one file: the newest backup. It has everything OneNAS knows (tags,
+On the old NAS you download one file: the newest backup. It has everything Nasby knows (tags,
 albums, people, accounts, settings, reminders, history), but not your files, which you copy across
-yourself with the folders kept as they are. On the new NAS you give OneNAS that file. The backup
+yourself with the folders kept as they are. On the new NAS you give Nasby that file. The backup
 container restores it next to the empty database and then swaps the two (backup/backup.sh restore),
 so a file that doesn't restore changes nothing.
 
-After that OneNAS waits (move_waiting). It compares the restored index with what's on this NAS,
+After that Nasby waits (move_waiting). It compares the restored index with what's on this NAS,
 folder by folder, and lets you say where a folder is now if it's somewhere else. Only when you say
 the files are here does it scan again: a scan before that would forget every file it can't find,
 with its tags, and the off-site copy would clear out what's there.
@@ -14,6 +14,7 @@ with its tags, and the off-site copy would clear out what's there.
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import os
@@ -27,16 +28,18 @@ from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from . import accounts, activity, addons, backups, changes, config, db, files, locked, offsite_files, organize, scanner, storage
+from . import accounts, activity, addons, appfiles, auth, backups, changes, config, db, files, locked, offsite_files, organize, own, scanner, storage
 
 log = logging.getLogger("onenas.movein")
 router = APIRouter()
 _tickets: dict[str, tuple[str, float]] = {}
 SAMPLE = 60
 TOLD = "move_told"          # the folders said to be somewhere else here (folder(), below), until the files are said to be here
+PHOTO = "a.jpg"             # a file's name that scans leave out nowhere but in a program's folder (_scanned)
+NO_ROOM = (413, "There isn't enough free space on this NAS for that file")
 
 
 def _p(name: str) -> str:
@@ -64,7 +67,17 @@ def _kept(conn) -> str | None:
     return None if r is None else "backup" if r["later"] else "before"
 
 
+# A restore whose last step is done, when there's no room to write that down: (what the file still says, what it couldn't
+# be told). It's how things are all the same, so the step isn't done over and over, and the pages aren't left at "Restored…"
+_unsaid: tuple[dict[str, Any], dict[str, Any]] | None = None
+
+
 def status() -> dict[str, Any] | None:
+    v, unsaid = _written(), _unsaid
+    return dict(unsaid[1]) if unsaid and v == unsaid[0] else v
+
+
+def _written() -> dict[str, Any] | None:
     try:
         with open(_p("restore-status.json")) as f:
             v = json.load(f)
@@ -77,9 +90,19 @@ def _say(st: dict[str, Any]) -> None:
     """Write the restore's status, as a new file put in the old one's place: the old one is often the
     backup service's own, which the pages can't write into when they run as another user (PUID)."""
     tmp = _p("restore-status.json.tmp2")
-    with open(tmp, "w") as f:
-        json.dump(st, f)
-    os.replace(tmp, _p("restore-status.json"))
+    try:
+        with open(tmp, "w") as f:
+            json.dump(st, f)
+        os.replace(tmp, _p("restore-status.json"))
+    except OSError:
+        with suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _full(e: OSError) -> bool:
+    """Whether a disk refused something for want of room: it's full, or Nasby has all of it that it may have."""
+    return e.errno in (errno.ENOSPC, errno.EDQUOT)
 
 
 # A restore is finished, and the next one asked for, one after the other: "done" would be written over the "running" of the next
@@ -92,8 +115,15 @@ STUCK = 3
 
 
 def _finish() -> None:
-    """The database has just changed under us: bring its tables up to this version, load its settings."""
+    """The database has just changed under us: bring its tables up to this version, load its settings, and see what its list
+    of volumes is to this NAS."""
+    global _unsaid
     with _turn:
+        if _unsaid:
+            if _written() == _unsaid[0]:        # not if the backup service or a new restore has had its say since
+                _say(_unsaid[1])
+            _unsaid = None
+            return
         st = status()
         if not st or st.get("state") != "swapped":
             return
@@ -103,6 +133,7 @@ def _finish() -> None:
                 config.invalidate()
                 config.refresh(c, max_age=0)
                 addons.tables_again(c)
+                storage.from_a_backup(c)
         except Exception as e:
             # Written down, for shown(): it's tried again every few seconds, and left at a line in the log each time
             # the pages said "Restored…" for ever, with no way back
@@ -110,10 +141,13 @@ def _finish() -> None:
             with suppress(OSError):
                 _say({**st, "tries": int(st.get("tries") or 0) + 1, "error": why})
             raise
-        st = {k: v for k, v in st.items() if k not in ("tries", "error")}
-        st["state"] = "done"
-        _say(st)
-    log.info("restored: %s", st.get("message"))
+        done = {**{k: v for k, v in st.items() if k not in ("tries", "error")}, "state": "done"}
+        log.info("restored: %s", done.get("message"))
+        try:
+            _say(done)
+        except OSError:
+            _unsaid = st, done
+            raise
 
 
 def unfinished() -> bool:
@@ -124,30 +158,37 @@ def unfinished() -> bool:
 def shown() -> dict[str, Any] | None:
     """The restore's status as the pages are told it. One that's in place and can't be brought up to this version, try
     after try, has failed for them, with why and what to do: that isn't busy, so they offer the way back, which the
-    backup service takes as ever. It stays "swapped" in the file and is tried again: a newer OneNAS may be able to."""
+    backup service takes as ever. It stays "swapped" in the file and is tried again: a newer Nasby may be able to."""
     st = status()
     if not st:
         return st
     if st.get("state") == "swapped" and int(st.get("tries") or 0) >= STUCK:
-        st = {**st, "state": "failed", "stuck": True, "message": f"{st.get('message') or 'Restored'}, but this version of OneNAS can't bring it up to date: "
-              f"{str(st.get('error') or 'it failed').rstrip('. ')}. If it was made by a newer OneNAS, update this one, and it goes on by itself. "
+        st = {**st, "state": "failed", "stuck": True, "message": f"{st.get('message') or 'Restored'}, but this version of Nasby can't bring it up to date: "
+              f"{str(st.get('error') or 'it failed').rstrip('. ')}. If it was made by a newer Nasby, update this one, and it goes on by itself. "
               "If not, go back to what was here before."}
     return {k: v for k, v in st.items() if k not in ("tries", "error")}
 
 
 def start() -> None:
     def loop() -> None:
+        said: str | None = None         # what the log was last told, and when
+        at = 0.0
         while True:
             try:
                 _finish()
+                said = None
             except Exception as e:
-                log.warning("finishing the restore: %s", e)
+                # It's tried every few seconds, for as long as it takes, and a line for each try would push everything else
+                # out of the log within days: said the first time, when the reason is another one, and once an hour
+                if str(e) != said or time.monotonic() - at >= 3600:
+                    log.warning("finishing the restore: %s", e)
+                    said, at = str(e), time.monotonic()
             time.sleep(4)
     threading.Thread(target=loop, name="movein", daemon=True).start()
 
 
 # ---------------------------------------------------------------- leaving: one file to take along
-@router.post("/api/move/ticket")
+@router.post("/api/move/ticket", dependencies=[Depends(auth.one_try)])
 def ticket(request: Request, body: dict = Body(...)):
     """A one-time address for downloading a backup (it holds every account and setting, so it asks for your password)."""
     _owner(request, body.get("password"))
@@ -188,17 +229,58 @@ def _here(paths: list[str]) -> int:
     return sum(os.path.isfile(p) and os.path.realpath(p) == p for p in (os.path.join(root, p) for p in paths))
 
 
-def _scanned(conn, folders: list[str]) -> list[str]:
-    """Those of these folders that scans go into (scanner.walk). They pass by the Trash, the NAS's own folders, app
-    libraries, what's locked or left out in Settings, and links: files said to be in there would be forgotten."""
+def _sorter(conn, went: dict[str, str]) -> appfiles.Sorter:
+    """What takes programs' own folders and files out of a scan (appfiles.py), as it does once these folders are said to be
+    somewhere else here ({where each was: where it is now}): an app's folder that Settings has indexed all the same is
+    named by its new place then (accounts.folder_moved)."""
+    sorter = appfiles.Sorter(d["name"] for d in storage.configured(conn))
+    sorter.keep = tuple(accounts._at(went, k) or k for k in sorter.keep)
+    return sorter
+
+
+def _left_out_anywhere(rest: str) -> bool:
+    """Whether scans leave a file out for its own name, or for the name of a folder on the way to it, wherever that lies
+    (appfiles.py): a half-finished download, a database's dump, what's in a hidden folder. `rest`: its path inside a folder."""
+    *dirs, name = rest.strip("/").split("/")
+    return appfiles.loose(name) or any(appfiles.child(d, set()) for d in dirs)
+
+
+def files_here(conn, folder: str) -> bool:
+    """Whether the files that the index has in a folder are on this NAS, in that folder: at least half of a sample of them."""
+    got = _sample(conn, folder)
+    return _here(got) * 2 >= len(got)
+
+
+def _scanned(conn, folders: list[str], went: dict[str, str] | None = None, most: int | None = None) -> list[str]:
+    """Those of these folders that scans go into (scanner.walk), or the first `most` of them. They pass by the Trash, the
+    NAS's own folders, app libraries, what's locked or left out in Settings, links, Nasby's own folder, and what is a
+    program's as a whole (appfiles.py): files said to be in there would be forgotten. `went`: the folders that are being
+    said to be somewhere else, when these are where they're said to be; without it, they're the ones to choose from."""
     vols = {d["name"] for d in storage.configured(conn)}
     out = {*locked.folders(conn), *config.EXCLUDE_FOLDERS, *storage.removed(conn)}
+    # To choose from, a program's folder too where Settings has some of them indexed all the same: the one that's chosen
+    # for may be one of those, and only what's told says so
+    leaves_out = config.APP_FILES and (went is not None or not config.APP_FILES_KEEP)
 
     def passed_by(rel: str) -> bool:
         above, name = posixpath.split(rel)
-        return (rel in out or scanner.excluded(name) or config.library_dir(name) or scanner.system_here(above, name, vols)
+        return (rel in out or scanner.excluded(name) or config.library_dir(name) or not scanner.is_text(name) or scanner.system_here(above, name, vols)
                 or os.path.islink(os.path.join(config.DATA_ROOT, rel)) or (above != "" and passed_by(above)))
-    return [f for f in folders if not passed_by(f)]
+
+    def a_programs(rel: str) -> bool:
+        """Whether not even a photo that's in this folder is indexed. Asked as a scan of just this folder asks it."""
+        sorter = _sorter(conn, went or {})
+        if not sorter.start(rel):
+            return True
+        _, dirs, names = next(os.walk(os.path.join(config.DATA_ROOT, rel)), ("", [], []))
+        return PHOTO not in sorter.sort(rel, dirs, [*names, PHOTO])[1]
+    found: list[str] = []
+    for f in folders:
+        if len(found) == most:
+            break
+        if not passed_by(f) and not own.has(f) and not (leaves_out and a_programs(f)):
+            found.append(f)
+    return found
 
 
 def _folders(conn) -> list[dict[str, Any]]:
@@ -230,7 +312,7 @@ def info():
         fs = _folders(c) if w else []
         if w:
             try:
-                here = _scanned(c, sorted(d for d in os.listdir(config.DATA_ROOT) if not d.startswith((".", "@", "#")) and os.path.isdir(os.path.join(config.DATA_ROOT, d))))[:200]
+                here = _scanned(c, sorted(d for d in os.listdir(config.DATA_ROOT) if not d.startswith((".", "@", "#")) and os.path.isdir(os.path.join(config.DATA_ROOT, d))), most=200)
             except OSError:
                 pass
         kept = _kept(c)
@@ -264,7 +346,7 @@ async def upload(request: Request):
             if old.startswith(".upload") and old.endswith(".part"):
                 os.unlink(os.path.join(d, old))
         room = shutil.disk_usage(d).free - (1 << 30)
-        # a file of its own (made so that only OneNAS can read it): two sends never write into the same one
+        # a file of its own (made so that only Nasby can read it): two sends never write into the same one
         return (*tempfile.mkstemp(dir=d, prefix=".upload-", suffix=".part"), room)
 
     def clear() -> None:
@@ -279,10 +361,10 @@ async def upload(request: Request):
             async for chunk in request.stream():
                 mine["at"] = time.monotonic()
                 if not size and not chunk.startswith(b"PGDMP"):
-                    raise HTTPException(400, "That isn't a OneNAS backup. Pick the file named onenas-….dump")
+                    raise HTTPException(400, "That isn't a Nasby backup. Pick the file named onenas-….dump")
                 size += len(chunk)
                 if size > room:
-                    raise HTTPException(413, "There isn't enough free space on this NAS for that file")
+                    raise HTTPException(*NO_ROOM)
                 await pool(f.write, chunk)
                 mine["at"] = time.monotonic()
         finally:
@@ -292,6 +374,10 @@ async def upload(request: Request):
         if _arriving is not mine:
             raise HTTPException(409, "This file stopped arriving for a while, and another backup file was sent to this NAS meanwhile. If this is the one you want, send it again.")
         await pool(os.replace, tmp, os.path.join(d, "upload.dump"))
+    except OSError as e:                             # the disk was full to the last, or something else has filled it meanwhile
+        if _full(e):
+            raise HTTPException(*NO_ROOM) from None
+        raise HTTPException(500, f"Nasby couldn't write that file into its own folder on the NAS ({e.strerror or e}).") from None
     finally:
         try:
             await pool(clear)
@@ -304,7 +390,7 @@ async def upload(request: Request):
     return {"ok": True, "bytes": size}
 
 
-@router.post("/api/move/restore")
+@router.post("/api/move/restore", dependencies=[Depends(auth.one_try)])
 def restore(request: Request, body: dict = Body(...)):
     """Put a backup in place of what's here: the uploaded one, one from the backup folder, or undo the last restore."""
     _owner(request, body.get("password"))
@@ -328,16 +414,33 @@ def restore(request: Request, body: dict = Body(...)):
         if (status() or {}).get("state") == "running":
             raise HTTPException(409, "A restore is already running")
         try:
-            _finish()               # the one before, if it's only just in place: when this one fails, that's what OneNAS goes on with
+            _finish()               # the one before, if it's only just in place: when this one fails, that's what Nasby goes on with
         except Exception as e:      # but never in the way of going back from a backup that can't be used here
             log.warning("finishing the restore before this one: %s", e)
-        _say({"state": "running", "message": waits, "items": 0, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-        # Under another name first, like the status: the backup service looks every few seconds and takes what it finds
-        # for the whole request. One it met in the instant before the name was in it was no backup's, and was dropped
-        tmp = _p("restore-request.tmp2")
-        with open(tmp, "w") as f:
-            f.write(what)
-        os.replace(tmp, _p("restore-request"))
+        was, tmp = status(), _p("restore-request.tmp2")
+        try:
+            # Under another name first, like the status: the backup service looks every few seconds and takes what it finds
+            # for the whole request. One it met in the instant before the name was in it was no backup's, and was dropped.
+            # It gets its name after the status, but it's written before that: a full disk can have room for one of the two
+            # files, and a "running" that nobody was asked for would never end
+            with open(tmp, "w") as f:
+                f.write(what)
+            _say({"state": "running", "message": waits, "items": 0, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+            os.replace(tmp, _p("restore-request"))
+        except OSError as e:
+            with suppress(OSError):
+                os.unlink(tmp)
+            if (status() or {}).get("state") == "running":           # it was the very last step, so what has been said is taken back
+                with suppress(OSError):
+                    if was:
+                        _say(was)
+                    else:
+                        os.unlink(_p("restore-status.json"))
+            if _full(e):
+                raise HTTPException(507, "Nasby couldn't ask the backup service for this, as the disk with Nasby's own folder is full. "
+                                         "Nothing was changed. Make some room on that disk, then try again.") from None
+            raise HTTPException(500, f"Nasby couldn't ask the backup service for this, as it can't write into its own folder on the NAS ({e.strerror or e}). "
+                                     "Nothing was changed.") from None
     activity.log("security", doing, request)
     return {"ok": True}
 
@@ -401,9 +504,17 @@ def folder(request: Request, body: dict = Body(...)):
             # One at a time: a second telling waits here for the first to be done, and then sees what that one did
             if not c.execute("SELECT 1 FROM state WHERE key = 'move_waiting' AND value = '1' FOR UPDATE").fetchone():
                 raise HTTPException(409, "This is only for right after a restore")
-            for _, new in pairs:
-                if not _scanned(c, [new]):
-                    raise HTTPException(400, f"OneNAS doesn't look in {new}, so it would forget the files there, with their tags. Put them in another folder on this NAS, and say that one.")
+            # (an app's folder on the NAS is gone into for what people keep, and not for the rest: there it's by the files themselves)
+            keeps = _sorter(c, dict(pairs)).takes if config.APP_FILES else None
+            for old, new in pairs:
+                if not _scanned(c, [new], dict(pairs)):
+                    raise HTTPException(400, f"Nasby doesn't look in {new}, so it would forget the files there, with their tags. Put them in another folder on this NAS, and say that one.")
+                # (by the ones that a folder like any other would keep: what scans leave out anywhere is forgotten in every
+                # place, so it says nothing about this one, and "put them in another folder" would be no way out)
+                now = [new + p[len(old):] for p in _sample(c, old) if not _left_out_anywhere(p[len(old):])] if keeps else []
+                if keeps and sum(not keeps(p) for p in now) * 2 > len(now):
+                    raise HTTPException(400, f"Nasby takes {new} for a program's folder, and leaves files like these out there, so it would forget them, with their tags. "
+                                             "Put them in another folder on this NAS, and say that one.")
             taken = [old for n, (old, _) in enumerate(pairs) if any(_in(old, to) or _in(to, old) for m, (_, to) in enumerate(pairs) if m != n)]
             # Told again (the button pressed twice, another device, an answer that got lost and the same sent once
             # more), two folders that changed places would change back, and in a chain of new names the files that
@@ -469,7 +580,7 @@ def ready(request: Request, body: dict = Body(default={})):
             if found < 95 and not body.get("anyway"):
                 raise HTTPException(409, f"Only about {found}% of the files are here so far. Files that aren't here are forgotten, with their tags, once you go on.")
             # (before a scan can begin: it passes by a volume that has another disk in its place)
-            storage.disks_anew(c, {d["name"] for d in storage.configured(c) if _here(got := _sample(c, d["name"])) * 2 >= len(got)})
+            storage.disks_anew(c, {d["name"] for d in storage.configured(c) if files_here(c, d["name"])})
             # (and before the copies go on: no alarm goes off for what differs, so what's off-site is compared with the files before it follows them)
             offsite_files.after_a_restore(c)
             db.set_state(c, "move_waiting", None)

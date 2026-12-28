@@ -33,7 +33,7 @@ export interface Config {
   /** Endings of the compressed files that can be looked into and unpacked */
   archive_exts?: string[];
   me?: Me;
-  inbox?: string;
+  inbox?: string; inbox_off?: boolean;
   alerts?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
@@ -87,11 +87,14 @@ export interface FsResult { moved?: number; trashed?: number; missing?: number; 
 /** A count or byte total straight from SQL (a big sum can arrive as a string) */
 export type SqlNum = number | string;
 /** /api/config-backup/preview: what loading a settings file would do */
-export interface CfgCount { in_file: number; add?: number; /** With Replace: how many are here now, and go */ here?: number; /** The add-on the file's need, when it isn't added here: none of them is loaded */ needs?: string }
+export interface CfgCount { in_file: number; add?: number; /** With Replace: how many are here now, and go */ here?: number; /** The add-on the file's need, when it isn't added here: none of them is loaded */ needs?: string;
+  /** Filing rules that aren't loaded, for the folder they file into, each with what Rules says of that folder */ left_out?: { name: string; why: string }[] }
 export interface ConfigPlan {
   made: string | null; onenas: string | null; replace: boolean; has_secrets: boolean; secrets_opened: boolean;
   settings: { in_file: number; change: string[]; skipped: string[] };
   rules: CfgCount; saved_searches: CfgCount; properties: CfgCount; playlists: CfgCount; review_views: CfgCount; play_positions: CfgCount;
+  /** The folders the file says are locked, and how many of them aren't locked here yet. null: it doesn't say (a file from before, or an Admin's) */
+  locked_folders: CfgCount | null;
   files_found: { of: number; found: number }; browser: boolean;
 }
 /** A passkey ceremony's options as the server sends them: the binary parts are base64url text */

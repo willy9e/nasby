@@ -1,7 +1,7 @@
 """Leases and the rent roll: each property's units, who rents them, for how much and until when.
 
 "Find leases" reads the leases in the property's folders and suggests units (with the AI when
-it's set up, otherwise from the date and amount OneNAS already read off each lease); nothing is
+it's set up, otherwise from the date and amount Nasby already read off each lease); nothing is
 saved until you add it. The rent roll is the year's rent received, month by month and unit by
 unit, from the documents sorted under Schedule E line 3. Leases ending within 60 days show in
 Coming up and send an alert."""
@@ -11,7 +11,7 @@ from datetime import date
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from onenas import accounts, activity, config, db, reading
+from onenas import accounts, activity, config, db, locked, reading, scanner
 from onenas.addon_kit import money, without_unseen
 from . import properties
 
@@ -173,11 +173,12 @@ def find_leases(pid: int):
         docs = c.execute(f"""SELECT id, path, name, title, doc_type, amount, doc_date, expires, left(text_content, 12000) AS text
                              FROM items WHERE {w} ORDER BY coalesce(doc_date, mtime::date) DESC LIMIT 400""", params).fetchall()
         have = {r["lease_item_id"] for r in c.execute("SELECT lease_item_id FROM units WHERE property_id = %s", (pid,))}
+        shut = sorted(scanner.locked_roads(c))      # a lease listed by another road to a locked drive: the AI never gets to see what's locked
     leases = [d for d in docs if LEASE.search(" ".join(str(d.get(k) or "") for k in ("doc_type", "title", "name"))) and d["id"] not in have][:20]
     out, used_ai = [], False
     for d in leases:
         s = {"name": "", "tenant": "", "rent": None, "deposit": None, "lease_start": d["doc_date"], "lease_end": d["expires"]}
-        if (ai := reading.ai()) and d["text"]:
+        if (ai := reading.ai()) and d["text"] and not locked.is_locked(None, d["path"], shut):
             try:
                 got = _from_ai(ai, d["text"])
                 s.update({k: v for k, v in got.items() if v})

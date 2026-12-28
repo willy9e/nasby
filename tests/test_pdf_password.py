@@ -130,7 +130,7 @@ def test_status_says_which_pdfs_need_a_password(monkeypatch, tmp_path):
         assert items.intake_status()["ocr_failed"] == []
     finally:
         accounts.CURRENT.reset(token)
-    # failed before OneNAS asked for passwords: asked once, when it's updated, and not again after you've answered
+    # failed before Nasby asked for passwords: asked once, when it's updated, and not again after you've answered
     with db.connect() as c:
         c.execute("UPDATE items SET pdf_lock = NULL")
         c.execute("DELETE FROM state WHERE key = 'ocr_locked_asked'")

@@ -164,7 +164,7 @@ def cant_make(conn, folder):
         if os.path.lexists(at):
             continue
         if SIGNS.search(name):
-            return "" if storage.away(conn, folder) else f"There's no folder “{name}” yet, and OneNAS makes none with : * ? \" < > or | in its name: Windows couldn't open it"
+            return "" if storage.away(conn, folder) else f"There's no folder “{name}” yet, and Nasby makes none with : * ? \" < > or | in its name: Windows couldn't open it"
         try:
             files._name(name)
         except HTTPException as e:
@@ -201,7 +201,7 @@ def build_target(item, result):
 
 def refused(conn, to, itself=False):
     """Why no file is to be filed at this place, in the words Browse has for it, or "" when one may be. Not in a folder of
-    OneNAS's own: the Trash is emptied by its days, and no list ever shows what's among the originals of scans. Nor in
+    Nasby's own: the Trash is emptied by its days, and no list ever shows what's among the originals of scans. Nor in
     one of the NAS's, like its recycle bin, which it empties too, nor in an app's library. And not in a locked folder:
     Review can't move anything there. An automation that moves the file `itself` can."""
     from fastapi import HTTPException
@@ -231,7 +231,7 @@ def allowed(conn, was, to, by_rule=False, itself=False):
 def propose(conn, item, result, make_way=None):
     """Add a suggestion to Review. Returns its id, or None. In `result`, a rule or an automation of the owner's says that
     the folder is theirs (`by_rule`), and an automation that moves the file itself says so too (`itself`): it goes where it
-    was told, also into a locked folder. Never into the Trash or another folder of OneNAS's or the NAS's own (`refused`):
+    was told, also into a locked folder. Never into the Trash or another folder of Nasby's or the NAS's own (`refused`):
     a file that a rule or an automation put there was emptied with it, or dropped out of every list at the next scan.
     One that waits for the file already stays, unless the caller can `make_way` for its own: that's called when nothing
     else stands in the way of this one, so that no suggestion is taken away for one that isn't made."""
@@ -285,7 +285,7 @@ def _unique(dst_full, folder=False, taken=()):
 
 
 def _give(part, dst):
-    """Give what OneNAS has just written its own name, never one that something else has: FileExistsError."""
+    """Give what Nasby has just written its own name, never one that something else has: FileExistsError."""
     with _free(dst):
         try:
             os.link(part, dst, follow_symlinks=False)       # the disk's own word for it: another program may have taken it
@@ -336,8 +336,8 @@ def match_owner(path, ref):
 
 def make_dirs(full, exist_ok=True, like=None, made=None):
     """Make a folder, and those above it that aren't there. Each gets the owner and the permissions of the one it's in:
-    left as OneNAS's own user's, which is root's on most, nobody could put anything into it, rename it or delete it over
-    SMB. One that was there stays whose it is. (Those in the Trash stay OneNAS's: things are put back or deleted here, and
+    left as Nasby's own user's, which is root's on most, nobody could put anything into it, rename it or delete it over
+    SMB. One that was there stays whose it is. (Those in the Trash stay Nasby's: things are put back or deleted here, and
     keep_shut sees to who may look into them.) `like` is another folder whose files go there: then it's that one's, and
     so on upwards. `made` is a list that gets each one made, those above first."""
     if own.within(full):                        # whoever asks for it, and whatever a rule or a setting says: this is how all that's new gets its folder
@@ -362,9 +362,9 @@ def make_dirs(full, exist_ok=True, like=None, made=None):
 
 def keep_shut(here: str, was: str) -> None:
     """Over the NAS's own file sharing nobody gets further into the Trash's folders, down to `here`, than into those they stand
-    for, down to `was`. A file is mostly open itself and shut away by its folder, and OneNAS's own folders are open to
+    for, down to `was`. A file is mostly open itself and shut away by its folder, and Nasby's own folders are open to
     everybody: what was for its owner alone could be read by all the others in the Trash. Where only a group may look in, it
-    still may, and where it can't be seen from here who may (_as_above), it's nobody but OneNAS. What isn't OneNAS's was
+    still may, and where it can't be seen from here who may (_as_above), it's nobody but Nasby. What isn't Nasby's was
     moved in by hand, and keeps its rights. Once shut it's never opened again, nor given to another group: the folder that
     has the name by now needn't be the one that what's in here came from."""
     while here != QUARANTINE and was:
@@ -432,10 +432,10 @@ def _made_since(entry, since):
 
 def hand_over(top, was=frozenset(), since=0.0):
     """What another program has made in a folder since `was` was taken there (see `inside`) gets the owner and the
-    permissions of the folder it lies in, as make_dirs and match_owner give them to what OneNAS writes itself. rclone
-    leaves it as the user's that OneNAS runs as, root on most: nobody could change it, rename it or delete it over SMB.
+    permissions of the folder it lies in, as make_dirs and match_owner give them to what Nasby writes itself. rclone
+    leaves it as the user's that Nasby runs as, root on most: nobody could change it, rename it or delete it over SMB.
     What was there before stays whose it is, and so does what somebody else has put there meanwhile. (And what's in the
-    Trash stays OneNAS's, as in make_dirs.) When a restart cut that program short, what was there before isn't known any
+    Trash stays Nasby's, as in make_dirs.) When a restart cut that program short, what was there before isn't known any
     more: then it goes by the moment it had begun, `since`."""
     if _trashed(os.path.relpath(top, config.DATA_ROOT) + "/"):
         return
@@ -602,7 +602,7 @@ def _transfer(src: str, dst: str, tmp: str, sure: Callable[[], Exception | None]
         if _respelled(src, dst):                # still
             _respell(src, dst, tmp + BETWEEN)
         # On the disk before the database is told, which writes down at once what it's told. Some disks take half a minute:
-        # after a power cut in between, the file would be where it was, and OneNAS would look for it at its new place
+        # after a power cut in between, the file would be where it was, and Nasby would look for it at its new place
         for d in {os.path.dirname(src), os.path.dirname(dst)}:
             _sync_dir(d)
         return
@@ -610,7 +610,7 @@ def _transfer(src: str, dst: str, tmp: str, sure: Callable[[], Exception | None]
         raise OSError("can't move a folder into itself")
     # Said before hours of copying. Copied all the same, there would be a whole copy more with each try, and the original where it was
     if not all(os.access(d, os.W_OK | os.X_OK) for d in ([os.path.dirname(src), src] if folder else [os.path.dirname(src)])):
-        raise MoveError("it's on a drive or in a folder that OneNAS may only read")
+        raise MoveError("it's on a drive or in a folder that Nasby may only read")
     _discard(tmp)                               # the name is this move's own
     was = _stamps(src, folder)
     try:
@@ -811,7 +811,7 @@ _running: dict[int, int] = {}   # the notes of moves that run in this process, a
                                 # its own connection, nor anybody any more when the database was restarted meanwhile
 SETTLED = "moves_settled"       # the notes of the last ones that were taken for cut short and recorded, for who moved them (_seen_to)
 IN_TURN = ("trash", "aside", "folder_trash", "restored", "undo", "folder", "home", "filed", "unfiled")      # what's done in its turn (on_its_way)
-FOLDERS = ("folder", "folder_trash", "home", "filed", "unfiled")      # filed: a whole folder, by a suggestion in Review (films.py); unfiled: that taken back
+FOLDERS = ("folder", "folder_trash", "home", "filed", "unfiled")      # filed: a whole folder, by a suggestion in Review (films.py); unfiled: that taken back, or a "folder"
 
 
 def _notes(conn) -> list[dict[str, Any]]:
@@ -832,7 +832,7 @@ def _places(m: dict[str, Any]) -> list[str]:
 
 def noted(conn) -> Callable[[str], bool]:
     """Tells of a place whether a note speaks of it, of something in it or of what it's in. Then that's on its way there or
-    back, or was when OneNAS was stopped: nothing in the Trash is deleted for good before it's settled."""
+    back, or was when Nasby was stopped: nothing in the Trash is deleted for good before it's settled."""
     places = [p for m in _notes(conn) for p in _places(m)]
     return lambda rel: any(_meets(rel, p) for p in places)
 
@@ -860,6 +860,7 @@ def _begin(conn, what: str, src: str, dst: str, until: float, passed: set[int], 
     that still runs has had a moment, though not after `until`. None too when another process has come and gone since the
     places were looked at. Then they have to be looked at again. `along` is what this move comes from: that's true from the
     same moment on, or neither is."""
+    from . import files, locked
     cut = mine = None
     try:
         with conn.transaction():
@@ -886,6 +887,8 @@ def _begin(conn, what: str, src: str, dst: str, until: float, passed: set[int], 
                                     (what, src, dst, *(more.get(k) for k in ("item_id", "suggestion_id", "ref", "batch", "target", "size")))).fetchone()
                 if _kept_moves(what, src, dst):
                     follow(conn, src, dst)
+                if what == "restored":          # by another name, when its own is taken: what's locked in it is locked there from before it's there
+                    mine["shut"] = locked.as_there(conn, files._was_in(conn, src), dst, src)
                 if along:
                     along()
                 conn.execute("SELECT pg_advisory_lock(%s, %s)", (LOCK, mine["id"]))
@@ -998,6 +1001,8 @@ def move(conn, src: str, to: str | Callable[[], str], what: str = "file", *, uni
             if not _left(src, m["to_path"]):
                 if not _waits(m):               # else the note stays, for recover()
                     _call_off(conn, m)
+                if isinstance(e, OSError):      # whoever asked may be told what the disk said, but not where on it the NAS has its files
+                    del e.filename, e.filename2
                 raise
             failed = e          # it went all the same: a network drive has done it and its answer got lost, or it can't go back
         # What people did meanwhile counts too, when all this took a while: a big folder's files are kept for seconds
@@ -1072,6 +1077,7 @@ def _looked(m: dict[str, Any], look: Callable[[str], Any]) -> None:
 
 def _call_off(conn, m: dict[str, Any]) -> None:
     """It didn't move: what's kept about it is where it was, and the note goes. (Gone already? Then somebody has seen to all of that.)"""
+    from . import locked
     src, dst = m["from_path"], m["to_path"]
     known = _kept_moves(m["what"], src, dst)
     try:
@@ -1079,6 +1085,8 @@ def _call_off(conn, m: dict[str, Any]) -> None:
             noted = _forget(conn, m)
             if noted and known and _kept_at(conn, dst):
                 follow(conn, dst, src)
+            if m.get("shut"):
+                locked.not_there(conn, m["shut"])
         if noted and known and _trashed(dst):
             put_back(conn, src)
     except psycopg.Error as e:
@@ -1131,10 +1139,24 @@ def _record(conn, m: dict[str, Any], again: bool = False, part: bool = False) ->
         if _trashed(dst) and m["what"] != "aside":
             keep(conn, src, dst, again=again or gone)
         DID[m["what"]](conn, m)
+        if not part and os.path.isdir(_full(dst)):
+            from . import folders
+            folders.moved(conn, {src: dst})                 # their numbers, also into the Trash and out of it
+        if not _trashed(dst):
+            _into_locked(conn, dst)
         if m.get("cut") and not part:
             conn.execute("INSERT INTO state (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = right(state.value || ' ' || EXCLUDED.value, 1000)",
                          (SETTLED, str(m["id"])))
     return True
+
+
+def _into_locked(conn, dst: str) -> None:
+    """A folder can be locked while something is on its way into it: a copy to another drive takes minutes. What has arrived is
+    taken off the lists then, as locking takes off what's in there. The move itself, its line in History and its Undo stay."""
+    from . import locked
+    for f in locked.folders(conn):
+        if accounts._in(dst, [f]) or accounts._in(f, [dst]):
+            locked.forget(conn, f)
 
 
 def _others(conn, old: str, new: str) -> None:
@@ -1190,13 +1212,42 @@ def _item_at(conn, item_id: int | None, path: str) -> None:
                  (path, os.path.basename(path), ending(path), ending(path), item_id))
     if was and was["path"] != path and conn.execute("SELECT 1 FROM shares WHERE path IN (%s, %s) LIMIT 1", (was["path"], path)).fetchone():
         accounts.shares_moved(conn, {was["path"]: path})
+    _review_follows(conn, [item_id])
+
+
+def _review_follows(conn, ids: list[int], asked: bool = False) -> None:
+    """What waits in Review for these files goes by where they are now. Left as it was, nobody could approve it any more, and it stayed
+    until somebody said no. What a suggestion had no idea of its own for goes along with the file: its folder, or its name. One that has
+    come true by hand goes, and so does one for a file that somebody has put into a private folder since, or taken out of one. When it was
+    just `asked` for again (reopen), it stays instead, as it was. (A whole folder's: films.forget_moved.)"""
+    over, goes = [], []
+    for s in conn.execute("""SELECT s.id, s.from_path, s.to_path, i.path FROM suggestions s JOIN items i ON i.id = s.item_id
+                             WHERE s.item_id = ANY(%s) AND s.status = 'pending' AND NOT s.folder AND (s.from_path <> i.path OR s.to_path = i.path)""", (ids,)).fetchall():
+        (left, was), (folder, name), (here, now) = (posixpath.split(s[k]) for k in ("from_path", "to_path", "path"))
+        true = folder == here and name == was
+        if folder == left:
+            folder = here
+        if here == left:                        # renamed where it was. (In another folder it may only have got a number, beside a file of its name)
+            name = now if name == was else with_ending(name, now)
+        to = posixpath.join(folder, name)
+        if true or _same_file(to, s["path"]) or accounts.home_in(s["from_path"]) != accounts.home_in(s["path"]) and accounts.has_homes(conn):
+            over.append(s["id"])
+        else:
+            goes.append((s["id"], s["path"], to))
+    if over and not asked:
+        conn.execute("DELETE FROM suggestions WHERE id = ANY(%s) AND status = 'pending'", (over,))
+    if goes:                                    # all in one go, as in accounts.folder_moved
+        conn.execute("""UPDATE suggestions s SET from_path = f.a, to_path = f.b FROM unnest(%s::bigint[], %s::text[], %s::text[]) AS f(id, a, b)
+                        WHERE s.id = f.id AND s.status = 'pending'""", [list(col) for col in zip(*goes)])
 
 
 def _add_move(conn, m: dict[str, Any]) -> None:
+    """Its line in History. That of a whole folder names no file. When it didn't go into the Trash or come out of it, the line says
+    that it's one: History puts it back the way it was moved then (undo)."""
     if not m["told"]:           # (a suggestion can have gone since, with a folder that was locked)
-        conn.execute("""INSERT INTO moves (suggestion_id, item_id, from_path, to_path, batch)
-                        VALUES ((SELECT id FROM suggestions WHERE id = %s), %s, %s, %s, %s)""",
-                     (m["suggestion_id"], m["item_id"], m["from_path"], m["to_path"], m["batch"]))
+        conn.execute("""INSERT INTO moves (suggestion_id, item_id, from_path, to_path, batch, folder)
+                        VALUES ((SELECT id FROM suggestions WHERE id = %s), %s, %s, %s, %s, %s)""",
+                     (m["suggestion_id"], m["item_id"], m["from_path"], m["to_path"], m["batch"], m["what"] in ("folder", "filed")))
 
 
 def _undone(conn, m: dict[str, Any]) -> None:
@@ -1205,6 +1256,8 @@ def _undone(conn, m: dict[str, Any]) -> None:
 
 
 def _did_file(conn, m: dict[str, Any]) -> None:
+    if m["suggestion_id"] is not None:          # first: what else waits for the file follows it (_review_follows), and this one stays
+        conn.execute("UPDATE suggestions SET status='approved', to_path=%s, error=NULL, decided_at=now() WHERE id=%s", (m["to_path"], m["suggestion_id"]))
     if _trashed(m["to_path"]):                  # with the folder it was filed into, before this could be recorded (_others): what's known about it is kept there
         conn.execute("DELETE FROM items WHERE id = %s", (m["item_id"],))
     else:
@@ -1215,8 +1268,6 @@ def _did_file(conn, m: dict[str, Any]) -> None:
             if it := conn.execute("SELECT id FROM items WHERE path = %s", (m["from_path"],)).fetchone():
                 m["item_id"] = it["id"]
         _item_at(conn, m["item_id"], m["to_path"])
-    if m["suggestion_id"] is not None:
-        conn.execute("UPDATE suggestions SET status='approved', to_path=%s, error=NULL, decided_at=now() WHERE id=%s", (m["to_path"], m["suggestion_id"]))
     _add_move(conn, m)
 
 
@@ -1264,6 +1315,13 @@ def _did_folder(conn, m: dict[str, Any]) -> None:
     _rows_follow(conn, old, new, went)
     if m["what"] != "home":                     # (recorded a second time: what points to the new place by now went along the first)
         accounts.folder_moved(conn, {old: new}, fresh=not m["gone"])
+        _review_follows(conn, went)
+
+
+def _did_moved(conn, m: dict[str, Any]) -> None:
+    """A folder that somebody renamed or moved in Browse."""
+    _did_folder(conn, m)
+    _add_move(conn, m)
 
 
 def _did_filed(conn, m: dict[str, Any]) -> None:
@@ -1271,12 +1329,11 @@ def _did_filed(conn, m: dict[str, Any]) -> None:
     if not m["part"]:
         conn.execute("UPDATE suggestions SET status='approved', to_path=%s, error=NULL, decided_at=now() WHERE id=%s", (m["to_path"], m["suggestion_id"]))
     _did_folder(conn, m)
-    if not m["told"]:
-        conn.execute("""INSERT INTO moves (suggestion_id, from_path, to_path, folder)
-                        VALUES ((SELECT id FROM suggestions WHERE id = %s), %s, %s, true)""", (m["suggestion_id"], m["from_path"], m["to_path"]))
+    _add_move(conn, m)
 
 
 def _did_unfiled(conn, m: dict[str, Any]) -> None:
+    """What Review filed, or somebody renamed or moved in Browse, is back."""
     _did_folder(conn, m)
     _undone(conn, m)
 
@@ -1333,11 +1390,10 @@ def _did_undo(conn, m: dict[str, Any]) -> None:
         # A whole folder, at the place it had in the Trash: the row of the move that took it there first still says that it's
         # one thing, and where it was. But something else has been at that place since, or a folder it's in: that row would
         # say where this one was, and whose it is. So it gets one of its own that says it
-        ways = [new[:i] for i, ch in enumerate(new) if ch == "/"] + [new]
         conn.execute("""INSERT INTO moves (item_id, from_path, to_path) SELECT NULL, from_path, to_path FROM moves WHERE id =
                             (SELECT max(id) FROM moves WHERE to_path = %s AND id < %s)
                         AND EXISTS (SELECT 1 FROM moves WHERE to_path = ANY(%s) AND id > %s)
-                        AND EXISTS (SELECT 1 FROM moves WHERE id = %s AND undone_at IS NULL)""", (new, m["ref"], ways, m["ref"], m["ref"]))
+                        AND EXISTS (SELECT 1 FROM moves WHERE id = %s AND undone_at IS NULL)""", (new, m["ref"], _ways(new), m["ref"], m["ref"]))
         _unlist(conn, m)
     elif _trashed(old):
         if m["part"]:
@@ -1366,7 +1422,7 @@ def _did_unconvert(conn, m: dict[str, Any]) -> None:
     """The original of a searchable copy is back (intake.restore)."""
     from . import intake, scanner
     rel, iid, st = m["to_path"], m["item_id"], os.stat(_full(m["to_path"]))
-    if iid is None and m["size"] is None:       # OneNAS 0.26 wrote neither down: the row is the one its copy has
+    if iid is None and m["size"] is None:       # Nasby 0.26 wrote neither down: the row is the one its copy has
         copy = conn.execute("SELECT item_id FROM conversions WHERE id = %s", (m["ref"],)).fetchone()
         iid = copy and copy["item_id"]
     if iid is None:
@@ -1380,7 +1436,7 @@ def _did_unconvert(conn, m: dict[str, Any]) -> None:
 
 
 DID: dict[str, Callable[[Any, dict[str, Any]], None]] = {
-    "file": _did_file, "folder": _did_folder, "home": _did_home, "filed": _did_filed, "unfiled": _did_unfiled, "trash": _did_trash, "folder_trash": _did_trash, "aside": _did_aside,
+    "file": _did_file, "folder": _did_moved, "home": _did_home, "filed": _did_filed, "unfiled": _did_unfiled, "trash": _did_trash, "folder_trash": _did_trash, "aside": _did_aside,
     "restored": _did_restored, "undo": _did_undo, "original": _did_original, "unconvert": _did_unconvert}
 
 
@@ -1469,7 +1525,7 @@ def _keep_split(conn, m: dict[str, Any]) -> None:
 
 def _made(m: dict[str, Any], here: bool) -> str | None:
     """Where the replacement of an original is that went out of its way: at the note's target, or beside that when something
-    else had the name (place). It's known by its size. Without one (OneNAS 0.23.18 wrote none down) it's what is there, if
+    else had the name (place). It's known by its size. Without one (Nasby 0.23.18 wrote none down) it's what is there, if
     that isn't the original itself."""
     base, ext = os.path.splitext(m["target"])
     for rel in (m["target"], *(f"{base} ({n}){ext}" for n in range(2, 10))):
@@ -1676,6 +1732,7 @@ def _approve(conn, suggestion_id, to_path):
     if s["folder"]:
         return _approve_folder(conn, s, target)
     if s["current_path"] != s["from_path"]:
+        _review_follows(conn, [s["item_id"]])   # one from before that was done as the file moved. The yes was to its old place: at the next look, then
         raise MoveError("file has moved since this suggestion was made")
     # Said before anything is tried, so the suggestion goes on waiting: move would find the name taken,
     # by the file itself, and rename it to "name (2)"
@@ -1684,7 +1741,8 @@ def _approve(conn, suggestion_id, to_path):
     from . import livephoto
     _drives_there(conn, s["from_path"], _in_found(target))
     try:
-        return move(conn, s["from_path"], livephoto.place(s["from_path"], target), item_id=s["item_id"], suggestion_id=suggestion_id)
+        with _in_words():
+            return move(conn, s["from_path"], livephoto.place(s["from_path"], target), item_id=s["item_id"], suggestion_id=suggestion_id)
     except Exception as e:
         if str(e) != BUSY:                      # that's no reason not to be asked again
             conn.execute("UPDATE suggestions SET status='failed', error=%s, decided_at=now() WHERE id=%s AND status='pending'",
@@ -1716,7 +1774,8 @@ def _approve_folder(conn, s: dict[str, Any], target: str) -> str:
         except HTTPException as e:
             raise MoveError(str(e.detail)) from None
         _drives_there(conn, src, _in_found(target))
-        final = move(conn, src, target, "filed", suggestion_id=s["id"], check=check)
+        with _in_words():
+            final = move(conn, src, target, "filed", suggestion_id=s["id"], check=check)
     except Exception as e:
         if str(e) != BUSY:
             conn.execute("UPDATE suggestions SET status='failed', error=%s, decided_at=now() WHERE id=%s AND status='pending'", (str(e)[:500], s["id"]))
@@ -1738,15 +1797,84 @@ def reject(conn, suggestion_id):
             raise MoveError("suggestion not pending")
 
 
-def undo(conn, move_id):
-    """Take a move back: the file goes where it was, and so does a whole folder that went to the Trash or
-    was put back from it. What comes out of the Trash this way is known again as it was (put_back), or listed
-    as new when nothing was kept about it. What goes back in isn't listed: it waits there, with what's known
-    about it (keep)."""
+@contextmanager
+def _in_words() -> Iterator[None]:
+    """What the disk says no with, as a sentence for whoever asked (files._disk): its own text has the place on the NAS's disk in it."""
+    from fastapi import HTTPException
+
     from . import files
+    try:
+        with files._disk():
+            yield
+    except HTTPException as e:
+        raise MoveError(str(e.detail)) from None
+    except MoveError as e:
+        if isinstance(e.__cause__, OSError) and str(e) == e.__cause__.strerror:         # that text by itself (_transfer)
+            raise MoveError(f"The NAS couldn't write there ({e}).") from e.__cause__
+        raise
+
+
+def undo(conn, move_id):
+    """_undo, by turns for each move. Pressed on two devices at once, or again because a folder takes a while, the second one waits
+    for the first, and is told then that it's undone already: what it found was a folder on its way, or one back in its old place."""
+    from . import rename
+    with rename._one_at_a_time(conn, f"move {move_id}") as free, _in_words():
+        if not free:
+            raise MoveError(BUSY)
+        return _undo(conn, move_id)
+
+
+def _undo(conn, move_id):
+    """Take a move back: the file goes where it was, and so does a whole folder, renamed or moved, or gone to the
+    Trash or put back from it. What comes out of the Trash this way is known again as it was (put_back), or listed
+    as new when nothing was kept about it. What goes back in isn't listed: it waits there, with what's known
+    about it (keep).
+    When an account gets another name right then, and its folder with it, this starts over, from where everything is by now."""
     m = conn.execute("SELECT * FROM moves WHERE id=%s", (move_id,)).fetchone()
     if not m or m["undone_at"]:
         raise MoveError("move not found or already undone")
+    try:
+        return _take_back(conn, m)
+    except MoveError as e:
+        if str(e) == BUSY or not _renamed_since(conn, m):
+            raise
+    with accounts.by_now(conn):
+        return _undo(conn, move_id)
+
+
+def _written(conn, m) -> tuple[str, str] | None:
+    """Where the move `m` came from and went to, as it's written down by now. None when it has been undone."""
+    now = conn.execute("SELECT from_path, to_path FROM moves WHERE id = %s AND undone_at IS NULL", (m["id"],)).fetchone()
+    return (now["from_path"], now["to_path"]) if now else None
+
+
+def _renamed_since(conn, m) -> bool:
+    """Has an account's folder that the move `m` is about got its new name since that was read? What's written down of its
+    moves has it last (accounts._past_follows), so one that's just getting it is waited for."""
+    was = (m["from_path"], m["to_path"])
+    wait_for_rename(conn, *was)
+    return _written(conn, m) not in (None, was)
+
+
+def wait_for_rename(conn, *paths: str) -> None:
+    """Waits, a turn at most, while the folder of an account that one of these places is in is just getting its new name. The
+    account is called by it already, and what's written down of its files doesn't have it yet: it would be told that they aren't its.
+    One that was cut short is finished first. When that can't be done now (its drive is away, say), nobody is at it, and there's
+    nothing to wait for: it would be half a minute for each file that's put back (as in _begin)."""
+    until, passed = time.monotonic() + TURN, set[int]()
+    while time.monotonic() < until:
+        note = next((n["id"] for n in _notes(conn) if n["what"] in ("home", "renamed") and n["id"] not in passed
+                     and any(_meets(n["from_path"], p) for p in paths)), None)
+        if note is None:
+            return
+        if not _hold(conn, note):
+            time.sleep(0.1)
+        elif not _settle_it(conn, note, now=True):
+            passed.add(note)
+
+
+def _take_back(conn, m):
+    from . import files
     dst = m["from_path"]
     _not_locked(conn, m)
     src = _listed_as(conn, m["item_id"], m["to_path"])
@@ -1755,12 +1883,12 @@ def undo(conn, move_id):
             raise MoveError("something already exists at the original location")
     whole = _whole_folder(conn, m)
     if _trashed(dst) and not whole:             # it was put back from the Trash: it goes there again as anything does
-        went = conn.execute("SELECT item_id FROM moves WHERE to_path=%s AND id<%s ORDER BY id DESC LIMIT 1", (dst, move_id)).fetchone()
+        went = conn.execute("SELECT item_id FROM moves WHERE to_path=%s AND id<%s ORDER BY id DESC LIMIT 1", (dst, m["id"])).fetchone()
         item = went and went["item_id"]
-        return trash(conn, _listed_as(conn, item, src), item, ref=move_id, check=lambda: _not_locked(conn, m))
+        return trash(conn, _listed_as(conn, item, src), item, ref=m["id"], check=lambda: _not_undone(conn, m))
     _undoable(conn, m, whole)
     try:
-        final = move(conn, src, dst, "unfiled" if m["folder"] else "undo", unique=False, ref=move_id, check=lambda: _undoable(conn, m, whole))        # still, if it had to wait
+        final = move(conn, src, dst, "unfiled" if m["folder"] else "undo", unique=False, ref=m["id"], check=lambda: _undoable(conn, m, whole))        # still, if it had to wait
     except Taken:                               # by now, if this had to wait for somebody else
         raise MoveError("something already exists at the original location") from None
     if not _trashed(dst):
@@ -1768,13 +1896,13 @@ def undo(conn, move_id):
         put_back(conn, final, time.monotonic() + files.WAIT)
         if waiting(conn, final):
             files._finish_soon()
-        if _trashed(src):
+        if _trashed(src) or m["folder"]:        # a folder may have been where scans don't look, as when it's moved in Browse
             _list_again(conn, final)
     return final
 
 
 def _not_locked(conn, m) -> None:
-    """OneNAS moves nothing in a locked folder. So Undo takes nothing out of one, also when the move `m` took it there before
+    """Nasby moves nothing in a locked folder. So Undo takes nothing out of one, also when the move `m` took it there before
     that was locked, and puts nothing into one. Only what's in the Trash goes back to where it was, as from the Trash page.
     Asked before anything else: any other answer says something about what's in there."""
     from . import files, locked
@@ -1783,15 +1911,23 @@ def _not_locked(conn, m) -> None:
         raise MoveError("That's in a locked folder")
 
 
+def _not_undone(conn, m) -> None:
+    """Not in a locked folder, first of all (_not_locked). And somebody else can have undone it while this waited: what lies there
+    again since came by another move, which has an Undo of its own. Nor is it undone by names its places had before (undo)."""
+    _not_locked(conn, m)
+    if _written(conn, m) != (m["from_path"], m["to_path"]):
+        raise MoveError("move not found or already undone")
+
+
 def _undoable(conn, m, whole: bool) -> None:
-    """Is it still what the move `m` took there, and may it go back? Not out of a locked folder or into one (_not_locked). A
+    """Is it still what the move `m` took there, and may it go back? Not one that's undone, or in a locked folder (_not_undone). A
     folder like from Browse: not one that Browse and the Trash wouldn't take along: everybody's private folders, an account's
     own, one with a locked folder inside. Nor onto a drive that isn't there right now: what's put into the empty folder it
     leaves on the NAS is out of sight as soon as the drive is back."""
     from fastapi import HTTPException
     from . import files, locked, storage
     src, dst = m["to_path"], m["from_path"]
-    _not_locked(conn, m)
+    _not_undone(conn, m)
     # Undo takes out of the Trash what this move took there, not what came to its place since from another folder. That
     # one goes back where it was itself, and may be somebody's whom this account sees nothing of
     if _trashed(src) and files._was_in(conn, src) != safe_rel(dst, exact=True):
@@ -1801,8 +1937,12 @@ def _undoable(conn, m, whole: bool) -> None:
     if not whole:
         if not _trashed(src) and _elsewhere(conn, m["item_id"], src):
             raise Gone("that file has been moved or renamed since, and another one has its name there now")
+        if _without_its_photo(conn, m):
+            raise MoveError("there's another photo with that name there now, and this video would play with it")
         return
-    # Another folder may have that name by now. (What was in this one tells, as far as it's known still)
+    # Another folder may have that name by now. (What was in one that Review filed tells, as far as it's known still)
+    if m["folder"] and not _still_there(conn, m):
+        raise Gone("that folder has been moved or renamed since, and another one has its name there now")
     if m["folder"] and conn.execute("""SELECT 1 FROM suggestions s JOIN items i ON i.id = s.item_id
                                        WHERE s.id = %s AND NOT starts_with(i.path, %s || '/')""", (m["suggestion_id"], src)).fetchone():
         raise Gone("that folder, or what was in it, has been moved or renamed since")
@@ -1813,19 +1953,52 @@ def _undoable(conn, m, whole: bool) -> None:
             files._was_seen(src)
         else:
             files._whole(conn, src)
+            if m["folder"]:                     # it may have become somebody's own meanwhile, or a drive
+                files._not_a_home(conn, src)
+                files._not_drive(conn, src)
     except HTTPException as e:
         raise MoveError(e.detail) from None
 
 
+def _without_its_photo(conn, m: dict[str, Any]) -> bool:
+    """Is this the clip of a Live Photo, going back to where a photo of its name is another one's by now? Its own left with it
+    and hasn't gone back: it was refused there, its name being taken. Alone, the clip would play with the other picture."""
+    from .livephoto import CLIP, STILL
+    stem, ext = os.path.splitext(m["from_path"])
+    if ext.lower() not in CLIP:
+        return False
+    stills = [stem + e for low in STILL for e in (low, low.upper())]
+    if not any(os.path.isfile(_full(still)) for still in stills):
+        return False
+    return bool(conn.execute("SELECT 1 FROM moves WHERE undone_at IS NULL AND from_path = ANY(%s) "
+                             "AND moved_at BETWEEN %s - interval '5 minutes' AND %s + interval '5 minutes' LIMIT 1",
+                             (stills, m["moved_at"], m["moved_at"])).fetchone())
+
+
+def _still_there(conn, m: dict[str, Any]) -> bool:
+    """Is the folder that the move `m` took to its place still there, by all that History has since? What took it away from there, or what
+    it was in, is followed: to the Trash and back, say. One that somebody moved over the network leaves no line, and isn't told from another."""
+    at, last = m["to_path"], m["id"]
+    while r := conn.execute("SELECT id, from_path, to_path FROM moves WHERE id > %s AND undone_at IS NULL AND from_path = ANY(%s) ORDER BY id LIMIT 1",
+                            (last, _ways(at))).fetchone():
+        at, last = r["to_path"] + at[len(r["from_path"]):], r["id"]
+    return _same_file(at, m["to_path"])
+
+
+def _ways(rel: str) -> list[str]:
+    """The folders something is in, from the top, and itself."""
+    return [rel[:i] for i, ch in enumerate(rel) if ch == "/"] + [rel]
+
+
 def _listed_as(conn, item_id: int | None, rel: str) -> str:
-    """The path that OneNAS knows this file by now, when `rel` leads to it too: a disk that doesn't tell capitals apart has it by the name
+    """The path that Nasby knows this file by now, when `rel` leads to it too: a disk that doesn't tell capitals apart has it by the name
     it had before it or its folder got others."""
     it = conn.execute("SELECT path FROM items WHERE id = %s", (item_id,)).fetchone()
     return it["path"] if it and _same_file(it["path"], rel) else rel
 
 
 def _elsewhere(conn, item_id: int | None, rel: str) -> bool:
-    """Is this file in another place by now, as far as OneNAS knows, in the Trash maybe? Then what's at `rel` is the next one that got
+    """Is this file in another place by now, as far as Nasby knows, in the Trash maybe? Then what's at `rel` is the next one that got
     the name: a scanner calls every scan the same."""
     at = [r["path"] for r in conn.execute(f"""SELECT path FROM items WHERE id = %(id)s UNION ALL
                                               SELECT path FROM trash_kept WHERE item_id = %(id)s AND starts_with(path, '{QUARANTINE}/')""", {"id": item_id})]
@@ -1837,15 +2010,15 @@ def _trashed(rel):
 
 
 def _whole_folder(conn, m):
-    """Did this move take a whole folder to the Trash, or put one back from there, or file one? No other move of a folder
-    is recorded, and such a row names no file. The row of a file put back names none either, so what a
+    """Did this move take a whole folder to the Trash, or put one back from there, or was it renamed, moved or filed
+    (`folder`)? Such a row names no file. The row of a file put back names none either, so what a
     put-back was is told by the move that had taken it to the Trash.
     This has to be sure. A folder that has taken a file's place since is somebody's own, and stays. And a
     folder the Trash has no such move of is listed there file by file, each emptied by its own old date."""
+    if m["folder"]:                             # by Review or in Browse, with all that's in it (_add_move). A file by its name now isn't it
+        return True
     if m["item_id"] is not None or not os.path.isdir(os.path.join(config.DATA_ROOT, m["to_path"])):
         return False
-    if m["folder"]:                             # filed by Review, with all that's in it (_did_filed)
-        return True
     if _trashed(m["to_path"]):
         return True
     went = conn.execute("SELECT item_id FROM moves WHERE to_path=%s AND id<%s ORDER BY id DESC LIMIT 1",
@@ -1855,7 +2028,7 @@ def _whole_folder(conn, m):
 
 def _list_again(conn, rel):
     """What was in the Trash is back at `rel`. What was known about it is in the index again, or about
-    to be (put_back). What isn't known (it went in before OneNAS kept that, or was never listed) is listed as
+    to be (put_back). What isn't known (it went in before Nasby kept that, or was never listed) is listed as
     new, and now, not when the next scan comes round: a file here, the files of a folder by a scan that's
     asked for. Not a file where scans don't look any more: a folder may have been locked, or left out in
     Settings, since. Nor one whose row still waits to be put back: that one comes as it was, with the mark
@@ -1888,14 +2061,16 @@ def reopen(conn, suggestion_id):
         elif not conn.execute("SELECT 1 FROM items WHERE id=%s AND (path=%s OR %s AND starts_with(path, %s || '/'))",
                               (s["item_id"], s["from_path"], s["folder"], s["from_path"])).fetchone():
             raise MoveError("the file isn't where it was before this move any more")
-    conn.execute("UPDATE suggestions SET status='pending', decided_at=NULL, error=NULL, from_path=%s WHERE id=%s",
-                 (from_path, suggestion_id))
+    with conn.transaction():
+        conn.execute("UPDATE suggestions SET status='pending', decided_at=NULL, error=NULL, from_path=%s WHERE id=%s",
+                     (from_path, suggestion_id))
+        _review_follows(conn, [s["item_id"]], asked=True)       # the file of one that was rejected may have been moved since
     return what
 
 
 # ---------------------------------------------------------------- the Trash
 QUARANTINE = "_to_delete"
-# Every move there was, and as the last ones those that are written down and not recorded yet. What OneNAS was stopped in the
+# Every move there was, and as the last ones those that are written down and not recorded yet. What Nasby was stopped in the
 # middle of may be in the Trash already, and is there what it will be when that's settled. (In a query, in place of "moves".)
 MOVED = """(SELECT id, from_path, to_path, moved_at, undone_at FROM moves
             UNION ALL SELECT 4611686018427387904 + id, from_path, to_path, started_at, NULL FROM moving) AS moved"""
@@ -1920,6 +2095,28 @@ def came_to(conn, places):
     last = conn.execute(f"SELECT DISTINCT ON (to_path) id, to_path, moved_at, undone_at FROM {MOVED} WHERE to_path = ANY(%s) ORDER BY to_path, id DESC",
                         (places,))
     return {r["to_path"]: r["moved_at"].timestamp() for r in last if not r["undone_at"] and r["id"] > left.get(r["to_path"], 0)}
+
+
+def back_from_trash(conn, moves):
+    """These moves, for History: the ones to the Trash whose file or folder was put back from there since are undone too, from then on.
+    Putting it back is a move of its own, with its own Undo, and theirs would find nothing there. When that one is undone, a file goes in
+    again by a new move, and a folder's old one stands again (_did_undo), unless its place has been somebody else's since."""
+    places = {m["to_path"] for m in moves if _trashed(m["to_path"])}
+    if not places:
+        return moves
+    took: dict[str, dict[str, Any]] = {}        # the last move to each of these places, going through all that came and went there in turn
+    back: dict[int, Any] = {}
+    for m in conn.execute("SELECT id, item_id, from_path, to_path, moved_at, undone_at FROM moves WHERE to_path = ANY(%(at)s) OR from_path = ANY(%(at)s) ORDER BY id",
+                          {"at": list(places)}):
+        if was := took.get(m["from_path"]):
+            was["out"] = m["moved_at"]
+            if not m["undone_at"] or was["item_id"] is not None:
+                back[was["id"]] = was["out"]
+        if m["to_path"] in places:
+            if (was := took.get(m["to_path"])) and "out" in was:
+                back[was["id"]] = was["out"]
+            took[m["to_path"]] = m
+    return [{**m, "undone_at": m["undone_at"] or back.get(m["id"])} for m in moves]
 
 
 def trash_place(conn, rel):
@@ -1958,23 +2155,23 @@ def quarantine(conn, item_id, look=None, stays=None):
     return trash(conn, it["path"], it["id"], look, stays)
 
 
-# A file in the Trash isn't in the index: nothing lists, finds or counts it. What OneNAS knows about it waits in
+# A file in the Trash isn't in the index: nothing lists, finds or counts it. What Nasby knows about it waits in
 # trash_kept, by its place in the Trash, and comes back with it: its row, those of every table the database clears when
 # a file's row goes (albums, reminders, the people in it, its earlier versions, what an add-on noted), and which rows
 # elsewhere pointed to it. None of this may stand in the file's way. When something can't be kept or put back the log
-# says so, and the file comes back as one OneNAS has never seen: the next scan finds it.
+# says so, and the file comes back as one Nasby has never seen: the next scan finds it.
 #
 # What's kept goes where its file goes (follow), and while that's on its way a note says so (_begin): what's kept is ahead
 # of it then. A place outside the Trash means that the file is back there, and that its row still has to go back into the
 # index. For thousands of photos that takes minutes, and the folder can be moved,
-# or trashed again, or OneNAS be stopped, before all of it is done: nothing is lost by that, whatever is left is put
+# or trashed again, or Nasby be stopped, before all of it is done: nothing is lost by that, whatever is left is put
 # back from where it is by then.
 KEEP_BATCH = 500
 TURN = 30                               # seconds that something else has to wait for its turn, at most
-BUSY = "OneNAS is still busy with something there. Try again in a while"
+BUSY = "Nasby is still busy with something there. Try again in a while"
 _moving: list[tuple[str, float, int]] = []      # what's on its way right now: where it comes from and where it goes to, since when, and on which thread
 _came: deque[str] = deque(maxlen=1000)  # the places in the Trash that something came to last,
-_arrivals = 0                           # and how many things came there since OneNAS was started
+_arrivals = 0                           # and how many things came there since Nasby was started
 _settled = threading.Condition()
 
 
@@ -2185,6 +2382,7 @@ def put_back(conn, place: str | None = None, until: float | None = None, sorter=
                         conn.execute("DELETE FROM trash_kept WHERE path = %s", (k["path"],))
                         done.append(k["item_id"])
         if done:
+            _review_follows(conn, done)         # one may be back beside another file of its name, or in a folder that has another name by now
             # Nothing waits in Review to go into a folder that was locked meanwhile, as when it's locked now (locked.forget)
             shut = locked.folders(conn)
             into = [s["id"] for s in conn.execute("SELECT id, to_path FROM suggestions WHERE item_id = ANY(%s) AND status = 'pending'", (done,))
@@ -2239,7 +2437,7 @@ def _put_back(conn, path, tables, links, sorter) -> bool:
         # No waiting for the disk after each file of a big folder: what's written after them waits for all of it
         conn.execute("SET LOCAL synchronous_commit TO off")
         # What the index has at this path is about a file that's gone, or is this very file, met by a scan a moment ago.
-        # And its own row is still in there, at the place it had before the Trash, when OneNAS was stopped right after it
+        # And its own row is still in there, at the place it had before the Trash, when Nasby was stopped right after it
         # went and no scan has come round since
         at = [path, k["still"]] if k["still"] and files._gone(k["still"]) else [path]
         conn.execute("DELETE FROM items WHERE path = ANY(%s)", (at,))

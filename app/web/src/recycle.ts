@@ -22,7 +22,7 @@ const list = (title: string, b: BinFolder, rows: BinFile[]) => `<div><h3>${title
 const folder = (b: BinFolder, open: boolean) => `<details class="card bin" data-bin="${esc(b.path)}" ${open ? "open" : ""}><summary class="row"><b class="grow binp">${esc(b.path)}</b>
     <span class="muted small">${count(b.files)} · <b>${fmtBytes(b.bytes)}</b></span></summary>
     ${b.opens ? `<p style="margin:10px 0 0"><a class="btn sm" href="${inside(b.path)}">Look through all of it</a></p>`
-      : `<p class="small muted" style="margin:10px 0 0">OneNAS can't open these files: it can only open what's in your main folder and the drives added in <a href="#/settings/drives">Settings → Drives & folders</a>.</p>`}
+      : `<p class="small muted" style="margin:10px 0 0">Nasby can't open these files: it can only open what's in your main folder and the drives added in <a href="#/settings/drives">Settings → Drives & folders</a>.</p>`}
     <div class="bincols">${list("Largest files", b, b.largest)}${list("Oldest files", b, b.oldest)}</div></details>`;
 
 export async function viewRecycle(params: Params = {}) {
@@ -32,14 +32,15 @@ export async function viewRecycle(params: Params = {}) {
   const r = await api<RecyclePage>("/api/analytics/recycle"), b = r.bin;
   if (!here()) return;
   const drawn = $$<HTMLDetailsElement>(".bin"), opened = new Set(drawn.filter(d => d.open).map(d => d.dataset.bin));   // drawn again while measuring: keep what's open
-  const where = b?.root ? `<b>${esc(b.root)}</b>` : "your OneNAS folder";
+  const where = b?.root ? `<b>${esc(b.root)}</b>` : "your Nasby folder";
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Recycle bin</h2>${b ? `<span class="muted">${fmtBytes(b.bytes)} in ${count(b.files)}</span>` : ""}
       <span class="right row"><a class="btn sm" href="#/analytics">Analytics</a><button class="sm" data-act="rbScan" ${r.running ? "disabled" : ""}>${r.running ? "Measuring…" : "Measure again"}</button></span></div>
-    <p class="muted small">Files deleted outside OneNAS, over the network or in your NAS's own file app, can wait in a recycle folder and still take space.
-      Nothing can be changed here: to put files back or empty a recycle folder, use your NAS's file app. Things deleted in OneNAS are in <a href="#/trash">its own Trash</a>.</p>
+    <p class="muted small">Files deleted outside Nasby, over the network or in your NAS's own file app, can wait in a recycle folder and still take space.
+      Nothing can be changed here: to put files back or empty a recycle folder, use your NAS's file app. Things deleted in Nasby are in <a href="#/trash">its own Trash</a>.</p>
     ${b ? `<p class="muted small">Measured ${ago(b.at)}, in ${where}. Other volumes and drives aren't included. Dates are when a file was last changed, not when it was deleted.
       ${b.truncated ? "The measurement stopped early because there is so much to go through, so some files may be missing." : ""}</p>
-      ${b.folders.length ? b.folders.map((f, i) => folder(f, drawn.length ? opened.has(f.path) : i === 0)).join("") : emptyHTML("trash", "No files in any recycle folder here")}
+      ${b.locked ? `<p class="muted small">Recycle folders inside your locked folders hold <b>${fmtBytes(b.locked)}</b>, which isn't counted here. Open a locked folder in <a href="#/browse">Browse</a> with your password, and this page says where they are.</p>` : ""}
+      ${b.folders.length ? b.folders.map((f, i) => folder(f, drawn.length ? opened.has(f.path) : i === 0)).join("") : b.locked ? "" : emptyHTML("trash", "No files in any recycle folder here")}
       ${b.count > b.folders.length ? `<p class="small muted">Showing the ${b.folders.length} largest of ${b.count.toLocaleString()} recycle folders.</p>` : ""}`
     : r.running ? `<div class="empty">Measuring your NAS. This can take a while on a big one; the page updates by itself.</div>`
     : emptyHTML("trash", "Nothing measured yet", "Press Measure again to look through the recycle folders.")}`;

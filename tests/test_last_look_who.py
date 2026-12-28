@@ -37,7 +37,7 @@ def _write(rel, body=b"x"):
 
 
 def _file(rel, body=b"x"):
-    """A file on the disk that OneNAS knows, as after a scan a minute ago. Its number."""
+    """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
     from onenas import db, scanner
     _write(rel, body)
     with db.connect() as c:
@@ -197,7 +197,7 @@ def test_private_folders_on_a_volume_stay_private_when_its_folder_gets_another_n
     state, disks = tmp_path_factory.mktemp("state"), tmp_path_factory.mktemp("disks")
     monkeypatch.setattr(config, "HOMES_FOLDER", "Users"), monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     monkeypatch.setattr(storage, "STATE_DIR", str(state))
-    on: dict[str, str] = {}                                 # the volumes, each under its folder's name, as OneNAS was started last
+    on: dict[str, str] = {}                                 # the volumes, each under its folder's name, as Nasby was started last
     monkeypatch.setattr(storage, "_is_mounted", lambda full: full in map(_full, on.values()))
     _disks(state, {"/volume2": "AAAA", "/mnt/sdb": "BBBB"})
     for rel in ("volume2/two.txt", "sdb/stick.txt", "sdb/Users/Old/list.txt"):         # (a folder called Users on the other one, too)
@@ -206,7 +206,7 @@ def test_private_folders_on_a_volume_stay_private_when_its_folder_gets_another_n
     finds = lambda who: [f["path"] for f in who.get("/api/search", params={"sort": "newest"}).json()["results"]]
 
     def choose(**names):
-        """A choice in Drives & folders, and OneNAS started again with it."""
+        """A choice in Drives & folders, and Nasby started again with it."""
         place = {"volume2": "/volume2", "sdb": "/mnt/sdb"}
         r = cl.post("/api/storage/drives", json={"drives": [{"path": place[d], "name": n} for d, n in names.items()]})
         assert r.status_code == 200, r.text

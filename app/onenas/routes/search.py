@@ -136,9 +136,10 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
             if not note:
                 note = ("Nothing here has been read for its meaning yet, so these are matches by words." if reading.can_embed()
                         else "Search by meaning isn't turned on, so these are matches by words.")
-        if mode == "semantic" and order:
-            # "Smart only" in an order that was chosen (an account's usual order comes with every search). By meaning
-            # there's one order, the nearest first, so these are the matches by words: not what was asked for, so it says so
+        if order and (mode == "semantic" or (mode == "hybrid" and reading.can_embed())):
+            # In an order that was chosen (an account's usual order comes with every search). By meaning there's one order,
+            # the nearest first, so these are the matches by words: not what was asked for, so it says so. "Smart + keyword" says
+            # it too, as what only the meaning finds isn't here; with search by meaning turned off, it's by words in any order
             note = ("Search by meaning can only show the best match first, so in this order these are matches by words." if reading.can_embed()
                     else "Search by meaning isn't turned on, so these are matches by words.")
     fix = {"corrected": corrected, "original": original} if corrected else {}
@@ -329,6 +330,12 @@ def browse(request: Request, path: str = "", sort: str = "name", hidden: int = 0
         with conn() as c:
             folders = [c.execute("SELECT %s AS name, count(*) AS files, coalesce(sum(size), 0) AS bytes, max(mtime) AS mtime "
                                  f"FROM items WHERE path LIKE %s{sc}", (n, _like_prefix(prefix + n), *sp)).fetchone() for n in below]
+        from .. import folders as numbered
+        with conn() as c:
+            number = numbered.numbers(c, [prefix + f["name"] for f in folders])
+        for f in folders:
+            if prefix + f["name"] in number:
+                f["number"] = number[prefix + f["name"]]
         return {"path": asked, "folders": folders, "files": []}
     with conn() as c:
         folders = _subfolders(c, start, like)
@@ -342,7 +349,9 @@ def browse(request: Request, path: str = "", sort: str = "name", hidden: int = 0
         _live_pairs(c, files)
         lockd = locked.folders(c)
         leads: tuple[str, ...] = (folder, _leads(folder, lockd)) if folder else ()
-        is_locked = any(locked.is_locked(None, at, lockd) for at in leads)
+        # Another road to a locked drive is as shut as the drive is. Which folder that is, the disk says (known_as, above), but not
+        # while the drive isn't connected: then it's the one the last scan wrote down, with what's listed there from before
+        is_locked = any(locked.is_locked(None, at, [*lockd, *scanner.locked_roads(c)]) for at in leads)
         shut = is_locked and not locked.is_open(c, request)
     if folder and not accounts.is_owner() and (not all(_in_reach(at) and not locked.is_locked(None, at, lockd) for at in leads)
                                                or leads[-1] != folder and accounts.put_away(leads[-1])):
@@ -370,7 +379,7 @@ def browse(request: Request, path: str = "", sort: str = "name", hidden: int = 0
         with os.scandir(full) as it:
             for e in it:
                 if e.name not in have and e.is_dir(follow_symlinks=False) and not scanner.excluded(e.name) and not scanner.system_here(folder or "", e.name, vols) \
-                        and not config.library_dir(e.name) and f"{prefix}{e.name}" not in again and (hidden or not e.name.startswith(".")):
+                        and scanner.is_text(e.name) and not config.library_dir(e.name) and f"{prefix}{e.name}" not in again and (hidden or not e.name.startswith(".")):
                     rel = f"{prefix}{e.name}"
                     if locked.is_locked(None, rel, lockd) and not accounts.is_owner():
                         continue
@@ -382,6 +391,12 @@ def browse(request: Request, path: str = "", sort: str = "name", hidden: int = 0
         f["locked"] = any(locked.is_locked(None, w + f["name"], lockd) for w in ways)
     folders = [f for f in folders if accounts.is_owner() or (not f["locked"] and all(_in_reach(w + f["name"]) for w in ways))]
     folders.sort(key=lambda f: f["name"].lower())
+    from .. import folders as numbered
+    with conn() as c:
+        number = numbered.numbers(c, [prefix + f["name"] for f in folders])
+    for f in folders:
+        if prefix + f["name"] in number:
+            f["number"] = number[prefix + f["name"]]
     out: dict[str, Any] = {"path": asked, "folders": folders, "files": files[:BROWSE_MAX]}
     if len(files) > BROWSE_MAX:
         out["more"] = True
@@ -396,13 +411,16 @@ FOLDERS_MAX = 1000          # a list this long may have been cut: the pickers sa
 
 
 @router.get("/api/folders")
-def folders(depth: int = Query(3, ge=1, le=4)):
+def folders(depth: int = Query(3, ge=1, le=4), scanned: int = 0):
     """The folders to pick from ("Move to…", the folder boxes), up to `depth` levels down: the ones this
     account's Browse shows. So nothing of another account's home folder but what was shared with this one,
     and no locked folder or what's in it, for the owner either (that takes the password, and nothing can be
-    moved into one). The list is filled a level at a time: when there are more folders than it holds, the
-    deepest are the ones left out, not whole folders late in the alphabet. The level it runs out in is shared
-    out evenly, so a folder with one for every movie in it doesn't push out what's in the folders beside it."""
+    moved into one). With `scanned`, only those that scans look into, for "Move to…": a file that's moved into
+    one of the folders to leave out (Settings) would drop out of Nasby (files._stays_listed), while what a
+    phone or an upload link sends may land in one. The list is filled a level at a time: when there are more
+    folders than it holds, the deepest are the ones left out, not whole folders late in the alphabet. The
+    level it runs out in is shared out evenly, so a folder with one for every movie in it doesn't push out
+    what's in the folders beside it."""
     from .. import storage
     with conn() as c:
         lockd = locked.folders(c)
@@ -418,14 +436,14 @@ def folders(depth: int = Query(3, ge=1, le=4)):
             try:
                 with os.scandir(os.path.join(config.DATA_ROOT, parent)) as it:
                     names = sorted(e.name for e in it if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
-                                   and not scanner.excluded(e.name) and not config.library_dir(e.name)
+                                   and not scanner.excluded(e.name) and not config.library_dir(e.name) and scanner.is_text(e.name)
                                    and not scanner.system_here(parent, e.name, vols))
             except OSError:
                 continue
             nth = 0
             for n in names:
                 rel = f"{parent}/{n}" if parent else n
-                if rel in again or locked.is_locked(None, rel, lockd):
+                if rel in again or locked.is_locked(None, rel, lockd) or (scanned and rel in config.EXCLUDE_FOLDERS):
                     continue
                 if accounts.in_scope(rel):
                     found.append((nth, rel))

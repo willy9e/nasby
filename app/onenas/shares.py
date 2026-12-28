@@ -67,7 +67,7 @@ def make(request: Request, body: dict = Body(...)):
         else:
             path = organize.safe_rel(str(body.get("path") or "").strip("/"), exact=True)
             if not path:
-                raise HTTPException(400, "Pick a folder inside OneNAS")
+                raise HTTPException(400, "Pick a folder inside Nasby")
             is_dir = True
         (accounts.check_whole if is_dir else accounts.check_path)(path)
         accounts.check_own(path)
@@ -76,7 +76,7 @@ def make(request: Request, body: dict = Body(...)):
         if is_dir:
             files.check_shared(c, path)
             if not os.path.isdir(os.path.join(config.DATA_ROOT, path)):       # last: it would tell of folders this account may not see
-                raise HTTPException(400, "Pick a folder inside OneNAS")
+                raise HTTPException(400, "Pick a folder inside Nasby")
         days = body.get("days", 7)
         if days is not None:
             try:
@@ -149,7 +149,7 @@ GONE = "<h1>This link has ended</h1><p class='muted'>It expired or was turned of
 def _page(title, body, status=200):
     doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>{html.escape(title)}</title><style>{CSS}</style></head>
-<body><main><header>Shared from OneNAS</header>{body}</main></body></html>"""
+<body><main><header>Shared from Nasby</header>{body}</main></body></html>"""
     return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                                           "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; script-src 'none'"})
 
@@ -258,8 +258,8 @@ def _ends(s):
     return "Link works until " + s["expires_at"].astimezone().strftime("%b %-d, %Y")
 
 
-@router.get("/s/{token}/f/{item_id}")
-def share_file(token: str, item_id: int, request: Request, download: bool = False):
+@router.get("/s/{token}/f/{item_id:int}")         # (:int, see api.FILE_PATH)
+def share_file(token: str, item_id: int, download: bool = False):
     with db.connect() as c:
         s = _live(c, token)
         if not s:
@@ -267,9 +267,7 @@ def share_file(token: str, item_id: int, request: Request, download: bool = Fals
         row = _item(c, s, item_id)
     if download and not s["download"]:
         raise HTTPException(403, "This link is for viewing only")
-    rng = request.headers.get("range") or ""
-    if not rng or rng.startswith("bytes=0-"):
-        activity.log("download", f"Opened {row['path']} through a share link", request, dedupe=600, who="(share link)")
+    # (the line in the activity log is written once it's known what of the file is sent: api._to_record)
     root = os.path.realpath(config.DATA_ROOT)
     full = os.path.realpath(os.path.join(root, row["path"]))
     if not full.startswith(root + os.sep) or not os.path.isfile(full):

@@ -96,7 +96,7 @@ async function viewAlbum(id: number, more = false) {
 }
 
 /** An album drawn again after a change to it, if it's still the one that's open: not over the list, or over another album */
-const again = (id: number) => { if (parseHash().rest === String(id)) viewAlbum(id); };
+const again = (id: number) => { const at = parseHash(); if (at.route === "albums" && at.rest === String(id)) viewAlbum(id); };
 
 function lightbox(a: AlbumPage["album"], it: Item) {
   const big = a.mine ? `/api/thumb/${it.id}?size=large` : `/api/albums/${a.id}/thumb/${it.id}?size=large`;
@@ -120,8 +120,9 @@ async function users() {
 function pickUsers(title: string, chosen: number[], note: string): Promise<number[] | null> {
   const here = sameAddress("over");
   return users().then(us => !here() ? null : new Promise(done => {
+    if ($maybe("#shwho")) { done(null); return; }            // pressed twice before the accounts had come: its box is open already
     const bg = document.createElement("div"); bg.className = "modal-bg";
-    bg.innerHTML = `<div class="modal"><h2>${esc(title)}</h2><p class="muted small">${note}</p>
+    bg.innerHTML = `<div class="modal" id="shwho"><h2>${esc(title)}</h2><p class="muted small">${note}</p>
       ${us.length ? us.map(u => `<label class="row"><input type="checkbox" value="${u.id}" ${chosen.includes(u.id) ? "checked" : ""}> ${esc(u.name)}</label>`).join("") : `<p>There are no other accounts on this NAS yet. ${runsIt() ? 'Add them in <a href="#/settings/accounts">Settings → Accounts</a>.' : "The owner adds them."}</p>`}
       <div class="actions" style="justify-content:flex-end"><button data-m="cancel">Cancel</button>${us.length ? `<button class="primary" data-m="ok">Save</button>` : ""}</div></div>`;
     bg.onclick = e => {
@@ -137,25 +138,29 @@ function pickUsers(title: string, chosen: number[], note: string): Promise<numbe
 export async function addToAlbum(ids: number[]) {
   const here = sameAddress("over"), list = (await api<AlbumCard[]>("/api/albums")).filter(a => !a.smart && (a.mine || a.others_add));
   if (!here()) return;
+  if ($maybe("#albPick")) return;          // pressed twice before the albums had come: its box is open already, not a second one over it
   const bg = document.createElement("div"); bg.className = "modal-bg";
   bg.innerHTML = `<div class="modal"><h2>Add ${ids.length} to an album</h2>
-    <select id="albPick" style="width:100%">${list.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}<option value="">A new album…</option></select>
+    <select id="albPick" aria-label="Album" style="width:100%">${list.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}<option value="">A new album…</option></select>
     <input id="albNew" placeholder="New album's name" style="width:100%;margin-top:8px;${list.length ? "display:none" : ""}">
     <div class="actions" style="justify-content:flex-end"><button data-m="cancel">Cancel</button><button class="primary" data-m="ok">Add</button></div></div>`;
-  const sel = bg.querySelector<HTMLSelectElement>("#albPick"), nw = bg.querySelector<HTMLInputElement>("#albNew");
+  const sel = bg.querySelector<HTMLSelectElement>("#albPick"), nw = bg.querySelector<HTMLInputElement>("#albNew"), ok = bg.querySelector<HTMLButtonElement>('[data-m="ok"]');
   sel?.addEventListener("change", () => { if (nw) nw.style.display = sel.value ? "none" : ""; });
   bg.onclick = e => guard(async () => {
     const m = tgtEl(e).dataset.m;
     if (e.target === bg || m === "cancel") { bg.remove(); return; }
-    if (m !== "ok") return;
+    if (m !== "ok" || !ok) return;
     let aid = Number(sel?.value || 0);
-    if (!aid) {
-      const name = (nw?.value ?? "").trim(); if (!name) { toast("Give the new album a name"); return; }
-      aid = (await api<{ id: number }>("/api/albums", { method: "POST", body: { name, items: ids } })).id;
-      bg.remove(); toast(`Made the album ${name}`); return;
-    }
-    const r = await api<{ added: number }>(`/api/albums/${aid}`, { method: "PUT", body: { add: ids } });
-    bg.remove(); toast(`Added ${r.added} to ${list.find(a => a.id === aid)?.name ?? "the album"}`);
+    ok.disabled = true;                 // until the NAS has answered: pressed again, it made a second album by that name
+    try {
+      if (!aid) {
+        const name = (nw?.value ?? "").trim(); if (!name) { toast("Give the new album a name"); return; }
+        aid = (await api<{ id: number }>("/api/albums", { method: "POST", body: { name, items: ids } })).id;
+        bg.remove(); toast(`Made the album ${name}`); return;
+      }
+      const r = await api<{ added: number }>(`/api/albums/${aid}`, { method: "PUT", body: { add: ids } });
+      bg.remove(); toast(`Added ${r.added} to ${list.find(a => a.id === aid)?.name ?? "the album"}`);
+    } finally { ok.disabled = false; }
   });
   document.body.appendChild(bg);
 }
@@ -203,7 +208,10 @@ const tick = (id: number, on: boolean) => {
 };
 
 export const actions = {
-  albumNew: () => guard(async () => { const name = prompt("Album name:"); if (!name?.trim()) return; const here = sameAddress(), r = await api<{ id: number }>("/api/albums", { method: "POST", body: { name: name.trim() } }); if (here()) location.hash = `#/albums/${r.id}`; }),
+  // A button that makes an album waits until the NAS has answered: pressed again meanwhile, it made a second one by the same name.
+  // (Asked here too whether it waits: a press on the sign inside a button that waits still gets here in some browsers)
+  albumNew: el => guard(async () => { if (el.disabled) return; const name = prompt("Album name:"); if (!name?.trim()) return; el.disabled = true;
+    try { const here = sameAddress(), r = await api<{ id: number }>("/api/albums", { method: "POST", body: { name: name.trim() } }); if (here()) location.hash = `#/albums/${r.id}`; } finally { el.disabled = false; } }),
   albumNewSmart: () => { toast("Search for what the album should hold, then choose Save as smart album"); location.hash = "#/search"; },
   albumOpen: el => {
     const a = A.page?.album, it = A.page?.items.find(x => x.id === Number(el.dataset.id)); if (!a || !it) return;
@@ -212,7 +220,9 @@ export const actions = {
   },
   albumPick: (el, e) => { e.stopPropagation(); tick(Number(el.dataset.id), el.checked); },
   albumSelect: el => { S.selecting = !S.selecting; S.sel.clear(); viewAlbum(Number(el.dataset.id)); },
-  albumRemove: el => guard(async () => { if (!S.sel.size) return; await api(`/api/albums/${el.dataset.id}`, { method: "PUT", body: { remove: [...S.sel] } }); toast(`Took out ${S.sel.size}`); S.sel.clear(); S.selecting = false; again(Number(el.dataset.id)); }),
+  // What's ticked is noted as it's pressed: by the time the NAS has answered, another page may be open, with ticks of its own
+  albumRemove: el => guard(async () => { if (!S.sel.size) return; const ids = [...S.sel], here = sameAddress(); await api(`/api/albums/${el.dataset.id}`, { method: "PUT", body: { remove: ids } }); toast(`Took out ${ids.length}`);
+    if (here()) { S.sel.clear(); S.selecting = false; again(Number(el.dataset.id)); } }),
   albumMore: el => guard(() => viewAlbum(Number(el.dataset.id), true)),
   albumRename: el => guard(async () => { const name = prompt("New name:", A.page?.album.name ?? ""); if (!name?.trim()) return; await api(`/api/albums/${el.dataset.id}`, { method: "PUT", body: { name: name.trim() } }); again(Number(el.dataset.id)); }),
   albumDelete: el => guard(async () => { if (!confirm("Delete this album? The files in it stay where they are.")) return; const here = sameAddress(); await api(`/api/albums/${el.dataset.id}`, { method: "DELETE" });
@@ -223,7 +233,7 @@ export const actions = {
   }),
   albumAddOne: el => guard(() => addToAlbum([Number(el.dataset.id)])),
   albumAddSel: () => guard(() => addToAlbum([...S.sel])),
-  saveSmart: () => guard(() => saveSmart(S.params as unknown as Record<string, string>)),
+  saveSmart: el => guard(async () => { if (el.disabled) return; el.disabled = true; try { await saveSmart(S.params as unknown as Record<string, string>); } finally { el.disabled = false; } }),
   shareFolderHere: el => guard(() => shareFolder(el.dataset.path ?? "")),
   unshareFolder: el => guard(async () => { await api(`/api/shared/folders/${el.dataset.id}`, { method: "DELETE" }); toast("Stopped sharing"); viewShared(); }),
 } satisfies Actions;

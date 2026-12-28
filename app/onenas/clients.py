@@ -3,7 +3,7 @@
 Everyone who comes in through one (the Remote access add-on's containers, or a reverse proxy of your
 own) would otherwise look like the same address, the proxy's: five wrong passwords from one person
 would lock out all of them, and the activity log couldn't tell them apart. The proxy says who it is
-in X-Forwarded-For. Anyone can send that header, so it's believed only from a proxy OneNAS knows:
+in X-Forwarded-For. Anyone can send that header, so it's believed only from a proxy Nasby knows:
 an add-on's own container, or an address in ONENAS_TRUSTED_PROXIES (.env).
 """
 import ipaddress

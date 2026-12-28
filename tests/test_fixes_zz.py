@@ -41,7 +41,7 @@ def test_an_upload_link_that_was_turned_off_says_when(cl):
 
 
 def test_analytics_calls_only_that_free_which_the_disk_does():
-    """With just OneNAS's own folder measured, everything else on the disk was listed as "Free": 926 GB of it right
+    """With just Nasby's own folder measured, everything else on the disk was listed as "Free": 926 GB of it right
     under "46 GB free". What's in use without having been measured has a name of its own now."""
     with open(os.path.join(ROOT, "app", "web", "src", "analytics.ts")) as f:
         js = f.read()

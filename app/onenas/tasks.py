@@ -1,4 +1,4 @@
-"""What OneNAS is doing right now, what's waiting its turn, and the CPU and memory it uses.
+"""What Nasby is doing right now, what's waiting its turn, and the CPU and memory it uses.
 
 Each process that works in the background (worker, intake, web) says what it's on: running() around
 a job, note() with the file it's at, done() with how many it finished. A small thread per process
@@ -30,8 +30,8 @@ STATE_DIR = os.environ.get("STATE_DIR", "/state")
 
 # key -> (name shown, icon, what it does, needs the AI)
 TASKS: dict[str, tuple[str, str, str, bool]] = {
-    "update": ("Updating OneNAS", "repeat", "Downloading and starting the new version", False),
-    "backup": ("Backing up", "cloud", "OneNAS's database and settings, nightly", False),
+    "update": ("Updating Nasby", "repeat", "Downloading and starting the new version", False),
+    "backup": ("Backing up", "cloud", "Nasby's database and settings, nightly", False),
     "scan": ("Looking for new files", "folder", "Checks every folder for files added, changed or removed", False),
     "compact": ("Compacting the database", "status", "Gives the room left by removed files back to the drive (System check). Search and the lists pause meanwhile", False),
     "read": ("Reading files", "file", "Text, dates and details from new and changed files (with OCR for scans)", False),
@@ -65,7 +65,7 @@ _did: dict[str, float] = {}                  # key -> when it last finished some
 _last_detail: dict[str, str] = {}
 _counts: dict[str, int] = {}                 # finished since the last write
 _paused = threading.Event()
-_holds = 0                                   # how many of the worker's loops wait for whoever is using OneNAS (holding)
+_holds = 0                                   # how many of the worker's loops wait for whoever is using Nasby (holding)
 _local = threading.local()
 _started = False
 
@@ -268,7 +268,7 @@ def run_for(key: str, fn: Callable[..., Any], *args: Any, seconds: float = 15.0)
 
 @contextmanager
 def holding() -> Iterator[None]:
-    """The heavy jobs are waiting because someone is using OneNAS (background.wait_while_busy). Two of the worker's loops
+    """The heavy jobs are waiting because someone is using Nasby (background.wait_while_busy). Two of the worker's loops
     do: it's over when the last of them goes on."""
     global _holds
     with _lock:
@@ -443,7 +443,7 @@ def _jobs(conn, procs: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _containers(procs: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """OneNAS's containers with their CPU (percent of one core) and memory (bytes): live for the ones
+    """Nasby's containers with their CPU (percent of one core) and memory (bytes): live for the ones
     that report themselves, up to a minute old for the rest (from the updater, as on Apps)."""
     from . import apps
     rows = apps.listing()["apps"]
@@ -487,33 +487,37 @@ def _counted() -> dict[str, bool]:
 
 
 def _waiting(conn) -> dict[str, int]:
-    """How many files each job still has ahead of it: the same conditions the jobs pick their work by."""
-    from . import integrity, library, meaning, media_text, photo_text, pictures, sensitive, similar, thumbs
+    """How many files each job still has ahead of it: the same conditions the jobs pick their work by. So not what they leave
+    alone until it's back (scanner.reachable_sql: a drive that isn't connected, a main folder that came up empty): counted, it
+    stood there as waiting for as long as the drive was away."""
+    from . import integrity, library, meaning, media_text, photo_text, pictures, scanner, sensitive, similar, thumbs
     on = _counted()
+    here = scanner.reachable_sql(conn, "i.")
     more = {"library": library.left(conn) if on["library"] else 0}
     if on["verify"]:
         more["verify"] = integrity.left(conn)       # not what's on a drive that's unplugged, nor what couldn't be checked today
     if on["pictures"]:
-        more["pictures"] = conn.execute(f"SELECT count(*) AS n {pictures.TODO}").fetchone()["n"]
+        more["pictures"] = conn.execute(f"SELECT count(*) AS n {pictures.TODO}{here}").fetchone()["n"]
     if on["meaning"]:
         more["meaning"] = meaning.left(conn)
     lo = int(db.get_state(conn, "thumbs_ahead_low") or 0)
     top = db.get_state(conn, "thumbs_ahead_top")
-    r = conn.execute("""
-        SELECT count(*) FILTER (WHERE status = 'new') AS read, count(*) FILTER (WHERE status = 'extracted') AS ai,
-               count(*) FILTER (WHERE ocr_state = 'queued') AS ocr,
-               count(*) FILTER (WHERE kind = 'image' AND NOT faces_checked) AS faces,
-               count(*) FILTER (WHERE kind = 'image' AND phash IS NULL AND ext = ANY(%s)) AS similar,
+    # (thumbs: that job goes through the files by their numbers and passes over one it can't open, so its count is right as it is)
+    r = conn.execute(f"""
+        SELECT count(*) FILTER (WHERE status = 'new' AND here) AS read, count(*) FILTER (WHERE status = 'extracted' AND here) AS ai,
+               count(*) FILTER (WHERE ocr_state = 'queued' AND here) AS ocr,
+               count(*) FILTER (WHERE kind = 'image' AND NOT faces_checked AND here) AS faces,
+               count(*) FILTER (WHERE kind = 'image' AND phash IS NULL AND ext = ANY(%s) AND here) AS similar,
                count(*) FILTER (WHERE kind = 'image' AND status = 'done' AND NOT photo_text_checked AND lower(ext) = ANY(%s)
-                                AND size <= %s AND coalesce(text_content, '') = '') AS photo_text,
+                                AND size <= %s AND coalesce(text_content, '') = '' AND here) AS photo_text,
                count(*) FILTER (WHERE kind IN ('image', 'video') AND (sensitive IS NULL OR sensitive_by = 'changed') AND status IN ('done', 'extracted')
-                                AND lower(ext) = ANY(%s) AND size <= %s) AS sensitive,
-               count(*) FILTER (WHERE status = 'done' AND transcript_state IS NULL AND kind = ANY(%s)) AS transcribe,
+                                AND lower(ext) = ANY(%s) AND size <= %s AND here) AS sensitive,
+               count(*) FILTER (WHERE status = 'done' AND transcript_state IS NULL AND kind = ANY(%s) AND here) AS transcribe,
                count(*) FILTER (WHERE ext = ANY(%s) AND status <> 'error' AND (id < %s OR id > %s)) AS thumbs,
                count(*) FILTER (WHERE status = 'done' AND hash IS NOT NULL AND size > 0
                                 AND coalesce(verified_at, added_at, '2000-01-01') < now() - make_interval(days => %s)) AS verify,
                count(*) FILTER (WHERE status = 'error') AS errors
-        FROM items""", (list(similar.EXTS), list(photo_text.EXTS), photo_text.MAX_BYTES, list(sensitive.IMAGE_EXTS + sensitive.VIDEO_EXTS),
+        FROM (SELECT i.*, (true{here}) AS here FROM items i) items""", (list(similar.EXTS), list(photo_text.EXTS), photo_text.MAX_BYTES, list(sensitive.IMAGE_EXTS + sensitive.VIDEO_EXTS),
                         sensitive.MAX_BYTES, media_text.kinds(), thumbs.thumb_exts(), lo if top is not None else 2**62, int(top or 0),
                         max(1, config.INTEGRITY_DAYS))).fetchone()
     return {**{k: int(v) for k, v in r.items() if on.get(k, True)}, **more}
@@ -556,7 +560,7 @@ def _owner() -> None:
 
 @router.get("/api/tasks/now")
 def now():
-    """For the sidebar: the job being worked on, and OneNAS's CPU and memory. Cheap; asked often."""
+    """For the sidebar: the job being worked on, and Nasby's CPU and memory. Cheap; asked often."""
     _owner()
     with db.connect() as c:
         procs = _processes(c)
@@ -571,7 +575,7 @@ def now():
 def all_tasks():
     """The Tasks page: everything running, waiting (and why), and finished lately."""
     _owner()
-    from . import backups, background, importer, media_text, offsite, offsite_files
+    from . import backups, background, importer, media_text, offsite, offsite_files, sensitive
     with db.connect() as c:
         procs = _processes(c)
         jobs = {j["key"]: j for j in _jobs(c, procs)}
@@ -582,7 +586,10 @@ def all_tasks():
             so_far = f"{n:,} photo{'' if n == 1 else 's'} described so far; how many are left isn't known yet"
         elif _captions_on() and (n := media_text.captions_aside(c)):       # those don't wait for their turn: they've had it
             so_far = f"{n:,} couldn't be described yet and {'is' if n == 1 else 'are'} tried again later"
-        ai_down = db.get_state(c, "ai_ok") == "0" and "ai" in addons.installed(c)      # without the add-on, OneNAS reads files itself
+        unsure = ""
+        if _sensitive_on() and (n := sensitive.aside(c)):                  # nor do these: the check has gone on past them
+            unsure = f"{n:,} couldn't be checked yet and {'is' if n == 1 else 'are'} tried again later"
+        ai_down = db.get_state(c, "ai_ok") == "0" and "ai" in addons.installed(c)      # without the add-on, Nasby reads files itself
         ctl = {**CONTROL, **_json(db.get_state(c, "task_control"))}
         from . import changes
         on_hold = changes.held(c)
@@ -601,7 +608,7 @@ def all_tasks():
     rows = []
     for key, (name, ic, what, needs_ai) in TASKS.items():
         d, j = done_rows.get(key), jobs.get(key)
-        n, known = left.get(key), so_far if key == "captions" else ""
+        n, known = left.get(key), so_far if key == "captions" else unsure if key == "sensitive" else ""
         r: dict[str, Any] = {"key": key, "name": name, "icon": ic, "what": what, "left": n, "detail": j["detail"] if j else "",
                              "hour": int(d["hour"]) if d else 0, "day": int(d["day"]) if d else 0,
                              "last": d["at"].isoformat() if d else None, "why": "", "progress": None}
@@ -610,7 +617,7 @@ def all_tasks():
         elif n or known:
             r["state"] = "waiting"
             r["why"] = ("The AI isn't answering, so this waits until it's back" if needs_ai and ai_down else
-                        "Waits while someone is using OneNAS" if in_use and key in HEAVY else "Next in line")
+                        "Waits while someone is using Nasby" if in_use and key in HEAVY else "Next in line")
         else:
             r["state"] = "idle"
         blocked = why_not(key, ctl)

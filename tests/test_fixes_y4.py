@@ -92,13 +92,13 @@ def _look():
 
 
 def test_a_settings_file_carries_the_bells_of_the_saved_searches(cl):
-    """The file had a saved search's name and what it looks for, and not whether its bell was on. Loaded on a new OneNAS,
+    """The file had a saved search's name and what it looks for, and not whether its bell was on. Loaded on a new Nasby,
     every search arrived with its bell off, and the alerts somebody had set up stopped without a word."""
     _saved(cl, "Bills", bell=True, q="bill")
     _saved(cl, "Quiet", q="quiet")
     f = _export(cl)
     assert f["saved_searches"] == [{"name": "Bills", "params": {"q": "bill"}, "watch": True}, {"name": "Quiet", "params": {"q": "quiet"}, "watch": False}]
-    _rows("DELETE FROM saved_searches RETURNING id")                   # a new OneNAS: none saved yet, and the files copied over
+    _rows("DELETE FROM saved_searches RETURNING id")                   # a new Nasby: none saved yet, and the files copied over
     _file("Y4/old bill.pdf", title="An old bill", text_content="a bill from last year")
     assert _load(cl, f)["done"]["saved_searches"] == 2
     assert _bells(cl) == {"Bills": True, "Quiet": False}
@@ -139,7 +139,7 @@ PROPERTY = {"name": "12 Main St", "address": "12 Main St", "folders": ["Rentals/
 
 
 def test_a_file_with_properties_says_that_they_need_the_rentals_addon(cl):
-    """Properties are the Rentals add-on's. On a OneNAS without it the table of what will change said "1 new" for the
+    """Properties are the Rentals add-on's. On a Nasby without it the table of what will change said "1 new" for the
     file's, loading took none of them, and the page said "Settings loaded" as if all of it had gone in."""
     f = _made(properties=[PROPERTY, {"address": "one without a name isn't counted"}], rules=[{"name": "Taxes", "pattern": "1099"}])
     # "add" stays what it was: the iPhone app knows nothing of "needs" yet, and with 0 it says that they're "already here"
@@ -170,7 +170,7 @@ def test_with_the_rentals_addon_a_files_properties_load_as_before():
 
 
 def _quiet(cl):
-    """The same session, where a mistake of OneNAS's own comes back as the "Internal Server Error" a browser would get."""
+    """The same session, where a mistake of Nasby's own comes back as the "Internal Server Error" a browser would get."""
     from fastapi.testclient import TestClient
     from onenas import api
     q = TestClient(api.app, raise_server_exceptions=False)
@@ -188,14 +188,14 @@ def test_parts_that_arent_a_list_of_names_get_a_sentence(cl, parts):
     r = _quiet(cl).post("/api/config-backup/restore", json={"file": _made(rules=RULES), "password": TEST_PASSWORD, "parts": parts})
     assert r.status_code == 400, r.text
     assert r.json()["detail"] == ('"parts" should be a list of the parts to load, of these: settings, rules, saved_searches, review_views, '
-                                  'properties, playlists, play_positions, browser. Leave it out to load all of them.')
+                                  'properties, playlists, play_positions, locked_folders, browser. Leave it out to load all of them.')
     assert _rows("SELECT name FROM rules") == []                       # and nothing is loaded
 
 
 def test_parts_that_are_left_out_still_mean_all_of_them(cl):
     f = _made(rules=RULES, saved_searches=[{"name": "Bills", "params": {"q": "bill"}}], browser={"onenas.theme": "dark"})
     assert _load(cl, f, parts=["saved_searches", "widgets"]) == {"done": {"saved_searches": 1}, "not_loaded": {}, "browser": None}
-    assert _rows("SELECT name FROM rules") == []                       # only the part that was asked for; one this OneNAS doesn't know is passed over
+    assert _rows("SELECT name FROM rules") == []                       # only the part that was asked for; one this Nasby doesn't know is passed over
     assert _load(cl, f, parts=["browser"]) == {"done": {}, "not_loaded": {}, "browser": {"onenas.theme": "dark"}}
     for parts in ({}, {"parts": None}, {"parts": []}):                 # as the web app and the iPhone app send it: without any
         _rows("DELETE FROM rules RETURNING id")
@@ -222,7 +222,7 @@ def test_a_file_with_a_character_that_cant_be_kept_gets_a_sentence(cl, what, par
     """Only a file written by hand or by a script: a zero byte, or half a character, in one of its texts ended in a bare
     "Internal Server Error", some of them already while the page asked what the file would change."""
     f, q = _made(rules=RULES, **part) if "rules" not in part else _made(**part), _quiet(cl)
-    said = f"That file can't be loaded: there is {what}, and OneNAS can't keep one."
+    said = f"That file can't be loaded: there is {what}, and Nasby can't keep one."
     for path in sorted(("preview", "restore"), key=lambda p: p != asked):         # first where it was a server error
         r = q.post(f"/api/config-backup/{path}", json={"file": json.dumps(f), "password": TEST_PASSWORD})
         assert r.status_code == 400 and r.json()["detail"] == said, (path, r.status_code, r.text[:200])
@@ -246,7 +246,7 @@ def test_a_passphrase_with_half_a_character_gets_a_sentence(cl):
     assert r.status_code == 400 and r.json()["detail"] == "That passphrase has half a character in it (an emoji cut in two, say). Type it again.", (r.status_code, r.text[:200])
     # and a file that isn't one at all, of brackets in brackets a hundred thousand deep
     r = q.post("/api/config-backup/preview", json={"file": "[" * 100_000 + "]" * 100_000})
-    assert r.status_code == 400 and r.json()["detail"] == "That isn't a OneNAS settings file", (r.status_code, r.text[:200])
+    assert r.status_code == 400 and r.json()["detail"] == "That isn't a Nasby settings file", (r.status_code, r.text[:200])
 
 
 def test_lists_within_lists_without_end_arent_loaded(cl):
@@ -256,16 +256,16 @@ def test_lists_within_lists_without_end_arent_loaded(cl):
     for path in ("restore", "preview"):
         r = q.post(f"/api/config-backup/{path}", json={"file": deep(3000), "password": TEST_PASSWORD})
         assert r.status_code == 400 and r.json()["detail"] == (
-            "That file can't be loaded: the lists within lists in its saved searches go deeper than OneNAS can keep."), (path, r.status_code, r.text[:200])
+            "That file can't be loaded: the lists within lists in its saved searches go deeper than Nasby can keep."), (path, r.status_code, r.text[:200])
     assert q.get("/api/saved").json() == []
-    # Ten times as deep as any that OneNAS writes is no trouble. What a search looks for is kept as text, as Save search keeps it:
+    # Ten times as deep as any that Nasby writes is no trouble. What a search looks for is kept as text, as Save search keeps it:
     # the list of them, with anything else in it, is one that the iPhone app can't read
     assert q.post("/api/config-backup/restore", json={"file": deep(40), "password": TEST_PASSWORD}).json()["done"]["saved_searches"] == 1
     assert [(x["name"], x["params"]) for x in q.get("/api/saved").json()] == [("s", {"q": "[" * 40 + "]" * 40})]
 
 
 def test_good_files_load_as_before(cl):
-    """What OneNAS writes itself, and what a file by hand may leave out, in every alphabet and with whole emoji."""
+    """What Nasby writes itself, and what a file by hand may leave out, in every alphabet and with whole emoji."""
     song = _file("Y4/Müsik/Ünïcödé 🎵.mp3")
     f = _made(rules=[{"name": "Счета 🧾", "pattern": "счёт", "add_tags": ["税金"]}], saved_searches=[{"name": "Rechnungen", "params": {"q": "größe 😀"}}],
               playlists=[{"name": "Road trip 🚗", "songs": ["Y4/Müsik/Ünïcödé 🎵.mp3", "Y4/gone.mp3", 5]}, {"name": "Empty", "songs": None}, {"name": "Bare"}],
@@ -281,14 +281,15 @@ def test_good_files_load_as_before(cl):
     assert _rows("SELECT params FROM saved_searches") == [{"params": {"q": "größe 😀"}}]
     assert _rows("SELECT p.name, pi.item_id FROM playlists p LEFT JOIN playlist_items pi ON pi.playlist_id = p.id ORDER BY p.id") == [
         {"name": "Road trip 🚗", "item_id": song}, {"name": "Empty", "item_id": None}, {"name": "Bare", "item_id": None}]
-    # and the file OneNAS makes of it loads into itself again
+    # and the file Nasby makes of it loads into itself again
     again = _export(cl, browser={"onenas.theme": "dark 🌙"})
-    assert _load(cl, again, replace=True) == {"done": {"settings": 0, "rules": 1, "saved_searches": 1, "review_views": 0, "playlists": 3, "play_positions": 0},
+    assert _load(cl, again, replace=True) == {"done": {"settings": 0, "rules": 1, "saved_searches": 1, "review_views": 0, "playlists": 3, "play_positions": 0,
+                                                       "locked_folders": 0},            # its own file says which folders are locked: none
                                               "not_loaded": {}, "browser": {"onenas.theme": "dark 🌙"}}
 
 
 def test_half_a_character_in_the_look_is_left_out_by_itself(cl):
-    """How OneNAS looks in a browser isn't kept on the NAS: it goes back to the page. With half a character in one of its
+    """How Nasby looks in a browser isn't kept on the NAS: it goes back to the page. With half a character in one of its
     choices the whole file was loaded, and then the answer couldn't be written: "Internal Server Error"."""
     f = _made(rules=RULES, browser={"onenas.theme": "dark", "onenas.view": "grid" + CUT, "onenas.sort": "a\x00b"})
     r = _quiet(cl).post("/api/config-backup/restore", json={"file": json.dumps(f), "password": TEST_PASSWORD})
@@ -313,7 +314,7 @@ def test_a_number_that_cant_be_kept_costs_only_itself(cl, monkeypatch, much):
     r = q.post("/api/config-backup/restore", json={"file": f, "password": TEST_PASSWORD})
     assert r.status_code == 200 and r.json()["done"]["settings"] == 1, (r.status_code, r.text[:200])
     assert _rows("SELECT value FROM settings WHERE key = ANY(%s)", ["about", "exclude_patterns", "music_folder"]) == [{"value": "Tunes"}]
-    # what OneNAS writes there itself is passed on as before
+    # what Nasby writes there itself is passed on as before
     plan = _preview(cl, _made(made="2026-12-20T10:00:00+00:00", onenas="0.24.0"))
     assert (plan["made"], plan["onenas"]) == ("2026-12-20T10:00:00+00:00", "0.24.0")
 
@@ -323,13 +324,13 @@ ADDRESSES = ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "T
 
 
 @pytest.mark.parametrize("key, typed, said", [
-    ("ollama_url", "http://192.168.1..20:11434", "The AI's address isn't one OneNAS can use. It should look like http://192.168.1.20:11434"),
-    ("immich_url", "192.168.1.20:228e", "Immich's address isn't one OneNAS can use. It should look like http://192.168.1.20:2283"),
-    ("immich_public_url", "http://[192.168.1.20:2283", "The address you open Immich at isn't one OneNAS can use. It should look like http://192.168.1.20:2283"),
-    ("transcribe_url", "htp://192.168.1.20:8000/v1", "The speech-to-text server's address isn't one OneNAS can use. It should look like http://192.168.1.20:8000/v1"),
-    ("onenas_url", "http://my nas:8484", "The address you open OneNAS at isn't one OneNAS can use. It should look like http://192.168.1.10:8484"),
-    ("notify_url", "http:/ntfy.sh/my-nas", "The topic or webhook address for alerts isn't one OneNAS can use. It should look like https://ntfy.sh/my-nas-8f3k2"),
-    ("ntfy_url", "https://ntfy..sh/my-nas", "The ntfy topic's address isn't one OneNAS can use. It should look like https://ntfy.sh/my-nas-8f3k2")],
+    ("ollama_url", "http://192.168.1..20:11434", "The AI's address isn't one Nasby can use. It should look like http://192.168.1.20:11434"),
+    ("immich_url", "192.168.1.20:228e", "Immich's address isn't one Nasby can use. It should look like http://192.168.1.20:2283"),
+    ("immich_public_url", "http://[192.168.1.20:2283", "The address you open Immich at isn't one Nasby can use. It should look like http://192.168.1.20:2283"),
+    ("transcribe_url", "htp://192.168.1.20:8000/v1", "The speech-to-text server's address isn't one Nasby can use. It should look like http://192.168.1.20:8000/v1"),
+    ("onenas_url", "http://my nas:8484", "The address you open Nasby at isn't one Nasby can use. It should look like http://192.168.1.10:8484"),
+    ("notify_url", "http:/ntfy.sh/my-nas", "The topic or webhook address for alerts isn't one Nasby can use. It should look like https://ntfy.sh/my-nas-8f3k2"),
+    ("ntfy_url", "https://ntfy..sh/my-nas", "The ntfy topic's address isn't one Nasby can use. It should look like https://ntfy.sh/my-nas-8f3k2")],
     ids=lambda v: v if v.endswith("_url") else "")
 def test_settings_refuses_a_new_address_that_cant_be_one(cl, monkeypatch, key, typed, said):
     """An address with a slip of the finger in it, two dots in a row say, was saved without a word when it came through
@@ -447,7 +448,7 @@ def test_a_list_that_is_saved_whole_stays_whole_when_the_page_sends_its_line(cl,
 
 
 def test_a_line_that_was_split_before_is_put_right_at_the_next_save(cl, monkeypatch):
-    """What an older OneNAS saved is the line itself, and the page still shows it as it was typed: saving the page is enough."""
+    """What an older Nasby saved is the line itself, and the page still shows it as it was typed: saving the page is enough."""
     from onenas import config, db, setup
     _put_back(monkeypatch, *FOLDER_LINES)
     os.makedirs(f"{NAS}/Y4/Smith, John/Films")
@@ -460,7 +461,7 @@ def test_a_line_that_was_split_before_is_put_right_at_the_next_save(cl, monkeypa
 
 def test_the_known_files_arent_asked_about_names_that_were_saved_before(cl, monkeypatch):
     """Every NAS has the usual photo folders on that line, and their page sends it with every Save: that stays as quick as
-    it was. A line an older OneNAS saved is looked at once, on the disk only."""
+    it was. A line an older Nasby saved is looked at once, on the disk only."""
     from onenas import config, db, setup
     _put_back(monkeypatch, *FOLDER_LINES)
     usual, asked, there = list(config.PHOTO_FOLDERS), [], setup._there
@@ -498,7 +499,7 @@ def test_so_does_the_system_check(monkeypatch, n, said):
 # ---------------------------------------------------------------- settings that are gone from the table
 def test_a_setting_the_restored_backup_doesnt_have_isnt_used_any_more(cl, monkeypatch, tmp_path):
     """A place for alerts and an inbox that were set up on this NAS went on being used after a backup from before them was
-    restored, and Settings went on showing them, until OneNAS was next started: what's in the table was read again, and
+    restored, and Settings went on showing them, until Nasby was next started: what's in the table was read again, and
     what was gone from it stayed as it was. Then it was gone without a word."""
     from onenas import backups, config, db, movein
     _put_back(monkeypatch, "NTFY_URL", "MAIL_HOST", "OLLAMA_URL")
@@ -647,8 +648,8 @@ def test_a_daily_summary_that_still_waits_makes_way_for_the_next_days(cl, monkey
     assert _round(at.replace(hour=8) + timedelta(days=1)) == (0, [])     # the summary of the 22nd, and the three, wait
     _place(cl, BACK)
     n, came = _round(at.replace(hour=8) + timedelta(days=2))
-    assert n == 4 and [t for t, _ in came].count("OneNAS daily summary") == 1
-    assert [m for t, m in came if t == "OneNAS daily summary" and "couldn't be sent" in m] == []
+    assert n == 4 and [t for t, _ in came].count("Nasby daily summary") == 1
+    assert [m for t, m in came if t == "Nasby daily summary" and "couldn't be sent" in m] == []
 
 
 @pytest.mark.parametrize("url, at_once, later", [(AWAY, 0, 6), (BACK, 6, 0)])
@@ -682,7 +683,7 @@ def test_nor_is_one_lost_that_goes_out_between_two_rounds(cl, monkeypatch, tmp_p
     assert offsite.send(None) is False and offsite_files.run(None, force=True) is False
     reset._tell("", "192.168.1.9", "Firefox on Windows")
     assert _batch() == 1
-    six = ["Duke", "Files arrived", "Lots of files changed at once", "Off-site backup failed", "Off-site copy problem", "OneNAS password reset"]
+    six = ["Duke", "Files arrived", "Lots of files changed at once", "Nasby password reset", "Off-site backup failed", "Off-site copy problem"]
     assert sorted(json.loads(h[2])["title"] for h in HOOKS) == six[:at_once]
     # five minutes later the place can be reached: those that waited come, each once and saying when it's from
     _place(cl, BACK)
@@ -994,7 +995,7 @@ def _told():
     return [r["detail"] for r in _rows("SELECT detail FROM activity WHERE kind = 'system' ORDER BY id")]
 
 
-GIVEN_UP = "OneNAS can't read 1 email and no longer tries to: “Lease 2027” from Odd Lots. If you need what's attached, save it yourself."
+GIVEN_UP = "Nasby can't read 1 email and no longer tries to: “Lease 2027” from Odd Lots. If you need what's attached, save it yourself."
 
 
 def test_an_email_that_cant_be_read_is_left_alone_after_three_checks(cl, monkeypatch, caplog):
@@ -1014,7 +1015,7 @@ def test_an_email_that_cant_be_read_is_left_alone_after_three_checks(cl, monkeyp
     assert cl.post("/api/accounts", json={**dad, "role": "viewer"}).status_code == 200
     his = TestClient(cl.app)
     assert his.post("/api/login", json=dad).status_code == 200
-    assert his.get("/api/intake").json()["mail_error"] == "OneNAS can't read 1 email and no longer tries to."
+    assert his.get("/api/intake").json()["mail_error"] == "Nasby can't read 1 email and no longer tries to."
     # the ones that come later have their turn
     box.msgs[b"3"], box.flags[b"3"] = _email(Subject="Receipt"), set()
     assert _check(cl, box) == (1, GIVEN_UP) and _came() == ["Pat - bill (2).pdf", "Pat - bill.pdf"]
@@ -1062,7 +1063,7 @@ def test_a_sender_that_cant_be_read_isnt_one_of_those_that_are_wanted(cl, monkey
     assert [_check(cl, box) for _ in range(4)] == [(0, "")] * 4 and _told() == []
     box = _mailbox(monkeypatch, *(_email(From=f"{HALF} <duke@example.com>", Subject=x) for x in ("Lease 2027", "", "March", "April", "May")), MAIL_FROM=["duke"])
     said = [_check(cl, box) for _ in range(4)]
-    assert said[2:] == [(0, "OneNAS can't read 5 emails and no longer tries to: “Lease 2027”, “(no subject)”, “March” and 2 more. "
+    assert said[2:] == [(0, "Nasby can't read 5 emails and no longer tries to: “Lease 2027”, “(no subject)”, “March” and 2 more. "
                             "If you need what's attached, save it yourself.")] * 2 and _came() == [] and len(_told()) == 5
 
 

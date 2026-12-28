@@ -38,7 +38,7 @@ export async function viewShipping(params: Params) {
 /** Which of these addresses are yours: that's how sent and received are told apart */
 function ownHTML(d: Shipping) {
   const best = d.book.filter(a => a.street && a.zip).slice(0, 3);
-  return `<div class="note small">${d.has_own ? "Some labels have neither of your addresses on them." : "<b>Which address is yours?</b> OneNAS needs it to tell what you sent from what you received."}
+  return `<div class="note small">${d.has_own ? "Some labels have neither of your addresses on them." : "<b>Which address is yours?</b> Nasby needs it to tell what you sent from what you received."}
     ${!d.has_own && best.length ? `<div class="chips" style="margin:8px 0">${best.map(a => `<button class="sm" data-act="shipMine" data-v="${esc(a.mine)}">${esc([a.name, a.street, a.city].filter(Boolean).join(", "))}</button>`).join("")}</div>` : ""}
     Add your addresses in <a href="#/settings/pages">Settings → Personalize → Pages → Your details and addresses</a>.</div>`;
 }
@@ -65,7 +65,7 @@ const find = () => guard(async () => {
   const box = $("#shipwho"), r = await api<{ choices: Choice[] }>("/api/shipping/find?number=" + encodeURIComponent($<HTMLInputElement>("#shipnum").value.trim()));
   if (!box.isConnected) return;                                    // another page was opened meanwhile
   box.innerHTML = r.choices.length ? `<div class="small muted" style="margin:10px 0 6px">${r.choices.length > 1 ? "These carriers use numbers like it. Whose is it?" : "Found:"}</div>${r.choices.map(c => `<div class="row" style="margin:6px 0"><b class="grow">${esc(c.carrier_name)}</b>${track(c.url, c.carrier_name, c.direct)}<button class="sm" data-act="shipAdd" data-n="${esc(c.number)}" data-c="${esc(c.carrier)}">${icon("plus")} Keep it here</button></div>`).join("")}`
-    : `<p class="small muted">No carrier OneNAS knows has numbers like this. Check it for a missing digit.</p>`;
+    : `<p class="small muted">No carrier Nasby knows has numbers like this. Check it for a missing digit.</p>`;
 });
 
 const reload = () => viewShipping({ year: String(D?.year ?? "") });

@@ -7,7 +7,7 @@ the cloud. Google Drive is connected read-only. Each copy lands in its own folde
 Connecting: on any computer with a browser, install rclone and run
     rclone authorize "drive"      (or "dropbox", or "onedrive")
 then paste the token it prints into Settings → Cloud drives. rclone refreshes the token as it
-goes; OneNAS saves the refreshed one.
+goes; Nasby saves the refreshed one.
 """
 import configparser
 import contextlib
@@ -45,7 +45,7 @@ class CloudError(Exception):
 
 
 class NoRclone(CloudError):
-    """The program that talks to the clouds isn't in this OneNAS."""
+    """The program that talks to the clouds isn't in this Nasby."""
 
 
 class Unreachable(CloudError):
@@ -129,11 +129,11 @@ def add(conn, body):
     if folder is None:
         raise CloudError("The folder in the cloud must be a path like Photos/2024, or nothing for all of it")
     _not_taken(remotes(conn), name)
-    dest = organize.safe_rel(f"Cloud/{name}" if dest == "" else dest)
+    dest = organize.picked(f"Cloud/{name}" if dest == "" else dest)
     if not dest:
-        raise CloudError("The NAS folder must be inside your OneNAS folder")
-    # Nor a folder that OneNAS or the NAS keeps for itself (the Trash, the originals of scans), a locked one or a file's
-    # name: as for a phone's folder (files._into). Each copy would say it went well, with its files nowhere in OneNAS,
+        raise CloudError("The NAS folder must be inside your Nasby folder")
+    # Nor a folder that Nasby or the NAS keeps for itself (the Trash, the originals of scans), a locked one or a file's
+    # name: as for a phone's folder (files._into). Each copy would say it went well, with its files nowhere in Nasby,
     # since scans pass those by, and in the Trash's folder cleared away with it. Asked when a drive is added: one that's
     # on the list goes on as it did.
     from . import files
@@ -213,7 +213,7 @@ def _rclone(args, conf, timeout):
     try:
         p = subprocess.Popen(["rclone", "--config", conf, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError:
-        raise NoRclone("rclone isn't in this OneNAS yet. Update OneNAS, then test again.")
+        raise NoRclone("rclone isn't in this Nasby yet. Update Nasby, then test again.")
     with p:
         try:
             for wait in [timeout] if isinstance(timeout, (int, float)) else timeout:
@@ -344,7 +344,7 @@ def _into(conn, r):
 
 
 def cut_short(conn):
-    """When OneNAS was restarted in the middle of a copy, which can take hours: what had come by then is given to whom its
+    """When Nasby was restarted in the middle of a copy, which can take hours: what had come by then is given to whom its
     folder belongs to, as at the end of any other. The next copy takes it for something that was there before. It begins by
     itself, a minute later (intake.cloud_loop), but what was on its way is there only in part until it gets to that: the page says so."""
     try:
@@ -354,7 +354,7 @@ def cut_short(conn):
     if at:
         organize.hand_over(os.path.join(config.DATA_ROOT, at["dest"]), since=at["since"])
         if any(r["name"] == at.get("name") for r in remotes(conn)):
-            _note(conn, at["name"], {**_failed("OneNAS was restarted in the middle of it"), "cut": True})
+            _note(conn, at["name"], {**_failed("Nasby was restarted in the middle of it"), "cut": True})
         _into(conn, None)
 
 
@@ -427,7 +427,9 @@ def sync_all(conn):
 
 
 def due(conn):
-    if not remotes(conn):
+    """Whether it's time for a copy. Not while it isn't known yet which disk is in the place of a drive that one goes to: that
+    takes a moment after a start, and the copy would fail for it and only come again in some hours."""
+    if not (on := remotes(conn)) or any(storage.not_known_yet(conn, r["dest"]) for r in on):
         return False
     if db.get_state(conn, "cloud_requested") == "1":
         return True

@@ -100,7 +100,7 @@ export async function unitsLoad() {
       ${u.ending ? `<div class="chips" style="margin-top:4px"><span class="chip due ${(u.days_left ?? 0) <= 30 ? "over" : ""}">lease ends in ${u.days_left} days</span></div>` : u.days_left != null && u.days_left < 0 ? `<div class="chips" style="margin-top:4px"><span class="chip">lease ended; month to month?</span></div>` : ""}</div>
       ${u.lease_item_id ? `<a class="small" href="javascript:void 0" data-act="open" data-id="${u.lease_item_id}">Lease</a>` : ""}</div>`).join("")}</div>
       <div class="small muted" style="margin:6px 0">Rent due each month: <b>${money(d.monthly_rent)}</b>. Leases ending within 60 days show in Coming up and send an alert.</div>` :
-      `<p class="small muted">Add each unit with its tenant, rent and lease dates, or let OneNAS find the leases in this property's folders.</p>`}
+      `<p class="small muted">Add each unit with its tenant, rent and lease dates, or let Nasby find the leases in this property's folders.</p>`}
     <div id="unitform"></div>
     ${roll.total ? `<h4 style="margin:14px 0 6px">Rent received in ${roll.year}</h4><div class="tablewrap"><table class="small rentroll"><tr class="muted"><td></td>${M.map(m => `<td class="num">${m}</td>`).join("")}<td class="num">Year</td></tr>
       ${d.units.map(u => row(u.name, roll.units[u.id] || Array(12).fill(0))).join("")}${roll.other.some(v => v) ? row(d.units.length ? "Not matched to a unit" : "Rent", roll.other) : ""}</table></div>

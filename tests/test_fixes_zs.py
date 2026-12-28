@@ -149,7 +149,7 @@ def test_a_copy_cut_short_by_a_restart_says_so_until_the_next_one_is_through(fil
         os.makedirs(_full("Cloud/GDrive"), exist_ok=True)
         cloud._into(c, next(r for r in cloud.remotes(c) if r["name"] == "GDrive"))
         db.set_state(c, "cloud_running", "1")
-        cloud.cut_short(c)                              # OneNAS has started again: intake.cloud_loop's first steps
+        cloud.cut_short(c)                              # Nasby has started again: intake.cloud_loop's first steps
         assert json.loads(db.get_state(c, "cloud_into") or "null") is None
     went = _last_copies(films)["GDrive"]
     assert went["cut"] is True and went["ok"] is False and "restarted" in went["error"]
@@ -319,7 +319,7 @@ def test_a_hold_says_who_put_it_on(cl):
 
 
 def test_work_makes_way_as_long_as_one_of_the_two_loops_waits():
-    """Two of the worker's loops wait while somebody uses OneNAS, and went by one flag: the first to stop waiting took it down
+    """Two of the worker's loops wait while somebody uses Nasby, and went by one flag: the first to stop waiting took it down
     for the other too, and jobs that should have stopped after one batch went on for a quarter of a minute."""
     from onenas import tasks
     with tasks.holding():

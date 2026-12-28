@@ -12,7 +12,7 @@ from . import auth, config, db
 
 
 def main():
-    print("Reset the OneNAS owner's password. At least 12 characters; a few unrelated words make a good one.")
+    print("Reset the Nasby owner's password. At least 12 characters; a few unrelated words make a good one.")
     for _ in range(3):
         pw = getpass.getpass("New password: ")
         if pw != getpass.getpass("Type it again: "):

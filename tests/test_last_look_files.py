@@ -1,4 +1,4 @@
-"""The last look before a release at files and what OneNAS knows of them: moves, the Trash, putting back, undo."""
+"""The last look before a release at files and what Nasby knows of them: moves, the Trash, putting back, undo."""
 import os
 
 import pytest
@@ -132,7 +132,7 @@ def test_a_folder_in_the_trash_is_the_same_whatever_its_capitals(cl):
 
 @pytest.mark.parametrize("what", ["its folder", "its name", "both", "its folder, and it was put back", "a folder that was put back"])
 def test_undo_takes_what_got_other_capitals_since(cl, what):
-    """On such a disk it's still there by the name that's in History, and OneNAS knows it by the new one."""
+    """On such a disk it's still there by the name that's in History, and Nasby knows it by the new one."""
     i, ask = _new("Inbox/scan.txt", "the first"), lambda url, **body: cl.post(url, json=body)
     if not os.path.exists(_full("inbox")):
         pytest.skip("this disk tells capitals from small letters")
@@ -172,8 +172,8 @@ def test_what_belongs_to_one_file_is_found_without_going_through_everybodys(cl):
 
 
 def test_earlier_versions_wait_for_the_backup_that_knows_of_them(cl):
-    """On a new NAS the files are there first, with what was kept of their earlier versions, then OneNAS with an empty database, and then
-    the backup is put back. Copies that nothing points to were cleared in OneNAS's first minute."""
+    """On a new NAS the files are there first, with what was kept of their earlier versions, then Nasby with an empty database, and then
+    the backup is put back. Copies that nothing points to were cleared in Nasby's first minute."""
     from datetime import datetime, timedelta, timezone
 
     from onenas import db, versions

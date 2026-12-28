@@ -46,7 +46,7 @@ def test_a_total_is_of_the_month_the_quarter_or_the_day_it_names(ai, monkeypatch
             wrong[when] = got
         told = " and ".join(f"on {a}" if a == b else f"from {a} to {b}" for a, b in days)
         if f"that mention hvac {told}: ${_bills(*days):,.2f} in all" not in sent[0]:
-            wrong[when + ", as the AI is told"] = sent[0][sent[0].find("Total OneNAS worked out"):][:200]
+            wrong[when + ", as the AI is told"] = sent[0][sent[0].find("Total Nasby worked out"):][:200]
     assert not wrong
     # a year is still a year, also when it's said in another way
     for when, years in (("a year ago", [2025]), ("two years ago", [2024]), ("since the start of the year", [2026]), ("from 2024 to date", [2024, 2025, 2026])):
@@ -61,7 +61,7 @@ def test_a_time_that_isnt_understood_gives_no_total(ai, monkeypatch):  # noqa: F
     for when in ("last summer", "over the holidays", "on the 14th", "in the last week of May", "around Easter"):
         sent.clear()
         lines = _ask(ai, f"How much did I spend on HVAC {when}?")
-        assert not any("totals" in x for x in lines) and len(sent) == 1 and "Total OneNAS worked out" not in sent[0] and "$0.00" not in sent[0], when
+        assert not any("totals" in x for x in lines) and len(sent) == 1 and "Total Nasby worked out" not in sent[0] and "$0.00" not in sent[0], when
     # what something costs today isn't what came in on this day
     assert not any("totals" in x for x in _ask(ai, "How much does a filter for the HVAC cost today?"))
     # a word that's in the documents is still found there, and one that isn't still comes to nothing
@@ -563,7 +563,7 @@ def test_a_move_that_can_be_made_still_comes_before_the_ais(cl):
 
 
 # ---------------------------------------------------------------- folders that Windows can't open
-NO_SIGNS = 'There\'s no folder “Tax? <2025>” yet, and OneNAS makes none with : * ? " < > or | in its name: Windows couldn\'t open it'
+NO_SIGNS = 'There\'s no folder “Tax? <2025>” yet, and Nasby makes none with : * ? " < > or | in its name: Windows couldn\'t open it'
 
 
 def _rule(folder, **more):

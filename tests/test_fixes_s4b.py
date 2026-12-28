@@ -80,7 +80,7 @@ def test_a_scan_is_refused_where_an_upload_is(cl, nas, tmp_path, monkeypatch):
     os.symlink(outside, os.path.join(nas, "S4b/Elsewhere"))            # a link that leads out of the NAS
     _account(cl, "Ed", role="editor")
     refused = [("S4b/Vault", "locked folder"), ("S4b/Vault/Deeper", "locked folder"), ("S4b/Trip.photoslibrary/originals", "app library"),
-               ("_to_delete/S4b", "Trash"), ("S4b/Elsewhere/In", "isn't a place inside OneNAS")]
+               ("_to_delete/S4b", "Trash"), ("S4b/Elsewhere/In", "isn't a place inside Nasby")]
     for who in (cl, _signin("Ed")):
         page = _page(who)
         for folder, why in refused:
@@ -93,7 +93,7 @@ def test_a_scan_is_refused_where_an_upload_is(cl, nas, tmp_path, monkeypatch):
         s = who.post("/api/capture/save", json={"pages": [page], "name": "Passport", "folder": "S4bnew/Scans"})
         assert s.status_code == 200 and s.json()["path"] in ("S4bnew/Scans/Passport.pdf", "S4bnew/Scans/Passport (2).pdf"), s.text
         assert os.path.isfile(os.path.join(nas, s.json()["path"]))
-    # the folder OneNAS picks itself is held to the same: a locked inbox takes no scan either
+    # the folder Nasby picks itself is held to the same: a locked inbox takes no scan either
     os.makedirs(os.path.join(nas, config.INBOX_FOLDER), exist_ok=True)
     before = sorted(os.listdir(os.path.join(nas, config.INBOX_FOLDER)))
     page = _page(cl)

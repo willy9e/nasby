@@ -1,6 +1,7 @@
-import type { Actions, Config, SavedSearch } from "./types";
+import type { Actions, Config, RuleApplied, SavedSearch } from "./types";
 import "./analytics";
 import "./ask";
+import "./boxes";
 import "./browse";
 import "./connections";
 import "./deadlines";
@@ -46,12 +47,14 @@ import { loadAddons } from "./addons";
 import { $$, $maybe, api, guard, toast } from "./dom";
 import { closePreview } from "./preview";
 import { closeMe } from "./accounts-page";
-import { parseHash, render, renderNav, renderSaved, renderSideFoot, runsIt } from "./router";
+import { keptHere } from "./settings";
+import { limited, parseHash, render, renderNav, renderSaved, renderSideFoot, runsIt } from "./router";
 import { S } from "./state";
 
-export async function loadSaved() { S.saved = await api<SavedSearch[]>("/api/saved").catch((): SavedSearch[] => []); renderSaved(); }
+// Saved searches, and what waits in Review and comes due, are about everybody's files: the NAS gives neither to an account that's kept to some folders
+export async function loadSaved() { S.saved = limited() ? [] : await api<SavedSearch[]>("/api/saved").catch((): SavedSearch[] => []); renderSaved(); }
 
-export async function refreshPending() { const s = await api<{ pending: number; due_30: number; due_counts: Record<string, number> }>("/api/stats").catch(() => null); if (s) { S.pending = s.pending; S.due = s.due_30; S.dueCounts = s.due_counts; renderNav(parseHash().route); } }
+export async function refreshPending() { if (limited()) return; const s = await api<{ pending: number; due_30: number; due_counts: Record<string, number> }>("/api/stats").catch(() => null); if (s) { S.pending = s.pending; S.due = s.due_30; S.dueCounts = s.due_counts; renderNav(parseHash().route); } }
 
 /** Another page opens, and what lay over the last one goes with it: Back is how a box is closed on a phone. Each is closed the way a click beside it
  *  closes it, so a box that waits for an answer gets its no. One with something that's shown only once (data-once) stays until its own button is pressed. */
@@ -61,7 +64,7 @@ function closeBoxes() {
   $maybe(".themepop")?.remove();
 }
 
-window.addEventListener("hashchange", () => { closeBoxes(); if (S.cleanup) { S.cleanup(); S.cleanup = null; } closePreview(); render(); });
+window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; closeBoxes(); if (S.cleanup) { S.cleanup(); S.cleanup = null; } closePreview(); render(); });
 
 // What add-ons' web.js may use (their "@core/<name>" imports; see app/web/build.mjs)
 (window as unknown as { OneNAS: unknown }).OneNAS = { mods: { browse, deadlines, dom, events, addons, home, items, prefs, preview, router, search, state }, register: addons.register };
@@ -79,7 +82,7 @@ window.addEventListener("hashchange", () => { closeBoxes(); if (S.cleanup) { S.c
   setInterval(seen(refreshPending), 60000);
   setInterval(seen(renderSideFoot), 120000);
   document.addEventListener("visibilitychange", seen(refreshPending));
-  setInterval(refreshTasks, 8000);      // what OneNAS is working on (tasks.ts)
+  setInterval(refreshTasks, 8000);      // what Nasby is working on (tasks.ts)
 })();
 
 // What this page's buttons and links do (see events.ts)
@@ -110,7 +113,7 @@ export const actions = {
       toast(!s.watch ? `You'll get an alert when something new matches “${s.name}”${(S.cfg && S.cfg.alerts === false) ? runsIt() ? ". Turn on Alerts in Settings → Connections to get it" : ". Alerts are off: the owner has to turn them on first" : ""}` : "Alerts off for this search", 3600); }); },
   delSaved: async (el, e) => { e.stopPropagation(); if (!confirm("Delete this saved search?")) return; await guard(() => api("/api/saved/" + el.dataset.id, { method: "DELETE" })); loadSaved(); },
   ruleApply: el => guard(async () => {
-    const r = await api<{ matched: number; updated: number; suggested: number }>(`/api/rules/${el.dataset.id}/apply`, { method: "POST" });
-    toast(`Matched ${r.matched} · tagged ${r.updated} · ${r.suggested} moves sent to Review`, 4000); refreshPending();
+    const r = await api<RuleApplied>(`/api/rules/${el.dataset.id}/apply`, { method: "POST" });
+    toast(`Matched ${r.matched} · tagged ${r.updated} · ` + (r.why ? `nothing can be filed in “${S.rules[el.dataset.id ?? ""]?.target_folder ?? ""}”. ${r.why}` : `${r.suggested} moves sent to Review`), 4000); refreshPending();
   }),
 } satisfies Actions;

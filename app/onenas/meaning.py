@@ -3,7 +3,7 @@
 nomic-embed-text v1.5 (quantized) turns a text into 768 numbers that are close for texts about the same
 thing. Each file's are made once, when it's read; a search makes them for the words you typed and finds
 the nearest files. No AI server is needed and nothing leaves the NAS. The model (about 137 MB) is
-downloaded once and must match its known checksum. It's the same model OneNAS uses through Ollama, and
+downloaded once and must match its known checksum. It's the same model Nasby uses through Ollama, and
 the numbers match, so files read either way are found either way.
 """
 from __future__ import annotations

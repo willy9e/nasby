@@ -309,8 +309,8 @@ def test_two_devices_that_each_lock_a_page_off_in_one_moment_both_keep_theirs(cl
 
 # ---------------------------------------------------------------- Settings, Menu
 def test_a_start_page_the_account_cant_open_is_marked_as_a_tab_is(cl):
-    """Every account comes with Home as the page OneNAS opens on. One kept to some folders has no Home and always
-    lands on Browse, yet its own account page, and the owner's form for it, said "Open OneNAS on: Home". A phone tab
+    """Every account comes with Home as the page Nasby opens on. One kept to some folders has no Home and always
+    lands on Browse, yet its own account page, and the owner's form for it, said "Open Nasby on: Home". A phone tab
     it can't open is marked "(not for this account)"; the start page was not."""
     assert cl.post("/api/accounts", json={"name": "Kid", "role": "viewer", "folders": "Audiobooks", "password": OTHER}).status_code == 200
     kid = next(a for a in cl.get("/api/accounts").json() if a["name"] == "Kid")
@@ -328,7 +328,7 @@ def test_a_start_page_the_account_cant_open_is_marked_as_a_tab_is(cl):
     assert form.index("const away = (r: string) =>") < form.index("const start = cur(\"menu.start\")")
     # and the page it opens on in its place is said beside it, by the router's own rule
     assert 'lands = limited(formWho()) ? "browse" : "home"' in form
-    assert 'F({ k: "menu.start", label: "Open OneNAS on", opts: starts, help: has(start) ? "" : `OneNAS opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })' in form
+    assert 'F({ k: "menu.start", label: "Open Nasby on", opts: starts, help: has(start) ? "" : `Nasby opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })' in form
     # the owner's own form has every page: nothing is marked there
     assert "export const opens = (who: Who, r: string): boolean => {\n  if (who.admin) return true;" in router
 
@@ -355,12 +355,13 @@ def test_escape_leaves_a_box_thats_shown_only_once():
     """The recovery codes, and a new phone's key, are in a box that says they won't be shown again. Back leaves it
     until its own button is pressed (main.ts); Escape took it away, with keyboard shortcuts on or off."""
     keys = _part(_src("events.ts"), 'document.addEventListener("keydown", e => {', "\n});")
-    off, on = (next(l for l in keys.split("\n") if l.lstrip().startswith(start)) for start in ('if (!pref("ui.shortcuts"))', 'if (e.key === "Escape") { const m = '))
-    assert '$maybe(".modal-bg:not([data-once])")?.remove();' in off and 'const m = $maybe(".modal-bg:not([data-once])"); if (m) m.remove();' in on
-    assert '$maybe(".modal-bg")' not in keys
+    off, on = (next(l for l in keys.split("\n") if l.lstrip().startswith(start)) for start in ('if (!pref("ui.shortcuts"))', 'if (e.key === "Escape" && !escapeBox())'))
+    box = _part(_src("events.ts"), "const escapeBox = () => {", "\n};\n")
+    assert "if (box.dataset.once === undefined) { box.click(); box.remove(); }\n  return true;" in box
+    assert "!escapeBox()" in off and ".modal-bg" not in keys
     # every other box still goes, and the preview and the filters as before
-    assert 'if ($("#pv").classList.contains("open")) closePreview(); } return; }' in off
-    assert 'else if ($("#pv").classList.contains("open")) closePreview(); else closeFacets(); }' in on
+    assert '$("#pv").classList.contains("open")) closePreview(); return; }' in off
+    assert 'if ($("#pv").classList.contains("open")) closePreview(); else closeFacets(); }' in on
     # the two boxes that are marked, and the rule Back goes by
     assert 'bg.className = "modal-bg"; bg.dataset.once = "";' in _part(_src("security.ts"), "export function showCodes", "\n}\n")
     assert 'bg.dataset.once = ""; $(".modal", bg).innerHTML = stepsHTML(r.url, r.key);' in _src("phone.ts")
@@ -391,7 +392,7 @@ def test_testing_stays_on_the_button_until_the_offsite_test_has_answered(cl):
     assert 'const label = el.textContent; el.disabled = true; el.textContent = "Testing…";' in test
     assert 'try { await api("/api/offsite/test", { method: "POST" }); }' in test and "finally { el.disabled = false; el.textContent = label; }" in test
     # the answer's words are the ones they were: this when it works, the NAS's own when it doesn't (guard)
-    assert test.index("finally {") < test.index('toast("It works: OneNAS wrote, read back and deleted a test file there, encrypted.");')
+    assert test.index("finally {") < test.index('toast("It works: Nasby wrote, read back and deleted a test file there, encrypted.");')
     # the same way as the button that asks the storage which nights it has
     assert 'el.disabled = true; el.textContent = "Asking the storage…";' in _part(_src("offfiles.ts"), "  offfNights: el => guard(async () => {", "\n  }),")
 
@@ -512,7 +513,7 @@ def test_what_was_typed_stays_when_the_whole_page_of_settings_would_be_drawn_aga
     kept, back = "const own = $$<Box>(OWN).filter(typedIn);", "for (const was of own) { const now = $maybe<Box>(`#${was.id}`); if (now) now.value = was.value; }"
     assert page.index("if (!here()) return;") < page.index(kept) < page.index("view().innerHTML = `", page.index(kept)) < page.index(back)
     save = _part(_src("security.ts"), "  wzSave: el => guard(async () => {", "\n  }),")
-    assert "if (!el.dataset.next) viewSettings({}, S.step);" in save                     # the same address: drawn again
+    assert "if (!el.dataset.next) viewSettings({}, S.step, since);" in save              # the same address: drawn again
     assert not cl.get("/api/connections").json()["cloud"]                               # none of those boxes is a setting: Save has never added a drive
     # a backup, a try of one and a look at the drives only change what's said of them
     again = _part(st, "export async function backupsReload() {", "\n}\n")
@@ -525,7 +526,7 @@ def test_what_was_typed_stays_when_the_whole_page_of_settings_would_be_drawn_aga
 # ---------------------------------------------------------------- options that are a list of ticks
 def test_a_tick_is_saved_into_the_list_as_the_nas_has_it_now(cl):
     """An option that is a list of ticks (Coming up's kinds to leave out, Home's cards to hide), and the list of tips
-    already shown, were saved whole as the tab had them. With OneNAS open in two tabs, or on the phone too, the next
+    already shown, were saved whole as the tab had them. With Nasby open in two tabs, or on the phone too, the next
     tick in one took back a tick made in the other since, and a tip closed there came back."""
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD

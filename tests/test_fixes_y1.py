@@ -109,7 +109,7 @@ def test_a_rule_cant_file_into_the_trash_or_another_folder_of_onenas_own(cl):
     _folder("Bills")
     for folder in OWN:
         r = cl.post("/api/rules", json=_rule(folder))
-        assert (r.status_code, r.json().get("detail")) == (400, "OneNAS keeps that folder for itself"), (folder, r.text)
+        assert (r.status_code, r.json().get("detail")) == (400, "Nasby keeps that folder for itself"), (folder, r.text)
     assert cl.get("/api/rules").json() == []
     # nor can a rule that's there be changed to one of them
     rule = cl.post("/api/rules", json=_rule("Bills")).json()
@@ -122,12 +122,12 @@ def test_a_rule_cant_file_into_the_trash_or_another_folder_of_onenas_own(cl):
     for sid, folder in ((sa, "_to_delete/flyers"), (sa, "_originals/flyers"), (sb, None)):
         asked = {} if folder is None else {"folder": folder}
         seen, made = cl.get(f"/api/suggestions/{sid}/rule", params=asked), cl.post(f"/api/suggestions/{sid}/rule", json=asked)
-        assert seen.status_code == made.status_code == 400 and seen.json() == made.json() == {"detail": "OneNAS keeps that folder for itself"}, (folder, seen.text, made.text)
+        assert seen.status_code == made.status_code == 400 and seen.json() == made.json() == {"detail": "Nasby keeps that folder for itself"}, (folder, seen.text, made.text)
     assert cl.get("/api/rules").json() == [rule] and _waiting() == {"In/Town hall/flyer 1.pdf": "Bills/flyer 1.pdf", "In/Town hall/flyer 2.pdf": "_originals/flyers/flyer 2.pdf"}
 
 
 def _old_rule(folder):
-    """A rule as one could be saved before: it names one of OneNAS's own folders."""
+    """A rule as one could be saved before: it names one of Nasby's own folders."""
     from onenas import rules
     rid = _rows("INSERT INTO rules (name, field, match_type, pattern, target_folder) VALUES ('Flyers', 'name', 'contains', 'flyer', %s) RETURNING id", folder)[0]["id"]
     rules.invalidate()
@@ -143,16 +143,16 @@ def test_a_rule_saved_before_files_nothing_into_the_trash_any_more(cl, monkeypat
     rid = _old_rule(folder)
     new, waited = _file("In/flyer from the school.pdf", b"%PDF-1.7 the only copy"), _file("In/flyer from the club.pdf", b"%PDF-1.7 another")
     card = _suggest(waited, f"{folder}/flyer from the club.pdf", 1.0, "Rule: Flyers")               # made before the update
-    assert cl.post(f"/api/rules/{rid}/apply").json() == {"matched": 2, "updated": 2, "suggested": 0}
+    assert cl.post(f"/api/rules/{rid}/apply").json() == {"matched": 2, "updated": 2, "suggested": 0, "why": "Nasby keeps that folder for itself"}
     with db.connect() as c:
         assert intake.auto_file(c) == 0
     here = ["In/flyer from the club.pdf", "In/flyer from the school.pdf"]
     assert _on_disk("flyer") == here and _waiting() == {"In/flyer from the club.pdf": f"{folder}/flyer from the club.pdf"}
     # the card from before isn't carried out by hand either, alone or with all the others, and it says why
     r = cl.post(f"/api/suggestions/{card}/approve", json={})
-    assert r.status_code == 400 and r.json()["detail"] in ("OneNAS keeps that folder for itself", "Use the Trash page for things in the Trash"), r.text
+    assert r.status_code == 400 and r.json()["detail"] in ("Nasby keeps that folder for itself", "Use the Trash page for things in the Trash"), r.text
     r = cl.post("/api/suggestions/bulk", json={"action": "approve", "ids": [card]})
-    assert r.json()["done"] == [] and r.json()["failed"][0]["error"] in ("OneNAS keeps that folder for itself", "Use the Trash page for things in the Trash")
+    assert r.json()["done"] == [] and r.json()["failed"][0]["error"] in ("Nasby keeps that folder for itself", "Use the Trash page for things in the Trash")
     # a month and a day on, the Trash is emptied by its days, and a scan has been round
     ago = time.time() - 31 * 86400
     monkeypatch.setattr(files, "_when", lambda full: ago)
@@ -192,7 +192,7 @@ def test_an_automation_moves_nothing_into_the_trash_either(cl):
     auto = lambda folder, **more: {"name": "A", "match": {"field": "name", "pattern": "flyer"}, "actions": {"folder": folder}, **more}
     for folder in OWN:
         r = cl.post("/api/automations", json=auto(folder))
-        assert (r.status_code, r.json().get("detail")) == (400, "OneNAS keeps that folder for itself"), (folder, r.text)
+        assert (r.status_code, r.json().get("detail")) == (400, "Nasby keeps that folder for itself"), (folder, r.text)
     # one from before: it's listed, it can be switched off, and it moves nothing
     aid = cl.post("/api/automations", json=auto("Bills")).json()["id"]
     _rows("UPDATE automations SET actions = jsonb_set(actions, '{folder}', '\"_to_delete/flyers\"') WHERE id = %s RETURNING id", aid)
@@ -218,7 +218,7 @@ def _nas_folders():
 
 
 def test_nor_into_the_nass_own_recycle_bin_or_an_apps_library(cl):
-    """The NAS empties its recycle bin by itself, as OneNAS does the Trash, and no scan looks inside: what a rule or an
+    """The NAS empties its recycle bin by itself, as Nasby does the Trash, and no scan looks inside: what a rule or an
     automation put there was gone from every list, and later from the disk. A phone's photos, uploads and scans were
     refused such a folder already."""
     _nas_folders()
@@ -251,7 +251,7 @@ def test_a_rule_and_an_automation_saved_before_put_nothing_into_the_nass_own_fol
     _file("In/flyer from the school.pdf", b"%PDF-1.7 the only copy")
     card = _suggest(_file("In/flyer from the club.pdf", b"%PDF-1.7 another"), f"{folder}/flyer from the club.pdf", 1.0, "Rule: Flyers")        # made before the update
     here = ["In/flyer from the club.pdf", "In/flyer from the school.pdf"]
-    assert cl.post(f"/api/rules/{rid}/apply").json() == {"matched": 2, "updated": 2, "suggested": 0}
+    assert cl.post(f"/api/rules/{rid}/apply").json() == {"matched": 2, "updated": 2, "suggested": 0, "why": "The NAS keeps that folder for itself"}
     with db.connect() as c:
         assert intake.auto_file(c) == 0
     assert _on_disk("flyer") == here and cl.post(f"/api/suggestions/{card}/approve", json={}).status_code == 400
@@ -323,7 +323,7 @@ def test_a_rule_from_before_its_folder_was_locked_is_still_listed_and_can_be_cha
     r = cl.post("/api/rules/test", json={**form, "target_folder": "Vault"})
     assert (r.status_code, r.json()) == (400, {"detail": "That's in a locked folder"})                  # another locked one is still refused
     # it files nothing there, as before, and can be given a folder that isn't locked
-    assert cl.post(f"/api/rules/{old['id']}/apply").json() == {"matched": 1, "updated": 1, "suggested": 0}
+    assert cl.post(f"/api/rules/{old['id']}/apply").json() == {"matched": 1, "updated": 1, "suggested": 0, "why": "That's in a locked folder"}
     assert cl.put(f"/api/rules/{old['id']}", json={**old, "target_folder": "Bills"}).json()["target_folder"] == "Bills"
     assert cl.post(f"/api/rules/{old['id']}/apply").json()["suggested"] == 1
     # and not the locked one again
@@ -335,7 +335,7 @@ def test_a_rule_whose_folder_leads_out_of_the_nas_isnt_saved_without_one(cl):
     folder and not a word. It then only tagged, and filed nothing."""
     _folder("Bills")
     said = lambda r: (r.status_code, r.json().get("detail"))
-    no = (400, "The folder must be inside OneNAS")          # as an automation says it
+    no = (400, "The folder must be inside Nasby")          # as an automation says it
     for typed in ("..", "../Bills", "../..", " ../ ", "."):
         assert said(cl.post("/api/rules", json=_rule(typed))) == no, typed
         assert said(cl.post("/api/rules/test", json=_rule(typed))) == no, typed
@@ -514,9 +514,9 @@ def test_a_video_marked_on_its_own_stays_marked(cl):
     assert cl.post(f"/api/items/{clip}/sensitive", json={"on": True}).status_code == 200
     assert _marks(photo, clip) == [(None, None), (True, "you")]
     assert "live_id" not in cl.get(f"/api/items/{photo}").json()
-    # Ed is made to hide such pictures and sees the photo, which isn't marked
-    assert ed.post(f"/api/items/{photo}/sensitive", json={"on": False}).json() == {"ok": True, "sensitive": False}
-    assert _marks(photo, clip) == [(False, "you"), (True, "you")] and ed.get(f"/api/file/{clip}").status_code == 404
+    # Ed is made to hide such pictures and sees the photo, which isn't marked. Nobody has checked it yet, and Ed's word isn't the check
+    assert ed.post(f"/api/items/{photo}/sensitive", json={"on": False}).status_code == 403
+    assert _marks(photo, clip) == [(None, None), (True, "you")] and ed.get(f"/api/file/{clip}").status_code == 404
     assert cl.post(f"/api/items/{photo}/sensitive", json={"on": False}).status_code == 200          # nor the owner's word
     assert _marks(photo, clip) == [(False, "you"), (True, "you")]
     # marked too, the photo plays it again. Then the photo is fine after all: that was said of the video by itself, and holds
@@ -769,12 +769,13 @@ def test_undoing_a_change_made_by_asking_leaves_a_picture_the_account_hides_as_i
     assert kid.get(f"/api/items/{night}").status_code == 404
     undo = lambda who, did: who.post(f"/api/ask/actions/{did['action_id']}/undo").json()
     # Kid takes both changes back: the file it sees goes back, and is the one that's counted
-    assert undo(kid, tagged) == {"undone": 1, "skipped": []} and undo(kid, filed) == {"undone": 1, "skipped": []}
+    went = lambda n: {"undone": n, "skipped": [], "changed_since": 0}           # and of the other one, nothing is said
+    assert undo(kid, tagged) == went(1) and undo(kid, filed) == went(1)
     assert _labels(night, bill) == {night: (["power"], "Home"), bill: ([], None)}
-    assert undo(kid, tagged) == {"undone": 0, "skipped": []}                    # nor at a second go
+    assert undo(kid, tagged) == went(0)                 # nor at a second go
     assert _labels(night)[night] == (["power"], "Home")
     # the picture's part is still there to be taken back, by who may see it
-    assert undo(cl, tagged) == {"undone": 1, "skipped": []} and undo(cl, filed) == {"undone": 1, "skipped": []}
+    assert undo(cl, tagged) == went(1) and undo(cl, filed) == went(1)
     assert _labels(night, bill) == {night: ([], None), bill: ([], None)}
     assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").status_code == 404      # all of it is undone now
 
@@ -784,7 +785,7 @@ def test_the_owner_undoes_all_of_a_change_made_by_asking_sensitive_pictures_too(
     bill = _file("Bills/duke.pdf", title="Duke bill", text_content="Duke bill")
     tagged = _ask(cl, "tag everything from Duke as power")
     assert cl.post(f"/api/items/{night}/sensitive", json={"on": True}).status_code == 200
-    assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 2, "skipped": []}
+    assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 2, "skipped": [], "changed_since": 0}
     assert _labels(night, bill) == {night: ([], None), bill: ([], None)}
     assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").status_code == 404
     # also while they hide such pictures by an option of their own, and so does anybody else who does: the change was theirs,
@@ -796,7 +797,7 @@ def test_the_owner_undoes_all_of_a_change_made_by_asking_sensitive_pictures_too(
         assert tagged["done"] == 2 and cl.post(f"/api/items/{night}/sensitive", json={"on": True}).status_code == 200
         assert who.put("/api/prefs", json={"photos.sensitive": "hide"}).status_code == 200
         assert who.get(f"/api/file/{night}").status_code == 404
-        assert who.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 2, "skipped": []}
+        assert who.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 2, "skipped": [], "changed_since": 0}
         assert _labels(night, bill) == {night: ([], None), bill: ([], None)}
         assert who.post(f"/api/ask/actions/{tagged['action_id']}/undo").status_code == 404
 

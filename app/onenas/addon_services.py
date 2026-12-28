@@ -1,6 +1,6 @@
 """Containers that come with an add-on (the Document editor's ONLYOFFICE server).
 
-An add-on that needs a program of its own declares services=True, and its folder in the OneNAS
+An add-on that needs a program of its own declares services=True, and its folder in the Nasby
 repository holds compose.json: the Docker service(s) to run. The web container only says WHICH
 add-ons want their services (state/addons-services.json, then state/addons-request); the updater,
 the one container that can start containers, reads each one's compose.json from its own copy of
@@ -42,7 +42,7 @@ def wanted(conn=None) -> list[str]:
 def request(conn=None) -> None:
     """Ask the updater to bring the add-ons' services in line with what's installed."""
     ids = wanted(conn)
-    # The version too: a new OneNAS may come with a newer image or other settings for them
+    # The version too: a new Nasby may come with a newer image or other settings for them
     want = {"ids": ids, "version": __version__}
     st = _state()
     try:

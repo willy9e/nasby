@@ -74,7 +74,7 @@ that before the role is given. Only the owner can make, change, turn off or dele
 - Downloading or restoring a whole backup, a settings file with passwords in it, and moving to a new NAS. A backup
   holds everybody's sign-in details, and restoring one replaces them.
 - Where off-site copies go, and their passphrase.
-- The email accounts OneNAS uses: password reset codes are sent through them.
+- The email accounts Nasby uses: password reset codes are sent through them.
 - Locked folders: Admins aren't told they exist.
 
 Admins do run and check backups, install updates, change all other settings, manage add-ons and other accounts, and read
@@ -105,7 +105,7 @@ phone). Old addresses such as `#/settings/people` still open the right place. "P
 | Password | required, new installs only | |
 | Email | optional | Offered as the address for password reset; it counts only once confirmed with a code, as today |
 
-No phone number: OneNAS can't text or call. The sign-in name can't be one that another account has, nor the reverse,
+No phone number: Nasby can't text or call. The sign-in name can't be one that another account has, nor the reverse,
 whatever the capitals; nobody else can be called "owner".
 
 **New install:** the first page, "Create your password", becomes "Create your account" and can't be skipped. Name and
@@ -123,7 +123,7 @@ from before this.
 - **Three exceptions to "nothing changes":** everyone can manage their own private folder; people without the Share
   switch can no longer pass on folders or albums from outside it (what they shared already stays shared); and editors
   can no longer change files in a folder shared from someone else's private folder.
-- If OneNAS is put back to an older version, no account but the owner's may gain by it. Older versions know
+- If Nasby is put back to an older version, no account but the owner's may gain by it. Older versions know
   only two roles, so an account that would be able to do more there, or has an end date, is turned off there until the
   owner turns it on. (Passing on folders doesn't count: older versions let everybody do that.) The owner's account
   always works. An Admin becomes an editor there.

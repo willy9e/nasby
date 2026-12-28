@@ -3,8 +3,8 @@
 Alerts (each sent once, then not again for a while; one that no place takes is kept for a later round):
   backup   a scheduled backup (Time Machine, File History, …) is overdue
   disk     the NAS is over 90% full
-  update   a new OneNAS version is out
-  signin   a browser OneNAS hasn't seen before signs in, or several wrong passwords in a row
+  update   a new Nasby version is out
+  signin   a browser Nasby hasn't seen before signs in, or several wrong passwords in a row
 Watched searches (a bell on a saved search) send new matches as they're found.
 Daily digest at NOTIFY_DIGEST_HOUR (only when there's something to say):
   due      things due or ending in the next NOTIFY_DUE_DAYS days
@@ -12,6 +12,7 @@ Daily digest at NOTIFY_DIGEST_HOUR (only when there's something to say):
 """
 import json
 import logging
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
@@ -113,10 +114,10 @@ def _send_one(ch, title, body, url, event, priority):
         elif kind == "pushover":
             d = {"token": a, "user": b, "title": title, "message": body, "priority": 1 if priority == "high" else 0}
             if url:
-                d["url"], d["url_title"] = url, "Open OneNAS"
+                d["url"], d["url_title"] = url, "Open Nasby"
             r = requests.post("https://api.pushover.net/1/messages.json", data=d, timeout=15)
         elif kind == "telegram":
-            text = f"*{_tg(title)}*\n{_tg(body)}" + (f"\n[Open OneNAS]({url})" if url else "")
+            text = f"*{_tg(title)}*\n{_tg(body)}" + (f"\n[Open Nasby]({url})" if url else "")
             r = requests.post(f"https://api.telegram.org/bot{a}/sendMessage",
                               json={"chat_id": b, "text": text, "parse_mode": "MarkdownV2",
                                     "disable_web_page_preview": True}, timeout=15)
@@ -125,7 +126,7 @@ def _send_one(ch, title, body, url, event, priority):
         elif kind == "email":
             from . import mailer
             try:
-                mailer.send(a, f"OneNAS: {title}", body + (f"\n\n{url}" if url else ""))
+                mailer.send(a, f"Nasby: {title}", body + (f"\n\n{url}" if url else ""))
             except Exception as e:
                 raise NotifyError(f"Couldn't send the email ({e})")
             return
@@ -154,78 +155,110 @@ def _once(conn, key, every_hours):
     return True
 
 
+@contextmanager
+def _part(conn, what, out):
+    """One kind of alert by itself: `with _part(...) as made`, and its messages go into `made`. They're added to `out`, and are
+    written down as told, once all of them are there. When something goes wrong before that, none of them is: they're looked
+    for again in the next round, and the other kinds don't wait for this one. Unless it's the database that went away: then
+    nothing more can be looked for."""
+    made: list[Any] = []
+    try:
+        with conn.transaction():
+            yield made
+    except Exception as e:
+        if conn.closed:
+            raise
+        log.warning("no alerts about %s in this round: %s", what, e, exc_info=True)
+    else:
+        out += made
+
+
 def alerts(conn):
     """Messages that go out as soon as something happens."""
     out: list[Any] = []
     ev = set(config.NOTIFY_EVENTS)
-    vol = db.get_state(conn, "analytics_volume")
-    vol = json.loads(vol) if vol else None
+    vol = None
+    with _part(conn, "the last measuring of the disk", out):
+        vol = json.loads(db.get_state(conn, "analytics_volume") or "null")
     if vol and "backup" in ev:
-        for b in analytics.told_backups(conn, vol):
-            if analytics.backup_status(b) == "serious" and _once(conn, f"backup:{b['path']}", 72):
-                days = (datetime.now().timestamp() - b["last"]) / 86400
-                out.append((f"Backup overdue: {b['name']}", f"{b['kind']} hasn't backed up in {days:.0f} days.",
-                            "#/analytics", "backup", "high"))
+        with _part(conn, "the backups of computers", out) as made:
+            for b in analytics.told_backups(conn, vol):
+                if analytics.backup_status(b) == "serious" and _once(conn, f"backup:{b['path']}", 72):
+                    days = (datetime.now().timestamp() - b["last"]) / 86400
+                    made.append((f"Backup overdue: {b['name']}", f"{b['kind']} hasn't backed up in {days:.0f} days.",
+                                 "#/analytics", "backup", "high"))
     if vol and "disk" in ev and vol.get("disk"):
-        d = vol["disk"]
-        pct = d["used"] / d["total"] * 100 if d["total"] else 0
-        if pct >= 90 and _once(conn, "disk:90", 24):
-            out.append(("NAS almost full", f"{pct:.0f}% used, {analytics_fmt(d['free'])} free.", "#/analytics", "disk", "high"))
+        with _part(conn, "how full the NAS is", out) as made:
+            d = vol["disk"]
+            pct = d["used"] / d["total"] * 100 if d["total"] else 0
+            if pct >= 90 and _once(conn, "disk:90", 24):
+                made.append(("NAS almost full", f"{pct:.0f}% used, {analytics_fmt(d['free'])} free.", "#/analytics", "disk", "high"))
     if "disk" in ev:
-        fc = analytics.forecast(conn)
-        if fc["days_left"] is not None and fc["days_left"] < 60 and _once(conn, "space:forecast", 24 * 7):
-            out.append(("The NAS will be full in about " + (f"{fc['days_left']} days" if fc["days_left"] > 1 else "a day"),
-                        f"It's been filling by about {analytics_fmt(fc['per_day'])} a day; at that rate it's full around {fc['full_on']}.",
-                        "#/analytics", "space", "default"))
+        with _part(conn, "when the NAS will be full", out) as made:
+            fc = analytics.forecast(conn)
+            if fc["days_left"] is not None and fc["days_left"] < 60 and _once(conn, "space:forecast", 24 * 7):
+                made.append(("The NAS will be full in about " + (f"{fc['days_left']} days" if fc["days_left"] > 1 else "a day"),
+                             f"It's been filling by about {analytics_fmt(fc['per_day'])} a day; at that rate it's full around {fc['full_on']}.",
+                             "#/analytics", "space", "default"))
     if "disk" in ev:
         from . import health
-        for d in health.info()["drives"]:
-            if d["status"] in ("warn", "fail") and _once(conn, f"drive:{d['serial'] or d['device']}:{d['status']}", 24 * 7 if d["status"] == "warn" else 24):
-                what = "is failing" if d["status"] == "fail" else "needs attention"
-                out.append((f"Drive {what}: {d['name']}", "; ".join(d["notes"])[:300] or "See Status for details.",
-                            "#/status", "disk", "high" if d["status"] == "fail" else "default"))
+        with _part(conn, "the drives", out) as made:
+            for d in health.info()["drives"]:
+                if d["status"] in ("warn", "fail") and _once(conn, f"drive:{d['serial'] or d['device']}:{d['status']}", 24 * 7 if d["status"] == "warn" else 24):
+                    what = "is failing" if d["status"] == "fail" else "needs attention"
+                    made.append((f"Drive {what}: {d['name']}", "; ".join(d["notes"])[:300] or "See Status for details.",
+                                 "#/status", "disk", "high" if d["status"] == "fail" else "default"))
     if "disk" in ev:
         from . import storage
-        for p in storage.pool_problems(storage.overview()):
-            if _once(conn, f"pool:{p['name']}:{p['state']}", 24):
-                what = {"degraded": "is degraded", "rebuilding": "is rebuilding", "inactive": "has stopped", "failed": "has failed"}.get(p["state"], f"is {p['state']}")
-                missing = (p["want"] or 0) - (p["have"] or 0)
-                body = (f"{missing} of its {p['want']} drives {'is' if missing == 1 else 'are'} missing. " if missing > 0 else "") + \
-                    ("It's copying data onto a drive now; keep the NAS on until it's done." if p["state"] == "rebuilding"
-                     else "Your files are still there, but there's less protection until it's repaired in the NAS's storage manager.")
-                out.append((f"Storage pool {p['name']} {what}", body, "#/status", "disk", "default" if p["state"] == "rebuilding" else "high"))
+        with _part(conn, "the storage pools", out) as made:
+            for p in storage.pool_problems(storage.overview()):
+                if _once(conn, f"pool:{p['name']}:{p['state']}", 24):
+                    what = {"degraded": "is degraded", "rebuilding": "is rebuilding", "inactive": "has stopped", "failed": "has failed"}.get(p["state"], f"is {p['state']}")
+                    missing = (p["want"] or 0) - (p["have"] or 0)
+                    body = (f"{missing} of its {p['want']} drives {'is' if missing == 1 else 'are'} missing. " if missing > 0 else "") + \
+                        ("It's copying data onto a drive now; keep the NAS on until it's done." if p["state"] == "rebuilding"
+                         else "Your files are still there, but there's less protection until it's repaired in the NAS's storage manager.")
+                    made.append((f"Storage pool {p['name']} {what}", body, "#/status", "disk", "default" if p["state"] == "rebuilding" else "high"))
     if "disk" in ev:
         from . import integrity
-        seen = int(db.get_state(conn, "integrity_alerted") or 0)
-        new = integrity.new_issues(conn, seen)
-        if new:
-            db.set_state(conn, "integrity_alerted", str(new[-1]["id"]))
-            out += integrity.alerts(new)        # "A file changed by itself", "A file can't be read"
+        with _part(conn, "damaged files", out) as made:
+            seen = int(db.get_state(conn, "integrity_alerted") or 0)
+            new = integrity.new_issues(conn, seen)
+            if new:
+                db.set_state(conn, "integrity_alerted", str(new[-1]["id"]))
+                made += integrity.alerts(new)        # "A file changed by itself", "A file can't be read"
     if "backup" in ev:
         from . import backups
-        v = backups.info().get("verify")
-        if v and v.get("ok") is False and _once(conn, f"verify:{v.get('at')}", 24 * 30):
-            out.append(("A backup didn't restore", v.get("message") or "See Status → Backups.", "#/status", "backup", "high"))
+        with _part(conn, "Nasby's own backups", out) as made:
+            v = backups.info().get("verify")
+            if v and v.get("ok") is False and _once(conn, f"verify:{v.get('at')}", 24 * 30):
+                made.append(("A backup didn't restore", v.get("message") or "See Status → Backups.", "#/status", "backup", "high"))
     if "signin" in ev:
-        out += signin_alerts(conn)
+        with _part(conn, "sign-ins", out) as made:
+            made += signin_alerts(conn)
     if "due" in ev:
         from . import expiry
-        out += expiry.alerts(conn)
+        with _part(conn, "what's coming up", out) as made:
+            made += expiry.alerts(conn)
         from . import automations
-        out += automations.alerts(conn)
-    out += watch_alerts(conn)
+        with _part(conn, "reminders", out) as made:
+            made += automations.alerts(conn)
+    with _part(conn, "watched searches", out) as made:
+        made += watch_alerts(conn)
     from . import prefs
-    if prefs.owner_prefs(conn)["apps.alerts"]:
-        from . import apps
-        for name in apps.listing()["updates"]:
-            if _once(conn, f"app-update:{name}", 24 * 14):
-                out.append((f"Update available: {name}", "A newer image is published for this app. Update it the way you installed it.",
-                            "#/apps", "update", "default"))
+    with _part(conn, "updates of the apps", out) as made:
+        if prefs.owner_prefs(conn)["apps.alerts"]:
+            from . import apps
+            for name in apps.listing()["updates"]:
+                if _once(conn, f"app-update:{name}", 24 * 14):
+                    made.append((f"Update available: {name}", "A newer image is published for this app. Update it the way you installed it.",
+                                 "#/apps", "update", "default"))
     if "update" in ev:
-        latest = db.get_state(conn, "update_latest") or ""
-        from . import __version__, updates
-        if latest and updates.ver(latest) and updates.ver(latest) > updates.ver(__version__) and _once(conn, f"update:{latest}", 24 * 365):
-            out.append((f"OneNAS {latest} is available", "Install it from Settings → Updates.", "#/settings/updates", "update", "default"))
+        with _part(conn, "a new Nasby", out) as made:
+            latest = db.get_state(conn, "update_latest") or ""
+            from . import __version__, updates
+            if latest and updates.ver(latest) and updates.ver(latest) > updates.ver(__version__) and _once(conn, f"update:{latest}", 24 * 365):
+                made.append((f"Nasby {latest} is available", "Install it from Settings → Updates.", "#/settings/updates", "update", "default"))
     return out
 
 
@@ -253,7 +286,7 @@ def signin_alerts(conn):
     fails = [r for r in rows if r["kind"] == "signin_failed"]
     if len(fails) >= 3 and _once(conn, "signin:fails", 6):
         ips = sorted({r["ip"] or "?" for r in fails})
-        out.append((f"{len(fails)} wrong sign-in attempts", f"From {', '.join(ips[:5])}. OneNAS makes an address wait after 5 wrong "
+        out.append((f"{len(fails)} wrong sign-in attempts", f"From {', '.join(ips[:5])}. Nasby makes an address wait after 5 wrong "
                     "passwords. See Settings → Activity.", "#/settings/security", "signin", "high"))
     return out
 
@@ -301,14 +334,15 @@ def watch_alerts(conn):
         usual = {**({"not_kind": no_kinds} if no_kinds and not (p.get("kind") or p.get("ext")) else {}),
                  **({"not_category": no_categories} if no_categories and not p.get("category") else {})}
         try:
-            words = p.get("q", "").strip()
-            ending = common._endings(conn, words)          # ".zip": the files that end so, as the search page lists them
-            where, params = common.build_where(common._filters(**{**p, **usual, "q": "" if ending else words, "ending": ending, "_kw_filter": True}))
-            new = conn.execute(f"""WITH told AS (INSERT INTO watch_told (search_id, item_id)
-                                                 SELECT %s, id FROM items WHERE id > %s AND added_at > now() - make_interval(days => %s) {where}
-                                                 ON CONFLICT DO NOTHING RETURNING item_id)
-                                   SELECT coalesce(nullif(title, ''), name) AS name, count(*) OVER () AS n
-                                   FROM items JOIN told ON item_id = id ORDER BY id DESC LIMIT 3""", (s["id"], last, WATCH_DAYS, *params)).fetchall()
+            with conn.transaction():          # what the database refuses here would else be the end of the others' as well
+                words = p.get("q", "").strip()
+                ending = common._endings(conn, words)          # ".zip": the files that end so, as the search page lists them
+                where, params = common.build_where(common._filters(**{**p, **usual, "q": "" if ending else words, "ending": ending, "_kw_filter": True}))
+                new = conn.execute(f"""WITH told AS (INSERT INTO watch_told (search_id, item_id)
+                                                     SELECT %s, id FROM items WHERE id > %s AND added_at > now() - make_interval(days => %s) {where}
+                                                     ON CONFLICT DO NOTHING RETURNING item_id)
+                                       SELECT coalesce(nullif(title, ''), name) AS name, count(*) OVER () AS n
+                                       FROM items JOIN told ON item_id = id ORDER BY id DESC LIMIT 3""", (s["id"], last, WATCH_DAYS, *params)).fetchall()
         except Exception as e:
             log.info("watched search %s failed: %s", s["id"], e)
             continue
@@ -347,7 +381,7 @@ def digest(conn):
                 lines.append(f"{n} file{'s' if n != 1 else ''} in {inbox}.")
     if not lines:
         return None
-    return ("OneNAS daily summary", "\n".join(lines), "#/deadlines" if "due" in ev else "#/review")
+    return ("Nasby daily summary", "\n".join(lines), "#/deadlines" if "due" in ev else "#/review")
 
 
 def analytics_fmt(n):
@@ -357,9 +391,9 @@ def analytics_fmt(n):
         n /= 1024
 
 
-# An alert is written down as told while it's made (_once, a reminder's sent_at, where the sign-ins were read up to). One
-# that no place took, the alert service or the internet being away at that minute, is kept and goes out at a later
-# round: for this many days, and no more than this many of them
+# An alert is written down as told while it's made (_once, a reminder's sent_at, where the sign-ins were read up to), and in
+# the same step as one that has yet to go out (notify_unsent). One that no place took, the alert service or the internet
+# being away at that minute, is kept there and goes out at a later round: for this many days, and no more than this many of them
 KEEP_DAYS = 7
 KEEP_MOST = 50
 
@@ -401,36 +435,40 @@ def run(conn, now=None):
     if not enabled():
         return 0
     now = now or datetime.now()
-    kept = db.get_state(conn, "notify_unsent")
-    held = _waiting(kept, now)
-    msgs = alerts(conn)
-    if now.hour == config.NOTIFY_DIGEST_HOUR and _once(conn, f"digest:{now.date()}", 23):
-        d = digest(conn)
-        if d:
-            msgs.append((*d, "digest", "default"))
-            held = [m for m in held if m[3] != "digest"]               # an earlier day's summary that still waits has had its day
-    late = conn.execute("DELETE FROM state WHERE key = 'notify_late' RETURNING value").fetchone()       # what tell() kept since the last round
-    held += _waiting(f"[{late['value']}]" if late else None, now)
-    # The new ones first, then those that wait. At the first that no place takes, the rest aren't tried in this round: each
-    # would wait for its answer in turn. That one goes last: if it's the message itself they refuse, it isn't in the others' way
-    line: list[tuple[Any, ...]] = [*((*m, None) for m in msgs), *held]
-    sent, n, last, why = 0, 0, [], ""
+    keep = lambda left: db.set_state(conn, "notify_unsent", json.dumps([[*m[:5], m[5] or now.timestamp()] for m in left]))
+    # What there is to tell, that it's told, and that it has yet to go out are written down together, or not at all: when
+    # the database went away while the alerts were made, those made by then counted as told and never came
+    with conn.transaction():
+        kept = db.get_state(conn, "notify_unsent")
+        held = _waiting(kept, now)
+        msgs = alerts(conn)
+        if now.hour == config.NOTIFY_DIGEST_HOUR:
+            with _part(conn, "the day (the summary)", msgs) as made:
+                if _once(conn, f"digest:{now.date()}", 23) and (d := digest(conn)):
+                    made.append((*d, "digest", "default"))
+            if any(m[3] == "digest" for m in msgs):
+                held = [m for m in held if m[3] != "digest"]           # an earlier day's summary that still waits has had its day
+        late = conn.execute("DELETE FROM state WHERE key = 'notify_late' RETURNING value").fetchone()       # what tell() kept since the last round
+        held += _waiting(f"[{late['value']}]" if late else None, now)
+        line: list[tuple[Any, ...]] = [*((*m, None) for m in msgs), *held]         # the new ones first, then those that wait
+        if line or kept:
+            keep(line)
+    sent, why = 0, ""
     went: list[tuple[str, str]] = []
-    try:
-        for n, (title, body, path, event, prio, at) in enumerate(line):
+    for n, (title, body, path, event, prio, at) in enumerate(line):
+        keep(line[n + 1:])                   # off the list before it goes out: whatever goes wrong from here on, it doesn't come twice
+        try:
             # one that comes late says when it's from: "in 3 days" and "95% used" were true then
             went = send(title, body + (f"\n(From {datetime.fromtimestamp(at):%b %-d, %H:%M}: it couldn't be sent then.)" if at else ""), path, event, prio)
             sent += 1
-        n = len(line)
-    except NotifyError as e:
-        log.warning("notification failed: %s", e)
-        last, why = [line[n]], str(e)[:300]
-    finally:
-        left = [[*m[:5], m[5] or now.timestamp()] for m in (*line[n + 1:], *last)]
-        if len(left) > KEEP_MOST:
-            left = sorted(left, key=lambda m: m[5])[-KEEP_MOST:]
-        if json.dumps(left) != (kept or "[]"):
-            db.set_state(conn, "notify_unsent", json.dumps(left))
+        except NotifyError as e:
+            log.warning("notification failed: %s", e)
+            why = str(e)[:300]
+            # The rest aren't tried in this round: each would wait for its answer in turn. This one goes last: if it's the
+            # message itself they refuse, it isn't in the others' way
+            left = [*line[n + 1:], line[n]]
+            keep(left if len(left) <= KEEP_MOST else sorted(left, key=lambda m: m[5] or now.timestamp())[-KEEP_MOST:])
+            break
     if why:
         db.set_state(conn, "notify_error", why)
     elif sent:           # a place that didn't take it while another did: said, too, or nobody would notice that it doesn't work
@@ -447,7 +485,7 @@ def _size(n):
 
 
 def weekly_text(conn):
-    """The week in OneNAS, as plain text: new files, what got filed, what's waiting, coming up,
+    """The week in Nasby, as plain text: new files, what got filed, what's waiting, coming up,
     backups and drives."""
     from . import backups, expiry, offsite, offsite_files
     L = []
@@ -494,7 +532,7 @@ def weekly_text(conn):
         pass
     url = (config.ONENAS_URL or "").rstrip("/")
     if url:
-        L += ["", f"Open OneNAS: {url}"]
+        L += ["", f"Open Nasby: {url}"]
     return "\n".join(L)
 
 
@@ -512,7 +550,7 @@ def weekly(conn, force=False, now=None):
     week = now.strftime("%G-W%V")
     if not force and (now.weekday() != 0 or now.hour < 7 or db.get_state(conn, "weekly_sent") == week):
         return False
-    mailer.send(to, f"OneNAS this week ({now:%b %-d})", weekly_text(conn))
+    mailer.send(to, f"Nasby this week ({now:%b %-d})", weekly_text(conn))
     if not force:
         db.set_state(conn, "weekly_sent", week)
     return True

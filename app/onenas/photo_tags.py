@@ -49,9 +49,35 @@ def tags(vec) -> list[str]:
     return [names[i] for i in s.argsort()[::-1][:MOST] if s[i] >= max(MIN, best - CLOSE)]
 
 
+def forget(conn, item_id: int, now) -> None:
+    """Another picture was saved under a photo's name, and its numbers are made again (pictures.next_batch): `now`, or None for
+    one that can't be opened any more. The tags it got here were for the picture before: those that don't fit the new one go,
+    and it's looked at in its turn (next_batch). What it has from elsewhere stays (its own keywords, what the rules or the AI
+    called it), and a photo you tagged or edited yourself is left as it is."""
+    old = conn.execute("""SELECT i.tags, v.embedding::text AS e FROM image_vectors v JOIN items i ON i.id = v.item_id
+                          WHERE v.item_id = %s AND v.tagged AND v.embedding IS NOT NULL AND NOT i.locked""", (item_id,)).fetchone()
+    if not old or not old["tags"]:
+        return
+    was = set(tags([float(x) for x in old["e"][1:-1].split(",")])) - set(tags(now) if now is not None else ())
+    if was & set(old["tags"]):
+        conn.execute("UPDATE items SET tags = %s WHERE id = %s AND NOT locked", ([t for t in old["tags"] if t not in was], item_id))
+
+
+def _changed_before(conn) -> None:
+    """Once: the photos another picture was saved over before `forget` was there. Their numbers are the new picture's already,
+    but they were never looked at for tags again. (Which of their tags were the old picture's, nobody can tell any more:
+    those stay.)"""
+    from . import db
+    if not db.get_state(conn, "photo_tags_follow_edits"):
+        conn.execute("""UPDATE image_vectors v SET tagged = false FROM items i
+                        WHERE i.id = v.item_id AND v.tagged AND i.kind = 'image' AND i.changed_at IS NOT NULL AND NOT i.locked""")
+        db.set_state(conn, "photo_tags_follow_edits", "1")
+
+
 def next_batch(conn, n: int = 200) -> int:
     if not (config.PHOTO_TAGS and config.PICTURE_SEARCH and pictures.ready()):
         return 0
+    _changed_before(conn)
     rows = conn.execute("""SELECT i.id, i.tags, i.locked, v.embedding::text AS e FROM image_vectors v JOIN items i ON i.id = v.item_id
                            WHERE v.embedding IS NOT NULL AND NOT v.tagged AND i.kind = 'image' AND i.status = 'done' LIMIT %s""", (n,)).fetchall()
     for r in rows:

@@ -98,7 +98,7 @@ def test_putting_a_version_back_keeps_what_the_file_holds_now(cl, monkeypatch):
     put_back = lambda: cl.post(f"/api/items/{doc}/versions/{first}/restore")
     now = lambda: open(_full("S4a/plan.txt"), "rb").read()
     kept = lambda: sorted(cl.get(f"/api/items/{doc}/versions/{v['id']}/file").content for v in cl.get(f"/api/items/{doc}/versions").json())
-    # written over the share since OneNAS last read it: the index still has the first draft's checksum
+    # written over the share since Nasby last read it: the index still has the first draft's checksum
     open(_full("S4a/plan.txt"), "wb").write(b"second draft, an afternoon's work")
     assert put_back().json()["ok"] and now() == b"first draft"
     assert kept() == [b"first draft", b"second draft, an afternoon's work"]
@@ -188,7 +188,7 @@ def test_the_document_editor_keeps_what_was_written_since_too(cl, monkeypatch, t
     doc = _real_file("S4a/Docs/plan.txt", b"first draft")
     with db.connect() as c:
         assert versions.run_batch(c) == 1
-        # open in the editor here, and written over the share since OneNAS last read it: the index has the first draft
+        # open in the editor here, and written over the share since Nasby last read it: the index has the first draft
         open(_full("S4a/Docs/plan.txt"), "wb").write(b"second draft, written over the share")
         docedit.save_bytes(c, doc, b"third draft, from the editor")
     assert open(_full("S4a/Docs/plan.txt"), "rb").read() == b"third draft, from the editor"
@@ -221,7 +221,7 @@ def test_a_file_put_back_or_uploaded_keeps_the_rights_of_what_is_around_it(cl, m
     finally:
         os.chmod(_full("S4a/Shared"), 0o755)
 
-    # OneNAS not running as root can't give a file to somebody else: it still gets the rights
+    # Nasby not running as root can't give a file to somebody else: it still gets the rights
     def refused(*a, **k):
         raise PermissionError(1, "Operation not permitted")
     monkeypatch.setattr(intake.os, "chown", refused)
@@ -337,13 +337,13 @@ def test_similar_photos_keeps_only_a_photo_that_is_there(cl):
     best = next(p for p in grp["photos"] if p["id"] == grp["best"])
     others = [p for p in grp["photos"] if p["id"] != grp["best"]]
     ask = lambda keep: cl.post("/api/similar/keep", json={**keep, "remove": [p["id"] for p in others]})
-    # deleted from the share since OneNAS last looked: the others are all there is, so they stay
+    # deleted from the share since Nasby last looked: the others are all there is, so they stay
     body = open(_full(best["path"]), "rb").read()
     st = os.stat(_full(best["path"]))
     os.unlink(_full(best["path"]))
     r = ask({"keep": best["id"]})
     assert r.status_code == 409 and "nothing was moved" in r.json()["detail"]
-    # a photo OneNAS doesn't know, or none named at all
+    # a photo Nasby doesn't know, or none named at all
     assert ask({"keep": 987654}).status_code == 404 and ask({"keep": 987654}).json()["detail"]
     assert ask({}).status_code == 404
     # written over since, by something half its size, or by something as big a minute later
@@ -419,7 +419,7 @@ def test_one_file_that_cant_be_moved_doesnt_stop_the_rest(cl, monkeypatch):
 
 def test_a_file_that_cant_leave_its_folder_leaves_no_copy_in_the_trash(cl, monkeypatch):
     """What can't be renamed was copied to the Trash first and then couldn't be taken away. With the rest
-    tried as well, clearing a folder OneNAS may only read copied all of it, each time, and freed nothing."""
+    tried as well, clearing a folder Nasby may only read copied all of it, each time, and freed nothing."""
     films = ["._a.mkv", "._b.mkv", "._c.mkv"]                   # what a Mac leaves beside its files, which the clean-up lists
     ids = [_real_file(f"S4a/Old films/{n}", n[2].encode() * 4000) for n in films]
     ask = lambda: cl.post("/api/cleanup/trash", json={"ids": ids}).json()
@@ -433,7 +433,7 @@ def test_a_file_that_cant_leave_its_folder_leaves_no_copy_in_the_trash(cl, monke
             raise OSError(errno.EXDEV, os.strerror(errno.EXDEV), src)
         monkeypatch.setattr(os, "rename", other_drive)
         r = ask()
-        assert r["trashed"] == 0 and [e.split(": ")[1] for e in r["errors"]] == ["it's on a drive or in a folder that OneNAS may only read"] * 3
+        assert r["trashed"] == 0 and [e.split(": ")[1] for e in r["errors"]] == ["it's on a drive or in a folder that Nasby may only read"] * 3
         assert left() == (films, [])
     finally:
         os.chmod(_full("S4a/Old films"), 0o755)
@@ -455,7 +455,7 @@ def test_copies_are_set_aside_only_while_the_one_kept_is_on_the_disk(cl):
     open(_full("S4a/Docs/will.pdf"), "wb").write(b"%PDF another will, a longer one")
     assert ask().status_code == 409
     assert os.path.isfile(_full("S4a/Old disk/will.pdf")) and _trashed("S4a/Old disk") == []
-    # as OneNAS last saw it: the copy goes
+    # as Nasby last saw it: the copy goes
     open(_full("S4a/Docs/will.pdf"), "wb").write(b"%PDF the will")
     os.utime(_full("S4a/Docs/will.pdf"), ns=(st.st_atime_ns, st.st_mtime_ns))
     assert ask().json() == {"moved": ["_to_delete/S4a/Old disk/will.pdf"], "failed": []}

@@ -153,7 +153,7 @@ def test_browse_says_when_it_lists_only_some_and_when_the_folder_is_gone(cl):
                   "SELECT 'S3a/Big/f' || g || '.txt', 'f' || g || '.txt', '.txt', 'done', 1 FROM generate_series(1, 3001) g")
     big = cl.get("/api/browse?path=S3a/Big").json()
     assert len(big["files"]) == 3000 and big["more"] is True          # 3,000 as before (the iPhone app counts on that), and now the word
-    assert "missing" not in big                                        # not on disk any more, but OneNAS still lists its files
+    assert "missing" not in big                                        # not on disk any more, but Nasby still lists its files
     with db.connect() as c:
         c.execute("DELETE FROM items WHERE path = 'S3a/Big/f3001.txt'")
     full = cl.get("/api/browse?path=S3a/Big").json()
@@ -393,7 +393,7 @@ COPIED = "2026-12-01T09:00:00+00:00"         # the date of every file here: the 
 
 
 def _shot(rel, taken=None, length=None, **cols):
-    """A photo or a video as OneNAS knows it once it has read it: when it was taken, and how long a video runs."""
+    """A photo or a video as Nasby knows it once it has read it: when it was taken, and how long a video runs."""
     meta = {k: v for k, v in (("DateTimeOriginal", taken), ("Length", length)) if v}
     return _file(f"S3a/Live/{rel}", mtime=COPIED, meta=json.dumps(meta), **cols)
 

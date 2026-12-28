@@ -1,4 +1,4 @@
-"""Faults found by reading and using OneNAS, in the codes typed at the door and in a phone's key
+"""Faults found by reading and using Nasby, in the codes typed at the door and in a phone's key
 (reset.py, twofa.py, phone.py): tests that failed before each fix."""
 import errno
 import os
@@ -215,7 +215,7 @@ def test_no_key_is_made_for_another_folder_than_the_one_asked_for(cl):
         for bad in ("../etc", "..V1old", "V1/../..", ".", "/", "//", "/ /", "\\"):
             r = who.post("/api/phone", json={"name": "p", "folder": bad})
             assert r.status_code == 400, (bad, r.text)
-            assert r.json() == {"detail": "Files can't go into that folder. Pick another one inside OneNAS."}
+            assert r.json() == {"detail": "Files can't go into that folder. Pick another one inside Nasby."}
         assert _keys(who) == []
     # nothing asked for is still the usual folder: the iPhone app's own key is made that way
     for body in ({}, {"folder": None}, {"folder": ""}, {"folder": "  "}):

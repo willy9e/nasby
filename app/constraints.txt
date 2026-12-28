@@ -1,5 +1,5 @@
-# Exactly which version of every Python package OneNAS's image gets: the ones CI tested. Without it, a
-# NAS building the same OneNAS a month later could get newer, untested ones. To move them up:
+# Exactly which version of every Python package Nasby's image gets: the ones CI tested. Without it, a
+# NAS building the same Nasby a month later could get newer, untested ones. To move them up:
 #   python3.12 -m venv /tmp/v && /tmp/v/bin/pip install -r app/requirements.txt && /tmp/v/bin/pip freeze
 annotated-doc==0.0.7
 annotated-types==0.8.0

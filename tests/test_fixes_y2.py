@@ -375,7 +375,7 @@ def test_googles_drive_keeps_its_pictures_in_place_as_before(imp):
 @pytest.mark.parametrize("folder, album", [("Google Foto", "Foto da 2019"), ("Zdjęcia Google", "Zdjęcia z 2019"), ("Google Kuvat", "Kuvat vuodelta 2019"),
                                            ("Google Nuotraukos", "Nuotraukos iš 2019")])
 def test_google_photos_under_its_name_in_another_language(imp, folder, album):
-    """Google names the folder of Google Photos in the account's language, and OneNAS knew it as Google Photos and
+    """Google names the folder of Google Photos in the account's language, and Nasby knew it as Google Photos and
     Google Fotos. From an export in any other the photos went to "Imports/Google Foto" as files, not to
     Photos/Imported by year and month."""
     c, year = imp, f"Takeout/{folder}/{album}"
@@ -385,7 +385,7 @@ def test_google_photos_under_its_name_in_another_language(imp, folder, album):
              "Takeout/Drive/Trip/IMG_3.jpg": _jpeg((1, 2, 3)), "Takeout/Drive/Trip/IMG_3.jpg.json": _record()}
     st = _run(c, [_pack("takeout-20261201T000000Z-001.zip", files)])
     assert st["state"] == "done" and not st["errors"], st
-    # and the records in that folder are Google's own, the albums' too: also by a name that OneNAS doesn't know
+    # and the records in that folder are Google's own, the albums' too: also by a name that Nasby doesn't know
     got = _tree("Photos", "Imports")
     assert got == ["Imports/Google Drive/Trip/IMG_3.jpg", "Imports/Google Drive/Trip/IMG_3.jpg.json", "Imports/Google Keep/sketch.png",
                    "Photos/Imported/Google/2019/07/IMG_1.jpg"], f"{folder}: they went to {got}"
@@ -401,7 +401,7 @@ def test_a_part_with_no_records_in_it_knows_that_folder_by_the_other_parts(imp):
     st = _run(c, parts)
     assert st["state"] == "done" and not st["errors"], st
     assert _tree("Photos", "Imports") == sorted(["Photos/Imported/Google/2019/07/IMG_1.jpg", "Photos/Imported/Google/2019/07/IMG_2.jpg", f"{now}/IMG_8.jpg"]), _tree("Photos", "Imports")
-    # in a language whose name for it OneNAS knows, also when there's no record at all; and when that folder is picked by itself
+    # in a language whose name for it Nasby knows, also when there's no record at all; and when that folder is picked by itself
     st = _run(c, [_pack("takeout-20261202T000000Z-001.zip", {"Takeout/Google Foto/Foto da 2019/IMG_9.jpg": _jpeg((9, 9, 9))}),
                   _unpack("Takeout/Google Снимки", {"2019/IMG_10.jpg": _jpeg((10, 10, 10)), "2019/метаданни.json": "{}"})])
     assert (st["state"], st["imported"], st["errors"]) == ("done", 2, []) and _tree("Imports") == [], (st, _tree("Imports"))
@@ -587,7 +587,7 @@ def test_a_photo_that_says_itself_when_it_was_taken_isnt_moved_by_the_list_in_an
 
 def test_both_halves_of_a_live_photo_go_to_the_month_that_another_part_of_icloud_says(imp):
     """The list has the photo's name only. The photo went to its month, and its clip stayed behind in the month of the
-    download: OneNAS plays the two together when they're in one folder."""
+    download: Nasby plays the two together when they're in one folder."""
     c, i, part = imp, "Photos/Imported/iCloud", "iCloud Photos Part {} of 2"
     parts = [_pack(f"{part.format(1)}.zip", {f"{part.format(1)}/Photos/IMG_0007.MOV": b"its clip", f"{part.format(1)}/Photos/IMG_0007.JPG": _jpeg()}),
              _pack(f"{part.format(2)}.zip", {f"{part.format(2)}/Photos/Photo Details.csv": LIST + 'IMG_0007.JPG,"Thursday July 4,2019 12:00 PM GMT"\n'})]

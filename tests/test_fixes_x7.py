@@ -97,7 +97,7 @@ def _apply(c, text, ids, **more):
 # ---------------------------------------------------------------- where files may be moved to by asking
 def test_a_move_asked_for_goes_only_where_a_move_by_hand_does(cl, tmp_path):
     """An editor could have shared files put into a locked folder they aren't even shown, and the next scan forgot
-    them for everybody. The same for the Trash (which empties itself), an app's library and OneNAS's own folders."""
+    them for everybody. The same for the Trash (which empties itself), an app's library and Nasby's own folders."""
     _account(cl, "Ed")
     ed = _signin("Ed")
     sf = _file("In/policy.pdf", correspondent="State Farm", text_content="State Farm policy")
@@ -105,7 +105,7 @@ def test_a_move_asked_for_goes_only_where_a_move_by_hand_does(cl, tmp_path):
     assert _ok(cl.post("/api/locked", json={"path": "Vault"}))["folders"] == ["Vault"]
     (tmp_path / "elsewhere").mkdir()
     os.symlink(tmp_path / "elsewhere", _full("Taxes/link"))
-    trash, app, ours, shut, out = "Use the Trash page", "app library", "keeps that name for itself", "locked folder", "isn't a place inside OneNAS"
+    trash, app, ours, shut, out = "Use the Trash page", "app library", "keeps that name for itself", "locked folder", "isn't a place inside Nasby"
     for who in (cl, ed):
         for to, why in (("Vault", shut), ("Vault/2024", shut), ("Vault/New", shut), ("_to_delete", trash), ("_to_delete/x", trash),
                         ("_originals", ours), ("_originals/x", ours), ("Taxes/.onenas-x", ours), ("Taxes/.onenas-x/y", ours),
@@ -233,7 +233,7 @@ def _embed_says(monkeypatch, reply):
     """The AI's computer answers what it's asked for search by meaning with this. Whatever else goes to the stand-in."""
     import requests
     from onenas import meaning
-    monkeypatch.setattr(meaning, "ready", lambda: False)          # OneNAS's own model isn't here: the AI's computer is asked
+    monkeypatch.setattr(meaning, "ready", lambda: False)          # Nasby's own model isn't here: the AI's computer is asked
     real = requests.post
     monkeypatch.setattr(requests, "post", lambda url, **kw: reply if url.endswith("/api/embed") else real(url, **kw))
 
@@ -258,7 +258,7 @@ def test_ask_says_so_when_the_files_cant_be_searched(cl, monkeypatch):
     """The database restarting at that moment, say. The reply just ended; the words for it could never be sent."""
     from addon_ai import ask
     _file("Bills/duke.pdf", title="Duke bill", text_content="Duke bill", amount=80, doc_date="2026-03-01")
-    said = [{"error": "OneNAS couldn't search your files just now. Try again in a moment."}, {"done": True}]
+    said = [{"error": "Nasby couldn't search your files just now. Try again in a moment."}, {"done": True}]
     # finding the files, working out a total, and the texts of the documents in one
     for part, broken in (("retrieve", lambda *a, **kw: 1 / 0), ("totals", lambda *a, **kw: 1 / 0), ("totals", lambda *a, **kw: {"rows": [{"id": "x"}]})):
         with monkeypatch.context() as m:
@@ -316,7 +316,7 @@ def test_an_address_typed_without_http_works(cl, monkeypatch):
         c.execute("""UPDATE settings SET value = '"10.0.0.5:11434"' WHERE key = 'ollama_url'""")
         setup._reload(c)
     assert config.OLLAMA_URL == "http://10.0.0.5:11434"
-    # the addresses OneNAS never asks are known without http:// too
+    # the addresses Nasby never asks are known without http:// too
     monkeypatch.setattr(targets.socket, "getaddrinfo", lambda host, *a: [(0, 0, 0, "", (host, 0))])
     for no in ("169.254.169.254:80", "169.254.169.254/latest"):
         r = cl.put("/api/ai", json={"ollama_url": no})
@@ -499,7 +499,7 @@ def test_ask_counts_files_in_words(cl):
     # nor is taking a change back when nothing went back: it was taken off by hand since, or the file is gone
     r = _apply(cl, texts["tag"], [ids[2]])
     with_db("UPDATE items SET tags = '{}'")
-    assert _ok(cl.post(f"/api/ask/actions/{r['action_id']}/undo")) == {"undone": 0, "skipped": []}
+    assert _ok(cl.post(f"/api/ask/actions/{r['action_id']}/undo")) == {"undone": 0, "skipped": [], "changed_since": 1}
     r = _apply(cl, texts["move"], [ids[2]])
     os.remove(_full(_path(ids[2])))
     u = _ok(cl.post(f"/api/ask/actions/{r['action_id']}/undo"))
@@ -624,7 +624,7 @@ def test_ask_finds_the_folder_that_is_there(cl):
 # ---------------------------------------------------------------- an address that can't be one
 @pytest.fixture()
 def addresses(monkeypatch):
-    """The addresses OneNAS goes by, put back as they were at the end."""
+    """The addresses Nasby goes by, put back as they were at the end."""
     from onenas import config
     for attr in ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_API_KEY", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "TRANSCRIBE_KEY", "ONENAS_URL"):
         monkeypatch.setattr(config, attr, getattr(config, attr))
@@ -635,7 +635,7 @@ def addresses(monkeypatch):
                                  "/v1", "fd00::20", "nas..local"])
 def test_a_mistyped_address_is_answered_in_words(cl, addresses, url):
     """It was a server error, in the Test boxes and on the AI page, or was saved without a word."""
-    said = "That isn't an address OneNAS can use. It should look like http://192.168.1.20:11434"
+    said = "That isn't an address Nasby can use. It should look like http://192.168.1.20:11434"
     for path, body in (("/api/setup/test", {"service": "immich", "url": url}), ("/api/setup/test", {"service": "immich", "url": url, "token": "k"}),
                        ("/api/transcribe/test", {"url": url}), ("/api/ai/test", {"url": url}), ("/api/ai/test-embed", {"url": url})):
         assert _ok(cl.post(path, json=body)) == {"ok": False, "message": said}, (path, body)
@@ -659,7 +659,7 @@ def test_a_key_saved_for_an_address_that_isnt_one_goes_nowhere(cl, addresses):
 
 def test_a_mistyped_mail_server_is_answered_in_words(cl):
     r = _ok(cl.post("/api/setup/test", json={"service": "mail", "host": "imap..example.com", "user": "me", "token": "x"}))
-    assert r == {"ok": False, "message": "That isn't an address OneNAS can use. It should look like imap.gmail.com"}
+    assert r == {"ok": False, "message": "That isn't an address Nasby can use. It should look like imap.gmail.com"}
 
 
 @pytest.mark.parametrize("many", [1, 3])
@@ -864,7 +864,7 @@ def test_a_businesss_folder_is_the_one_that_was_meant(more):
         assert not re.search(r"\.map\((\w+)=>\1\.trim\(\)\)\.filter\(Boolean\)", f.read())
 
 
-# ---------------------------------------------------------------- the models OneNAS downloads for itself
+# ---------------------------------------------------------------- the models Nasby downloads for itself
 class Line:
     """The internet, as far as downloading a model goes. Sends `body` in ten pieces, and does what `then` has for one of
     them just before it's sent (10: when all of them are)."""

@@ -39,7 +39,7 @@ def test_notifications_alerts_and_digest(nas):
     cl.put("/api/settings", json={"notify_provider": "webhook", "notify_url": "http://127.0.0.1:8777/hook",
                                   "onenas_url": "http://nas.local:8484", "notify_digest_hour": 8})
     assert cl.post("/api/notify/test").json()["ok"] is True
-    assert json.loads(HOOKS[-1][2])["title"] == "OneNAS test"
+    assert json.loads(HOOKS[-1][2])["title"] == "Nasby test"
 
     # something due + an overdue backup + a nearly full disk + an update
     open("/tmp/nas2/Conn/lease.pdf", "w").write("x"); scanner.scan(nas)
@@ -54,7 +54,7 @@ def test_notifications_alerts_and_digest(nas):
     msgs = {json.loads(h[2])["event"]: json.loads(h[2]) for h in HOOKS}
     assert any(json.loads(h[2])["title"] == "Lease ends in 3 days" for h in HOOKS)
     assert "MacBook" in msgs["backup"]["title"] and msgs["disk"]["title"] == "NAS almost full"
-    assert msgs["update"]["title"] == "OneNAS v99.0.0 is available"
+    assert msgs["update"]["title"] == "Nasby v99.0.0 is available"
     assert "Lease ends: 41 Main St" in msgs["digest"]["message"] and msgs["digest"]["url"] == "http://nas.local:8484/#/deadlines"
     HOOKS.clear()
     assert notify.run(nas, now=datetime(2026, 12, 21, 8, 30)) == 0                # nothing repeats

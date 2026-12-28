@@ -6,14 +6,14 @@ An add-on is a folder (addons/<id> in the repository) holding:
   addon_<id>/    a Python package whose ADDON (an Addon, below) has its routes, tables and hooks
   web.js         its pages in the browser (built from web/ by esbuild; it calls OneNAS.register)
 
-OneNAS downloads an add-on from the same GitHub repository and version as itself (UPDATE_REPO at
+Nasby downloads an add-on from the same GitHub repository and version as itself (UPDATE_REPO at
 tag v<version>; the branch's newest commit if that version has no tag yet), so an add-on always
-matches the OneNAS running it and comes from the source you already trust for updates. Each
+matches the Nasby running it and comes from the source you already trust for updates. Each
 file's SHA-256 is checked against addon.json, and addon.json's against addons/index.json.
 
 Installing writes the files to ADDONS_DIR (inside the state folder, which the worker sees
 read-only), creates the add-on's tables and turns its routes on; nothing restarts. Removing turns
-it off and deletes its files; its data stays unless you ask for it to go too. After OneNAS is
+it off and deletes its files; its data stays unless you ask for it to go too. After Nasby is
 updated, the web container fetches the matching version of each installed add-on when it starts.
 For development and the tests, ONENAS_ADDONS_SRC points at a local addons/ folder instead.
 """
@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +37,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
+from psycopg.pq import TransactionStatus
 
 from . import __version__, accounts, config, db, rights
 
@@ -58,7 +60,7 @@ def source_dir() -> Path | None:
 
 @dataclass
 class Addon:
-    """What an add-on's Python package hands OneNAS (its ADDON)."""
+    """What an add-on's Python package hands Nasby (its ADDON)."""
     id: str
     routers: list[APIRouter] = field(default_factory=list)
     schema: Path | None = None                      # its CREATE TABLE IF NOT EXISTS … (safe to run every start)
@@ -73,7 +75,7 @@ class Addon:
     # Runs a container of its own (addons/<id>/compose.json; addon_services.py). Or a function(conn)
     # naming the ones wanted now, each in a file of its own (compose.<name>.json)
     services: bool | Callable[[Any], list[str]] = False
-    # Hooks OneNAS calls (each optional):
+    # Hooks Nasby calls (each optional):
     #   coming_up(conn, days, past) -> list of Due rows      (Coming up, the calendar feed, alerts)
     #   worker(conn) -> int                                   (background work; how much it did)
     #   tax_rentals(conn, year) -> list of rental totals      (the tax pack's rental section)
@@ -135,9 +137,13 @@ def hooks(name: str) -> list[Callable[..., Any]]:
 def call_all(name: str, *args: Any) -> list[Any]:
     """Each active add-on's hook, skipping one that fails (an add-on never breaks the core)."""
     out = []
+    conn = args[0] if args and hasattr(args[0], "transaction") else None
     for fn in hooks(name):
         try:
-            out.append(fn(*args))
+            # In a transaction (a round of the alerts) each has a part of its own: what the database refuses there is the end
+            # of all that comes after it, too
+            with conn.transaction() if conn and conn.info.transaction_status == TransactionStatus.INTRANS else nullcontext():
+                out.append(fn(*args))
         except Exception as e:
             log.warning("add-on hook %s failed: %s", name, e)
     return out
@@ -185,7 +191,7 @@ def load(xid: str, conn=None) -> Addon | None:
         try:
             man = _manifest(d)
             if man.get("version") != __version__:
-                raise RuntimeError(f"its files are for OneNAS {man.get('version')}, this is {__version__}")
+                raise RuntimeError(f"its files are for Nasby {man.get('version')}, this is {__version__}")
             if str(d) not in sys.path:
                 sys.path.insert(0, str(d))
             mod = importlib.import_module(f"addon_{xid}")
@@ -301,10 +307,10 @@ class Source:
         except UnicodeError:                                # the token goes in a header, which takes plain letters only
             raise HTTPException(502, "The GitHub token has a character in it that can't be in a token. Copy it again, all of it (Settings → Updates).")
         if r.status_code != 200:
-            raise HTTPException(502, "This version of OneNAS has no add-ons on GitHub. Update OneNAS first.")
+            raise HTTPException(502, "This version of Nasby has no add-ons on GitHub. Update Nasby first.")
         idx = r.json()
         if idx.get("version") != __version__:
-            raise HTTPException(409, f"Add-ons on GitHub are for OneNAS {idx.get('version')}. Update OneNAS (Settings → Updates) first.")
+            raise HTTPException(409, f"Add-ons on GitHub are for Nasby {idx.get('version')}. Update Nasby (Settings → Updates) first.")
         return idx
 
 
@@ -340,7 +346,7 @@ def _download(xid: str) -> Path:
         raise HTTPException(502, "The add-on's files don't match the list of add-ons (addon.json changed). Try again later.")
     man = json.loads(raw)
     if man.get("version") != __version__ or man.get("id") != xid:
-        raise HTTPException(409, "That add-on is for a different version of OneNAS")
+        raise HTTPException(409, "That add-on is for a different version of Nasby")
     base = addons_dir()
     base.mkdir(parents=True, exist_ok=True)
     tmp = base / f".{xid}.new"
@@ -451,8 +457,8 @@ def catch_up() -> None:
 
 def sync(conn) -> None:
     """At start (web container): fetch each installed add-on again if its files are missing or
-    for another version (OneNAS was updated), then load them all. Failures are kept for the
-    Add-ons page; the rest of OneNAS starts either way."""
+    for another version (Nasby was updated), then load them all. Failures are kept for the
+    Add-ons page; the rest of Nasby starts either way."""
     for xid in list(installed(conn, max_age=0)):
         d = addons_dir() / xid
         try:
@@ -466,7 +472,7 @@ def sync(conn) -> None:
         load(xid, conn)
 
 
-# What an existing NAS already uses, so updating to a OneNAS with add-ons keeps it on screen
+# What an existing NAS already uses, so updating to a Nasby with add-ons keeps it on screen
 USED = {"rentals": "SELECT 1 FROM properties LIMIT 1", "household": "SELECT 1 FROM inventory LIMIT 1"}
 WITH = {"rentals": ["taxes"]}
 

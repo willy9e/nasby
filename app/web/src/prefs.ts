@@ -46,7 +46,7 @@ const cur = <K extends PrefKey>(k: K): PrefValues[K] => (S.prefTarget ? (S.prefT
 let confirmWrapped = false;
 const native = window.confirm.bind(window);          // as the browser has it, before applyUi puts its own in the way
 /** A question with an option of its own ("Approving many at once: Ask first"). The one below asks only before something is deleted
-    as it comes, and would answer it yes without showing it. This one is shown unless OneNAS is to ask nothing at all. */
+    as it comes, and would answer it yes without showing it. This one is shown unless Nasby is to ask nothing at all. */
 export const askAnyway = (msg: string) => pref("ui.confirm") === "never" || native(msg);
 export function applyUi() {
   const d = document.documentElement;
@@ -57,7 +57,7 @@ export function applyUi() {
   if (!confirmWrapped) {
     confirmWrapped = true;
     // "Ask before" setting: always, only before deleting, or never. Which questions those are goes by their words: one that says
-    // what OneNAS would delete or forget needs one of these in it, or it's answered yes without anybody seeing it.
+    // what Nasby would delete or forget needs one of these in it, or it's answered yes without anybody seeing it.
     window.confirm = (msg?: string) => {
       const how = pref("ui.confirm");
       if (how === "never") return true;
@@ -198,7 +198,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
   ]],
   ["apps", "Apps", [
     { k: "apps.hide_stopped", label: "Stopped apps", opts: yes("Hide them", "Show them") },
-    { k: "apps.hide_onenas", label: "OneNAS's own containers", opts: yes("Hide them", "Show them") },
+    { k: "apps.hide_onenas", label: "Nasby's own containers", opts: yes("Hide them", "Show them") },
     { k: "apps.group", label: "Group by", opts: yes("Their compose project", "Don't group") },
     { k: "apps.pins", label: "Pinned to the top (one name per line)", list: "lines" },
     { k: "apps.alerts", label: "A newer image is published", opts: yes("Send an alert", "Just show it here"), owner: true },
@@ -270,7 +270,7 @@ function valueOf(el: HTMLInputElement): unknown {
   if (el.dataset.listv !== undefined) {
     return $$<HTMLInputElement>(`input[data-pref="${k}"][data-listv]`, el.closest(".prefsec") ?? document).filter(c => c.checked).map(c => c.dataset.listv ?? "");
   }
-  if (el.dataset.list === "lines") return el.value.split("\n").map(x => x.trim()).filter(Boolean);
+  if (el.dataset.list === "lines") return el.value.split("\n").filter(x => x.trim());          // as they are: a folder's name can end with a space
   if (el.type === "checkbox") return el.checked;        // a tick box on its own is a yes or a no (its value is always "on")
   if (el.dataset.num) return Number(el.value);
   if (el.value === "true" || el.value === "false") return el.value === "true";

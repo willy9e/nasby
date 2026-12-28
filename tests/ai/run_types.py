@@ -1,4 +1,4 @@
-"""Which document types a model mixes up: papers.py's made-up papers, asked OneNAS's own question. From the repository:
+"""Which document types a model mixes up: papers.py's made-up papers, asked Nasby's own question. From the repository:
 
     MODEL=gemma4:e2b OLLAMA_URL=http://localhost:11434 DATABASE_URL=postgresql://x python tests/ai/run_types.py
 

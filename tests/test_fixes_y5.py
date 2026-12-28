@@ -393,7 +393,7 @@ def _ask(c, q, **more):
 
 
 def _total(c, q):
-    """The total OneNAS worked out for a question."""
+    """The total Nasby worked out for a question."""
     found = [x["totals"] for x in _ask(c, q) if "totals" in x]
     assert len(found) == 1, (q, found)
     return found[0]
@@ -466,7 +466,7 @@ def test_a_total_is_of_the_days_asked_about(ai, monkeypatch):
             wrong[when] = got
         told = " and ".join(f"from {a} to {b}" for a, b in days)
         if f"that mention hvac {told}: ${_bills(*days):,.2f} in all" not in sent[0]:
-            wrong[when + ", as the AI is told"] = sent[0][sent[0].find("Total OneNAS worked out"):][:200]
+            wrong[when + ", as the AI is told"] = sent[0][sent[0].find("Total Nasby worked out"):][:200]
     assert not wrong
     # the card counts them and lists them, the newest first
     t = _total(ai, "How much did I spend on HVAC last month?")
@@ -603,7 +603,7 @@ def test_a_document_on_its_way_to_the_editor_isnt_to_be_kept(ed):
 
 
 def _report(cfg, name):
-    """What the editor's server tells OneNAS when a document it has open was saved, and where: the edited file is to be
+    """What the editor's server tells Nasby when a document it has open was saved, and where: the edited file is to be
     fetched from it under this name."""
     from addon_docedit import docedit
     said = {"key": cfg["document"]["key"], "status": 6, "url": f"http://x/office/cache/files/{name}", "users": ["owner"]}
@@ -617,7 +617,7 @@ class _Loop:
         self.cookie = "; ".join(f"{c.name}={c.value}" for c in ed.cookies.jar)
 
     async def ask(self, method, path, body=None):
-        """One request, as the web server hands it to OneNAS: (the answer's status, what it says)."""
+        """One request, as the web server hands it to Nasby: (the answer's status, what it says)."""
         from onenas import api
         path, _, query = path.partition("?")
         sent = [{"type": "http.request", "body": json.dumps(body).encode() if body is not None else b"", "more_body": False}]
@@ -647,7 +647,7 @@ def _kept(ed, item_id):
 
 
 def test_pages_are_answered_while_the_editor_saves_a_document(ed, monkeypatch):
-    """OneNAS fetched the edited document from the editor's server, and wrote it, in the one place where every request is
+    """Nasby fetched the edited document from the editor's server, and wrote it, in the one place where every request is
     answered from. Until that was done, up to two minutes with a server slow to answer, nobody's page got anything."""
     from addon_docedit import docedit
     doc = _file("Docs/plan.txt", b"first draft")

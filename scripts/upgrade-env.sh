@@ -1,5 +1,5 @@
 #!/bin/sh
-# Brings an older OneNAS .env up to date. install.sh and the updater run it before every
+# Brings an older Nasby .env up to date. install.sh and the updater run it before every
 # (re)build, so it must be safe to run again and again. Usage: sh upgrade-env.sh /path/to/onenas
 #
 # - Settings named HUB_* before 0.1.0 are renamed to ONENAS_* (same value).
@@ -98,7 +98,7 @@ if ! has COMPOSE_FILE; then add COMPOSE_FILE "$CF"
 elif [ "$(get COMPOSE_FILE)" != "$CF" ] && get COMPOSE_FILE | grep -q '^docker-compose.yml'; then edit "s|^COMPOSE_FILE=.*|COMPOSE_FILE=$CF|"
 fi
 
-# Inside the updater container (OneNAS's folder is mounted at /app, with Docker's socket). This file
+# Inside the updater container (Nasby's folder is mounted at /app, with Docker's socket). This file
 # comes from the new version, so what's here works even when the updater itself is an older one.
 if [ "$DIR" = /app ] && [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1; then
   cd "$DIR"

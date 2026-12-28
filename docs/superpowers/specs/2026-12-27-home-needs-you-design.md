@@ -50,7 +50,7 @@ Needs you · 3
 ## Calls made by the builder (not decided by the owner)
 
 - ~~The gold hero block goes away.~~ Overruled by the owner on reading this: "keep the gold hero look to it so it stands out". The whole card is in the hero's color, and the hold is a panel of its own inside it, in the warning's color. The hero's sentence and folders live on in the review row.
-- The explanatory line "OneNAS worked out where they belong. Nothing moves until you approve it." moves into the opened part of the review row.
+- The explanatory line "Nasby worked out where they belong. Nothing moves until you approve it." moves into the opened part of the review row.
 - Rows are closed at first, including when there is only one row.
 
 ## Left to the builder

@@ -482,12 +482,13 @@ def test_the_top_line_of_duplicates_and_similar_photos_counts_down_as_sets_are_s
     assert "simLess" not in keep[keep.index("// Some couldn't be moved"):]          # with some of them stuck it's still a group
     assert "simLess" not in skip                                                   # and so is one that's only left for now: nothing is told to the NAS
     # which is what the NAS says: a group whose others went is no group, one that's left alone is one
-    from onenas import db
+    from onenas import db, extract
     with db.connect() as c:
         for g, look in (("Beach", 12345), ("Party", 777000)):
-            for n in "ab":
-                iid = _copy(f"Y6/{g}/{n}.jpg", f"{g} {n}".encode(), hash=f"{g}{n}".ljust(12, "0"))
-                c.execute("UPDATE items SET phash = %s, sharp = 9, px = 12000000 WHERE id = %s", (look, iid))
+            for n in "ab":              # with its checksum: the one that stays is read again before the other goes
+                iid = _copy(f"Y6/{g}/{n}.jpg", f"{g} {n}".encode())
+                c.execute("UPDATE items SET phash = %s, sharp = 9, px = 12000000, hash = %s WHERE id = %s",
+                          (look, extract.file_hash(_full(f"Y6/{g}/{n}.jpg"), len(f"{g} {n}")), iid))
     d = nas.get("/api/similar").json()
     assert d["total"] == 2
     g = d["groups"][0]
@@ -580,7 +581,7 @@ def test_a_group_approved_takes_a_file_where_it_was_typed_to_go_also_when_its_no
     group = {"action": "approve", "group": {"by": "to", "key": "Y6/Out"}}
     r = nas.post("/api/suggestions/bulk", json={**group, "places": {str(a): "Y6/Taxes", str(b): "_to_delete/b.pdf", str(d): "Y6/Taxes/d.pdf"}}).json()
     assert sorted(r["done"]) == [sa, sc] and [f["id"] for f in r["failed"]] == [sb] and r["failed"][0]["error"]
-    # to the place typed, by the same rules as Approve beside the file: a folder means into it, and OneNAS's own folders are refused
+    # to the place typed, by the same rules as Approve beside the file: a folder means into it, and Nasby's own folders are refused
     assert there("Y6/Taxes/a.pdf") and there("Y6/Out/c.pdf") and not there("Y6/Out/a.pdf")
     # one that can't go there waits where it is: it isn't taken to the suggested place instead. And one of another group isn't touched
     assert there("Y6/In/b.pdf") and there("Y6/In/d.pdf") and sorted(s["id"] for s in nas.get("/api/suggestions").json()) == [sb, sd]

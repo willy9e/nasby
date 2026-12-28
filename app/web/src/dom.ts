@@ -54,10 +54,10 @@ export const dirOf = (p: string) => p.includes("/") ? p.slice(0, p.lastIndexOf("
 export interface ApiOpts { method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH"; body?: unknown; headers?: Record<string, string> }
 
 /** For fetch(…).catch(noAnswer), here and in a page that asks the NAS by itself. A request that gets no answer at all (the NAS is restarting,
- *  the Wi-Fi dropped) fails in OneNAS's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
+ *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
 export const noAnswer = (): never => { throw new Error("The NAS didn't answer. Check the connection and try again."); };
 
-/** Calls OneNAS's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
+/** Calls Nasby's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
 export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const body = opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
@@ -211,7 +211,7 @@ export const typeName = (t: string) => t === "other" ? "Uncategorized" : t;
 
 export const SORT_LABEL: Record<string, string> = { relevance: "Best match", newest: "Newest", oldest: "Oldest", largest: "Largest", smallest: "Smallest", name: "Name" };
 
-/** The element an event happened on (clicks and changes in OneNAS always land on elements). */
+/** The element an event happened on (clicks and changes in Nasby always land on elements). */
 export const tgt = (e: Event) => e.target as HTMLInputElement;
 
 /** A value the page needs at this point: a clear error (shown by guard) instead of a crash if it's missing. */

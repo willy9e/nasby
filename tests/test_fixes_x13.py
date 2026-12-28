@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from conftest import client, reset_db
-from test_drive_details import drives  # noqa: F401  (a fixture: a NAS with two drives, and the folder health.sh and OneNAS share)
+from test_drive_details import drives  # noqa: F401  (a fixture: a NAS with two drives, and the folder health.sh and Nasby share)
 
 NAS = "/tmp/nas2"
 
@@ -130,7 +130,7 @@ def test_a_json_of_somebodys_own_comes_along_from_icloud_too(imp):
 
 
 def test_a_photos_record_is_left_out_in_any_language(imp):
-    """Google calls the folder by the account's language ("Google Foto", "Zdjęcia Google"), and OneNAS knows it by two
+    """Google calls the folder by the account's language ("Google Foto", "Zdjęcia Google"), and Nasby knows it by two
     names. A photo's record is known by what it says, too: else each of them came along, one for every photo."""
     at = datetime(2019, 7, 4, 12)
     year, taken = "Takeout/Google Foto/Foto da 2019", _record(at)
@@ -348,7 +348,7 @@ def test_a_broken_link_in_an_unpacked_export_costs_only_itself(imp):
 
 
 def test_a_folder_that_cant_be_opened_is_told_not_left_out(imp):
-    """In an unpacked export, one OneNAS may not look into was left out, and the result didn't say so."""
+    """In an unpacked export, one Nasby may not look into was left out, and the result didn't say so."""
     if os.geteuid() == 0:
         pytest.skip("the system's own account may open everything")
     c, top = imp, _unpack("Takeout", {"Drive/a.txt": "a", "Drive/private/b.txt": "b", "Drive/names only/c.txt": "c"})
@@ -407,7 +407,7 @@ JULY, FIRST, SECOND = "Photos/Imported/Google/2019/07", datetime(2019, 7, 4, 12)
     (["IMG_7.JPG", "IMG_7.MOV"], ["IMG_7.JPG", "IMG_7.MOV"], {"IMG_7.JPG": 1, "IMG_7.MOV": 1, "IMG_7 (2).JPG": 2, "IMG_7 (2).MOV": 2})])
 def test_a_live_photos_clip_goes_beside_its_own_photo(imp, one, two, want):
     """Two phones with a photo of one name in one month. The second one's became "IMG_7 (2).JPG", and its clip, whose
-    name was free, IMG_7.MOV: beside the first phone's photo, and OneNAS played it with that."""
+    name was free, IMG_7.MOV: beside the first phone's photo, and Nasby played it with that."""
     c, exports = imp, [_phone(1, one, FIRST), _phone(2, two, SECOND)]
     st = _run(c, exports)
     assert (st["state"], st["imported"], st["errors"]) == ("done", len(one) + len(two), []) and _whose(JULY) == want, _whose(JULY)
@@ -449,7 +449,7 @@ def test_a_live_photos_two_halves_find_each_other_again(imp):
                 conn.execute("DELETE FROM items WHERE name = %s", (lost,))
             st = _run(c, exports)
             assert st["imported"] == 1 and _whose(JULY) == want, (lost, read, _whose(JULY))
-    _read()                                                        # and that's how OneNAS plays them
+    _read()                                                        # and that's how Nasby plays them
     with db.connect() as conn:
         rows = conn.execute("SELECT id, path, sensitive FROM items WHERE path LIKE 'Photos/%%' ORDER BY path").fetchall()
         ids = {os.path.basename(r["path"]): r["id"] for r in rows}
@@ -463,7 +463,7 @@ def test_a_live_photos_two_halves_find_each_other_again(imp):
 
 def test_what_was_imported_before_a_stop_or_a_failure_is_found_at_once_too(imp, monkeypatch):
     """Only an import that ended well asked for a scan. After Stop, or on a full NAS, what had been imported was on
-    the disk, and in OneNAS up to an hour later."""
+    the disk, and in Nasby up to an hour later."""
     from types import SimpleNamespace
     from onenas import db, importer
     c, save = imp, importer._save
@@ -604,7 +604,7 @@ def test_a_live_photo_in_two_parts_stays_together_whatever_each_half_goes_by(imp
     (["IMG_12.MOV"], ["IMG_12.MOV", "IMG_12.JPG"], {"IMG_12.MOV": 1, "IMG_12 (2).JPG": 2, "IMG_12 (2).MOV": 2})])
 def test_what_has_no_date_isnt_put_beside_somebody_elses(imp, one, two, want):
     """What was saved from a message has no date in it, and all of that goes in the month of the download, from every phone.
-    One's picture came beside the other's video of that name, and OneNAS showed the two as one Live Photo: the video was gone."""
+    One's picture came beside the other's video of that name, and Nasby showed the two as one Live Photo: the video was gone."""
     c, month, exports = imp, f"Photos/Imported/iCloud/{datetime.now():%Y/%m}", []
     for phone, names in ((1, one), (2, two)):
         os.makedirs(os.path.join(NAS, "X13", f"phone {phone}"))
@@ -668,7 +668,7 @@ def test_the_page_counts_every_file_that_failed(imp):
     _pack("takeout-20261202T000000Z-001.zip", {"Takeout/Drive/a.txt": "a" * 1000})
     st = _run(c, [_cut("takeout-20261202T000000Z-001.zip")])       # an export that can't be read is one of them
     assert (st["failed"], len(st["errors"])) == (1, 1), st
-    # an import that an older OneNAS did has no such number: then it's the ones that are listed, as before
+    # an import that an older Nasby did has no such number: then it's the ones that are listed, as before
     with db.connect() as conn:
         importer._save(conn, {k: v for k, v in st.items() if k != "failed"})
     assert "failed" not in c.get("/api/import").json()["status"]
@@ -714,7 +714,7 @@ def test_a_second_drives_self_test_waits_for_the_first_to_be_taken(drives, monke
 
 def test_health_sh_starts_both_drives_self_tests(drives, tmp_path, monkeypatch):  # noqa: F811
     """health.sh itself, ten times as fast, with a smartctl that only writes down what it's asked. It looked for a request
-    every thirty seconds, three times as long as OneNAS lets the second drive wait for its turn."""
+    every thirty seconds, three times as long as Nasby lets the second drive wait for its turn."""
     from onenas import health
     c, tmp = drives
     asked, bin_, now = tmp / "asked", tmp / "bin", str(int(time.time()))
@@ -742,7 +742,7 @@ def test_health_sh_starts_both_drives_self_tests(drives, tmp_path, monkeypatch):
             assert r.json() == {"ok": True}, (key, r.text)
         want = ["-t short -d sat /dev/sda", "-t short -d nvme /dev/nvme0"]
         assert until(2) == want
-        (tmp / "health-test").write_text("/dev/sda sat\n")         # an older OneNAS asks in the same words
+        (tmp / "health-test").write_text("/dev/sda sat\n")         # an older Nasby asks in the same words
         assert until(3) == [*want, want[0]]
     finally:
         os.killpg(p.pid, signal.SIGKILL)

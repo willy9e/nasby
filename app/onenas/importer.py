@@ -8,7 +8,7 @@ Imports/iCloud. A file already on the NAS (the same contents anywhere) is skippe
 repeat a photo, or a second export, add nothing twice. Photo dates come from the export's own
 records (Google's .json beside each photo, or iCloud's "Photo Details.csv", which can be in another
 part of an export that came in several), then the photo's EXIF or the date in the video, then the
-date in the archive, and are set as the file's date, which is what OneNAS and most photo apps sort
+date in the archive, and are set as the file's date, which is what Nasby and most photo apps sort
 by. The clip of a Live Photo goes by its photo. The parts of an export can be imported together or one
 after another: a photo that had to be put under the archive's date, for want of its record, gets its
 date and goes to its month when a later import brings the record (_put_right, _redate), and a record
@@ -41,7 +41,7 @@ from typing import IO, Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, extract, formats, locked, organize, scanner
+from . import accounts, activity, config, db, extract, formats, locked, organize, scanner, storage
 
 log = logging.getLogger("onenas.importer")
 router = APIRouter()
@@ -49,7 +49,7 @@ _lock = threading.Lock()
 _wanted = threading.Event()          # somebody starts an import and waits for _lock (_clear lets go of it then)
 VIDEO = {".mp4", ".mov", ".m4v", ".avi", ".3gp", ".mkv", ".webm", ".mts"}
 MEDIA = VIDEO | {".jpg", ".jpeg", ".png", ".heic", ".heif", ".gif", ".webp", ".tif", ".tiff", ".bmp", ".avif", ".jxl", ".dng", ".raw", ".cr2", ".nef", ".arw"}
-# What Google calls the folder of Google Photos in its export, in the languages OneNAS knows that in: it's named in the
+# What Google calls the folder of Google Photos in its export, in the languages Nasby knows that in: it's named in the
 # account's own. In any other language the folder is known by the records in it (_named).
 PHOTOS = (r"google (?:photos|fotos|foto|foto['’]s|фото|снимки|kuvat|fotók|fotoğraflar|fotod|φωτογραφίες|フォト|포토|相册|相簿)"
           r"|(?:fotky|zdjęcia|φωτογραφίες) google")
@@ -258,7 +258,7 @@ def _rel(full: str) -> str:
 
 def _apart(rel: str) -> bool:
     """Is that a place whose files aren't for everybody who may look into Imports? In somebody's private folder, left out of
-    OneNAS, or among what was deleted: a recycle bin has that of private and of locked folders too."""
+    Nasby, or among what was deleted: a recycle bin has that of private and of locked folders too."""
     parts = rel.split("/")
     return (accounts._in(rel, [config.HOMES_FOLDER, *config.EXCLUDE_FOLDERS]) or parts[0] in scanner.ALWAYS_SKIP
             or any(p in scanner.SYSTEM_DIRS for p in parts))
@@ -298,7 +298,7 @@ def _folder(full: str, shut: Collection[str] = ()) -> tuple[list[Entry], Callabl
     real = os.path.realpath(full)
     own: set[str] = set()               # the files met in here, by where they really are
     others = {*_archives(full), *_takeouts(full, shut)}       # exports of their own, not files of this one
-    # A folder that the owner left out of OneNAS stays out of Imports too. But not when the export is in one: that's what was chosen
+    # A folder that the owner left out of Nasby stays out of Imports too. But not when the export is in one: that's what was chosen
     left_out = [] if accounts._in(_rel(full), config.EXCLUDE_FOLDERS) else config.EXCLUDE_FOLDERS
     # A Mac unpacks every part of a Takeout beside the last one: Takeout, "Takeout 2", "Takeout 3". The number
     # is left off: where a file goes, and which record is a photo's, is found by its path in the export.
@@ -310,7 +310,7 @@ def _folder(full: str, shut: Collection[str] = ()) -> tuple[list[Entry], Callabl
 
     def itself(p: str) -> str:
         """Where the contents of one of these are: its own place, or for a link another file of this export's. A link can lead
-        to anything on the disk, outside OneNAS's folders or in a locked one. What it led to was copied into Imports, for
+        to anything on the disk, outside Nasby's folders or in a locked one. What it led to was copied into Imports, for
         everybody to read who may look in there. Asked whenever a file is opened: that can be hours after the folder was gone
         through, and by then it can have been locked, or the file or a folder on the way to it have become a link."""
         to = os.path.realpath(p)
@@ -327,7 +327,7 @@ def _folder(full: str, shut: Collection[str] = ()) -> tuple[list[Entry], Callabl
 
     def refused(ex: OSError) -> None:
         """What can't be looked at is told with the files that couldn't be imported, when its turn comes. One broken
-        link used to end the whole import, and a folder that OneNAS may not open was left out without a word."""
+        link used to end the whole import, and a folder that Nasby may not open was left out without a word."""
         p = str(ex.filename)
         if p == full:
             raise ex                    # the export itself: run() says that nothing in it can be read
@@ -350,7 +350,7 @@ def _folder(full: str, shut: Collection[str] = ()) -> tuple[list[Entry], Callabl
                 out.append(_refused(inside(p), None, "it's a locked folder: what's in there wasn't imported"))
             elif accounts._in(_rel(p), left_out):
                 dirs.remove(d)
-                out.append(_refused(inside(p), None, "it's a folder that's left out of OneNAS: what's in there wasn't imported"))
+                out.append(_refused(inside(p), None, "it's a folder that's left out of Nasby: what's in there wasn't imported"))
         for n in names:
             if dp == full and n in others:
                 continue
@@ -454,7 +454,7 @@ def _product(path: str) -> str:
 def _named(dates: Collection[str], paths: Collection[str] = ()) -> set[str]:
     """What the folder of Google Photos is called in this export, in lower case, going by what's in it: the folder right
     under Takeout that has albums with Google's records of their photos (google_dates). Google names it in the
-    account's language, and OneNAS knew it as Google Photos and Google Fotos: from an export in Italian or Polish
+    account's language, and Nasby knew it as Google Photos and Google Fotos: from an export in Italian or Polish
     ("Google Foto", "Zdjęcia Google") the photos went to Imports as files, not to Photos/Imported by year and month.
     With it that folder's path and those of the albums that have such records: only in those is a .json taken for one of
     Google's (_own). A part of an export that has photos and none of the records (`paths`: what's in it) shows the folder by
@@ -505,7 +505,7 @@ def _beside(paths: Collection[str]) -> set[str]:
 
 def _own(path: str, kind: str, dates: dict[str, float] | None = None, named: Collection[str] = ()) -> bool:
     """Is this one of the files Google adds to its export for itself (OWN)? The folder of Google Photos has another
-    name in some languages ("Google Foto", "Zdjęcia Google"): where OneNAS doesn't know that, it's every .json in an
+    name in some languages ("Google Foto", "Zdjęcia Google"): where Nasby doesn't know that, it's every .json in an
     album with records in it, and beside the albums (named). And it has none when only one year's folder in it was picked:
     there a photo's record is one google_dates found a date in. What's in any other folder of a Takeout is somebody's own,
     also the record of a photo that they keep in their Drive, whatever that's called in their language."""
@@ -569,7 +569,7 @@ def target(path: str, kind: str, when: float | None, named: Collection[str] = ()
 def _stays(path: str, dest_rel: str) -> bool:
     """Does this file of an export stay inside the folders an import fills? Where a file goes is made
     from its own name in the export, and a name with ".." in it led out of them: into another
-    account's folder, or out of the NAS altogether, anywhere OneNAS can write. No real export has
+    account's folder, or out of the NAS altogether, anywhere Nasby can write. No real export has
     such a name; an archive made to do harm has. So the name is checked, and then the place itself."""
     if ".." in path.replace("\\", "/").split("/"):
         return False
@@ -801,10 +801,10 @@ def _spot(full: str, tmp: str, size: int, h: str, when: float | None, half: bool
     """Where a file (unpacked as tmp) goes that's bound for `full`: there, or under a numbered name when that's taken
     ("name (2).jpg", as organize._unique names them). And whether this very file is at one of those already. The list of
     what's on the NAS only has the files the worker has read, and after a big import that takes it hours. An import
-    started again before then (after Stop, a full disk, or a restart of OneNAS in the middle) brought each of those files
+    started again before then (after Stop, a full disk, or a restart of Nasby in the middle) brought each of those files
     a second time.
 
-    A photo and a clip of one name are one Live Photo to OneNAS. So for either of those (half) a name is taken too when
+    A photo and a clip of one name are one Live Photo to Nasby. So for either of those (half) a name is taken too when
     another picture's photo or clip has it, one that isn't of the same moment. Two phones have an IMG_7 in one month:
     the second one's photo became "IMG_7 (2)", and its clip, IMG_7.MOV, was played with the first one's."""
     base, ext = os.path.splitext(full)
@@ -843,7 +843,7 @@ def _present(conn, unpacked: list[str]) -> set[str]:
 
 
 # For a query on items: what no import that writes down where a photo waits for its date (import_left) can have brought, and
-# nobody has changed since OneNAS first saw it. (For a year is how long that's kept.)
+# nobody has changed since Nasby first saw it. (For a year is how long that's kept.)
 BEFORE = """(added_at < greatest((SELECT value::timestamptz FROM state WHERE key = 'import_left_since'), now() - interval '1 year')
              AND changed_at IS NULL) AS before"""
 
@@ -878,7 +878,7 @@ class _Unsure:
     def _meet(self) -> dict[tuple[int, int], list[str]]:
         from . import storage
         conn, met, batch = self.conn, {}, []        # type: ignore[var-annotated]
-        shut = {*locked.folders(conn), *config.EXCLUDE_FOLDERS, *storage.offline(conn), *storage.removed(conn)}
+        shut = {*locked.folders(conn), *scanner.locked_roads(conn), *config.EXCLUDE_FOLDERS, *storage.offline(conn), *storage.removed(conn)}
 
         def put() -> None:
             for r in conn.execute(f"""SELECT path, size, at FROM unnest(%s::text[], %s::bigint[], %s::bigint[]) AS n(path, size, at)
@@ -886,7 +886,8 @@ class _Unsure:
                                   (*(list(x) for x in zip(*batch, strict=True)), self.unpacked)):
                 met.setdefault((r["size"], r["at"]), []).append(os.path.join(config.DATA_ROOT, r["path"]))
             batch.clear()
-        for full, st in scanner.walk(config.DATA_ROOT, shut, [d["name"] for d in storage.configured(conn)]):
+        # A locked folder that was renamed over the network since the last scan is found and locked on the way, as by a scan
+        for full, st in scanner.walk(config.DATA_ROOT, shut, [d["name"] for d in storage.configured(conn)], locks=scanner.Locks(conn)):
             rel = os.path.relpath(full, config.DATA_ROOT)
             if _text(rel) != rel:       # the list has none of those
                 continue
@@ -909,7 +910,7 @@ def _on_nas(conn, tmp: str, h: str, unpacked: list[str], large: bool, brought: l
 
     The list is as old as the last scan. Who took away what an import had brought, to start over, and imported again
     within the hour was told that all of it was "already on the NAS", and who deleted the export after that had lost
-    it. So one of those files has to be there still, as OneNAS last saw it (on_disk) or with the same in it. Or it's
+    it. So one of those files has to be there still, as Nasby last saw it (on_disk) or with the same in it. Or it's
     somewhere else since (unsure.moved).
 
     For a file of over 64 MB (large) that's not enough. Its checksum is of its size and of three pieces of it, the start,
@@ -924,7 +925,7 @@ def _on_nas(conn, tmp: str, h: str, unpacked: list[str], large: bool, brought: l
 
 
 def _as_before(e: Entry, tmp: str, shut: Collection[str]) -> bool:
-    """Is a file (unpacked as tmp) where an older OneNAS put it, from an archive with two Takeouts in it: "Imports/Google
+    """Is a file (unpacked as tmp) where an older Nasby put it, from an archive with two Takeouts in it: "Imports/Google
     Dad/Takeout/Drive/…"? By that name it's in an unpacked export, and those don't count as being on the NAS (_present). So
     all of it came a second time, to where it goes now. Only that very place: anywhere else it can be an export that somebody
     has unpacked in Imports, to delete it afterwards."""
@@ -1049,8 +1050,8 @@ def _settled(conn, dest: str) -> None:
 
 
 def _dateless(conn, r: dict[str, Any], at: float, month: str, when: float | None) -> bool:
-    """Did an older OneNAS put this photo there (its row; `at`: the file's date) for want of a date? It wrote nothing down. So by
-    what an import gave such a photo: the date of the download, and that month. That's from not long before OneNAS first saw
+    """Did an older Nasby put this photo there (its row; `at`: the file's date) for want of a date? It wrote nothing down. So by
+    what an import gave such a photo: the date of the download, and that month. That's from not long before Nasby first saw
     it, and the photo itself knows nothing of it.
 
     Not one that somebody has given another date since, or moved there, nor one that was put back there in History. And with
@@ -1121,7 +1122,7 @@ def _begun(sources: list[str]) -> dict[str, Any]:
 
 
 def _clear(root: str, leave: Callable[[], bool] = lambda: False) -> None:
-    """Takes away what an import that was cut off left behind: the file it was unpacking when the power went or OneNAS
+    """Takes away what an import that was cut off left behind: the file it was unpacking when the power went or Nasby
     was restarted (UNFINISHED). Scans leave that name out, so it was on no list, and it stayed for good, taking up
     room, unless a later import happened to unpack into the very same folder. Only a file of that name, only in the
     folders an import fills, and only by who holds _lock: there's one import at a time, so none is being written now."""
@@ -1175,7 +1176,10 @@ def run(conn, sources: list[str]) -> dict[str, Any]:
         return True
 
     def folder_for(full: str) -> str:
-        """Makes a folder, and writes down which of those on the way there it had to make."""
+        """Makes a folder, and writes down which of those on the way there it had to make. Not where a drive isn't connected: Photos
+        can be one that was added, or a link to a folder on one, and what's unpacked would be in the NAS's own folder at its place."""
+        if why := storage.not_there(conn, os.path.relpath(os.path.realpath(full), os.path.realpath(root))):
+            raise RuntimeError(why)
         new, p = [], full
         while not os.path.isdir(p) and len(p) > len(root):
             new.append(p)
@@ -1255,7 +1259,7 @@ def run(conn, sources: list[str]) -> dict[str, Any]:
                 there: set[str] = set()
                 if src in unpacked and kind == "other" and not re.search(UNPACKED, f"{src}/"):
                     there = {r["hash"] for r in conn.execute("SELECT hash FROM items WHERE hash IS NOT NULL AND starts_with(path, %s)", (f"{src}/",))} - have
-                # A Live Photo is a photo and a short clip of the same name, and OneNAS plays it when the two are
+                # A Live Photo is a photo and a short clip of the same name, and Nasby plays it when the two are
                 # in one folder. So a clip without a record goes by its photo's date, and after it, whatever date
                 # is in the clip. (live: their path without the extension → that date, once it's known)
                 photos = {posixpath.splitext(e.path)[0] for e, t in todo if _half(t, STILL)}
@@ -1433,7 +1437,7 @@ def run(conn, sources: list[str]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- API
 def candidates(conn) -> list[dict[str, Any]]:
-    """Exports OneNAS can see: archives named like Takeout's or iCloud's, the folders they were unpacked into
+    """Exports Nasby can see: archives named like Takeout's or iCloud's, the folders they were unpacked into
     (FOLDER; for "Takeout 2" see _folder), and an iCloud folder with Apple's list of the photos' dates in it."""
     sc, sp = accounts.scope_sql()
     archive = f"lower(name) ~ '{EXPORT}'"
@@ -1453,10 +1457,10 @@ def candidates(conn) -> list[dict[str, Any]]:
 
 
 def settle(conn) -> dict[str, Any] | None:
-    """How the import is getting on, or how the last one ended. (Also asked when OneNAS starts, for one that a restart cut off.)
+    """How the import is getting on, or how the last one ended. (Also asked when Nasby starts, for one that a restart cut off.)
 
     An import is a thread of this process. It holds _lock from before it writes "running" until it has written how it
-    ended, so "running" with the lock free is what a restart of OneNAS in the middle left behind. Nothing ever changed it:
+    ended, so "running" with the lock free is what a restart of Nasby in the middle left behind. Nothing ever changed it:
     the page said Importing for ever, Stop did nothing and the exports stayed hidden, so it couldn't be started again.
     And the file it was unpacking then, under its hidden name, took up room until the next import, if there ever was one."""
     st = status(conn)
@@ -1468,7 +1472,7 @@ def settle(conn) -> dict[str, Any] | None:
         st = status(conn)
         if st and st.get("state") == "running":
             st["state"] = "failed"
-            st["message"] = "Stopped when OneNAS restarted. Import again to go on: what's already here is skipped."
+            st["message"] = "Stopped when Nasby restarted. Import again to go on: what's already here is skipped."
 
             def tidy() -> None:
                 try:
@@ -1488,11 +1492,11 @@ def settle(conn) -> dict[str, Any] | None:
 
 
 def at_start() -> None:
-    """When OneNAS starts: settles an import that was cut off when it last stopped."""
+    """When Nasby starts: settles an import that was cut off when it last stopped."""
     try:
         with db.connect() as c:
             settle(c)
-    except Exception as ex:             # the disk is full, say: OneNAS starts all the same
+    except Exception as ex:             # the disk is full, say: Nasby starts all the same
         log.warning("couldn't tidy up after an import that was cut off: %s", ex)
 
 
@@ -1519,11 +1523,11 @@ def start(request: Request, body: dict = Body(...)):
         rel = organize.picked(str(p))
         full = os.path.join(config.DATA_ROOT, rel or "")
         if not rel or not (os.path.isdir(full) or (os.path.isfile(full) and ARCHIVE.search(rel))):
-            raise HTTPException(400, f"Not an export OneNAS can read: {p}")
+            raise HTTPException(400, f"Not an export Nasby can read: {p}")
         # What's imported can be read by everybody who may look into Imports
         leads = os.path.relpath(os.path.realpath(full), os.path.realpath(config.DATA_ROOT)).replace(os.sep, "/")
         if leads == ".." or leads.startswith("../"):
-            raise HTTPException(400, f"{rel} is a link that leads out of OneNAS's folders. Choose the export itself")
+            raise HTTPException(400, f"{rel} is a link that leads out of Nasby's folders. Choose the export itself")
         if leads == ".":
             raise HTTPException(400, f"{rel} is a link that leads to all of the NAS. Choose the export itself")
         if locked.is_locked(None, rel, shut) or locked.is_locked(None, leads, shut):
@@ -1542,7 +1546,7 @@ def start(request: Request, body: dict = Body(...)):
                 raise HTTPException(400, f"{away} is in a locked folder. Move the export out of it first, or choose the others by themselves")
             packed = [f"{rel}/{n}" for n in _archives(full)]
             if not ones and not packed:
-                raise HTTPException(400, f"{rel} is where OneNAS puts what it has imported, and there's no export in it. Choose the export itself")
+                raise HTTPException(400, f"{rel} is where Nasby puts what it has imported, and there's no export in it. Choose the export itself")
             srcs += packed
         else:                   # with what else is in there. What's locked in it is told then (_folder)
             ones = [one for one in ones if not locked.is_locked(None, one, shut)] + [rel]
@@ -1551,6 +1555,9 @@ def start(request: Request, body: dict = Body(...)):
     srcs = list(dict.fromkeys(srcs))      # one named twice would only be unpacked twice
     if not srcs:
         raise HTTPException(400, "Choose an export")
+    with db.connect() as c:     # said now, and not by an import that stops at its first folder (folder_for)
+        if why := storage.not_there(c, INTO[0].rstrip("/")):
+            raise HTTPException(409, why)
     _wanted.set()
     try:
         # Not at once: settle holds it too, to look at what a restart left and to clear that away

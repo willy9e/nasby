@@ -47,7 +47,7 @@ def test_add_use_remove(bare, monkeypatch):
     assert inv["installed"] and inv["running"] and inv["problem"] == ""
     assert [e["id"] for e in cl.get("/api/config").json()["addons"]] == ["household"]
     js = cl.get("/addons/household/web.js")
-    assert js.status_code == 200 and "javascript" in js.headers["content-type"] and "OneNAS" in js.text
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"] and "Nasby" in js.text
     # its pages and its dates in Coming up
     soon = (date.today() + timedelta(days=20)).isoformat()
     it = cl.post("/api/inventory", json={"name": "Dishwasher", "warranty_until": soon}).json()
@@ -81,13 +81,13 @@ def test_downloads_are_checked(bare, monkeypatch):
     GH_ADDONS.update(tag=False, tamper="")
     assert cl.post("/api/addons/taxes").status_code == 200
     cl.request("DELETE", "/api/addons/taxes", json={})
-    # GitHub has moved on to a newer OneNAS: update first
+    # GitHub has moved on to a newer Nasby: update first
     GH_ADDONS.update(index_version="9.9.9")
     r = cl.post("/api/addons/taxes")
-    assert r.status_code == 409 and "Update OneNAS" in r.json()["detail"]
+    assert r.status_code == 409 and "Update Nasby" in r.json()["detail"]
     addons._catalog = (0.0, [], "")
     lst = cl.get("/api/addons?fresh=1").json()
-    assert "Update OneNAS" in lst["error"]
+    assert "Update Nasby" in lst["error"]
     GH_ADDONS.update(tag=True, tamper="", index_version="")
 
 

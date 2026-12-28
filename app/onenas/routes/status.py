@@ -68,12 +68,12 @@ def get_analytics(request: Request):
         raw = db.get_state(c, "analytics_volume")
         running = _measuring(c)
         fc = analytics.forecast(c)
-        shut = locked.closed(c, request)
+        among = analytics.locked_too(c, locked.closed(c, request))      # what's locked and closed in this browser, on an added drive too
     vol = json.loads(raw) if raw else None
     if vol:
         for k in ("folders", "backups"):        # the daily walk of the volume names folders as well
             vol[k] = [r for r in vol.get(k, []) if analytics.may_name(r["path"], vol)]
-        analytics.leave_locked(vol, shut)
+        analytics.leave_locked(vol, among)
         for k in ("home", "host", "tops", "main"):      # what the walk noted for that, and no part of the answer
             vol.pop(k, None)
         for b in vol["backups"]:
@@ -83,12 +83,12 @@ def get_analytics(request: Request):
 
 
 @router.get("/api/analytics/recycle")
-def get_recycle():
+def get_recycle(request: Request):
     """What's in the NAS's own recycle folders, as last measured. Owner only: they hold what anyone deleted."""
     if not accounts.runs_it():
         raise HTTPException(403, "Only the owner can see the recycle bin")
     with conn() as c:
-        return {"bin": recycle.page(c), "running": _measuring(c)}
+        return {"bin": recycle.page(c, locked.closed(c, request)), "running": _measuring(c)}
 
 
 @router.get("/api/storage/forecast")
@@ -107,7 +107,7 @@ def analytics_scan():
 
 @router.get("/api/sidebar")
 def sidebar():
-    """The sidebar's bottom card: space on the NAS volume, OneNAS's own backups, and status."""
+    """The sidebar's bottom card: space on the NAS volume, Nasby's own backups, and status."""
     with conn() as c:
         raw = db.get_state(c, "analytics_volume")
         ai_ok = db.get_state(c, "ai_ok")
@@ -153,7 +153,9 @@ def get_config():
             "categories": config.CATEGORIES,
             "immich": immich.enabled(), "immich_url": config.IMMICH_PUBLIC_URL, "media_tabs": config.MEDIA_TABS, "music_menu": config.MUSIC_MENU, "library_menu": config.LIBRARY_MENU, "pictures": config.PICTURE_SEARCH,
             "move_waiting": waiting, "hold": bool(held),
-            "thumb_exts": thumbs.thumb_exts(), "archive_exts": archives.ARCHIVE_EXTS, "me": accounts.me(), "inbox": config.INBOX_FOLDER or "Scans",
+            "thumb_exts": thumbs.thumb_exts(), "archive_exts": archives.ARCHIVE_EXTS, "me": accounts.me(),
+            # With the inbox off, where this account's phone adds instead: an app uploads into the folder named here
+            "inbox": config.INBOX_FOLDER or accounts.phone_folder(), "inbox_off": not config.INBOX_FOLDER,
             "alerts": notify.enabled(), "addons": addons.for_config(), **_ui()}
 
 

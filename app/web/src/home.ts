@@ -21,7 +21,7 @@ const needRow = (ic: string, line: string, btn: string, inside: string) => `<det
 function reviewRow(g: Pick<SuggestionGroups, "total" | "groups">) {
   const one = g.total === 1;
   return needRow("review", `${g.total.toLocaleString()} file${one ? " is" : "s are"} waiting for your yes`, `<a class="btn sm" href="#/review">Review ${one ? "it" : "them"}</a>`,
-    `<p>OneNAS worked out where ${one ? "it belongs" : "they belong"}. Nothing moves until you approve it.</p>${g.groups.slice(0, 4).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><b>${x.n.toLocaleString()}</b></a>`).join("")}`);
+    `<p>Nasby worked out where ${one ? "it belongs" : "they belong"}. Nothing moves until you approve it.</p>${g.groups.slice(0, 4).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><b>${x.n.toLocaleString()}</b></a>`).join("")}`);
 }
 
 /** PDFs that need a password: opening one asks for it */
@@ -94,7 +94,7 @@ export async function viewHome() {
   cards.addons = addonCards;
   cards.recent = `<section class="hrecent"><a class="hhead" href="#/search?sort=newest"><h3>Recently added</h3>${icon("arrow")}</a>
       ${(recent.results || []).length ? `<div class="hthumbs">${recent.results.map(it => `<a href="javascript:void 0" data-act="open" data-id="${it.id}" title="${esc(it.name)}"><span class="tn">${thumbHTML(it)}</span><span class="small">${esc(it.title || it.name)}</span></a>`).join("")}</div>`
-        : lost.recent ? missing("recent") : `<div class="hempty">${icon("folder")}<span>Nothing indexed yet. OneNAS looks for new files every few minutes.</span></div>`}</section>`;
+        : lost.recent ? missing("recent") : `<div class="hempty">${icon("folder")}<span>Nothing indexed yet. Nasby looks for new files every few minutes.</span></div>`}</section>`;
   const order = [...pref("home.cards").filter(c => c in cards), ...Object.keys(cards).filter(c => !pref("home.cards").includes(c))].filter(c => mine(c) && !hide.has(c) && !(c === "recent" && !nRecent));
   // Review leads the page while something waits, unless it was moved down (Options)
   const hero = order[0] === "review" && g.total > 0;

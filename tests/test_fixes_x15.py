@@ -25,7 +25,7 @@ class Rclone:
     """Stands in for rclone (offsite._rclone), with a folder for the storage. It does what the copies ask of it, by the rules
     in rclone's manual: a pattern counts at any depth, and only at the top of what's copied when it starts with a slash; what
     a pattern leaves out stays there as it is; links aren't followed; a file that's replaced or gone moves to --backup-dir; with
-    --update one that's newer there stays; and after an error it begins again, --retries times in all (three, unless OneNAS asks for
+    --update one that's newer there stays; and after an error it begins again, --retries times in all (three, unless Nasby asks for
     something else)."""
 
     def __init__(self, top):
@@ -239,7 +239,7 @@ def test_a_volume_that_the_main_folder_is_a_part_of_is_there(cl, monkeypatch, tm
     (state / "storage" / "checked").write_text("2026-12-24T09:00:00Z")
     (state / "storage" / "mountinfo").write_text(f"22 1 179:1 / / rw,relatime - ext4 /dev/mmcblk0p1 rw\n40 22 8:17 / /srv/disk1 rw,relatime {disk}\n"
                                                  f"41 22 8:17 /share /export/share rw,relatime {disk}\n")
-    root, here = os.path.realpath(config.DATA_ROOT), tmp_path / "mountinfo"        # the mounts of OneNAS's own container
+    root, here = os.path.realpath(config.DATA_ROOT), tmp_path / "mountinfo"        # the mounts of Nasby's own container
     monkeypatch.setattr(storage, "MOUNTS", str(here))
 
     def mounted(yes):
@@ -249,7 +249,7 @@ def test_a_volume_that_the_main_folder_is_a_part_of_is_there(cl, monkeypatch, tm
     page = lambda: cl.get("/api/storage").json()["offline"]
 
     assert cl.post("/api/storage/drives", json={"drives": [{"path": "/srv/disk1", "name": "X15Disk"}]}).status_code == 200
-    (state / "drives-applied").write_text(json.loads((state / "drives.json").read_text())["digest"])        # the updater has started OneNAS with it
+    (state / "drives-applied").write_text(json.loads((state / "drives.json").read_text())["digest"])        # the updater has started Nasby with it
     mounted(True)
     assert page() == ["X15Disk"]                 # nothing on it: it isn't told from one that isn't there, as before
     _file("X15Disk/Film/a.mkv")
@@ -262,7 +262,7 @@ def test_a_volume_that_the_main_folder_is_a_part_of_is_there(cl, monkeypatch, tm
         shutil.rmtree(f"{NAS}/X15Disk/Film")
         scanner.scan(c)
         assert indexed(c) == ["X15Disk/Film/a.mkv"]
-    # taken off the list, it stays mounted until OneNAS has started again without it, and is left out for as long
+    # taken off the list, it stays mounted until Nasby has started again without it, and is left out for as long
     mounted(True)
     _file("X15Disk/Film/a.mkv")
     assert cl.post("/api/storage/drives", json={"drives": []}).status_code == 200
@@ -295,7 +295,7 @@ def test_an_added_drive_that_isnt_there_keeps_its_copy_whatever_its_folder_holds
     went, page = _night(cl)
     assert went and page["missing"] == [] and there.has() == [all_of_it[0], all_of_it[2]]
     assert [f.split("/", 1)[1] for f in there.has("files:versions")] == ["X15Disk/Film/a.mkv"]
-    # taken off the list while it's still chosen here: until OneNAS has tidied up after it, its folder is there with nothing in it
+    # taken off the list while it's still chosen here: until Nasby has tidied up after it, its folder is there with nothing in it
     disk.goes()
     with db.connect() as c:
         db.set_state(c, "drives", "[]")
@@ -306,7 +306,7 @@ def test_an_added_drive_that_isnt_there_keeps_its_copy_whatever_its_folder_holds
 
 @pytest.mark.parametrize("left", [(".DS_Store",), ()])
 def test_a_drive_thats_taken_off_the_list_keeps_its_copy(cl, there, monkeypatch, left):
-    """It broke, say. Once OneNAS has started again without it, the folder it was mounted on goes, if it's empty: with a .DS_Store in it,
+    """It broke, say. Once Nasby has started again without it, the folder it was mounted on goes, if it's empty: with a .DS_Store in it,
     it stays, and a phone that goes on sending its photos there makes it again. It's a folder like any other then, and the next copy
     cleared out all of the drive's for what's in there. 30 days later nothing was left of it."""
     from onenas import db, storage
@@ -366,7 +366,7 @@ def test_a_drive_thats_taken_off_the_list_keeps_its_copy(cl, there, monkeypatch,
                                          ("179:1 /@ /", "/@/volume2"),                                # a system on a part of a btrfs disk
                                          ("179:1 / /\n23 22 0:77 / /mnt/disks", "/stick")])           # Unraid has something of its own under its sticks
 def test_a_drive_that_wasnt_there_when_onenas_started_keeps_its_copy(cl, there, monkeypatch, tmp_path, system, own):
-    """Docker mounts what's at the drive's path when OneNAS starts: with the drive out, the NAS's own folder there. That one is a mount
+    """Docker mounts what's at the drive's path when Nasby starts: with the drive out, the NAS's own folder there. That one is a mount
     as well, and with a photo that a phone sent to it meanwhile it went for the drive: all of its copy was cleared out for that photo,
     and the next scan forgot the drive's files."""
     from onenas import config, db, scanner, storage
@@ -377,14 +377,14 @@ def test_a_drive_that_wasnt_there_when_onenas_started_keeps_its_copy(cl, there, 
     _choose(cl, "X15/Docs", "X15Disk", "X15Disk/Photos")
 
     def mounted(on_the_nas, here):
-        """What's mounted on the NAS, as the health service notes it every five minutes, and in OneNAS's container since it started."""
+        """What's mounted on the NAS, as the health service notes it every five minutes, and in Nasby's container since it started."""
         (state / "mountinfo").write_text(f"22 1 {system} rw - ext4 /dev/mmcblk0p1 rw\n30 22 8:1 / /volume1 rw - ext4 /dev/sda1 rw\n" + (f"40 22 8:17 / {path} rw - ext4 /dev/sdb1 rw\n" if on_the_nas else ""))
         (tmp_path / "mountinfo").write_text(f"600 500 0:50 / / rw - overlay overlay rw\n700 600 8:1 /nas {os.path.realpath(config.DATA_ROOT)} rw - ext4 /dev/sda1 rw\n"
                                             f"701 700 {here} {os.path.realpath(config.DATA_ROOT)}/X15Disk rw - ext4 /dev/x rw\n")
     all_of_it = ["X15/Docs/a.txt", "X15Disk/Film/a.mkv", "X15Disk/Photos/b.jpg"]
 
     def stays(missing):
-        """The night's copy and a scan: what's off-site and what OneNAS knows of is all of it, whether the drive is there or not."""
+        """The night's copy and a scan: what's off-site and what Nasby knows of is all of it, whether the drive is there or not."""
         went, page = _night(cl)
         assert there.has() == all_of_it and there.has("files:versions") == [] and went and page["missing"] == missing, page
         with db.connect() as c:
@@ -397,7 +397,7 @@ def test_a_drive_that_wasnt_there_when_onenas_started_keeps_its_copy(cl, there, 
     disk.mounted = not one_disk                  # what os.path.ismount() says of it: it goes by whether it's another disk than the main folder's
     mounted(False, f"179:1 {own}")
     stays(["X15Disk", "X15Disk/Photos"])
-    mounted(True, f"179:1 {own}")                # plugged in again: OneNAS still has the NAS's own folder, until it's started again
+    mounted(True, f"179:1 {own}")                # plugged in again: Nasby still has the NAS's own folder, until it's started again
     stays(["X15Disk", "X15Disk/Photos"])
     disk.comes()
     mounted(True, "8:17 /")
@@ -476,7 +476,7 @@ def test_a_folder_of_ones_own_with_the_trashs_name_is_copied_too(cl, there, monk
     went, page = _night(cl)
     assert there.has() == ["X15/Docs/2019/_to_delete/more/c.txt", "X15/Docs/_to_delete/b.txt", "X15/Docs/a.txt"]
     assert went and page["status"]["check"] == {"ok": True, "checked": 3, "bad": []}
-    # OneNAS's own working folders still stay here, and so does a link: rclone doesn't follow it, so there's nothing to read back
+    # Nasby's own working folders still stay here, and so does a link: rclone doesn't follow it, so there's nothing to read back
     _file("X15/Docs/.onenas-versions/d.txt")
     os.symlink(f"{NAS}/X15/Docs/a.txt", f"{NAS}/X15/Docs/link.txt")
     went, page = _night(cl)
@@ -510,10 +510,10 @@ def test_an_old_night_the_storage_wont_delete_doesnt_make_the_copy_fail(cl, ther
 
     def silent(args):
         if args[0] == "purge":
-            raise offsite.Slow("It took longer than 1 hour, so OneNAS stopped it")
+            raise offsite.Slow("It took longer than 1 hour, so Nasby stopped it")
     there.meanwhile = silent
     went, page = _night(cl)
-    assert went is False and page["status"]["message"] == "It took longer than 1 hour, so OneNAS stopped it" and not done()
+    assert went is False and page["status"]["message"] == "It took longer than 1 hour, so Nasby stopped it" and not done()
 
 
 # ---------------------------------------------------------------- how long it may take
@@ -533,7 +533,7 @@ def test_a_backup_gets_a_day_to_be_sent(cl, there, monkeypatch):
 
 # ---------------------------------------------------------------- the database, while a copy goes on for hours
 def _until(is_so, seconds=5):
-    """Waits for what a thread of OneNAS's does. Gives back the last answer, so a test can assert it."""
+    """Waits for what a thread of Nasby's does. Gives back the last answer, so a test can assert it."""
     for _ in range(seconds * 50):
         if got := is_so():
             return got
@@ -602,7 +602,7 @@ def test_a_copy_doesnt_keep_a_database_connection(cl, there, monkeypatch):
 
 def test_a_copy_outlives_a_restart_of_the_database(cl, there):
     """The connection it had kept was gone by the end, and its last word with it: a copy that went well was then "cut short when
-    OneNAS restarted", and a backup that had arrived was sent again."""
+    Nasby restarted", and a backup that had arrived was sent again."""
     import psycopg
     from onenas import config, db
     answered, cut = threading.Event(), []

@@ -1,6 +1,6 @@
 """Under which name the two halves of a Live Photo go into a folder.
 
-To the NAS a Live Photo is two files, a photo and a clip of some three seconds, and only their name makes them one: OneNAS
+To the NAS a Live Photo is two files, a photo and a clip of some three seconds, and only their name makes them one: Nasby
 plays IMG_7.MOV with the IMG_7.HEIC beside it (routes/common.py). But each half comes by itself, and got its number by
 itself where a name was taken. Two phones have an IMG_7: the second one's photo became "IMG_7 (2).HEIC", and its clip, whose
 name was free, was played with the first one's photo. So for a half a name is taken too when it's another picture's.
@@ -14,6 +14,7 @@ from typing import Any
 
 from . import config, formats
 from .importer import CLIP, STILL, _inside
+from .routes.common import _camera_sql
 
 HALVES = STILL + CLIP
 SMALL, SHORT = 50_000_000, 10       # a clip has fewer bytes and seconds than this (routes/common.py), or it's a film
@@ -110,7 +111,7 @@ def place(src: str, to: str, along: Collection[str] = ()) -> str:
 
 
 # What the index knows of a photo or a video: when it was taken, and whether it's too long for a clip (as routes/common.py has it)
-KNOWN = "meta->>'DateTimeOriginal' AS taken, ext IN ('.mov', '.mp4') AND (size >= 50000000 OR meta->>'Length' NOT LIKE '0:0%%') AS film"
+KNOWN = f"{_camera_sql()} AS taken, ext IN ('.mov', '.mp4') AND (size >= 50000000 OR meta->>'Length' NOT LIKE '0:0%%') AS film"
 
 
 def _moment(row: dict[str, Any]) -> float | None:
