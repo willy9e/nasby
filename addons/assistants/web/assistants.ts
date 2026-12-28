@@ -228,7 +228,7 @@ const keyed = (key: string) => `<li>Paste this as the key. It's shown only now.$
 
 const STEPS_FOR: Record<App, (m: Made) => string> = {
   claude: m => `<li>Download the extension to that computer.<div class="asbtn"><a class="btn sm" href="/api/assistants/extension" download="nasby.mcpb">Download for Claude</a></div></li>
-    <li>In the Claude app, open <b>Settings → Desktop app</b>, press <b>Manage</b> next to <b>Extensions</b>, and drag the file onto the page. Press <b>Install</b>.</li>${keyed(m.key)}`,
+    <li>Open the file. The Claude app shows the extension: press <b>Install</b>.<div class="muted asbtn">Claude warns that it isn't verified and could reach everything on that computer. All it does is pass questions on to this Nasby.</div></li>${keyed(m.key)}`,
   code: m => `<li>Run this on that computer. The key in it is shown only now.${copy("ascmd", `claude mcp add --scope user --transport http nasby ${m.url} --header "Authorization: Bearer ${m.key}"`, "Command")}</li>`,
   ollama: () => `<li>Download this file and put it in your home folder on that computer. The key is in it, so don't pass it on.<div class="asbtn"><button class="sm" data-x="file">Download nasby.json</button></div></li>
     <li>Run this, and pick a model you downloaded. In our trial gemma4:26b did well; small ones like gemma4:e2b didn't manage.${copy("ascmd", "ollama launch claude -- --mcp-config ~/nasby.json", "Command")}<div class="muted asbtn">It opens Claude Code in a terminal, running on Ollama. Ollama's own chat window can't connect to Nasby.</div></li>`,

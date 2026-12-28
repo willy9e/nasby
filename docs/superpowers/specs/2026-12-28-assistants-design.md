@@ -99,14 +99,15 @@ The iPhone app gets no page for this. Its Review shows these suggestions with th
 - Tests: each tool with a locked folder, another account's private folder, a sensitive picture and a folder outside the
   assistant's, in lists, counts, details and errors; automatic filing on, with a suggestion that claims to be certain.
 
-## Not known yet
+## Tried, and what came of it
 
-- The steps come from the apps' help pages of 28 Dec 2026. Claude on a computer and Claude Code have to be tried for real
-  before release, and so does Ollama. LM Studio too, or the page doesn't offer it by name.
-- How well a downloaded model does. In the trial on a computer with 128 GB, gemma4:26b listed the bills with their costs, read a
+- Tried on 28 Dec 2026, each with a real server and made-up files: Claude on a computer (the extension in the app), Claude Code
+  and Ollama. LM Studio wasn't, so the page doesn't offer it by name.
+- How well a downloaded model does. In the trial on a strong computer, gemma4:26b listed the bills with their costs, read a
   file and made its suggestion in a minute; qwen3.5:35b-a3b-coding made its suggestion but missed the costs; gemma4:e2b didn't
   use the tools; qwen3.8:27b-mlx hadn't answered after four and a half minutes. The step names one that did well.
-- Whether Claude warns about an extension that isn't from its directory, and how. The step has to say it if so.
+- Claude warns before it installs an extension that isn't from its directory: it isn't verified, and could reach everything on
+  the computer. The step says so, and what this one does.
 
 ## Order
 
