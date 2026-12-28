@@ -103,8 +103,9 @@ The iPhone app gets no page for this. Its Review shows these suggestions with th
 
 - The steps come from the apps' help pages of 28 Dec 2026. Claude on a computer and Claude Code have to be tried for real
   before release, and so does Ollama. LM Studio too, or the page doesn't offer it by name.
-- How well a downloaded model does. Ollama's page asks for one that can use tools, with a context of 64k or more, which takes a
-  strong computer. If small ones do badly in the trial, the step names the ones that did well.
+- How well a downloaded model does. In the trial on a computer with 128 GB, gemma4:26b listed the bills with their costs, read a
+  file and made its suggestion in a minute; qwen3.5:35b-a3b-coding made its suggestion but missed the costs; gemma4:e2b didn't
+  use the tools; qwen3.8:27b-mlx hadn't answered after four and a half minutes. The step names one that did well.
 - Whether Claude warns about an extension that isn't from its directory, and how. The step has to say it if so.
 
 ## Order

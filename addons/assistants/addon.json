@@ -12,6 +12,6 @@
     "addon_assistants/mcp.py": "6fdad385f78c61fea93e960a18274830bce71a650a10e8a7aa2c7bdb17d0bd2d",
     "addon_assistants/schema.sql": "afadb770f2ca91a34db4d42a310c33bf2f4bbeb52d08e2f7ae21641ba33d2808",
     "addon_assistants/tools.py": "e008f29775aec9ff6b6145bc3e337c96a21a29d38623c76cacada28fbc6181f2",
-    "web.js": "a58d15a4f481398e4c6511a7c98bd1435af6d9c0122251c9be9a82345328b20b"
+    "web.js": "bd2cfcc7b53f5ddec45e15394767b515301336473977e26d8efb5efbd366de00"
   }
 }

@@ -230,7 +230,7 @@ const STEPS_FOR: Record<App, (m: Made) => string> = {
     <li>In the Claude app, open <b>Settings → Desktop app</b>, press <b>Manage</b> next to <b>Extensions</b>, and drag the file onto the page. Press <b>Install</b>.</li>${keyed(m.key)}`,
   code: m => `<li>Run this on that computer. The key in it is shown only now.${copy("ascmd", `claude mcp add --scope user --transport http nasby ${m.url} --header "Authorization: Bearer ${m.key}"`, "Command")}</li>`,
   ollama: () => `<li>Download this file and put it in your home folder on that computer. The key is in it, so don't pass it on.<div class="asbtn"><button class="sm" data-x="file">Download nasby.json</button></div></li>
-    <li>Run this, and pick a model you downloaded that can use tools.${copy("ascmd", "ollama launch claude -- --mcp-config ~/nasby.json", "Command")}<div class="muted asbtn">It opens Claude Code in a terminal, running on Ollama. Ollama's own chat window can't connect to Nasby.</div></li>`,
+    <li>Run this, and pick a model you downloaded. In our trial gemma4:26b did well; small ones like gemma4:e2b didn't manage.${copy("ascmd", "ollama launch claude -- --mcp-config ~/nasby.json", "Command")}<div class="muted asbtn">It opens Claude Code in a terminal, running on Ollama. Ollama's own chat window can't connect to Nasby.</div></li>`,
   other: m => `<li>Add an MCP server (Streamable HTTP) with this address.${copy("asurl", m.url, "Address")}</li>
     <li>Send the key as a header named <code>Authorization</code>. It's shown only now.${copy("askey", `Bearer ${m.key}`, "Header")}</li>`,
 };
