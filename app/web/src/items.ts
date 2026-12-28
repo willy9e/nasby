@@ -1,5 +1,5 @@
 import type { Actions, Item } from "./types";
-import { $, UI, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, snip, tgtEl, toast, typeName } from "./dom";
+import { $, $maybe, UI, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, snip, tgtEl, toast, typeName } from "./dom";
 import { rerenderItems } from "./events";
 import { pref } from "./prefs";
 import { can, parseHash, render } from "./router";
@@ -164,8 +164,8 @@ export const nFiles = (n: number) => `${n.toLocaleString()} file${n === 1 ? "" :
  *  It's back after, on whatever page has one by then, for what is ticked there. */
 export async function atWork<T>(what: string, run: () => Promise<T>): Promise<T> {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = what; document.body.appendChild(t);
-  busy++; showBar($(".bulkbar"));
-  try { return await run(); } finally { busy--; t.remove(); showBar($(".bulkbar")); }
+  busy++; showBar($maybe<HTMLElement>(".bulkbar"));
+  try { return await run(); } finally { busy--; t.remove(); showBar($maybe<HTMLElement>(".bulkbar")); }
 }
 
 export async function bulkEdit(body: { add_tags?: string[]; remove_tags?: string[]; category?: string }) {

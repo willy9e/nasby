@@ -148,7 +148,7 @@ $("#qform").addEventListener("submit", e => {
 // One with something that's shown only once (data-once: the recovery codes, a new phone's key) stays until its own button is pressed, as when another
 // page opens (closeBoxes in main.ts), and nothing goes from under it.
 const escapeBox = () => {
-  const box = onTop() ?? $maybe(".popmenu, .optpop, .themepop"); if (!box) return false;
+  const box = onTop() ?? $maybe<HTMLElement>(".popmenu, .optpop, .themepop"); if (!box) return false;
   if (box.matches(".themepop")) themeMenu();                                       // closed the way it was opened
   else if (box.dataset.once === undefined) { box.click(); box.remove(); }
   return true;
