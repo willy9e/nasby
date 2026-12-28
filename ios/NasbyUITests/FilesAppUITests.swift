@@ -241,7 +241,12 @@ final class FilesAppUITests: XCTestCase {
         for (field, text) in [(address, "\(nas.base.absoluteString)\n"), (name, who)] {
             XCTAssertTrue(field.waitForExistence(timeout: 30))
             // The one from the last time is in there
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            // The page may still be sliding in, and a tap then lands beside it
+            for _ in 0..<6 {
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                try await Task.sleep(for: .milliseconds(500))
+                if field.value(forKey: "hasKeyboardFocus") as? Bool == true { break }
+            }
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 60))
             field.typeText(text)
         }
