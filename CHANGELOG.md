@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.35.0 - 2026-12-28
+
 ### iPhone app
 - There is now a native iPhone app for Nasby, built from `ios/` with Xcode. It isn't in the App Store yet.
 - It offers what your account may do, and can manage accounts, look inside compressed files and unpack them, and share links.
