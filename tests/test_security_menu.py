@@ -34,7 +34,7 @@ def test_each_way_to_sign_in_is_set_in_one_place_and_old_addresses_lead_there():
 
 def test_what_only_the_owner_may_open_stays_the_owners():
     s = _src("settings.ts")
-    assert 'const OWNER_PARTS = ["reset", "sessions", "offsite", "move"];' in s
+    assert 'const OWNER_PARTS = ["reset", "sessions", "offsite", "move", "assistantspage"];' in s
     assert 'if (parts.includes("sessions")) loads.push(api<SecurityState>("/api/security")' in s
 
 

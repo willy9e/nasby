@@ -80,7 +80,7 @@ export async function viewHome() {
   const hidden = new Set(pref("due.hidden_sources")), dueShown = due.filter(r => !hidden.has(r.source));
   const cards: Record<string, string> = {};
   cards.review = card("Review", "#/review", g.total ? `<div class="hbig">${g.total.toLocaleString()}<span>filing suggestion${g.total === 1 ? "" : "s"} waiting</span></div>
-        <div class="hlist">${g.groups.slice(0, 3).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><span class="muted small">${x.n.toLocaleString()} · ${Math.round(x.avg_conf * 100)}% sure</span></a>`).join("")}</div>`
+        <div class="hlist">${g.groups.slice(0, 3).map(x => `<a href="#/review" data-act="homeGroup" data-k="${esc(x.key)}"><span class="grow">${esc(rvKeyLabel(x.key))}</span><span class="muted small">${x.n.toLocaleString()}${x.avg_conf === null ? "" : ` · ${Math.round(x.avg_conf * 100)}% sure`}</span></a>`).join("")}</div>`
       : lost.review ? missing("review") : `<div class="hempty">${icon("review")}<span>All caught up. New files get a suggestion as the AI reads them.</span></div>`);
   cards.due = card("Coming up", "#/deadlines", dueShown.length ? `<div class="hlist">${dueShown.slice(0, 4).map(r => `<a href="javascript:void 0" ${dueAct(r)}><span class="hdate"><b>${new Date(r.expires + "T00:00:00").getDate()}</b>${new Date(r.expires + "T00:00:00").toLocaleDateString(undefined, { month: "short" })}</span><span class="grow">${esc(r.title || r.name)}</span>${dueChip(r.expires)}</a>`).join("")}</div>`
       : lost.due ? missing("due") : `<div class="hempty">${icon("cal")}<span>Nothing in the next ${dueDays} days.</span></div>`);

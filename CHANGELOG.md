@@ -16,6 +16,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Status shows what needs attention in a card of its own with how to fix it, and Duplicates and Settings use plainer words.
 - There are no scroll bars any more, on any page, list or sheet. Only Apple's own file viewer still shows its own.
 
+## 0.36.0 - 2026-12-28
+
+- **Assistants**, a new add-on: connect Claude, Claude Code, Ollama or another AI app that speaks MCP. It can search your files, read their text, see what's due, and suggest a folder or a better name. Its suggestions wait in Review, marked "Assistant": nothing moves until you approve it, also with automatic filing on.
+- Each assistant sees all files or only the folders you pick, and never locked folders, other people's private folders or pictures marked sensitive. Its page lists what it has read, and you can turn off each one by itself. Changing or resetting your password turns off all of them.
+- The page says where the text goes before you connect: to Anthropic with Claude, and nowhere with a model that runs on your own computer.
+
 ## 0.35.0 - 2026-12-28
 
 ### iPhone app

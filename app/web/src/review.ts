@@ -103,6 +103,9 @@ export const rvFiltered = () => S.rv.min > 0 || S.rv.max < 1 || S.rv.kind || S.r
 export const rvViewMatch = (v: ReviewView) => (v.by || "to") === S.rv.by && (v.min || 0) === S.rv.min && (v.max ?? 1) === S.rv.max && (v.kind || "") === S.rv.kind && (v.src || "") === S.rv.src && (v.q || "") === S.rv.q;
 
 export function rvWhy(s: QueueRow) {
+  // From a connected assistant: whose it is instead of "% sure", as a number it made up means nothing. The text is left out for an account that doesn't run Nasby
+  const by = /^Assistant \((.+?)\): ?(.*)$/s.exec(s.reason || "");
+  if (by) return `<div class="rvwhy"><span class="rvsrc rule">Assistant</span><span>${pref("review.reasons") && by[2] ? `${esc(by[2])} ` : ""}<span class="muted">(${esc(by[1])})</span></span></div>`;
   const rule = /^Rule: /.test(s.reason || ""), like = /files like this one are in/.test(s.reason || "");
   const facts = [s.correspondent, s.doc_type && typeName(s.doc_type)].filter(Boolean).map(esc).join(" · "), name = esc((s.reason ?? "").slice(6));
   return `<div class="rvwhy"><span class="rvsrc ${rule ? "rule" : ""}">${rule ? "Rule" : s.found ? s.found === "show" ? "TV show" : "Movie" : like ? "Match" : hasAddon("ai") ? "AI" : "Read"}</span>
@@ -250,7 +253,7 @@ export async function viewReview() {
     <div class="toolbar" id="rvn">${rvWaiting(g)}</div>
     ${g.groups.length && !one ? `<div class="card rvgroups"><table>${g.groups.map(x => rvGroupHTML(x) + (x.key === S.rv.key ? rvPeekHTML(x, rows) : "")).join("")}</table>
       ${g.groups.length >= 200 ? '<div class="muted small">Showing the 200 biggest groups.</div>' : ""}</div>` : ""}
-    <div class="toolbar" id="rvlist"><b>${S.rv.key !== null ? `${esc(rvKeyLabel(S.rv.key))} <a class="small" href="javascript:void 0" data-act="rvShow" data-k="__all__">show all</a>` : `Most confident first${g.total > rows.length ? ` (top ${rows.length})` : ""}`}</b>
+    <div class="toolbar" id="rvlist"><b>${S.rv.key !== null ? `${esc(rvKeyLabel(S.rv.key))} <a class="small" href="javascript:void 0" data-act="rvShow" data-k="__all__">show all</a>` : `${/^Assistant \(/.test(rows[0]?.reason || "") ? "Assistants’ first, then the most confident" : "Most confident first"}${g.total > rows.length ? ` (top ${rows.length})` : ""}`}</b>
       ${one ? `<span class="small muted" id="rvplan">${rvOnePlan(one, rows.length)}</span>` : ""}
       <span class="rvsel off" id="rvsel"><span class="small" id="rvseln" aria-live="polite"></span><button class="sm" data-act="rvBulk" data-v="approve">Approve selected</button><button class="sm" data-act="rvBulk" data-v="reject">Reject selected</button></span>
       <button class="sm right" data-act="rvAll">Select all</button></div>
@@ -334,7 +337,7 @@ const rvOnePlan = (x: SuggestionGroup, shown: number) => !x.n ? "" : `${S.rv.by 
 
 const rvGroupHTML = (x: SuggestionGroup) => `<tr class="rvg ${x.key === S.rv.key ? "on" : ""}">
         <td><a href="javascript:void 0" data-act="rvShow" data-k="${esc(x.key ?? "")}" aria-expanded="${x.key === S.rv.key}"><b>${esc(rvKeyLabel(x.key))}</b></a>${x.n ? `<div class="small">${rvPlan(x)}</div>` : ""}<div class="muted small">${esc((x.examples || []).join(", "))}</div></td>
-        <td class="small">${rvThings(x)}${x.n ? `<div class="muted">${Math.round(x.avg_conf * 100)}% sure</div>` : ""}</td>
+        <td class="small">${rvThings(x)}${x.n && x.avg_conf !== null ? `<div class="muted">${Math.round(x.avg_conf * 100)}% sure</div>` : ""}</td>
         <td class="rvact">${x.n ? `<div class="row" style="justify-content:flex-end"><button class="sm${rvByGroup() ? " primary" : ""}" data-act="rvGroup" data-v="approve" data-k="${esc(x.key)}" data-n="${x.n}">Approve ${Math.min(x.n, RV_MOST).toLocaleString()}</button><button class="sm" data-act="rvGroup" data-v="reject" data-k="${esc(x.key)}" data-n="${x.n}">Reject</button></div>` : ""}</td></tr>`;
 
 /** A file was decided by itself: the numbers above the list go down with it, and so do those that "Approve all" and its

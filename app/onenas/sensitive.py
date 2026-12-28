@@ -299,6 +299,8 @@ def immich_batch(conn, limit: int) -> int:
 # ---------------------------------------------------------------- what an account may see
 def mode() -> str:
     from . import prefs
+    if accounts.current().get("hides"):          # an assistant's (the Assistants add-on): it's never shown them, nor that there are any
+        return "hide"
     return prefs.sensitive_mode()
 
 

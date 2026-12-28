@@ -329,8 +329,9 @@ def test_a_start_page_the_account_cant_open_is_marked_as_a_tab_is(cl):
     # and the page it opens on in its place is said beside it, by the router's own rule
     assert 'lands = limited(formWho()) ? "browse" : "home"' in form
     assert 'F({ k: "menu.start", label: "Open Nasby on", opts: starts, help: has(start) ? "" : `Nasby opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })' in form
-    # the owner's own form has every page: nothing is marked there
-    assert "export const opens = (who: Who, r: string): boolean => {\n  if (who.admin) return true;" in router
+    # the owner's own form has every page: nothing is marked there. An Admin's has all but those that are the owner's alone
+    assert ("export const opens = (who: Who, r: string): boolean => {\n  if (OWNER_PAGES.includes(r)) return !!who.owner;\n"
+            "  if (who.admin) return true;") in router
 
 
 def test_someone_elses_menu_shows_each_item_in_the_group_it_is_in_for_them(cl):

@@ -345,7 +345,7 @@ class SuggestionGroup(TypedDict):
     key: str | None
     n: int
     folders: int        # how many of them are whole folders
-    avg_conf: float
+    avg_conf: float | None          # None: only an assistant's, which have no certainty
     renames: int        # of them, how many stay in their folder and only get another name
     examples: list[str]
 

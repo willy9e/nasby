@@ -305,7 +305,8 @@ def auto_file(conn):
         (config.AUTO_FILE_MIN, organize._at_or_in(inbox)[1])).fetchall()
     # An automation's isn't the AI's to be sure of: one that moves a file does so itself, so what's waiting from one is
     # there to be asked about ("Ask me first, in Review"), and with all its certainty it would be carried out unasked.
-    rows = [r for r in rows if not (r["reason"] or "").startswith("Automation: ")]
+    # Nor is an assistant's ever taken: it waits for a yes (organize.propose stores it with no certainty, too)
+    rows = [r for r in rows if not (r["reason"] or "").startswith(("Automation: ", "Assistant ("))]
     # One from before such places were left out waits for somebody's yes or no in Review. A rule's says in its reason
     # that it's theirs. And one to a drive that isn't connected waits for that, as one to a folder that's just going
     # elsewhere does, without holding up the others. So does one for a file that isn't there: a scan tells whether it's gone.
