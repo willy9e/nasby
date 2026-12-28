@@ -51,8 +51,8 @@ struct HomeView: View {
     @AccountOption("due.days") private var dueDays: Int
     @AccountOption("due.hidden_sources") private var leftOut: [String]
     @AccountOption("addons.home_hidden") private var quietAddons: [String]
-    /// The narrowest a shortcut may be: bigger type gets fewer across.
-    @ScaledMetric(relativeTo: .subheadline) private var shortcutWidth: CGFloat = 150
+    /// The narrowest a shortcut may be: three stand across an iPhone held upright, and bigger type gets fewer.
+    @ScaledMetric(relativeTo: .footnote) private var shortcutWidth: CGFloat = 96
     /// Room for the first letters of a file's name, whatever size the type is.
     @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 64
     private var edge: CGFloat { Space.edge }
@@ -205,7 +205,7 @@ struct HomeView: View {
         case .going: goingCard(home.going)
         case .photos: photosCard(photos(in: home))
         case .shortcuts: shortcutsCard
-        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) }.prefix(prefs.recent)))
+        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) && Self.isNews($0) }.prefix(prefs.recent)))
         case .storage:
             if let side = home.sidebar {
                 StorageCard(side: side, drives: home.drives, integrity: home.integrity, space: space, leads: Page.status.isOpen(to: me))
@@ -315,16 +315,15 @@ struct HomeView: View {
             TileGrid(least: shortcutWidth, spacing: 10) {
                 ForEach(shortcuts) { page in
                     NavigationLink(value: page.route) {
-                        HStack(spacing: 10) {
-                            Image(systemName: page.icon).font(.body.weight(.medium)).foregroundStyle(Theme.shared.accent).iconColumn(24)
+                        VStack(spacing: 5) {
+                            Image(systemName: page.icon).font(.body.weight(.medium)).foregroundStyle(Theme.shared.accent).frame(height: 22)
                                 .accessibilityHidden(true)
-                            Text(page.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                                .lineLimit(2).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
+                            Text(page.title).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.center).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity)
                         .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
                     }
@@ -333,6 +332,12 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// A subtitle or a film's description belongs to the film, and isn't news by itself.
+    nonisolated static func isNews(_ item: Item) -> Bool {
+        let ending = item.type.isEmpty ? (item.name as NSString).pathExtension.lowercased() : item.type
+        return item.kind != "sidecar" && !["nfo", "srt", "vtt", "sub"].contains(ending)
     }
 
     private func recentCard(_ items: [Item]) -> some View {
@@ -348,7 +353,7 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 ItemThumb(item: item, size: nil)
                                 Text(item.displayName).font(.caption).foregroundStyle(Theme.ink)
-                                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.leading)
+                                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: false).multilineTextAlignment(.leading)
                             }
                             .contentShape(Rectangle())
                             .accessibilityElement(children: .combine)
@@ -498,7 +503,8 @@ struct HomeView: View {
             // NAS's own folders when Immich doesn't answer.
             let either = feed.source == "both"
             let me = me
-            async let recent = c.recent(limit: 30)
+            // Twice the most Home shows: subtitles and film descriptions are left out of these
+            async let recent = c.recent(limit: 60)
             async let due = Self.unless(!Page.due.isOpen(to: me)) { try await c.deadlines(days: days, past: 0) }
             async let groups = Self.unless(!Page.review.isOpen(to: me)) { try await Self.waiting(from: c, session.config) }
             async let side = Self.unless(me?.isLimited == true) { try await c.sidebar() }
@@ -601,10 +607,14 @@ struct NeedsYou: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Needs you · \(rows.count)")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+        // One row says it by itself. A hold keeps its room: it's a card of its own inside.
+        let isAlone = rows.count == 1
+        return VStack(alignment: .leading, spacing: 8) {
+            if !isAlone {
+                Text("Needs you · \(rows.count)")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ForEach(rows, id: \.self) { row in
                 if row != rows.first, row != .hold { Theme.shared.accentInk.opacity(0.25).frame(height: 1) }
                 switch row {
@@ -623,10 +633,11 @@ struct NeedsYou: View {
         }
         .foregroundStyle(Theme.shared.accentInk)
         .padding(.horizontal, Space.shared.isTight ? 14 : 18)
-        .padding(.vertical, Space.shared.isTight ? 12 : 16)
+        .padding(.vertical, isAlone && rows != [.hold] ? 8 : Space.shared.isTight ? 12 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.shared.fill, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(isAlone ? "Needs you" : "")
         .accessibilityIdentifier("needsYou")
     }
 
@@ -726,55 +737,173 @@ struct NeedsButton: ButtonStyle {
     }
 }
 
-/// The room each sort of file takes, as a bar for each: the web's.
-private struct SpaceBars: View {
+/// What takes the NAS's space, as one bar: a piece for each sort of file, what else is used and what's free.
+struct SpaceBar: View {
     var shares: [Insight.Analytics.Share]
+    var disk: DiskSpace?
     @Environment(\.dynamicTypeSize) private var typeSize
-    private let tallest: CGFloat = 92
 
-    var body: some View {
-        let most = Double(shares.map(\.bytes).max() ?? 0)
-        Group {
-            if typeSize.isAccessibilitySize {
-                // Five words side by side are too many for letters this large
-                VStack(spacing: 8) {
-                    ForEach(shares) { one in
-                        HStack {
-                            Text(one.label).foregroundStyle(Theme.muted)
-                            Spacer(minLength: 8)
-                            Text(Self.size(one.bytes)).foregroundStyle(Theme.ink).monospacedDigit()
-                        }
-                    }
-                }
-                .font(.footnote)
-            } else {
-                HStack(alignment: .bottom, spacing: 10) {
-                    ForEach(shares) { one in
-                        VStack(spacing: 6) {
-                            Text(Self.size(one.bytes)).fontWeight(.medium).foregroundStyle(Theme.ink).monospacedDigit()
-                            UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 10, style: .continuous)
-                                .fill(Theme.shared.fill)
-                                .frame(maxWidth: 56)
-                                // The least there is still shows; none at all doesn't
-                                .frame(height: one.bytes > 0 && most > 0 ? max(4, tallest * Double(one.bytes) / most) : 0)
-                            Text(one.label).foregroundStyle(Theme.muted)
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .font(.caption2)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Space by kind of file: " + shares.map { "\($0.label) \(Self.size($0.bytes))" }.joined(separator: ", "))
-        .accessibilityIdentifier("spaceBars")
+    /// A stretch of the bar.
+    struct Piece: Equatable {
+        enum Sort: Equatable { case kind, unindexed, free }
+        var sort = Sort.kind
+        var label: String
+        var bytes: Int64
     }
 
-    /// "731 KB", not "731.2 KB": a bar is narrow. "7.8 MB" stays.
-    nonisolated static func size(_ bytes: Int64) -> String {
-        (Words.size(bytes) ?? "").replacing(/(\d{3,})\.\d+/) { $0.1 }
+    /// What there is to draw.
+    enum Plan: Equatable {
+        /// No kinds are known: only how full the disk is.
+        case meter
+        /// The bar is the whole disk.
+        case disk([Piece])
+        /// The bar is only about the kinds: no disk is known, or they add up to more than it says is used, as with files on
+        /// several volumes.
+        case kinds([Piece])
+    }
+
+    nonisolated static func plan(_ shares: [Insight.Analytics.Share], disk: DiskSpace?) -> Plan {
+        var pieces = shares.filter { $0.bytes > 0 }.map { Piece(label: $0.label, bytes: $0.bytes) }
+        guard !pieces.isEmpty else { return .meter }
+        let sum = pieces.reduce(0) { $0 + $1.bytes }
+        guard let disk, disk.total > 0, sum <= disk.used else { return .kinds(pieces) }
+        // A sliver of what isn't indexed would only be noise
+        let rest = disk.used - sum
+        if Double(rest) > Double(disk.used) / 100 { pieces.append(Piece(sort: .unindexed, label: "Not indexed", bytes: rest)) }
+        if disk.total > disk.used { pieces.append(Piece(sort: .free, label: "Free", bytes: disk.total - disk.used)) }
+        return .disk(pieces)
+    }
+
+    /// How wide each piece is on a bar this wide: its share of `whole`, and never too thin to see. What the thin ones
+    /// gain comes off the others.
+    nonisolated static func widths(_ bytes: [Int64], of whole: Int64, in width: CGFloat, least: CGFloat = 3, gap: CGFloat = 2) -> [CGFloat] {
+        guard whole > 0 else { return bytes.map { _ in 0 } }
+        let room = max(0, width - gap * CGFloat(max(0, bytes.count - 1)))
+        let widths = bytes.map { max(least, room * CGFloat(Double($0) / Double(whole))) }
+        let over = widths.reduce(0, +) - room, spare = widths.reduce(0) { $0 + $1 - least }
+        guard over > 0, spare > 0 else { return widths }
+        return widths.map { $0 - ($0 - least) * min(1, over / spare) }
+    }
+
+    var body: some View {
+        // Words this large don't fit around a bar: there it's a plain list
+        let plan = typeSize.isAccessibilitySize ? .meter : Self.plan(shares, disk: disk)
+        VStack(alignment: .leading, spacing: 12) {
+            switch plan {
+            case .meter:
+                if typeSize.isAccessibilitySize, !shares.isEmpty { list }
+                if let disk { meter(disk) }
+            case .disk(let pieces):
+                if let disk {
+                    VStack(alignment: .leading, spacing: 8) {
+                        heading(disk)
+                        bar(pieces, of: disk.total)
+                        legend(pieces)
+                    }
+                    .modifier(Spoken(words: used(disk) + ". " + Self.said(shares, pieces)))
+                }
+            case .kinds(let pieces):
+                VStack(alignment: .leading, spacing: 8) {
+                    bar(pieces, of: pieces.reduce(0) { $0 + $1.bytes })
+                    legend(pieces)
+                }
+                .modifier(Spoken(words: Self.said(shares, pieces)))
+                if let disk { meter(disk) }
+            }
+        }
+    }
+
+    /// Every sort with its size, and what isn't indexed where the bar shows it.
+    nonisolated static func said(_ shares: [Insight.Analytics.Share], _ pieces: [Piece]) -> String {
+        let all = shares.map { "\($0.label) \(Words.size($0.bytes) ?? "")" }
+            + pieces.filter { $0.sort == .unindexed }.map { "\($0.label) \(Words.size($0.bytes) ?? "")" }
+        return "Space by kind of file: " + all.joined(separator: ", ")
+    }
+
+    private struct Spoken: ViewModifier {
+        var words: String
+
+        func body(content: Content) -> some View {
+            content.accessibilityElement(children: .ignore).accessibilityLabel(words).accessibilityIdentifier("spaceBars")
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: 8) {
+            ForEach(shares) { one in
+                HStack {
+                    Text(one.label).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 8)
+                    Text(Words.size(one.bytes) ?? "").foregroundStyle(Theme.ink).monospacedDigit()
+                }
+            }
+        }
+        .font(.footnote)
+        .modifier(Spoken(words: Self.said(shares, [])))
+    }
+
+    private func used(_ disk: DiskSpace) -> String {
+        "Storage: \(Words.size(disk.used) ?? "") used of \(Words.size(disk.total) ?? "")"
+    }
+
+    private func heading(_ disk: DiskSpace) -> some View {
+        HStack {
+            Text("Storage").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Text("\(Words.size(disk.used) ?? "") of \(Words.size(disk.total) ?? "")").font(.footnote).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func meter(_ disk: DiskSpace) -> some View {
+        VStack(spacing: 7) {
+            heading(disk)
+            Meter(share: Double(disk.used) / Double(disk.total))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(used(disk))
+    }
+
+    private func bar(_ pieces: [Piece], of whole: Int64) -> some View {
+        GeometryReader { room in
+            let widths = Self.widths(pieces.map(\.bytes), of: whole, in: room.size.width)
+            HStack(spacing: 2) {
+                ForEach(Array(zip(pieces, widths).enumerated()), id: \.offset) { _, one in
+                    color(one.0).frame(width: one.1)
+                }
+            }
+        }
+        .frame(height: 12)
+        .clipShape(Capsule())
+    }
+
+    private func legend(_ pieces: [Piece]) -> some View {
+        Flow(spacing: 12, lineSpacing: 6) {
+            ForEach(pieces.filter { $0.sort != .free }, id: \.label) { one in
+                HStack(spacing: 5) {
+                    Circle().fill(color(one)).frame(width: 9, height: 9)
+                    Text(one.label).foregroundStyle(Theme.ink)
+                    Text(Words.size(one.bytes) ?? "").foregroundStyle(Theme.muted).monospacedDigit()
+                }
+                .lineLimit(1)
+            }
+        }
+        .font(.caption)
+    }
+
+    /// The web app's own chart colors.
+    private func color(_ piece: Piece) -> Color {
+        switch piece.sort {
+        case .unindexed: Theme.muted.opacity(0.45)
+        case .free: Theme.line
+        case .kind:
+            switch piece.label {
+            case "Photos": Color(light: 0x257de0, dark: 0x338ced)
+            case "Videos": Color(light: 0xf47230, dark: 0xe76624)
+            case "Music": Color(light: 0x00b894, dark: 0x00a888)
+            case "Papers": Color(light: 0xf2a600, dark: 0xd28e05)
+            default: Color(light: 0xee7fac, dark: 0xe24d8b)
+            }
+        }
     }
 }
 
@@ -794,19 +923,7 @@ private struct StorageCard: View {
     var body: some View {
         TitledCard(title: "Storage & backups", to: leads ? Page.status.route : nil, warn: ailing > 0 || damaged > 0 || unchecked) {
             VStack(alignment: .leading, spacing: 12) {
-                if !space.isEmpty { SpaceBars(shares: space).padding(.bottom, 4) }
-                if let disk = side.disk, disk.total > 0 {
-                    VStack(spacing: 7) {
-                        HStack {
-                            Text("Storage").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
-                            Spacer(minLength: 8)
-                            Text("\(Words.size(disk.used) ?? "") of \(Words.size(disk.total) ?? "")").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Meter(share: Double(disk.used) / Double(disk.total))
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Storage: \(Words.size(disk.used) ?? "") used of \(Words.size(disk.total) ?? "")")
-                }
+                SpaceBar(shares: space, disk: side.disk.flatMap { $0.total > 0 ? $0 : nil })
                 line(side.backup.isBad ? "icloud.slash" : "icloud") {
                     Text(side.backup.label).foregroundStyle(side.backup.isBad ? Theme.warn : Theme.ink)
                     Spacer(minLength: 6)

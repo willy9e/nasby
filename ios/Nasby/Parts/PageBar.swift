@@ -136,7 +136,7 @@ private struct BarField: View {
     }
 
     var body: some View {
-        let text = search.text, clears = close != nil || !text.wrappedValue.isEmpty && (hasRoom || isTyped)
+        let text = search.text, clears = close != nil || !text.wrappedValue.isEmpty && (hasRoom || isTyped || !Space.shared.isTight)
         HStack(spacing: 7) {
             if hasRoom || text.wrappedValue.isEmpty {
                 Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).accessibilityHidden(true)
@@ -261,8 +261,13 @@ struct BarName: View {
     var name: String
 
     var body: some View {
-        // A little smaller before anything is left out of it
-        Text(name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.8)
+        // A little smaller before anything is left out of it, and only then: told that it may be smaller, iOS made some names so
+        // that had all the room they need, and pages next to each other had names of two sizes
+        ViewThatFits(in: .horizontal) {
+            Text(name).font(.headline).lineLimit(1)
+            Text(name).font(.headline).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.8)
+        }
+            .foregroundStyle(Theme.ink)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityAddTraits(.isHeader)
             .accessibilityShowsLargeContentViewer { Text(name) }

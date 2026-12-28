@@ -38,11 +38,9 @@ extension View {
     fileprivate func listLook() -> some View { scrollContentBackground(.hidden).toggleStyle(FilledSwitch()).modifier(CloseSections()) }
 
     /// A list that has a page to itself, or one of those that stand beside each other on it. They keep their margin at both sides,
-    /// for cards of one width. Where two meet one gap is enough, so they lie over one another there (`Space.meeting`), and the
-    /// scroll bar of the first is in the middle of that gap.
-    fileprivate func column(_ n: Int = 0, of count: Int = 1) -> some View {
+    /// for cards of one width. Where two meet one gap is enough, so they lie over one another there (`Space.meeting`).
+    fileprivate func column(of count: Int = 1) -> some View {
         readableWidth(count > 1 ? .infinity : 720, margin: count > 1 || Space.shared.isTight ? Space.edge : nil)
-            .contentMargins(.trailing, n < count - 1 ? Space.edge - Space.gap : nil, for: .scrollIndicators)
     }
 
     /// With room to spare (an iPhone on its side, a folding iPhone opened), a list's rows keep to a
@@ -130,12 +128,44 @@ private struct FilledSwitch: ToggleStyle {
     }
 }
 
+/// SwiftUI's sheets and covers, without scroll bars: what's on one doesn't take that on from the page it opens over. The app
+/// opens all of them with these.
+extension View {
+    func bareSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().scrollIndicators(.never) }
+    }
+
+    func bareSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { content($0).scrollIndicators(.never) }
+    }
+
+    func bareCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) { content().scrollIndicators(.never) }
+    }
+
+    func bareCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        fullScreenCover(item: item, onDismiss: onDismiss) { content($0).scrollIndicators(.never) }
+    }
+}
+
+extension UIScrollView {
+    /// What `themed` does for the rest of the app, for what UIKit scrolls by itself: books, comics, web pages and logs.
+    func hidesScrollBars() {
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+    }
+}
+
 private struct Themed: ViewModifier {
     @State private var theme = Theme.shared
 
     func body(content: Content) -> some View {
         content
             .tint(theme.accent)
+            // No scroll bars anywhere: every page and list has this from here, and a sheet from `bareSheet`
+            .scrollIndicators(.never)
             .preferredColorScheme(theme.mode.scheme)
             .onChange(of: theme.pick, initial: true) { paintWindows() }
             .onChange(of: theme.mode) { paintWindows() }
@@ -202,10 +232,9 @@ private struct SideBySide<Content: View>: View {
 
     var body: some View {
         Group(sections: content) { sections in
-            // Where room counts, what a page is for is said under what it's for
-            let isTight = Space.shared.isTight
-            let main = sections.filter { !isTight || !$0.containerValues.isAside }
-            let last = isTight ? sections.filter(\.containerValues.isAside) : []
+            // What a page is for is said under what it's for
+            let main = sections.filter { !$0.containerValues.isAside }
+            let last = sections.filter(\.containerValues.isAside)
             let shapes = main.map { section in
                 let rows = section.content.count
                 return ListColumns.Shape(id: section.id, rows: rows, hasHeader: !section.header.isEmpty, hasFooter: !section.footer.isEmpty,
@@ -221,7 +250,7 @@ private struct SideBySide<Content: View>: View {
                         ForEach(parts) { some($0, of: main[$0.at], isAlone: main.count == 1) }
                         if n == columns.count - 1 { ForEach(last) { all($0) } }
                     }
-                    .column(n, of: columns.count)
+                    .column(of: columns.count)
                 }
             }
             .onChange(of: starts, initial: true) { _, now in self.starts = now }
@@ -348,7 +377,7 @@ struct CardPair<Arranged: View, Others: View, Last: View>: View {
             }
             .id(made)
             .column(of: isPair ? 2 : 1)
-            if isPair { CardRows { others }.column(1, of: 2) }
+            if isPair { CardRows { others }.column(of: 2) }
         }
         .modifier(ListRoom(width: $width))
         .background(Theme.bg.ignoresSafeArea())
@@ -521,7 +550,8 @@ extension View {
     }
 }
 
-/// A small label in the accent on its tint, the web's chip: tags, kinds, counts.
+/// A small label: tags, kinds, counts. It's quiet, so that the accent is left for what can be tapped or was chosen; `filled` is
+/// the one that was.
 struct Chip: View {
     @Environment(\.isTicked) private var isTicked
     var text: String
@@ -530,7 +560,7 @@ struct Chip: View {
     var body: some View {
         let theme = Theme.shared
         Text(text)
-            .foregroundStyle(filled ? theme.accentInk : theme.accent)
-            .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : theme.soft))
+            .foregroundStyle(filled ? theme.accentInk : Theme.ink.opacity(0.85))
+            .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : Theme.field))
     }
 }

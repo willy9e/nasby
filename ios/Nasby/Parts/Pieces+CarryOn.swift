@@ -45,10 +45,10 @@ private struct OpensGoing: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $desk.film, onDismiss: { desk.closed() }) { film in
+            .bareCover(item: $desk.film, onDismiss: { desk.closed() }) { film in
                 VideoScreen(what: .file(film.item), startAt: film.file.start, remembers: true, queue: film.queue)
             }
-            .fullScreenCover(item: $desk.book, onDismiss: { desk.closed() }) { book in
+            .bareCover(item: $desk.book, onDismiss: { desk.closed() }) { book in
                 if book.file.type == "epub" {
                     EpubReader(file: book.file, title: book.title, appIsDark: scheme == .dark) { desk.left(book.file, $0, $1) }
                 } else {

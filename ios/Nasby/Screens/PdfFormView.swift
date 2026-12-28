@@ -91,25 +91,25 @@ struct PdfFormView: View {
                 }
             }
         }
-        .sheet(item: $close) { field in
+        .bareSheet(item: $close) { field in
             if let form = form.value {
                 PdfTools.BoxSheet(form: form, read: read, key: key, wants: wants, details: details, start: field)
             }
         }
-        .sheet(isPresented: $saves) {
+        .bareSheet(isPresented: $saves) {
             if let form = form.value {
                 PdfTools.FormSaveSheet(form: form, empty: missing(form).map(\.label), signed: answers.isSigned, mayFill: mayFill(form), mayCopy: mayCopy(form)) { save(form, as: $0, locked: $1) }
             }
         }
-        .sheet(item: $telling) { why in
+        .bareSheet(item: $telling) { why in
             PdfTools.AboutYou(why: why == .first ? "Fill in your details first. They're kept for next time." : nil) { kept in
                 if why == .first, let form = form.value { fill(form, with: kept) }
             }
         }
-        .fullScreenCover(item: $signing) { place in
+        .bareCover(item: $signing) { place in
             PdfTools.SignaturePad(keep: PdfTools.signatureKey(session)) { image, ratio in sign(place, image, ratio) }
         }
-        .fullScreenCover(item: $moving) { at in
+        .bareCover(item: $moving) { at in
             PdfTools.PageEditor(leaf: at.leaf, title: "Page \(at.leaf.page + 1)", tools: [.sign], keep: PdfTools.signatureKey(session), picked: at.id) { done in
                 if let form = form.value { PdfTools.Drafts.shared[key].sign(done.page, done.marks, on: form) }
             }

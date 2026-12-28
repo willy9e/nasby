@@ -169,7 +169,7 @@ private struct OptionRow: View {
                         Button("Choose a folder…", systemImage: "folder") { choosing = true }
                     }
                 }
-                .sheet(isPresented: $choosing) { FolderPicker(title: field.label) { keeper.choose(field.key, $0) } }
+                .bareSheet(isPresented: $choosing) { FolderPicker(title: field.label) { keeper.choose(field.key, $0) } }
             case .number(let unit):
                 named { OptionNumber(field: field, unit: unit, keeper: keeper, typing: typing) }
             case .words(let example):
@@ -296,7 +296,7 @@ private struct OptionList: View {
                 }
                 Button { choosing = true } label: { SettingsLabel(title: "Add a folder", icon: "plus") }
                     .accessibilityIdentifier("add-\(field.key)")
-                    .sheet(isPresented: $choosing) {
+                    .bareSheet(isPresented: $choosing) {
                         FolderPicker(title: field.label) { folder in if !now.contains(folder) { keeper.choose(field.key, now + [folder]) } }
                     }
             case .names: lines(now, hint: "One name per line.").textInputAutocapitalization(.never)

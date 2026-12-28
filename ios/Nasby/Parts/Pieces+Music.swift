@@ -473,7 +473,7 @@ struct TrackList: View {
         .background(Theme.card)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.line.opacity(0.7)))
-        .sheet(item: $adding) { PlaylistChooser(song: $0) }
+        .bareSheet(item: $adding) { PlaylistChooser(song: $0) }
         .opens($detail) { Route.item($0) }
     }
 

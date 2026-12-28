@@ -14,7 +14,6 @@ struct PeopleView: View {
         LoadedView(state: list, retry: load) { list in
             Upkeep.Scroll {
                 if list.faces > 0 { BigNumber(value: list.faces.formatted(), words: list.faces == 1 ? "face found" : "faces found") }
-                PageWords(about, at: .top)
                 state(list)
                 let named = list.people.filter(\.isNamed), rest = list.people.filter { !$0.isNamed }
                 if !named.isEmpty {
@@ -29,7 +28,7 @@ struct PeopleView: View {
                     EmptyNote(icon: "person.2", title: "No people yet",
                               text: list.left > 0 ? "They'll appear as Nasby looks through your photos." : "No faces were found in the photos.")
                 }
-                PageWords(about, at: .foot)
+                PageWords(about)
             }
             .pulledDown { await load() }
         }
@@ -255,10 +254,10 @@ struct PersonView: View {
         } message: { _ in
             Text("Merge them into one? They can't be told apart again.")
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             PersonChooser(except: who, called: called) { other in Task { await merge(into: other) } }
         }
-        .fullScreenCover(item: $viewing) { v in
+        .bareCover(item: $viewing) { v in
             PhotoViewer(shots: shots, start: v.id, mode: mode, shown: $shown, showsLive: session.config?.showsLivePhotos ?? true,
                         onNearEnd: { Task { await fetchMore() } },
                         onMark: { await mark($0, $1) },

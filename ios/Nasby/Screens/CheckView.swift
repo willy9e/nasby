@@ -41,7 +41,7 @@ struct CheckView: View {
         }
         .said($said)
         .problem($problem)
-        .sheet(item: $gathered) { got in
+        .bareSheet(item: $gathered) { got in
             ShareSheet(files: [got.copy.file]) { said = Said("Shared. It names files that couldn't be read.") }
         }
         .task(id: compacting) { if compacting { await seeCompacted() } }

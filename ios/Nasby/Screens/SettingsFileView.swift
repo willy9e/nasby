@@ -80,7 +80,6 @@ struct SettingsFileView: View {
                 Offsite.ShutNote(why: shut)
             } else {
                 Upkeep.Scroll {
-                    PageWords(Self.intro, at: .top)
                     FoldedCards(fits: true) {
                         // Each card has its own of iOS's file pickers: of two on one view, only one opens
                         VStack(alignment: .leading, spacing: 12) { keeping }
@@ -102,7 +101,7 @@ struct SettingsFileView: View {
                                 }
                         }
                     }
-                    PageWords(Self.intro, at: .foot)
+                    PageWords(Self.intro)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -110,7 +109,7 @@ struct SettingsFileView: View {
         .navigationTitle("Settings file")
         .problem($problem)
         .said($said)
-        .sheet(item: $sharing) { shared in
+        .bareSheet(item: $sharing) { shared in
             ShareSheet(files: [shared.file]) { handed(shared) }.presentationDetents([.medium, .large])
         }
         .alert(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { what in

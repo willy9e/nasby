@@ -401,22 +401,17 @@ final class SpaceTests: XCTestCase {
         }
     }
 
-    /// A button on the page itself can be told from the page in both looks, whatever the accent. `soft` can't in the light one.
+    /// A chip on the page itself stands on a card's color, and can be told from the page in both looks.
     func testAChipOnThePageCanBeSeen() {
-        let theme = Theme.shared, was = theme.pick
-        defer { theme.pick = was }
         func light(_ color: Color, _ look: ColorScheme) -> Double {
             var values = EnvironmentValues()
             values.colorScheme = look
             let its = color.resolve(in: values)
             return 0.2126 * Double(its.linearRed) + 0.7152 * Double(its.linearGreen) + 0.0722 * Double(its.linearBlue) + 0.05
         }
-        for accent in Theme.accents {
-            theme.pick = accent.hex
-            for look in [ColorScheme.light, .dark] {
-                let two = [light(theme.softOnPage, look), light(Theme.bg, look)]
-                XCTAssertGreaterThan(two.max()! / two.min()!, 1.12, "\(accent.name), \(look)")
-            }
+        for look in [ColorScheme.light, .dark] {
+            let two = [light(Theme.card, look), light(Theme.bg, look)]
+            XCTAssertGreaterThan(two.max()! / two.min()!, 1.12, "\(look)")
         }
     }
 }

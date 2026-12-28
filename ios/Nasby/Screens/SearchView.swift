@@ -115,7 +115,7 @@ struct SearchView: View {
             .toolbar { bars }
             .modifier(KeepingBox(keeping: $keeping, name: $name, keep: keep))
             .problem($problem)
-            .sheet(item: $filtering, onDismiss: open) { one in
+            .bareSheet(item: $filtering, onDismiss: open) { one in
                 SearchFiltersSheet(one.search, facets: one.facets, ways: ways) { asked in
                     if one.opens {
                         if asked.isAsking { wanted = asked }
@@ -125,7 +125,7 @@ struct SearchView: View {
                     }
                 }
             }
-            .sheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
+            .bareSheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
             .opens($made) { $0 }
             .autocorrectionDisabled()
             .onChange(of: text) { _, now in retyped(now) }
@@ -286,22 +286,21 @@ struct SearchView: View {
     private var landing: some View {
         let recent = remembers ? recent : [], kinds = (everything.value?.kind ?? []).filter { $0.n > 0 }
         let words = "Words in a document, a name, a sender, or what a file is about."
-        if recent.isEmpty, kinds.isEmpty {
+        let isBare = recent.isEmpty && kinds.isEmpty
+        if isBare {
             // An account that isn't given the counts, or a NAS that couldn't be asked. Until it has answered the page stays bare.
             if case .waiting = everything, session.config?.me.isLimited != true {} else {
                 EmptyNote(icon: "magnifyingglass", title: "Search your NAS", text: words).padding(.top, 40)
             }
-        } else if recent.isEmpty {
-            Text(words).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4)
         }
         FoldedCards {
             if !recent.isEmpty { recentCard(recent) }
-            // With none yet it says how one gets there, to who can put one there
-            if let saved, !saved.isEmpty || session.mayEverywhere(.organize) {
+            if let saved, !saved.isEmpty {
                 SavedSearchesCard(saved: saved, said: $said, problem: $problem) { await findSaved() }.spansColumns(Space.shared.width >= 900 ? 1 : .max)
             }
             if !kinds.isEmpty { kindsCard(kinds).spansColumns(Space.shared.width >= 900 ? 2 : .max) }
         }
+        if !isBare, recent.isEmpty { PageWords(words) }
     }
 
     /// The web's "Recent" line: the last searches as chips, and a way to forget them.
@@ -321,7 +320,7 @@ struct SearchView: View {
     private func kindsCard(_ kinds: [FacetRow]) -> some View {
         TitledCard(title: "File type") {
             TileGrid(least: tile) {
-                ForEach(kinds, id: \.v) { row in
+                ForEach(Self.otherLast(kinds, \.v), id: \.v) { row in
                     NavigationLink(value: Route.search(SearchQuery(kind: row.v, sort: .newest))) {
                         HStack(spacing: 10) {
                             Image(systemName: Kind.icon(row.v))
@@ -347,6 +346,12 @@ struct SearchView: View {
                 }
             }
         }
+    }
+
+    /// Kinds of file as they're listed to pick from: "Other" is what's left over, so it comes last however many
+    /// files it has.
+    nonisolated static func otherLast<T>(_ all: [T], _ kind: (T) -> String) -> [T] {
+        all.filter { kind($0) != "other" } + all.filter { kind($0) == "other" }
     }
 
     /// What the page before a search shows: the searches made lately, the ones that were kept, and
@@ -595,7 +600,7 @@ struct SearchView: View {
         }
     }
 
-    /// How many files there are, large, and how they're sorted: the web page's toolbar.
+    /// How many files there are, and how they're sorted: the web page's toolbar.
     private func header(_ found: SearchResult, _ asked: Asked) -> some View {
         // On one line where they fit. With large text they don't, and the sort goes under the count
         // so that neither is cut short.
@@ -617,7 +622,7 @@ struct SearchView: View {
         let total = found.results.isEmpty ? 0 : found.total
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(total.formatted()).font(Space.shared.isTight ? .headline : .largeTitle.weight(.semibold)).tracking(Space.shared.isTight ? 0 : -1)
+                Text(total.formatted()).font(Space.shared.isTight ? .headline : .title2.weight(.semibold)).tracking(Space.shared.isTight ? 0 : -0.4)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(total == 1 ? "file" : "files").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -663,11 +668,11 @@ struct SearchView: View {
                    first: Space.shared.isTight ? start.map { SearchFilter.kind.values(in: $0.base) } ?? [] : [])
     }
 
-    /// The kinds to offer, most files first. The ones in force are always among them, so they can be taken off again even when
+    /// The kinds to offer, most files first and "Other" last. The ones in force are always among them, so they can be taken off again even when
     /// they left nothing. `first` are the kinds a list was opened with: where their strip is a short one they begin it, and not
     /// the ones that are tapped, which would jump away from under the finger.
     nonisolated static func kinds(_ counted: [FacetRow], inForce: [String], first: [String] = []) -> [FacetRow] {
-        let rows = counted.filter { $0.n > 0 }
+        let rows = otherLast(counted.filter { $0.n > 0 }, \.v)
         let all = inForce.filter { kind in !rows.contains { $0.v == kind } }.map { FacetRow(v: $0, n: 0) } + rows
         return all.filter { first.contains($0.v) } + all.filter { !first.contains($0.v) }
     }

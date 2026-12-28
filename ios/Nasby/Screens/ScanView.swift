@@ -69,8 +69,8 @@ struct ScanView: View {
                     picked = []
                     take { try await desk.take(photos) }
                 }
-                .fullScreenCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
-                .sheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
+                .bareCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
+                .bareSheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
                 .quickLookPreview($closeUp)
                 .problem($problem)
                 .task {
@@ -156,7 +156,7 @@ struct ScanView: View {
     @ViewBuilder private var content: some View {
         if desk.isBusy, desk.pages.isEmpty || savesAtOnce {
             VStack(spacing: 12) {
-                ProgressView()
+                Squid(size: 72, travel: 46).accessibilityHidden(true)
                 Text(underway).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)

@@ -817,7 +817,7 @@ struct SomeFoldersView: View {
         .navigationTitle("Only some folders")
         .navigationBarTitleDisplayMode(.inline)
         .savedOnPageBefore(form.isChanged)
-        .sheet(isPresented: $isPicking) { FolderPicker(title: "Which folder may they open?", hidden: [homes]) { form.draft.add($0) } }
+        .bareSheet(isPresented: $isPicking) { FolderPicker(title: "Which folder may they open?", hidden: [homes]) { form.draft.add($0) } }
         .problem($problem)
     }
 
@@ -1363,7 +1363,7 @@ struct OlderAccountsView: View {
         .navigationTitle("Accounts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Add", systemImage: "plus") { adding = true } }
-        .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
+        .bareSheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
             NavigationStack { AccountEditor(account: nil) { await load() } }.sheetAcross()
         }
         .problem($problem)
@@ -1480,7 +1480,7 @@ struct AccountEditor: View {
                     .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || (account == nil && password.isEmpty))
             }
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "A folder they can open") { if !folders.contains($0) { folders.append($0) } }
         }
         .problem($problem)

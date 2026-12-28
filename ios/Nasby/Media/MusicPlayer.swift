@@ -539,7 +539,7 @@ struct MiniPlayer: View {
             .footStrip()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniplayer")
-            .sheet(isPresented: $showing, onDismiss: closed) { NowPlaying(closes: $closes) }
+            .bareSheet(isPresented: $showing, onDismiss: closed) { NowPlaying(closes: $closes) }
             // Tapped to show in the full player, the cover is sharp in this strip too, on every page
             .coveredWhenPutAway(music.sensitives.unveils(track.sensitive, tapped: music.showsCover))
         }

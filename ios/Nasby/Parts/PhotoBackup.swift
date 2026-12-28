@@ -685,9 +685,9 @@ final class PhotoBackup {
 
     /// What it copies and what it doesn't, under its switch: somebody may delete photos here on the strength of it.
     nonisolated static func about(videos: Bool) -> String {
-        "Copies this iPhone's photos\(videos ? " and videos" : "") to the folder as they were taken, sorted by year and month. "
-            + "The motion of Live Photos, your edits, hidden photos and the other shots of a burst aren't copied: they're only on this iPhone. "
-            + "Nothing is removed from the iPhone, and what was copied stays on the NAS when you delete it here."
+        "Copies your photos\(videos ? " and videos" : "") as they were taken. "
+            + "Not copied: edits, hidden photos, extra burst shots and the motion of Live Photos. Nothing is removed here, "
+            + "and a copy stays on the NAS if you delete its photo."
     }
 
     var words: String { Self.words(status, isLimited: isLimited, sent: sent) }

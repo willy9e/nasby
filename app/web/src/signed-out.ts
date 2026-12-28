@@ -50,7 +50,9 @@ document.addEventListener("visibilitychange", lookedAt); window.addEventListener
  *  Guard), this browser forgets first. Something in front of the NAS that wants a sign-in of its own doesn't say it:
  *  whoever is signed in to Nasby still is, and nothing is forgotten. "true" isn't enough either: that is also what a NAS
  *  that has just started says when it couldn't read its settings yet (the sign-in page asks again, and forgets if so). */
+export let turnedAway = false;                  // on the way to the sign-in page: a page that fails now doesn't say so (router.ts)
 export async function toSignIn(r: Response) {
+  turnedAway = true;
   const d = (await r.json().catch(() => null)) as { needs_password?: unknown } | null;
   if (d?.needs_password === false) await signedOut();
   location.href = "/login" + (location.hash.startsWith("#/") ? location.hash : "");

@@ -260,7 +260,7 @@ struct SmartAlbumForm: View {
                             .accessibilityIdentifier("albumRuleSave")
                     }
                 }
-                .sheet(isPresented: $choosing) { FolderPicker(title: "In which folder?") { draft.rule.folder = $0 } }
+                .bareSheet(isPresented: $choosing) { FolderPicker(title: "In which folder?") { draft.rule.folder = $0 } }
                 .problem($problem)
                 .alert("The size isn't kept", isPresented: Binding(get: { sizeless != nil }, set: { if !$0 { finish(sizeless) } })) {
                     Button("OK") {}

@@ -716,7 +716,7 @@ private struct AddSheets: ViewModifier {
                 }
                 adding = nil
             }
-            .fullScreenCover(item: $desk) { ScanView(desk: $0) }
+            .bareCover(item: $desk) { ScanView(desk: $0) }
             .problem($problem)
     }
 }
@@ -744,8 +744,8 @@ struct UploadBar: View {
             if let words = Uploads.words(Uploads.shared.lost) { lost(words) }
             if let words = Uploads.shared.summary { strip(words) }
         }
-        .fullScreenCover(item: $desk) { ScanView(desk: $0) }
-        .sheet(item: $sharing) { ShareSheet(files: $0.files).presentationDetents([.medium, .large]) }
+        .bareCover(item: $desk) { ScanView(desk: $0) }
+        .bareSheet(item: $sharing) { ShareSheet(files: $0.files).presentationDetents([.medium, .large]) }
         // The app is opened again, or the NAS is back
         .onChange(of: scenePhase) { before, _ in
             guard before == .background else { return }
