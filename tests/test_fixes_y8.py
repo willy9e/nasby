@@ -526,7 +526,8 @@ def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
     """An upload, a mail's attachment and a copy from another drive have a hidden name until all of them is there. When OneNAS was
     stopped in the middle of one, it kept that name: no list shows it and no scan counts it, so it took up room for good."""
     half = {"Docs/.onenas-upload-k3j_9abc": b"half a film", ".onenas-upload-00000000": b"half at the top", "Docs/.onenas-mail-abcdefgh": b"half a bill",
-            "Docs/.onenas-moving-7/Film/film.mkv": b"half of another film", "Scans/.onenas-qwertyui/page.png": b"a page"}
+            "Docs/.onenas-moving-7/Film/film.mkv": b"half of another film", "Scans/.onenas-qwertyui/page.png": b"a page",
+            "Scans/.onenas-unpack-abcd_123/out/a.txt": b"half unpacked"}
     own = {"Docs/letter.txt": b"mine", "Docs/.onenas-upload-notes.txt": b"mine", "Docs/.onenas-upload-A3J_9ABC": b"mine", "Docs/.onenas-uploads": b"mine",
            "Docs/.onenas-moving-house/list.txt": b"mine", "Docs/.onenas-notebook/page.txt": b"mine", ".onenas-versions/ab/abcdef": b"an earlier version"}
     for rel, body in (half | own).items():
@@ -541,7 +542,8 @@ def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
     today = time.strftime("%Y-%m-%d")
     there = {e["from"]: e for e in cl.get("/api/trash").json()["items"]}
     assert sorted(there) == [f"Docs/Unfinished attachment {today}", f"Docs/Unfinished copy {today}", f"Docs/Unfinished upload {today}",
-                             f"Scans/Unfinished copy {today}", f"Unfinished upload {today}"]
+                             f"Scans/Unfinished copy {today}", f"Scans/Unfinished unpacking {today}",
+                             f"Unfinished upload {today}"]
     assert there[f"Docs/Unfinished copy {today}"]["folder"] and there[f"Docs/Unfinished copy {today}"]["bytes"] == len(b"half of another film")
     # Somebody wants a look at one after all: it's a file like any other then
     back = cl.post("/api/trash/restore", json={"paths": [there[f"Docs/Unfinished upload {today}"]["path"]]}).json()
@@ -549,9 +551,9 @@ def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
     assert os.stat(_full(back["paths"][0])).st_mode & 0o777 == os.stat(_full("Docs")).st_mode & 0o666
     _scan()
     _hourly(monkeypatch, 9)
-    assert _read(back["paths"][0]) == b"half a film" and len(cl.get("/api/trash").json()["items"]) == 4
+    assert _read(back["paths"][0]) == b"half a film" and len(cl.get("/api/trash").json()["items"]) == 5
     said = _rows("SELECT kind, detail, who FROM activity WHERE detail LIKE %s", "%never finished%")
-    assert [(r["kind"], r["who"]) for r in said] == [("move", "")] and said[0]["detail"].startswith("Put 5 things into the Trash that were never finished:")
+    assert [(r["kind"], r["who"]) for r in said] == [("move", "")] and said[0]["detail"].startswith("Put 6 things into the Trash that were never finished:")
 
 
 def test_and_so_does_what_an_earlier_version_never_finished(cl, monkeypatch):

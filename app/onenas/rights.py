@@ -88,6 +88,8 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
     ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", _FULL),
     # an account's own things
+    ("GET", r"/api/unpack/[^/]+", _ALL),                  # an unpacking it started: to anybody else it isn't there (archives.py)
+    ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
     ("GET", r"/api/me/sessions", _ALL),
     ("PUT", r"/api/me", _ALL),
     ("POST", r"/api/me/sessions/[^/]+/end", _ALL),
@@ -106,7 +108,8 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/capture/save", _FILE),
     ("POST", r"/api/capture/page", _ALL),
     ("PATCH", r"/api/items/\d+", _FILE),
-    ("POST", r"/api/items/(bulk|\d+/(sensitive|reminders|pdf-password|versions/\d+/restore))", _FILE),
+    ("POST", r"/api/items/(bulk|\d+/(sensitive|reminders|pdf-password|unpack|versions/\d+/restore))", _FILE),
+    ("POST", r"/api/items/\d+/archive(/file)?", _FILE),      # looking inside a compressed file: for whoever may open it
     ("DELETE", r"/api/reminders/\d+", _FILE),
     ("POST", r"/api/pdf/(save|split|fill)", _FILE),
     ("POST", r"/api/rename/(preview|apply)", _FILE),

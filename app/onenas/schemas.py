@@ -19,6 +19,41 @@ ISOTime = str          # "2026-12-21T15:03:00+00:00"
 SqlNum = float         # a count or sum straight from SQL
 
 
+# ---------------------------------------------------------------- compressed files (archives.py)
+class ArchiveFile(TypedDict):
+    path: str                       # as the archive has it; sent back to show or unpack it
+    size: int | None
+    modified: str | None            # the archive's own time, with no time zone
+    locked: bool                    # needs a password
+
+
+class ArchiveInside(TypedDict):
+    """What's in a compressed file (POST /api/items/{id}/archive)."""
+    format: str
+    files: list[ArchiveFile]        # at most 2000
+    count: int                      # of all of them
+    size: int | None
+    locked: bool                    # at least one file needs a password
+    needs_password: bool            # not even the names can be read without one
+    cut: bool                       # there are more than `files` has
+
+
+class UnpackJob(TypedDict):
+    """An unpacking (POST /api/items/{id}/unpack, GET /api/unpack/{job})."""
+    id: str
+    item_id: int
+    name: str                       # the archive's
+    state: Literal["waiting", "running", "done", "failed", "cancelled"]
+    written: int
+    total: int | None
+    files: int
+    path: str | None                # where it is now, once done
+    is_folder: bool
+    left_out: int                   # links in it, which aren't unpacked
+    error: str | None
+    password: bool                  # with "failed": it needs one, or the one given is wrong
+
+
 # ---------------------------------------------------------------- files
 class Suggestion(TypedDict):
     """A filing suggestion waiting in Review, as a file's details show it."""
@@ -1984,6 +2019,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/facets"): Facets,
     ("GET", "/api/browse"): BrowseResult,
     ("POST", "/api/fs/upload"): Uploaded,
+    ("POST", "/api/items/{item_id}/archive"): ArchiveInside,
+    ("POST", "/api/items/{item_id}/unpack"): UnpackJob,
+    ("GET", "/api/unpack/{job}"): UnpackJob,
+    ("POST", "/api/unpack/{job}/cancel"): UnpackJob,
     ("GET", "/api/trash"): TrashList,
     ("POST", "/api/trash/restore"): PutBack,
     ("POST", "/api/trash/delete"): DeletedForGood,

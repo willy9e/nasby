@@ -30,6 +30,8 @@ export interface Config {
   move_waiting?: boolean;
   hold?: boolean;
   thumb_exts?: string[];
+  /** Endings of the compressed files that can be looked into and unpacked */
+  archive_exts?: string[];
   me?: Me;
   inbox?: string;
   alerts?: boolean;

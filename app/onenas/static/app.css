@@ -185,6 +185,7 @@ details.bmore>span button{display:flex;align-items:center;justify-content:flex-s
 .folder:hover{border-color:var(--muted)}
 .folder svg{color:var(--accent)}
 .folder .meta{font-size:var(--t-m);color:var(--muted)}
+.folder .grow{min-width:0;overflow-wrap:anywhere}
 
 /* photos */
 .month{margin:18px 0 8px;font-weight:600}
@@ -245,6 +246,17 @@ h3{font-size:var(--t-l);margin:18px 0 8px}.card>h3:first-child{margin-top:0}
 .pvmore summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:var(--r-pill);padding:8px 16px;font-weight:500}.pvmore summary:hover{background:var(--field)}.pvmore summary::-webkit-details-marker{display:none}.pvmore[open] summary{background:var(--field)}
 .pvmore>div{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 6px);display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow)}
 .pv .pvmore>div button{border-color:transparent;background:none;justify-content:flex-start;text-align:left;white-space:normal;padding:10px 12px;gap:10px;min-width:0}.pv .pvmore>div button:hover{background:var(--field)}
+/* looking inside a compressed file, and unpacking it (archive.ts) */
+#pvarc>div>*{margin-bottom:8px}#pvarc .arcsum svg.i{width:14px;height:14px;vertical-align:-2px}
+#arcfilter{width:100%}
+.arcfiles{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);font-size:var(--t-m)}
+.arcrow{display:flex;align-items:center;gap:8px;padding:2px 10px;border-top:1px solid var(--line)}.arcrow:first-child{border-top:0}.arcrow[hidden]{display:none}
+.arctick{display:flex;align-items:center;justify-content:center;flex:none;min-width:24px;align-self:stretch;cursor:pointer}.arctick .ck{margin:0}
+.arcrow .arcname{flex:1;min-width:0;border:0;background:none;border-radius:var(--r-xs);padding:6px 2px;text-align:left;white-space:normal;overflow-wrap:anywhere;font-weight:450}
+.arcsize{flex:none;white-space:nowrap}.arcsize svg.i{width:14px;height:14px;vertical-align:-2px}
+.arcfoot{display:flex;flex-direction:column;align-items:flex-start;gap:4px;overflow-wrap:anywhere}
+.arcview>*{margin-bottom:6px}.arcview .grow{overflow-wrap:anywhere}.arcview img{display:block;max-width:100%;max-height:52vh;margin-inline:auto}.arcview iframe{width:100%;height:56vh;border:0;background:#fff}
+.arcbar{height:8px;border-radius:var(--r-xs);background:var(--line);overflow:hidden}.arcbar[hidden]{display:none}.arcbar i{display:block;height:100%;background:var(--fill)}
 .pvtabs{display:flex;gap:4px;margin:18px 0 12px}.pvtabs button{border-color:transparent;background:none;color:var(--muted)}.pvtabs button[aria-selected=true]{background:var(--soft);color:var(--accent)}
 
 /* Browse's list: a row of two lines and columns for each file (items.ts; its option "Roomy rows" has the cards). It goes by the room
@@ -1184,6 +1196,7 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
   .bmore summary{width:44px;height:44px}.bmore>span button{min-height:44px}
   .offer>.x{width:44px;height:44px}.phead input[type=search],.phead select,.phead.media>form input{min-height:44px}
   .folder .fmenu{min-width:44px;min-height:44px}
+  #pv .pvmore summary{padding-block:12px}#pv header button,#pv .actions button,#pv .actions a.btn,#pv .actions summary,#pvarc button,#pvarc input:not(.ck){min-height:44px}#pvarc button.sm{min-width:44px}.arctick{min-width:44px;min-height:44px}
   .viewseg{padding:0}.viewseg button{height:44px}
   .tip .iconbtn{width:44px;height:44px;margin:-8px -6px}
   .crumbs a,.segl a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}

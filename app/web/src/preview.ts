@@ -1,4 +1,5 @@
 import { addonDrawer } from "./addons";
+import { archiveButtons, archiveClosed, archiveDrawn, isArchive } from "./archive";
 import { markInChat } from "./ask";
 import { facesInPhoto } from "./people";
 import { remindersHTML } from "./automations";
@@ -47,7 +48,8 @@ export async function openPreview(id: number) {
   else if (it.kind === "audio") media = `<div class="audiopv"><img src="/api/thumb/${it.id}?size=large" alt="" onerror="this.remove()"><audio controls preload="none" src="${file}"></audio></div>`;
   else if (it.kind === "video") media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
   else if ((S.cfg.thumb_exts || []).includes(ext)) media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
-  const text = !media && it.text_preview ? `<pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre>` : "";
+  // What's in an archive is told by Look inside, not listed a second time above its name
+  const text = !media && !isArchive(it) && it.text_preview ? `<pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre>` : "";
   const words = !!media && !!it.text_preview;
   const edit = can("organize", it.path);
   // Who may only look reads all that's known about it in one place
@@ -58,7 +60,7 @@ export async function openPreview(id: number) {
       ${media ? `<div class="media">${media}</div>` : text || `<div class="media">${extBadge(it)}</div>`}
       <h2 class="pvtitle">${esc(it.title || it.name)}</h2>
       <div class="actions">
-        <a class="btn primary" href="${file}" target="_blank" rel="noopener">Open</a>${it.kind === "video" && ![".mp4", ".mov", ".m4v", ".webm"].includes(ext) ? `<button data-act="pvPlay" data-id="${it.id}" data-n="${esc(it.title || it.name)}">${icon("play")} Play</button>` : ""}${can("share", it.path) ? `<button data-act="shareItem" data-id="${it.id}" data-name="${esc(it.name)}">${icon("link")} Share</button>` : ""}<a class="btn" href="${file}?download=true">${icon("download")} Download</a>${it.kind === "pdf" && (edit || can("add", it.path)) ? `<button data-act="pdOpen" data-id="${it.id}" title="Reorder, remove or turn pages, sign, type, black out">${icon("pen")} Edit pages</button><span id="pvform" hidden></span>` : ""}${addonDrawer(it, addonRole())}
+        ${isArchive(it) ? archiveButtons(it) : `<a class="btn primary" href="${file}" target="_blank" rel="noopener">Open</a>`}${it.kind === "video" && ![".mp4", ".mov", ".m4v", ".webm"].includes(ext) ? `<button data-act="pvPlay" data-id="${it.id}" data-n="${esc(it.title || it.name)}">${icon("play")} Play</button>` : ""}${can("share", it.path) ? `<button data-act="shareItem" data-id="${it.id}" data-name="${esc(it.name)}">${icon("link")} Share</button>` : ""}<a class="btn" href="${file}?download=true">${icon("download")} Download</a>${it.kind === "pdf" && (edit || can("add", it.path)) ? `<button data-act="pdOpen" data-id="${it.id}" title="Reorder, remove or turn pages, sign, type, black out">${icon("pen")} Edit pages</button><span id="pvform" hidden></span>` : ""}${addonDrawer(it, addonRole())}
         <details class="pvmore"><summary>More</summary><div>
           <button data-act="cd" data-path="${esc(dirOf(it.path))}">${icon("folder")} Show in folder</button>
           <button data-act="albumAddOne" data-id="${it.id}">${icon("album")} Add to album</button>
@@ -69,6 +71,7 @@ export async function openPreview(id: number) {
           ${edit ? `<button data-act="fsRenameItem" data-id="${it.id}" data-name="${esc(it.name)}">${icon("pen")} Rename</button>` : ""}${can("delete", it.path) ? `<button class="danger" data-act="fsTrashItem" data-id="${it.id}">${icon("trash")} Delete</button>` : ""}
         </div></details>
       </div>
+      ${isArchive(it) ? `<div id="pvarc"></div>` : ""}
       ${it.kind === "image" ? `<div id="pvfaces" data-item="${it.id}"></div>` : ""}
       ${shippingHTML(it)}
       ${pdfLockHTML(it)}
@@ -110,6 +113,7 @@ export async function openPreview(id: number) {
     </div>`;
   pv.classList.add("open"); pv.setAttribute("aria-hidden", "false");
   markOpen(it.id);
+  archiveDrawn(it);
   const more = $<HTMLDetailsElement>("#pv .pvmore"); more.ontoggle = () => { if (more.open) more.lastElementChild?.scrollIntoView({ block: "nearest" }); };
   // More closes when something in it is chosen, or on a click elsewhere in the panel
   pv.onclick = e => { const m = $maybe<HTMLDetailsElement>("#pv .pvmore"); if (m?.open && !(e.target as Element).closest(".pvmore>summary")) m.open = false; };
@@ -197,7 +201,7 @@ function markOpen(id: number | null) {
   root.classList.toggle("pvdock", id !== null && (route === "browse" || route === "search" && room()));
 }
 
-export function closePreview() { asked++; markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
+export function closePreview() { asked++; archiveClosed(); markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {

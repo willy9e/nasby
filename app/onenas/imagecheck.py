@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 RUN = {"PDF tools (poppler)": ["pdftoppm", "-v"], "OCR (tesseract)": ["tesseract", "--version"], "Ghostscript": ["gs", "--version"],
-       "pngquant": ["pngquant", "--version"], "SVG (librsvg)": ["rsvg-convert", "--version"], "rclone": ["rclone", "version"], "OCRmyPDF": ["ocrmypdf", "--version"]}
+       "pngquant": ["pngquant", "--version"], "SVG (librsvg)": ["rsvg-convert", "--version"], "rclone": ["rclone", "version"], "7-Zip": ["7z", "i"], "OCRmyPDF": ["ocrmypdf", "--version"]}
 
 
 def main() -> int:

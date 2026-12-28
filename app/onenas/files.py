@@ -1146,13 +1146,15 @@ UNFINISHED_DAYS = 2             # without a change for so long, nobody is writin
 
 def _half(full: str) -> str:
     """Is this a thing that OneNAS never finished, by a name that only it gives (scanner.UNFINISHED) and by what's there? Then
-    what it is: an "upload", an "attachment" or a "copy"."""
+    what it is: an "upload", an "attachment", a "copy" or an "unpacking"."""
     name = os.path.basename(full)
     its = scanner.UNFINISHED.fullmatch(name)
     if not its or os.path.islink(full) or not os.path.exists(full):
         return ""
     if name.startswith(organize.TMP):           # a file too: up to 0.26.0 there was no folder around the copy of one
         return "copy"
+    if its[1] == "unpack":                       # a folder (archives.py)
+        return "unpacking" if os.path.isdir(full) else ""
     if kind := its[1] or its[2]:
         return {"upload": "upload", "mail": "attachment", "part": "attachment"}.get(kind, "copy") if os.path.isfile(full) else ""
     # Eight letters alone: the folder a scan is made searchable in (intake.make_searchable), which has nothing but these in it
