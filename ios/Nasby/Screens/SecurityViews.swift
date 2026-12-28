@@ -698,7 +698,6 @@ struct PeopleSharingView: View {
 
     var body: some View {
         CardList {
-            SettingsIntro(text: hasSwitches ? SettingGroup.sharing.note : "Accounts for family or friends, and links that share a file or folder with anyone.")
             if !hasSwitches {
                 Section {
                     PageLink { AccountsView() } label: {

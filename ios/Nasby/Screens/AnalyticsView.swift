@@ -247,10 +247,9 @@ struct AnalyticsView: View {
             case .none:
                 EmptyView()
             }
-            // Not known until the NAS has been measured, which the card for the space says
-            if let found {
-                Upkeep.Figure(label: "Backups", value: found.count.formatted(),
-                              note: found.isEmpty ? "none found" : Words.size(found.reduce(0) { $0 + ($1.bytes?.whole ?? 0) }) ?? "")
+            // With none, or before the NAS has been measured, the card about them says it
+            if let found, !found.isEmpty {
+                Upkeep.Figure(label: "Backups", value: found.count.formatted(), note: Words.size(found.reduce(0) { $0 + ($1.bytes?.whole ?? 0) }) ?? "")
             }
         }
     }
