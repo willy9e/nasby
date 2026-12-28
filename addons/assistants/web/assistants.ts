@@ -4,7 +4,7 @@ import { $, $$, $maybe, api, emptyHTML, esc, fmtDate, fmtDateTime, fmtTime, guar
 import { pickFolder } from "@core/browse";
 import { onPage } from "@core/state";
 
-type App = "claude" | "code" | "ollama" | "lm" | "other";
+type App = "claude" | "code" | "ollama" | "other";
 interface Read { id: number | null; path: string | null; at: string }
 interface Assistant {
   id: number; name: string; app: App; folders: string[]; created_at: string; last_used: string | null; off_at: string | null;
@@ -13,16 +13,16 @@ interface Assistant {
 interface List { url: string; assistants: Assistant[] }
 interface Made { id: number; key: string; url: string }
 
+const COMPUTER = /Mac/.test(navigator.platform) ? "Mac" : "computer";
+
 /** For each app: what it's called, the name offered for it, and where the text of the files goes, in short and in full */
 const APPS: Record<App, { label: string; name: string; goes: string; row: string; says: string }> = {
-  claude: { label: "Claude on a computer", name: "Claude on my Mac", goes: "goes to Anthropic", row: "what it reads goes to Anthropic",
+  claude: { label: "Claude on a computer", name: `Claude on my ${COMPUTER}`, goes: "goes to Anthropic", row: "what it reads goes to Anthropic",
     says: "What it reads goes to Anthropic, the company behind Claude. Nasby can't take that back." },
   code: { label: "Claude Code", name: "Claude Code", goes: "goes to Anthropic", row: "what it reads goes to Anthropic",
     says: "What it reads goes to Anthropic, the company behind Claude. Nasby can't take that back." },
-  ollama: { label: "Ollama", name: "Ollama on my Mac", goes: "depends on the model", row: "stays on that computer, unless you pick a cloud model",
+  ollama: { label: "Ollama", name: `Ollama on my ${COMPUTER}`, goes: "depends on the model", row: "stays on that computer, unless you pick a cloud model",
     says: "With a model you downloaded, what it reads stays on that computer. With one of Ollama's cloud models, it goes to Ollama." },
-  lm: { label: "LM Studio", name: "LM Studio", goes: "stays on that computer", row: "stays on that computer, while the model runs there",
-    says: "What it reads stays on that computer, as long as the model runs there too." },
   other: { label: "Another app", name: "My assistant", goes: "depends on the app", row: "where what it reads goes depends on the app",
     says: "Where the text of your files goes depends on the app. Check that before you connect it." },
 };
@@ -170,7 +170,7 @@ function connect(d: Draft = { app: "claude", name: freeName("claude"), folders: 
     <div class="asfoot"><button data-x="cancel">Cancel</button><button class="primary" data-x="next">Next</button></div>`);
   const value = seesField(bg, d.folders), name = $<HTMLInputElement>(".asname", bg);
   let app = d.app, offered = freeName(app, d.made?.id);
-  const says = () => { const p = $(".assays", bg); p.textContent = APPS[app].says; p.className = `small assays ${app === "lm" ? "muted" : "warn-note"}`; };
+  const says = () => { const p = $(".assays", bg); p.textContent = APPS[app].says; p.className = "small assays warn-note"; };
   says();
   bg.addEventListener("change", e => {
     const r = e.target as HTMLInputElement; if (r.name !== "asapp") return;
@@ -231,8 +231,6 @@ const STEPS_FOR: Record<App, (m: Made) => string> = {
   code: m => `<li>Run this on that computer. The key in it is shown only now.${copy("ascmd", `claude mcp add --scope user --transport http nasby ${m.url} --header "Authorization: Bearer ${m.key}"`, "Command")}</li>`,
   ollama: () => `<li>Download this file and put it in your home folder on that computer. The key is in it, so don't pass it on.<div class="asbtn"><button class="sm" data-x="file">Download nasby.json</button></div></li>
     <li>Run this, and pick a model you downloaded that can use tools.${copy("ascmd", "ollama launch claude -- --mcp-config ~/nasby.json", "Command")}<div class="muted asbtn">It opens Claude Code in a terminal, running on Ollama. Ollama's own chat window can't connect to Nasby.</div></li>`,
-  lm: m => `<li>On that computer, press this. LM Studio opens and asks whether to add Nasby.<div class="asbtn"><a class="btn sm" href="lmstudio://add_mcp?name=nasby&amp;config=${esc(encodeURIComponent(btoa(JSON.stringify({ url: m.url, headers: header(m.key) }))))}">Add to LM Studio</a></div></li>
-    <li>Load a model that can use tools, and turn Nasby on in the chat.</li>`,
   other: m => `<li>Add an MCP server (Streamable HTTP) with this address.${copy("asurl", m.url, "Address")}</li>
     <li>Send the key as a header named <code>Authorization</code>. It's shown only now.${copy("askey", `Bearer ${m.key}`, "Header")}</li>`,
 };

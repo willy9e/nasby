@@ -351,8 +351,8 @@ export const WZ: Record<string, () => string> = {
     : `<p class="small">Nasby reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and <b>Ask</b> (questions answered from your files), add the AI add-on: it runs on this NAS or on another computer.</p><a class="btn sm" href="#/addons">Add it</a>`,
   remotepage: () => hasAddon("remote") ? `<p class="small">Tailscale, Cloudflare Tunnel or Pangolin, set up in a container of its own.</p><a class="btn sm" href="#/remote">Open Remote access</a>`
     : `<p class="small">The Remote access add-on sets up Tailscale, Cloudflare Tunnel or Pangolin for you.</p><a class="btn sm" href="#/addons">Add it</a>`,
-  assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama, LM Studio or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
-    : `<p class="small">The Assistants add-on lets Claude, Ollama, LM Studio or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
+  assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
+    : `<p class="small">The Assistants add-on lets Claude, Ollama or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
   immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", "In Immich: profile icon → Account Settings → API Keys → New API Key.", 2283),
   organize: () => `<div class="field"><label>Categories (one per line)</label><textarea data-k="categories" data-list="lines" rows="8">${esc((V("categories") || []).join("\n"))}</textarea></div>
     <div class="field"><label>Only suggest moves when it's at least <b id="confv">${Math.round(V("suggest_min_confidence") * 100)}%</b> sure</label>

@@ -288,7 +288,7 @@ def test_only_the_owner(nas):
         auth.reset_limits()
         t = TestClient(api.app)
         assert t.post("/api/login", json={"name": "Ann", "password": PW}).status_code == 200
-        for method, url, body in (("GET", "/api/assistants", None), ("POST", "/api/assistants", {"name": "x", "app": "lm"}),
+        for method, url, body in (("GET", "/api/assistants", None), ("POST", "/api/assistants", {"name": "x", "app": "other"}),
                                   ("PUT", f"/api/assistants/{a.id}", {"folders": []}), ("POST", f"/api/assistants/{a.id}/off", None),
                                   ("DELETE", f"/api/assistants/{a.id}", None), ("GET", f"/api/assistants/{a.id}/reads", None),
                                   ("GET", "/api/assistants/extension", None)):
@@ -302,7 +302,7 @@ def test_connecting(nas):
     assert got["key"].startswith("as_") and got["url"] == "http://testserver/mcp"
     row = nas.owner.get("/api/assistants").json()["assistants"][0]
     assert row["name"] == "My laptop" and row["folders"] == ["Papers"] and row["last_used"] is None
-    post = lambda **k: nas.owner.post("/api/assistants", json={"name": "B", "app": "lm", "folders": [], **k}).status_code
+    post = lambda **k: nas.owner.post("/api/assistants", json={"name": "B", "app": "other", "folders": [], **k}).status_code
     assert post(name="my LAPTOP") == 409 and post(name="()") == 400 and post(name="x" * 61) == 400 and post(app="nope") == 400
     for bad in (["Vault"], ["Users/Ann"], ["_to_delete"], ["Nowhere"], [""], "Papers", ["../etc"], ["@docker"]):
         os.makedirs(nas.tmp / "@docker", exist_ok=True)

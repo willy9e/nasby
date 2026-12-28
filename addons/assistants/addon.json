@@ -7,11 +7,11 @@
   "description": "Connect an AI app on your computer to Nasby. It can search your files, read their text, see what's due, and suggest a folder or a better name. Suggestions wait in Review: nothing moves until you approve it, and an assistant can't change, delete or share anything. Each one has a key of its own and sees all files or only the folders you pick, never locked folders, other people's private folders or pictures marked sensitive. You see what each has read, and can turn it off any time. What an assistant reads goes to the company behind it, unless its model runs on your own computer. Works at home and over Tailscale.",
   "files": {
     "addon_assistants/__init__.py": "95856ff7934e84cd823d09ba613a75a7e6f5dc5b9b81c5a3021f789190ca1e4e",
-    "addon_assistants/assistants.py": "04537f4ea1f5e2c02c52fca459e06e2ff0613cda6c47c8f63349980b3dcc5a08",
+    "addon_assistants/assistants.py": "2d9944fc726e0a7e490da6102c0234448cbf31f293f97525b2a84c453ef2c6e9",
     "addon_assistants/extension.py": "bc1629b1c46e3613a1fb36fccdafeb3dd463e003ba3ca2d56d332dff365f22ad",
     "addon_assistants/mcp.py": "6fdad385f78c61fea93e960a18274830bce71a650a10e8a7aa2c7bdb17d0bd2d",
     "addon_assistants/schema.sql": "afadb770f2ca91a34db4d42a310c33bf2f4bbeb52d08e2f7ae21641ba33d2808",
     "addon_assistants/tools.py": "e008f29775aec9ff6b6145bc3e337c96a21a29d38623c76cacada28fbc6181f2",
-    "web.js": "f3f5dc558b74a841e86857dbc1f3ecf5b8a6fa88f4a65494756a17c16ff0f71e"
+    "web.js": "a58d15a4f481398e4c6511a7c98bd1435af6d9c0122251c9be9a82345328b20b"
   }
 }

@@ -12,7 +12,7 @@ from onenas import accounts, activity, config, db, locked, organize
 from . import tools
 
 router = APIRouter()
-APPS = ("claude", "code", "ollama", "lm", "other")
+APPS = ("claude", "code", "ollama", "other")
 MOST = 20                  # that are on at one time
 KEEP_DAYS = 90             # what was read, and assistants that are off
 

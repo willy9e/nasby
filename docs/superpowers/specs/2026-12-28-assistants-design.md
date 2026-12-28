@@ -35,9 +35,8 @@ an assistant said so and nobody approved it; the page saying "stays on that comp
 **Where it is.** Add-ons → Assistants. Its page opens from Settings → AI, as Remote access opens from Connections.
 
 **Connecting.** Choose the app, a name and what it sees: all files, or some folders. A line says where what it reads goes:
-to Anthropic for Claude; it stays on that computer for LM Studio while the model runs there; for Ollama it depends on the
-model; for another app, on the app. Then the steps for that app: a small extension to download for Claude on a computer, one
-command for Claude Code, a file and a command for Ollama, one button for LM Studio, address and key for the rest. The key is
+to Anthropic for Claude; for Ollama it depends on the model, for another app on the app. Then the steps for that app: a small extension to download for Claude on a computer, one
+command for Claude Code, a file and a command for Ollama, address and key for the rest, such as LM Studio. The key is
 shown once; Nasby keeps only a hash of it.
 
 **Ollama** runs models and has no way to connect to MCP itself; its own chat window can't use Nasby. It can start Claude Code
