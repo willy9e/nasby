@@ -80,12 +80,8 @@ struct VideoScreen: View {
                     if let skipped { Watching.Nudge(forward: skipped.forward).transition(.opacity) }
                 }
                 if deck.waits {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PageSquid(white: true, under: .black)
                         .ignoresSafeArea()
-                        .allowsHitTesting(false)
                 }
                 controls
                 offer

@@ -75,7 +75,7 @@ struct SimilarPhotosView: View {
                         Tidy.Rest(text: "These would free the most. \(found.beyond.formatted()) more \(found.beyond == 1 ? "shows" : "show") once these are sorted out.")
                     }
                 } else if fetching {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                    PageSquid().padding(.vertical, 36)
                 } else if found.beyond > 0 {
                     // The next ones are asked for as the last one here is dealt with: that didn't work
                     Tidy.Further(title: Upkeep.count(found.beyond, "more group", "more groups"), icon: "square.on.square",
@@ -440,7 +440,7 @@ private struct SimilarViewer: View {
                 if let here {
                     Image(uiImage: here).resizable().aspectRatio(contentMode: .fit)
                 } else {
-                    ProgressView().tint(Theme.ink)
+                    PageSquid()
                 }
             }
         }

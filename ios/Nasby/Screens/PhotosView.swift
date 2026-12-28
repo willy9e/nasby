@@ -1374,7 +1374,7 @@ struct ZoomablePhoto: View {
     var body: some View {
         RemoteImage(url: shot.big, fill: false) {
             RemoteImage(url: shot.thumb, fill: false, missed: $missed) {
-                if missed { NoPicture(shot: shot) } else { ProgressView().tint(.white) }
+                if missed { NoPicture(shot: shot) } else { PageSquid(white: true) }
             }
         }
         .blur(radius: veiled ? 40 : 0)

@@ -52,7 +52,7 @@ struct RootView: View {
         case .starting where session.client?.token == nil:
             // The moment before anything is known, on the app's own background: the system's would flash. Also before
             // the sign-in page, since what can be done instead of waiting is for somebody who's signed in
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg.ignoresSafeArea())
+            PageSquid().background(Theme.bg.ignoresSafeArea())
         case .starting, .unreachable:
             // One screen for looking and for giving up, so a sheet or a question opened on it stays
             // open when the looking ends, and its card changes where it stands
