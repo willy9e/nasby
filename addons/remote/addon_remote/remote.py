@@ -254,8 +254,10 @@ def share_address(conn) -> dict[str, str] | None:
 
 
 def _try(conn, url: str, again: timedelta) -> None:
-    """Test a public address from outside when it has none yet, or the last one is old."""
+    """Test a public address from outside: when it's new, once a day, and again after this long while it doesn't work."""
     found = public.last(conn, url)
+    if found and found["state"] in ("links", "all"):
+        again = timedelta(days=1)
     if not found or datetime.now(timezone.utc) - datetime.fromisoformat(found["at"]) > again:
         public.check(conn, url)
 
@@ -276,8 +278,7 @@ def worker(conn) -> int:
         try:
             r = look(k, v)
             if k in PUBLIC and r["step"] == "on" and r["url"]:
-                works = (public.last(conn, r["url"]) or {}).get("state") in ("links", "all")
-                _try(conn, r["url"], timedelta(days=1) if works else timedelta(minutes=9))
+                _try(conn, r["url"], timedelta(minutes=9))
         except Exception as e:
             log.info("remote access, %s: %s", k, e)
             continue
@@ -372,7 +373,7 @@ def state():
                 r.update(look(k, st["on"][k]))
                 r["qr"] = twofa.qr_svg(r["link"]) if r["step"] == "signin" and r["link"] else twofa.qr_svg(r["url"]) if r["url"] else None
                 if k in PUBLIC and r["step"] == "on" and r["url"]:
-                    _try(c, r["url"], timedelta(days=1))       # a new address is tried as soon as it's noticed
+                    _try(c, r["url"], timedelta(minutes=1))       # somebody's looking: a new address often takes a few to work
                 _note(c, k, r)
             rows.append(r)
         seen, now = _read(c)["seen"], public.address(c)["by"]

@@ -46,7 +46,7 @@ function progress(w: Way): string {
       : (said || wait("Asking Tailscale for a sign-in link…"));
     case "approve": return `<p>One step left: ${ext(w.link ?? "", "approve OneNAS in Tailscale")}. Your network asks for that with each new machine.</p>`;
     case "route": return w.kind === "tailscale" ? "" : `<p>Connected. Now give it an address.</p>${steps(w.kind, "route")}${w.kind === "pangolin"
-      ? `<p class="small muted">If you left the address out, turn this off and connect again with it, so links can use it.</p>` : ""}`;
+      ? `<p class="small muted">Then type the address you gave it there in <a href="#/settings/sharing">Settings → Sharing</a>, so links can use it.</p>` : ""}`;
     case "on": return working(w);
     default: return "";
   }
@@ -57,9 +57,9 @@ function reached(w: Way): string {
   if (!w.public) return "";
   if (w.opens === "all") return `<p class="warn-note small">This address opens all of OneNAS, with its sign-in page. To open only shared links, change ${w.kind === "cloudflare" ? "<b>Service URL</b>" : "the target"} to <code>${LINKS_ADDRESS}</code> <button class="sm" data-act="copyText" data-v="${LINKS_ADDRESS}">Copy</button></p>`;
   const c = w.check;
-  if (!c || c.state === "links" || c.state === "all" || w.kind === "tailscale") return "";
-  // A way that was given its address up front never stops at "route", so the steps are here for when it doesn't work
-  return `<p class="warn-note small">${esc(c.said)}</p><details style="margin-bottom:8px"><summary class="small">Show the steps again</summary>${steps(w.kind, "route")}</details>`;
+  if (c?.state === "links" || c?.state === "all" || w.kind === "tailscale") return "";
+  // A way that was given its address up front (Pangolin) never stops at "route": until a test got through, what's left to do there is said here
+  return `${c ? `<p class="warn-note small">${esc(c.said)}</p>` : ""}${!c && w.kind === "cloudflare" ? "" : `<details style="margin-bottom:8px"${w.kind === "pangolin" ? " open" : ""}><summary class="small">What's left to do there</summary>${steps(w.kind, "route")}</details>`}`;
 }
 
 function working(w: Way): string {

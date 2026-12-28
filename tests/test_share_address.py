@@ -51,6 +51,9 @@ class Outside:
                     "401": (401, {}, ""),
                     "403": (403, {}, ""),
                     "page": (200, {"Content-Type": "text/html"}, "<!doctype html><title>Sign in</title>"),
+                    "502": (502, {"Content-Type": "text/html"}, "<p>Bad gateway"),
+                    "530": (530, {"Content-Type": "text/html"}, "<p>Tunnel error"),
+                    "moment": (403, {"Content-Type": "text/html", "cf-mitigated": "challenge"}, "<title>Just a moment...</title>"),
                     "404": (404, {"Content-Type": "text/html"}, "<p>no"),
                     "wrong": (200, {"Content-Type": "application/json"}, json.dumps({"code": "another", "links_only": True})),
                 }[me.how]
@@ -114,7 +117,7 @@ def test_addresses_anyone_opens(url):
 
 
 @pytest.mark.parametrize("how, state", [("links", "links"), ("all", "all"), ("redirect", "signin"), ("401", "signin"), ("403", "signin"),
-                                        ("page", "signin"), ("404", "other"), ("wrong", "other")])
+                                        ("page", "signin"), ("404", "other"), ("wrong", "other"), ("502", "away"), ("530", "away"), ("moment", "signin")])
 def test_what_answers_at_an_address(nas, how, state):
     from onenas import db, public
     out = Outside()
@@ -123,6 +126,7 @@ def test_what_answers_at_an_address(nas, how, state):
         r = public.check(c, out.url)
         assert r["state"] == state and r["said"] and r["at"] and set(r) == {"state", "said", "at"}
         assert len(out.asked) == 1 and out.asked[0].startswith("/s/check/") and out.seen == [True]     # not followed
+        assert ("Just a moment" in r["said"]) == (how == "moment")                                    # that isn't a sign-in
         assert db.get_state(c, "share_check") == ""                                                   # used once
         assert public.last(c, out.url) == r and public.last(c, out.url + "/else") is None
     out.srv.shutdown()
@@ -191,7 +195,8 @@ def test_the_share_box_and_the_owners_test(nas):
     assert account("Vi", "viewer").get("/api/shares/address").status_code == 403
     admin = account("Ada", "admin")
     r = admin.get("/api/shares/address").json()
-    assert (r["can_set"], r["check"]) == (True, None)
+    assert (r["can_set"], r["check"]["state"]) == (True, "links")
+    assert admin.post("/api/shares/address/check").json()["state"] == "links"          # who may type the address may test it
     out.srv.shutdown()
 
 
@@ -202,3 +207,27 @@ def test_the_address_is_a_setting(nas):
     assert r.status_code == 200 and config.SHARE_URL == ADDRESS and r.json()["values"]["share_url"] == ADDRESS
     assert nas.put("/api/settings", json={"share_url": "http://192.168.1..20"}).status_code == 400
     nas.put("/api/settings", json={"share_url": ""})
+
+
+def test_an_address_that_fails_is_tried_again_soon(nas, monkeypatch):
+    """A new address often takes a few minutes to work: whoever is looking at the page sees it when it does."""
+    from datetime import datetime, timedelta, timezone
+    from onenas import accounts, db, public
+    out = Outside()
+    out.how = "404"
+
+    def aged(**by):
+        with db.connect() as c:
+            kept = public._kept(c)
+            kept[out.url]["at"] = (datetime.now(timezone.utc) - timedelta(**by)).isoformat()
+            db.set_state(c, "share_checks", json.dumps(kept))
+    from addon_remote import remote
+    with db.connect() as c:
+        for how, by, asked in (("404", None, 1), ("404", {"seconds": 30}, 1), ("links", {"seconds": 61}, 2), ("links", {"hours": 23}, 2), ("links", {"hours": 25}, 3)):
+            out.how = how
+            if by:
+                aged(**by)
+            remote._try(c, out.url, timedelta(minutes=1))
+            assert len(out.asked) == asked, (how, by)
+    assert accounts.allowed({"id": 5, "role": "admin", "folders": []}, "GET", "/api/remote")          # where the Share box sends an Admin
+    out.srv.shutdown()

@@ -5,7 +5,7 @@ import { esc } from "@core/dom";
 export type Guided = "cloudflare" | "pangolin";
 
 /** What Cloudflare and Pangolin call things on their own pages. Only here, so a renamed button is one change */
-const CF = { networking: "Networking", tunnels: "Tunnels", create: "Create a tunnel", docker: "Docker", routes: "Routes", addRoute: "Add route", published: "Published application", serviceURL: "Service URL",
+const CF = { networking: "Networking", tunnels: "Tunnels", create: "Create Tunnel", docker: "Docker", routes: "Routes", addRoute: "Add route", published: "Published application", serviceURL: "Service URL",
   page: "https://dash.cloudflare.com/?to=/:account/tunnels" };
 const PG = { site: "Add Site", docker: "Docker", resource: "Add Resource", target: "Target" };
 
@@ -25,12 +25,15 @@ const STEPS: Record<Guided, Record<"connect" | "route", () => string>> = {
   cloudflare: {
     connect: () => `<p class="small">You need a free Cloudflare account and a domain that's on it.</p><ol class="small">
       <li>Open <b>${open(CF.page, `${CF.networking} → ${CF.tunnels}`)}</b> at Cloudflare, press <b>${CF.create}</b> and name it <code>onenas</code>.
-        ${picture(`Under ${CF.networking}, open ${CF.tunnels}, then press ${CF.create}.`, plain(CF.networking), plain(CF.tunnels, 12), press(CF.create))}</li>
+        ${picture(`Under ${CF.networking}, open ${CF.tunnels}, then press ${CF.create} at the top right.`,
+          `<span style="display:flex;gap:6px;align-items:start"><span style="display:grid;gap:4px">${plain(CF.networking)}${box(CF.tunnels)}</span><span style="margin-left:auto">${press(`+ ${CF.create}`)}</span></span>`)}</li>
       <li>Choose <b>${CF.docker}</b> and copy the command. Don't run it: paste it here and OneNAS does the rest.
         ${picture(`Choose ${CF.docker}, then copy the command it shows.`, press(CF.docker), box("docker run … --token …"))}</li></ol>`,
     route: () => `<ol class="small" start="3">
-      <li>Open the tunnel, then <b>${CF.routes} → ${CF.addRoute} → ${CF.published}</b>.
-        ${picture(`In the tunnel, open ${CF.routes}, press ${CF.addRoute}, then choose ${CF.published}.`, plain(CF.routes), plain(CF.addRoute, 12), press(CF.published))}</li>
+      <li>Under <b>${open(CF.page, `${CF.networking} → ${CF.tunnels}`)}</b>, click your tunnel's name. On its page open the <b>${CF.routes}</b> tab, press <b>${CF.addRoute}</b> and choose <b>${CF.published}</b>.
+        Not the ${CF.routes} in the menu on the left: those are for private networks.
+        ${picture(`On the tunnel's own page, open the ${CF.routes} tab, press ${CF.addRoute} at the top right, then choose ${CF.published}.`,
+          `<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${plain("Overview")}${box(CF.routes)}${plain("Live logs")}<span style="margin-left:auto">${press(`+ ${CF.addRoute}`)}</span></span>`, box(CF.published))}</li>
       <li>Type a name such as <code>share</code>, choose your domain, and set <b>${CF.serviceURL}</b> to <code>${LINKS_ADDRESS}</code> ${copy(LINKS_ADDRESS)}. Press <b>${CF.addRoute}</b>.
         ${picture(`Name share, your domain, ${CF.serviceURL} ${LINKS_ADDRESS}, then press ${CF.addRoute}.`, entry("Name", "share"), entry("Domain", "example.com"), entry(CF.serviceURL, LINKS_ADDRESS), press(CF.addRoute))}</li></ol>
       <p class="small">OneNAS notices by itself and tests it.</p>`,

@@ -143,7 +143,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(security/.+|settings/password|setup/(password|complete)|locked(/close|/open|/remove)?|move/(folder|ready|restore|ticket))", _OWNER),
     ("POST", r"/api/(config-backup/(preview|restore)|offsite/(test|files/(follow|restore))|reset/email(/confirm|/remove)?)", _OWNER),
     ("PUT", r"/api/move/upload", _OWNER),
-    ("POST", r"/api/shares/address/check", _OWNER),
+    ("POST", r"/api/shares/address/check", _ADMIN),
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
     ("GET", r"/api/(health|ha/[^/]+)", _ALL),
     ("POST", r"/api/(login|send|passkeys/login/(start|finish)|reset/(request|finish))", _ALL),

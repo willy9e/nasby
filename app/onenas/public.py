@@ -27,8 +27,10 @@ SAID = {
     "all": "It works, but it opens all of OneNAS, with its sign-in page. To open only shared links, point the tunnel at http://web:8090 instead of http://web:8080.",
     "signin": "A sign-in page is in the way. Turn that sign-in off for this address, so whoever has a link can open it.",
     "other": "Something else answers there, not OneNAS. Check that the tunnel points at http://web:8090.",
-    "away": "It can't be reached. Check how the address is spelled and that the tunnel is on.",
+    "away": "It can't be reached. A new address can take a few minutes. After that, check how it's spelled and that the tunnel is on.",
 }
+# Cloudflare lets only browsers by, then: OneNAS can't see what's behind it, and somebody with a link may well get there
+CHALLENGE = "Cloudflare checks visitors there before it lets them in (\"Just a moment…\"), so OneNAS can't test it. Open a shared link on a phone that's not on your Wi-Fi to see that it works."
 
 
 def reach(url: str) -> str:
@@ -72,36 +74,40 @@ def last(conn, url: str) -> dict[str, str] | None:
     return _kept(conn).get(url)
 
 
-def keep(conn, url: str, state: str) -> dict[str, str]:
-    result = {"state": state, "said": SAID[state], "at": datetime.now(timezone.utc).isoformat()}
+def keep(conn, url: str, state: str, said: str = "") -> dict[str, str]:
+    result = {"state": state, "said": said or SAID[state], "at": datetime.now(timezone.utc).isoformat()}
     all_of = {**_kept(conn), url: result}
     newest = sorted(all_of, key=lambda u: all_of[u]["at"], reverse=True)[:KEPT]
     db.set_state(conn, "share_checks", json.dumps({u: all_of[u] for u in newest}))
     return result
 
 
-def _asked(url: str, code: str) -> str:
+def _asked(url: str, code: str) -> tuple[str, str]:
+    """(what was found, what to say of it when that isn't the usual)"""
     try:
         # Not followed: a redirect is how a sign-in in front of the address shows itself
         with requests.get(f"{url}/s/check/{code}", timeout=10, allow_redirects=False, stream=True) as r:
             body = r.raw.read(4096, decode_content=True)
-            status, kind = r.status_code, r.headers.get("content-type", "")
+            status, kind, held = r.status_code, r.headers.get("content-type", ""), r.headers.get("cf-mitigated") == "challenge"
     except (requests.RequestException, OSError, ValueError):
-        return "away"
+        return "away", ""
     except Exception as e:                                     # urllib3's own, from reading the body
         if type(e).__module__.startswith("urllib3"):
-            return "away"
+            return "away", ""
         raise
+    if held:
+        return "signin", CHALLENGE
     if status == 200:
         try:
             d = json.loads(body)
         except ValueError:
             d = None
         if isinstance(d, dict) and d.get("code") == code:
-            return "links" if d.get("links_only") is True else "all"
+            return "links" if d.get("links_only") is True else "all", ""
     if 300 <= status < 400 or status in (401, 403) or (status == 200 and "text/html" in kind):
-        return "signin"
-    return "other"
+        return "signin", ""
+    # 502, 530: Cloudflare or Pangolin itself, saying there's nothing behind it just now
+    return ("away" if status >= 500 else "other"), ""
 
 
 def check(conn, url: str) -> dict[str, str]:
@@ -109,10 +115,10 @@ def check(conn, url: str) -> dict[str, str]:
     code = secrets.token_urlsafe(16)
     db.set_state(conn, "share_check", code)          # the web server reads it from there (door.py), maybe in another process
     try:
-        state = _asked(url, code)
+        state, said = _asked(url, code)
     finally:
         db.set_state(conn, "share_check", "")
-    return keep(conn, url, state)
+    return keep(conn, url, state, said)
 
 
 @router.get("/api/shares/address")
@@ -120,7 +126,7 @@ def shown(request: Request):
     """For the Share box: who will be able to open a link."""
     with db.connect() as c:
         at = address(c)
-        found = last(c, at["url"]) if at["url"] and accounts.is_owner() else None
+        found = last(c, at["url"]) if at["url"] and accounts.runs_it() else None
     return {**at, "reach": reach(at["url"] or shares._base(request)), "can_set": accounts.runs_it(), "check": found}
 
 
