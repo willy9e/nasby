@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.34.0 - 2026-12-27
+
 ### Added
 - **Shared links use a public address when one is on**: with Cloudflare Tunnel or Pangolin set up, share links use its
   address, while alerts and phones keep theirs. Point the tunnel at `http://web:8090`: it opens shared links and upload
