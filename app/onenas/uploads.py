@@ -21,7 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
-from . import accounts, activity, config, db, files, livephoto, locked, organize, scanner, shares
+from . import accounts, activity, config, db, files, livephoto, locked, organize, public, scanner, shares
 
 log = logging.getLogger("onenas.uploads")
 router = APIRouter()
@@ -64,7 +64,8 @@ def make(request: Request, body: dict = Body(...)):
                       (token, folder, title, str(body.get("note") or "")[:500], body.get("ask_name", True) is not False, mb << 20,
                        datetime.now(timezone.utc) + timedelta(days=days), accounts.current()["name"])).fetchone()
     activity.log("security", f"Made an upload link into {folder} for {days} day{'s' if days != 1 else ''}", request)
-    return {**r, "url": f"{shares._base(request)}/u/{token}"}
+    base = public.base(request)
+    return {**r, "url": f"{base}/u/{token}", "reach": public.reach(base)}
 
 
 @router.get("/api/upload-links")
@@ -79,10 +80,12 @@ def list_links(request: Request):
                          (accounts.runs_it(u), u["name"])).fetchall()
         rows = locked.named(c, request, rows, "folder")
         shares.say_stopped(c, rows, "folder", "/api/upload-links")
-    base = shares._base(request)
+    base = public.base(request)
+    reach = public.reach(base)
     for r in rows:
         token = r.pop("token")
         r["url"] = f"{base}/u/{token}" if r["live"] and "stopped" not in r else None
+        r["reach"] = reach
     return rows
 
 

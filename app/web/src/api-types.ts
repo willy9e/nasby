@@ -1697,6 +1697,7 @@ export interface UploadLink {
   last_used: string | null;
   live: boolean;
   url: string | null;
+  reach: string;
   stopped?: string;
 }
 

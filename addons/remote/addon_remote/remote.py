@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import addon_services, config, db, setup, twofa
+from onenas import addon_services, config, db, public, setup, twofa
 
 from . import tailscale
 
@@ -40,7 +40,8 @@ def _read(conn) -> dict[str, Any]:
         v = json.loads(db.get_state(conn, "remote") or "{}")
     except ValueError:
         v = {}
-    return {"on": {k: v for k, v in (v.get("on") or {}).items() if k in KINDS}, "before": v.get("before"), "seen": v.get("seen") or {}}
+    return {"on": {k: v for k, v in (v.get("on") or {}).items() if k in KINDS}, "before": v.get("before"), "seen": v.get("seen") or {},
+            "pick": v.get("pick")}
 
 
 def _write(conn, v: dict[str, Any]) -> None:
@@ -141,15 +142,19 @@ def _cloudflare(_v: dict[str, Any]) -> dict[str, Any]:
         return {"step": "starting"}
     if not n:
         return {"step": "error", "said": "It isn't connected to Cloudflare. If this lasts more than a minute, the token may be wrong or the tunnel deleted."}
-    hosts = []
+    hosts: dict[str, str] = {}                   # the first name pointed at each of OneNAS's two ports
     try:
         cfg = requests.get(f"{CLOUDFLARED}/config", timeout=4).json()
-        hosts = [r["hostname"] for r in ((cfg.get("config") or cfg).get("ingress") or [])
-                 if r.get("hostname") and re.fullmatch(r"http://web:8080/?", str(r.get("service") or ""))]
+        for r in (cfg.get("config") or cfg).get("ingress") or []:
+            m = re.fullmatch(r"http://web:(8080|8090)/?", str(r.get("service") or ""))
+            if m and r.get("hostname") and "*" not in r["hostname"]:
+                hosts.setdefault(m[1], f"https://{r['hostname']}")
     except (requests.RequestException, ValueError, AttributeError, TypeError):
         pass
-    hosts = [h for h in hosts if "*" not in h]
-    return {"step": "on", "url": f"https://{hosts[0]}"} if hosts else {"step": "route"}
+    if not hosts:
+        return {"step": "route"}
+    # 8090 opens shared links and nothing else (door.py), so links take that one. "full" is one that opens OneNAS itself
+    return {"step": "on", "url": hosts.get("8090") or hosts["8080"], "full": hosts.get("8080", ""), "opens": "links" if "8090" in hosts else "all"}
 
 
 def _pangolin(v: dict[str, Any]) -> dict[str, Any]:
@@ -189,31 +194,94 @@ def look(kind: str, v: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# ---------------------------------------------------------------- what an address opens, and following it
+def _full(e: dict[str, Any]) -> str:
+    """The address among a way's own that opens OneNAS itself ("" when it only has one for shared links)."""
+    return e.get("full", e.get("url")) or ""
+
+
+def _elsewhere(st: dict[str, Any], gone: str) -> str:
+    """Where alerts go back to when the address they used opens only shared links now: the one before, else Tailscale's."""
+    only_links = {e.get("url") for e in st["seen"].values() if _full(e) != e.get("url")} | {gone}
+    before, st["before"] = st["before"], None
+    if before and before not in only_links:
+        return before
+    return (st["seen"].get("tailscale") or {}).get("url") or ""
+
+
+def _note(conn, kind: str, r: dict[str, Any]) -> None:
+    """Keep what was just found out about a way, and OneNAS's own address in links pointing at an address that opens it."""
+    st = _read(conn)                              # read afresh: it may have been changed meanwhile
+    if kind not in st["on"]:
+        return
+    old = st["seen"].get(kind) or {}
+    url = r["url"] or old.get("url") or ""
+    new: dict[str, Any] = {"url": url, "expires": r.get("expires"), "step": r["step"]}
+    if kind in PUBLIC:
+        if "full" in r:                           # Cloudflare says which port each of its names goes to
+            new.update(opens=r["opens"], full=r["full"])
+        else:                                     # Pangolin doesn't: the test from outside tells
+            found = (public.last(conn, url) or {}).get("state") if url else None
+            opens = found if found in ("links", "all") else old.get("opens", "") if url == old.get("url") else ""
+            if not r["url"] and "full" in old:    # away for a moment
+                new.update(opens=old.get("opens", ""), full=old["full"])
+            else:
+                new.update(opens=opens, full="" if opens == "links" else url)
+    if new == old:
+        return
+    st["seen"][kind] = new
+    now, move = config.ONENAS_URL, None
+    if r["url"] and now:
+        full = _full(new)
+        narrowed = now == url and full != url and new.get("opens") == "links"
+        renamed = now == _full(old) and full != now
+        if narrowed or renamed:
+            move = full or _elsewhere(st, now)
+    _write(conn, st)
+    if move is not None:
+        _links(conn, move)
+
+
+def share_address(conn) -> dict[str, str] | None:
+    """The public way shared links use: the one picked when both are on, else the one that is. From what's kept, so
+    listing links asks no tunnel anything."""
+    st = _read(conn)
+    have = {k: e["url"] for k in PUBLIC if k in st["on"] and (e := st["seen"].get(k) or {}).get("url") and e.get("step") != "route"}
+    if not have:
+        return None
+    kind = st["pick"] if st["pick"] in have else next(iter(have))
+    return {"url": have[kind], "by": kind}
+
+
+def _try(conn, url: str, again: timedelta) -> None:
+    """Test a public address from outside when it has none yet, or the last one is old."""
+    found = public.last(conn, url)
+    if not found or datetime.now(timezone.utc) - datetime.fromisoformat(found["at"]) > again:
+        public.check(conn, url)
+
+
 # ---------------------------------------------------------------- in the background
 _last = 0.0
 
 
 def worker(conn) -> int:
     """Every ten minutes: what's served kept in step with Tailscale (its name can change there), when its
-    sign-in ends, and OneNAS's own address in links kept pointing to where it now is."""
+    sign-in ends, OneNAS's own address in links kept pointing to where it now is, and the public addresses
+    tried from outside: a new one, once a day, and every time while it doesn't work."""
     global _last
     if time.time() - _last < 600:
         return 0
     _last = time.time()
-    st = _read(conn)
-    seen = {}
-    for k, v in st["on"].items():
+    for k, v in _read(conn)["on"].items():
         try:
             r = look(k, v)
+            if k in PUBLIC and r["step"] == "on" and r["url"]:
+                works = (public.last(conn, r["url"]) or {}).get("state") in ("links", "all")
+                _try(conn, r["url"], timedelta(days=1) if works else timedelta(minutes=9))
         except Exception as e:
             log.info("remote access, %s: %s", k, e)
             continue
-        old = (st["seen"].get(k) or {}).get("url")
-        seen[k] = {"url": r["url"] or old or "", "expires": r.get("expires"), "step": r["step"]}
-        if old and r["url"] and r["url"] != old and config.ONENAS_URL == old:
-            _links(conn, r["url"])
-    st = _read(conn)                          # it may have been changed meanwhile
-    _write(conn, {**st, "seen": {k: v for k, v in seen.items() if k in st["on"]}})
+        _note(conn, k, r)
     return 0
 
 
@@ -235,9 +303,17 @@ def check() -> dict[str, Any]:
     bad: list[str] = []
     wait: list[str] = []
     good: list[str] = []
+    fix = ""
     for k, v in on.items():
         r = look(k, v)
-        if r["step"] == "on":
+        found = None
+        if k in PUBLIC and r["step"] == "on" and r["url"]:
+            with db.connect() as c:
+                found = public.check(c, r["url"])
+        if found and found["state"] != "links":
+            (wait if found["state"] == "all" else bad).append(f"{KINDS[k]}: {r['url']}")
+            fix = fix or found["said"]
+        elif r["step"] == "on":
             left = (d - datetime.now(timezone.utc)).days if (d := tailscale.when(r.get("expires"))) else 999
             (wait if left < 14 else good).append(f"{KINDS[k]}: {r['url']}" + (f", signs out in {max(left, 0)} days" if left < 14 else ""))
         elif r["step"] == "error":
@@ -245,9 +321,9 @@ def check() -> dict[str, Any]:
         else:
             wait.append(f"{KINDS[k]} isn't finished setting up")
     if bad:
-        return sc.fail("; ".join(bad + wait), "See Remote access for what it's missing.", "#/remote")
+        return sc.fail("; ".join(bad + wait), fix or "See Remote access for what it's missing.", "#/remote")
     if wait:
-        return sc.warn("; ".join(wait + good), "Finish it on the Remote access page.", "#/remote")
+        return sc.warn("; ".join(wait + good), fix or "Finish it on the Remote access page.", "#/remote")
     return sc.ok("; ".join(good))
 
 
@@ -261,13 +337,13 @@ def _off(conn, kind: str) -> None:
     st = _read(conn)
     if st["on"].pop(kind, None) is None:
         return
-    url = (st["seen"].pop(kind, None) or {}).get("url")
+    had = st["seen"].pop(kind, None) or {}
     if kind == "tailscale":
         try:
             tailscale.logout(sock())          # the machine leaves your list there, and its key is worthless
         except (tailscale.Away, tailscale.Refused) as e:
             log.info("couldn't sign out of Tailscale: %s", e)
-    if url and config.ONENAS_URL == url:
+    if config.ONENAS_URL and config.ONENAS_URL in (had.get("url"), had.get("full")):
         _links(conn, st["before"] or "")
         st["before"] = None
     _write(conn, st)
@@ -295,13 +371,15 @@ def state():
             if r["on"]:
                 r.update(look(k, st["on"][k]))
                 r["qr"] = twofa.qr_svg(r["link"]) if r["step"] == "signin" and r["link"] else twofa.qr_svg(r["url"]) if r["url"] else None
-                old = st["seen"].get(k) or {}
-                if r["url"] and (old.get("url") != r["url"] or old.get("expires") != r.get("expires")):
-                    if old.get("url") and config.ONENAS_URL == old["url"]:
-                        _links(c, r["url"])
-                    st["seen"][k] = {"url": r["url"], "expires": r.get("expires"), "step": r["step"]}
-                    _write(c, st)
+                if k in PUBLIC and r["step"] == "on" and r["url"]:
+                    _try(c, r["url"], timedelta(days=1))       # a new address is tried as soon as it's noticed
+                _note(c, k, r)
             rows.append(r)
+        seen, now = _read(c)["seen"], public.address(c)["by"]
+        for r in rows:
+            if r["public"]:
+                r.update(opens=(seen.get(r["kind"]) or {}).get("opens", ""), check=public.last(c, r["url"]) if r.get("url") else None,
+                         shares=now == r["kind"])
     return {"ways": rows, "links": config.ONENAS_URL, "twofa": bool(config.AUTH["totp"])}
 
 
@@ -311,13 +389,28 @@ def links(body: dict = Body(...)):
     kind = _kind(str(body.get("kind") or ""))
     with db.connect() as c:
         st = _read(c)
-        url = (st["seen"].get(kind) or {}).get("url")
-        if kind not in st["on"] or not url:
+        e = st["seen"].get(kind) or {}
+        if kind not in st["on"] or not e.get("url"):
             raise HTTPException(409, "That one has no address yet")
-        if config.ONENAS_URL not in [x.get("url") for x in st["seen"].values()]:
+        url = _full(e)
+        if not url:
+            raise HTTPException(409, "That address opens only shared links, so alerts can't use it to open OneNAS.")
+        if config.ONENAS_URL not in [a for x in st["seen"].values() for a in (x.get("url"), _full(x))]:
             st["before"] = config.ONENAS_URL
         _write(c, st)
         _links(c, url)
+    return {"ok": True}
+
+
+@router.post("/api/remote/share")
+def share(body: dict = Body(...)):
+    """Which of two public ways shared links use."""
+    kind = _kind(str(body.get("kind") or ""))
+    with db.connect() as c:
+        st = _read(c)
+        if kind not in PUBLIC or kind not in st["on"] or not (st["seen"].get(kind) or {}).get("url"):
+            raise HTTPException(409, "Shared links need a public way that's on and has an address")
+        _write(c, {**st, "pick": kind})
     return {"ok": True}
 
 

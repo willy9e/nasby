@@ -61,6 +61,7 @@ from . import (
     pictures,
     player,
     prefs,
+    public,
     reader,
     rename,
     reset,
@@ -139,6 +140,7 @@ app.include_router(passkeys.router)
 app.include_router(prefs.router)
 app.include_router(sensitive.router)
 app.include_router(shares.router)
+app.include_router(public.router)
 app.include_router(capture.router)
 app.include_router(offsite.router)
 app.include_router(offsite_files.router)

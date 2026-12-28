@@ -79,6 +79,7 @@ class Addon:
     #   tax_rentals(conn, year) -> list of rental totals      (the tax pack's rental section)
     #   settings_file -> {"key", "label", "export"(conn), "import"(conn, rows, replace) -> int, "names"(conn)}
     #   ai() -> the module that asks the AI (classify, vision_read, embed, caption, sensitive), or None (reading.py)
+    #   share_address(conn) -> {"url", "by"} a public address for shared links, or None (public.py; asks nobody)
     #   proxies() -> names of its containers that pass visitors on (clients.py believes who they say it is)
     #   installed(conn) / removed(conn)                       (just added, or just taken off)
 
