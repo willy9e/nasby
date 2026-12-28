@@ -575,7 +575,7 @@ there only while it's turned on, and nothing is opened on your router.
 |---|---|---|---|
 | **Tailscale** (recommended) | Only your own devices, with the Tailscale app | You and your family | Its free plan is for personal use |
 | **Cloudflare Tunnel** | Anyone can open shared links | Share links for everyone, on a domain you have at Cloudflare | No uploads over 100 MB on its Free and Pro plans, limits on streaming video, and Cloudflare can see what passes through |
-| **Pangolin** | Anyone can open shared links (or Pangolin's own sign-in first) | The same, through a server you rent or their cloud | |
+| **Pangolin** | Anyone can open shared links | The same, through a server you rent or their cloud | |
 
 - **Tailscale**: press Connect, sign in to Tailscale once, and OneNAS gets an address like
   `https://onenas.tail1234.ts.net`. That's a real https address, so passkeys (Face ID, Touch ID, Windows
@@ -583,11 +583,12 @@ there only while it's turned on, and nothing is opened on your router.
   HTTPS certificates on yet, the page gives you the link to turn them on. Tailscale signs machines out
   every few months unless you choose "Disable key expiry" for OneNAS there; Coming up reminds you.
   A Headscale server of your own works too (without https).
-- The **public** ones need two-step sign-in on first. OneNAS can open every file in the folder you gave it,
-  so also let Cloudflare Access or Pangolin ask who's there before anyone reaches OneNAS. Point the tunnel at
-  `http://web:8090` and the public address opens shared links and upload pages only; `http://web:8080` opens all of OneNAS.
-  OneNAS tests the public address from outside when it's set up, each day, and on a button, and says what's in the way.
-- Share links use the public address by themselves when one is on. Alerts and phones keep theirs.
+- The **public** ones need two-step sign-in on first. Point the tunnel at `http://web:8090`: that opens shared links and
+  upload pages, and nothing else. Leave Cloudflare Access and Pangolin's own sign-in off for that address, or the people
+  you send links to can't open them. `http://web:8080` opens all of OneNAS: there, do let one of those two ask who's there first.
+- Shared links use the public address by themselves when one is on. Alerts and phones keep theirs; "Use it in alerts and
+  links" on Tailscale's card changes that one. OneNAS tests the public address when it's set up, once a day and when you
+  press "Test it", and says what's in the way.
 
 **Doing it yourself.** With Tailscale already on the NAS, `tailscale serve --bg http://127.0.0.1:8484` gives
 OneNAS an https address too. Behind that or any reverse proxy of your own, set `ONENAS_TRUSTED_PROXIES` in
