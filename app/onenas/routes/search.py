@@ -12,12 +12,14 @@ from ..files import _in_reach, _leads
 from .common import (
     ITEM_COLS,
     SORTS,
+    _endings,
     _filters,
     _like_prefix,
     _like_within,
     _live_pairs,
     _no_nul,
     _spellfix,
+    _typed_endings,
     build_where,
     conn,
     log,
@@ -63,6 +65,10 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
            limit: int = 60, offset: int = 0, exact: str = "", not_kind: str = "", not_category: str = "", sensitive: str = "",
            person: str = ""):
     q = _no_nul("q", q).strip()
+    with conn() as c:
+        ending = _endings(c, q)
+    if ending:              # ".zip": the files that end so, and none that only speak of it or are near to it in meaning
+        q = ""
     original, corrected = q, None
     if q and not exact:
         with conn() as c:
@@ -72,7 +78,7 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
     f = _filters(kind=kind, category=category, tag=tag, folder=folder, ext=ext,
                  date_from=date_from, date_to=date_to, size_min=size_min, size_max=size_max,
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category, sensitive=sensitive,
-                 person=person)
+                 person=person, ending=ending)
     where, params = build_where(f)
     order = SORTS.get(sort)
     note = None
@@ -159,13 +165,16 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
            size_min: str = "", size_max: str = "", exact: str = "",
            not_kind: str = "", not_category: str = "", sensitive: str = "", person: str = ""):
     q = _no_nul("q", q).strip()
-    if q and not exact:
-        with conn() as c:
+    with conn() as c:
+        ending = _endings(c, q)
+        if ending:
+            q = ""
+        if q and not exact:
             q = _spellfix(c, q) or q
     f = _filters(q=q, kind=kind, category=category, tag=tag, folder=folder,
                  ext=ext, date_from=date_from, date_to=date_to, size_min=size_min, size_max=size_max,
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category,
-                 sensitive=sensitive, person=person)
+                 sensitive=sensitive, person=person, ending=ending)
     # The words are matched once (m below), and each filter's counts come from those matches,
     # all in one query: the slow part, the text match, isn't repeated six times.
     src, pre, pre_p = "items", "", []
@@ -231,6 +240,15 @@ def suggest(q: str = "", limit: int = Query(5, ge=1, le=12)):
     hide = sens.sql()
     like = _like_within(q)
     with conn() as c:
+        if typed := _typed_endings(q):
+            # The files that end so, or for one that isn't typed to its end yet (".zi") those whose ending begins so
+            some = f"SELECT {ITEM_COLS} FROM items WHERE path NOT LIKE '\\_to\\_delete/%%'{sc}{hide} AND "
+            last = " ORDER BY mtime DESC NULLS LAST LIMIT %s"
+            rows = c.execute(f"{some}name ILIKE ANY(%s){last}", [*sp, [_like_within(e)[:-1] for e in typed], limit]).fetchall() \
+                or c.execute(f"{some}name ILIKE %s AND ext LIKE %s{last}",
+                             [*sp, _like_within(typed[-1]), _like_within("." + typed[-1].rpartition(".")[2])[1:], limit]).fetchall()
+            if rows or _endings(c, q):
+                return {"files": rows, "folders": [], "categories": [], "senders": [], "people": []}
         rows = c.execute(
             f"""SELECT {ITEM_COLS}, ts_rank(tsv, query) + 2 * ts_rank(meta_tsv, query)
                        + CASE WHEN name ILIKE %s OR title ILIKE %s THEN 1 ELSE 0 END AS score

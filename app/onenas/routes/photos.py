@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from .. import accounts, extract, media_text, prefs, thumbs
 from ..connectors import immich
-from .common import _csv, _like_prefix, _live_halves, _live_pairs, _taken_sql, conn
+from .common import _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_sql, conn
 
 log = logging.getLogger("onenas.api")
 
@@ -137,8 +137,9 @@ def photos(q: str = "", kind: str = ""):
         return {"enabled": False, "results": []}
     try:
         with conn() as c:
-            caps = media_text.caption_search(c, q) if kind != "videos" else []
-        smart = immich.smart_search(q, kind=_kind(kind))
+            ending = _endings(c, q.strip())                  # ".heic": by the name. What it looks like, or a caption says, isn't asked
+            caps = media_text.caption_search(c, q) if kind != "videos" and not ending else []
+        smart = immich.ending_in(ending, kind=_kind(kind)) if ending else immich.smart_search(q, kind=_kind(kind))
         seen = {p["id"] for p in caps}
         from .. import sensitive
         with conn() as c:

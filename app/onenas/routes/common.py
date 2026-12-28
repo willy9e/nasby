@@ -6,6 +6,7 @@ import posixpath
 import re
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 from fastapi import HTTPException
 
@@ -119,6 +120,35 @@ def _like_within(q):
     return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+_ENDING = re.compile(r"\*?((?:\.[a-z0-9][a-z0-9_-]{0,15}){1,3})", re.I)
+
+
+@lru_cache(1)
+def _known_endings():
+    """The endings OneNAS knows a kind of file by."""
+    from .. import appfiles, archives, config, filetypes, formats, thumbs
+    return {*config.IMAGE_EXT, *config.MEDIA_EXT, *appfiles.OWN_EXT, *archives.ARCHIVE_EXTS, *filetypes._EXT, *formats.VIDEO_EXT, *formats.AUDIO_EXT,
+            *formats.DESIGN_EXT, *formats.OFFICE_EXT, *formats.TRACK_EXT, *formats.FINANCE_EXT, *formats.MAIL_ARCHIVE_EXT, *formats.THUMB_EXT,
+            *thumbs.TEXT_EXT, *thumbs.DOC_TEXT_EXT, *thumbs.PACKAGE_EXT, *thumbs.FONT_EXT, *thumbs.EPS_EXT}
+
+
+def _typed_endings(q):
+    """The file endings in what was typed, when it's nothing else: ".zip", "*.jpg, .png", ".tar.gz". With their dot,
+    in small letters. Without a dot it's a word like any other: "zip" finds zip codes too."""
+    found = [_ENDING.fullmatch(w) for w in re.split(r"[\s,;]+", q) if w]
+    return [m[1].lower() for m in found if m] if all(found) else []
+
+
+def _endings(c, q):
+    """The endings a search asks for, which then lists the files that end so and nothing else. [] for one that's to be
+    looked for as words: also ".NET", which is no kind of file, unless a file this account may see ends so."""
+    ends = _typed_endings(q)
+    if not ends or any("." + e.rpartition(".")[2] in _known_endings() for e in ends):
+        return ends
+    where, params = build_where({"ending": ends})
+    return ends if c.execute(f"SELECT EXISTS (SELECT 1 FROM items WHERE true {where}) AS hit", params).fetchone()["hit"] else []
+
+
 def build_where(f, skip=()):
     """Filters -> (sql, params). `skip` leaves out one facet's own filter."""
     sql, params = [], []
@@ -145,6 +175,8 @@ def build_where(f, skip=()):
             sql.append("path LIKE %s"); params.append(_like_prefix(folder))
     if f.get("ext"):                # one ending or several, with the dot or without: "pdf", ".dmg,.iso"
         sql.append("ext = ANY(%s)"); params.append(["." + e.strip().lstrip(".").lower() for e in _csv(f["ext"])])
+    if f.get("ending"):             # typed into the search itself (_endings): by the name, so ".tar.gz" and ".env" are found as well
+        sql.append("name ILIKE ANY(%s)"); params.append([_like_within(e)[:-1] for e in f["ending"]])
     if f.get("date_from"):
         sql.append("mtime >= %s"); params.append(_day(f, "date_from").isoformat())
     if f.get("date_to"):
@@ -155,7 +187,7 @@ def build_where(f, skip=()):
         sql.append("size >= %s"); params.append(_mb(f, "size_min"))
     if f.get("size_max"):
         sql.append("size <= %s"); params.append(_mb(f, "size_max"))
-    if f.get("not_kind") and "not_kind" not in skip:
+    if f.get("not_kind") and "not_kind" not in skip and not f.get("ending"):          # an ending says the kind as well: asked for, it's shown
         sql.append("NOT (kind = ANY(%s))"); params.append(_csv(f["not_kind"]))
     if f.get("not_category") and "not_category" not in skip:
         sql.append("NOT (coalesce(category, '') = ANY(%s))"); params.append(_csv(f["not_category"]))

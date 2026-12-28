@@ -136,6 +136,21 @@ def smart_search(query, limit=60, kind=None):
     return [_asset(a) for a in _shown(assets.get("items") or [])]
 
 
+def ending_in(endings, limit=60, kind=None):
+    """Photos and videos whose file names end so (".heic"), newest first. Immich finds a part of a name anywhere in it."""
+    if not enabled():
+        return []
+    out = {}
+    for e in endings:
+        body = {"originalFileName": e, "size": limit, "order": "desc"}
+        if kind in TYPES:
+            body["type"] = kind
+        for a in _shown(_search("metadata", body).get("items") or []):
+            if (a.get("originalFileName") or "").lower().endswith(tuple(endings)):
+                out[a["id"]] = _asset(a)
+    return sorted(out.values(), key=lambda a: a["taken"] or "", reverse=True)[:limit]
+
+
 def timeline(page=1, size=120, kind=None):
     """Newest-first photos and/or videos via metadata search (works across recent Immich versions)."""
     if not enabled():
