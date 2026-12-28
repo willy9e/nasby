@@ -55,7 +55,12 @@ export interface SettingsState {
 }
 
 
-export interface Share { id: number; url: string | null; path: string; is_dir: boolean; note: string; download: boolean; created_at: ISOTime; created_by: string; expires_at: ISOTime | null; revoked_at: ISOTime | null; views: number; last_used: ISOTime | null; live: boolean; stopped?: string }
+export interface Share { id: number; url: string | null; path: string; is_dir: boolean; note: string; download: boolean; created_at: ISOTime; created_by: string; expires_at: ISOTime | null; revoked_at: ISOTime | null; views: number; last_used: ISOTime | null; live: boolean; stopped?: string; reach?: Reach }
+/** Who can open an address: anyone, or only those on the owner's Tailscale or home network */
+export type Reach = "public" | "private";
+/** The address shared links get, and how trying it went (public.py) */
+export interface ShareCheck { state: "links" | "all" | "signin" | "other" | "away"; said: string; at: ISOTime }
+export interface ShareAddress { url: string; by: "typed" | "cloudflare" | "pangolin" | ""; reach: Reach; can_set: boolean; check?: ShareCheck | null }
 export interface Passkey { id: number; name: string; rp_id: string; created_at: ISOTime; last_used: ISOTime | null }
 export interface Session { id: string; ip: string | null; agent: string | null; created: ISOTime; last_seen: ISOTime; current: boolean; who?: string }
 export interface ActivityRow { id: number; at: ISOTime; kind: string; detail: string; ip: string | null; agent: string | null; who: string }

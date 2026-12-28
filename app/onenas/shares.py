@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import accounts, activity, config, db, delivery, files, locked, organize, scanner, sensitive, thumbs
+from . import accounts, activity, config, db, delivery, files, locked, organize, public, scanner, sensitive, thumbs
 
 router = APIRouter()
 MAX_DAYS = 365
@@ -92,7 +92,8 @@ def make(request: Request, body: dict = Body(...)):
                       (token, path, is_dir, str(body.get("note") or "")[:200], body.get("download", True) is not False,
                        exp, accounts.current()["name"])).fetchone()
     activity.log("security", f"Shared {path}" + (f" for {days} day{'s' if days != 1 else ''}" if days else " with no end date"), request)
-    return {**r, "url": f"{_base(request)}/s/{token}"}
+    base = public.base(request)
+    return {**r, "url": f"{base}/s/{token}", "reach": public.reach(base)}
 
 
 @router.get("/api/shares")
@@ -108,10 +109,12 @@ def list_shares(request: Request, path: str = Query("", max_length=4000)):
                          (accounts.runs_it(u), u["name"], path, path)).fetchall()
         rows = locked.named(c, request, rows)
         say_stopped(c, rows, "path", "/api/shares")
-    base = _base(request)
+    base = public.base(request)
+    reach = public.reach(base)
     for r in rows:
         token = r.pop("token")
         r["url"] = f"{base}/s/{token}" if r["live"] and "stopped" not in r else None
+        r["reach"] = reach
     return rows
 
 

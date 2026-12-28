@@ -56,4 +56,4 @@ RUN python get_models.py /app/models && rm get_models.py
 COPY onenas ./onenas
 COPY --from=web /src/onenas/static/app.js /src/onenas/static/login.js /src/onenas/static/theme.js ./onenas/static/
 EXPOSE 8080
-CMD ["uvicorn", "onenas.api:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+CMD ["python", "-m", "onenas.serve"]

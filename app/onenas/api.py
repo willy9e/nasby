@@ -1,4 +1,4 @@
-"""Web UI + JSON API. Run with `uvicorn onenas.api:app --host 0.0.0.0 --port 8080`."""
+"""Web UI + JSON API. Started by serve.py."""
 import logging
 import os
 import time
@@ -38,6 +38,7 @@ from . import (
     deadlines,
     delivery,
     diagnostics,
+    door,
     faces,
     files,
     health,
@@ -60,6 +61,7 @@ from . import (
     pictures,
     player,
     prefs,
+    public,
     reader,
     rename,
     reset,
@@ -116,6 +118,7 @@ if responses.ON:                       # tests only: check each reply against sc
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(setup.router)
+app.include_router(door.router)
 app.include_router(ask_actions.router)
 app.include_router(deadlines.router)
 app.include_router(changes.router)
@@ -137,6 +140,7 @@ app.include_router(passkeys.router)
 app.include_router(prefs.router)
 app.include_router(sensitive.router)
 app.include_router(shares.router)
+app.include_router(public.router)
 app.include_router(capture.router)
 app.include_router(offsite.router)
 app.include_router(offsite_files.router)
@@ -413,3 +417,5 @@ def index():
 
 # Outermost: compress text replies and set how long the browser keeps static files (delivery.py)
 app.add_middleware(delivery.Compress)
+# In front of that too: what came in by the door for shared links gets those, and nothing else (door.py)
+app.add_middleware(door.Door)

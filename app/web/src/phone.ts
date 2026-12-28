@@ -1,9 +1,9 @@
 // Settings → Sharing: upload links (uploads.py) and sending from a phone (phone.py). And the
 // dialog for a folder's upload link, in Browse.
-import type { Actions, Phones, UploadLink } from "./types";
+import type { Actions, Phones, Reach, UploadLink } from "./types";
 import { $, $maybe, api, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
 import { pickFolder } from "./browse";
-import { runsIt } from "./router";
+import { madeReach, sayReach } from "./security";
 
 let ups: UploadLink[] = [], ph: Phones | null = null;
 export const loadUploads = async () => { ups = await api<UploadLink[]>("/api/upload-links").catch(() => []); };
@@ -46,15 +46,18 @@ function stepsHTML(url: string, key: string) {
 export function uploadDialog(folder: string) {
   const bg = document.createElement("div"); bg.className = "modal-bg";
   bg.innerHTML = `<form class="modal" style="max-width:480px"><h3 style="margin-top:0">Get files from someone</h3><p class="small muted">Files go into <code>${esc(folder)}</code>. They only see a page to send files, never what's in the folder.</p>
+    <div id="ulWho"></div>
     <div class="field"><label>What it's for (they see this)</label><input name="title" maxlength="120" placeholder="Move-in photos for 12 Oak St" required></div><div class="field"><label>A note for them (optional)</label><input name="note" maxlength="500"></div>
     <div class="grid2"><div class="field"><label>Works for</label><select name="days"><option value="1">1 day</option><option value="7">7 days</option><option value="14" selected>2 weeks</option><option value="30">30 days</option><option value="365">1 year</option></select></div>
       <div class="field"><label>Takes up to</label><select name="max_mb"><option value="500">500 MB</option><option value="5120" selected>5 GB</option><option value="51200">50 GB</option></select></div></div>
     <label class="row small"><input type="checkbox" name="ask" checked> Ask their name, and give each person a folder of their own</label><div id="ulout"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" data-act="closeModal">Close</button><button class="primary" id="ulgo">Make link</button></div></form>`;
   document.body.appendChild(bg);
+  void sayReach($("#ulWho", bg));
   $<HTMLFormElement>("form", bg).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target as HTMLFormElement)) as Record<string, string>;
-    guard(async () => { const r = await api<{ url: string }>("/api/upload-links", { method: "POST", body: { folder, title: d.title, note: d.note, days: Number(d.days), max_mb: Number(d.max_mb), ask_name: d.ask === "on" } });
-      $("#ulout", bg).innerHTML = `<div class="note small"><b>Send them this:</b><div class="row"><code class="grow ellip">${esc(r.url)}</code><button type="button" class="sm" data-act="copyText" data-v="${esc(r.url)}">Copy</button></div>${/\/\/(192\.168|10\.|172\.|localhost|127\.)|\.local[:/]|\.ts\.net/.test(r.url) ? `<div class="muted" style="margin-top:6px">This address only works on your home network or Tailscale. For someone outside, OneNAS needs a public address: ${runsIt() ? "set it in Settings → Connections → Alerts, “Address you open OneNAS at”" : "the owner can set one"}.</div>` : ""}</div>`;
+    guard(async () => { const r = await api<{ url: string; reach?: Reach }>("/api/upload-links", { method: "POST", body: { folder, title: d.title, note: d.note, days: Number(d.days), max_mb: Number(d.max_mb), ask_name: d.ask === "on" } });
+      $("#ulout", bg).innerHTML = `<div class="note small"><b>Send them this:</b><div class="row"><code class="grow ellip">${esc(r.url)}</code><button type="button" class="sm" data-act="copyText" data-v="${esc(r.url)}">Copy</button></div></div>`;
+      madeReach($("#ulWho", bg), r.reach);
       $("#ulgo", bg).hidden = true; reUp(); }); };
 }
 
