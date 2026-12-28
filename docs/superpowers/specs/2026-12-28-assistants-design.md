@@ -1,6 +1,7 @@
 # Assistants: let Claude or another AI app look and suggest
 
-Not approved yet. The owner chose "look and suggest" on 28 Dec 2026 and asked for this design. Nothing is built.
+Not approved yet. The owner chose "look and suggest" on 28 Dec 2026, asked for this design, and for Ollama in it. Nothing is
+built.
 
 ## Why
 
@@ -34,9 +35,17 @@ an assistant said so and nobody approved it; the page saying "stays on that comp
 **Where it is.** Add-ons → Assistants. Its page opens from Settings → AI, as Remote access opens from Connections.
 
 **Connecting.** Choose the app, a name and what it sees: all files, or some folders. A line says where what it reads goes:
-to Anthropic for Claude; it stays on that computer for LM Studio while the model runs there; it depends, for another app.
-Then the steps for that app: a small extension to download for Claude on a computer, one command for Claude Code, one button
-for LM Studio, address and key for the rest. The key is shown once; Nasby keeps only a hash of it.
+to Anthropic for Claude; it stays on that computer for LM Studio while the model runs there; for Ollama it depends on the
+model; for another app, on the app. Then the steps for that app: a small extension to download for Claude on a computer, one
+command for Claude Code, a file and a command for Ollama, one button for LM Studio, address and key for the rest. The key is
+shown once; Nasby keeps only a hash of it.
+
+**Ollama** runs models and has no way to connect to MCP itself; its own chat window can't use Nasby. It can start Claude Code
+on its models, and that can. So its steps are a file with the address and key, and
+`ollama launch claude -- --mcp-config ~/nasby.json`. The file is used for that start only. Added to Claude Code for good,
+Nasby would also be there when it's started without Ollama, and what it reads would go to Anthropic. A downloaded model keeps
+everything on that computer. Ollama's cloud models don't, and Nasby can't tell which one is used: the page says so before
+connecting and in the assistant's row. This has nothing to do with the AI add-on, which goes on using Ollama for Ask.
 
 **What it can do**, and nothing else:
 
@@ -84,14 +93,18 @@ The iPhone app gets no page for this. Its Review shows these suggestions with th
 
 - The current MCP version (28 July 2026) has no opening handshake; the one before has. Answer both, since apps lag behind.
 - The tools read through the same code as Search and Browse, with a view of their own (above), never with SQL of their own.
-- The Claude extension only passes requests on. It holds no key: Claude asks for it and keeps it.
+- The Claude extension only passes requests on. It holds no key: Claude asks for it and keeps it. Ollama's file does hold it,
+  so the step says not to pass it on.
+- Claude Code's command adds Nasby for every folder (`--scope user`), not only the one it's run in.
 - Tests: each tool with a locked folder, another account's private folder, a sensitive picture and a folder outside the
   assistant's, in lists, counts, details and errors; automatic filing on, with a suggestion that claims to be certain.
 
 ## Not known yet
 
 - The steps come from the apps' help pages of 28 Dec 2026. Claude on a computer and Claude Code have to be tried for real
-  before release. LM Studio too, or the page doesn't offer it by name.
+  before release, and so does Ollama. LM Studio too, or the page doesn't offer it by name.
+- How well a downloaded model does. Ollama's page asks for one that can use tools, with a context of 64k or more, which takes a
+  strong computer. If small ones do badly in the trial, the step names the ones that did well.
 - Whether Claude warns about an extension that isn't from its directory, and how. The step has to say it if so.
 
 ## Order
