@@ -142,7 +142,6 @@ struct SimilarPhotosView: View {
                 EmptyNote(icon: "square.on.square", title: "No similar photos found", text: "Bursts and near-copies show here when there are some.")
             }
         }
-        .padding(.vertical, 32)
     }
 
     // ---------------------------------------------------------------- keeping one

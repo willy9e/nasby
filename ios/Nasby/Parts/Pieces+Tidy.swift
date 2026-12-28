@@ -64,7 +64,6 @@ extension Tidy {
                     .buttonStyle(.quiet)
                     .accessibilityIdentifier("tidyFurther")
             }
-            .padding(.vertical, 32)
             .whenBack(ask)
         }
     }

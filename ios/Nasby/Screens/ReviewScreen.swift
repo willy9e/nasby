@@ -378,7 +378,6 @@ struct ReviewScreen: View {
                 }
             }
         }
-        .padding(.vertical, 32)
     }
 
     /// Where room counts, and there's room for things beside each other at all.

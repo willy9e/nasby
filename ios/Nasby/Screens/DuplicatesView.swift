@@ -97,7 +97,7 @@ struct DuplicatesView: View {
             Upkeep.Scroll {
                 Tidy.Waiting(works: others)
                 if found.sets.isEmpty, found.total == 0 {
-                    nothing("No duplicates found", "Files are hashed as they're processed, so copies show here once Nasby has been through them.")
+                    nothing("No duplicates found", "Nasby compares files as it reads them, so copies show here once it has been through them.")
                 } else {
                     top(found)
                     if !pairs.isEmpty { folders }
@@ -137,7 +137,7 @@ struct DuplicatesView: View {
     // ---------------------------------------------------------------- the top
 
     private func nothing(_ title: String, _ words: String) -> some View {
-        EmptyNote(icon: "doc.on.doc", title: title, text: words).padding(.vertical, 32)
+        EmptyNote(icon: "doc.on.doc", title: title, text: words)
     }
 
     /// Whoever runs Nasby and leaves no folder out: every set the NAS has counts.
