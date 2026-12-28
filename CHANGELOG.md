@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
+
 ## 0.36.0 - 2026-12-28
 
 - **Assistants**, a new add-on: connect Claude, Claude Code, Ollama or another AI app that speaks MCP. It can search your files, read their text, see what's due, and suggest a folder or a better name. Its suggestions wait in Review, marked "Assistant": nothing moves until you approve it, also with automatic filing on.
