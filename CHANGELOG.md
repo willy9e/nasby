@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.33.0 - 2026-12-27
+
 ### Added
 - **Look inside and unpack compressed files**: zip, rar, 7z, tar and more, also with a password. A file's details list
   what's in it, show or save one file without unpacking, and Unpack puts everything, or what you tick, beside the archive.
