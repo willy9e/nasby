@@ -234,9 +234,17 @@ def propose(conn, item, result, make_way=None):
     was told, also into a locked folder. Never into the Trash or another folder of Nasby's or the NAS's own (`refused`):
     a file that a rule or an automation put there was emptied with it, or dropped out of every list at the next scan.
     One that waits for the file already stays, unless the caller can `make_way` for its own: that's called when nothing
-    else stands in the way of this one, so that no suggestion is taken away for one that isn't made."""
-    if result["confidence"] < config.SUGGEST_MIN_CONFIDENCE or config.in_library(item["path"]):
+    else stands in the way of this one, so that no suggestion is taken away for one that isn't made.
+    `by_assistant`, the name of an assistant that asks for it (the Assistants add-on): it's there to be looked at, however
+    unsure, and kept with no certainty at all, so that nothing files it by itself, also not an older Nasby after an update
+    that failed. Its reason begins with whose it is, so it can't pass for a rule's or an automation's."""
+    by = result.get("by_assistant")
+    if (not by and result["confidence"] < config.SUGGEST_MIN_CONFIDENCE) or config.in_library(item["path"]):
         return None
+    reason, confidence = result.get("reason"), result["confidence"]
+    if by:
+        said = " ".join("".join(c if c.isprintable() else " " for c in str(reason or "")).split())
+        reason, confidence = f"Assistant ({by}): {said[:300]}", 0.0
     target = build_target(item, result)
     if not target or target == item["path"]:
         said = result.get("reason") or ""
@@ -258,7 +266,7 @@ def propose(conn, item, result, make_way=None):
     row = conn.execute(
         "INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence) "
         "VALUES (%s, %s, %s, %s, %s) RETURNING id",
-        (item["id"], item["path"], target, result.get("reason"), result["confidence"]),
+        (item["id"], item["path"], target, reason, confidence),
     ).fetchone()
     return row["id"]
 
@@ -1315,7 +1323,19 @@ def _did_folder(conn, m: dict[str, Any]) -> None:
     _rows_follow(conn, old, new, went)
     if m["what"] != "home":                     # (recorded a second time: what points to the new place by now went along the first)
         accounts.folder_moved(conn, {old: new}, fresh=not m["gone"])
+        _assistants_follow(conn, old, new)
         _review_follows(conn, went)
+
+
+def _assistants_follow(conn, old: str, new: str) -> None:
+    """The folders an assistant is kept to (the Assistants add-on) go along when one is renamed or moved: by its old name it
+    would see nothing, and then whatever was put there next. One in the Trash keeps its place, for when it's put back."""
+    if _trashed(new + "/") or not conn.execute("SELECT to_regclass('assistants') AS t").fetchone()["t"]:
+        return
+    for r in conn.execute("SELECT id, folders FROM assistants WHERE off_at IS NULL AND folders <> '{}' FOR UPDATE").fetchall():
+        now = [new + f[len(old):] if f == old or f.startswith(old + "/") else f for f in r["folders"]]
+        if now != r["folders"]:
+            conn.execute("UPDATE assistants SET folders = %s WHERE id = %s", (now, r["id"]))
 
 
 def _did_moved(conn, m: dict[str, Any]) -> None:

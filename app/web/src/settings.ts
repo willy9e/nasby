@@ -49,7 +49,7 @@ export const STEPS: [step: string, label: string][] = [["welcome", "Welcome"], [
 export const SET_GROUPS: [group: string, label: string, steps: string[], heading: string][] = [
   ["personalize", "Personalize", ["appearance", "uiopts", "menu", "pages"], "You"],
   ["drives", "Drives & folders", ["drives", "scanning", "trashdays"], "Files"], ["filing", "Filing", ["welcome", "organize", "myrules"], "Files"],
-  ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage"], "Files"],
+  ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage", "assistantspage"], "Files"],
   ["accounts", "Accounts", ["accounts", "reset", "homes"], "Security"], ["sharing", "Sharing", ["links", "uploads", "phones"], "Security"],
   ["security", "Activity", ["sessions", "activity"], "Security"],        // the address it had as Security: alerts and the iPhone app lead there
   ["connections", "Connections", ["inbox", "alerts", "connect", "cloud", "remotepage"], "System"],
@@ -71,7 +71,7 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
   accounts: "How you sign in, and everyone else who can use this Nasby.",
   sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone." };
 
-export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"]]);
+export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
 
 SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
 SET_SUB["scanning"] = "How often Nasby looks for new files, how many it reads at once, and names to skip.";
@@ -79,6 +79,7 @@ SET_SUB["trashdays"] = "When things in the Trash are deleted for good.";
 SET_SUB["photoset"] = "Where your photos are, and how they show.";
 SET_SUB["aipage"] = "Summaries, better filing, messy scans, and Ask.";
 SET_SUB["remotepage"] = "Open Nasby away from home, without opening ports on your router.";
+SET_SUB["assistantspage"] = "Let Claude or another AI app search and read your files, and suggest where they belong.";
 SET_SUB["menu"] = "What the menu shows, in what order and groups, which pages share one item, the phone's tabs, the start page and badges.";
 SET_SUB["pages"] = "Options for each page: how Search sorts, where Browse starts, how Photos groups and whether it shows sensitive photos, and more. Each page's ⋯ Options button has the same.";
 SET_SUB["uiopts"] = "Spacing, text size, dates and times, currency, “are you sure?” questions, animations and keyboard shortcuts.";
@@ -88,7 +89,7 @@ SET_SUB["move"] = "Take everything Nasby knows to new hardware, or put a backup 
 SET_SUB["safety"] = "Catch files that get damaged, and keep earlier versions of documents to put back.";
 
 /** The parts that are the owner's alone: an Admin's Settings are without them */
-const OWNER_PARTS = ["reset", "sessions", "offsite", "move"];
+const OWNER_PARTS = ["reset", "sessions", "offsite", "move", "assistantspage"];
 /** The groups, with what whoever is signed in can open of each */
 export const groups = () => isOwner() ? SET_GROUPS : SET_GROUPS.map(([k, l, parts, h]): typeof SET_GROUPS[number] => [k, l, parts.filter(p => !OWNER_PARTS.includes(p)), h]);
 export const groupOf = (k: string) => { const to = OLD_GROUPS[k] ?? k, all = groups(); return all.find(g => g[0] === to) ?? all.find(g => g[2].includes(to)) ?? all[0]; };
@@ -350,6 +351,8 @@ export const WZ: Record<string, () => string> = {
     : `<p class="small">Nasby reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and <b>Ask</b> (questions answered from your files), add the AI add-on: it runs on this NAS or on another computer.</p><a class="btn sm" href="#/addons">Add it</a>`,
   remotepage: () => hasAddon("remote") ? `<p class="small">Tailscale, Cloudflare Tunnel or Pangolin, set up in a container of its own.</p><a class="btn sm" href="#/remote">Open Remote access</a>`
     : `<p class="small">The Remote access add-on sets up Tailscale, Cloudflare Tunnel or Pangolin for you.</p><a class="btn sm" href="#/addons">Add it</a>`,
+  assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
+    : `<p class="small">The Assistants add-on lets Claude, Ollama or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
   immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", "In Immich: profile icon → Account Settings → API Keys → New API Key.", 2283),
   organize: () => `<div class="field"><label>Categories (one per line)</label><textarea data-k="categories" data-list="lines" rows="8">${esc((V("categories") || []).join("\n"))}</textarea></div>
     <div class="field"><label>Only suggest moves when it's at least <b id="confv">${Math.round(V("suggest_min_confidence") * 100)}%</b> sure</label>

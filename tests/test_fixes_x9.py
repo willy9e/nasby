@@ -429,7 +429,10 @@ def test_someone_elses_menu_offers_only_what_their_account_can_open(cl):
     rule = _part(web, "export const opens = ", "\n};")
     assert "if (SWITCHED[r]) return SWITCHED[r].every(x => who.rights.includes(x))" in rule and "(limited(who) ? PAGES : FULL_PAGES).includes(r)" in rule
     assert "export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);" in web
+    # nor a page that's the owner's alone (Assistants), which an Admin can't open either
+    assert "if (OWNER_PAGES.includes(r)) return !!who.owner;" in rule and rule.index("OWNER_PAGES") < rule.index("who.admin")
     kind = _part(form, "const formWho = (): Who => {", "\n};")
+    assert 'owner: "owner" in a && !!a.owner' in kind
     assert "(S.accts ?? []).find(x => x.id === t.id) : S.cfg.me;" in kind and "rights: a.rights, folders: a.folders" in kind
     assert "navAll().filter(n => opens(who, n[0]))" in _part(form, "const pages = () =>", "\n")
     assert "S.prefTarget ? navAll()" not in form

@@ -12,7 +12,8 @@ ANN, BOB = ({"id": i, "name": n, "role": "editor", "folders": []} for i, n in ((
 
 
 # every add-on with pages of its own (Edit documents and Remote access are containers)
-ADDONS = ("rentals", "taxes", "household", "ai", "vehicles", "subscriptions", "business", "family", "recipes", "binder", "resumes", "travel", "shipping")
+ADDONS = ("rentals", "taxes", "household", "ai", "vehicles", "subscriptions", "business", "family", "recipes", "binder", "resumes", "travel", "shipping",
+          "assistants")
 
 
 @pytest.fixture

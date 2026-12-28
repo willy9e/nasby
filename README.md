@@ -42,7 +42,7 @@ notification service.
 
 **Add-ons** add pages for particular jobs, only if you want them (**Manage add-ons** in the menu, or
 during setup): Rentals, Taxes, Household, Vehicles, Subscriptions, Small business, Family & pets,
-Recipes, Emergency binder, Travel, Resumes, Shipping, Remote access and AI. See [Add-ons](#add-ons).
+Recipes, Emergency binder, Travel, Resumes, Shipping, Remote access, Assistants and AI. See [Add-ons](#add-ons).
 
 ## What you need
 
@@ -345,6 +345,7 @@ Nasby's core is what everyone needs. Add-ons add pages for particular jobs; add 
 | Taxes | Each year's tax documents in one list and one zip for your accountant, with what came last year but not yet this year (and each rental's year, with Rentals). |
 | AI | A written summary of each file, better details and filing, hard scans read, Immich photos described, and **Ask**. Runs on this NAS with one click, or with Ollama on another computer. See [Recognizing and reading](#recognizing-and-reading-with-and-without-ai). |
 | Remote access | Nasby away from home without opening ports: Tailscale, Cloudflare Tunnel or Pangolin, set up from its page. See [Away from home](#away-from-home). |
+| Assistants | Let Claude, Claude Code, Ollama or another AI app that speaks MCP search and read your files, and suggest where they belong. It can't move, change, delete or share anything: suggestions wait in Review. You pick the folders it sees, and see what it has read. Works at home and over Tailscale. |
 | Household | **Inventory**: what you own, with receipts, photos and serial numbers, and a claim pack to download. **Upkeep**: the jobs that come round again (furnace filter, gutters, smoke alarms…), how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up. |
 | Vehicles | Each car's registration, insurance and inspection dates, a service log (fill it from receipts that mention the car), mileage, spending by year, and reminders by miles or months. |
 | Subscriptions | Recurring charges found in receipts and bills (and bank exports, with Rentals): cost per month and year, next charge, price rises, what you mean to cancel, and free trials ending. |
