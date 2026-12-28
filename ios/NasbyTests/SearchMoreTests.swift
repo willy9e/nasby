@@ -8,6 +8,11 @@ final class SearchMoreTests: XCTestCase {
     private let usual = SearchWays(sort: .relevance, limit: 50, exact: false)
     private let german = Locale(identifier: "de_DE"), english = Locale(identifier: "en_US")
 
+    func testOtherIsTheLastKindOfFile() {
+        XCTAssertEqual(SearchView.otherLast(["image", "audio", "other", "video"]) { $0 }, ["image", "audio", "video", "other"])
+        XCTAssertEqual(SearchView.otherLast(["pdf"]) { $0 }, ["pdf"])
+    }
+
     // ---------------------------------------------------------------- the account's options
 
     func testASearchGoesByTheAccountsOptions() {

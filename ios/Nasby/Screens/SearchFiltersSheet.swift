@@ -53,14 +53,11 @@ struct SearchFiltersSheet: View {
                         if case .waiting = counts {
                             ProgressView("Loading filters…").font(.subheadline).foregroundStyle(Theme.muted)
                                 .frame(maxWidth: .infinity).padding(.vertical, 24).spansColumns()
-                        } else {
-                            ForEach(SearchFilter.allCases.filter { !rows($0).isEmpty }, id: \.self) { list($0) }
-                            years
                         }
-                        dates
-                        size
-                        ending
-                        folder.id(Field.folder)
+                        what
+                        whoAndWhen
+                        TitledCard(title: "Where") { folder }.id(Field.folder)
+                        TitledCard(title: "Size", note: "MB") { size }
                     }
                     .padding(.horizontal, Space.edge)
                     .padding(.top, Space.shared.isTight ? 4 : 8)
@@ -151,7 +148,8 @@ struct SearchFiltersSheet: View {
             Self.known(filter, config: session.config).map { Row(value: $0) }
         }
         let lost = filter.values(in: draft.base).filter { value in !there.contains { $0.value == value } }
-        return lost.map { Row(value: $0) } + there
+        let all = lost.map { Row(value: $0) } + there
+        return filter == .kind ? SearchView.otherLast(all, \.value) : all
     }
 
     /// What can be picked without the NAS's counts.
@@ -164,14 +162,57 @@ struct SearchFiltersSheet: View {
         }
     }
 
+    // ---------------------------------------------------------------- the cards
+
+    /// The lists there's something to pick from, of these.
+    private func lists(_ filters: [SearchFilter]) -> [SearchFilter] {
+        if case .waiting = counts { return [] }
+        return filters.filter { !rows($0).isEmpty }
+    }
+
+    /// One card for what kind of file it is, with a hairline between its parts.
+    private var what: some View {
+        TitledCard(title: "What it is") {
+            ForEach(lists([.kind, .docType, .category, .tag]), id: \.self) { filter in
+                list(filter)
+                CardDivider()
+            }
+            ending
+        }
+    }
+
+    private var whoAndWhen: some View {
+        TitledCard(title: "Who and when") {
+            ForEach(lists([.correspondent]), id: \.self) { filter in
+                list(filter)
+                CardDivider()
+            }
+            if case .here(let facets) = counts, !facets.year.isEmpty {
+                years(facets.year)
+                CardDivider()
+            }
+            dates
+        }
+    }
+
+    /// One part of a card, under its own small name.
+    private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func list(_ filter: SearchFilter) -> some View {
         let all = rows(filter), picked = Set(filter.values(in: draft.base)), isWhole = whole.contains(filter)
         // One that's in force shows wherever in the list it stands
         let some = all.enumerated().filter { isWhole || $0.offset < Self.first || picked.contains($0.element.value) }.map(\.element)
-        return TitledCard(title: filter.title) {
+        return part(filter.title) {
             ForEach(Self.headed(some.map(\.value), filter, by: session.config?.docTypeGroups)) { group in
                 if !group.label.isEmpty {
-                    Text(group.label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text(group.label).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
                         .padding(.bottom, -4)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -205,14 +246,12 @@ struct SearchFiltersSheet: View {
     }
 
     /// The web's list of years, the last dozen: one tap for the first and the last day of one.
-    @ViewBuilder private var years: some View {
-        if case .here(let facets) = counts, !facets.year.isEmpty {
-            TitledCard(title: "Year") {
-                Flow(spacing: 8, lineSpacing: 8) {
-                    ForEach(facets.year.prefix(Self.first), id: \.v) { row in
-                        let on = draft.year == row.v
-                        chip(String(row.v), row.n, on: on) { draft.year = on ? nil : row.v }
-                    }
+    private func years(_ all: [YearRow]) -> some View {
+        part("Year") {
+            Flow(spacing: 8, lineSpacing: 8) {
+                ForEach(all.prefix(Self.first), id: \.v) { row in
+                    let on = draft.year == row.v
+                    chip(String(row.v), row.n, on: on) { draft.year = on ? nil : row.v }
                 }
             }
         }
@@ -224,7 +263,7 @@ struct SearchFiltersSheet: View {
     private static let days = (first: Dates.day("1970-01-01") ?? .distantPast, last: Dates.day("2100-12-31") ?? .distantFuture)
 
     private var dates: some View {
-        TitledCard(title: "Date") {
+        part("Date") {
             VStack(spacing: 4) {
                 // The first can't be picked after the last
                 day("From", $draft.from, Self.days.first, Dates.day(draft.to) ?? Self.days.last)
@@ -260,8 +299,8 @@ struct SearchFiltersSheet: View {
     }
 
     private var size: some View {
-        TitledCard(title: "Size (MB)") {
-            let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 8) {
             line {
                 field("min", $least, .least, spoken: "At least, in megabytes")
                 field("max", $most, .most, spoken: "At most, in megabytes")
@@ -296,7 +335,7 @@ struct SearchFiltersSheet: View {
     private var typedEnding: String? { draft.ext == was.ext ? draft.ext : Narrowing.ending(typed: draft.ext) }
 
     private var ending: some View {
-        TitledCard(title: "File ending") {
+        part("File ending") {
             TextField("File ending", text: $draft.ext, prompt: .standIn("e.g. pdf"))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -314,7 +353,7 @@ struct SearchFiltersSheet: View {
 
     private var folder: some View {
         let offered = typing == .folder ? Self.offered(draft.folder, among: folders) : []
-        return TitledCard(title: SearchFilter.folder.title) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TextField("Folder", text: $draft.base.folder, prompt: .standIn("e.g. Documents/Taxes"))
                     .textInputAutocapitalization(.never)
