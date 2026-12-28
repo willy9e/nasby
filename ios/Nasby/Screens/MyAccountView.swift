@@ -438,7 +438,7 @@ struct TwoStepView: View {
         .navigationTitle("Two-step sign-in")
         .navigationBarTitleDisplayMode(.inline)
         // However it was closed, the page looks again: it may be on or off although the answer never came
-        .sheet(item: $asking, onDismiss: { Task { await look() } }) { TwoStepSheet(ask: $0) }
+        .bareSheet(item: $asking, onDismiss: { Task { await look() } }) { TwoStepSheet(ask: $0) }
         // Not after the wait in `look`: a page that has been closed may not read its number there any more
         .onChange(of: codesLeft.value ?? nil) { _, left in heard(left) }
         .onChange(of: isOn) { if !isOn { said = Said("Two-step sign-in is off") } }

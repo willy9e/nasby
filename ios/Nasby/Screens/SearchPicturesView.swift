@@ -270,7 +270,7 @@ struct LooksAtPhotos: ViewModifier {
         let mode = mode, all = shots.filter { !mode.leavesOut($0.sensitive) }, showsLive = session.config?.showsLivePhotos ?? true
         return content
             .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
-            .fullScreenCover(item: $viewing) { one in
+            .bareCover(item: $viewing) { one in
                 PhotoViewer(shots: all, start: one.id, mode: mode, shown: $shown, showsLive: showsLive,
                             onMark: { await mark($0, sensitive: $1) },
                             onFile: { file in

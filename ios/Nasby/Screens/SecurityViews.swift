@@ -46,7 +46,6 @@ struct OwnerActivityView: View {
             let all = SecurityView.latest(s.sessions), shown = showsAll ? all : Array(all.prefix(few))
             // Not a list, which would begin at its top again when the iPhone is opened, folded or turned
             Upkeep.Scroll {
-                PageWords(words, at: .top)
                 SectionHeading("Signed-in browsers")
                 Upkeep.Rows(items: shown, inset: 66, least: 310, isShort: true) { row in
                     SignInRow(row: row, whose: s.whose(row), ending: ending) { end(row.id) { await SecurityView.end(row, on: session) } }
@@ -67,7 +66,7 @@ struct OwnerActivityView: View {
                     .accessibilityIdentifier("whatHappened")
                     .spansColumns(columns)
                 }
-                PageWords(words, at: .foot)
+                PageWords(words)
             }
             .keepsPlace { shown.map(\.id) }
             .pulledDown { await load() }
@@ -228,10 +227,10 @@ struct SecurityView: View {
             Text(asking?.message ?? "Type your Nasby password to go on.")
         }
         // However it was closed, the page looks again: it may be on although the answer never came
-        .sheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
+        .bareSheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
             TwoStepSetupView(setup: sheet.setup) { Task { await load() } }
         }
-        .sheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
+        .bareSheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
     }
 
     /// This iPhone first, then whichever was used last.
@@ -699,7 +698,6 @@ struct PeopleSharingView: View {
 
     var body: some View {
         CardList {
-            SettingsIntro(text: hasSwitches ? SettingGroup.sharing.note : "Accounts for family or friends, and links that share a file or folder with anyone.")
             if !hasSwitches {
                 Section {
                     PageLink { AccountsView() } label: {
@@ -920,7 +918,7 @@ struct UploadLinksView: View {
         }
         .navigationTitle("Upload links")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Where the files land") { folder in
                 change { _ = try await $0.makeUploadLink(folder: folder, title: "Send files", days: 14) }
             }

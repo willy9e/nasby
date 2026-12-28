@@ -265,7 +265,9 @@ struct EpubReader: View {
                     }
                     .padding(24)
                 } else if !pages.settled {
-                    ProgressView().tint(Color(hex: look.ink))
+                    PageSquid(under: Color(hex: look.paper))
+                        // The accent as it reads on this paper, whatever the app looks like
+                        .environment(\.colorScheme, look == .dark ? .dark : .light)
                 }
             }
             .toolbar {
@@ -307,7 +309,7 @@ struct EpubReader: View {
                 }
             }
             .onChange(of: look.style(size: size)) { _, style in pages.dress(style, paper: look.paper) }
-            .sheet(isPresented: $contents) {
+            .bareSheet(isPresented: $contents) {
                 BookContents(marks: book.toc, chapter: pages.chapter) { pages.open($0) }
                     .preferredColorScheme(chrome)
             }
@@ -442,6 +444,7 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
         web.navigationDelegate = self
         web.scrollView.delegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.hidesScrollBars()
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = false
@@ -954,8 +957,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         scroll.delegate = self
         scroll.maximumZoomScale = 5
         scroll.contentInsetAdjustmentBehavior = .never
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.indicatorStyle = .white
+        scroll.hidesScrollBars()
         view.addSubview(scroll)
         sheet.contentMode = .scaleAspectFit
         sheet.isAccessibilityElement = true
@@ -1032,7 +1034,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         let dots = Int(min(2000, sheet.frame.width * traitCollection.displayScale))         // the most the NAS draws
         guard Double(dots) > Double(asked) * 1.2 else { return }
         asked = dots
-        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { ProgressView().tint(.white) } }
+        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { PageSquid(white: true, under: .black) } }
         fetching?.cancel()
         fetching = Task { [weak self, picture, number] in
             let got = await picture(number, dots)

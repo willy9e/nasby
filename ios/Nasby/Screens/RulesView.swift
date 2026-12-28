@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The filing rules, as the web app's Rules page has them: each with what it looks for and what it
+/// The rules, as the web app's Rules page has them: each with what it looks for and what it
 /// does, in the order they're tried. Whoever runs Nasby makes them, changes them and applies them to the
 /// files already here. The NAS lets other accounts that see every folder read them, so for those
 /// the page only shows them.
@@ -27,7 +27,6 @@ struct RulesView: View {
     var body: some View {
         LoadedView(state: rules, retry: load) { list in
             Upkeep.Scroll {
-                PageWords(Self.about, at: .top)
                 if list.isEmpty {
                     EmptyNote(icon: "list.bullet.rectangle", title: "No rules yet",
                                  text: "Example: if the text contains “electric company”, file into Bills/Utilities and tag #utility.") {
@@ -45,11 +44,11 @@ struct RulesView: View {
                                  apply: { apply(rule) }, delete: { delete(rule) })
                     }
                 }
-                PageWords(Self.about, at: .foot)
+                PageWords(Self.about)
             }
             .pulledDown { await load() }
         }
-        .navigationTitle("Filing rules")
+        .navigationTitle("Rules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if runsIt, rules.value != nil {
@@ -59,7 +58,7 @@ struct RulesView: View {
                 }
             }
         }
-        .sheet(item: $editing) { rule in
+        .bareSheet(item: $editing) { rule in
             RuleEditor(rule: rule) { kept in
                 applied[kept.id] = nil
                 said = Said("Rule saved. It applies to newly tagged files; use Apply to run it on existing ones.")
@@ -287,7 +286,7 @@ private struct RuleEditor: View {
                         .accessibilityIdentifier("rulesSave")
                 }
             }
-            .sheet(isPresented: $choosing) { FolderPicker(title: "File into folder") { draft.targetFolder = $0 } }
+            .bareSheet(isPresented: $choosing) { FolderPicker(title: "File into folder") { draft.targetFolder = $0 } }
             .problem($problem)
             .task(id: looksFor) { await test() }
         }

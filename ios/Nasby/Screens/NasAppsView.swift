@@ -24,7 +24,8 @@ struct NasAppsView: View {
     var body: some View {
         LoadedView(state: apps, retry: load) { a in
             Upkeep.Scroll {
-                header(a)
+                // With nobody reading Docker the count would be a made-up 0: the notice says it all
+                if a.online || asked != nil { header(a) }
                 notices(a)
                 let groups = Insight.arrange(a, hideStopped: hidesStopped, hideNasby: hidesNasby,
                                              grouped: groups, pins: pins)
@@ -105,7 +106,9 @@ struct NasAppsView: View {
 
     private func header(_ a: Insight.Apps) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            BigNumber(value: a.apps.count.formatted(), words: a.apps.count == 1 ? "container on this NAS" : "containers on this NAS")
+            if a.online {
+                BigNumber(value: a.apps.count.formatted(), words: a.apps.count == 1 ? "container on this NAS" : "containers on this NAS")
+            }
             if asked != nil {
                 Text("Refreshing…").font(.footnote).foregroundStyle(Theme.muted).padding(.top, 4)
             }

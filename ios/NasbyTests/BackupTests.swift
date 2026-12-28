@@ -589,6 +589,7 @@ final class BackupTests: XCTestCase {
             XCTAssertTrue(about.contains("as they were taken"))
             for left in ["Live Photos", "edits", "hidden photos", "burst"] { XCTAssertTrue(about.contains(left), left) }
             XCTAssertEqual(about.contains("videos"), videos, "only when they're included")
+            XCTAssertTrue(about.contains("a copy stays on the NAS if you delete its photo"))
         }
         for isLimited in [true, false] {
             let words = PhotoBackup.words(.upToDate, isLimited: isLimited, sent: 3)

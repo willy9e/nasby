@@ -138,7 +138,7 @@ struct SearchPicking: ViewModifier {
                 case nil: break
                 }
             }
-            .sheet(item: $asking) { ask in
+            .bareSheet(item: $asking) { ask in
                 switch ask.what {
                 case .move:
                     FolderPicker(title: "Move \(FilesExtra.files(ask.files.count)) to", action: "Move here", needs: .organize) { move(ask.files, to: $0) }

@@ -406,13 +406,13 @@ extension PdfTools {
                 }
                 .onChange(of: drawing) { _, now in if !now { settle() } }
                 .whenBack { again += 1 }
-                .sheet(isPresented: $typing) {
+                .bareSheet(isPresented: $typing) {
                     TypeSheet(points: points, details: details) { text, size in
                         points = size
                         write(text)
                     }
                 }
-                .fullScreenCover(isPresented: $signing) {
+                .bareCover(isPresented: $signing) {
                     SignaturePad(keep: keep) { image, ratio in stamp(image, ratio: ratio, width: 0.28, label: "Signature") }
                 }
             }
@@ -503,7 +503,7 @@ extension PdfTools {
                     Text("This page couldn't be loaded").font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     Button("Try again") { again += 1 }.buttonStyle(.quiet).accessibilityIdentifier("pdfPageAgain")
                 } else {
-                    ProgressView()
+                    PageSquid(under: .white)
                 }
             }
             .padding(12)

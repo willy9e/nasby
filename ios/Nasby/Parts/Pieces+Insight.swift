@@ -671,6 +671,7 @@ extension Insight {
             view.textContainerInset = UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
             view.textContainer.lineFragmentPadding = 0
             view.alwaysBounceVertical = true
+            view.hidesScrollBars()
             view.adjustsFontForContentSizeCategory = true
             view.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
             view.accessibilityIdentifier = "appDetailLog"

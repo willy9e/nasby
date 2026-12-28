@@ -168,6 +168,24 @@ struct SettingGroup: Identifiable {
         func title(for me: Me?) -> String { self == .access && me?.hasSwitches == true ? "Security" : rawValue }
     }
 
+    /// What its row in the list says, on one line. `note` is the web app's own, longer.
+    var brief: String {
+        switch id {
+        case "drives": "Indexed folders, rescans and the Trash."
+        case "filing": "How files are sorted, and your rules."
+        case "photos": "Immich, photos, music, movies and books."
+        case "ai": "What Nasby recognizes, and the AI add-on."
+        case "connections": "Inbox, alerts, calendars and remote access."
+        case "people": "Accounts, and links that share."
+        case "accounts": "Who else uses Nasby, and private folders."
+        case "sharing": "Links to share or get files, and phones."
+        case "security": title == "Activity" ? "Sign-ins and what happened." : "Password, sign-in and history."
+        case "backups": "Backups, off-site copies and old versions."
+        case "updates": "New versions of Nasby."
+        default: note
+        }
+    }
+
     /// Those that were split up or renamed: where links to them go, from an older NAS or a newer one.
     static let old = ["general": "filing", "rules": "filing"]
 
@@ -905,7 +923,7 @@ struct NASSettingsView: View {
         if me?.hasSwitches == true {
             Section {
                 PageLink { MyAccountView() } label: {
-                    SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Your name, password, two-step sign-in, passkeys, and where you're signed in.")
+                    SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Password, passkeys and where you're signed in.")
                 }
                 .accessibilityIdentifier("nasSettings-me")
             }
@@ -914,7 +932,7 @@ struct NASSettingsView: View {
             Section(heading.title(for: me)) {
                 ForEach(shown.filter { $0.heading == heading }) { group in
                     PageLink { SettingPageView(name: group.id) } label: {
-                        SettingGroupLabel(title: group.title, icon: group.icon, note: group.note,
+                        SettingGroupLabel(title: group.title, icon: group.icon, note: group.brief,
                                           chip: group.id == "updates" && session.config?.updateAvailable == true ? session.config?.updateLatest : nil)
                     }
                     .accessibilityIdentifier("nasSettings-\(group.id)")
@@ -924,11 +942,11 @@ struct NASSettingsView: View {
         Section {
             // On the web, Add-ons is a page of its own in the menu.
             PageLink { AddonsView() } label: {
-                SettingGroupLabel(title: "Add-ons", icon: "puzzlepiece.extension", note: "Pages for particular jobs, like rentals or taxes. Add only what you'll use.")
+                SettingGroupLabel(title: "Add-ons", icon: "puzzlepiece.extension", note: "Extra pages, like rentals or taxes.")
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("The web app's Personalize isn't here: how you like the menu and each page is one step back, in Settings, under Your options, and how this app looks is under This iPhone.")
+                Text("How the menu, the pages and this app look is one step back, in Settings.")
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }
@@ -1008,7 +1026,7 @@ struct SettingPageView: View {
         case .group(let id):
             if let group = Self.group(id, for: me) {
                 if group.parts.count == 1, group.pages.isEmpty, group.web.isEmpty, let only = group.parts.first {
-                    SettingsForm(part: only)
+                    SettingsForm(part: only, saidBefore: group.note)
                 } else {
                     SettingGroupView(group: group)
                 }
@@ -1062,8 +1080,7 @@ struct SettingPageView: View {
     }
 }
 
-/// One of the web app's Settings pages in the list of them: its icon on a tile, its name, and the
-/// web app's line about it.
+/// One of the web app's Settings pages in the list of them: its icon, its name, and a line about it.
 private struct SettingGroupLabel: View {
     var title: String
     var icon: String
@@ -1072,17 +1089,13 @@ private struct SettingGroupLabel: View {
     var chip: String?
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconTile(icon: icon, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(title).foregroundStyle(Theme.ink)
-                    if let chip { Chip(text: chip) }
-                }
-                Text(note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            SettingsLabel(title: title, icon: icon, detail: note)
+            if let chip {
+                Spacer(minLength: 0)
+                Chip(text: chip)
             }
         }
-        .padding(.vertical, 3)
     }
 }
 
@@ -1094,10 +1107,10 @@ struct SettingGroupView: View {
 
     var body: some View {
         CardList {
-            SettingsIntro(text: group.note)
+            // The row that led here has said what the page is for
             Section {
                 ForEach(group.parts) { part in
-                    PageLink { SettingsForm(part: part) } label: { SettingsLabel(title: part.title, icon: part.icon, detail: part.brief ?? part.note) }
+                    PageLink { SettingsForm(part: part, saidBefore: part.brief ?? part.note) } label: { SettingsLabel(title: part.title, icon: part.icon, detail: part.brief ?? part.note) }
                 }
                 ForEach(group.pages, id: \.0) { SettingsPageRow(page: $0.0, detail: $0.1) }
                 ForEach(group.web) { web in
@@ -1225,6 +1238,8 @@ struct UnsavedSettings {
 /// One part of a page of settings. Nothing is sent until Save, and only what changed.
 struct SettingsForm: View {
     var part: SettingPart
+    /// What the row that led here said about the page: it isn't said a second time.
+    private var saidBefore: String?
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -1270,8 +1285,9 @@ struct SettingsForm: View {
     /// `opening` is a setting that was found by name: the "More options" it's folded under start
     /// open, and the page comes up with it in the middle, lit for a moment, as on the web. `at` is
     /// the card of a heading that was found.
-    init(part: SettingPart, opening: String? = nil, at block: String? = nil) {
+    init(part: SettingPart, opening: String? = nil, at block: String? = nil, saidBefore: String? = nil) {
         self.part = part
+        self.saidBefore = saidBefore
         target = opening ?? part.blocks.first { $0.id == block }?.start
         lights = opening != nil
         _more = State(initialValue: Set(part.blocks.filter { block in block.fields.contains { $0.more && $0.id == opening } }.map(\.id)))
@@ -1293,7 +1309,7 @@ struct SettingsForm: View {
         LoadedView(state: loaded, retry: again, showsWayOut: false, catchesUp: false) { settings in
             // The settings of a page's only card stand in both columns, or half of a wide screen would be empty
             CardForm(flows: part.blocks.count == 1) {
-                if !part.note.isEmpty { SettingsIntro(text: part.note) }
+                if !part.note.isEmpty, part.note != saidBefore { SettingsIntro(text: part.note) }
                 if lacks { without } else { cards(settings) }
             }
             .scrollDismissesKeyboard(.interactively)

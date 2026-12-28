@@ -67,10 +67,10 @@ struct AddPhoneView: View {
                 ToolbarItem(placement: .confirmationAction) { done(made) }
             }
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Files go into", needs: session.config?.me.hasSwitches == true ? .add : nil) { pick($0) }
         }
-        .sheet(item: $sharing) { steps in
+        .bareSheet(item: $sharing) { steps in
             StepsSheet(words: steps.words) { kept = true }.presentationDetents([.medium, .large])
         }
         .problem($problem)

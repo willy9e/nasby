@@ -175,7 +175,7 @@ struct ReviewScreen: View {
                 Upkeep.Scroll {
                     if group == nil, total > 0 { head(total) }
                     LoadedPart(state: listed, retry: load) { list($0, of: total) }
-                    if group == nil, total > 0 { PageWords(Self.promise, at: .foot) }
+                    if group == nil, total > 0 { PageWords(Self.promise) }
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .pulledDown { await refresh() }
@@ -189,7 +189,7 @@ struct ReviewScreen: View {
             }
         }
         .toolbar { if !picks.isOn { bars } }
-        .sheet(item: $choosing) { what in picker(what) }
+        .bareSheet(item: $choosing) { what in picker(what) }
         .alert("Name this view", isPresented: $naming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -232,34 +232,47 @@ struct ReviewScreen: View {
                     }
                 }
                 let groups = group == nil ? review.groups(of: filter) : []
-                if !groups.isEmpty { groupsCard(groups, review) }
+                if Self.showsGroups(groups.count, filtered: filter.isFiltered, chosen: grouping != nil, cutShort: !isWhole) {
+                    groupsCard(groups, review)
+                }
             }
             .stepsBack(while: picks.isOn)
         } else if entries.isEmpty {
             nothing(total)
         }
         if !entries.isEmpty {
-            if !review.rows.isEmpty {
-                SectionHeading(Filing.SuggestionCard.order(review.rows.first?.reason) + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
-                    .id(Self.listID)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > 0 } action: { aboveList = $0 }
-            }
-            // One card to a suggestion, side by side where there's room: each is its own decision.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: Space.gap, alignment: .top)], spacing: Space.gap) {
-                ForEach(entries) { entry in
-                    switch entry {
-                    case .suggestion(let row): card(row, review)
-                    case .offer(let offered):
-                        Filing.RuleOfferCard(offer: offered.offer, moved: offered.moved, busy: underway.isAt(offered.id),
-                                             make: { make(offered) }, close: { offers.removeAll { $0.id == offered.id } })
-                            .stepsBack(while: picks.isOn)
+            // The heading and the cards are one piece: picking scrolls to its top, with a heading or without
+            VStack(alignment: .leading, spacing: Space.gap) {
+                // Over a single card "Most confident first" says nothing
+                if !review.rows.isEmpty, review.rows.count > 1 || !isWhole {
+                    SectionHeading(Filing.SuggestionCard.order(review.rows.first?.reason) + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
+                }
+                // One card to a suggestion, side by side where there's room: each is its own decision.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: Space.gap, alignment: .top)], spacing: Space.gap) {
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .suggestion(let row): card(row, review)
+                        case .offer(let offered):
+                            Filing.RuleOfferCard(offer: offered.offer, moved: offered.moved, busy: underway.isAt(offered.id),
+                                                 make: { make(offered) }, close: { offers.removeAll { $0.id == offered.id } })
+                                .stepsBack(while: picks.isOn)
+                        }
                     }
                 }
             }
+            .id(Self.listID)
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > 0 } action: { aboveList = $0 }
         }
         if !isWhole, review.limit < 1000 {
             PagingButton(busy: fetching) { Task { await more() } }
         }
+    }
+
+    /// The groups' card says again what a single group's files say for themselves. It stays for a lone group when the
+    /// filters or the choice of what groups go by need its menu, or when the list is cut short: then its buttons are
+    /// the only way to reject the whole group.
+    nonisolated static func showsGroups(_ count: Int, filtered: Bool, chosen: Bool, cutShort: Bool) -> Bool {
+        count > 1 || count == 1 && (filtered || chosen || cutShort)
     }
 
     private func card(_ row: QueueRow, _ review: Review) -> some View {
@@ -365,7 +378,6 @@ struct ReviewScreen: View {
                 }
             }
         }
-        .padding(.vertical, 32)
     }
 
     /// Where room counts, and there's room for things beside each other at all.
@@ -382,7 +394,6 @@ struct ReviewScreen: View {
                 .padding(.trailing, isTight ? 4 : 0)
                 .headPart(.number)
             VStack(alignment: .leading, spacing: 10) {
-                PageWords(Self.promise, at: .top).padding(.horizontal, -4)
                 Filing.TakesLong(underway: underway)
             }
             .headPart(.words)

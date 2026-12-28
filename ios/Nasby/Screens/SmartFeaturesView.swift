@@ -25,11 +25,10 @@ struct SmartFeaturesView: View {
         LoadedView(state: both, retry: load, showsWayOut: false) { both in
             let runsIt = Self.runsIt(session.config?.me.runsIt, both), who = session.whoRuns
             Upkeep.Scroll {
-                PageWords(Self.intro, at: .top)
                 if !runsIt { Upkeep.Notice(icon: "lock", text: Self.ownersWords(who, hasSwitches: session.config?.me.hasSwitches == true)) }
                 FoldedCards(fits: true) { ForEach(SmartFeature.allCases) { card($0, in: both, runsIt: runsIt) } }
                 if runsIt { aboutAI }
-                PageWords(Self.intro, at: .foot)
+                PageWords(Self.intro)
             }
             .animation(.snappy, value: both)
             .pulledDown { await load() }

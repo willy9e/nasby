@@ -916,6 +916,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(LibraryOneView.seasonNote(count: 1, left: 1), "1 episode")
     }
 
+    /// A file is one kind, in the singular, and its ending isn't said after it.
+    func testWhatAFileIsInWords() {
+        XCTAssertEqual(ItemView.typeWords(kind: "pdf", ext: ".pdf"), "PDF")
+        XCTAssertEqual(ItemView.typeWords(kind: "image", ext: ".JPG"), "JPEG picture")
+        XCTAssertEqual(ItemView.typeWords(kind: "document", ext: ".docx"), "Word document")
+        XCTAssertEqual(ItemView.typeWords(kind: "other", ext: ".xyz"), "XYZ file")
+        XCTAssertEqual(ItemView.typeWords(kind: "image", ext: nil), "Picture")
+        XCTAssertEqual(ItemView.typeWords(kind: nil, ext: nil), "")
+    }
+
     func testHowFarTheNASIsWithAFileIsSaidInPlainWords() {
         XCTAssertEqual(FormatFacts.status("extracted"), "Read, waiting for its tags")
         XCTAssertEqual(FormatFacts.status("done", byVision: true), "Fully processed · text read by AI vision")

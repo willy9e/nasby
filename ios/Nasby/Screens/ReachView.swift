@@ -18,13 +18,19 @@ struct ReachView: View {
         Door {
             // Both are laid out and one shows, so the card is the same size looking as not: nothing
             // on the page moves when the looking gives up, or when "Try again" starts it over.
-            ZStack {
-                answer
-                    .opacity(trying ? 0 : 1)
-                    .disabled(trying)
-                    .allowsHitTesting(!trying)
-                    .accessibilityHidden(trying)
-                if trying { looking }
+            VStack(spacing: 16) {
+                // One squid for both, so it goes over from drifting to swimming where it is
+                Squid(size: vertical == .compact ? 64 : 84, travel: vertical == .compact ? 30 : 38,
+                      mood: trying ? .swimming : .drifting, period: trying ? 3 : nil, under: Theme.card)
+                    .accessibilityHidden(true)          // the words say it
+                ZStack(alignment: .top) {
+                    answer
+                        .opacity(trying ? 0 : 1)
+                        .disabled(trying)
+                        .allowsHitTesting(!trying)
+                        .accessibilityHidden(trying)
+                    if trying { looking }
+                }
             }
             .card(padding: 20)
 
@@ -48,7 +54,7 @@ struct ReachView: View {
             }
             .buttonStyle(.doorLink)
         }
-        .sheet(isPresented: $readdressing) { AddressEditor() }
+        .bareSheet(isPresented: $readdressing) { AddressEditor() }
         // While it isn't answering, ask now and then: when the NAS is back the app goes in by itself
         .task(id: trying) {
             guard !trying else { return }
@@ -69,14 +75,11 @@ struct ReachView: View {
     }
 
     private var looking: some View {
-        VStack(spacing: 12) {
-            ProgressView().accessibilityHidden(true)        // the words say it
-            Text("Looking for your Nasby at \(session.shortAddress)…")
-                .font(.subheadline)
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("reach")
-        }
+        Text("Looking for your Nasby at \(session.shortAddress)…")
+            .font(.subheadline)
+            .foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .accessibilityIdentifier("reach")
     }
 
     /// What may be the matter. At home it can also be iOS that keeps Nasby off the network: see `NasbyClient.noNetwork`.
@@ -87,19 +90,17 @@ struct ReachView: View {
 
     private var answer: some View {
         let what = "Your Nasby at \(session.shortAddress) isn't answering.", why = Self.causes(atHome: session.client?.isAtHome == true)
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                IconTile(icon: "wifi.exclamationmark", color: Theme.warn)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(what)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Theme.ink)
-                    Text(why)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+        return VStack(spacing: 16) {
+            VStack(spacing: 6) {
+                Text(what)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                Text(why)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             // The words, once: the picture beside them says nothing more
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(what) \(why)")

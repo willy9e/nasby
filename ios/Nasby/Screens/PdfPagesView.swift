@@ -66,12 +66,12 @@ struct PdfPagesView: View {
         .toolbar { saving }
         .pdfAsksBeforeLeaving(stack.touched, words: "What you did to these pages hasn't been saved.") { PdfTools.Left.shared[key] = nil }
         .onChange(of: stack) { _, now in PdfTools.Left.shared[key] = now.touched ? now : nil }
-        .fullScreenCover(item: $close) { leaf in
+        .bareCover(item: $close) { leaf in
             PdfTools.PageEditor(leaf: leaf, title: "Page \(stack.number(of: leaf.id))", keep: PdfTools.signatureKey(session),
                                 details: PdfTools.Details(config: session.config)) { done in edit { $0.put(done) } }
         }
-        .sheet(isPresented: $adding) { PdfTools.FilePicker(pick: add) }
-        .sheet(item: $naming) { which in
+        .bareSheet(isPresented: $adding) { PdfTools.FilePicker(pick: add) }
+        .bareSheet(item: $naming) { which in
             let leaves = which == .all ? stack.pages : stack.picked
             PdfTools.NameSheet(title: which == .all ? "Save as a new file" : leaves.count == 1 ? "Save this page" : "Save these pages",
                                start: which == .all ? stack.newName : stack.pagesName,
@@ -737,7 +737,7 @@ extension PdfTools {
                         Button("Save", action: finish).disabled(!ready).accessibilityIdentifier("pdfNameSave")
                     }
                 }
-                .sheet(isPresented: $choosing) { FolderPicker(title: "Save it in", needs: .add) { place = $0 } }
+                .bareSheet(isPresented: $choosing) { FolderPicker(title: "Save it in", needs: .add) { place = $0 } }
                 // The keyboard would lie over the folder that's still to be chosen
                 .onAppear { typing = !folder.isEmpty }
             }
@@ -767,7 +767,7 @@ extension PdfTools {
                 CardList {
                     switch found {
                     case .waiting:
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        PageSquid().padding(.vertical, 36).listRowBackground(Color.clear).listRowSeparator(.hidden)
                     case .failed(let words):
                         SettingsNote(text: words)
                         Button("Try again", action: retry).buttonStyle(.quiet)

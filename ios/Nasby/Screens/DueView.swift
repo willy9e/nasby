@@ -83,7 +83,6 @@ struct DueView: View {
             ScrollViewReader { page in
                 Upkeep.Scroll {
                     if !hasBarChoices { choices }
-                    PageWords(Self.about, at: .top)
                     let isList = showing == .list
                     TwoParts(share: isList ? 0.56 : 0.44) {
                         if isList { list(rows, emptied: rows.isEmpty && !inPeriod.isEmpty) } else { month(all) }
@@ -91,7 +90,7 @@ struct DueView: View {
                         if isList { month(all) } else { list(rows, emptied: rows.isEmpty && !inPeriod.isEmpty) }
                         leadTimes
                     }
-                    PageWords(Self.about, at: .foot)
+                    PageWords(Self.about)
                 }
                 .pulledDown { await load() }
                 .onChange(of: picked) { _, day in

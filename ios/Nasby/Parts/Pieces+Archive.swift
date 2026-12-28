@@ -340,7 +340,7 @@ enum Archives {
             }
             .onChange(of: tracked.map { "\($0.job.id) \($0.job.state)" }, initial: true) { look.heard(Jobs.shared.of(item.id, session.client)) }
             .onDisappear { if let c = session.client, !looking { Jobs.shared.forget(item.id, c) } }
-            .sheet(isPresented: $looking, onDismiss: {
+            .bareSheet(isPresented: $looking, onDismiss: {
                 look.close()
                 if let goingTo { router?.push(.folder(goingTo)) }
                 goingTo = nil
@@ -454,7 +454,7 @@ enum Archives {
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { if mayAdd, look.inside?.count ?? 0 > 0 { foot(running: tracked?.job.running == true) } }
                 .quickLookPreview($look.preview)
-                .sheet(item: Binding(get: { look.sharing.map(ItemView.Shared.init) }, set: { look.sharing = $0?.url })) { ShareSheet(file: $0.url) }
+                .bareSheet(item: Binding(get: { look.sharing.map(ItemView.Shared.init) }, set: { look.sharing = $0?.url })) { ShareSheet(file: $0.url) }
             }
             .task {
                 guard look.inside == nil, look.wanted == nil else { return }

@@ -75,7 +75,7 @@ struct SimilarPhotosView: View {
                         Tidy.Rest(text: "These would free the most. \(found.beyond.formatted()) more \(found.beyond == 1 ? "shows" : "show") once these are sorted out.")
                     }
                 } else if fetching {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                    PageSquid().padding(.vertical, 36)
                 } else if found.beyond > 0 {
                     // The next ones are asked for as the last one here is dealt with: that didn't work
                     Tidy.Further(title: Upkeep.count(found.beyond, "more group", "more groups"), icon: "square.on.square",
@@ -92,7 +92,7 @@ struct SimilarPhotosView: View {
         .navigationTitle("Similar photos")
         .navigationBarTitleDisplayMode(.inline)
         .tidyOptions("similarOptions")
-        .fullScreenCover(item: $looking) { now in
+        .bareCover(item: $looking) { now in
             SimilarViewer(group: now.group, at: now.at, canEdit: mayTidy, veil: now.veil,
                           kept: Binding(get: { kept(now.group) }, set: { chosen[now.group.id] = $0 }), shown: $shown,
                           open: { file in
@@ -142,7 +142,6 @@ struct SimilarPhotosView: View {
                 EmptyNote(icon: "square.on.square", title: "No similar photos found", text: "Bursts and near-copies show here when there are some.")
             }
         }
-        .padding(.vertical, 32)
     }
 
     // ---------------------------------------------------------------- keeping one
@@ -441,7 +440,7 @@ private struct SimilarViewer: View {
                 if let here {
                     Image(uiImage: here).resizable().aspectRatio(contentMode: .fit)
                 } else {
-                    ProgressView().tint(Theme.ink)
+                    PageSquid()
                 }
             }
         }

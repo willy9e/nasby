@@ -84,7 +84,7 @@ struct AskView: View {
                 }
             }
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Ask about which folder?") { talk.keep(to: $0, was: scope) }
         }
         .opens($cited) { Route.item($0) }
