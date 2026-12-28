@@ -142,13 +142,11 @@ def run(nasby, chunks, url_path="/mcp", key=KEY, url=None):
     env = {**os.environ, **extra, "NASBY_URL": url or (nasby["base"] + url_path), "NASBY_KEY": key}
     p = subprocess.Popen([*prefix, nasby["script"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, env=env)
-    for i, c in enumerate(chunks):
-        if i:
-            time.sleep(0.1)
+    for c in chunks[:-1]:
         p.stdin.write(c)
         p.stdin.flush()
-    p.stdin.close()
-    out, err = p.communicate(timeout=8)
+        time.sleep(0.1)
+    out, err = p.communicate(chunks[-1], timeout=8)           # closes it too: Python 3.12 doesn't take one that's closed already
     assert p.returncode == 0, err.decode()
     lines = [json.loads(x) for x in out.decode().split("\n") if x]
     return lines, err.decode()
