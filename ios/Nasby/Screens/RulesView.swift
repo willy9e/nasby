@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The filing rules, as the web app's Rules page has them: each with what it looks for and what it
+/// The rules, as the web app's Rules page has them: each with what it looks for and what it
 /// does, in the order they're tried. Whoever runs Nasby makes them, changes them and applies them to the
 /// files already here. The NAS lets other accounts that see every folder read them, so for those
 /// the page only shows them.
@@ -48,7 +48,7 @@ struct RulesView: View {
             }
             .pulledDown { await load() }
         }
-        .navigationTitle("Filing rules")
+        .navigationTitle("Rules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if runsIt, rules.value != nil {
