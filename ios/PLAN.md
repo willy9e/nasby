@@ -11,7 +11,12 @@ was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open a
 **The look.** Native SwiftUI, dark unless you choose otherwise (Settings, Appearance: Light, Dark or System, and
 the web app's accent colors). The colors and the shared pieces (cards, buttons, chips, the mark) are in
 `Shared/Look.swift` and `Nasby/Parts/Theme.swift`, `Pieces*.swift`. It follows Increase Contrast and the
-largest text sizes.
+largest text sizes. What keeps it calm:
+- The accent is only for what can be tapped or was chosen. Chips, a row's icon, a file's sign and a card's title are
+  in ink. Yellow and red are for what needs somebody.
+- What a page is for is said once, at its foot, and not again where a row or a title already says it.
+- A thing stands in one place: no second card with the same number, no name under itself.
+- Shelves of films, books and music stand on the page itself, not in cards.
 
 **How it's laid out.** Five tabs (Home, Browse, Photos, Movies & books, Search; which ones is yours to choose).
 At the top left of Home one block holds the web app's menu (Files, Media, Add-ons, System), + and Settings; beside it
@@ -33,7 +38,7 @@ measures (`Space` in `Parts/Theme.swift` says which it is).
   There are no large titles. A film's or an album's name stands there too, where all of it fits.
 - Lists and settings stand in two or three columns (`CardList`, `CardForm`, `CardPair`), cards beside each other
   (`CardColumns`), and the rest of a page beside its picture (`TwoParts`); rows of a long list too (`Upkeep.Rows`).
-  What a page is for is said at its foot. Folding or turning the iPhone lays it all out anew, on the page that's open.
+  Folding or turning the iPhone lays it all out anew, on the page that's open.
 
 **What's in it**
 - Sign-in with a name, password and two-step code; "Forgot password?"; a new NAS's first password and its owner's
