@@ -708,7 +708,9 @@ struct ItemView: View {
             if let value, !value.isEmpty, !all.contains(where: { $0.label == label }) { all.append(FileFact(label, value)) }
         }
         let error = extras.error?.isEmpty == false ? extras.error : nil
-        let status = it.status == "done" && error == nil ? "" : FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
+        // That it's done goes without saying; that a model read its text doesn't
+        let isDone = it.status == "done" && error == nil && extras.ocrSource != "vision"
+        let status = isDone ? "" : FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
         if !status.isEmpty || error != nil { all.append(FileFact("Status", status, trouble: error)) }
         return all
     }

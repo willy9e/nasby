@@ -154,7 +154,7 @@ extension EnvironmentValues {
     /// The row is ticked, and stands on the accent's tint. What's quiet on it takes the card's color, and
     /// an edge a stronger one, or they'd be gone.
     @Entry var isTicked = false
-    /// Chips to tap that stand on the page itself, not on a card (`softOnPage`).
+    /// Chips to tap that stand on the page itself, not on a card.
     @Entry var isOnPage = false
 }
 

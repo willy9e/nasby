@@ -176,9 +176,6 @@ final class Theme {
     }
     /// The accent, faint, on a card: selected rows and badges. The web app's --soft.
     var soft: Color { tint(0.12) }
-    /// `soft` for what stands on the page and not on a card. In the light look that tint can't be told from the page's gray, so
-    /// it's white there, as cards are.
-    var softOnPage: Color { Color(light: Self.cardLight, dark: Self.mix(paints.dark.text, into: Self.cardDark, share: 0.12)) }
     /// Fainter still, for chips. The web app's --chip.
     var chip: Color { tint(0.08) }
 
