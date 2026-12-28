@@ -3,7 +3,7 @@ import type { Actions } from "@core/types";
 import { $maybe, api, esc, fmtDate, guard, toast } from "@core/dom";
 import { askAnyway } from "@core/prefs";
 import { view } from "@core/state";
-import { LINKS_ADDRESS, steps } from "./guide";
+import { CF, LINKS_ADDRESS, steps } from "./guide";
 
 type Kind = "tailscale" | "cloudflare" | "pangolin";
 type Step = "fetching" | "starting" | "signin" | "approve" | "route" | "on" | "error";
@@ -55,7 +55,7 @@ function progress(w: Way): string {
 /** What the public address opens, as OneNAS found when it tried it, and what to change when that isn't shared links only */
 function reached(w: Way): string {
   if (!w.public) return "";
-  if (w.opens === "all") return `<p class="warn-note small">This address opens all of OneNAS, with its sign-in page. To open only shared links, change ${w.kind === "cloudflare" ? "<b>Service URL</b>" : "the target"} to <code>${LINKS_ADDRESS}</code> <button class="sm" data-act="copyText" data-v="${LINKS_ADDRESS}">Copy</button></p>`;
+  if (w.opens === "all") return `<p class="warn-note small">This address opens all of OneNAS, with its sign-in page. To open only shared links, ${w.kind === "cloudflare" ? `open your tunnel's <b>${CF.routes}</b> tab ${ext(CF.page, "at Cloudflare")} and change this address's <b>${CF.serviceURL}</b>` : "change its target in Pangolin"} to <code>${LINKS_ADDRESS}</code> <button class="sm" data-act="copyText" data-v="${LINKS_ADDRESS}">Copy</button></p>`;
   const c = w.check;
   if (c?.state === "links" || c?.state === "all" || w.kind === "tailscale") return "";
   // A way that was given its address up front (Pangolin) never stops at "route": until a test got through, what's left to do there is said here
@@ -75,12 +75,13 @@ function working(w: Way): string {
   const devs = (w.devices ?? []).map(d => `<div class="it"><div class="grow"><div class="name">${esc(d.name)}</div><div class="path">${[d.os, d.who, d.online ? "connected" : "not connected", d.path].filter(Boolean).map(esc).join(" · ")}</div></div></div>`).join("");
   return `<div class="row wrap" style="align-items:flex-start;gap:18px"><div class="grow" style="min-width:240px">
       <p style="font-size:1.05em;overflow-wrap:anywhere">${w.url ? ext(w.url, w.url) : "Connected"}</p>
-      ${w.url ? `<div class="row wrap"><button class="sm" data-act="copyText" data-v="${esc(w.url)}">Copy</button>${w.opens === "links" ? `<span class="chip">Only shared links</span>` : LINKS === w.url ? `<span class="chip">Used in alerts and links</span>` : `<button class="sm" data-act="raLinks" data-k="${w.kind}">Use it in alerts and links</button>`}${!w.public ? "" : w.shares ? `<span class="chip">Used for shared links</span>` : `<button class="sm" data-act="raShare" data-k="${w.kind}">Use it for shared links</button>`}${here ? `<span class="chip">You're here now</span>` : ""}</div>` : ""}
+      ${w.url ? `<div class="row wrap"><button class="sm" data-act="copyText" data-v="${esc(w.url)}">Copy</button>${w.opens === "links" ? `<span class="chip">Only shared links</span>` : LINKS === w.url ? `<span class="chip">Used in ${ALERTS}</span>` : `<button class="sm" data-act="raLinks" data-k="${w.kind}">Use it in ${ALERTS}</button>`}${!w.public ? "" : w.shares ? `<span class="chip">Used for shared links</span>` : `<button class="sm" data-act="raShare" data-k="${w.kind}">Use it for shared links</button>`}${here ? `<span class="chip">You're here now</span>` : ""}</div>` : ""}
       ${notes}</div>${w.qr ? `<div class="raqr" title="Scan with your phone">${w.qr}</div>` : ""}</div>
     ${devs ? `<details data-devs style="margin-top:8px"${devsOpen() ? " open" : ""}><summary class="small">Devices on your network (${w.devices!.length})</summary><div class="list">${devs}</div><p class="small muted">"Relayed" means a device couldn't connect straight to the NAS, so it goes through a slower stop on the way.</p></details>` : ""}`;
 }
 
 let LINKS = "";
+let ALERTS = "alerts and links";                                          // only alerts once shared links have an address of their own
 const devsOpen = () => !!$maybe("#remote details[data-devs][open]");     // stays open when the page is drawn again
 function card(w: Way, s: State): string {
   const [what, note] = ABOUT[w.kind];
@@ -101,6 +102,7 @@ export async function viewRemote() {
   const s = await api<State>("/api/remote");
   if (!location.hash.startsWith("#/remote")) return;
   LINKS = s.links;
+  ALERTS = s.ways.some(w => w.shares) ? "alerts" : "alerts and links";
   const text = JSON.stringify(s), box = $maybe("#remote");
   if (!box || text !== drawn) {                // redrawn only when something changed, so a half-filled form or a QR code stays put
     const open = box?.querySelector<HTMLElement>("details[data-way][open]")?.dataset.way;

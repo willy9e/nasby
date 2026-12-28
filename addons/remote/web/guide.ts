@@ -4,8 +4,8 @@ import { esc } from "@core/dom";
 
 export type Guided = "cloudflare" | "pangolin";
 
-/** What Cloudflare and Pangolin call things on their own pages. Only here, so a renamed button is one change */
-const CF = { networking: "Networking", tunnels: "Tunnels", create: "Create Tunnel", docker: "Docker", routes: "Routes", addRoute: "Add route", published: "Published application", serviceURL: "Service URL",
+/** What Cloudflare and Pangolin call things on their own pages. Only here, so a renamed button is one change. Cloudflare's as seen there on 27 Dec 2026 */
+export const CF = { networking: "Networking", tunnels: "Tunnels", create: "Create Tunnel", docker: "Docker", routes: "Routes", addRoute: "Add route", published: "Published application", sub: "Subdomain", domain: "Domain", path: "Path", serviceURL: "Service URL",
   page: "https://dash.cloudflare.com/?to=/:account/tunnels" };
 const PG = { site: "Add Site", docker: "Docker", resource: "Add Resource", target: "Target" };
 
@@ -34,8 +34,8 @@ const STEPS: Record<Guided, Record<"connect" | "route", () => string>> = {
         Not the ${CF.routes} in the menu on the left: those are for private networks.
         ${picture(`On the tunnel's own page, open the ${CF.routes} tab, press ${CF.addRoute} at the top right, then choose ${CF.published}.`,
           `<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${plain("Overview")}${box(CF.routes)}${plain("Live logs")}<span style="margin-left:auto">${press(`+ ${CF.addRoute}`)}</span></span>`, box(CF.published))}</li>
-      <li>Type a name such as <code>share</code>, choose your domain, and set <b>${CF.serviceURL}</b> to <code>${LINKS_ADDRESS}</code> ${copy(LINKS_ADDRESS)}. Press <b>${CF.addRoute}</b>.
-        ${picture(`Name share, your domain, ${CF.serviceURL} ${LINKS_ADDRESS}, then press ${CF.addRoute}.`, entry("Name", "share"), entry("Domain", "example.com"), entry(CF.serviceURL, LINKS_ADDRESS), press(CF.addRoute))}</li></ol>
+      <li>In <b>${CF.sub}</b> type a name such as <code>share</code>, choose your <b>${CF.domain}</b> and leave <b>${CF.path}</b> empty. In <b>${CF.serviceURL}</b> paste <code>${LINKS_ADDRESS}</code> ${copy(LINKS_ADDRESS)}, then press <b>${CF.addRoute}</b>.
+        ${picture(`${CF.sub} share, your ${CF.domain}, ${CF.path} empty, ${CF.serviceURL} ${LINKS_ADDRESS}, then press ${CF.addRoute}.`, entry(CF.sub, "share"), entry(CF.domain, "example.com"), entry(CF.path, "\u00a0"), entry(CF.serviceURL, LINKS_ADDRESS, true), press(CF.addRoute))}</li></ol>
       <p class="small">OneNAS notices by itself and tests it.</p>`,
   },
   pangolin: {
