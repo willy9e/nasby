@@ -3,6 +3,7 @@ import { $, $maybe, KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDate, guard, icon,
 import { parseHash, renderNav } from "./router";
 import { hiddenPart } from "./prefs";
 import { S, onPage, view } from "./state";
+import { squidWait } from "./squid";
 
 // Charts follow one rule set: single-hue ranked bars, a segmented bar for "what's using the space"
 // (fixed color per group), values in text ink beside the marks, hover tooltips, and a table view.
@@ -80,7 +81,7 @@ export async function viewAnalytics() {
   const here = onPage("analytics");
   if (!here()) return;
   renderNav("analytics");
-  view().innerHTML = `<div class="empty">Crunching numbers…</div>`;
+  view().innerHTML = squidWait();
   const a = await api<Analytics>("/api/analytics");
   if (!here()) return;
   const ix = a.index, v = a.volume, t = ix.totals;

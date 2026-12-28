@@ -265,7 +265,9 @@ struct EpubReader: View {
                     }
                     .padding(24)
                 } else if !pages.settled {
-                    ProgressView().tint(Color(hex: look.ink))
+                    PageSquid(under: Color(hex: look.paper))
+                        // The accent as it reads on this paper, whatever the app looks like
+                        .environment(\.colorScheme, look == .dark ? .dark : .light)
                 }
             }
             .toolbar {
@@ -1032,7 +1034,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         let dots = Int(min(2000, sheet.frame.width * traitCollection.displayScale))         // the most the NAS draws
         guard Double(dots) > Double(asked) * 1.2 else { return }
         asked = dots
-        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { ProgressView().tint(.white) } }
+        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { PageSquid(white: true, under: .black) } }
         fetching?.cancel()
         fetching = Task { [weak self, picture, number] in
             let got = await picture(number, dots)

@@ -4,6 +4,7 @@ import type { Actions, App, AppLog, Apps } from "./types";
 import { $, api, esc, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
 import { S, onPage, view } from "./state";
 import { pref } from "./prefs";
+import { squidWait } from "./squid";
 
 const ago = (s: number | null) => s == null ? "" : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
 
@@ -71,7 +72,7 @@ export const actions: Actions = {
   }),
   appLogs: el => guard(async () => {
     const n = el.dataset.name ?? "", url = `/api/apps/${encodeURIComponent(n)}/logs`, box = $("#applog");
-    box.innerHTML = `<div class="card"><div class="row"><b class="grow">${esc(n)}: recent log</b><button class="sm" data-act="appLogClose">Close</button></div><pre class="applogpre small">Asking for the log…</pre></div>`;
+    box.innerHTML = `<div class="card"><div class="row"><b class="grow">${esc(n)}: recent log</b><button class="sm" data-act="appLogClose">Close</button></div><pre class="applogpre small">${squidWait()}</pre></div>`;
     box.scrollIntoView({ block: "start" });
     const pre = $("#applog pre");       // this log's own place: off the page once it's closed or another log is asked for
     try { await api(url, { method: "POST" }); } catch (e) { if (pre.isConnected) box.innerHTML = ""; throw e; }

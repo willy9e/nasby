@@ -105,7 +105,7 @@ struct DuplicatesView: View {
                         if !pairs.isEmpty { SectionHeading("Each set of copies") }
                         sets(found)
                     } else if fetching {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                        PageSquid().padding(.vertical, 36)
                     } else if more(found) > 0 {
                         further(found)
                     } else {

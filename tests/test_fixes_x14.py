@@ -402,7 +402,7 @@ def test_a_request_that_gets_no_answer_is_said_in_onenas_words(cl):
     """While the NAS restarts, or with the Wi-Fi gone, a request gets no answer at all, and the browser says so in
     its own words: "Failed to fetch" in Chrome, "Load failed" in Safari. Those were what the pages showed."""
     dom = _src("dom.ts")
-    assert 'export const noAnswer = (): never => { throw new Error("The NAS didn\'t answer. Check the connection and try again."); };' in dom
+    assert 'export const noAnswer = (): never => { throw new NoAnswer("The NAS didn\'t answer. Check the connection and try again."); };' in dom
     api = _part(dom, "export async function api<T>(", "\n}\n")
     assert re.search(r"const r = await fetch\(path, \{[^\n]*\}\)\.catch\(noAnswer\);\n", api)
     # an answer is taken as before: a sign-in that ran out goes to the sign-in page, and the NAS's refusals keep their words

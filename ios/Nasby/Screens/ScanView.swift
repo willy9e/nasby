@@ -156,7 +156,7 @@ struct ScanView: View {
     @ViewBuilder private var content: some View {
         if desk.isBusy, desk.pages.isEmpty || savesAtOnce {
             VStack(spacing: 12) {
-                ProgressView()
+                Squid(size: 72, travel: 46).accessibilityHidden(true)
                 Text(underway).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)
