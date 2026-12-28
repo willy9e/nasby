@@ -234,18 +234,33 @@ struct AnalyticsView: View {
             } else {
                 duplicates
             }
-            if looksIntoBins, a.volume?.recycle?.whole ?? 0 > 0 {
+            let bin = a.volume?.recycle?.whole
+            switch Self.binTile(bytes: bin, looks: looksIntoBins) {
+            case .leads:
                 NavigationLink(value: Self.bins) {
-                    Upkeep.Figure(label: "Recycle bin", value: Words.size(a.volume?.recycle?.whole) ?? "–", note: "See what's in it", leads: true)
+                    Upkeep.Figure(label: "Recycle bin", value: Words.size(bin) ?? "", note: "See what's in it", leads: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("analyticsRecycle")
-            } else {
-                Upkeep.Figure(label: "Recycle bin", value: Words.size(a.volume?.recycle?.whole) ?? "–", note: "deleted, not yet emptied")
+            case .says:
+                Upkeep.Figure(label: "Recycle bin", value: Words.size(bin) ?? "", note: "deleted, not yet emptied")
+            case .none:
+                EmptyView()
             }
-            Upkeep.Figure(label: "Backups", value: found.map { $0.count.formatted() } ?? "–",
-                          note: found?.isEmpty == false ? Words.size(found?.reduce(0) { $0 + ($1.bytes?.whole ?? 0) }) ?? "" : "none found")
+            // Not known until the NAS has been measured, which the card for the space says
+            if let found {
+                Upkeep.Figure(label: "Backups", value: found.count.formatted(),
+                              note: found.isEmpty ? "none found" : Words.size(found.reduce(0) { $0 + ($1.bytes?.whole ?? 0) }) ?? "")
+            }
         }
+    }
+
+    enum BinTile: Equatable { case leads, says, none }
+
+    /// The tile for the recycle folders stays only with a measured number, and leads on when there's something to see.
+    nonisolated static func binTile(bytes: Int64?, looks: Bool) -> BinTile {
+        guard let bytes else { return .none }
+        return looks && bytes > 0 ? .leads : .says
     }
 
     // ---------------------------------------------------------------- backups
@@ -429,8 +444,7 @@ struct AnalyticsView: View {
 
     private func folders(_ a: Insight.Analytics) -> some View {
         let biggest = Self.folders(a)
-        return TitledCard(title: "Biggest folders") {
-            Insight.Note(biggest.whole ? "Across the whole NAS" : "In your Nasby folder")
+        return TitledCard(title: "Biggest folders", note: biggest.whole ? "Across the whole NAS" : "In your Nasby folder") {
             if biggest.rows.isEmpty { nothingIndexed } else { Insight.Bars(rows: biggest.rows) }
         }
     }
@@ -454,8 +468,7 @@ struct AnalyticsView: View {
             return Insight.Bar(id: at, label: name, value: Double(one.bytes?.whole ?? 0), text: size, count: files,
                                spoken: "\(name): \(size) in \(files)")
         }
-        return TitledCard(title: "By file extension") {
-            Insight.Note("Top 15 by size")
+        return TitledCard(title: "By file extension", note: "Top 15 by size") {
             if rows.isEmpty { nothingIndexed } else { Insight.Bars(rows: rows) }
         }
     }

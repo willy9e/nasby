@@ -21,12 +21,7 @@ struct StatusInboxCard: View {
 
     var body: some View {
         let word: StatusView.Word = !intake.online || (intake.mailEnabled && intake.mailError != nil) ? .attention : .good
-        return TitledCard(title: "Inbox", warn: intake.isTroubled) {
-            HStack(spacing: 8) {
-                Upkeep.StandingMark(standing: word.standing)
-                if let tone = word.tone { ToneChip(text: word.words, tone: tone) } else { Chip(text: word.words) }
-            }
-            .accessibilityElement(children: .combine)
+        return Upkeep.PartCard(title: "Inbox", state: word.words, tone: word.tone, warn: intake.isTroubled) {
             if !intake.online {
                 VStack(alignment: .leading, spacing: 8) {
                     warning("The part that brings in emailed and dropped files isn't running.")

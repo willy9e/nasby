@@ -89,10 +89,14 @@ struct TasksView: View {
 
     private func figures(_ t: Tasks, running: Int, waiting: Int) -> some View {
         Upkeep.Figures {
-            Upkeep.Figure(label: "CPU", value: t.cpu.map { Upkeep.percent($0) } ?? "–",
-                          note: "of this NAS's \(Upkeep.count(t.cores, "core", "cores")), by Nasby")
-            Upkeep.Figure(label: "Memory", value: t.mem.flatMap { Words.size($0) } ?? "–",
-                          note: t.memTotal.flatMap { $0 > 0 ? Words.size($0) : nil }.map { "of \($0), by Nasby" } ?? "used by Nasby")
+            if Self.showsUse(isKnown: t.cpu != nil, workerOk: t.workerOk) {
+                Upkeep.Figure(label: "CPU", value: t.cpu.map { Upkeep.percent($0) } ?? "–",
+                              note: "of this NAS's \(Upkeep.count(t.cores, "core", "cores")), by Nasby")
+            }
+            if Self.showsUse(isKnown: t.mem != nil, workerOk: t.workerOk) {
+                Upkeep.Figure(label: "Memory", value: t.mem.flatMap { Words.size($0) } ?? "–",
+                              note: t.memTotal.flatMap { $0 > 0 ? Words.size($0) : nil }.map { "of \($0), by Nasby" } ?? "used by Nasby")
+            }
             Upkeep.Figure(label: "Running", value: running.formatted(), note: "\(waiting.formatted()) waiting")
             if t.errors > 0 {
                 NavigationLink(value: Route.page(.status)) {
@@ -102,6 +106,9 @@ struct TasksView: View {
             }
         }
     }
+
+    /// A tile for what's used has no place while the number isn't known and the notice above says why.
+    nonisolated static func showsUse(isKnown: Bool, workerOk: Bool) -> Bool { isKnown || workerOk }
 
     /// Nasby's own parts, the hungriest first: each one's memory as a bar against the biggest.
     private func partsCard(_ parts: [TaskPart]) -> some View {

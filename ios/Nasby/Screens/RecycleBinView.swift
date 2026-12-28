@@ -16,9 +16,8 @@ struct RecycleBinView: View {
 
     var body: some View {
         LoadedView(state: page, retry: load) { page in
-            CardList {
-                SettingsIntro(text: Self.intro)
-                if let bin = page.bin {
+            if let bin = page.bin {
+                CardList {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(Self.total(bin)).font(.headline).foregroundStyle(Theme.ink)
@@ -36,17 +35,21 @@ struct RecycleBinView: View {
                     if bin.count > bin.folders.count {
                         SettingsIntro(text: "Showing the \(bin.folders.count.formatted()) largest of \(bin.count.formatted()) recycle folders.")
                     }
-                } else {
-                    Section {
-                        EmptyNote(icon: "trash", title: page.running == true ? "Measuring your NAS" : "Nothing measured yet",
-                                  text: page.running == true ? "This can take a while on a big one. The page updates by itself."
-                                                             : "Measure the NAS to look through its recycle folders.") {
-                            measureButton(page.running == true, isAlone: true)
-                        }
-                    }
+                    SettingsIntro(text: Self.intro)
                 }
+                .pulledDown { await load() }
+            } else {
+                // Not a list: the note stands as high as on the other pages with nothing on them
+                Upkeep.Scroll {
+                    EmptyNote(icon: "trash", title: page.running == true ? "Measuring your NAS" : "Nothing measured yet",
+                              text: page.running == true ? "This can take a while on a big one. The page updates by itself."
+                                                         : "Measure the NAS to look through its recycle folders.") {
+                        measureButton(page.running == true, isAlone: true)
+                    }
+                    PageWords(Self.intro)
+                }
+                .pulledDown { await load() }
             }
-            .pulledDown { await load() }
         }
         .navigationTitle("Recycle bin")
         .navigationBarTitleDisplayMode(.inline)

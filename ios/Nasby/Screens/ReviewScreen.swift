@@ -232,34 +232,47 @@ struct ReviewScreen: View {
                     }
                 }
                 let groups = group == nil ? review.groups(of: filter) : []
-                if !groups.isEmpty { groupsCard(groups, review) }
+                if Self.showsGroups(groups.count, filtered: filter.isFiltered, chosen: grouping != nil, cutShort: !isWhole) {
+                    groupsCard(groups, review)
+                }
             }
             .stepsBack(while: picks.isOn)
         } else if entries.isEmpty {
             nothing(total)
         }
         if !entries.isEmpty {
-            if !review.rows.isEmpty {
-                SectionHeading("Most confident first" + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
-                    .id(Self.listID)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > 0 } action: { aboveList = $0 }
-            }
-            // One card to a suggestion, side by side where there's room: each is its own decision.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: Space.gap, alignment: .top)], spacing: Space.gap) {
-                ForEach(entries) { entry in
-                    switch entry {
-                    case .suggestion(let row): card(row, review)
-                    case .offer(let offered):
-                        Filing.RuleOfferCard(offer: offered.offer, moved: offered.moved, busy: underway.isAt(offered.id),
-                                             make: { make(offered) }, close: { offers.removeAll { $0.id == offered.id } })
-                            .stepsBack(while: picks.isOn)
+            // The heading and the cards are one piece: picking scrolls to its top, with a heading or without
+            VStack(alignment: .leading, spacing: Space.gap) {
+                // Over a single card "Most confident first" says nothing
+                if !review.rows.isEmpty, review.rows.count > 1 || !isWhole {
+                    SectionHeading("Most confident first" + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
+                }
+                // One card to a suggestion, side by side where there's room: each is its own decision.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: Space.gap, alignment: .top)], spacing: Space.gap) {
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .suggestion(let row): card(row, review)
+                        case .offer(let offered):
+                            Filing.RuleOfferCard(offer: offered.offer, moved: offered.moved, busy: underway.isAt(offered.id),
+                                                 make: { make(offered) }, close: { offers.removeAll { $0.id == offered.id } })
+                                .stepsBack(while: picks.isOn)
+                        }
                     }
                 }
             }
+            .id(Self.listID)
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY > 0 } action: { aboveList = $0 }
         }
         if !isWhole, review.limit < 1000 {
             PagingButton(busy: fetching) { Task { await more() } }
         }
+    }
+
+    /// The groups' card says again what a single group's files say for themselves. It stays for a lone group when the
+    /// filters or the choice of what groups go by need its menu, or when the list is cut short: then its buttons are
+    /// the only way to reject the whole group.
+    nonisolated static func showsGroups(_ count: Int, filtered: Bool, chosen: Bool, cutShort: Bool) -> Bool {
+        count > 1 || count == 1 && (filtered || chosen || cutShort)
     }
 
     private func card(_ row: QueueRow, _ review: Review) -> some View {

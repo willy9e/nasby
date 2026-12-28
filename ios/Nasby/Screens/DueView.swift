@@ -200,7 +200,7 @@ struct DueView: View {
                     SectionHeading(stretch.title)
                     Upkeep.Rows(items: group, inset: 70) { entry in
                         DuePieces.Way(entry: entry) { opens in
-                            DuePieces.Row(entry: entry, opens: opens).cardRow()
+                            DuePieces.Line(entry: entry, opens: opens).cardRow()
                         }
                     }
                 }
@@ -228,7 +228,7 @@ struct DueView: View {
                     .accessibilityElement(children: .combine)
                     ForEach(onDay) { entry in
                         DuePieces.Way(entry: entry) { opens in
-                            DuePieces.Row(entry: entry, opens: opens)
+                            DuePieces.Line(entry: entry, opens: opens)
                         }
                     }
                 }
@@ -284,6 +284,67 @@ struct DueView: View {
         }
     }
 
+}
+
+extension DuePieces {
+    /// One date on Coming up: what it is, what and who, then how long is left on a chip with the day
+    /// and the reminder in plain words beside it.
+    struct Line: View {
+        @Environment(\.dynamicTypeSize) private var typeSize
+        var entry: DueEntry
+        /// Where a tap goes, for the mark at the row's end.
+        var opens: Opens
+
+        var body: some View {
+            let left = entry.left
+            // At the largest type two lines hold only a few words: they take all the lines they need
+            let large = typeSize.isAccessibilitySize
+            let lines = large ? nil : 2
+            let details = DuePieces.details(entry)
+            let reminder = DuePieces.reminder(entry, left: left)
+            let when = DuePieces.when(entry.expires, daysLeft: left, reminder: reminder)
+            HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
+                    if let file = entry.file {
+                        ItemThumb(item: file, asksMark: true)
+                    } else {
+                        IconTile(icon: DuePieces.symbol(entry.icon), size: 44)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.heading).foregroundStyle(Theme.ink).lineLimit(lines).multilineTextAlignment(.leading)
+                        if !details.isEmpty {
+                            Text(details).font(.footnote).foregroundStyle(Theme.muted).lineLimit(lines).multilineTextAlignment(.leading)
+                        }
+                        Flow(spacing: 8, lineSpacing: 4) {
+                            // A date that's wider than the row at the largest size shrinks to fit, rather than being cut short
+                            DueChip(expires: entry.expires, daysLeft: left).minimumScaleFactor(large ? 0.5 : 1)
+                            if !when.isEmpty {
+                                // The chip is read out with the date in full
+                                Text(when).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                                    .accessibilityLabel(reminder ?? "")
+                                    .accessibilityHidden(reminder == nil)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                switch opens {
+                case .file, .page:
+                    Chevron()
+                case .nowhere:
+                    EmptyView()
+                }
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// "Jan 1, 2027 · reminds you 30 days ahead". The day only beside a chip that counts days: the others name it.
+    nonisolated static func when(_ expires: Date, daysLeft: Int, reminder: String?) -> String {
+        [(0...60).contains(daysLeft) ? DueChip.date(expires) : nil, reminder].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 /// Asks for a number of days to look ahead, for one that isn't among the choices.
