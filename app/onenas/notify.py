@@ -301,7 +301,9 @@ def watch_alerts(conn):
         usual = {**({"not_kind": no_kinds} if no_kinds and not (p.get("kind") or p.get("ext")) else {}),
                  **({"not_category": no_categories} if no_categories and not p.get("category") else {})}
         try:
-            where, params = common.build_where(common._filters(**{**p, **usual, "q": p.get("q", "").strip(), "_kw_filter": True}))
+            words = p.get("q", "").strip()
+            ending = common._endings(conn, words)          # ".zip": the files that end so, as the search page lists them
+            where, params = common.build_where(common._filters(**{**p, **usual, "q": "" if ending else words, "ending": ending, "_kw_filter": True}))
             new = conn.execute(f"""WITH told AS (INSERT INTO watch_told (search_id, item_id)
                                                  SELECT %s, id FROM items WHERE id > %s AND added_at > now() - make_interval(days => %s) {where}
                                                  ON CONFLICT DO NOTHING RETURNING item_id)

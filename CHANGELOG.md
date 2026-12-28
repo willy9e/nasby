@@ -5,6 +5,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.34.1 - 2026-12-27
+
+### Fixed
+- **Searching for a file ending lists only those files**: `.zip`, `*.jpg` or `.jpg .png` typed in the search box shows the
+  files that end so and nothing else, also in the suggestions, the filters' counts, smart albums and saved searches. `.zip`
+  was looked for in photos too ("a photo of .zip"), so photos that have nothing to do with it stood over the files. Without
+  the dot it's a word as before.
+
 ## 0.34.0 - 2026-12-27
 
 ### Added
