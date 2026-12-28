@@ -91,7 +91,7 @@ def setup_state():
             "twofa": twofa.enabled()}
 
 
-@router.post("/api/reset/email")
+@router.post("/api/reset/email", dependencies=[Depends(auth.one_try)])
 def set_email(request: Request, body: dict = Body(...)):
     """Send a confirmation code to the address; it becomes the recovery address once confirmed."""
     _need_password(request, body.get("password"))
@@ -100,13 +100,13 @@ def set_email(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "That doesn't look like an email address")
     if not mailer.ready():
         # The iPhone app knows this refusal by its first five words
-        raise HTTPException(400, "Set up sending email first: OneNAS has no email account to send the code with (Settings → Accounts → Password reset by email)")
+        raise HTTPException(400, "Set up sending email first: Nasby has no email account to send the code with (Settings → Accounts → Password reset by email)")
     code, rec = _new_code()
     rec["email"] = addr
     try:
-        mailer.send(addr, "Confirm your OneNAS recovery email",
-                    f"Your confirmation code is {code[:4]} {code[4:]}\n\nType it in OneNAS (Settings → Accounts → Password reset by email) to use this address "
-                    "for password resets. It works for 15 minutes.\n\nIf you didn't ask for this, someone signed in to your OneNAS "
+        mailer.send(addr, "Confirm your Nasby recovery email",
+                    f"Your confirmation code is {code[:4]} {code[4:]}\n\nType it in Nasby (Settings → Accounts → Password reset by email) to use this address "
+                    "for password resets. It works for 15 minutes.\n\nIf you didn't ask for this, someone signed in to your Nasby "
                     "is trying to add this address: you can ignore this email.")
     except mailer.SendError as e:
         raise HTTPException(400, str(e))
@@ -115,7 +115,7 @@ def set_email(request: Request, body: dict = Body(...)):
     return {"sent_to": addr}
 
 
-@router.post("/api/reset/email/confirm")
+@router.post("/api/reset/email/confirm", dependencies=[Depends(auth.one_try)])
 def confirm_email(request: Request, body: dict = Body(...)):
     with db.connect() as c:
         rec = _state(c, "reset_pending_email")
@@ -132,7 +132,7 @@ def confirm_email(request: Request, body: dict = Body(...)):
     return {"email": rec["email"]}
 
 
-@router.post("/api/reset/email/remove")
+@router.post("/api/reset/email/remove", dependencies=[Depends(auth.one_try)])
 def remove_email(request: Request, body: dict = Body(...)):
     _need_password(request, body.get("password"))
     with db.connect() as c:
@@ -164,7 +164,7 @@ def request_code(request: Request):
         code, rec = _new_code()
         ip, ag = activity.client(request)
         try:
-            mailer.send(addr, "Your OneNAS password reset code",
+            mailer.send(addr, "Your Nasby password reset code",
                         f"Your code is {code[:4]} {code[4:]}\n\nIt works once, for 15 minutes.\n\nAsked for from {ag or 'a browser'} "
                         f"at {ip or 'an unknown address'}. If that wasn't you, ignore this email: your password stays the same, "
                         "and without this code nobody can change it.")
@@ -230,18 +230,18 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
 
 
 def _tell(to, ip, ag):
-    """Say it happened, everywhere OneNAS can: a reset nobody expected is the thing to notice."""
-    msg = (f"The OneNAS password was just reset from {ag or 'a browser'} at {ip or 'an unknown address'}, and every other browser "
+    """Say it happened, everywhere Nasby can: a reset nobody expected is the thing to notice."""
+    msg = (f"The Nasby password was just reset from {ag or 'a browser'} at {ip or 'an unknown address'}, and every other browser "
            "was signed out.\n\nIf that wasn't you, someone can read your email: change that account's password, then reset "
-           "OneNAS's password on the NAS (docker compose exec web python -m onenas.reset_password).")
+           "Nasby's password on the NAS (docker compose exec web python -m onenas.reset_password).")
     try:
         if to:
-            mailer.send(to, "Your OneNAS password was reset", msg)
+            mailer.send(to, "Your Nasby password was reset", msg)
     except mailer.SendError:
         pass
     try:
         from . import notify
         if notify.enabled():
-            notify.tell("OneNAS password reset", msg[:300], "#/settings/security", "signin", "high")
+            notify.tell("Nasby password reset", msg[:300], "#/settings/security", "signin", "high")
     except Exception:
         pass

@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from onenas import accounts, activity, db
+from onenas import accounts, activity, db, sensitive
 from onenas.addon_kit import day, mentioning, text, words
 
 router = APIRouter()
@@ -168,6 +168,7 @@ def add_record(pid: int, body: dict = Body(...)):
             if not doc:
                 raise HTTPException(404, "No such document")
             accounts.check_path(doc["path"])
+            sensitive.check_details(c, doc["id"])
         title = text(body.get("title"), 200) or (doc and (doc["title"] or doc["name"])) or ""
         if not title:
             raise HTTPException(400, "A title, or a document")

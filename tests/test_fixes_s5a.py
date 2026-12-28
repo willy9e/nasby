@@ -139,7 +139,7 @@ def test_measured_folders_and_backups_leave_out_other_peoples_folders(cl, monkey
             _file(rel)
         with db.connect() as c:
             analytics.scan_volume(c)
-    # OneNAS's folder is one of several on the volume
+    # Nasby's folder is one of several on the volume
     measure(f"{NAS}/S5a/volume", f"{NAS}/S5a/volume/nas")
     macbook, anns, shared = "/volume1/nas/Users/Bob/Macs/Bob's MacBook.sparsebundle", "/volume1/nas/Users/Ann/Old backup", "/volume1/nas/Shared/Camera backup"
     assert backups(cl) == {macbook, anns, shared}
@@ -148,7 +148,7 @@ def test_measured_folders_and_backups_leave_out_other_peoples_folders(cl, monkey
     assert folders(cl) == folders(ann) == {"nas/Users", "nas/Shared"}       # everybody's together, which names nobody
     assert backups(cl) == {macbook, anns, shared} and volume(ann)["files"] == volume(cl)["files"] == 3     # the owner's list is still whole
     assert volume(ann)["backups"][0].keys() == volume(cl)["backups"][0].keys()
-    # the volume isn't there to be measured, so OneNAS's own folder is, and accounts' folders come second from the top
+    # the volume isn't there to be measured, so Nasby's own folder is, and accounts' folders come second from the top
     measure("/tmp/does-not-exist", f"{NAS}/S5a/alone")
     assert folders(cl) == {"Users/Bob", "Users/Ann", "Shared/Camera backup"}
     assert folders(ann) == {"Users/Ann", "Shared/Camera backup"} and folders(bob) == {"Users/Bob", "Shared/Camera backup"}
@@ -305,7 +305,7 @@ def test_a_second_try_of_a_big_file_is_known_only_by_every_byte(cl, monkeypatch)
         f.seek(200); f.write(b"edited")
     os.utime(f"{NAS}/S5a/Phone/film.mov", (1700000000, 1700000000))
     assert send(film) == "film (3).mov" and open(f"{NAS}/S5a/Phone/film (3).mov", "rb").read() == film
-    # OneNAS was restarted in between: what a phone sent is written down for a day. When that's over too nothing is
+    # Nasby was restarted in between: what a phone sent is written down for a day. When that's over too nothing is
     # remembered, and in doubt it's stored, as before
     phone._stored.clear()
     assert send(film) == "film (3).mov" and _one("DELETE FROM device_sent RETURNING 1") and send(film) == "film (4).mov"

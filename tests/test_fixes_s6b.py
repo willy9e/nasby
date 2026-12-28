@@ -441,7 +441,7 @@ def test_a_restore_cut_short_says_so_when_the_service_starts(tmp_path):
         now = _starts(env)
         assert now["state"] == "failed" and "interrupted" in now["message"] and "nothing was changed" not in now["message"], now
         # started again when it's in place already, it would throw away what was kept from before it
-        assert ("If OneNAS asks here whether your files are on this NAS, the backup is in place. If not, start it again." in now["message"]) == (moving == "Changing places")
+        assert ("If Nasby asks here whether your files are on this NAS, the backup is in place. If not, start it again." in now["message"]) == (moving == "Changing places")
     # one that ended is left as it is
     for ended in ("done", "failed", "swapped"):
         st.write_text('{"state":"%s","message":"Restored","items":3,"at":"2026-12-01T03:00:00Z"}' % ended)

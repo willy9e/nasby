@@ -20,6 +20,7 @@ from . import accounts, addon_kit, addons, automations, config, db, facts, filet
 
 log = logging.getLogger("onenas.reading")
 DETAIL_FIELDS = ("title", "doc_type", "correspondent", "amount", "doc_date", "expires")
+BY_HAND = ("summary", *DETAIL_FIELDS)       # what's remembered of a file when somebody sets or empties it by hand (items.by_hand)
 
 
 class AIDown(Exception):
@@ -204,10 +205,11 @@ def process_batch(conn, folders, limit: int = 5) -> int:
     cols = COLS
     if a is None:
         with _plain:                      # (the quick loop's process_plain takes the same files: one at a time)
-            rows = conn.execute(f"SELECT {cols} FROM items WHERE status = 'extracted' ORDER BY vision_requested DESC, mtime DESC NULLS LAST LIMIT %s", (limit * 10,)).fetchall()
+            rows = conn.execute(f"SELECT {cols} FROM items WHERE status = 'extracted'{scanner.reachable_sql(conn)} "
+                                "ORDER BY vision_requested DESC, mtime DESC NULLS LAST LIMIT %s", (limit * 10,)).fetchall()
             return _batch(conn, rows, folders, None)
     # With an AI: only what it can make something of. A file with nothing to read in it, or of no kind
-    # OneNAS knows (a backup's settings and caches), gets the rules, which take a moment, instead of a
+    # Nasby knows (a backup's settings and caches), gets the rules, which take a moment, instead of a
     # model's ten seconds each. A backup of a laptop is tens of thousands of those.
     worth, args = _worth()
     n = process_plain(conn, folders)
@@ -215,13 +217,14 @@ def process_batch(conn, folders, limit: int = 5) -> int:
         a.before_reading(conn)
     rows = conn.execute(
         f"SELECT {cols} FROM items WHERE ((status = 'extracted' AND {worth}) OR (status = 'done' AND read_by = 'rules' AND kind = ANY(%s) AND {worth}))"
-        f"{scanner.reachable_sql(conn)} "
+        # nor what's listed by another road to a locked drive: "Read documents again" puts that in the queue until the next scan
+        f"{scanner.reachable_sql(conn)}{scanner.unlocked_sql('path')} "
         "ORDER BY (status = 'extracted') DESC, vision_requested DESC, mtime DESC NULLS LAST LIMIT %s",
         [*args, list(tidy.KINDS), *args, limit]).fetchall()
     return n + _batch(conn, rows, folders, a)
 
 
-COLS = "id, path, name, ext, kind, size, text_content, meta, locked, category, tags, ocr_source, vision_requested, read_by, pdf_lock, (SELECT v.paper FROM image_vectors v WHERE v.item_id = items.id) AS paper"
+COLS = "id, path, name, ext, kind, size, text_content, meta, locked, by_hand, category, tags, ocr_source, vision_requested, read_by, pdf_lock, (SELECT v.paper FROM image_vectors v WHERE v.item_id = items.id) AS paper"
 _plain = threading.Lock()
 
 
@@ -237,7 +240,9 @@ def process_plain(conn, folders, limit: int = 200) -> int:
         if db.get_state(conn, "ai_ok") == "0" and can_embed() and not (meaning.ready() and config.MEANING_SEARCH):
             # The numbers for their meaning are the AI's to give, and it's away: those that get some wait for it (_read), the rest don't
             worth, args = f"({worth} OR kind <> ALL(%s))", [*args, list(NO_AI_KINDS)]
-        rows = conn.execute(f"SELECT {COLS} FROM items WHERE status = 'extracted' AND NOT {worth} LIMIT %s", [*args, limit]).fetchall()
+        # Not what's out of reach just now, as with an AI: a label that's saved sideways is opened to be read, in _read. Nor what's
+        # listed by another road to a locked drive (as in process_batch): the numbers for its meaning may be the AI's to give
+        rows = conn.execute(f"SELECT {COLS} FROM items WHERE status = 'extracted' AND NOT {worth}{scanner.reachable_sql(conn)}{scanner.unlocked_sql('path')} LIMIT %s", [*args, limit]).fetchall()
         return _batch(conn, rows, folders, None)
     finally:
         _plain.release()
@@ -377,6 +382,8 @@ def _read(conn, item: dict[str, Any], folders, a, asked: dict[str, Any] | None =
             conn.execute("UPDATE items SET pdf_lock = 'ask' WHERE id = %s", (item["id"],))
     before = item.get("text_content")
     ship = shipping.look(item)
+    if item.get("kind") in shipping.TURNED and scanner.moved_on(conn, item):
+        return                                          # there was no file to turn: no package is noted, and it's read when it's back
     shipping.save(conn, item["id"], ship)
     label = bool(ship and ship["label"])
     if label:
@@ -386,7 +393,8 @@ def _read(conn, item: dict[str, Any], folders, a, asked: dict[str, Any] | None =
     plain = shipping.details(ship) if ship and label else facts.read(item, _senders(conn))
     if item.get("pdf_lock") in ("ask", "skip") and not a:
         plain["summary"] = "This PDF needs a password to open, so it's filed by its name."
-    result = _filled(asked["result"] if asked is not None else a.classify(item, folders), plain) if a else plain
+    # (asked without an answer: _ask took it for a label, and it isn't one after all. Then it's asked here)
+    result = _filled(asked["result"] if asked and "result" in asked else a.classify(item, folders), plain) if a else plain
     if not a and not result["category"]:
         result["category"] = item["category"]           # what its reader said (a RAW photo is Media)
     if not a:
@@ -396,7 +404,7 @@ def _read(conn, item: dict[str, Any], folders, a, asked: dict[str, Any] | None =
     if rule:
         result = rules.apply_result(rule, result)
     vec = None
-    # Files of no kind OneNAS knows (a backup's settings and caches) get no numbers for their meaning: there's
+    # Files of no kind Nasby knows (a backup's settings and caches) get no numbers for their meaning: there's
     # only a name to go on, they're never compared with anything (near, embed_older), and each cost a
     # run of the model and 3 kB in the index. A laptop's backup is tens of thousands of them.
     if item.get("kind") not in NO_AI_KINDS and can_embed():
@@ -405,14 +413,24 @@ def _read(conn, item: dict[str, Any], folders, a, asked: dict[str, Any] | None =
         if not a and not rule and (at := near(conn, item, vec, result.get("correspondent"), result.get("doc_type"))):
             result.update(suggested_folder=at[0], confidence=at[1], reason=at[2])
     result = automations.after_ai(conn, item["id"], result)
+    # The AI takes its time over a file. What somebody changed by hand in the meantime counts, so that is asked again here
+    if now := conn.execute("SELECT locked, by_hand, tags, category FROM items WHERE id = %s", (item["id"],)).fetchone():
+        item.update(now)
     if item["locked"]:  # you edited this file by hand: keep your tags/category
-        result["category"] = item["category"] or result["category"]
+        # (a category taken away by hand stays away, like the other details)
+        result["category"] = item["category"] if "category" in (item.get("by_hand") or ()) else item["category"] or result["category"]
         result["tags"] = list(item["tags"] or [])
-    # Locked files keep any details you entered; only blanks are filled.
-    sets = ", ".join(f"{f}=coalesce({f}, %s)" if item["locked"] else f"{f}=%s" for f in DETAIL_FIELDS)
-    conn.execute(f"UPDATE items SET summary=%s, category=%s, tags=%s, embedding=%s::vector, {sets}, read_by=%s, status='done', error=NULL, updated_at=now() WHERE id=%s",
-                 (result["summary"], result["category"], result["tags"], str(vec) if vec else None,
-                  *[result.get(f) for f in DETAIL_FIELDS], "ai" if a or (label and had_ai) else "rules", item["id"]))
+    # Locked files keep any details you entered; only blanks are filled. Not those you emptied yourself: what was set or
+    # emptied by hand stays as you left it (by_hand), the summary too.
+    put = {f: result.get(f) for f in BY_HAND if f not in (item.get("by_hand") or ())}
+    sets = "".join(f"{f}=coalesce({f}, %s), " if item["locked"] and f != "summary" else f"{f}=%s, " for f in put)
+    # expiry_checked: the look for a date in the words (expiry.backfill) often comes by before the file is read, and what it found
+    # has just been replaced by what was read here. Where that's no date, it looks again. Not in a file whose details were
+    # changed by hand: there the date may have been taken away
+    conn.execute(f"UPDATE items SET {sets}category=%s, tags=%s, embedding=%s::vector, read_by=%s, expiry_checked=expiry_checked AND locked, "
+                 "status='done', error=NULL, updated_at=now() WHERE id=%s",
+                 (*put.values(), result["category"], result["tags"], str(vec) if vec else None,
+                  "ai" if a or (label and had_ai) else "rules", item["id"]))
     seen = {**item, **{f: result.get(f) for f in ("doc_date", "correspondent", "doc_type", "title")}}
     if tidy.wanted(seen) and tidy.is_junk(organize.with_ending(result.get("suggested_name") or item["name"], item["name"])):
         result["suggested_name"] = tidy.tidy_name(seen) or ""     # a move keeps a tidy name too

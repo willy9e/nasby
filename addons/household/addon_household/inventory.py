@@ -3,7 +3,7 @@ tools, jewelry), each with its receipt, photos, manual and serial number. Warran
 Coming up. The claim export is a zip of a spreadsheet and every linked file, ready to send an
 insurer after a theft, fire or flood.
 
-"Add from this receipt" on a document fills in the name, price, date and seller from what OneNAS
+"Add from this receipt" on a document fills in the name, price, date and seller from what Nasby
 already read off it."""
 import csv
 import io

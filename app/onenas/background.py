@@ -1,4 +1,4 @@
-"""Keeping background work out of the way of the person using OneNAS.
+"""Keeping background work out of the way of the person using Nasby.
 
 - The worker runs at a lower CPU priority and idle disk priority (lower_priority()), so a page
   never waits behind a scan, AI tagging or a LibreOffice thumbnail.

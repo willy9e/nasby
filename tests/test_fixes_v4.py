@@ -54,7 +54,7 @@ def test_a_storage_that_doesnt_answer_is_said_to_be_silent(cl, monkeypatch):
     # Popen too: your folders are copied by an rclone that a hold can end, which run doesn't start
     monkeypatch.setattr(offsite, "subprocess", SimpleNamespace(run=silent, Popen=lambda cmd, **kw: silent(cmd, timeout=0), PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired))
     r = cl.post("/api/offsite/test")
-    assert r.status_code == 400 and r.json()["detail"] == "The storage didn't answer in 2 minutes, so OneNAS stopped waiting"
+    assert r.status_code == 400 and r.json()["detail"] == "The storage didn't answer in 2 minutes, so Nasby stopped waiting"
     r = cl.get("/api/offsite/files/versions")            # not "no earlier nights are kept": nobody knows
     assert r.status_code == 400 and "didn't answer in 10 minutes" in r.json()["detail"]
     row = cl.post("/api/selfcheck/offsite").json()
@@ -64,7 +64,7 @@ def test_a_storage_that_doesnt_answer_is_said_to_be_silent(cl, monkeypatch):
         assert offsite.send(c) is False and offsite_files.run(c, force=True) is False
         said = [offsite.status(c)["message"], offsite_files.status(c)["message"]]
         # (your folders: silent already when it's looked whether something of them is there; and then during the copy itself)
-        assert said == ["It took longer than 24 hours, so OneNAS stopped it", "The storage didn't answer in 10 minutes, so OneNAS stopped waiting"]
+        assert said == ["It took longer than 24 hours, so Nasby stopped it", "The storage didn't answer in 10 minutes, so Nasby stopped waiting"]
         monkeypatch.setattr(offsite_files, "_tell_apart", lambda conn, fs: None)
         assert offsite_files.run(c, force=True) is False and offsite_files.status(c)["message"] == said[0]
 
@@ -96,7 +96,7 @@ def test_a_copy_on_hold_has_the_shape_the_apps_are_told(cl):
 
 # ---------------------------------------------------------------- pressed when nothing can start
 def _until(is_so, seconds=5):
-    """Waits for what a thread of OneNAS's does. Gives back the last answer, so a test can assert it."""
+    """Waits for what a thread of Nasby's does. Gives back the last answer, so a test can assert it."""
     for _ in range(seconds * 50):
         if got := is_so():
             return got
@@ -134,7 +134,7 @@ def test_send_now_and_copy_now_say_when_they_cant_start(cl, monkeypatch):
     assert cl.post(send).json() == cl.post(copy).json() == {"ok": True}
     assert _until(lambda: len(ran) == 2) and sorted(ran) == [("backup", True), ("files", True)]
     assert len(_history(cl, "Started")) == 2
-    # files that changed all at once hold back the copy of the files, not OneNAS's own backups
+    # files that changed all at once hold back the copy of the files, not Nasby's own backups
     with db.connect() as c:
         changes.hold(c, "60 files changed or disappeared in the last hour")
     assert cl.post(copy).status_code == 409 and cl.post(send).json() == {"ok": True}
@@ -148,7 +148,7 @@ def test_a_copy_cut_short_by_a_restart_isnt_shown_as_under_way(cl, monkeypatch):
     pages = lambda: [cl.get(u).json()["status"] for u in ("/api/offsite", "/api/offsite/files")]
 
     def restarted(backup="running", files="running"):
-        """What the last run of OneNAS wrote down, and then OneNAS starts."""
+        """What the last run of Nasby wrote down, and then Nasby starts."""
         with db.connect() as c:
             offsite._status(c, state=backup, message=f"Sending {DUMP}", file=DUMP)
             offsite_files._status(c, state=files, message="Copying V4/Docs (1 of 1)", folders=["V4/Docs"])
@@ -158,8 +158,8 @@ def test_a_copy_cut_short_by_a_restart_isnt_shown_as_under_way(cl, monkeypatch):
 
     _, (backup, files) = restarted()
     assert backup["state"] == files["state"] == "failed" and backup["file"] == DUMP and files["folders"] == ["V4/Docs"]
-    cut = [f"Sending {DUMP} was cut short when OneNAS restarted.", "The copy was cut short when OneNAS restarted."]
-    assert backup["message"] == cut[0] + " OneNAS tries again within minutes."
+    cut = [f"Sending {DUMP} was cut short when Nasby restarted.", "The copy was cut short when Nasby restarted."]
+    assert backup["message"] == cut[0] + " Nasby tries again within minutes."
     assert files["message"] == cut[1] + " It goes on at night, or when you press Copy now."
     # one that had gone before and was sent again by hand isn't sent again by itself
     with db.connect() as c:
@@ -254,7 +254,7 @@ def _put_back(cl, night="current"):
 
 def _iphone(status, before, to):
     """How putting V4/Docs back into `to` went, or None while it hasn't ended, as the iPhone app tells it from the status:
-    `before` is the one from right before it asked (ios/OneNAS/Screens/OffsiteFilesView.swift, PutBack.outcome). The app
+    `before` is the one from right before it asked (ios/Nasby/Screens/OffsiteFilesView.swift, PutBack.outcome). The app
     people have goes on doing it this way."""
     def known(st):
         r = (st or {}).get("restored")
@@ -342,11 +342,11 @@ def test_a_put_back_cut_short_by_a_restart_is_said_to_be(cl, storage, monkeypatc
     assert _until(lambda: storage.copies == 1)
     offsite.start()                                     # one that's under way is left alone
     assert _status(cl) is None
-    monkeypatch.setattr(offsite_files, "_at_it", set(), raising=False)      # OneNAS restarts: nobody is at it any more
+    monkeypatch.setattr(offsite_files, "_at_it", set(), raising=False)      # Nasby restarts: nobody is at it any more
     offsite.start()
     went = _iphone(_status(cl), None, to)
     assert went and went["ok"] is False
-    assert went["error"] == f"it was cut short when OneNAS restarted. What had come by then is in {to}: put it back again to get all of it."
+    assert went["error"] == f"it was cut short when Nasby restarted. What had come by then is in {to}: put it back again to get all of it."
     assert _history(cl, "Putting back V4/Docs failed: it was cut short")
     _put_back(cl)                                       # and that starts anew
     assert _until(lambda: storage.copies == 2)

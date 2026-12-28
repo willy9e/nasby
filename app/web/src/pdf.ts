@@ -76,7 +76,7 @@ const picked = () => pages.filter(p => sel.has(p.key));
 
 async function saved(req: Record<string, unknown>, say: string, after = "") {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = "Saving…"; document.body.appendChild(t);
-  try { const r = await api<{ id: number; path: string }>("/api/pdf/save", { method: "POST", body: req }); toast(`${say} ${r.path}${after}`, 5000); return r; } finally { t.remove(); }
+  try { const r = await api<{ id: number | null; path: string }>("/api/pdf/save", { method: "POST", body: req }); toast(`${say} ${r.path}${after}`, 5000); return r; } finally { t.remove(); }
 }
 
 function askName(title: string, start: string): Promise<string | null> {
@@ -134,7 +134,11 @@ function markPage(i: number) {
   $("#pmB", bg).onclick = () => { tool = tool ? "" : "black"; $("#pmB", bg).classList.toggle("primary", !!tool); $("#pmH", bg).textContent = tool ? "Drag over what should go. When you save, this page becomes a picture, so what's underneath is really gone (and its text can't be searched)." : "Drag what you add to move it, or its corner to resize it. Tap × to take it off."; paint(); };
   $("#pmR", bg).onclick = () => { if (p.marks.length && !confirm("Turn the page? What you added to it is removed.")) return; p.marks = []; p.turn = (p.turn + 90) % 360; paint(); };
   const before = JSON.stringify([p.turn, p.marks]);
-  $("#pmOk", bg).onclick = () => { bg.remove(); if (JSON.stringify([p.turn, p.marks]) !== before) changed = true; redraw(); };
+  const done = () => { bg.remove(); if (JSON.stringify([p.turn, p.marks]) !== before) changed = true; redraw(); };
+  $("#pmOk", bg).onclick = done;
+  // Escape and Back press beside the box to close it (events.ts, main.ts): what was put on the page stays on it then, as with Done. A real click there
+  // doesn't close it, since a mark that's dragged past the page's edge ends in one
+  bg.onclick = e => { if (e.target === bg && !e.isTrusted) done(); };
   paint();
 }
 

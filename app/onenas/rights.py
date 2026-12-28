@@ -1,4 +1,4 @@
-"""What an account may do: the switches, the levels that set them, and what an older OneNAS makes of it.
+"""What an account may do: the switches, the levels that set them, and what an older Nasby makes of it.
 
 An account has a level, which is where its switches started, and the switches themselves, which are what
 counts. Versions up to 0.27 know two roles and whether an account is turned off: those two columns are
@@ -25,7 +25,7 @@ def ordered(rights: Iterable[str]) -> list[str]:
 
 
 def legacy(level: str, rights: Iterable[str], folders: Iterable[str], ends_on: date | None, turned_off: bool) -> tuple[str, bool]:
-    """The role and the "disabled" that an older OneNAS goes by. One that would let the account do more than it may
+    """The role and the "disabled" that an older Nasby goes by. One that would let the account do more than it may
     here has it turned off: a viewer there has Ask and add-on pages, unless it's limited to folders."""
     on = set(rights)
     role = "editor" if on == set(RIGHTS) else "viewer"
@@ -34,7 +34,7 @@ def legacy(level: str, rights: Iterable[str], folders: Iterable[str], ends_on: d
 
 
 def adopt(role: str, folders: Iterable[str]) -> tuple[str, list[str]]:
-    """The level and switches of an account that an older OneNAS made: what it could do there. One that was
+    """The level and switches of an account that an older Nasby made: what it could do there. One that was
     limited to folders could only look, whatever its role."""
     if list(folders):
         return "viewer", []
@@ -103,7 +103,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("PUT", r"/api/music/position/\d+", _FULL),
     ("DELETE", r"/api/(prefs|(albums|passkeys|phone|shared/folders)/\d+)", _ALL),
     # files, asked again where it's known which
-    ("POST", r"/api/fs/(folder|upload|rename|move|trash)", _FILE),
+    ("POST", r"/api/fs/(folder|upload|replace|rename|move|trash)", _FILE),
     ("POST", r"/api/trash/restore", _FILE),
     ("POST", r"/api/capture/save", _FILE),
     ("POST", r"/api/capture/page", _ALL),
@@ -126,7 +126,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("PUT", r"/api/(saved/\d+/watch|music/playlists/\d+|review/views|people/\d+)", _ORG),
     ("DELETE", r"/api/(saved|music/playlists)/\d+", _ORG),
     ("POST", r"/api/(duplicates/resolve|duplicates/folders/resolve|similar/keep)", _ORG_DEL),
-    # whoever runs OneNAS
+    # whoever runs Nasby
     ("GET", r"/api/(settings|activity|backups|database|diagnostics|drives(/[^/]+)?|import|integrity|connections|cleanup|storage(/details)?|tasks(/now)?|updates|versions)", _ADMIN),
     ("GET", r"/api/(accounts(/\d+/(prefs|sessions))?|analytics/recycle|apps(/[^/]+/logs)?|automations|meaning|pictures/chip|recycle/(file|list)|selfcheck|sensitive|weekly/preview)", _ADMIN),
     ("GET", r"/api/offsite(/files(/versions)?)?", _ADMIN),
@@ -155,7 +155,7 @@ _any = lambda pats: re.compile("|".join(f"(?:{p})" for p in pats) or r"(?!)")
 
 def addon_paths(xid: str, read: Iterable[str], edit: Iterable[str], paths: Iterable[str]) -> None:
     """An add-on's addresses (addons.py). What it lists for others to read or change needs its switch; the rest of its
-    own (`paths`, as the routes have them) is for whoever runs OneNAS."""
+    own (`paths`, as the routes have them) is for whoever runs Nasby."""
     own = (re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(p)) for p in paths if p.startswith("/api/"))
     _ADDONS[xid] = _any(read), _any(edit), _any(own)
     need_for.cache_clear()

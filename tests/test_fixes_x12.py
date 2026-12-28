@@ -30,7 +30,7 @@ SDD = "/mnt/@usb/sdd1"
 
 # ---------------------------------------------------------------- volumes that change places
 def _holds(drive, files):
-    """OneNAS has started again, and this is what's on the volume that's mounted as T7 now."""
+    """Nasby has started again, and this is what's on the volume that's mounted as T7 now."""
     shutil.rmtree(drive.top)
     for rel, text in files.items():
         full = os.path.join(drive.top, rel)
@@ -53,7 +53,7 @@ def test_another_disk_under_a_volumes_name_sets_off_no_alarm(nas, updater, drive
     updater()
     _mounted(T7, SDD)
     assert _choose(nas, (SDD, "T7")).status_code == 200
-    drive.scan()                                                        # the old one is what's there until OneNAS has started again
+    drive.scan()                                                        # the old one is what's there until Nasby has started again
     updater()
     drive.mounted = False                                               # and the new one can take a while to be there
     drive.scan()
@@ -73,7 +73,7 @@ def test_another_disk_under_a_volumes_name_sets_off_no_alarm(nas, updater, drive
 
 @pytest.mark.parametrize("why", ["the updater hasn't come to it", "Docker refuses the new one"])
 def test_the_old_disk_is_watched_for_as_long_as_its_the_one_thats_there(nas, updater, drive, monkeypatch, why):
-    """Another disk was chosen, and OneNAS still runs with the one before: what's deleted from that is news as ever. It can
+    """Another disk was chosen, and Nasby still runs with the one before: what's deleted from that is news as ever. It can
     stay that way for weeks, when nobody looks at Drives & folders again."""
     from onenas import changes, db
     updater()
@@ -100,7 +100,7 @@ def test_the_old_disk_is_watched_for_as_long_as_its_the_one_thats_there(nas, upd
 
 
 def test_a_volume_docker_refuses_doesnt_keep_the_watch_off_another_new_one(nas, updater, drive):
-    """T7 is another disk, and before a scan had read it OneNAS was started without Films, which had been pulled out."""
+    """T7 is another disk, and before a scan had read it Nasby was started without Films, which had been pulled out."""
     updater()
     _mounted(T7, SDD, FILMS)
     assert _choose(nas, (SDD, "T7"), (FILMS, "Films")).status_code == 200
@@ -184,7 +184,7 @@ def test_the_same_stick_mounted_somewhere_else_keeps_what_onenas_knows(nas, upda
 
 
 def test_a_volume_thats_just_been_taken_off_can_go_back_on(nas, updater, drive):
-    """Unticked by mistake, and ticked again: until OneNAS had started again, "The main folder already has a folder called T7"."""
+    """Unticked by mistake, and ticked again: until Nasby had started again, "The main folder already has a folder called T7"."""
     updater()
     assert _choose(nas).status_code == 200
     r = _choose(nas, (T7, "T7"))
@@ -205,7 +205,7 @@ def test_a_volume_thats_just_been_taken_off_can_go_back_on(nas, updater, drive):
 
 
 def test_a_dead_volume_thats_just_been_taken_off_can_go_back_on(nas, updater, drive, monkeypatch):
-    """The drive was pulled out: until OneNAS has started again, its mount there gives nothing but errors."""
+    """The drive was pulled out: until Nasby has started again, its mount there gives nothing but errors."""
     updater()
     assert _choose(nas).status_code == 200
     listdir, makedirs = os.listdir, os.makedirs
@@ -222,7 +222,7 @@ def test_a_dead_volume_thats_just_been_taken_off_can_go_back_on(nas, updater, dr
     assert _choose(nas, (T7, "T7")).status_code == 200 and _on_the_list(nas) == [(T7, "T7")]
 
 def test_the_volume_the_main_folder_is_a_part_of_can_go_back_on_too(tmp_path, monkeypatch):
-    """Unticked by mistake, the volume that the main folder is a part of couldn't go back on under its name until OneNAS had
+    """Unticked by mistake, the volume that the main folder is a part of couldn't go back on under its name until Nasby had
     started again. os.path.ismount goes by the filesystem's number, which is the same for both, so its folder with your
     files in it looked like a folder of somebody's. The container's own list of mounts tells them apart."""
     from onenas import config, storage
@@ -241,7 +241,7 @@ def test_another_volume_can_have_the_name_of_one_thats_just_been_taken_off(nas, 
     updater()
     _mounted(T7, SDD)
     assert _choose(nas).status_code == 200 and _choose(nas, (SDD, "T7")).status_code == 200
-    drive.scan()                                                        # reads the old one in again: it's what is there until OneNAS has started again
+    drive.scan()                                                        # reads the old one in again: it's what is there until Nasby has started again
     updater()
     _holds(drive, {"new.txt": "x"})
     drive.scan()
@@ -250,8 +250,8 @@ def test_another_volume_can_have_the_name_of_one_thats_just_been_taken_off(nas, 
 
 # ---------------------------------------------------------------- the updater
 class _Box:
-    """A NAS with the updater on it: OneNAS's folder and its state folder, GitHub (a folder too), and a pretend Docker that
-    writes down what it's asked and does what the test says. What's in OneNAS's folder when Docker is asked is in $PWD."""
+    """A NAS with the updater on it: Nasby's folder and its state folder, GitHub (a folder too), and a pretend Docker that
+    writes down what it's asked and does what the test says. What's in Nasby's folder when Docker is asked is in $PWD."""
 
     def __init__(self, at):
         self.at, self.st, self.app, self.work = at, at / "state", at / "app", at / "work"
@@ -322,7 +322,7 @@ def box(tmp_path):
 
 
 FILMS = T7 + "2"
-# OneNAS is running while $HOME/onenas is there: with the version it was started with, and the volumes it has mounted.
+# Nasby is running while $HOME/onenas is there: with the version it was started with, and the volumes it has mounted.
 # $DEAD is in the line of a drive that was pulled out: Docker says $SAYS, and by then it has stopped what was running.
 # $HOME/stopped is there once it's down: with what Docker said, or empty when somebody stopped it.
 ONENAS = """
@@ -354,7 +354,7 @@ esac
 
 @pytest.fixture()
 def volumes(box, nas, monkeypatch):
-    """That NAS with two volumes on the list, both mounted in OneNAS: T7 and Films, two USB drives."""
+    """That NAS with two volumes on the list, both mounted in Nasby: T7 and Films, two USB drives."""
     from onenas import storage
     (box.st / "storage").mkdir()
     monkeypatch.setattr(storage, "STATE_DIR", str(box.st))
@@ -367,7 +367,7 @@ def volumes(box, nas, monkeypatch):
 
 
 def _runs(box):
-    """The version of OneNAS that's running, and the volumes it has; None when it's down."""
+    """The version of Nasby that's running, and the volumes it has; None when it's down."""
     f = box.at / "onenas"
     return f.read_text().split("\n")[:-1] if f.exists() else None
 
@@ -384,7 +384,7 @@ REFUSED = f"Error response from daemon: error while creating mount source path '
 @pytest.mark.parametrize("does", ["an update", "an update that doesn't build", "the refresh", "a refresh that goes back", "a restart", "a restart on the Apps page", "a restart because it hangs", "the graphics chip"])
 def test_a_drive_that_docker_refuses_doesnt_keep_onenas_down(volumes, nas, does):
     """T7 was pulled out, or is a network share that went away: its mount is still there and dead. Docker refuses to start
-    a container with it, and by then has stopped the one that was running. OneNAS stayed down, with nothing to say why."""
+    a container with it, and by then has stopped the one that was running. Nasby stayed down, with nothing to say why."""
     version = "v1"
     if does.startswith("an update"):
         volumes.update_to("v2", builds=does == "an update")
@@ -439,7 +439,7 @@ def test_onenas_starts_without_volumes_when_nothing_else_helps(volumes, nas):
 
 
 def test_a_dead_volume_doesnt_keep_the_others_out_of_a_new_choice(volumes, nas):
-    """Docker refused the new list over T7, and then the one from before as well: OneNAS was started without any volume, and
+    """Docker refused the new list over T7, and then the one from before as well: Nasby was started without any volume, and
     again at each try, until T7 was taken off the list and its files forgotten."""
     _mounted(T7, FILMS, SDD)
     assert _choose(nas, (T7, "T7"), (FILMS, "Films"), (SDD, "Music")).status_code == 200
@@ -454,7 +454,7 @@ def test_a_dead_volume_doesnt_keep_the_others_out_of_a_new_choice(volumes, nas):
 
 
 def test_when_the_nas_comes_on_onenas_starts_too(volumes, nas):
-    """Docker tries that once. When it refused a volume then, OneNAS stayed down until somebody started it by hand."""
+    """Docker tries that once. When it refused a volume then, Nasby stayed down until somebody started it by hand."""
     def comes_on(said=REFUSED):
         (volumes.at / "onenas").unlink()
         (volumes.at / "stopped").write_text(said)
@@ -485,7 +485,7 @@ def test_what_goes_wrong_for_another_reason_leaves_the_volumes_alone(volumes, na
 
 @pytest.mark.parametrize("dead", ["", T7])
 def test_when_another_app_has_the_port_what_does_start_keeps_its_volumes(volumes, nas, dead):
-    """Docker started the scanner and the inbox, and refused the pages: their port was taken. It names no volume then, so OneNAS
+    """Docker started the scanner and the inbox, and refused the pages: their port was taken. It names no volume then, so Nasby
     was tried without any. That was refused as well, and the two that were running were left without their volumes, which
     then counted as unplugged, while the list still had them and nothing said why."""
     volumes.docker(ONENAS.replace("start() {\n", """start() {
@@ -533,7 +533,7 @@ def test_an_update_cut_short_says_so_and_can_be_started_again(box, nas, monkeypa
     """The NAS was turned off in the middle of it. "Running" stayed for good then, on a page without its Update button."""
     from onenas import db, updates
     monkeypatch.setattr(updates, "STATE_DIR", str(box.st))
-    box.leave("update-status.json", {"state": "running", "tag": "v2", "message": "Rebuilding OneNAS v2 (a few minutes)", "at": "2026-12-01T03:00:00Z"})
+    box.leave("update-status.json", {"state": "running", "tag": "v2", "message": "Rebuilding Nasby v2 (a few minutes)", "at": "2026-12-01T03:00:00Z"})
     with db.connect() as c:
         db.set_state(c, "update_latest", "v99.0.0")
         db.set_state(c, "update_sha", "a" * 40)
@@ -580,7 +580,7 @@ def test_while_onenas_is_updated_no_app_is_restarted(apps_dir, monkeypatch):
         (tmp / "update-status.json").write_text(json.dumps({"state": state, "tag": "v2", "message": "x"}))
         for what in ("restart", "logs"):
             r = ask(what)
-            assert r.status_code == 409 and r.json()["detail"] == "The updater is busy with an update of OneNAS. Try again when it's done.", r.text
+            assert r.status_code == 409 and r.json()["detail"] == "The updater is busy with an update of Nasby. Try again when it's done.", r.text
     (tmp / "update-status.json").write_text(json.dumps({"state": "done", "tag": "v2", "message": "x"}))
     (tmp / "system-refresh.json").write_text(json.dumps({"state": "running", "message": "x", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
     r = ask("restart")
@@ -630,7 +630,7 @@ def test_a_restart_asked_for_long_ago_isnt_carried_out(box):
     asked_for(3600)
     box.turn()
     assert not [x for x in box.asked() if "restart" in x.split()] and not any(r.exists() for r in requests)
-    assert "sonarr" in box.log() and "Restart OneNAS" in box.log()
+    assert "sonarr" in box.log() and "Restart Nasby" in box.log()
     # what was asked for while it was away for a moment, for its own update say, still is; and so is an update, however old
     asked_for(60)
     box.update_to("v2")
@@ -709,8 +709,8 @@ LOOPS = ("worker.analytics_loop", "worker.connections_loop", "worker.long_loop",
 
 @pytest.mark.parametrize("loop", LOOPS)
 def test_a_database_thats_away_for_a_moment_ends_no_loop(restarting, monkeypatch, loop):
-    """These run in threads of OneNAS's worker and inbox, and nothing starts one again that has ended: no notifications, no
-    transcripts, no copies of the cloud drives until OneNAS itself was restarted."""
+    """These run in threads of Nasby's worker and inbox, and nothing starts one again that has ended: no notifications, no
+    transcripts, no copies of the cloud drives until Nasby itself was restarted."""
     import importlib
     from onenas import background, config, tasks
     mod, name = loop.split(".")
@@ -747,7 +747,7 @@ def _until_the_second_wait(monkeypatch, mod, seconds):
 
 
 def test_a_cloud_copy_the_database_cut_short_isnt_shown_as_running(restarting, nas, monkeypatch):
-    """A first copy takes hours, and OneNAS's database can be restarted in the middle of it. The page said "Copying…" until
+    """A first copy takes hours, and Nasby's database can be restarted in the middle of it. The page said "Copying…" until
     the next copy was through, with Copy now dimmed all that time."""
     from onenas import cloud, intake
     _add(nas, "Photos", "p")
@@ -784,7 +784,7 @@ def test_nor_a_measurement_of_the_whole_volume(restarting, nas, monkeypatch):
 
 def test_a_backup_in_its_place_doesnt_say_the_ai_is_away(restarting, nas, monkeypatch):
     """One that was made at night, while the AI's computer slept. Put back by day, the pages said that the AI doesn't answer
-    and photos waited for their captions until OneNAS was restarted: the loop had written down that it does, before."""
+    and photos waited for their captions until Nasby was restarted: the loop had written down that it does, before."""
     from types import SimpleNamespace
     from onenas import db, reading, tasks, worker
     shown = lambda: nas.get("/api/sidebar").json()["ai_ok"]
@@ -936,7 +936,7 @@ def test_a_mail_server_that_cant_take_such_a_password_is_said_in_plain_words(nas
     assert n == 0 and said == r["message"]
     # nor is an address that can't be one an Internal Server Error
     r = nas.post("/api/setup/test", json=_login(mailbox, host="imap..example.com")).json()
-    assert r["ok"] is False and r["message"] == "That isn't an address OneNAS can use. It should look like imap.gmail.com", r
+    assert r["ok"] is False and r["message"] == "That isn't an address Nasby can use. It should look like imap.gmail.com", r
 
 
 def test_an_app_password_copied_with_its_spaces_is_taken(nas, mailbox):
@@ -1006,8 +1006,8 @@ def outbox(monkeypatch):
 def test_email_goes_out_with_an_umlaut_in_the_password(outbox):
     from onenas import mailer
     mailer.sign_in()
-    mailer.send("me@example.com", "Dein Code für OneNAS", "1234")
-    assert len(outbox.taken) == 1 and "From: OneNAS <joerg@example.com>" in outbox.taken[0]
+    mailer.send("me@example.com", "Dein Code für Nasby", "1234")
+    assert len(outbox.taken) == 1 and "From: Nasby <joerg@example.com>" in outbox.taken[0]
     outbox.offers = "CRAM-MD5"
     with pytest.raises(mailer.SendError, match="a letter like ö"):
         mailer.sign_in()
@@ -1024,7 +1024,7 @@ def test_and_from_an_address_with_an_umlaut(outbox, monkeypatch):
     outbox.utf8 = True
     mailer.sign_in()
     mailer.send("änna@example.com", "Code", "1234")
-    assert "From: OneNAS <jörg@example.com>" in outbox.taken[0] and "To: änna@example.com" in outbox.taken[0]
+    assert "From: Nasby <jörg@example.com>" in outbox.taken[0] and "To: änna@example.com" in outbox.taken[0]
     # and a server that has never heard of such addresses is named in plain words
     outbox.utf8 = False
     for what in (mailer.sign_in, lambda: mailer.send("me@example.com", "Code", "1234")):
@@ -1139,7 +1139,7 @@ def test_a_copy_without_rclone_says_so_for_each_drive(nas, tmp_path, monkeypatch
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     _copy()
     said = _last(nas)
-    assert list(said) == ["Photos", "Work"] and all(ok is False and why.startswith("rclone isn't in this OneNAS yet") for ok, why in said.values()), said
+    assert list(said) == ["Photos", "Work"] and all(ok is False and why.startswith("rclone isn't in this Nasby yet") for ok, why in said.values()), said
 
 
 def test_a_cloud_drive_whose_folder_cant_be_made_doesnt_stop_the_others(nas, rclone):
@@ -1231,9 +1231,9 @@ def test_a_bad_token_for_one_place_doesnt_keep_an_alert_from_the_others(nas, mon
 
 
 @pytest.mark.parametrize("bad", [{"notify_url": "http://192.168.1..5/alerts"}, {"notify_url": "http://127.0.0.1:9/alerts", "onenas_url": "http://nas\u200b.local"}],
-                         ids=["two dots", "OneNAS's own address"])
+                         ids=["two dots", "Nasby's own address"])
 def test_nor_does_a_mistake_in_an_address(nas, monkeypatch, bad):
-    """Two dots in a row ended the round as well. So did something invisible in the address that OneNAS is opened at: it goes
+    """Two dots in a row ended the round as well. So did something invisible in the address that Nasby is opened at: it goes
     along with an alert as its link, in a header like the token."""
     from onenas import db, setup
     _put_back(monkeypatch, "NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "ONENAS_URL")
@@ -1251,7 +1251,7 @@ def test_a_mistake_in_an_address_is_said_in_plain_words(nas, monkeypatch, url):
     """The same tests were an Internal Server Error over an address that can't be one."""
     from onenas import config, targets
     for r in (nas.post("/api/setup/test", json={"service": "immich", "url": url, "token": "abc"}), nas.post("/api/transcribe/test", json={"url": url})):
-        assert r.status_code == 200 and r.json()["ok"] is False and "isn't an address OneNAS can use" in r.json()["message"], r.text
+        assert r.status_code == 200 and r.json()["ok"] is False and "isn't an address Nasby can use" in r.json()["message"], r.text
     monkeypatch.setattr(targets, "check", lambda *a: None)                    # the transcripts themselves have no such check
     assert "couldn't reach the speech-to-text server" in nas.post("/api/transcribe/test", json={"url": url}).json()["message"]
     monkeypatch.setattr(config, "IMMICH_URL", url)                            # one that's saved doesn't keep the right one from being tested

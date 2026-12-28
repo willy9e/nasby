@@ -1,6 +1,6 @@
 """Typo-tolerant search.
 
-OneNAS keeps a list of every word that appears in your files (names, titles, summaries and the
+Nasby keeps a list of every word that appears in your files (names, titles, summaries and the
 first part of each file's text), with how many files use it. When a search finds nothing, each
 word that isn't in that list is swapped for the closest word that is ("insurence" -> "insurance"),
 using Postgres's built-in trigram and edit-distance functions. No extra service is needed.

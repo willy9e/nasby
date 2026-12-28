@@ -16,7 +16,7 @@ function standing() {
     st?.state ? `${st.state === "done" ? "✓ " : st.state === "failed" ? "✕ " : "… "}${esc(st.message)} · ${fmtDateTime(st.at)}${st.check ? ` · ${st.check.checked} file${st.check.checked === 1 ? "" : "s"} read back ${st.check.ok ? "and matched" : "and didn't match"}` : ""}` : "",
     ...(o?.putting_back ?? []).map(p => `… Putting back ${esc(p.folder)} into <code>${esc(p.to)}</code> · since ${fmtDateTime(p.at)}`),
     ...(o?.put_back ?? []).map(back => `${back.ok ? `✓ Put back ${esc(back.folder)} into <code>${esc(back.to)}</code>` : `✕ Putting back ${esc(back.folder)} failed: ${esc(back.error)}`} · ${fmtDateTime(back.at)}`),
-    other.length ? `${st?.state === "done" ? "" : `<div>What's in ${esc(other.join(", "))} may be ${disk} now: when OneNAS looked, not all of what was copied of ${it} before was in ${it}, or only as an older version. So nothing is cleared out of ${copy}. What's there now is added to ${it}, and files that this replaces are kept as earlier versions.</div>`}<button class="sm" data-act="offfFollow" style="margin-top:6px">The old files may go</button>` : "",
+    other.length ? `${st?.state === "done" ? "" : `<div>What's in ${esc(other.join(", "))} may be ${disk} now: when Nasby looked, not all of what was copied of ${it} before was in ${it}, or only as an older version. So nothing is cleared out of ${copy}. What's there now is added to ${it}, and files that this replaces are kept as earlier versions.</div>`}<button class="sm" data-act="offfFollow" style="margin-top:6px">The old files may go</button>` : "",
   ].filter(Boolean);
   return `<div id="offfst">${lines.length ? `<div class="card note small ${st?.state === "failed" ? "bad" : ""}" style="margin-bottom:12px">${lines.map(l => `<div>${l}</div>`).join("")}</div>` : ""}</div>`;
 }
@@ -24,7 +24,7 @@ function standing() {
 /** What to put back, once the storage has said which nights it has */
 const backHTML = () => {
   const nights = S.offNights;
-  return nights ? `<div class="card" style="padding:12px;margin-top:12px"><div class="grid2"><div class="field"><label>Folder</label><select id="offfFolder">${(S.offf?.folders ?? []).map(f => `<option>${esc(f)}</option>`).join("")}</select></div>
+  return nights ? `<div class="card" style="padding:12px;margin-top:12px"><div class="grid2"><div class="field"><label>Folder</label><select id="offfFolder">${(S.offf?.folders ?? []).map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join("")}</select></div>
       <div class="field"><label>As it was</label><select id="offfNight"><option value="current">Last night (the latest copy)</option>${nights.map(n => `<option value="${n}">Changed or deleted on ${fmtDate(n + "T12:00:00")}</option>`).join("")}</select></div></div>
       <p class="small muted">It's copied into <code>_restored</code> on the NAS; nothing of yours is overwritten. Take what you need from there.</p><button class="primary sm" data-act="offfRestore">Put it back</button></div>` : "";
 };

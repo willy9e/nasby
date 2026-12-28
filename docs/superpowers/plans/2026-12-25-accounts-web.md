@@ -5,7 +5,7 @@
 
 **Goal:** an owner's account with a name, and accounts for others with a role, switches, folders and an end date, enforced by the server.
 **Architecture:** the owner stays outside the `users` table and gets a profile beside their password. Accounts get new columns;
-the old `role` and `disabled` are kept only as what an older OneNAS should see. One table in a new `rights.py` says which right
+the old `role` and `disabled` are kept only as what an older Nasby should see. One table in a new `rights.py` says which right
 every address needs; what depends on the file is checked where the file is known.
 **Tech stack:** Python, FastAPI, PostgreSQL (psycopg), pytest; TypeScript without a framework, esbuild.
 **Spec:** [2026-12-25-accounts-design.md](../specs/2026-12-25-accounts-design.md). Branch `accounts-page`.
@@ -37,7 +37,7 @@ The iPhone app gets a plan of its own once the server's replies are settled.
 
 **Files:** create `app/onenas/rights.py`; modify `schema.sql`, `accounts.py`, `auth.py`, `setup.py`, `passkeys.py`, `albums.py`, `shares.py`, `phone.py`; test `tests/test_accounts_rights.py`.
 **Produces:**
-- `users` columns `display TEXT DEFAULT ''`, `level TEXT` (NULL: made by an older OneNAS), `rights TEXT[] DEFAULT '{}'`, `ends_on DATE`, `turned_off BOOLEAN DEFAULT false`
+- `users` columns `display TEXT DEFAULT ''`, `level TEXT` (NULL: made by an older Nasby), `rights TEXT[] DEFAULT '{}'`, `ends_on DATE`, `turned_off BOOLEAN DEFAULT false`
 - `rights.RIGHTS: tuple[str, ...]`, `rights.LEVELS: dict[str, frozenset[str]]`
 - `rights.legacy(level, rights, folders, ends_on, turned_off) -> tuple[str, bool]`: the old `role` and `disabled`
 - `accounts.live_sql(alias: str = "") -> str`: not turned off, and not past `ends_on` by the NAS's own date
@@ -83,7 +83,7 @@ The iPhone app gets a plan of its own once the server's replies are settled.
 
 ## Task 4: Admins
 
-**Files:** `accounts.py`, `rights.py`, `setup.py`, `locked.py`, `configbackup.py`, `offsite.py`, `twofa.py`, `prefs.py`, and the modules that call `is_owner()` for running OneNAS; test `tests/test_accounts_admin.py`.
+**Files:** `accounts.py`, `rights.py`, `setup.py`, `locked.py`, `configbackup.py`, `offsite.py`, `twofa.py`, `prefs.py`, and the modules that call `is_owner()` for running Nasby; test `tests/test_accounts_admin.py`.
 **Produces:** `accounts.runs_it(u=None) -> bool` (owner or Admin); `setup.OWNER_KEYS: frozenset[str]`; `users` columns `totp_secret`, `totp_recovery TEXT[]`, `totp_last BIGINT`; `POST /api/me/2fa/start|confirm|recovery|disable`; `accounts.confirm_password(request, pw)`, which checks the signed-in person's own.
 
 - [ ] Test, refused to an Admin: `/api/move/*`; exporting a settings file with passwords, and loading one; `/api/reset/*` set-up; `/api/security/*` and the owner's sessions and passkeys; `/api/locked*`; testing or changing `mail_*`, `smtp_*` and `offsite_*` settings; and making, changing, turning off or deleting an Admin, themselves included.

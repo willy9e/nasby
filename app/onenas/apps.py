@@ -1,11 +1,11 @@
-"""Apps: every Docker container on the NAS (Immich, Tailscale, Home Assistant, OneNAS's own), whether
+"""Apps: every Docker container on the NAS (Immich, Tailscale, Home Assistant, Nasby's own), whether
 it's running and healthy, how long since it started and how often it restarted, its CPU and
 memory, and whether a newer image is published for its tag. You can restart one (except the
 updater) or read its recent log.
 
 The web container has no Docker access. The updater container, which has it for updates, writes
 what it sees to /state/apps every minute (and checks the registries once a day), and carries out
-restart and log requests left in /state/apps-request.json, one at a time. While nobody has OneNAS open it looks every ten minutes instead (asking
+restart and log requests left in /state/apps-request.json, one at a time. While nobody has Nasby open it looks every ten minutes instead (asking
 Docker for every container's use costs a little each time): _wanted() tells it someone's looking.
 """
 import json

@@ -1,5 +1,6 @@
 """Filing rules: make, change, test and apply them."""
 
+import os
 import posixpath
 import re
 
@@ -53,8 +54,11 @@ def _rule_body(c, body, kept=()):        # kept: the folder it has already
     }
     # "..", "../Bills": something was typed and nothing is left of it. Saved without a folder, and without a word, the
     # rule only tagged and filed nothing. An empty box, or just a slash, still means that it files nowhere.
-    if not r["target_folder"] and said.replace("\\", "/").strip(organize.ENDS):
-        raise HTTPException(400, "The folder must be inside OneNAS")
+    # A rule that has such a folder, from a settings file written by hand that an older Nasby loaded, files nothing. It can
+    # be switched off as it is: every Save of it was refused for the folder, also the one that switches it off.
+    outside = not r["target_folder"] and bool(said.replace("\\", "/").strip(organize.ENDS))
+    if outside and (r["enabled"] or said not in kept):
+        raise HTTPException(400, "The folder must be inside Nasby")
     if r["set_category"] and r["set_category"] not in config.CATEGORIES:
         raise HTTPException(400, "unknown category")
     try:
@@ -63,11 +67,13 @@ def _rule_body(c, body, kept=()):        # kept: the folder it has already
         raise HTTPException(400, str(e))
     if r["target_folder"] and r["target_folder"] not in kept:
         check_folder(c, r["target_folder"])
+    if outside:
+        r["target_folder"] = said
     return r
 
 
 def check_folder(c, folder, typed=True):
-    """Refuses, in Browse's words, a folder that no rule may file into (organize.refused). One of OneNAS's own or the
+    """Refuses, in Browse's words, a folder that no rule may file into (organize.refused). One of Nasby's own or the
     NAS's: what a rule put into the Trash or the NAS's recycle bin was emptied with it, and what it put among the
     originals of scans dropped out of every list at the next scan. A locked one, or an app's library: Review can't put
     anything there, so the rule found its files and suggested nothing, without a word why, and one made from Review
@@ -78,6 +84,16 @@ def check_folder(c, folder, typed=True):
     only of one that was typed: Approve makes the folder a card suggests (routes/review.py's _makeable), so a rule can too."""
     if why := organize.refused(c, posixpath.join(folder, "x")) or typed and organize.cant_make(c, folder):            # a file in it
         raise HTTPException(400, why)
+
+
+def _files_nothing(c, folder):
+    """Why a rule with this folder sends nothing to Review, or "" when it can. The folder was locked since, or is one that no
+    rule may file into and that the rule has had since before that was refused (check_folder); or the folder at the top isn't
+    there, and that one isn't made for a rule (organize.build_target). Nothing for an account that isn't told of the folder."""
+    if not folder or not accounts.sight(c)(folder):
+        return ""
+    top = folder.split("/")[0]
+    return organize.refused(c, posixpath.join(folder, "x")) or ("" if os.path.isdir(os.path.join(config.DATA_ROOT, top)) else organize.not_there(top))
 
 
 def _from(r):
@@ -118,8 +134,14 @@ def list_rules():
         # A rule names the folder it files into. One that isn't there for this account, being locked or somebody
         # else's own, isn't told by this list either. Nor is a folder that a rule files from: it's the rule's pattern,
         # and the one made from Review has it in its name too.
-        sees, typed = accounts.sight(c), sees_typed(c)
-        return [r for r in c.execute("SELECT * FROM rules ORDER BY priority, id") if sees(r["target_folder"]) and all(map(typed, _from(r)))]
+        told = _told(c)
+        return [r for r in c.execute("SELECT * FROM rules ORDER BY priority, id") if told(r)]
+
+
+def _told(c):
+    """Which rules this account is told of."""
+    sees, typed = accounts.sight(c), sees_typed(c)
+    return lambda r: sees(r["target_folder"]) and all(map(typed, _from(r)))
 
 
 @router.post("/api/rules")
@@ -139,6 +161,15 @@ def create_rule(body: dict = Body(...)):
 
 @router.put("/api/rules/{rid}")
 def update_rule(rid: int, body: dict = Body(...)):
+    # The switch alone: the rest stays as it is now, also what was changed since the page was opened
+    if set(body) == {"enabled"}:
+        with conn() as c:
+            was, told = c.execute("SELECT * FROM rules WHERE id=%s", (rid,)).fetchone(), _told(c)
+            if not was or not told(was):        # the reply is the whole rule
+                raise HTTPException(404)
+            row = c.execute("UPDATE rules SET enabled=%s WHERE id=%s RETURNING *", (bool(body["enabled"]), rid)).fetchone()
+        rules.invalidate()
+        return row
     with conn() as c:
         had = c.execute("SELECT target_folder FROM rules WHERE id=%s", (rid,)).fetchone()
         r = _rule_body(c, body, tuple((had or {}).values()))
@@ -180,6 +211,7 @@ def test_rule(body: dict = Body(...)):
 
 @router.post("/api/rules/{rid}/apply")
 def apply_rule(rid: int):
+    """schemas.RuleApplied. A rule that can't file anything still tags; "why" says what's the matter with its folder."""
     with conn() as c:
         r = c.execute("SELECT * FROM rules WHERE id=%s", (rid,)).fetchone()
         if not r:
@@ -189,6 +221,9 @@ def apply_rule(rid: int):
         try:
             with c.transaction():
                 c.execute("SET LOCAL statement_timeout = '60s'")
-                return rules.apply_now(c, r)
+                done = rules.apply_now(c, r)
         except psycopg.errors.QueryCanceled:
             raise HTTPException(400, "That rule took too long to apply. Make its pattern simpler")
+        if why := _files_nothing(c, r["target_folder"]):
+            done["why"] = why
+        return done

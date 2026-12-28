@@ -1,6 +1,7 @@
-"""A file of OneNAS's settings and the things you made in it (filing rules, saved searches, Review
+"""A file of Nasby's settings and the things you made in it (filing rules, saved searches, Review
 views, properties, playlists, where you stopped in long audio), to keep or to load into a fresh
-install. It holds no files, no index and no history: the database backups have those.
+install. It holds no files, no index and no history: the database backups have those. The owner's
+says which folders are locked, and they are locked where it's loaded.
 
 Passwords and keys are left out unless you ask for them, and then they are encrypted with a
 passphrase you choose (scrypt, AES-256-GCM). The sign-in password and two-step secret are never
@@ -18,7 +19,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 
 from . import __version__, activity, auth, config, db
@@ -34,11 +35,11 @@ EXTRA_SECRETS = ("calendar_token", "ha_token")                # links that work 
 THEIRS = {"onenas.recentSearches", "onenas.sign", "onenas.renamePattern"}      # a person's, not how a browser looks: signed-out.ts names the same
 STATE_KEYS = ("review_views",)
 SNAPSHOT = os.path.join(os.environ.get("STATE_DIR", "/state"), "onenas-settings.json")
-SECTIONS = ("settings", "rules", "saved_searches", "review_views", "properties", "playlists", "play_positions")
+SECTIONS = ("settings", "rules", "saved_searches", "review_views", "properties", "playlists", "play_positions", "locked_folders")
 LABEL = {"settings": "settings", "rules": "filing rules", "saved_searches": "saved searches", "review_views": "Review views",
-         "properties": "properties", "playlists": "playlists", "play_positions": "places in long audio", "secrets": "passwords and keys",
-         "browser": "look and feel"}
-ADDON = {"properties": "Rentals"}        # what an add-on keeps, by the add-on's name: a OneNAS without it has no place for the file's
+         "properties": "properties", "playlists": "playlists", "play_positions": "places in long audio", "locked_folders": "locked folders",
+         "secrets": "passwords and keys", "browser": "look and feel"}
+ADDON = {"properties": "Rentals"}        # what an add-on keeps, by the add-on's name: a Nasby without it has no place for the file's
 
 
 def _secret_keys():
@@ -52,6 +53,7 @@ def _table(conn, name):
 
 # ---------------------------------------------------------------- export
 def gather(conn):
+    from . import locked
     rows = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
     sk = _secret_keys()
     settings = {k: v for k, v in rows.items() if k in config.SETTINGS and k not in sk and k not in NEVER}
@@ -75,8 +77,10 @@ def gather(conn):
             views[k] = json.loads(db.get_state(conn, k) or "null")
         except ValueError:
             views[k] = None
+    # Which folders are locked: without them a Nasby set up from the file reads in what's inside, for every account. An
+    # Admin's file has no such list (export)
     return {"settings": settings, "rules": rules, "saved_searches": saved, "review_views": views.get("review_views") or [],
-            "properties": props, "playlists": pls, "play_positions": pos}, secret
+            "properties": props, "playlists": pls, "play_positions": pos, "locked_folders": locked.folders(conn)}, secret
 
 
 # What a file written by hand or by a script can have in it that can't be kept, with what the page is told. No text in the
@@ -84,9 +88,9 @@ def gather(conn):
 # one ends with the first). And lists within lists a few thousand deep are saved, and then can't be listed any more
 CANT_KEEP = re.compile("[\x00\ud800-\udfff]")
 DEEPEST = 50
-WRONG = {"zero": "there is a zero byte in {}, and OneNAS can't keep one",
-         "half": "there is half a character in {} (an emoji cut in two, say), and OneNAS can't keep one",
-         "deep": "the lists within lists in {} go deeper than OneNAS can keep"}
+WRONG = {"zero": "there is a zero byte in {}, and Nasby can't keep one",
+         "half": "there is half a character in {} (an emoji cut in two, say), and Nasby can't keep one",
+         "deep": "the lists within lists in {} go deeper than Nasby can keep"}
 
 
 def _odd(v):
@@ -134,7 +138,7 @@ def unseal(box, passphrase):
 
 
 def _look(browser):
-    """How OneNAS looks in a browser, for the file and back out of it: not what somebody left there for themselves, and
+    """How Nasby looks in a browser, for the file and back out of it: not what somebody left there for themselves, and
     nothing longer than such a choice ever is. That was cut to fit, and a signature cut in two went over a good one."""
     if not isinstance(browser, dict):
         return {}
@@ -160,15 +164,15 @@ def _need_password(request, pw):
     addr = request.client.host if request.client else "?"
     wait = auth.locked_for(addr)
     if wait:
-        raise HTTPException(429, f"Too many wrong passwords. Try again in {max(1, wait // 60)} minute(s).")
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {auth.in_minutes(wait)}.")
     if not auth.check_password(pw, config.AUTH["hash"]):
         auth.failed(addr)
-        raise HTTPException(403, "Your OneNAS password isn't right")
+        raise HTTPException(403, "Your Nasby password isn't right")
 
 
 @router.post("/api/config-backup/export")
 def export(request: Request, body: dict = Body(default={})):
-    """The file itself. Including passwords and keys needs the OneNAS password and a passphrase."""
+    """The file itself. Including passwords and keys needs the Nasby password and a passphrase."""
     from . import accounts, locked, setup
     phrase = body.get("passphrase") or None
     if phrase is not None:
@@ -182,7 +186,8 @@ def export(request: Request, body: dict = Body(default={})):
             phrase.encode()             # what the key is made from
         except UnicodeEncodeError:      # only a request made by hand
             raise HTTPException(400, "That passphrase has half a character in it (an emoji cut in two, say). Type it again.")
-        _need_password(request, body.get("password"))
+        with auth.trying(request):
+            _need_password(request, body.get("password"))
     with db.connect() as c:
         out = build(c, phrase, body.get("browser"))
         if not accounts.is_owner():
@@ -191,9 +196,10 @@ def export(request: Request, body: dict = Body(default={})):
             setup._reload(c)
             told, said, shut = setup.effective(), setup.instead(c), locked.folders(c)
             out = {**locked.unsaid(c, out, shut), "made_by": "admin", "settings": {
-                k: v if locked.unsaid(c, v, shut) == v else said.get(k, told[k]) for k, v in out["settings"].items() if not isinstance(said.get(k), str)}}
+                k: v if locked.unsaid(c, v, shut) == v else setup.as_named(k, said.get(k, told[k])) for k, v in out["settings"].items() if not isinstance(said.get(k), str)}}
+            del out["locked_folders"]           # not an empty list either: that would say none is locked, where the file is loaded
     activity.log("settings", "Downloaded a settings file" + (" with passwords and keys" if phrase else ""), request)
-    name = f"onenas-settings-{datetime.now().strftime('%Y-%m-%d')}.json"
+    name = f"nasby-settings-{datetime.now().strftime('%Y-%m-%d')}.json"
     return Response(json.dumps(out, indent=1, default=str), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
@@ -203,17 +209,17 @@ def _load(body):
     f = body.get("file")
     if isinstance(f, str):
         if len(f) > MAX_BYTES:
-            raise HTTPException(400, "That file is too big to be a OneNAS settings file")
+            raise HTTPException(400, "That file is too big to be a Nasby settings file")
         try:
             f = json.loads(f)
         except ValueError:
-            raise HTTPException(400, "That isn't a OneNAS settings file (it isn't JSON)")
+            raise HTTPException(400, "That isn't a Nasby settings file (it isn't JSON)")
         except RecursionError:              # brackets in brackets, thousands deep
-            raise HTTPException(400, "That isn't a OneNAS settings file")
+            raise HTTPException(400, "That isn't a Nasby settings file")
     if not isinstance(f, dict) or f.get("format") != FORMAT:
-        raise HTTPException(400, "That isn't a OneNAS settings file")
+        raise HTTPException(400, "That isn't a Nasby settings file")
     if not isinstance(f.get("version"), int) or f["version"] > VERSION:
-        raise HTTPException(400, "This file is from a newer OneNAS. Update this one first.")
+        raise HTTPException(400, "This file is from a newer Nasby. Update this one first.")
     # Its shape, before any of it is used: only a file written by hand or by a script is wrong here. That ended in a bare
     # "Internal Server Error", for some of these after the rest of the file had been loaded. (The look isn't kept here:
     # what's odd in it is left out by itself, in _look.)
@@ -291,11 +297,8 @@ def _clean_settings(raw, allow_secret=False):
             skipped.append(k)
             continue
         try:
-            new = config.SETTINGS[k][1](v)
-            json.dumps(v, allow_nan=False)
-        except (TypeError, ValueError, OverflowError):
-            # Also a number beyond all bounds (1e999) or one that isn't any (NaN), as only a file written by hand has. The database
-            # can't keep it, whatever the setting would have made of it
+            new = config.checked(k, v)
+        except (TypeError, ValueError):
             skipped.append(k)
             continue
         if setup.cant_be(k, new):               # an address with a slip in it, which Settings doesn't take either
@@ -321,6 +324,82 @@ def _settings(conn, f):
                 v = setup._with_unsaid(k, v, said[k])
             out[k] = here[k] if k in here and config.SETTINGS[k][1](v) == config.current(k) else v          # no change, however it was typed
     return out, skipped
+
+
+def _to_lock(conn, f):
+    """(how many folders the file says are locked, those of them that aren't locked here yet), or None for a file that has no
+    list of them: one made before they were in it, or an Admin's. That says nothing about them, and not that there are none.
+    A folder that's here goes by the path a scan meets it by, as when it's locked in Browse. One that isn't here yet goes by
+    its name: the files may be copied to a new Nasby after the file is loaded, and the lock is there before a scan reads
+    them. So does a link to a drive that isn't there yet: a scan finds where it leads (locked.follow). What a file written by
+    hand names besides is passed over: a place outside Nasby, or a file."""
+    from . import accounts, locked, organize
+    said = f.get("locked_folders")
+    if not isinstance(said, list):
+        return None
+    names: list[str] = []
+    for x in said[:1000]:
+        rel = organize.safe_rel(x, exact=True) if isinstance(x, str) and len(x) <= 4000 else None
+        if rel and os.path.exists(os.path.join(config.DATA_ROOT, rel)):
+            rel = locked._meant(rel)
+        if rel and rel not in names:
+            names.append(rel)
+    held, new = locked.folders(conn), []
+    for rel in sorted(names, key=lambda r: (-r.count("/"), r)):        # one inside another first: it keeps its own lock, as it had it
+        if not any(rel == h or rel.startswith(h + "/") for h in held):
+            held = [h for h in held if h.count("/") > rel.count("/") or not accounts._in(h, [rel])] + [rel]
+            new.append(rel)
+    return len(names), new
+
+
+def _lock(conn, f, request):
+    """Locks the folders that the file says are locked, each the way Lock folder does in Browse: in its turn, forgetting what
+    was indexed inside, and written down in What happened. How many it locked, or None when the file doesn't say. A lock
+    that's here is never ended by a file, with Replace either: that takes the password in Browse, for one folder at a time."""
+    from . import accounts, locked, organize
+    todo = _to_lock(conn, f)
+    if todo is None:
+        return None
+    for rel in todo[1]:
+        try:
+            with organize.on_its_way(rel):
+                locked._change(conn, lambda held: [h for h in held if h.count("/") > rel.count("/") or not accounts._in(h, [rel])] + [rel])
+                n = locked.forget(conn, rel)
+        except organize.MoveError as e:
+            raise HTTPException(409, str(e)) from None
+        activity.log("security", f"Locked {rel} (forgot {n} indexed file{'s' if n != 1 else ''})", request)
+    return len(todo[1])
+
+
+def _rules(conn, f, have, locks=()):
+    """(the file's filing rules that aren't here yet, each with the folder it files into; the ones that are left out, by name,
+    with why). `have` are those here, by name and pattern. A rule comes in only if it could be made in Rules: for a folder in
+    the Trash, a locked one or a place outside Nasby that's refused there, each in its own words (routes/filing_rules.py),
+    and a file brought it in without a word. `locks` are the folders that the file itself locks before its rules are loaded.
+    A folder that isn't there yet is fine, as on a new Nasby. Its name stays as it was saved: "Taxes " isn't "Taxes"."""
+    from . import locked, organize
+    from .routes import filing_rules
+    load, left = [], []
+    for r in _list(f, "rules"):
+        name, pat = _str(r.get("name"), 200), _str(r.get("pattern"), 1000)
+        if not name or not pat or f"{name.lower()}|{pat}" in have:
+            continue
+        said, why = str(r.get("target_folder") or "")[:1000], ""
+        folder = organize.safe_rel(said, exact=True) if organize.missing(said) else organize.picked(said)
+        if folder:
+            try:
+                if locked.is_locked(conn, folder, locks):
+                    raise HTTPException(400, "That's in a locked folder")         # as files._guard says it once it's locked
+                filing_rules.check_folder(conn, folder, typed=False)
+            except HTTPException as e:
+                why = str(e.detail)
+        elif said.replace("\\", "/").strip(organize.ENDS):         # "..", "../Bills": something stands there, and nothing is left of it
+            why = "The folder must be inside Nasby"
+        if why:
+            left.append({"name": name, "why": why})
+        else:
+            load.append((name, pat, r, folder))
+    return load, left
 
 
 def plan(conn, f, secret=None, replace=False):
@@ -361,16 +440,23 @@ def plan(conn, f, secret=None, replace=False):
     if _homeless(conn, f, "properties"):            # without the add-on they stay in the file, however many of them would be new
         props.update(needs=ADDON["properties"])
     when, by = (x if isinstance(x, str) else None for x in (f.get("made"), f.get("onenas")))        # by hand, too, anything may stand there
+    locks = _to_lock(conn, f)
+    rules = count("rules", rules_have, rule_key)
+    left = _rules(conn, f, set() if replace else rules_have, locks[1] if locks else ())[1]
+    if left:                                        # named, so that nobody takes "loaded" for all of them
+        rules.update(add=max(0, rules["add"] - len(left)), left_out=left)
     return {
         "made": when, "onenas": by, "replace": replace,
         "has_secrets": isinstance(f.get("secrets"), dict), "secrets_opened": bool(secret),
         "settings": {"in_file": len(settings), "change": changed, "skipped": skipped},
-        "rules": count("rules", rules_have, rule_key),
+        "rules": rules,
         "saved_searches": count("saved_searches", names("SELECT name FROM saved_searches"), search_key),
         "properties": props,
         "playlists": count("playlists", names("SELECT name FROM playlists")),
         "review_views": {"in_file": len(_views(f)), **here("review_views")},
         "play_positions": {"in_file": len(_list(f, "play_positions"))},
+        # None: the file doesn't say which folders were locked, and the page says that they have to be locked again
+        "locked_folders": locks and {"in_file": locks[0], "add": len(locks[1])},
         "files_found": {"of": len(set(paths)), "found": found},
         "browser": bool(_look(f.get("browser"))),
     }
@@ -384,7 +470,9 @@ def _arr(v, n=200):
     return [str(x)[:500] for x in v][:n] if isinstance(v, list) else []
 
 
-def apply(conn, f, secret=None, replace=False, parts=SECTIONS):
+def apply(conn, f, secret=None, replace=False, parts=SECTIONS, left_out=None):
+    """Loads these parts of a file, all but its locked folders: those aren't to be undone with the rest (_lock). The filing
+    rules that it leaves out are added to `left_out`, when that's a list (_rules)."""
     from . import accounts, setup
     done = {}
     if "settings" in parts:
@@ -402,10 +490,10 @@ def apply(conn, f, secret=None, replace=False, parts=SECTIONS):
             conn.execute("DELETE FROM rules")
         have = {f"{r['name'].lower()}|{r['pattern']}" for r in conn.execute("SELECT name, pattern FROM rules")}
         n = 0
-        for r in _list(f, "rules"):
-            name, pat = _str(r.get("name"), 200), _str(r.get("pattern"), 1000)
-            if not name or not pat or f"{name.lower()}|{pat}" in have:
-                continue
+        load, left = _rules(conn, f, have)
+        if left_out is not None:
+            left_out += left
+        for name, pat, r, folder in load:
             field = r.get("field") if r.get("field") in ("name", "path", "text", "any") else "any"
             mt = r.get("match_type") if r.get("match_type") in ("contains", "regex", "ext") else "contains"
             try:
@@ -415,7 +503,7 @@ def apply(conn, f, secret=None, replace=False, parts=SECTIONS):
             conn.execute("""INSERT INTO rules (name, enabled, field, match_type, pattern, set_category, add_tags, target_folder, priority)
                             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                          (name, r.get("enabled") is not False, field, mt, pat, _str(r.get("set_category"), 200) or None,
-                          _arr(r.get("add_tags"), 50), _str(r.get("target_folder"), 1000) or None, prio))
+                          _arr(r.get("add_tags"), 50), folder, prio))
             n += 1
         done["rules"] = n
     if "saved_searches" in parts:
@@ -427,7 +515,7 @@ def apply(conn, f, secret=None, replace=False, parts=SECTIONS):
                 continue
             # what it looks for, as texts: the way Save search keeps it (routes/search.py), and all that the pages can read
             look, same = Jsonb({k: str(v) for k, v in s["params"].items() if v not in (None, "")}), here.get(name.lower())
-            # The bell comes on when the file has it on (one from an older OneNAS says nothing of it). A bell that's on here
+            # The bell comes on when the file has it on (one from an older Nasby says nothing of it). A bell that's on here
             # stays on whatever the file says: the alerts somebody has set up since it was made would stop without a word
             bell = s.get("watch") is True
             if same:                                 # it tells of files from now on when it has just come on, or looks for something else now
@@ -443,6 +531,7 @@ def apply(conn, f, secret=None, replace=False, parts=SECTIONS):
             conn.execute("DELETE FROM saved_searches WHERE id = ANY(%s)", ([i for left in here.values() for i in left],))
         done["saved_searches"] = n
     if "review_views" in parts and isinstance(f.get("review_views"), list):
+        conn.execute("SELECT 1 FROM state WHERE key = 'review_views' FOR UPDATE")          # one that's saved in Review right now waits for this
         views = [] if replace else _views_here(conn)
         have = {str(v.get("name", "")).lower() for v in views if isinstance(v, dict)}
         views = (views + [v for v in _views(f) if v["name"].lower() not in have])[:30]          # Review keeps thirty
@@ -508,11 +597,13 @@ def preview(body: dict = Body(...)):
         return plan(c, f, secret, bool(body.get("replace")))
 
 
-@router.post("/api/config-backup/restore")
+@router.post("/api/config-backup/restore", dependencies=[Depends(auth.one_try)])
 def restore(request: Request, body: dict = Body(...)):
-    """Load a settings file. Needs the OneNAS password. By default adds what's missing and keeps
+    """Load a settings file. Needs the Nasby password. By default adds what's missing and keeps
     what's here; {"replace": true} swaps rules, saved searches, properties, playlists and views for the file's
-    (a kind the file has no list of stays as it is). "not_loaded" names what stayed out, with the add-on it needs."""
+    (a kind the file has no list of stays as it is). "not_loaded" names what stayed out, with the add-on it needs.
+    The folders it says are locked are locked here too, and none that's locked here stops being so.
+    "rules_left_out" is there when filing rules were left out, and names each with the reason Rules would give for it."""
     _need_password(request, body.get("password"))
     f = _load(body)
     secret = unseal(f["secrets"], body["passphrase"]) if body.get("passphrase") and isinstance(f.get("secrets"), dict) else None
@@ -523,8 +614,11 @@ def restore(request: Request, body: dict = Body(...)):
     from . import accounts, setup
     homes = config.HOMES_FOLDER
     with db.connect() as c:
+        # First, and whatever becomes of the rest: a scan may be about to read what's in them
+        locks = _lock(c, f, request) if "locked_folders" in parts else None
+        rules_out: list[dict[str, str]] = []
         with c.transaction():
-            done = apply(c, f, secret, bool(body.get("replace")), parts)
+            done = apply(c, f, secret, bool(body.get("replace")), parts, rules_out)
         setup._reload(c)
         # what the file has for an add-on that isn't added here stayed out: said, so that "loaded" isn't taken for all of it
         left = {k: name for k, name in ADDON.items() if k in parts and _homeless(c, f, k)}
@@ -532,8 +626,11 @@ def restore(request: Request, body: dict = Body(...)):
         accounts.ensure_homes()               # as when it's changed in Settings (setup.put_settings)
     activity.log("settings", "Loaded a settings file (" + ", ".join(f"{v} {LABEL[k]}" for k, v in done.items()) + ")"
                  + (" with passwords and keys" if secret else "")
-                 + "".join(f"; its {LABEL[k]} need the {name} add-on and weren't loaded" for k, name in left.items()), request)
-    return {"done": done, "not_loaded": left,
+                 + "".join(f"; its {LABEL[k]} need the {name} add-on and weren't loaded" for k, name in left.items())
+                 + (f"; {len(rules_out)} of its filing rules left out, because of the folder" if rules_out else ""), request)
+    if locks is not None:                     # not in that line, which an Admin reads: each folder has its own (_lock)
+        done["locked_folders"] = locks
+    return {"done": done, "not_loaded": left, **({"rules_left_out": rules_out} if rules_out else {}),
             "browser": _look(f["browser"]) if isinstance(f.get("browser"), dict) and "browser" in (asked or ["browser"]) else None}
 
 

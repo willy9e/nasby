@@ -1,8 +1,8 @@
 """The AI on this NAS: Ollama in a container of the add-on's own (compose.local.json) with one small
 model, for people without another computer to run it on. Turning it on starts the container, downloads
-the model, and only then points OneNAS at it; turning it off puts the address you had before back.
+the model, and only then points Nasby at it; turning it off puts the address you had before back.
 
-Gemma 4 E2B was picked by trying five models on OneNAS's own questions about household papers, on four
+Gemma 4 E2B was picked by trying five models on Nasby's own questions about household papers, on four
 processor cores without a graphics card (tests/ai): it got 50 of 54 details right and left the
 rest blank, at 13 seconds a file. Smaller ones got 37 to 39 and made up amounts; the bigger one that got all
 54 took nearly two minutes a file."""
@@ -132,7 +132,7 @@ _threads: dict[str, Any] = {"at": 0.0, "n": None}
 
 
 def _cores() -> int:
-    return os.cpu_count() or 1        # the NAS's, not what a processor limit leaves OneNAS itself: the AI's container has no such limit
+    return os.cpu_count() or 1        # the NAS's, not what a processor limit leaves Nasby itself: the AI's container has no such limit
 
 
 def _tries(cores: int) -> list[int]:
@@ -210,6 +210,6 @@ def look(conn) -> dict[str, Any]:
     s = addon_services.status("ai.local")
     if s["error"] or _up["error"]:
         return {**out, "step": "error", "error": str(s["error"] or _up["error"])[-400:]}
-    if not _up["running"]:                          # OneNAS was restarted halfway
+    if not _up["running"]:                          # Nasby was restarted halfway
         bring_up()
     return {**out, "step": "fetching" if not s["applied"] else _up["step"] or "starting", "pct": _up["pct"]}

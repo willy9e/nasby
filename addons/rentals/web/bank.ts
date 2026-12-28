@@ -26,7 +26,7 @@ export async function viewBank(params: Params) {
       <span class="muted small">${d.counts.all.toLocaleString()} transaction${d.counts.all === 1 ? "" : "s"} from ${d.files} export${d.files === 1 ? "" : "s"}</span>
       <span class="right row"><button class="sm" data-act="bkReread" title="Read every bank export on the NAS again">Read exports again</button></span></div>
     <p class="muted small">Put your bank's exports anywhere on the NAS (OFX, QFX, QBO, or the bank's CSV download) and their transactions show up here.
-      OneNAS tags what it can: a payee you tagged before, an account that's all one property's, or a property's street address in the payee or memo, and pairs payments with a receipt of the same amount a few days before.
+      Nasby tags what it can: a payee you tagged before, an account that's all one property's, or a property's street address in the payee or memo, and pairs payments with a receipt of the same amount a few days before.
       Tagging a payee once tags its other payments too.</p>
     ${d.counts.all ? `<div class="rvtabs" role="tablist">${SHOW.map(([k, l]) => `<a href="#/bank?${qs({ ...filterParams(v), show: k === "all" ? null : k })}" class="${v.show === k ? "on" : ""}">${l}
         <span class="badge">${(d.counts[k as keyof BankList["counts"]] ?? 0).toLocaleString()}</span></a>`).join("")}</div>
@@ -63,7 +63,7 @@ const lineOptions = (cur: string | null, amount: number) => {
 };
 
 function receiptHTML(t: BankTxn) {
-  if (t.receipt_id) return `<a href="javascript:void 0" data-act="open" data-id="${t.receipt_id}">${icon("file")}${esc(t.receipt || "Receipt")}</a>${t.receipt_by === "auto" ? ' <span class="chip lock" title="Paired by OneNAS">auto</span>' : ""}
+  if (t.receipt_id) return `<a href="javascript:void 0" data-act="open" data-id="${t.receipt_id}">${icon("file")}${esc(t.receipt || "Receipt")}</a>${t.receipt_by === "auto" ? ' <span class="chip lock" title="Paired by Nasby">auto</span>' : ""}
     <a href="javascript:void 0" class="small" data-act="bkUnpair" data-id="${t.id}" title="Not this receipt">✕</a>`;
   if (t.amount >= 0 || t.line === "personal" || t.line === "transfer") return `<span class="muted small">–</span>`;
   if (t.no_receipt) return `<span class="muted small">Not needed</span> <a href="javascript:void 0" class="small" data-act="bkNone" data-id="${t.id}" data-v="0">undo</a>`;
@@ -76,7 +76,7 @@ function rowHTML(t: BankTxn) {
     <td><b>${esc(t.payee || "(no payee)")}</b>${t.memo ? `<div class="muted small">${esc(t.memo)}</div>` : ""}<div class="muted small">${esc(t.account)}</div></td>
     <td class="num nowrap ${t.amount < 0 ? "" : "pos"}">${money(t.amount)}</td>
     <td><select data-act="bkSet" data-id="${t.id}" data-k="property_id" aria-label="Property"><option value="">(none)</option>${props.map(p => `<option value="${p.id}" ${p.id === t.property_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>
-    <td><select data-act="bkSet" data-id="${t.id}" data-k="line" aria-label="Schedule E line">${lineOptions(t.line, t.amount)}</select>${t.tagged_by === "auto" && (t.property_id || t.line) ? ' <span class="chip lock" title="Tagged by OneNAS">auto</span>' : ""}</td>
+    <td><select data-act="bkSet" data-id="${t.id}" data-k="line" aria-label="Schedule E line">${lineOptions(t.line, t.amount)}</select>${t.tagged_by === "auto" && (t.property_id || t.line) ? ' <span class="chip lock" title="Tagged by Nasby">auto</span>' : ""}</td>
     <td class="bkrec">${receiptHTML(t)}</td></tr>`;
 }
 
@@ -129,7 +129,7 @@ export const actions = {
     const c = await api<ReceiptCandidate[]>(`/api/bank/${id}/receipts`);
     box.innerHTML = c.length ? `<div class="list">${c.map(x => `<a class="it" href="javascript:void 0" data-act="bkPick" data-id="${id}" data-r="${x.id}"><div class="grow">
         <div class="name small">${esc(x.title || x.name)}</div><div class="path">${[x.correspondent, fmtDate(x.doc_date + "T00:00:00"), money(x.amount)].filter(Boolean).map(esc).join(" · ")}</div></div></a>`).join("")}</div>`
-      : `<div class="small muted">No document with this amount from around then. Scan or save the receipt, and OneNAS pairs it once it's read.</div>`;
+      : `<div class="small muted">No document with this amount from around then. Scan or save the receipt, and Nasby pairs it once it's read.</div>`;
   }),
   bkPick: el => guard(async () => { await setTxn(Number(el.dataset.id), { receipt_id: Number(el.dataset.r) }); toast("Paired"); }),
   bkUnpair: el => guard(() => setTxn(Number(el.dataset.id), { receipt_id: null })),

@@ -226,7 +226,7 @@ def _name(v):
     return n
 
 
-def _ids(v, n=2000):
+def _ids(v, n=20000):
     if not isinstance(v, list) or len(v) > n or not all(isinstance(i, int) and not isinstance(i, bool) for i in v):
         raise HTTPException(400, f"send up to {n} song ids")
     return v
@@ -246,7 +246,7 @@ def playlists():
 def new_playlist(body: dict = Body(...)):
     with db.connect() as c:
         if c.execute("SELECT count(*) AS n FROM playlists").fetchone()["n"] >= 500:
-            raise HTTPException(400, "that's the most playlists OneNAS keeps (500)")
+            raise HTTPException(400, "that's the most playlists Nasby keeps (500)")
         p = c.execute("INSERT INTO playlists (name) VALUES (%s) RETURNING id, name", (_name(body.get("name")),)).fetchone()
         if body.get("ids"):
             _add(c, p["id"], _ids(body["ids"]))
@@ -284,7 +284,8 @@ def playlist(pid: int):
 
 @router.put("/api/music/playlists/{pid}")
 def edit_playlist(pid: int, body: dict = Body(...)):
-    """Rename ({"name"}) and/or set the order ({"ids": every song, in order}; songs left out are removed)."""
+    """Rename ({"name"}) and/or set the order ({"ids": every song, in order}; songs left out are removed). With "shown", the
+    songs the sender listed when it made that order, a song that is in neither list stays: it was put on meanwhile."""
     with db.connect() as c:
         _pl(c, pid)
         if "name" in body:
@@ -297,6 +298,13 @@ def edit_playlist(pid: int, body: dict = Body(...)):
             sc, sp = accounts.scope_sql("i.path")
             have = c.execute(f"""SELECT pi.item_id AS id, i.id IS NOT NULL AS mine FROM playlist_items pi LEFT JOIN items i ON i.id = pi.item_id{sc}
                                  WHERE pi.playlist_id = %s ORDER BY pi.pos, pi.item_id""", (*sp, pid)).fetchall()
+            # A page sends the list it drew, which may be minutes old, and says so with `shown`. A song that is in neither list was
+            # put on by somebody else since. It is not "left out" either: it stays where it is, like a song the account can't see.
+            # (Without `shown` every song that isn't sent comes off, as ever: the iPhone app asks which are on it right before.)
+            if "shown" in body:
+                shown = set(_ids(body["shown"]))
+                for r in have:
+                    r["mine"] = r["mine"] and (r["id"] in shown or r["id"] in place)
             mine = [r["id"] for r in have if r["mine"]]
             want = iter(sorted((i for i in mine if i in place), key=place.__getitem__))
             order = [next(want) if r["mine"] else r["id"] for r in have if not r["mine"] or r["id"] in place]

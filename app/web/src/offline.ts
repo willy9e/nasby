@@ -2,7 +2,7 @@
 // serves them then). The list of kept files lives in the browser's own storage, next to them.
 // What was kept is cleared when nobody is signed in any more (signed-out.ts).
 import type { Actions, Item } from "./types";
-import { esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
+import { $, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
 import { toSignIn } from "./signed-out";
 import { S, onPage, view } from "./state";
 
@@ -32,7 +32,7 @@ async function saveList(k: Kept[]) {
 
 /** Keep these files on this device: the file and its thumbnail, fetched now. */
 export async function keep(items: { id: number; name: string; kind?: string | null; size?: number | null }[]) {
-  if (!offlineReady()) { toast("Keeping files offline needs OneNAS opened over HTTPS (the Remote access add-on sets that up)"); return; }
+  if (!offlineReady()) { toast("Keeping files offline needs Nasby opened over HTTPS (the Remote access add-on sets that up)"); return; }
   const c = await caches.open(FILES), have = await list(), done: Kept[] = [];
   // Kept here and nowhere else: the browser's ordinary cache would keep a second copy, for weeks, that signing out
   // can't take away. (And what it has from before may be older than the file is now.)
@@ -40,7 +40,7 @@ export async function keep(items: { id: number; name: string; kind?: string | nu
   // What was fetched has to be on the list, also when this stops halfway: what isn't there can't be removed again
   const listed = () => saveList([...have.filter(h => !done.some(d => d.id === h.id)), ...done]);
   // No answer at all (the NAS is restarting, the Wi-Fi dropped) stops this as a sign-in that ran out does, and so does a file that breaks off
-  // halfway, or one there's no room for here. The connection is a TypeError to fetch and a NetworkError to Chrome's cache: it's said in OneNAS's words
+  // halfway, or one there's no room for here. The connection is a TypeError to fetch and a NetworkError to Chrome's cache: it's said in Nasby's words
   const stopped = async (e: unknown): Promise<never> => { await listed(); if (e instanceof Error && /^(Type|Network|Abort)Error$/.test(e.name)) noAnswer(); throw e; };
   for (const it of items) {
     const r = await get(`/api/file/${it.id}`).catch(stopped);
@@ -55,6 +55,12 @@ export async function keep(items: { id: number; name: string; kind?: string | nu
   toast(done.length === items.length ? `Kept ${done.length} offline on this device` : `Kept ${done.length} of ${items.length} offline`);
 }
 
+/** "Keep offline" in a file's details, for one that's kept on this device already: pressed again, it fetches the file as it is on the NAS by now,
+ *  and that's what it says */
+export async function keptButton(b: HTMLElement) {
+  if ((await list()).some(k => k.id === Number(b.dataset.id))) $("span", b).textContent = "Update the offline copy";
+}
+
 async function forget(id: number) {
   const c = await caches.open(FILES);
   await c.delete(`/api/file/${id}`); await c.delete(`/api/thumb/${id}`);
@@ -67,7 +73,7 @@ export async function viewOffline() {
   try { const e = await navigator.storage?.estimate(); if (e?.usage) used = ` · ${fmtBytes(e.usage)} used on this device`; } catch { /* not told */ }
   if (!here()) return;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Offline</h2><span class="muted small">${online ? "Connected" : "No connection right now"}${used}</span></div>
-    ${!offlineReady() ? `<div class="card" style="padding:14px">This browser can only keep files when OneNAS is opened over HTTPS (the Remote access add-on sets that up), or added to the home screen from there.</div>` : ""}
+    ${!offlineReady() ? `<div class="card" style="padding:14px">This browser can only keep files when Nasby is opened over HTTPS (the Remote access add-on sets that up), or added to the home screen from there.</div>` : ""}
     <p class="muted small">Files kept here open without a connection, on this device only (each phone or computer keeps its own). Choose Keep offline in a file's details, or select several. The emergency binder (if you use it) is kept too, as it was the last time you opened it.</p>
     ${k.length ? `<div class="list">${k.map(x => `<div class="it row"><span class="tn">${icon(x.kind === "image" ? "photo" : "file")}</span>
         <a class="grow" href="/api/file/${x.id}" target="_blank" rel="noopener">${esc(x.name)}</a><span class="muted small">${x.size ? fmtBytes(x.size) + " · " : ""}kept ${fmtDateTime(x.at)}</span>
@@ -76,7 +82,7 @@ export async function viewOffline() {
 }
 
 export const actions = {
-  keepOffline: el => guard(() => keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: S.current?.kind, size: S.current?.size }])),
+  keepOffline: el => guard(async () => { await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: S.current?.kind, size: S.current?.size }]); await keptButton(el); }),
   keepOfflineSel: () => guard(async () => {
     const ids = [...S.sel], items = ids.map(id => S.results.find(r => r.id === id) ?? S.byId.get(id)).filter((x): x is Item => !!x);
     await keep(items.length ? items : ids.map(id => ({ id, name: `file ${id}` })));

@@ -188,7 +188,7 @@ def test_download_diagnostics(cl, tmp_path, monkeypatch):
         c.execute("INSERT INTO log_lines (proc, level, name, text) VALUES ('worker', 'WARNING', 'onenas.ai', 'no answer; token=abc123 Authorization: Bearer_xyz sent to someone@example.com')")
     r = cl.get("/api/diagnostics")
     t = r.text
-    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"] and "onenas-diagnostics-" in r.headers["content-disposition"]
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"] and "nasby-diagnostics-" in r.headers["content-disposition"]
     for part in ("== this NAS", "== containers", "== add-ons", "== AI", "== last full scans", "== what's indexed", "== database", "== drives and volumes", "== last warnings: worker"):
         assert part in t, part
     assert "couldn't be read:" not in t, [x for x in t.splitlines() if "couldn't be read:" in x]
@@ -274,7 +274,7 @@ def test_files_with_nothing_for_the_ai_get_the_rules(monkeypatch):
     text = "Statement for March 2026 from Piedmont Power and Light. Total amount due $131.60, payment due by April 3."
     with db.connect() as c:
         for i in range(30):
-            _add(c, f"Backup/Library/Caches/blob-{i}.plist", text if i % 2 else None)       # of no kind OneNAS knows, text or not
+            _add(c, f"Backup/Library/Caches/blob-{i}.plist", text if i % 2 else None)       # of no kind Nasby knows, text or not
         _add(c, "Backup/empty.docx", None)
         _add(c, "Backup/photo.xmp", "<x:xmpmeta>" + "k" * 80)
         _add(c, "Docs/bill.pdf", text)
@@ -338,7 +338,7 @@ def test_files_with_nothing_for_the_ai_dont_wait_for_it(monkeypatch):
         assert reading.process_plain(c, []) == 0
         # and no model is run for the meaning of a file there's only a name of: 650 runs, and 3 kB each in the index
         assert embedded == [] and c.execute("SELECT count(*) AS n FROM items WHERE embedding IS NOT NULL").fetchone()["n"] == 0
-        _add(c, "Docs/empty.docx", None)                    # a kind OneNAS knows, nothing in it: the rules, and its name's meaning
+        _add(c, "Docs/empty.docx", None)                    # a kind Nasby knows, nothing in it: the rules, and its name's meaning
         assert reading.process_plain(c, []) == 1 and len(embedded) == 1 and "empty.docx" in embedded[0]
 
         # the AI's own thread, at the same files at the same moment, steps aside: nothing is read twice
@@ -360,7 +360,7 @@ def test_files_with_nothing_for_the_ai_dont_wait_for_it(monkeypatch):
     w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
     quick = w.split("def connections_loop():")[1].split("\ndef ")[0]
     assert 'tasks.run_for("ai", reading.process_plain, conn, _folders, seconds=20)' in quick
-    assert quick.index("reading.process_plain") < quick.index("wait_while_busy")            # before the jobs that wait while someone's using OneNAS
+    assert quick.index("reading.process_plain") < quick.index("wait_while_busy")            # before the jobs that wait while someone's using Nasby
 
 
 def test_compact_database(cl, monkeypatch):
@@ -667,7 +667,7 @@ def test_the_graphics_chip_is_used_only_if_it_measures_faster_and_the_same(cl, t
     monkeypatch.setitem(sys.modules, "onnxruntime", _FakeRuntime(wrong=True))
     assert pictures.chip_test()["use"] is False and "differ" in pictures.chip_test()["why"]
     monkeypatch.setitem(sys.modules, "onnxruntime", _FakeRuntime(there=False))
-    assert pictures.chip_test() | {"at": 0} == {"at": 0, "use": False, "cpu_ms": None, "chip_ms": None, "same": None, "why": "No Intel graphics chip that OneNAS can use was found."}
+    assert pictures.chip_test() | {"at": 0} == {"at": 0, "use": False, "cpu_ms": None, "chip_ms": None, "same": None, "why": "No Intel graphics chip that Nasby can use was found."}
     monkeypatch.setitem(sys.modules, "onnxruntime", _FakeRuntime(built=False))
     assert "wasn't built" in pictures.chip_test()["why"]
 

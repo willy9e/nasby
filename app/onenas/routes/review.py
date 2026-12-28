@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from .. import accounts, activity, config, db, files, films, locked, organize, rename, rules
+from .. import accounts, activity, config, db, files, films, locked, organize, rename, rules, sensitive
 from .common import conn
 from .filing_rules import check_folder, sees_typed
 
@@ -180,8 +180,17 @@ def save_review_views(body: list = Body(...)):
     if len(body) > 30:
         raise HTTPException(400, full)
     out = clean_review_views(body)
-    with conn() as c:
+    with conn() as c, c.transaction():
+        was, had = _views(c)
+        c.execute("SELECT 1 FROM state WHERE key = 'review_views' FOR UPDATE")
         kept, given = _views(c)
+        if kept != was:
+            # Somebody was writing them, and this waited for that: a folder that one looks in has another name now (accounts.folder_moved),
+            # or a settings file brought more (configbackup.apply). The page can't know of it yet. So only what it changed itself is
+            # changed in the views as they are now: those it left out go, and those that are new in its list are added
+            name = lambda v: v.get("name") if isinstance(v, dict) else None
+            left_out = lambda a, b: had(a) and a not in out and name(a) == name(b)
+            out = [b for a, b in zip(was, kept) if not left_out(a, b)] + kept[len(was):] + [v for v in out if v not in was]
         rest = [(at, v) for at, v in enumerate(kept) if not given(v)]
         out = [v for v in out if given(v)]
         if len(out) + len(rest) > 30:
@@ -345,7 +354,7 @@ def rule_create(sid: int, body: dict = Body(default={})):
 def _makeable(rel, suggested):
     """The folders on the way to `rel` that aren't there yet are made by the move. Each is checked as New folder in
     Browse checks a name, and the way mustn't run through a file: said here, before anything is tried, it's said in
-    OneNAS's words and the suggestion goes on waiting. A folder that's there is taken under whatever name it has
+    Nasby's words and the suggestion goes on waiting. A folder that's there is taken under whatever name it has
     (over the network share more can be written), and so is one on the way to the place that was `suggested`: a rule's
     folder can be called "Tax: 2024", and whoever changes only the file's name hasn't typed that."""
     *folders, name = rel.split("/")
@@ -386,7 +395,7 @@ def _destination(c, sid, to_path=None):
                 rel += ending
             if posixpath.basename(rel) not in (now, suggested):
                 files._name(posixpath.basename(rel))
-    files._not_ours(rel)        # also what's on the card itself: a rule from before may still name one of OneNAS's own folders
+    files._not_ours(rel)        # also what's on the card itself: a rule from before may still name one of Nasby's own folders
     files._not_the_nas(c, rel, folder=s["folder"])
     files._guard(c, rel)
     accounts.need("organize", rel)
@@ -395,6 +404,8 @@ def _destination(c, sid, to_path=None):
         files._not_a_home(c, s["from_path"])
         files._not_drive(c, s["from_path"])
     if other:               # after the lock was looked at: what's in a locked folder isn't told to anyone
+        # nor somewhere scans leave out, where all that's known of it would go. A folder could be given that very place
+        files._stays_listed(c, rel if s["folder"] and files._gone(rel) else posixpath.dirname(rel))
         _makeable(rel, s["to_path"])
     return rel if typed else None
 
@@ -576,17 +587,18 @@ def moves(request: Request, limit: int = Query(300, ge=1, le=2000), days: int = 
     move: how History asks for its next part, however many moves are made meanwhile. With `whole`, what was renamed
     or moved in one go (the moves that share a batch) counts as one towards `limit`, where its newest move is, and
     comes with every one of its moves: History shows it as one row. Counted move by move, one big rename was all
-    of the list, and every move before it was out of reach."""
+    of the list, and every move before it was out of reach. What was deleted and put back from the Trash since is undone."""
     with conn() as c:
         sc, sp = locked.view_sql(c, request, "from_path", "to_path")
+        sc += sensitive.moves_sql(c)            # nor what was done with a picture that this account is made to hide
         since, older, op = "moved_at > now() - make_interval(days => %s)", "", []
         if before is not None:
             at = c.execute("SELECT moved_at FROM moves WHERE id = %s", (before,)).fetchone()
             # two moves can be of the same moment: then the one made later comes first. (One that's gone: by number alone.)
             older, op = (" AND (moved_at, id) < (%s, %s)", [at["moved_at"], before]) if at else (" AND id < %s", [before])
         if not whole:
-            return c.execute(f"SELECT * FROM moves WHERE {since}{sc}{older} ORDER BY moved_at DESC, id DESC LIMIT %s",
-                             (days, *sp, *op, limit)).fetchall()
+            return organize.back_from_trash(c, c.execute(f"SELECT * FROM moves WHERE {since}{sc}{older} ORDER BY moved_at DESC, id DESC LIMIT %s",
+                                                         (days, *sp, *op, limit)).fetchall())
         # The newest move of each row, of the moves this account may see: its place in the list, and what `before` names
         rows = c.execute(f"""
             WITH seen AS (SELECT id, batch, moved_at FROM moves WHERE {since}{sc}),
@@ -596,19 +608,22 @@ def moves(request: Request, limit: int = Query(300, ge=1, le=2000), days: int = 
                              ORDER BY batch, moved_at DESC, id DESC))
             SELECT id, batch FROM newest WHERE true{older} ORDER BY moved_at DESC, id DESC LIMIT %s""",
                          (days, *sp, *op, limit)).fetchall()
-        return c.execute(f"SELECT * FROM moves WHERE (id = ANY(%s) OR batch = ANY(%s)){sc} ORDER BY moved_at DESC, id DESC",
-                         ([r["id"] for r in rows], [r["batch"] for r in rows if r["batch"]], *sp)).fetchall()
+        return organize.back_from_trash(c, c.execute(f"SELECT * FROM moves WHERE (id = ANY(%s) OR batch = ANY(%s)){sc} ORDER BY moved_at DESC, id DESC",
+                                                     ([r["id"] for r in rows], [r["batch"] for r in rows if r["batch"]], *sp)).fetchall())
 
 
 @router.post("/api/moves/{mid}/undo")
 def undo(mid: int):
     with conn() as c:
-        m = c.execute("SELECT from_path, to_path FROM moves WHERE id=%s", (mid,)).fetchone()
-        sees = bool(m) and accounts.in_view(c, m["from_path"], m["to_path"])
-        if sees:
-            accounts.need(*accounts.undoing(m["from_path"], m["to_path"]))
-        try:
-            # one this account may not see gets the answer of one that isn't there, which is what number 0 is
-            return {"path": organize.undo(c, mid if sees else 0)}
-        except (organize.MoveError, OSError) as e:
-            raise HTTPException(409, str(e))
+        if was := c.execute("SELECT from_path, to_path FROM moves WHERE id=%s", (mid,)).fetchone():
+            organize.wait_for_rename(c, was["from_path"], was["to_path"])
+        with accounts.by_now(c):
+            m = c.execute(f"SELECT from_path, to_path FROM moves WHERE id=%s{sensitive.moves_sql(c)}", (mid,)).fetchone()
+            sees = bool(m) and accounts.in_view(c, m["from_path"], m["to_path"])
+            if sees:
+                accounts.need(*accounts.undoing(m["from_path"], m["to_path"]))
+            try:
+                # one this account may not see gets the answer of one that isn't there, which is what number 0 is
+                return {"path": organize.undo(c, mid if sees else 0)}
+            except (organize.MoveError, OSError) as e:
+                raise HTTPException(409, str(e))

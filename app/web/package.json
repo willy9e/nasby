@@ -1,7 +1,7 @@
 {
   "name": "onenas-web",
   "private": true,
-  "description": "OneNAS's browser code, in TypeScript. Built into app/onenas/static/ by esbuild.",
+  "description": "Nasby's browser code, in TypeScript. Built into app/onenas/static/ by esbuild.",
   "scripts": {
     "check": "tsc --noEmit -p .",
     "build": "node build.mjs",

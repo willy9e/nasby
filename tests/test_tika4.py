@@ -118,5 +118,5 @@ def test_tikas_settings_file():
     assert d["parse-context"]["output-limits"]["writeLimit"] > config.MAX_TEXT_CHARS
     compose = open(os.path.join(ROOT, "docker-compose.yml")).read()
     tika = compose[compose.index("  tika:"):compose.index("  worker:")]
-    assert "ports:" not in tika and "attachment-max-size=-1" in tika and "tika-config.json:ro" in tika          # settings per request: only OneNAS's containers can reach it
+    assert "ports:" not in tika and "attachment-max-size=-1" in tika and "tika-config.json:ro" in tika          # settings per request: only Nasby's containers can reach it
     assert time.time() > 0 and os.path.isdir(NAS)

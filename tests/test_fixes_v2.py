@@ -1,5 +1,5 @@
 """Search by meaning and photo search, the bookkeeping around them: watching how far they've got isn't
-using OneNAS, what's to go is counted only while it's being done, their models are downloaded once
+using Nasby, what's to go is counted only while it's being done, their models are downloaded once
 however many ask, and Tasks says of each job what the worker really does with it."""
 import hashlib
 import os
@@ -41,7 +41,7 @@ def _tasks(cl):
 # ---------------------------------------------------------------- how far they've got
 def test_watching_how_far_it_got_isnt_using_onenas(cl, monkeypatch):
     """Settings asks every second or two while a model downloads, and the iPhone app while there's something
-    to go. Each time counted as somebody using OneNAS, and the work they were watching held off for that."""
+    to go. Each time counted as somebody using Nasby, and the work they were watching held off for that."""
     from onenas import background, db
 
     def held_off_by(path):
@@ -57,7 +57,7 @@ def test_watching_how_far_it_got_isnt_using_onenas(cl, monkeypatch):
 
 def test_a_page_that_asks_again_by_itself_isnt_somebody_using_onenas(cl, monkeypatch):
     """Status left open on a wall (it can refresh every 15 seconds), or Import watched for an evening, counted as
-    somebody using OneNAS each time: thumbnails, faces and search by meaning did one batch a minute meanwhile."""
+    somebody using Nasby each time: thumbnails, faces and search by meaning did one batch a minute meanwhile."""
     from types import SimpleNamespace
 
     from onenas import api, background, db
@@ -187,7 +187,7 @@ def test_setting_up_the_ai_and_turn_on_share_one_download(monkeypatch, tmp_path,
 
 def test_what_went_wrong_is_over_once_the_model_is_here(cl, monkeypatch, tmp_path):
     """The line dropped under Turn on, and the AI's set-up, which had waited for it, got the model after all: Settings
-    said "On", and beside it "Couldn't download it", until OneNAS was restarted."""
+    said "On", and beside it "Couldn't download it", until Nasby was restarted."""
     import requests
     from onenas import config, meaning
     monkeypatch.setattr(config, "MEANING_SEARCH", True)
@@ -267,7 +267,7 @@ def test_tasks_says_which_jobs_wait_while_onenas_is_in_use(cl, monkeypatch):
     monkeypatch.setattr(pictures, "ready", lambda: True)
     _add("Photos/dog.jpg")
     _add("Movies/Harbor Story (2021).mkv")
-    for seen, why in ((time.time(), "Waits while someone is using OneNAS"), (0, "Next in line")):
+    for seen, why in ((time.time(), "Waits while someone is using Nasby"), (0, "Next in line")):
         with db.connect() as c:
             db.set_state(c, "ui_seen", str(int(seen)))
         t = _tasks(cl)

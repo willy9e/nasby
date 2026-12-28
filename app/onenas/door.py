@@ -1,7 +1,7 @@
 """The door for shared links: a second port that opens shared links and upload pages, and nothing else.
 
 A tunnel (the Remote access add-on's Cloudflare or Pangolin) is pointed at web:8090. So anyone can open what they were sent
-a link to, and nobody out there can reach the sign-in page, a file or a setting: for them OneNAS isn't there. It goes by the
+a link to, and nobody out there can reach the sign-in page, a file or a setting: for them Nasby isn't there. It goes by the
 port a connection came in on, which the socket says itself. A header can be made up, and a container's address changes.
 
 The port isn't published on the NAS (docker-compose.yml): only the containers beside this one reach it."""
@@ -57,8 +57,8 @@ class Door:
 
 @router.get("/s/check/{code}")
 def check(code: str, request: Request):
-    """What OneNAS asks itself through the public address (public.py), to see whether one gets here and what else would open.
-    It answers to the code it has just made up and to nothing else, so it tells nobody that this is a OneNAS."""
+    """What Nasby asks itself through the public address (public.py), to see whether one gets here and what else would open.
+    It answers to the code it has just made up and to nothing else, so it tells nobody that this is a Nasby."""
     with db.connect() as c:
         want = db.get_state(c, "share_check") or ""
     if not want or not hmac.compare_digest(want.encode(), code.encode()):

@@ -71,7 +71,7 @@ def test_new_install_is_locked_until_a_password_is_created(fresh):
 
 @pytest.mark.parametrize("pw,why", [
     ("", "12"), ("short1A!", "12"), ("x" * 129, "128"),
-    ("Password12345!", "common"), ("Sunshine2024!!", "common"), ("MyOneNAS-2024!", "common"),
+    ("Password12345!", "common"), ("Sunshine2024!!", "common"), ("MyNasby-2024!", "common"), ("MyOneNAS-2024!", "common"),
     ("aaaaaaaaaaaaaa", "different"), ("abcdefghijklmn", "run"), ("12345678901234", "run"),
     ("lowercaseonly1", "Mix"), ("Tab\there-Pass99", "control"),
 ])
@@ -207,7 +207,7 @@ def test_security_headers_on_every_page(fresh):
         assert h["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in h["content-security-policy"]
         assert h["x-content-type-options"] == "nosniff"
 
-    # files may be framed by OneNAS's own preview drawer, and by nothing else
+    # files may be framed by Nasby's own preview drawer, and by nothing else
     from onenas import config, db
     cl.post("/api/setup/password", json={"password": GOOD})
     import os

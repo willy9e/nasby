@@ -1,4 +1,4 @@
-"""System check: tries everything OneNAS depends on, for real, and says how to fix what doesn't work.
+"""System check: tries everything Nasby depends on, for real, and says how to fix what doesn't work.
 
 The page (web/src/check.ts) asks for the list, then runs them one at a time, so a slow one (an AI
 model that has to load) doesn't hold up the rest. Each check returns a state (ok, warn, fail, or off
@@ -59,7 +59,7 @@ def _host(url: str) -> str:
         return "that address"
 
 
-# ---------------------------------------------------------------- the NAS and OneNAS itself
+# ---------------------------------------------------------------- the NAS and Nasby itself
 def files() -> Result:
     root = config.DATA_ROOT
     try:
@@ -67,7 +67,7 @@ def files() -> Result:
     except OSError as e:
         return fail(f"Can't read your files ({e.strerror}).", "Check NAS_ROOT in .env on the NAS, then run install.sh.")
     if not n:
-        return fail("The folder OneNAS looks at is empty.", "Check NAS_ROOT in .env on the NAS, and that the drive is mounted. Then run install.sh.")
+        return fail("The folder Nasby looks at is empty.", "Check NAS_ROOT in .env on the NAS, and that the drive is mounted. Then run install.sh.")
     p = os.path.join(root, f".onenas-check-{os.getpid()}")
     try:
         with open(p, "w") as f:
@@ -86,7 +86,7 @@ def database() -> Result:
     with db.connect() as c:
         r = c.execute("SELECT pg_database_size(current_database()) AS b, (SELECT count(*) FROM items) AS n").fetchone()
     ms = (time.time() - at) * 1000
-    text = f"{r['n']:,} files in the index, {r['b'] / 1e6:,.0f} MB. Answered in {ms:,.0f} ms."
+    text = f"{r['n']:,} file{'s' if r['n'] != 1 else ''} in the index, {r['b'] / 1e6:,.0f} MB. Answered in {ms:,.0f} ms."
     with db.connect() as c:
         room = compact.look(c)
     if room["running"]:
@@ -152,7 +152,7 @@ def system() -> Result:
 def reading() -> Result:
     """Tika reads documents; LibreOffice draws thumbnails of Office files."""
     try:
-        r = requests.put(f"{config.TIKA_URL}/tika/text", data=b"OneNAS check 4711", headers={"Accept": "text/plain", "Content-Type": "text/plain"}, timeout=30)
+        r = requests.put(f"{config.TIKA_URL}/tika/text", data=b"Nasby check 4711", headers={"Accept": "text/plain", "Content-Type": "text/plain"}, timeout=30)
         good = r.ok and "4711" in r.text
     except requests.RequestException:
         good = False
@@ -174,7 +174,7 @@ def reading() -> Result:
         with tempfile.NamedTemporaryFile(dir=config.env("CACHE_DIR", "/cache")):
             pass
     except OSError as e:
-        return warn(f"Reads documents, but can't save thumbnails ({e.strerror}).", "Check that the cache folder next to OneNAS can be written to.")
+        return warn(f"Reads documents, but can't save thumbnails ({e.strerror}).", "Check that the cache folder next to Nasby can be written to.")
     if not shutil.which("soffice"):
         return warn("Reads documents. LibreOffice is missing, so Word and Excel files get no thumbnails.", "Install the newest version in Settings → Updates.", "#/settings/updates")
     return ok("Reads documents, and can save thumbnails.")
@@ -196,7 +196,7 @@ def drives() -> Result:
     except Exception:
         lost = []
     if lost:
-        return warn(f"{len(h['drives'])} drive{'s' if len(h['drives']) != 1 else ''} healthy, but OneNAS can't tell which drives {', '.join(lost[:4])} {'is' if len(lost) == 1 else 'are'} on, so a failing drive wouldn't be tied to {'it' if len(lost) == 1 else 'them'}.",
+        return warn(f"{len(h['drives'])} drive{'s' if len(h['drives']) != 1 else ''} healthy, but Nasby can't tell which drives {', '.join(lost[:4])} {'is' if len(lost) == 1 else 'are'} on, so a failing drive wouldn't be tied to {'it' if len(lost) == 1 else 'them'}.",
                     "Please report it: Settings → Drives & folders → Copy details gives the text to send.", "#/settings/drives")
     return ok(f"{len(h['drives'])} drive{'s' if len(h['drives']) != 1 else ''}, all healthy.")
 
@@ -228,13 +228,13 @@ def off_site() -> Result:
     try:
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, name), "w") as f:
-                f.write("OneNAS off-site test\n")
+                f.write("Nasby off-site test\n")
             offsite._rclone(["copy", d, "safe:", "--include", name], timeout=120)
             got = offsite._rclone(["cat", f"safe:{name}"], timeout=120)
             offsite._rclone(["deletefile", f"safe:{name}"], timeout=120)
     except (RuntimeError, offsite.Slow) as e:
         return fail(f"Couldn't use it: {str(e)[:200]}", "Check the address, keys and passphrase.", "#/settings/offsite")
-    if "OneNAS off-site test" not in got:
+    if "Nasby off-site test" not in got:
         return fail("Wrote a test file there but couldn't read it back.", "Check the passphrase hasn't changed.", "#/settings/offsite")
     return ok("Sent a test file there, read it back and deleted it.")
 
@@ -273,7 +273,7 @@ def pictures() -> Result:
         return fail(f"Photo search didn't start ({type(e).__name__}).", "Its processor may be too old for it. Turn it off in Photos' options.")
     with db.connect() as c:
         n = pic.state(c)["left"]
-    return ok(" ".join([*parts, "Photo search works." + (f" {n:,} photos still to learn." if n else "")]))
+    return ok(" ".join([*parts, "Photo search works." + (f" {n:,} photo{'s' if n != 1 else ''} still to learn." if n else "")]))
 
 
 def video() -> Result:
@@ -289,7 +289,7 @@ def video() -> Result:
         return ok(text) if fast >= 1.5 else warn(text, "Slow for a graphics chip. Videos may stop to load.")
     said = f"The processor converts 1080p {cpu or 0:g}× as fast as it plays."
     why = {"none": "No graphics chip was found.", "off": "Using the graphics chip is turned off in Settings → Photos & media → Movies & books.",
-           "denied": "There's a graphics chip, but OneNAS may not use it.", "failed": "There's a graphics chip, but it couldn't convert video.", "ok": "The graphics chip stopped partway."}[chip["state"]]
+           "denied": "There's a graphics chip, but Nasby may not use it.", "failed": "There's a graphics chip, but it couldn't convert video.", "ok": "The graphics chip stopped partway."}[chip["state"]]
     fix = {"denied": f"Add RENDER_GID={chip['said'].split()[-1]} to .env on the NAS, then run install.sh." if chip["said"] else "",
            "failed": f"It said: {chip['said'][-160:]}" if chip["said"] else ""}.get(chip["state"], "")
     if cpu and cpu >= 1.5:
@@ -322,13 +322,13 @@ def alerts() -> Result:
     if not notify.enabled():
         return off("Alerts are off.", "Pick how to get them. ntfy is free and needs no account.", "#/settings/alerts")
     if not config.ONENAS_URL:
-        extra = " They can't link back here until you fill in the address you open OneNAS at."
+        extra = " They can't link back here until you fill in the address you open Nasby at."
     else:
         extra = ""
     errors = []
     for ch in notify.channels():
         try:
-            notify._send_one(ch, "OneNAS test", "Alerts are working.", None, "test", "default")
+            notify._send_one(ch, "Nasby test", "Alerts are working.", None, "test", "default")
         except notify.NotifyError as e:
             errors.append(f"{ch[3]}: {str(e)[:120]}")
     if errors:

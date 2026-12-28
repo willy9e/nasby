@@ -1,4 +1,4 @@
-"""Shipping: the packages OneNAS found (labels, and papers that mention a tracking number) and the ones you typed
+"""Shipping: the packages Nasby found (labels, and papers that mention a tracking number) and the ones you typed
 in, by year; what's sent and what's received, going by your own addresses; and an address book from the labels.
 
 Several papers about one package (its label, the order email) are one line, by tracking number. Nothing is asked
@@ -130,4 +130,4 @@ def report(year: int = Query(0, ge=0, le=2200)):
         a, b = r.get("from") or {}, r.get("to") or {}
         w.writerow([_cell(x) for x in (r["date"], r["direction"], r["carrier_name"], r.get("service") or "", r["number"], a.get("name", ""), shipping.line(a, name=False), b.get("name", ""),
                                        shipping.line(b, name=False), r.get("weight") or "", f"{r['postage']:.2f}" if r.get("postage") else "", r["delivered_on"] or "", r["note"])])
-    return Response("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="Packages {y["year"]} (OneNAS).csv"'})
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="Packages {y["year"]} (Nasby).csv"'})

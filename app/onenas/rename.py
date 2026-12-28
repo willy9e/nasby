@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, livephoto, organize
+from . import accounts, activity, config, db, livephoto, organize, sensitive
 from .routes.common import _id
 
 router = APIRouter()
@@ -52,6 +52,11 @@ def render(pattern, it, n):
     out = re.sub(r"(\s*[-_.,]\s*){2,}", lambda m: " - " if "-" in m.group(0) else m.group(0).strip()[0] + " ", out)
     out = re.sub(r"^[\s\-_.,]+|[\s\-_.,]+$", "", out)
     return organize.cut(out[:180], 200).rstrip(" .")          # 200 bytes: the ending and a (2) come on top
+
+
+def _its_own(path: str, to: str) -> bool:
+    """Whether a file's new name is the one it has, but for the capitals: to some disks plan.pdf is Plan.pdf already."""
+    return organize._respelled(organize._full(path), organize._full(to))
 
 
 def plan(c, ids, pattern, start=1):
@@ -92,7 +97,7 @@ def plan(c, ids, pattern, start=1):
                 base, ends = posixpath.join(posixpath.dirname(it["path"]), stem), [ext, *names.ends.get(it["id"], [])]
                 at, k = base, 2
                 while any((at + e).lower() in taken for e in ends) or (at + ext != it["path"] and (
-                        os.path.exists(os.path.join(config.DATA_ROOT, at + ext)) or names.anothers(it, at + ext))):
+                        os.path.exists(os.path.join(config.DATA_ROOT, at + ext)) and not _its_own(it["path"], at + ext) or names.anothers(it, at + ext))):
                     at = f"{base} ({k})"
                     k += 1
                 taken.update((at + e).lower() for e in ends)
@@ -124,7 +129,7 @@ def apply(request: Request, body: dict = Body(...)):
                     skipped.append({"id": r["id"], "reason": r["error"]})
                 continue
             try:
-                organize.move(c, r["from"], r["to"], item_id=r["id"], batch=batch)
+                organize.move(c, r["from"], r["to"], unique=not _its_own(r["from"], r["to"]), item_id=r["id"], batch=batch)
             except (organize.MoveError, OSError) as e:
                 skipped.append({"id": r["id"], "reason": str(e)[:200]})
                 continue
@@ -173,7 +178,11 @@ def undo_batch(batch: str) -> dict[str, Any]:
         raise HTTPException(400, "bad batch")
     done, mine, skipped = 0, 0, []
     with db.connect() as c:
+        all_of_it = c.execute("SELECT from_path, to_path FROM moves WHERE batch=%s AND undone_at IS NULL", (batch,)).fetchall()
+        organize.wait_for_rename(c, *{p for m in all_of_it for p in (m["from_path"], m["to_path"])})
+    with db.connect() as c, accounts.by_now(c):
         sc, sp = accounts.view_sql(c, "from_path", "to_path")
+        sc += sensitive.moves_sql(c)            # nor is one counted, or named as skipped, that this account is made not to see
         moves = c.execute(f"SELECT id, from_path, to_path FROM moves WHERE batch=%s AND undone_at IS NULL{sc} ORDER BY id DESC", (batch, *sp)).fetchall()
         with _one_at_a_time(c, batch) as free:
             for m in moves:

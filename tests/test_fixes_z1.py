@@ -73,7 +73,7 @@ def _refused(c, *paths):
 # ---------------------------------------------------------------- links
 def test_a_link_in_a_folder_isnt_followed_out_of_it(imp, tmp_path):
     """What a link in the folder led to was copied into Imports, where everybody reads it who may look in there: a file outside
-    OneNAS's folders, one in a locked folder, one in somebody's private folder."""
+    Nasby's folders, one in a locked folder, one in somebody's private folder."""
     (tmp_path / "env").write_text("the key to everything")
     _put("Y2/Vault/passport.txt", "the passport's number")
     _put("Y2/Else/mine.txt", "somebody else's")
@@ -133,7 +133,7 @@ def test_a_folder_that_leads_away_or_is_locked_isnt_an_export(imp, tmp_path):
     _link(str(tmp_path / ONE), f"Y2/{ONE}")
     _link("Vault/Takeout", "Y2/Takeout 2")
     for rel in ("Y2/Takeout", f"Y2/{ONE}"):
-        assert "leads out of OneNAS's folders" in _refused(imp, rel)
+        assert "leads out of Nasby's folders" in _refused(imp, rel)
     for rel in ("Y2/Vault/Takeout", "Y2/Takeout 2"):
         assert "is in a locked folder" in _refused(imp, rel)
     # and a locked one further down is passed over, and that's told
@@ -183,11 +183,11 @@ def test_a_folder_thats_left_out_of_onenas_stays_out_of_imports_too(imp, monkeyp
     for rel in ("note.txt", "Old laptop/Letters/a.txt", "Papers/b.txt", "Papers/Secret/c.txt", "Papers/Secret of the sea/d.txt"):
         _put(f"{src}/{rel}", rel)
     _link("../Papers/Secret/c.txt", f"{src}/Links/c.txt")
-    _put(f"{src}/Takeout/Drive/e.txt", "an export, which can well be left out so that nothing is in OneNAS twice")
+    _put(f"{src}/Takeout/Drive/e.txt", "an export, which can well be left out so that nothing is in Nasby twice")
     st = _run(imp, [src])
     assert _tree("Imports") == ["Imports/All/Papers/Secret of the sea/d.txt", "Imports/All/Papers/b.txt", "Imports/All/note.txt", "Imports/Google Drive/e.txt"], (st, _tree("Imports"))
     told = dict(x.split(": ", 1) for x in st["errors"])
-    assert set(told) == {"All/Old laptop", "All/Papers/Secret", "All/Links/c.txt"} and all("left out of OneNAS" in told[x] for x in ("All/Old laptop", "All/Papers/Secret")), st
+    assert set(told) == {"All/Old laptop", "All/Papers/Secret", "All/Links/c.txt"} and all("left out of Nasby" in told[x] for x in ("All/Old laptop", "All/Papers/Secret")), st
     # chosen itself, or something in it, it's what is wanted
     st = _run(imp, [f"{src}/Old laptop/Letters", f"{src}/Papers/Secret"])
     assert st["imported"] == 2 and not st["errors"] and {"Imports/Letters/a.txt", "Imports/Secret/c.txt"} <= set(_tree("Imports")), (st, _tree("Imports"))
@@ -559,7 +559,7 @@ MADE = (datetime.now().replace(day=1) - timedelta(days=45)).replace(day=15, hour
 
 
 def _older():
-    """What's here was brought by an older OneNAS, a day after its export was made: that wrote down nothing about it."""
+    """What's here was brought by an older Nasby, a day after its export was made: that wrote down nothing about it."""
     from onenas import db, scanner
     with db.connect() as c:
         scanner.scan(c)
@@ -580,7 +580,7 @@ def test_photos_that_an_older_onenas_brought_are_put_right_by_a_new_export_too(i
     if read:
         _read()
     _older()
-    # somebody has given one another name, put one in another month, given two another date, and had OneNAS put one there
+    # somebody has given one another name, put one in another month, given two another date, and had Nasby put one there
     os.rename(os.path.join(NAS, f"{was}/IMG_2.jpg"), os.path.join(NAS, f"{was}/beach.jpg"))
     os.makedirs(os.path.join(NAS, other))
     os.rename(os.path.join(NAS, f"{was}/IMG_3.jpg"), os.path.join(NAS, f"{other}/IMG_3.jpg"))
@@ -614,7 +614,7 @@ def test_photos_that_an_older_onenas_brought_are_put_right_by_a_new_export_too(i
 
 
 @pytest.mark.parametrize("read", [True, False], ids=["read", "not read yet"])
-@pytest.mark.parametrize("older, days", [(False, 70), (False, -70), (True, 70), (True, 1)], ids=["later", "earlier", "an older OneNAS's, later", "an older OneNAS's, earlier that month"])
+@pytest.mark.parametrize("older, days", [(False, 70), (False, -70), (True, 70), (True, 1)], ids=["later", "earlier", "an older Nasby's, later", "an older Nasby's, earlier that month"])
 def test_a_photo_thats_in_two_peoples_exports_doesnt_go_to_and_fro(imp, read, older, days):
     """Each has a record of it, with a date of its own. It has gone by the first one's, and was never without."""
     from onenas import db, scanner
@@ -768,7 +768,7 @@ def test_a_folder_that_gets_locked_is_forgotten_there_too(imp):
 @pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="no ffmpeg here")
 def test_a_video_from_a_camera_that_knows_no_zone(imp, monkeypatch, tmp_path):
     """It writes the time on its clock into the video and calls that UTC. One from the last evening of the month went to the
-    month before or after, hours off, while OneNAS reads the same video rightly where it lies."""
+    month before or after, hours off, while Nasby reads the same video rightly where it lies."""
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()
     try:

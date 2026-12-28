@@ -48,7 +48,8 @@ import { actions as phoneActions } from "./phone";
 import { actions as formActions } from "./form";
 import { actions as checkActions } from "./check";
 import { actions as tipActions } from "./tips";
-import { HEX, pickAccent } from "./appearance";
+import { HEX, pickAccent, themeMenu } from "./appearance";
+import { onTop } from "./boxes";
 import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast } from "./dom";
 import { itemsHTML, layoutButtons } from "./items";
 import { closePalette, openPalette, paletteKey } from "./palette";
@@ -58,7 +59,7 @@ import { rvhBar, viewReview } from "./review";
 import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
 import { scanUpload } from "./scan";
-import { closeFacets, megabytes, usualMode, usualSort } from "./search";
+import { closeFacets, closeSuggest, megabytes, usualMode, usualSort } from "./search";
 import { actReload, cfgPreview, offsiteHTML } from "./security";
 import { S } from "./state";
 import { pref } from "./prefs";
@@ -77,6 +78,8 @@ const TICKS = ["pick", "albumPick", "simPick", "trPick"];
 document.addEventListener("click", e => {
   const el = (e.target as Element).closest<ActEl>("[data-act]");
   if (!el || el.tagName === "SELECT" || (el.tagName === "INPUT" && !TICKS.includes(el.dataset.act ?? ""))) return;
+  // A press on the icon inside a disabled button still reaches here, so the button itself decides
+  if ((e.target as Element).closest("button")?.disabled) return;
   const fn: Action | undefined = (A as Actions)[el.dataset.act ?? ""] ?? XA[el.dataset.act ?? ""]; if (!fn) return;
   if (el.tagName === "A" && el.getAttribute("href") === "javascript:void 0") e.preventDefault();
   if (el.dataset.act === "open" && S.selecting && el.classList.contains("it")) { const ck = $<HTMLInputElement>(".ck", el); ck.checked = !ck.checked; return A.pick(ck, e); }
@@ -121,7 +124,7 @@ document.addEventListener("change", e => {
   const file = el.id === "cfgFile" ? el.files?.[0] : undefined;
   if (file) {
     const f = file; el.value = "";
-    if (f.size > 5e6) { toast("That file is too big to be a OneNAS settings file"); return; }
+    if (f.size > 5e6) { toast("That file is too big to be a Nasby settings file"); return; }
     f.text().then((text: string) => { S.cfgFile = { text, name: f.name, replace: false }; cfgPreview(); });
   }
   if (el.name === "cfgMode" && S.cfgFile) { S.cfgFile.replace = el.value === "replace"; cfgPreview(); }
@@ -135,21 +138,29 @@ document.addEventListener("change", e => {
 });
 
 $("#qform").addEventListener("submit", e => {
-  e.preventDefault(); $("#q").blur();
+  e.preventDefault(); $("#q").blur(); closeSuggest();           // the suggestions would lie over what was found
   const q = $<HTMLInputElement>("#q").value.trim(); const { route } = parseHash();
   route === "search" ? setParams({ q, sort: "", exact: "" }) : go("search", q ? { q } : {});
 });
 
-// Escape takes away the box that lies over the page, but not one with something that's shown only once (data-once: the recovery codes, a
-// new phone's key): that one stays until its own button is pressed, as when another page opens (closeBoxes in main.ts).
+// Escape takes away the box that lies over the page, the one on top where one lies over another (a signature, over the page of a PDF), a photo on the
+// whole screen, or a folder's menu, a page's options or the colors. It goes as a click beside it takes it, so a box that waits for an answer gets its no.
+// One with something that's shown only once (data-once: the recovery codes, a new phone's key) stays until its own button is pressed, as when another
+// page opens (closeBoxes in main.ts), and nothing goes from under it.
+const escapeBox = () => {
+  const box = onTop() ?? $maybe<HTMLElement>(".popmenu, .optpop, .themepop"); if (!box) return false;
+  if (box.matches(".themepop")) themeMenu();                                       // closed the way it was opened
+  else if (box.dataset.once === undefined) { box.click(); box.remove(); }
+  return true;
+};
 document.addEventListener("keydown", e => {
-  const menu = e.key === "Escape" ? $maybe<HTMLDetailsElement>(".bmore[open]") : null;      // Browse's More, before what's under it
+  const menu = e.key === "Escape" && !onTop() ? $maybe<HTMLDetailsElement>(".bmore[open]") : null;      // Browse's More, before what's under it
   if (menu) { menu.open = false; $("summary", menu).focus(); return; }
-  if (!pref("ui.shortcuts")) { if (e.key === "Escape") { $maybe(".modal-bg:not([data-once])")?.remove(); if ($("#pv").classList.contains("open")) closePreview(); } return; }
+  if (!pref("ui.shortcuts")) { if (e.key === "Escape" && !escapeBox() && $("#pv").classList.contains("open")) closePreview(); return; }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); $maybe(".palette") ? closePalette() : openPalette(); return; }
   if ($maybe(".palette")) return paletteKey(e);
-  if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName ?? "")) { e.preventDefault(); $("#q").focus(); }
-  if (e.key === "Escape") { const m = $maybe(".modal-bg:not([data-once])"); if (m) m.remove(); else if ($("#pv").classList.contains("open")) closePreview(); else closeFacets(); }
+  if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName ?? "") && !onTop()) { e.preventDefault(); $("#q").focus(); }
+  if (e.key === "Escape" && !escapeBox()) { if ($("#pv").classList.contains("open")) closePreview(); else closeFacets(); }
 });
 
 // What this page's buttons and links do (see events.ts)
@@ -170,7 +181,7 @@ const build = () => ({
   scan: () => guard(async () => { await api("/api/scan", { method: "POST" }); toast("Scan queued; the worker picks it up within a minute."); }),
   moreMenu: () => {
     const bg = document.createElement("div"); bg.className = "modal-bg";
-    bg.innerHTML = `<div class="modal moremenu">${moreGroups().map(g => `${g.label ? `<h3>${esc(g.label)}</h3>` : ""}<div class="nav${g.id === "System" && !g.label ? " navlast" : ""}">${g.items.map(i => `<a href="${esc(i.href)}">${icon(i.icon)}${esc(i.label)}${i.badge}</a>`).join("")}</div>`).join("")}
+    bg.innerHTML = `<div class="modal moremenu" aria-label="More">${moreGroups().map(g => `${g.label ? `<h3>${esc(g.label)}</h3>` : ""}<div class="nav${g.id === "System" && !g.label ? " navlast" : ""}">${g.items.map(i => `<a href="${esc(i.href)}">${icon(i.icon)}${esc(i.label)}${i.badge}</a>`).join("")}</div>`).join("")}
       ${S.saved.length ? `<h3>Saved searches</h3><div class="saved">${S.saved.map(s => `<a href="javascript:void 0" data-act="runSaved" data-id="${s.id}">${icon("star")}${esc(s.name)}</a>`).join("")}</div>` : ""}</div>`;
     bg.onclick = e => { if (e.target === bg || tgtEl(e).closest("a[href]")) bg.remove(); };
     document.body.appendChild(bg);

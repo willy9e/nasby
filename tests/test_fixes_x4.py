@@ -161,7 +161,7 @@ def test_files_of_one_name_that_arrive_at_the_same_moment_are_both_kept(cl, monk
 
 
 def _taken_meanwhile(monkeypatch, rel, look=1):
-    """Right after OneNAS has seen (for the `look`th time) that nothing is called this, somebody saves a file of that
+    """Right after Nasby has seen (for the `look`th time) that nothing is called this, somebody saves a file of that
     name from their computer."""
     folder, name = os.path.split(_full(rel))
     looks = []
@@ -231,8 +231,8 @@ WAYS = {"a link": (lambda cl: _anon().put(_link(cl), params={"name": "a.txt"}, c
 @pytest.mark.parametrize("links", [True, False])
 @pytest.mark.parametrize("way", WAYS)
 def test_a_name_that_is_taken_while_a_file_is_on_its_way_isnt_taken_from_it(cl, monkeypatch, way, links):
-    """Between OneNAS's look for a free name and the moment it takes it, somebody saves a file of that name from their
-    computer, or the other half of OneNAS (mail, the inbox) does. It was replaced, without a word anywhere."""
+    """Between Nasby's look for a free name and the moment it takes it, somebody saves a file of that name from their
+    computer, or the other half of Nasby (mail, the inbox) does. It was replaced, without a word anywhere."""
     from onenas import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(intake, "_ocrmypdf", lambda src, dst, image=False: _write(os.path.relpath(dst, _root()), b"%PDF-1.7 with text"))
@@ -312,7 +312,7 @@ def test_a_link_that_leads_nowhere_keeps_its_name(cl):
 
 # ---------------------------------------------------------------- a scan's original, put back
 def _searchable(rel, original, body=b"%PDF-1.7 with text"):
-    """A scan that OneNAS made searchable: the copy at `rel`, its original kept. The file's id and the conversion's."""
+    """A scan that Nasby made searchable: the copy at `rel`, its original kept. The file's id and the conversion's."""
     from onenas import db
     i = _file(rel, body)
     _write(f"_originals/{original}", JPEG)
@@ -375,7 +375,7 @@ def test_the_original_of_a_scan_whose_copy_is_gone_sends_nobody_elses_file_to_th
 
 
 def _scanner(monkeypatch):
-    """A scanner that saves into the inbox, and OneNAS as it makes what comes in there searchable. What saves a scan."""
+    """A scanner that saves into the inbox, and Nasby as it makes what comes in there searchable. What saves a scan."""
     from onenas import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(config, "OCR_INBOX", True)
@@ -412,7 +412,7 @@ def test_an_original_thats_put_back_in_the_inbox_stays_as_it_is(cl, monkeypatch)
 
 def test_the_next_scan_of_the_same_name_isnt_taken_for_the_copy(cl, monkeypatch):
     """The copy was taken out of the inbox over the network, and the scanner had saved the next scan under its name before
-    OneNAS looked again: for the index that's the same file. "Put the original back" sent the new scan to the Trash."""
+    Nasby looked again: for the index that's the same file. "Put the original back" sent the new scan to the Trash."""
     from onenas import db, intake, scanner
     scanned = _scanner(monkeypatch)
     scanned("Inbox/scan.pdf", b"%PDF-1.7 page one")
@@ -504,24 +504,24 @@ def _set(sql, *args):
 
 
 def _moved_there(folder):
-    """What was made for a folder is for this one now, as one from before OneNAS refused it. Each way to send to it."""
+    """What was made for a folder is for this one now, as one from before Nasby refused it. Each way to send to it."""
     for table in ("device_keys", "upload_links"):
         _set(f"UPDATE {table} SET folder = %s", folder)
 
 
 def test_a_phones_files_dont_go_into_the_trash_nor_where_onenas_keeps_its_own(cl):
     """Add a phone took a folder in the Trash: what it sent was deleted for good with the Trash, days later. In
-    _originals or .onenas-versions it stayed, but no list in OneNAS ever showed it."""
+    _originals or .onenas-versions it stayed, but no list in Nasby ever showed it."""
     for bad in OURS:
         r = cl.post("/api/phone", json={"name": "p", "folder": bad})
-        assert (r.status_code, r.json()) == (400, {"detail": "OneNAS keeps that folder for itself"}), bad
+        assert (r.status_code, r.json()) == (400, {"detail": "Nasby keeps that folder for itself"}), bad
     assert cl.get("/api/phone").json()["devices"] == [] and _names("") == ["In"]
     # and the key somebody has for one already says so, instead of taking the file
     h = _phone(cl)
     for bad in OURS:
         _moved_there(bad)
         r = _anon().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=h)
-        assert (r.status_code, r.json()) == (400, {"detail": "OneNAS keeps that folder for itself"}), bad
+        assert (r.status_code, r.json()) == (400, {"detail": "Nasby keeps that folder for itself"}), bad
     assert _names("") == ["In"]
     # a folder of one's own, whatever it's called further down, takes them
     for good in ("In/Trash", "New/_to_delete"):
@@ -545,7 +545,7 @@ def test_a_file_is_no_folder_for_a_phone(cl):
 
 def test_neither_an_upload_link_nor_a_scan_nor_browse_puts_anything_there(cl, monkeypatch, tmp_path_factory):
     """The same folders were taken by everything else that's told where files are to go."""
-    said = {"detail": "OneNAS keeps that folder for itself"}
+    said = {"detail": "Nasby keeps that folder for itself"}
     link, doc, pdf, page = _link(cl), _file("In/a.txt"), _file("In/a.pdf", _pdf("one")), _page(cl, monkeypatch, tmp_path_factory)
     for bad in OURS:
         os.makedirs(_full(bad), exist_ok=True)
@@ -615,7 +615,7 @@ def test_a_scan_isnt_saved_where_a_file_has_the_folders_name(cl, monkeypatch, tm
     for folder in ("In/Papers", "In/Papers/2026"):
         r = save(folder=folder)
         assert (r.status_code, r.json()) == (400, {"detail": "In/Papers is a file, and files can only go into a folder"}), folder
-    # the folder OneNAS picks itself is no other
+    # the folder Nasby picks itself is no other
     monkeypatch.setattr(config, "INBOX_FOLDER", "In/Papers")
     assert (save().status_code, save().json()) == (400, {"detail": "In/Papers is a file, and files can only go into a folder"})
     assert _names("In") == ["Papers"] and _read("In/Papers") == b"a file"
@@ -713,7 +713,7 @@ def test_a_link_into_a_private_folder_is_no_way_into_it_for_others(cl, monkeypat
 
 
 def test_a_link_leads_where_it_leads(cl, monkeypatch, tmp_path_factory):
-    """To the Trash, to OneNAS's own folders and into an app's library nothing goes through a link either. To any
+    """To the Trash, to Nasby's own folders and into an app's library nothing goes through a link either. To any
     other folder it's a way like every other, as it was."""
     page, doc, pdf = _page(cl, monkeypatch, tmp_path_factory), _file("In/a.txt"), _file("In/a.pdf", _pdf("one"))
     for name, to in (("Bin", "_to_delete/In"), ("Kept", "_originals"), ("Catalog", "Photos/2025.lrdata/1"), ("Pics", "Photos")):
@@ -816,7 +816,7 @@ def test_no_answer_says_which_folders_are_in_a_private_or_a_locked_one(cl):
             assert a.status_code in (400, 404) and (a.status_code, a.json()) == (b.status_code, b.json()), (way, real, a.text, b.text)
     # a folder one may know of is still said not to be there
     for r in (ed.post("/api/upload-links", json={"folder": "In/Nothing"}), ed.post("/api/shares", json={"path": "In/Nothing"})):
-        assert (r.status_code, r.json()) == (400, {"detail": "Pick a folder inside OneNAS"})
+        assert (r.status_code, r.json()) == (400, {"detail": "Pick a folder inside Nasby"})
 
 
 def test_an_upload_link_reaches_no_further_than_who_made_it(cl):
@@ -868,7 +868,7 @@ def _mode(rel):
 
 
 def _whose(monkeypatch, refused=False):
-    """What OneNAS gives to somebody: {path: their uid and gid}. As root it may; as another user it's told no."""
+    """What Nasby gives to somebody: {path: their uid and gid}. As root it may; as another user it's told no."""
     given = {}
 
     def chown(path, uid, gid, **k):
@@ -896,7 +896,7 @@ def _filed(cl, rel):
 
 @pytest.mark.parametrize("root", [True, False])
 def test_a_folder_onenas_makes_belongs_to_who_the_folder_around_it_does(cl, monkeypatch, tmp_path_factory, root):
-    """A folder OneNAS made was its own user's, root's on most, and only for that one to change: over the NAS's own file
+    """A folder Nasby made was its own user's, root's on most, and only for that one to change: over the NAS's own file
     sharing nobody could put anything into it, rename it or delete it."""
     from onenas import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In/Inbox/New")
@@ -927,7 +927,7 @@ def test_a_folder_onenas_makes_belongs_to_who_the_folder_around_it_does(cl, monk
     assert {p: oct(_mode(p)) for p in made} == dict.fromkeys(made, oct(0o775))
     whose = {p: (os.stat(_full(os.path.dirname(p))).st_uid, os.stat(_full(os.path.dirname(p))).st_gid) for p in made}
     assert {p: given.get(p) for p in made} == whose and whose["In/New"][0] == me[0]
-    # nothing that was there is given to anybody, and the Trash stays OneNAS's own
+    # nothing that was there is given to anybody, and the Trash stays Nasby's own
     assert not set(given) & (was | {"In", ".", "_to_delete"})
     given.clear()
     assert cl.post("/api/fs/trash", json={"item_ids": [_file("In/New/b.txt")]}).json()["trashed"] == 1
@@ -940,7 +940,7 @@ def test_a_folder_onenas_makes_belongs_to_who_the_folder_around_it_does(cl, monk
 
 @pytest.mark.parametrize("root", [True, False])
 def test_a_file_that_comes_in_belongs_to_who_its_folder_does(cl, monkeypatch, tmp_path_factory, root):
-    """What came from a phone, through an upload link, from a scan or out of an export was OneNAS's own user's, and could
+    """What came from a phone, through an upload link, from a scan or out of an export was Nasby's own user's, and could
     be read by everybody on the NAS and changed by nobody."""
     os.makedirs(_full("Imports/Google Drive"))
     for folder, rights in (("In", 0o770), ("Imports/Google Drive", 0o750)):
@@ -958,7 +958,7 @@ def test_a_file_that_comes_in_belongs_to_who_its_folder_does(cl, monkeypatch, tm
 
 
 def test_what_is_moved_to_another_drive_stays_whose_it_was(cl, monkeypatch):
-    """There it's copied, and the copy was OneNAS's own user's: a file or folder that was moved to an added drive, or
+    """There it's copied, and the copy was Nasby's own user's: a file or folder that was moved to an added drive, or
     deleted from one and put back, could no longer be changed by whoever it belonged to."""
     doc = _file("In/a.txt")
     _write("In/Box/Sub/b.txt")
@@ -985,7 +985,7 @@ def test_what_is_moved_to_another_drive_stays_whose_it_was(cl, monkeypatch):
 
 @pytest.mark.parametrize("root", [True, False])
 def test_a_pdf_changed_in_place_stays_whose_it_was(cl, monkeypatch, root):
-    """Pages turned or taken out, something blacked out, a signature, a form: the PDF that came back was OneNAS's own
+    """Pages turned or taken out, something blacked out, a signature, a form: the PDF that came back was Nasby's own
     user's. Whoever it belonged to couldn't save over it from their computer, and what only they could read all could."""
     doc = _file("In/lease.pdf", _pdf("one", "two"))
     os.chmod(_full("In/lease.pdf"), 0o640)
@@ -1145,7 +1145,7 @@ TOO_LONG = {"detail": "That name is too long. Use a shorter one."}
 
 
 def test_a_name_thats_too_long_is_refused_in_words(cl, monkeypatch):
-    """A name of more than 200 letters was turned down before OneNAS's own check, with a list where the pages expect a
+    """A name of more than 200 letters was turned down before Nasby's own check, with a list where the pages expect a
     sentence: "couldn't upload 1 (….pdf: [object Object])", and no more than that on an upload link's page."""
     os.makedirs(_full("Drop"))
     link, named = _link(cl), _link(cl, "Drop", ask_name=True)
@@ -1214,7 +1214,7 @@ def test_a_file_that_cant_be_moved_doesnt_hold_up_the_other_sure_ones(cl, monkey
         assert _names("Rentals") == ["b.txt", "c.txt"] and _names("In") == ["a.txt"]
         # the one that stayed says why, in Review's history, and isn't tried again by itself
         said = {r["from_path"]: (r["status"], r["error"]) for r in c.execute("SELECT from_path, status, error FROM suggestions").fetchall()}
-        assert said == {"In/a.txt": ("failed", "[Errno 28] No space left on device"), "In/b.txt": ("approved", None), "In/c.txt": ("approved", None)}
+        assert said == {"In/a.txt": ("failed", "The NAS is full"), "In/b.txt": ("approved", None), "In/c.txt": ("approved", None)}
         assert intake.auto_file(c) == 0
 
 
@@ -1302,7 +1302,7 @@ def _left_out(rel, patterns):
 
 @pytest.mark.parametrize("real", [False, pytest.param(True, marks=pytest.mark.skipif(not shutil.which("rclone"), reason="rclone not installed"))])
 def test_a_file_thats_still_on_its_way_in_isnt_copied_off_site(cl, monkeypatch, tmp_path_factory, real):
-    """What OneNAS is still writing has a hidden name of its own, in the folder it's for. The nightly copy left out OneNAS's
+    """What Nasby is still writing has a hidden name of its own, in the folder it's for. The nightly copy left out Nasby's
     folders of such names, but not its files: half a film went off-site, and stayed there as a deleted file for weeks."""
     from onenas import config, db, offsite, offsite_files
     for k in ("OFFSITE_KIND", "OFFSITE_BUCKET", "OFFSITE_KEY_ID", "OFFSITE_SECRET", "OFFSITE_PASSPHRASE", "FILES_OFFSITE"):

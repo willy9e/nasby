@@ -1,4 +1,4 @@
-"""OneNAS stops dead in the middle of a move, at every step of every kind of one (organize.py). Whatever comes next, a scan, the
+"""Nasby stops dead in the middle of a move, at every step of every kind of one (organize.py). Whatever comes next, a scan, the
 hourly emptying of the Trash, somebody who asks for the same once more: when it's settled (organize.recover) each file is there
 once, the app says where, and what was known about it is known again."""
 import contextlib
@@ -352,7 +352,7 @@ def test_cut_short_at_any_step(nas, other, monkeypatch, kind, d):
 
 
 def test_a_bulk_rename_that_was_cut_short_is_undone_as_one(nas, other, monkeypatch):
-    """Three files at once, and OneNAS is gone when the second has its new name: History has those two, as one thing to undo."""
+    """Three files at once, and Nasby is gone when the second has its new name: History has those two, as one thing to undo."""
     ids = _box("R")
     known = {i: _knows(i) for i in ids}
     stops(other, nas, "_record 2", f"cl.post('/api/rename/apply', json={{'ids': {ids}, 'pattern': '{{name}} x'}})")
@@ -443,7 +443,7 @@ def test_an_original_that_was_being_put_back(nas, other, monkeypatch, d, kind):
 # ---------------------------------------------------------------- the copies that Duplicates and Clean-up send away
 def test_a_copy_that_was_being_set_aside_for_another(nas, other, monkeypatch):
     """It's in the Trash or where it was. And when the one that was to stay has gone with it (they were one file, reached in two
-    ways, and OneNAS was stopped before it had looked), it comes back."""
+    ways, and Nasby was stopped before it had looked), it comes back."""
     from onenas import extract
     for n, (at, d, lost) in enumerate((at, d, lost) for at in ("_begin+", "keep", "_transfer", "_record", "_after") for d in ("", DISK + "/")
                                       for lost in ((False, True) if at == "_record" else (False,))):
@@ -487,7 +487,7 @@ def test_a_private_folder_that_was_getting_its_new_name(nas, other, monkeypatch)
 
 def test_a_folder_that_was_getting_another_spelling_of_its_name(nas, other, monkeypatch):
     """kim that is to be Kim, on Linux and on a disk that takes the two for one: it says yes to that and does nothing, so the
-    folder goes there by way of a name in between (organize._respell), which is where it is when OneNAS stops half way."""
+    folder goes there by way of a name in between (organize._respell), which is where it is when Nasby stops half way."""
     from onenas import accounts
     _write("Same/x.txt")
     if not os.path.isdir(_full("sAME")):
@@ -565,7 +565,7 @@ def test_two_that_settle_at_once_do_each_thing_once(nas, other, monkeypatch):
 
 
 def test_another_disk_in_a_volumes_place_and_a_container_that_cant_tell(nas, other, monkeypatch, tmp_path_factory):
-    """The inbox's container doesn't see which disks the NAS has (storage._knows): the stick that's plugged in now is for it the
+    """A container that isn't given the state folder doesn't see which disks the NAS has (storage._knows): the stick that's plugged in now is for it the
     volume a file was on its way to, and the file is at neither end. It leaves that to the web app, which waits for the disk."""
     from onenas import db, organize, storage
     i, away = _known("C/a.jpg"), str(tmp_path_factory.mktemp("away") / "its disk")

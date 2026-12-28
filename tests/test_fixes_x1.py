@@ -1,5 +1,5 @@
 """Fixes to the backup service, restoring a backup and Move to another NAS: a restore or its undo that fails or is
-cut short while two databases change places leaves OneNAS as it was, or says that it's in place, and loses none of
+cut short while two databases change places leaves Nasby as it was, or says that it's in place, and loses none of
 the copies that are kept; and when two folders had a file of the same name, the tags stay that belong to the one
 that's really there."""
 import contextlib
@@ -18,7 +18,7 @@ import yaml
 
 from conftest import ROOT, TEST_PASSWORD, client, reset_db
 from test_backups import _env, _run
-from test_fixes_t3 import nas  # noqa: F401  (nas is a fixture: a small OneNAS database, and backup/backup.sh working on it)
+from test_fixes_t3 import nas  # noqa: F401  (nas is a fixture: a small Nasby database, and backup/backup.sh working on it)
 
 NAS = "/tmp/nas2"
 SCRIPT = os.path.join(ROOT, "backup", "backup.sh")
@@ -58,7 +58,7 @@ printf '%s\\n' "$sql" | real "$@"
 
 @contextlib.contextmanager
 def _somebody_stays(nas, tmp_path):
-    """Somebody is in OneNAS's database and isn't out in time, as when the disk is too busy: what the script does to
+    """Somebody is in Nasby's database and isn't out in time, as when the disk is too busy: what the script does to
     end the connections has no effect."""
     held = subprocess.Popen(["psql", "-d", nas.db, "-qAtc", "SELECT pg_sleep(300)"], env=nas.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -80,7 +80,7 @@ def _rows(nas, db):
 
 
 def _both(nas):
-    """What OneNAS has now, and what's kept to go back to."""
+    """What Nasby has now, and what's kept to go back to."""
     return _rows(nas, nas.db), _rows(nas, f"{nas.db}_before_restore")
 
 
@@ -199,7 +199,7 @@ exec "{shutil.which("psql")}" "$@"
 
 
 def test_a_name_that_cant_be_given_back_yet_is_given_back_later(nas, tmp_path):
-    """OneNAS's database is without its name, as an older version left it, and somebody is in it: that was tried once,
+    """Nasby's database is without its name, as an older version left it, and somebody is in it: that was tried once,
     and never again."""
     pg = lambda q: nas.sql(q, "postgres")
     name, before, _ = nas.names
@@ -229,8 +229,8 @@ def test_with_no_database_at_all_it_says_so(nas):
 
 
 def test_a_backup_that_cant_be_told_to_wait_for_the_files_isnt_put_in_place(nas, tmp_path):
-    """A restored OneNAS doesn't scan before it's said that the files are here too. That's written into it just before
-    the two change places. When it couldn't be, they did so all the same, and OneNAS would have scanned at once and
+    """A restored Nasby doesn't scan before it's said that the files are here too. That's written into it just before
+    the two change places. When it couldn't be, they did so all the same, and Nasby would have scanned at once and
     forgotten every file that isn't here yet, with its tags."""
     nas.add("d")
     with _meddled(nas, tmp_path, "echo 'psql: error: FATAL:  the database system is in recovery mode' >&2; exit 2", "'move_waiting'"):
@@ -241,7 +241,7 @@ def test_a_backup_that_cant_be_told_to_wait_for_the_files_isnt_put_in_place(nas,
 
 
 def test_what_an_older_version_left_in_the_middle_is_put_right(nas):
-    """It changed the names one by one. Stopped in between, it left OneNAS's database closed, or without its name."""
+    """It changed the names one by one. Stopped in between, it left Nasby's database closed, or without its name."""
     pg = lambda q: nas.sql(q, "postgres")
     name, before, new = nas.names
     left = lambda doing: (nas.st / "restore-status.json").write_text('{"state":"running","message":"%s","items":3,"at":"2026-12-01T03:00:00Z"}' % doing)
@@ -323,7 +323,7 @@ def _gone(nas, tmp_path, *tools):
 
 def test_what_was_restored_until_the_database_went_away_is_cleared_when_its_back(nas, tmp_path):
     """Postgres ran out of memory in the middle of a restore: it couldn't be asked to remove the half of it either, and
-    that stayed, up to the size of all that OneNAS knows."""
+    that stayed, up to the size of all that Nasby knows."""
     nas.add("d")
     with _gone(nas, tmp_path, "pg_restore", "dropdb"):
         said, _ = nas.script(nas.dump)
@@ -352,7 +352,7 @@ def test_what_had_been_kept_until_a_restore_is_cleared_when_the_database_is_back
 
 
 def test_a_restore_asked_for_long_ago_isnt_carried_out_when_the_service_comes_back(nas):
-    """Asked for just as the backup service stopped, and it was started again days later: OneNAS has gone on meanwhile."""
+    """Asked for just as the backup service stopped, and it was started again days later: Nasby has gone on meanwhile."""
     asked = nas.st / "restore-request"
     for ask in (nas.dump, "undo"):
         nas.add("d")
@@ -646,7 +646,7 @@ def test_the_way_back_is_there_for_as_long_as_the_copy_is(cl, tmp_path, monkeypa
 
 
 def test_the_page_goes_on_asking_how_a_restore_ends():
-    """OneNAS doesn't answer while two databases change places. What the page showed then had another name than the one
+    """Nasby doesn't answer while two databases change places. What the page showed then had another name than the one
     it looks for, so it stopped asking: why the restore had failed wasn't said, nor was the way back there."""
     js = _page("movein.ts")
     drawn = re.findall(r"return `<div ([^>]*)>", js[js.index("export function moveHTML("):js.index("async function redraw(")])

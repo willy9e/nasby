@@ -1,6 +1,6 @@
 <p align="center"><img src="app/onenas/static/brand/mark.svg" width="96" alt=""></p>
 
-<h1 align="center">OneNAS</h1>
+<h1 align="center">Nasby</h1>
 
 <p align="center"><i>Everything on your NAS, in one place.</i></p>
 
@@ -66,7 +66,7 @@ sudo bash install.sh
 It finds the right folders for your NAS, asks which folder to organize and which port to use,
 creates a random database password, and starts everything. The first build takes 5 to 15 minutes.
 Then open `http://your-nas:8484` (use the NAS's IP address or LAN name) and create your
-password: OneNAS always needs one, and nothing else opens until it's set. Then a short setup wizard
+password: Nasby always needs one, and nothing else opens until it's set. Then a short setup wizard
 turns on what you want and connects Immich, email and the rest.
 
 Run the same command again any time to repair or reinstall. Your settings, database and index are
@@ -81,16 +81,16 @@ file. No SSH and nothing to download first.
 2. Paste this in ([`onenas-install.yml`](onenas-install.yml)) and change the lines marked `<--`:
 
 ```yaml
-# Installs OneNAS from your NAS's Docker app: paste this in as a new project called onenas-install,
-# change the lines marked "<--" and start it. It sets everything up in APPDATA/onenas, starts OneNAS's
+# Installs Nasby from your NAS's Docker app: paste this in as a new project called onenas-install,
+# change the lines marked "<--" and start it. It sets everything up in APPDATA/onenas, starts Nasby's
 # own containers and then stops, which is normal: its log ends with the address to open.
-# Start it again any time to repair OneNAS or bring it up to date; your settings and index are kept.
+# Start it again any time to repair Nasby or bring it up to date; your settings and index are kept.
 name: onenas-install
 services:
   install:
     image: docker:29-cli
     restart: "no"
-    network_mode: host          # to see when OneNAS answers, and at which address
+    network_mode: host          # to see when Nasby answers, and at which address
     environment:
       NAS_ROOT: /volume1/your-folder      # <-- the folder to organize
       APPDATA: /volume1/docker            # <-- where your containers keep their data (it has to exist)
@@ -101,7 +101,7 @@ services:
       # <-- The volume both folders are on, the same on each side of the colon. If they're on
       #     different volumes, add a line for the other one.
       - /volume1:/volume1
-      # Lets it build and start OneNAS's containers
+      # Lets it build and start Nasby's containers
       - /var/run/docker.sock:/var/run/docker.sock
     command:
       - sh
@@ -115,8 +115,8 @@ services:
 3. Start it. The first time takes 5 to 15 minutes; the project's log shows how far it is and ends with
    the address to open, `http://your-nas:8484`.
 
-`onenas-install` then stops, and OneNAS runs in containers of its own, in a project called `onenas`. You
-can delete `onenas-install`, or keep it and start it again to repair OneNAS. Updates install from
+`onenas-install` then stops, and Nasby runs in containers of its own, in a project called `onenas`. You
+can delete `onenas-install`, or keep it and start it again to repair Nasby. Updates install from
 Settings → Updates.
 
 - **On a UGREEN**, a shared folder is `/volume1/<its name>`. Your personal folder is `/home/<you>`: to
@@ -125,7 +125,7 @@ Settings → Updates.
   `/share` and `/share/Container`, on Unraid `/mnt/user` and `/mnt/user/appdata`, on TrueNAS SCALE
   `/mnt/<pool>` and `/mnt/<pool>/apps`.
 - It's given Docker's socket, which is full control of Docker, because it builds and starts the other
-  containers. OneNAS's updater has it for the same reason.
+  containers. Nasby's updater has it for the same reason.
 
 ### Option 3: by hand on any Linux machine
 
@@ -151,7 +151,7 @@ docker compose up -d --build
 **The AI add-on** (Add-ons → AI) writes a summary of each file, copes with odd layouts and messy scans,
 files better, and answers questions in Ask. Two ways to run it, from its page:
 
-- **On this NAS**: one click. OneNAS starts Ollama in a container of its own and downloads a small model
+- **On this NAS**: one click. Nasby starts Ollama in a container of its own and downloads a small model
   (`gemma4:e2b`), about 8 GB in all and 13 GB on disk. It uses about 5 GB of memory while it reads, so it
   needs a NAS with 8 GB or more (16 GB is comfortable), and takes roughly 15 to 30 seconds a file, in the
   background.
@@ -192,7 +192,7 @@ read-only access to your files), `intake` (inbox, email, searchable PDFs, cloud 
 - **The first run is slow** on a big NAS: every file is read once, newest first. Progress is on
   the Status page. If the AI's computer is asleep, text is still read and the AI's part waits for it.
 - **What moves your files:** you do, with suggestions you approve, renaming, moving and deleting in
-  Browse, clean-ups, duplicates you set aside, and changes you confirm in Ask. By itself OneNAS moves
+  Browse, clean-ups, duplicates you set aside, and changes you confirm in Ask. By itself Nasby moves
   files only with inbox auto-filing and automations (both off until you set them up) and when it makes
   a scan searchable (the original goes to `_originals`). A file going to another drive is copied, read
   back and compared before the original is removed. Moves of files can be undone from History.
@@ -204,9 +204,9 @@ read-only access to your files), `intake` (inbox, email, searchable PDFs, cloud 
 
 ## Updates
 
-When a new version is pushed here, an **Update** button appears at the top of OneNAS. Settings →
+When a new version is pushed here, an **Update** button appears at the top of Nasby. Settings →
 Updates shows what changed and installs it. If the new version fails to build, it rolls back. You
-can also re-run `install.sh`. Versions are listed in [CHANGELOG.md](CHANGELOG.md). OneNAS looks for a
+can also re-run `install.sh`. Versions are listed in [CHANGELOG.md](CHANGELOG.md). Nasby looks for a
 new version once a day by default; Settings → Updates can make that once a week, once a month or
 never. It only tells you; nothing installs until you click Update.
 
@@ -220,15 +220,15 @@ GitHub token with read-only "Contents" access (Settings → Updates).
 
 ## Backups
 
-OneNAS backs up its own data every night: the database (tags, summaries, key details, filing
+Nasby backs up its own data every night: the database (tags, summaries, key details, filing
 history, rules and settings) and its `.env`. Your files aren't copied; back them up the way you
-already do. The newest 14 are kept in `backups` inside OneNAS's folder. Status shows the last
+already do. The newest 14 are kept in `backups` inside Nasby's folder. Status shows the last
 one and has a **Back up now** button.
 
 Put them on a different disk or share so a failed drive can't take them too: set
 `BACKUP_DIR=/volume2/backups/onenas` in `.env` and run `install.sh` again. `BACKUP_HOUR` and
 `BACKUP_KEEP` change when it runs and how many it keeps. The files hold your settings,
-including saved keys, so they're readable only by root, or by the user you run OneNAS as (`PUID`).
+including saved keys, so they're readable only by root, or by the user you run Nasby as (`PUID`).
 
 Every 30 days the newest backup is also restored into a scratch database and read back, so you
 know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last passed and has a
@@ -237,10 +237,10 @@ know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last 
 ### Putting a backup back
 
 Settings → Backups → Move to a new NAS lists the backups on this NAS, each with **Put back**. What
-OneNAS has now is kept, so you can go back to it.
+Nasby has now is kept, so you can go back to it.
 
 If you can't get to that page, ask the backup service for it yourself, with the name the backup has in
-`backups`, or in the folder that `BACKUP_DIR` in `.env` names (from OneNAS's folder on the NAS):
+`backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
 ```bash
 cd /volume1/docker/onenas
@@ -250,10 +250,10 @@ echo onenas-2026-12-20_0300.dump | sudo tee state/restore-request
 
 It starts within seconds. `cat state/restore-status.json` shows how it's going: `swapped` or `done` means
 it's in place, `failed` says why it isn't, and nothing was changed then. Sign in with the password from the
-backup and say in Settings → Backups that your files are here, and OneNAS scans again. With `undo` for a
+backup and say in Settings → Backups that your files are here, and Nasby scans again. With `undo` for a
 name, it goes back to what was there before.
 
-On a new NAS, before installing: create OneNAS's folder (for example `/volume1/docker/onenas`), and
+On a new NAS, before installing: create Nasby's folder (for example `/volume1/docker/onenas`), and
 copy the backup's `.env` into it as `.env` (it has the database password and names the backup
 expects). `BACKUP_DIR` in it names the backup folder of the old NAS: change it if that's to be
 somewhere else here, and copy the `.dump` into that folder, which is where the backup service looks.
@@ -271,7 +271,7 @@ keeps a copy without them, as `onenas-<date>.settings.json`.
 Settings → Backups → Off-site copy also sends each nightly backup somewhere that isn't this NAS:
 S3-compatible storage (Backblaze B2, Wasabi, Amazon S3, Cloudflare R2, MinIO) or another computer
 or NAS over SFTP. It's encrypted with your passphrase before it leaves (rclone crypt), and only
-OneNAS's own backup files are ever deleted there, to keep the newest N.
+Nasby's own backup files are ever deleted there, to keep the newest N.
 
 To restore one on any computer, install [rclone](https://rclone.org/install/) and, with the same
 details you entered:
@@ -291,12 +291,13 @@ Then restore the `.dump` and `.env` as described above. Without the passphrase t
 ## Bit-rot check and earlier versions
 
 Every 30 days each file is re-read, slowly (about 30 MB/s, in short turns), and compared with the
-checksum OneNAS took when it first read it. A file whose contents changed while its size and date
+checksum Nasby took when it first read it. A file whose contents changed while its size and date
 didn't was damaged on the disk, not edited; it shows on Status and Home and sends an alert
-(Settings → Connections → Alerts, "Trouble with the disks"). `INTEGRITY_DAYS` changes how often, 0 stops
-it.
+(Settings → Connections → Alerts, "Trouble with the disks"). So does a whole drive, as one problem,
+when nothing on it can be read for a day though its folders still show. `INTEGRITY_DAYS` changes how
+often files are re-read, 0 stops it.
 
-OneNAS also keeps a copy of each version of your PDFs and Office documents (`VERSIONS_KEEP`, 10
+Nasby also keeps a copy of each version of your PDFs and Office documents (`VERSIONS_KEEP`, 10
 per file; files up to `VERSIONS_MAX_MB`, 25 MB) in `.onenas-versions` in your files folder, stored
 once per content. Open or put back a version from a file's details; a damaged file can be put back
 from one. Settings → Backups shows the space used; `VERSIONS=off` stops it. These copies are on the
@@ -319,8 +320,8 @@ it, since an encrypted one that isn't unlocked looks just like that: it follows 
 there's something in it. The copy of a drive you took off the list in Drives & folders stays too:
 files that come into a folder of the same name later are added to it, and an older version never
 takes the place of a newer one there. When a drive gets another place in
-Drives & folders, the NAS has put another disk at its place, you've restored a backup of OneNAS, or
-there are copies already where yours are to go (from the NAS you had before, say), OneNAS looks
+Drives & folders, the NAS has put another disk at its place, you've restored a backup of Nasby, or
+there are copies already where yours are to go (from the NAS you had before, say), Nasby looks
 whether what was copied is still there. If more than a few files aren't, or are only there as an
 older version, nothing is cleared out of that copy, none of the nights since then goes, and what's
 there now is added, until you press **The old files may go** on that page.
@@ -328,14 +329,14 @@ there now is added, until you press **The old files may go** on that page.
 ## Home folders
 
 Each account gets a folder in `Users/` (`HOMES_FOLDER`), named after it. Other accounts can't see
-inside it or change anything in it anywhere in OneNAS: Browse, Search, Ask, Coming up, Review, History,
+inside it or change anything in it anywhere in Nasby: Browse, Search, Ask, Coming up, Review, History,
 the Trash, Duplicates, Status and add-ons. Filing never moves a file out of one by itself, not even
 because of a rule. The owner sees everything, as for every folder. Renaming an account renames its folder.
 To give `Users` itself another name or place, rename or move it in Browse: what's in it stays private.
 
 ## Add-ons
 
-OneNAS's core is what everyone needs. Add-ons add pages for particular jobs; add them from
+Nasby's core is what everyone needs. Add-ons add pages for particular jobs; add them from
 **Manage add-ons** in the menu (or during setup) and remove them the same way.
 
 | Add-on | What it adds |
@@ -343,7 +344,7 @@ OneNAS's core is what everyone needs. Add-ons add pages for particular jobs; add
 | Rentals | A page for each property (documents by year, units and leases, rent received by month, income and expenses by Schedule E line), and **Bank**: your bank's exports (OFX, QFX, QBO or CSV) read, each transaction tagged to a property and line and paired with its receipt. Leases ending show in Coming up. |
 | Taxes | Each year's tax documents in one list and one zip for your accountant, with what came last year but not yet this year (and each rental's year, with Rentals). |
 | AI | A written summary of each file, better details and filing, hard scans read, Immich photos described, and **Ask**. Runs on this NAS with one click, or with Ollama on another computer. See [Recognizing and reading](#recognizing-and-reading-with-and-without-ai). |
-| Remote access | OneNAS away from home without opening ports: Tailscale, Cloudflare Tunnel or Pangolin, set up from its page. See [Away from home](#away-from-home). |
+| Remote access | Nasby away from home without opening ports: Tailscale, Cloudflare Tunnel or Pangolin, set up from its page. See [Away from home](#away-from-home). |
 | Household | **Inventory**: what you own, with receipts, photos and serial numbers, and a claim pack to download. **Upkeep**: the jobs that come round again (furnace filter, gutters, smoke alarms…), how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up. |
 | Vehicles | Each car's registration, insurance and inspection dates, a service log (fill it from receipts that mention the car), mileage, spending by year, and reminders by miles or months. |
 | Subscriptions | Recurring charges found in receipts and bills (and bank exports, with Rentals): cost per month and year, next charge, price rises, what you mean to cancel, and free trials ending. |
@@ -355,9 +356,9 @@ OneNAS's core is what everyone needs. Add-ons add pages for particular jobs; add
 | Shipping | Every package from the labels on the NAS: sent and received by year, a Track button that opens the carrier's own page with the number filled in, an address book made from the labels, and a spreadsheet. |
 | Travel | Trips with their bookings, found among the confirmations, tickets and itineraries on the NAS, and a check that each traveler's passport is valid for 6 months after the trip (from Family & pets, or a passport document). Trips and passport problems show in Coming up. |
 
-An add-on is downloaded from the same GitHub repository and version as OneNAS itself (the
+An add-on is downloaded from the same GitHub repository and version as Nasby itself (the
 `UPDATE_REPO` in `.env`, at tag `v<version>`), and each file is checked against the SHA-256 in its
-list before it's used. It updates when OneNAS does. Removing one hides its pages and keeps what you
+list before it's used. It updates when Nasby does. Removing one hides its pages and keeps what you
 entered, unless you choose to delete that too; your files are never touched. A NAS that was set up
 before add-ons existed gets the ones it already has data for (Rentals and Taxes if you have
 properties, Household if you have items in its inventory, AI if you used Ollama) the first time it starts after updating.
@@ -384,7 +385,7 @@ History takes it back. Backups, photo folders and home videos are left alone.
   which is easy on the NAS. Anything else (HEVC in some browsers, AVI, a smaller size) is converted
   while you watch, on the NAS's graphics chip if it has an Intel or AMD one that can (up to 4K), or else
   on the processor (up to 1080p, which needs a reasonably fast NAS). Status → Check everything says
-  which one yours uses and how fast it is. If you run OneNAS as another user (`PUID`), it also needs
+  which one yours uses and how fast it is. If you run Nasby as another user (`PUID`), it also needs
   the chip's group in `.env` (`RENDER_GID`); `install.sh` fills that in.
 - **Copies of DVDs**: a folder with `VIDEO_TS` in it is one movie, named after the folder, and its pieces play as one
   video. It's converted while you watch. The disc's menus and its own subtitles aren't shown.
@@ -405,15 +406,15 @@ up totals by themselves don't here. For a PDF without boxes, use Edit pages → 
 
 ## Staying current
 
-- **OneNAS**: Settings → Updates tells you about new versions; nothing installs until you click.
+- **Nasby**: Settings → Updates tells you about new versions; nothing installs until you click.
 - **The programs inside it** (ffmpeg, LibreOffice, Ghostscript…): fetched again about once a month at
-  4 in the morning (`TZ`), and tried before OneNAS switches to them. Turn it off, or do it now, in
+  4 in the morning (`TZ`), and tried before Nasby switches to them. Turn it off, or do it now, in
   Settings → Updates. Its log is `state/system-refresh.log`. The database isn't touched.
 - **Tika** (reads documents): its settings are in `tika/tika-config.json` and its copies for one, three and
   four files at a time (`tika-config-N.json`; keep them the same otherwise). Raise `TIKA_CONFIG` in
   `docker-compose.yml` along with a change there, so every NAS starts Tika again to read them.
 - **What it's built from** (Python packages, Tika, base images): fixed versions, raised through pull
-  requests from Dependabot (`.github/dependabot.yml`) that CI tests, and shipped in OneNAS's releases.
+  requests from Dependabot (`.github/dependabot.yml`) that CI tests, and shipped in Nasby's releases.
 
 ## Looking after itself
 
@@ -431,15 +432,15 @@ up totals by themselves don't here. For a PDF without boxes, use Edit pages → 
 
 ## If something doesn't work
 
-Status → **Check everything** tries each part of OneNAS and says what to do about what fails.
+Status → **Check everything** tries each part of Nasby and says what to do about what fails.
 
 ## Moving to a new NAS
 
 1. On the old NAS: Settings → Backups → Move to a new NAS → Download the backup.
 2. Copy your files to the new NAS, in the same folders, with whatever tool you like.
-3. Install OneNAS on the new NAS. On the first setup page, open "Moving from another NAS?" and choose
+3. Install Nasby on the new NAS. On the first setup page, open "Moving from another NAS?" and choose
    the file. Sign in with your old password.
-4. OneNAS shows how many of your files it finds, folder by folder; if a folder has another name now, say
+4. Nasby shows how many of your files it finds, folder by folder; if a folder has another name now, say
    which. It doesn't scan, or touch the off-site copy, until you say the files are there.
 
 Settings in `.env` (folders, ports, extra drives) belong to each NAS and don't come along.
@@ -474,7 +475,7 @@ filter, not a guarantee. `SENSITIVE_CHECK=false` (Settings → AI → Smart feat
 
 **Pictures and thumbnails**: AVIF, JPEG XL, JFIF, JPEG 2000, APNG, QOI, TGA and ICO are pictures
 like any other. Word, Excel, PowerPoint and OpenDocument files show their first page (their own
-preview if they carry one, else drawn by LibreOffice inside the OneNAS image); fonts show a type
+preview if they carry one, else drawn by LibreOffice inside the Nasby image); fonts show a type
 sample, comic books (.cbz) their cover, and EPS files their drawing.
 
 ## Drives & folders
@@ -483,9 +484,9 @@ Settings → **Drives & folders** (also a step in the setup wizard) lists every 
 with its size, how full it is and which drives it's on. The main folder (`NAS_ROOT` in `.env`) is
 always indexed; tick any other volume, such as a second pool or a USB drive, to index it too. It
 then appears in Browse as a folder of its own at the top, and moves between it and the rest work
-like any other. Applying that restarts OneNAS's containers once: the updater writes
+like any other. Applying that restarts Nasby's containers once: the updater writes
 `state/drives.compose.yml`, which `COMPOSE_FILE` in `.env` adds to every `docker compose` in
-OneNAS's folder. A drive that's unplugged, or has another disk in its place, keeps its files in the
+Nasby's folder. A drive that's unplugged, or has another disk in its place, keeps its files in the
 index until it's back. Meanwhile nothing is moved onto it, and what's sent to a folder on it isn't
 taken. The same goes for the main folder when it's empty after a restart, as an encrypted one is
 until it's unlocked.
@@ -509,7 +510,7 @@ use Scanning, further down the page.)
 
 ### RAID and storage pools
 
-OneNAS doesn't create or change RAID: your NAS's own storage manager does. It reads the layout the
+Nasby doesn't create or change RAID: your NAS's own storage manager does. It reads the layout the
 NAS's kernel keeps (mdadm's `/proc/mdstat`, btrfs in `/sys/fs/btrfs`, ZFS pool states, LVM) every
 few minutes, and shows each pool on Status and in Drives & folders: its RAID level, its drives,
 and whether it's healthy, checking, degraded or rebuilding (with progress and time left). A pool
@@ -538,7 +539,7 @@ where they are.
 
 ## Apps
 
-**Apps** in the menu lists every Docker container on the NAS (OneNAS's own, Immich, Tailscale,
+**Apps** in the menu lists every Docker container on the NAS (Nasby's own, Immich, Tailscale,
 Home Assistant…): running or stopped, healthy or not, how long it's been up and how often it
 restarted, its CPU and memory, its ports, and whether a newer image is published for its tag
 (checked once a day). You can restart one or read its recent log. The updater, which already has
@@ -546,24 +547,24 @@ Docker's socket, reads all this; the web container still has none.
 
 ## Security
 
-- OneNAS can open any file in the folder you give it, so it always needs a password (at least 12
+- Nasby can open any file in the folder you give it, so it always needs a password (at least 12
   characters, not a common one). The first person to open a new install creates it, so open it
-  yourself right after installing. Keep the port on your home network; to open OneNAS from
+  yourself right after installing. Keep the port on your home network; to open Nasby from
   elsewhere, use [Remote access](#away-from-home). Don't forward it to the internet.
 - Forgot the password? Set up Settings → Accounts → Password reset by email beforehand, then use
-  "Forgot password?" on the sign-in page. Or, in the OneNAS folder on the NAS, run
+  "Forgot password?" on the sign-in page. Or, in the Nasby folder on the NAS, run
   `docker compose exec web python -m onenas.reset_password`.
 - Sign-ins last 30 days. Signing out, or changing the password (which needs the current one),
   ends them on the server. After 5 wrong passwords, that address waits 15 minutes.
 - Two-step sign-in (Settings → Accounts) adds a code from an authenticator app, with recovery
   codes for a lost phone. The same page lists the signed-in browsers and an activity log of
   sign-ins, opened files, moves and setting changes. Passkeys need an https address (Remote
-  access gives OneNAS one), so they aren't offered while OneNAS is reached over plain http.
-- Changes can only come from OneNAS's own page: requests from other websites are refused.
+  access gives Nasby one), so they aren't offered while Nasby is reached over plain http.
+- Changes can only come from Nasby's own page: requests from other websites are refused.
 - The calendar feed and Home Assistant links contain a private token, because those apps can't sign
   in. Anyone with the link can read what they show. Make a new link in Settings → Connections if
   one leaks.
-- Passwords, API keys and tokens are stored in OneNAS's database and never shown again in the
+- Passwords, API keys and tokens are stored in Nasby's database and never shown again in the
   page. Bank exports keep only the last 4 digits of account numbers.
 
 ## Away from home
@@ -571,35 +572,35 @@ Docker's socket, reads all this; the web container still has none.
 Add **Remote access** on the Add-ons page and pick a way in. Each runs in a small container of its own,
 there only while it's turned on, and nothing is opened on your router.
 
-| | Who can open OneNAS | Good for | Keep in mind |
+| | Who can open Nasby | Good for | Keep in mind |
 |---|---|---|---|
 | **Tailscale** (recommended) | Only your own devices, with the Tailscale app | You and your family | Its free plan is for personal use |
 | **Cloudflare Tunnel** | Anyone can open shared links | Share links for everyone, on a domain you have at Cloudflare | No uploads over 100 MB on its Free and Pro plans, limits on streaming video, and Cloudflare can see what passes through |
 | **Pangolin** | Anyone can open shared links | The same, through a server you rent or their cloud | |
 
-- **Tailscale**: press Connect, sign in to Tailscale once, and OneNAS gets an address like
+- **Tailscale**: press Connect, sign in to Tailscale once, and Nasby gets an address like
   `https://onenas.tail1234.ts.net`. That's a real https address, so passkeys (Face ID, Touch ID, Windows
-  Hello), offline files and adding OneNAS to a phone's home screen work there. If your network doesn't have
+  Hello), offline files and adding Nasby to a phone's home screen work there. If your network doesn't have
   HTTPS certificates on yet, the page gives you the link to turn them on. Tailscale signs machines out
-  every few months unless you choose "Disable key expiry" for OneNAS there; Coming up reminds you.
+  every few months unless you choose "Disable key expiry" for Nasby there; Coming up reminds you.
   A Headscale server of your own works too (without https).
 - The **public** ones need two-step sign-in on first. Point the tunnel at `http://web:8090`: that opens shared links and
   upload pages, and nothing else. Leave Cloudflare Access and Pangolin's own sign-in off for that address, or the people
-  you send links to can't open them. `http://web:8080` opens all of OneNAS: there, do let one of those two ask who's there first.
+  you send links to can't open them. `http://web:8080` opens all of Nasby: there, do let one of those two ask who's there first.
 - Shared links use the public address by themselves when one is on. Alerts and phones keep theirs; "Use it in alerts and
-  links" on Tailscale's card changes that one. OneNAS tests the public address when it's set up, once a day and when you
+  links" on Tailscale's card changes that one. Nasby tests the public address when it's set up, once a day and when you
   press "Test it", and says what's in the way.
 
 **Doing it yourself.** With Tailscale already on the NAS, `tailscale serve --bg http://127.0.0.1:8484` gives
-OneNAS an https address too. Behind that or any reverse proxy of your own, set `ONENAS_TRUSTED_PROXIES` in
-`.env` to the address the proxy has for OneNAS (for example `172.18.0.1`, or a network like
-`172.18.0.0/16`). OneNAS then tells visitors apart by what the proxy says in `X-Forwarded-For`; without it,
+Nasby an https address too. Behind that or any reverse proxy of your own, set `ONENAS_TRUSTED_PROXIES` in
+`.env` to the address the proxy has for Nasby (for example `172.18.0.1`, or a network like
+`172.18.0.0/16`). Nasby then tells visitors apart by what the proxy says in `X-Forwarded-For`; without it,
 five wrong passwords from anyone lock out everyone who comes in that way.
 
 ## More people and sharing
 
-- **Your account**: the first page of a new OneNAS asks for your name, the name you sign in with, a password and,
-  if you like, an email address. A OneNAS from before that asks once after you sign in; your password alone, or
+- **Your account**: the first page of a new Nasby asks for your name, the name you sign in with, a password and,
+  if you like, an email address. A Nasby from before that asks once after you sign in; your password alone, or
   the name `owner`, keeps working. All of it is in Settings → Accounts, with two-step sign-in, passkeys and the
   places you're signed in.
 - **Accounts for others** (Settings → Accounts): give family or a friend their own sign-in and a role.
@@ -609,20 +610,20 @@ five wrong passwords from anyone lock out everyone who comes in that way.
   | Viewer | Open and search files, and use Ask |
   | Contributor | Also add files |
   | Editor | Also organize, edit, delete and share files, and open add-on pages |
-  | Admin | Run OneNAS with you. Only the owner can give this role |
+  | Admin | Run Nasby with you. Only the owner can give this role |
 
   Under the role is a switch for each of those things, so a role is where you start and not all there is. Anyone but
   an Admin can be kept to some folders: nothing outside them shows, in search either. Everyone has a private folder
   where they can always add, change and delete. An account can have a last day, and be turned off for a while.
 - **What stays the owner's**: an Admin sees every file outside locked folders, private folders included, and can
   change settings and accounts. They can't change the owner's account or another Admin's, open locked folders or see
-  that there are any, download or restore a backup, or move OneNAS. The server checks every
+  that there are any, download or restore a backup, or move Nasby. The server checks every
   address against a list of who may use it, so anything new is closed until it's on that list.
 - **Share links**: from a file's details (Share) or a folder in Browse. Anyone with the link can
   see that file or folder (nothing beside it) until it ends (1 day to a year) or you turn it off. The Share box says
   before the link is made who can open it: anyone with the link, or only people on your Tailscale or home network.
   "View only" hides the download button, though people can still save what they can see.
-- **Sign-in alerts**: with Alerts on, you're told when someone signs in from a browser OneNAS hasn't
+- **Sign-in alerts**: with Alerts on, you're told when someone signs in from a browser Nasby hasn't
   seen, or after several wrong passwords.
 
 ## Configuration

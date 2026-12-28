@@ -1,11 +1,11 @@
 """What changed: each scan records files added, changed (new size or date) and gone; moves and
-renames come from OneNAS's own move log. The page shows them by day and by folder, newest first.
+renames come from Nasby's own move log. The page shows them by day and by folder, newest first.
 
 When a lot changes or disappears within an hour (MASS_CHANGE files), or files start getting names
 ransomware uses (.locked, .encrypted, "HOW_TO_DECRYPT"), you get an alert: that's how encrypting
 malware or a sync gone wrong looks, and the sooner you know the more your backups can save.
 
-The same alert puts OneNAS on hold (hold()): the off-site copy, clearing out old versions and
+The same alert puts Nasby on hold (hold()): the off-site copy, clearing out old versions and
 emptying the Trash all wait, so the good copies aren't replaced by damaged ones, until you say on
 What changed (or Home) that the changes were yours.
 """
@@ -18,7 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from . import accounts, activity, config, db, locked
+from . import accounts, activity, config, db, locked, sensitive
 
 log = logging.getLogger("onenas.changes")
 router = APIRouter()
@@ -49,7 +49,7 @@ def record_scan(conn, start, gone, swapped=()) -> None:
 
 
 def held(conn) -> dict[str, Any] | None:
-    """Why OneNAS is on hold ({at, text, by}), or None when it isn't."""
+    """Why Nasby is on hold ({at, text, by}), or None when it isn't."""
     try:
         v = json.loads(db.get_state(conn, "safety_hold") or "null")
         return v if isinstance(v, dict) else None
@@ -137,6 +137,7 @@ def get_changes(request: Request, days: int = Query(7, ge=1, le=KEEP_DAYS), kind
     with db.connect() as c:
         es, eargs = locked.view_sql(c, request, "path")
         ms, margs = locked.view_sql(c, request, "from_path", "to_path")
+        es, ms = es + sensitive.events_sql(c), ms + sensitive.moves_sql(c)         # nor a picture that this account is made to hide
         rows = c.execute(f"""SELECT at, kind, path, NULL::text AS to_path, size FROM file_events WHERE at >= %s{es}
                              UNION ALL
                              SELECT moved_at AS at, CASE WHEN to_path LIKE '\\_to\\_delete/%%' THEN 'deleted' ELSE 'moved' END,

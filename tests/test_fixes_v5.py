@@ -53,7 +53,7 @@ def _mounted(*paths):
 # ---------------------------------------------------------------- Drives & folders
 def test_save_leaves_a_drive_thats_unplugged_on_the_list(nas):
     """Save sends the list of volumes it reads from the table's rows. A drive that was unplugged had none, so saving
-    anything on the page took it off the list, and OneNAS forgot its files with their tags, without a word."""
+    anything on the page took it off the list, and Nasby forgot its files with their tags, without a word."""
     _mounted(T7)
     assert nas.post("/api/storage/drives", json={"drives": [{"path": T7, "name": "T7"}]}).status_code == 200
     _mounted()
@@ -82,7 +82,7 @@ def test_save_leaves_the_folders_to_leave_out_when_the_drives_cant_be_read(nas):
 
 
 def test_the_page_asks_before_onenas_forgets_a_volumes_files(nas):
-    """Unticking a volume, or typing another name for its folder, went through at once, and with it OneNAS forgot every
+    """Unticking a volume, or typing another name for its folder, went through at once, and with it Nasby forgot every
     file under the old name, tags and all. The page asks first now, by the NAS's own rule: the folders' names."""
     from onenas import db
 
@@ -103,7 +103,7 @@ def test_the_page_asks_before_onenas_forgets_a_volumes_files(nas):
     asks = _part(s, "function forgets(", "\n}\n")
     assert "want.some(w => w.path === d.path || w.name === d.name)" in asks            # off the list
     assert "now.name !== d.name" in asks                                              # still on it, under another name
-    assert "OneNAS forgets the files on " in asks and "are read in again as " in asks  # and it says what that means
+    assert "Nasby forgets the files on " in asks and "are read in again as " in asks  # and it says what that means
     send = _part(s, "async function applyDrives(", "\n}\n")
     assert re.search(r"const (\w+) = forgets\(want\);\s+if \(\1 && !confirm\(\1\)\) return;", send)
     assert send.index("forgets(want)") < send.index('api("/api/storage/drives"')      # before anything is sent
@@ -135,7 +135,7 @@ def test_a_stick_thats_mounted_somewhere_else_can_have_its_folder_back(nas):
 
 def test_a_page_thats_still_open_doesnt_take_off_a_volume_added_somewhere_else(nas):
     """The page sends the whole list, as it has it. A volume that was added since the page was opened, with the iPhone app or
-    in another window, isn't in that: any change made here took it off again, and OneNAS forgot its files. Nothing was
+    in another window, isn't in that: any change made here took it off again, and Nasby forgot its files. Nothing was
     asked either, because the page went by its own old list."""
     from onenas import db
     camera = "/mnt/@usb/sdd1"
@@ -186,7 +186,7 @@ def test_a_page_opened_while_the_drives_are_being_applied_waits_for_them(nas):
 
 
 def test_the_drives_page_is_drawn_again_without_losing_whats_typed():
-    """After "Index the ticked volumes" the page stayed as it was: no word that OneNAS restarts, and "Not indexed" on the
+    """After "Index the ticked volumes" the page stayed as it was: no word that Nasby restarts, and "Not indexed" on the
     volume just added. And wherever it was drawn again, or reloaded when the drives were ready, whatever was ticked or typed
     and not saved yet was gone. "Look again" drew it six seconds later, over whatever page was open by then."""
     s = _src("storage.ts")
@@ -296,7 +296,7 @@ DUCK = "\U0001F986"          # one character to the NAS; JavaScript's .length sa
 
 
 def test_a_passphrase_of_emoji_is_counted_as_the_nas_counts_it(nas):
-    """Four to seven emoji passed the page's own "at least 8 characters", so the OneNAS password was asked for and
+    """Four to seven emoji passed the page's own "at least 8 characters", so the Nasby password was asked for and
     typed, and only then did the NAS refuse the passphrase."""
     def export(phrase):
         return nas.post("/api/config-backup/export", json={"passphrase": phrase, "password": TEST_PASSWORD})

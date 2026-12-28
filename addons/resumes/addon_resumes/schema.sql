@@ -1,6 +1,6 @@
 -- Tables of the Resumes add-on (made when it's added; safe to run every start)
 -- Resumes are found among the documents; these are your corrections: whose it is, resume or cover
--- letter, the current one, or not a resume at all. A document OneNAS missed can be added the same way.
+-- letter, the current one, or not a resume at all. A document Nasby missed can be added the same way.
 CREATE TABLE IF NOT EXISTS resume_marks (
     item_id  BIGINT PRIMARY KEY,
     person   TEXT,

@@ -8,7 +8,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, config, db, meaning, setup, targets
+from onenas import accounts, config, db, meaning, scanner, setup, targets
 
 from . import local
 from .ollama import within
@@ -26,7 +26,7 @@ def _owner() -> None:
 def _value(key: str, v: Any) -> Any:
     """A field as it's saved, or a no in the words Settings has for it."""
     try:
-        return config.SETTINGS[key][1](v)
+        return config.checked(key, v)
     except (TypeError, ValueError):
         raise HTTPException(400, f"bad value for {key}")
 
@@ -111,7 +111,8 @@ def test(body: dict = Body(...)):
 def speed(body: dict = Body(...)):
     """How many files a minute a model manages on that computer, asked one or several at a time. It reads
     a few documents that are already read, again, and saves nothing: a way to try a smaller model for
-    filing, or more at once, before settling on it."""
+    filing, or more at once, before settling on it. None that's listed by another road to a locked drive:
+    the AI never gets to see what's locked (scanner.locked_roads)."""
     _owner()
     import time
     from concurrent.futures import ThreadPoolExecutor
@@ -123,8 +124,9 @@ def speed(body: dict = Body(...)):
     many = _value("ai_parallel", body.get("parallel"))
     with db.connect() as c:
         rows = [dict(r) for r in c.execute(
-            """SELECT id, path, name, ext, kind, size, text_content, meta, locked, category, tags, ocr_source, vision_requested, read_by FROM items
-               WHERE kind = ANY(%s) AND octet_length(coalesce(text_content, '')) >= 400 ORDER BY mtime DESC NULLS LAST LIMIT 4""",
+            f"""SELECT id, path, name, ext, kind, size, text_content, meta, locked, category, tags, ocr_source, vision_requested, read_by FROM items
+                WHERE kind = ANY(%s) AND octet_length(coalesce(text_content, '')) >= 400{scanner.unlocked_sql("path")}
+                ORDER BY mtime DESC NULLS LAST LIMIT 4""",
             (["pdf", "document", "spreadsheet", "presentation", "email"],))]
     if len(rows) < 2:
         raise HTTPException(400, "There aren't enough documents with text in them yet to measure with.")

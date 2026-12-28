@@ -18,9 +18,9 @@ export function addonsHTML() {
   const d = S.xs, owner = !S.cfg.me || S.cfg.me.owner;
   if (!d) return `<p class="muted small">Couldn't load the list of add-ons.</p>`;
   requestAnimationFrame(watchFolds);        // once it's on the page, the long descriptions can be measured
-  return `<p class="small muted">OneNAS keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs. They come from the same place as OneNAS's updates and update with it. Removing one keeps its data unless you say otherwise.</p>
+  return `<p class="small muted">Nasby keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs. They come from the same place as Nasby's updates and update with it. Removing one keeps its data unless you say otherwise.</p>
     ${d.error ? `<div class="card note small" style="margin-bottom:10px">${esc(d.error)} <a href="javascript:void 0" data-act="xRetry">Try again</a></div>` : ""}
-    ${d.pending.length ? `<div class="card note small" style="margin-bottom:10px">This NAS has data for ${d.pending.map(p => `<b>${esc(p)}</b>`).join(", ")}, but OneNAS couldn't download ${d.pending.length === 1 ? "that add-on" : "those add-ons"} yet. Add ${d.pending.length === 1 ? "it" : "them"} below to see that data again.</div>` : ""}
+    ${d.pending.length ? `<div class="card note small" style="margin-bottom:10px">This NAS has data for ${d.pending.map(p => `<b>${esc(p)}</b>`).join(", ")}, but Nasby couldn't download ${d.pending.length === 1 ? "that add-on" : "those add-ons"} yet. Add ${d.pending.length === 1 ? "it" : "them"} below to see that data again.</div>` : ""}
     <div class="xlist">${d.addons.map(x => `<div class="card xcard ${x.installed ? "on" : ""}"><div class="row"><span class="xic">${icon(x.icon || "box")}</span><div class="grow"><b>${esc(x.name)}</b>${x.installed ? ` <span class="chip">${x.running ? "added" : "added, not running"}</span>` : ""}
         <div class="small">${esc(x.summary)}</div></div>
         ${owner ? x.installed ? `<button class="sm" data-act="xRemove" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Remove</button>` : `<button class="sm primary" data-act="xAdd" data-id="${esc(x.id)}">${icon("plus")} Add</button>` : ""}</div>

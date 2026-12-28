@@ -87,8 +87,20 @@ export function showField(part: string, label: string) {
   bringUp(el?.closest<HTMLElement>(".field") ?? el ?? sec, !!el);
 }
 
+const unseen = (e: Element) => e.closest<HTMLElement>("[hidden], .hidden");
+
+/** Where to look for a box that isn't shown until something else is chosen (a bucket's name, before the off-site copy goes to one): where that is
+ *  chosen. The part that's folded away names it (data-by). What nothing on the page can show is only for somebody else: then it's the whole part. */
+function inSight(box: HTMLElement) {
+  const away = unseen(box); if (!away) return box;
+  const sec = box.closest<HTMLElement>(".wsec, #wz"), by = away.dataset.by;
+  const choice = sec && by ? $maybe(`[data-k="${by}"], #${by}`, sec)?.closest<HTMLElement>(".field, label") : null;
+  return choice && !unseen(choice) ? choice : sec ?? box;
+}
+
 /** Bring a part of the page into sight, out of "More options" when it's in there, and point it out for a moment */
 export function bringUp(box: HTMLElement, one = true) {
-  for (let p: HTMLElement | null = box; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
-  setTimeout(() => { box.scrollIntoView({ block: one ? "center" : "start" }); if (one) { box.classList.add("found"); setTimeout(() => box.classList.remove("found"), 2600); } }, 40);
+  const at = inSight(box), found = one && !at.matches(".wsec, #wz");
+  for (let p: HTMLElement | null = at; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
+  setTimeout(() => { at.scrollIntoView({ block: found ? "center" : "start" }); if (found) { at.classList.add("found"); setTimeout(() => at.classList.remove("found"), 2600); } }, 40);
 }

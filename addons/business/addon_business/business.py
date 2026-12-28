@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from onenas import accounts, activity, db, prefs, shipping
+from onenas import accounts, activity, db, prefs, sensitive, shipping
 from onenas.addon_kit import day, money, number, text
 
 router = APIRouter()
@@ -224,6 +224,7 @@ def invoice_from(item_id: int):
         if not d:
             raise HTTPException(404, "No such document")
         accounts.check_path(d["path"])
+        sensitive.check_details(c, item_id)
         num = re.search(r"(?:invoice|inv)[\s#:no.-]*([A-Z0-9-]{2,20})", d["title"] or d["name"] or "", re.I)
     return {"item_id": d["id"], "number": num.group(1) if num else "", "issued": d["doc_date"], "due": d["expires"],
             "amount": float(d["amount"]) if d["amount"] is not None else None, "client": d["correspondent"] or ""}
@@ -256,7 +257,7 @@ def report(year: int = Query(..., ge=1990, le=2200)):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([f"Business income and expenses for {year}"])
-    w.writerow(["Made by OneNAS from your invoices, mileage log and documents. Check each line before using it."])
+    w.writerow(["Made by Nasby from your invoices, mileage log and documents. Check each line before using it."])
     w.writerow([])
     w.writerow(["", "Gross receipts (invoices paid)", f"{y['income']:.2f}"])
     w.writerow(["Schedule C line", "Category", "Total"])
@@ -279,7 +280,7 @@ def report(year: int = Query(..., ge=1990, le=2200)):
     for t in trips:
         w.writerow(["", t["day"], f"{t['miles']:g}", t["purpose"], t["route"]])
     return Response("\ufeff" + buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="Business {year} (OneNAS).csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="Business {year} (Nasby).csv"'})
 
 
 def coming_up(conn, days, past):

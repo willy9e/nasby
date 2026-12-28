@@ -164,10 +164,15 @@ def timeline(page=1, size=120, kind=None):
 
 
 def asset(asset_id):
-    """One asset's details (type, length, and its Live Photo clip if it has one)."""
+    """One asset's details (type, length, and its Live Photo clip if it has one). "hidden" is there only for one that
+    isn't in the timeline any more: archived, locked or in Immich's trash since."""
     r = requests.get(f"{config.IMMICH_URL}/api/assets/{asset_id}", headers=_headers(), timeout=15)
     r.raise_for_status()
-    return _asset(r.json())
+    a = r.json()
+    out = _asset(a)
+    if a.get("isTrashed") or not _shown([a]):
+        out["hidden"] = True
+    return out
 
 
 def thumbnail_sized(asset_id, size="thumbnail"):

@@ -361,7 +361,7 @@ def test_undoing_an_ask_change_keeps_what_was_done_by_hand_since(cl):
         (["old"], "Home", False),                                                  # nobody touched these two since: as they were, mark and all
         (["old"], "Home", True),
         (["old"], "Legal & Contracts", True)]
-    assert back == {"undone": 4, "skipped": []}                                    # `less` no longer has it: nothing to take back
+    assert back == {"undone": 4, "skipped": [], "changed_since": 1}                # `less` no longer has it: nothing to take back
     assert undo(r).status_code == 404
     # a category
     ids, r = ask("set the category of everything from State Farm to Insurance")
@@ -375,13 +375,13 @@ def test_undoing_an_ask_change_keeps_what_was_done_by_hand_since(cl):
         (["old"], "Home", False),
         (["old"], "Home", True),
         (["old"], "Legal & Contracts", True)]
-    assert back == {"undone": 4, "skipped": []}
+    assert back == {"undone": 4, "skipped": [], "changed_since": 1}
     assert undo(r).status_code == 404
     # nothing of it left to take back: it says none, and it's over
     ids, r = ask("tag everything from State Farm as paid")
     for i in ids:
         edit(i, tags=["mine"])
-    assert undo(r).json() == {"undone": 0, "skipped": []} and undo(r).status_code == 404
+    assert undo(r).json() == {"undone": 0, "skipped": [], "changed_since": 5} and undo(r).status_code == 404
     assert [t for t, _, _ in now(*ids)] == [["mine"]] * len(ids)
     # the page says why fewer went back than were changed
     web = _web("ask.ts")
@@ -423,7 +423,7 @@ def test_two_ask_changes_undone_leave_no_mark(cl):
     # nobody edited `plain`: it's as it was, and the AI may see to it again. The others are their person's
     assert now(*ids)[0] == [(["old"], "Home", locked) for locked in (False, True, True, True)]
     assert now(plain, before)[0] == as_it_was[:2] and now(plain, before)[1] == stamps[:2]
-    # a change made before OneNAS kept the files' stamps is undone as well
+    # a change made before Nasby kept the files' stamps is undone as well
     tag = ask("tag everything from State Farm as insurance")
     with db.connect() as c:
         c.execute("UPDATE ask_actions SET items = (SELECT jsonb_agg(x - 'stamp') FROM jsonb_array_elements(items) x) WHERE id = %s", (tag["action_id"],))
@@ -540,8 +540,8 @@ def test_ask_says_in_words_why_the_ai_gave_no_answer(cl, monkeypatch):
     for bad in ("127.0.0.1:9", "nas-ai"):
         _ai_at(monkeypatch, bad)
         lines, errors, text = _ask(cl)
-        assert errors == ["The AI's address isn't one OneNAS can use: it should look like http://192.168.1.20:11434. Change it on the AI page."], bad
-        assert _ask(bob)[1] == ["The AI's address isn't one OneNAS can use: it should look like http://192.168.1.20:11434. The owner of this NAS can change it."]
+        assert errors == ["The AI's address isn't one Nasby can use: it should look like http://192.168.1.20:11434. Change it on the AI page."], bad
+        assert _ask(bob)[1] == ["The AI's address isn't one Nasby can use: it should look like http://192.168.1.20:11434. The owner of this NAS can change it."]
         assert lines[0]["sources"] and lines[-1] == {"done": True}
     # its computer is off (nothing listens there)
     _ai_at(monkeypatch, "http://127.0.0.1:9")

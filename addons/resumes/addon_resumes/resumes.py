@@ -5,7 +5,7 @@ vitae or cover letter); whose it is comes from the title the AI gave it ("Resume
 else the file name. Corrections (whose, which kind, the current one, not a resume) are kept in
 resume_marks. Nothing is moved.
 
-Compare shows what changed between two versions, line by line, from the text OneNAS read. The job
+Compare shows what changed between two versions, line by line, from the text Nasby read. The job
 posting check pulls the words and phrases that matter from a posting you paste (skills, tools,
 certifications: repeated or capitalized terms, minus ordinary words) and shows which ones the resume
 has. Applications track where you applied, with which resume and cover letter; follow-up and
@@ -96,6 +96,7 @@ def mark(item_id: int, body: dict = Body(...)):
         if not doc:
             raise HTTPException(404, "No such document")
         accounts.check_path(doc["path"])
+        sensitive.check_details(c, item_id)
         v: dict[str, Any] = {}
         if "person" in body:
             v["person"] = text(body.get("person"), 80) or None
@@ -128,6 +129,7 @@ def _text(c, item_id: int) -> tuple[str, dict]:
     if not r:
         raise HTTPException(404, "No such document")
     accounts.check_path(r["path"])
+    sensitive.check_details(c, item_id)
     return r["text_content"] or "", r
 
 
@@ -142,7 +144,7 @@ def compare(a: int, b: int):
         ta, ra = _text(c, a)
         tb, rb = _text(c, b)
     if not ta or not tb:
-        raise HTTPException(409, "OneNAS hasn't read the text of one of them yet")
+        raise HTTPException(409, "Nasby hasn't read the text of one of them yet")
     out: list[dict[str, str]] = []
     for op in difflib.ndiff(_lines(ta), _lines(tb)):
         tag, line = op[:2], op[2:]
@@ -198,7 +200,7 @@ def check(body: dict = Body(...)):
     with db.connect() as c:
         t, r = _text(c, int(body.get("item_id") or 0))
     if not t:
-        raise HTTPException(409, "OneNAS hasn't read this resume's text yet")
+        raise HTTPException(409, "Nasby hasn't read this resume's text yet")
     hay = " " + re.sub(r"[^a-z0-9+#./ ]+", " ", t.lower()) + " "
     terms = keywords(posting)
     found = [k for k in terms if f" {k} " in hay or (len(k) > 4 and k in hay)]

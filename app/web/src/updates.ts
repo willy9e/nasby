@@ -32,21 +32,21 @@ export function updatesHTML() {
         ${u.notes ? `<div class="notes">${mdLite(u.notes)}</div>` : ""}</div>` : !busy && u.latest ? `<div class="small">✓ You're on the latest version.</div>` : ""}
     <h3>System tools</h3><div id="sysbox">${systemHTML()}</div>
     <h3>Restart</h3>
-    <p class="small">Restarts OneNAS itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.</p>
-    <div class="row wrap"><button data-act="updRestart" ${u.updater_online ? "" : "disabled"}>Restart OneNAS</button>${u.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>
+    <p class="small">Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.</p>
+    <div class="row wrap"><button data-act="updRestart" ${u.updater_online ? "" : "disabled"}>Restart Nasby</button>${u.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>
     <h3>Update source</h3>
     <p class="small">Updates come from <code>${esc(u.repo || "")}</code>, branch <code>${esc(u.branch || "main")}</code>. For safety this can only be changed in <code>.env</code> on the NAS (<code>UPDATE_REPO</code>, <code>UPDATE_BRANCH</code>), not here.</p>
     <div class="field"><label>GitHub token (needed for a private repo)</label><input type="password" data-k="github_token" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : "Paste a read-only token"}">
       <div class="small muted" style="margin-top:4px">On GitHub: Settings → Developer settings → Fine-grained tokens → Generate. Repository access: only this repo. Permissions: Contents → Read-only.</div></div>
     <div class="field"><label>Check for updates automatically</label><select data-k="update_check">${[["daily", "Once a day"], ["weekly", "Once a week"], ["monthly", "Once a month"], ["off", "Never (only when I click Check now)"]].map(([v, l]) => `<option value="${v}" ${V("update_check") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <div class="small muted" style="margin-top:4px">OneNAS only tells you about a new version; nothing installs until you click Update.</div></div>`;
+      <div class="small muted" style="margin-top:4px">Nasby only tells you about a new version; nothing installs until you click Update.</div></div>`;
 }
 
-/** The monthly refresh of ffmpeg, LibreOffice and the rest inside OneNAS's images */
+/** The monthly refresh of ffmpeg, LibreOffice and the rest inside Nasby's images */
 export function systemHTML() {
   const y = S.upd?.system; if (!y) return "";
   const busy = y.state === "queued" || y.state === "running";
-  return `<p class="small muted">The programs OneNAS uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again about once a month, at 4 in the morning. The new ones are tried first; if anything's wrong, OneNAS keeps the ones it has. OneNAS is away for under a minute.</p>
+  return `<p class="small muted">The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again about once a month, at 4 in the morning. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.</p>
     <div class="row wrap"><select id="sysAuto" aria-label="Monthly refresh" style="max-width:260px"><option value="1" ${y.auto ? "selected" : ""}>Refresh once a month</option><option value="" ${y.auto ? "" : "selected"}>Only when I ask</option></select>
       <button data-act="sysNow" ${busy ? "disabled" : ""}>${busy ? "Refreshing…" : "Refresh now"}</button><span class="small muted">${y.done ? `Last refreshed ${fmtDateTime(y.done)}` : "Not refreshed yet"}</span></div>
     ${busy ? `<p class="small">${esc(y.message || "Waiting for the updater")}. It takes 5 to 20 minutes; you can leave this page.</p>` : y.state === "failed" ? `<p class="small err">${esc(y.message)}</p>` : ""}`;
@@ -67,7 +67,7 @@ export function watchSystem() {
   clearTimeout(sysPoll);
   if (S.upd?.system && ["queued", "running"].includes(S.upd.system.state ?? "")) sysPoll = setTimeout(async () => {
     if (!$maybe("#sysbox")) return;
-    const u = await api<UpdateState>("/api/updates").catch(() => null);       // OneNAS restarts at the end
+    const u = await api<UpdateState>("/api/updates").catch(() => null);       // Nasby restarts at the end
     if (u && S.upd) S.upd.system = u.system;
     const b = $maybe("#sysbox"); if (b) b.innerHTML = systemHTML(); watchSystem();
   }, 5000);
@@ -79,7 +79,7 @@ export const UPD_STAGES = ["Download", "Build", "Restart", "Done"];
 export function updProgress(u: UpdateState, offline: boolean) {
   const st = u.status || {}, log = u.log || "";
   let pct = 2, stage = 0, label = st.message || "Waiting for the updater…";
-  if (offline) { pct = 95; stage = 2; label = "Restarting OneNAS…"; }
+  if (offline) { pct = 95; stage = 2; label = "Restarting Nasby…"; }
   else if (st.state === "done") { pct = 100; stage = 3; }
   else if (st.state === "queued") { pct = 3; label = "Waiting for the updater to start…"; }
   else if (st.state === "running" || st.state === "failed") {
@@ -87,7 +87,7 @@ export function updProgress(u: UpdateState, offline: boolean) {
     const recreating = /Container \S+\s+(Recreate|Starting)/.test(log);
     const ids = [...log.matchAll(/^#(\d+) /gm)].map(m => +m[1]);
     const finished = new Set([...log.matchAll(/^#(\d+) (DONE|CACHED)/gm)].map(m => m[1])).size;
-    if (started || recreating) { stage = 2; pct = 88 + Math.min(3, started) * 3; label = "Restarting OneNAS…"; }
+    if (started || recreating) { stage = 2; pct = 88 + Math.min(3, started) * 3; label = "Restarting Nasby…"; }
     else if (ids.length || /Rebuilding/.test(st.message || "")) {
       stage = 1; pct = 12 + Math.round(70 * Math.min(1, finished / Math.max(18, ...ids)));
       if (/exporting to image/.test(log)) pct = Math.max(pct, 84);
@@ -109,7 +109,7 @@ export function updStatusHTML(u: UpdateState, offline: boolean) {
         <span class="muted small">${failed || done ? "" : `${p.pct}%${secs ? ` · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : ""}`}</span></div>
       <div class="bar"><i style="width:${p.pct}%"></i></div>
       <div class="upd-steps">${UPD_STAGES.map((s, i) => `<span class="${failed && i === p.stage ? "bad" : i < p.stage || done ? "ok" : i === p.stage ? "now" : ""}">${i < p.stage || done ? "✓" : failed && i === p.stage ? "✕" : i + 1} ${s}</span>`).join("")}</div>
-      ${failed ? `<div class="small err" style="margin-top:8px">${esc(st.message || "")}</div>` : !done ? `<div class="small muted" style="margin-top:8px">This takes a few minutes. You can leave this page; the update keeps going, and OneNAS reloads itself when it's done.</div>` : ""}
+      ${failed ? `<div class="small err" style="margin-top:8px">${esc(st.message || "")}</div>` : !done ? `<div class="small muted" style="margin-top:8px">This takes a few minutes. You can leave this page; the update keeps going, and Nasby reloads itself when it's done.</div>` : ""}
       ${u.log ? `<details class="upd-log" ${open ? "open" : ""}><summary class="small">Details</summary><pre>${esc(u.log)}</pre></details>` : ""}
     </div>`;
 }
@@ -148,10 +148,10 @@ const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); };
 export const actions = {
   updCheck: () => guard(async () => { const upd = S.upd = await api<UpdateState>("/api/updates/check", { method: "POST" }); if (upd.check && !upd.check.ok) toast(upd.check.message ?? "Couldn't check for updates", 4000); redraw(); S.cfg = await api("/api/config"); refreshUpdatePill(); }),
   updRestart: btn => guard(async () => {
-    if (!confirm("Restart OneNAS now? It's back in about half a minute.")) return;
+    if (!confirm("Restart Nasby now? It's back in about half a minute.")) return;
     await api("/api/updates/restart", { method: "POST" });
     if (btn instanceof HTMLButtonElement) { btn.disabled = true; btn.textContent = "Restarting…"; }
-    toast("Restarting. This page reloads when OneNAS is back.", 8000);
+    toast("Restarting. This page reloads when Nasby is back.", 8000);
     const up = async () => { try { return (await fetch("/api/health", { cache: "no-store" })).ok; } catch { return false; } };
     const end = Date.now() + 180000;
     let went = false;                                     // first it has to go away, then come back
@@ -166,7 +166,7 @@ export const actions = {
   }),
   sysNow: () => guard(async () => { const y = await api<UpdateState["system"]>("/api/updates/system", { method: "POST", body: { now: true } }); if (S.upd) S.upd.system = y; const b = $maybe("#sysbox"); if (b) b.innerHTML = systemHTML(); watchSystem(); }),
   updApply: () => guard(async () => {
-    if (!confirm(`Install ${S.upd?.latest ?? "the update"}? OneNAS will be unavailable for a few minutes while it rebuilds. Your settings and index are kept.`)) return;
+    if (!confirm(`Install ${S.upd?.latest ?? "the update"}? Nasby will be unavailable for a few minutes while it rebuilds. Your settings and index are kept.`)) return;
     await api("/api/updates/apply", { method: "POST" });
     S.updStart = Date.now(); S.updPct = 0; S.updLogOpen = false;
     S.upd = await api<UpdateState>("/api/updates"); redraw(); pollUpdate();

@@ -1,8 +1,8 @@
 import type { Actions } from "./types";
 import { $, api, errText, esc, guard, ls, tgtEl, toast } from "./dom";
-import { updateBulk } from "./items";
-import { render } from "./router";
-import { S } from "./state";
+import { atWork, nFiles } from "./items";
+import { mayOpen, render } from "./router";
+import { S, sameAddress } from "./state";
 
 export const RENAME_PRESETS = ["{date} {from} {type}", "{date} {title}", "{year}-{month} {name}", "{folder} {n:3}"];
 
@@ -39,16 +39,22 @@ export function openRename(ids: number[]) {
     } catch (e) { if (late()) return; $("#rnprev").innerHTML = `<div class="err small">${esc(errText(e))}</div>`; $<HTMLInputElement>("#rngo").disabled = true; }
   }, 200); };
   pat.oninput = refresh;
+  let going = false;              // the files are getting their names: until the NAS has answered, nothing in this window changes them or sends them again
   bg.addEventListener("click", e => {
+    if (going) return;
     const tok = tgtEl(e).closest<HTMLElement>("[data-tok]"), pre = tgtEl(e).closest<HTMLElement>(".rnpre");
     if (tok) { const i = pat.selectionStart ?? pat.value.length; pat.value = pat.value.slice(0, i) + `{${tok.dataset.tok}}` + pat.value.slice(pat.selectionEnd ?? i); pat.focus(); refresh(); }
     if (pre) { pat.value = pre.dataset.p ?? ""; refresh(); }
   });
   $("#rngo").onclick = () => guard(async () => {
-    const r = await api<{ done: number; skipped: { id: number; reason: string }[] }>("/api/rename/apply", { method: "POST", body: { ids, pattern: pat.value } });
-    ls("renamePattern", pat.value); bg.remove();
-    toast(`Renamed ${r.done.toLocaleString()}${r.skipped.length ? `, ${r.skipped.length} skipped` : ""}. Undo it in History.`, 5000);
-    S.sel.clear(); updateBulk(); render();
+    const go = $<HTMLInputElement>("#rngo", bg), here = sameAddress(); going = go.disabled = pat.disabled = true;
+    try {
+      const r = await atWork(`Renaming ${nFiles(ids.length)}…`, () => api<{ done: number; skipped: { id: number; reason: string }[] }>("/api/rename/apply", { method: "POST", body: { ids, pattern: pat.value } }));
+      ls("renamePattern", pat.value); bg.remove();
+      toast(`Renamed ${r.done.toLocaleString()}${r.skipped.length ? `, ${r.skipped.length} skipped` : ""}. ${mayOpen("history") ? "Undo it in History." : "Whoever runs Nasby can undo it in History."}`, 5000);
+      // not another page, opened while thousands of files got their names: drawn again, it would lose what's typed or half done there
+      if (here()) render();
+    } catch (e) { going = go.disabled = pat.disabled = false; throw e; }
   });
   refresh(); pat.focus(); pat.select();
 }

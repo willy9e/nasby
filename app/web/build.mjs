@@ -1,4 +1,4 @@
-// Builds OneNAS's browser code: src/main.ts → app/onenas/static/app.js (from app/web), src/login.ts → login.js.
+// Builds Nasby's browser code: src/main.ts → app/onenas/static/app.js (from app/web), src/login.ts → login.js.
 // One bundle each, no framework, minified (the .js.map next to it maps back to the .ts). `--watch` rebuilds on save.
 import * as esbuild from "esbuild";
 import fs from "node:fs";
@@ -15,7 +15,7 @@ const opts = {
   legalComments: "none",
   logLevel: "info",
   charset: "utf8",
-  banner: { js: "/* OneNAS: built from app/web/src by esbuild. Edit the .ts files, not this. */" },
+  banner: { js: "/* Nasby: built from app/web/src by esbuild. Edit the .ts files, not this. */" },
 };
 // Add-ons (../../addons/<id>/web/index.ts → ../../addons/<id>/web.js). Their imports of
 // "@core/<module>" read the running page's modules (window.OneNAS.mods, set in main.ts) instead of
@@ -32,7 +32,7 @@ const addons = fs.existsSync(addonsRoot) ? fs.readdirSync(addonsRoot).filter(d =
 const addonOpts = addons.map(id => ({
   ...opts, entryPoints: [`${addonsRoot}/${id}/web/index.ts`], outdir: undefined, outfile: `${addonsRoot}/${id}/web.js`,
   sourcemap: false, plugins: [core],
-  banner: { js: `/* OneNAS add-on "${id}": built from addons/${id}/web by esbuild (app/web/build.mjs). Edit the .ts files, not this. */` },
+  banner: { js: `/* Nasby add-on "${id}": built from addons/${id}/web by esbuild (app/web/build.mjs). Edit the .ts files, not this. */` },
 }));
 
 if (process.argv.includes("--watch")) {

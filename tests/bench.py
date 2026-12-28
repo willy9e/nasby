@@ -1,4 +1,4 @@
-"""How long OneNAS's busiest pages take with a big library.
+"""How long Nasby's busiest pages take with a big library.
 
 Fills a throwaway database with N made-up files (photos, documents, music, videos across years
 and folders), then times each main reply. Used by hand to find slow spots, and by CI (with a

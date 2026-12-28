@@ -1,4 +1,4 @@
-"""Scan with your phone: photograph a page, OneNAS finds its edges and straightens it, you adjust the
+"""Scan with your phone: photograph a page, Nasby finds its edges and straightens it, you adjust the
 corners if it guessed wrong, add more pages, and it saves one PDF into the inbox. From there the
 inbox makes it searchable and suggests where it belongs, like anything else dropped in.
 
@@ -141,7 +141,7 @@ def _keep_page(body):
             pass
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(body))).convert("RGB")
     except Exception:
-        raise HTTPException(400, "That isn't a photo OneNAS can read")
+        raise HTTPException(400, "That isn't a photo Nasby can read")
     im.thumbnail((MAX_SIDE, MAX_SIDE))
     pid = secrets.token_urlsafe(16)
     with files._disk():
@@ -217,7 +217,8 @@ def save(request: Request, body: dict = Body(...)):
             done.append(Image.fromarray(cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY)))
         else:
             done.append(Image.fromarray(clean(flat)).convert("L"))
-    # Scan's options: a folder of its own, or the inbox (where scans get filed like anything else)
+    # Scan's options: a folder of its own, or the inbox (where scans get filed like anything else), or with that turned off
+    # the folder phones add into
     said = str(body.get("folder") or "")
     asked = organize.picked(said)
     if (why := organize.missing(said)) and said == prefs.mine("scan.folder"):         # tidied already, when it was saved
@@ -225,10 +226,10 @@ def save(request: Request, body: dict = Body(...)):
     if asked:
         folder, _ = files._abs(asked)               # not the Trash, nor where a link leads out of the NAS
         accounts.check_path(posixpath.join(folder, "x"))
-    elif body.get("review") is False and config.INBOX_FOLDER:
+    elif body.get("review") is False:
         folder = "Scans"
     else:
-        folder = organize.safe_rel(config.INBOX_FOLDER) if config.INBOX_FOLDER else "Scans"
+        folder = organize.safe_rel(config.INBOX_FOLDER, exact=True) if config.INBOX_FOLDER else accounts.phone_folder()
     if not folder:
         folder = "Scans"
     if not asked and not accounts.may("add", posixpath.join(folder, "x")):
@@ -264,4 +265,4 @@ def save(request: Request, body: dict = Body(...)):
     with db.connect() as c:
         db.set_state(c, "scan_requested", "1")
     activity.log("move", f"Scanned {len(done)} page{'s' if len(done) != 1 else ''} into {rel}", request)
-    return {"path": rel, "pages": len(done), "inbox": bool(config.INBOX_FOLDER) and folder == organize.safe_rel(config.INBOX_FOLDER)}
+    return {"path": rel, "pages": len(done), "inbox": bool(config.INBOX_FOLDER) and folder == organize.safe_rel(config.INBOX_FOLDER, exact=True)}

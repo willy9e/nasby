@@ -340,6 +340,6 @@ def test_restart_from_settings(cl, tmp_path, monkeypatch):
     (tmp_path / "updater-alive").write_text(str(int(time.time())))
     r = cl.post("/api/updates/restart")
     assert r.status_code == 200 and (tmp_path / "restart-request").read_text().isdigit()
-    assert "Restarted OneNAS" in str(cl.get("/api/activity").json())
+    assert "Restarted Nasby" in str(cl.get("/api/activity").json())
     sh = open(os.path.join(ROOT, "updater", "updater.sh")).read()
     assert "restart web worker intake" in sh.split("restart_apply() {")[1].split("}")[0] and '[ -f "$ST/restart-request" ] && restart_apply' in sh

@@ -1,4 +1,4 @@
-"""Sending things to OneNAS from outside the page: an iPhone Shortcut in the share menu (or anything
+"""Sending things to Nasby from outside the page: an iPhone Shortcut in the share menu (or anything
 that can make a web request). Each device gets its own key, which can only add files to one folder
 of that account, and can be turned off by itself. Only a hash of the key is kept."""
 from __future__ import annotations
@@ -20,6 +20,7 @@ from . import accounts, activity, config, db, files, livephoto, organize, scanne
 
 router = APIRouter()
 MAX_BYTES = 20 << 30
+MAX_KEYS = 20               # sending keys of one account
 EXT = {"image/jpeg": ".jpg", "image/heic": ".heic", "image/heif": ".heic", "image/png": ".png", "video/quicktime": ".mov", "video/mp4": ".mp4",
        "application/pdf": ".pdf", "text/plain": ".txt", "text/html": ".html", "audio/x-m4a": ".m4a", "audio/mp4": ".m4a", "image/webp": ".webp"}
 # Types that say nothing about what the file is. No ending comes of them (Python's table would answer
@@ -32,7 +33,7 @@ BRANDS = {**dict.fromkeys((b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis",
 READ_AGAIN = 64 << 20       # no more than this of what's stored is read again to compare it with what was just sent
 # What this process stored through /api/send: where, then its size, its time and a hash of every byte, taken
 # as they arrived. A second try of the same send is known by it without reading the stored file again, which
-# for a film would take longer than the phone waits for its answer. Gone when OneNAS restarts.
+# for a film would take longer than the phone waits for its answer. Gone when Nasby restarts.
 _stored: dict[str, tuple[int, int, str]] = {}
 # For so long a second try is known by what its device sent (device_sent), wherever the first one is by then (_delivered).
 # Without a name it's only for a moment: the same words can well be sent twice in a day ("I'm home"), each time as a note
@@ -49,7 +50,9 @@ def _who() -> str:
 
 
 def _default_folder(u: dict[str, Any]) -> str:
-    inbox = (organize.safe_rel(config.INBOX_FOLDER) if config.INBOX_FOLDER else None) or "Inbox"
+    if not config.INBOX_FOLDER:
+        return accounts.phone_folder(u)             # turned off: a key mustn't bring an inbox back
+    inbox = organize.safe_rel(config.INBOX_FOLDER, exact=True) or "Inbox"
     return inbox if accounts.sends_into(u, inbox) else accounts.home_of(u) or inbox
 
 
@@ -66,11 +69,54 @@ def _hash(t: str) -> str:
     return hashlib.sha256(t.encode()).hexdigest()
 
 
+def _goes_to(c, u: dict[str, Any], folder: str) -> str:
+    """The real path of the folder that an account's device sends to. Refused when no file may come there now."""
+    if u["role"] != "owner":
+        files._abs(folder)
+        # It may have been more than it is now when the key was made: an editor, or one that sees all folders
+        if not accounts.sends_into(u, folder):
+            raise HTTPException(403, f"Your account can't put files into {folder} any more. Make a new key in Nasby: "
+                                     "Settings → Sharing → Send from your phone.")
+    return files._comes_into(c, folder)
+
+
+def _stopped(c, u: dict[str, Any], folder: str) -> str:
+    """Why nothing that a device sends is taken, for its card in Settings, "" when it is: its folder was locked since, say.
+    The phone hears it with each file, but whoever sends by a Shortcut may never see that. To another account than the
+    owner's a locked folder isn't there, so that one is told that it can't put files there, and not that it's locked."""
+    try:
+        _goes_to(c, u, folder)
+    except HTTPException as e:
+        if e.status_code == 409:                # its drive isn't connected
+            return f"{e.detail}. Nothing this phone sends is taken meanwhile."
+        why = e.detail if u["role"] == "owner" else "Your account can't put files into that folder any more"
+        return f"{why}. Nothing this phone sends is taken: add it again with another folder."
+    return ""
+
+
 @router.get("/api/phone")
 def devices(request: Request):
+    u = accounts.current()
     with db.connect() as c:
         rows = c.execute("SELECT id, name, folder, created_at, last_used, files FROM device_keys WHERE who = %s ORDER BY created_at", (_who(),)).fetchall()
-    return {"devices": rows, "url": f"{shares._base(request)}/api/send", "folder": _default_folder(accounts.current())}
+        for r in rows:
+            if why := _stopped(c, u, r["folder"]):
+                r["stopped"] = why
+    return {"devices": rows, "url": f"{shares._base(request)}/api/send", "folder": _default_folder(u)}
+
+
+def _make_room(conn, who: str) -> list[str]:
+    """An account has MAX_KEYS at most, and each new set-up of an app makes another. When they're all taken, the oldest
+    that never sent anything give way, and their names are returned. One made within the hour may still be being set up."""
+    over = conn.execute("SELECT count(*) AS n FROM device_keys WHERE who = %s", (who,)).fetchone()["n"] - MAX_KEYS + 1
+    if over <= 0:
+        return []
+    old = conn.execute("SELECT id, name FROM device_keys WHERE who = %s AND last_used IS NULL AND files = 0 "
+                       "AND created_at < now() - interval '1 hour' ORDER BY created_at, id LIMIT %s FOR UPDATE", (who, over)).fetchall()
+    if len(old) < over:
+        raise HTTPException(400, "Remove a device you don't use first")
+    conn.execute("DELETE FROM device_keys WHERE id = ANY(%s)", ([r["id"] for r in old],))
+    return [r["name"] for r in old]
 
 
 @router.post("/api/phone")
@@ -82,7 +128,7 @@ def add(request: Request, body: dict = Body(...)):
     # place, the phone's files would land where nobody looks for them.
     folder = organize.safe_rel(asked.strip("/")) if asked.strip() else _default_folder(u)
     if not folder:
-        raise HTTPException(400, "Files can't go into that folder. Pick another one inside OneNAS.")
+        raise HTTPException(400, "Files can't go into that folder. Pick another one inside Nasby.")
     if u["role"] != "owner":
         files._abs(folder)
         if not accounts.sends_into(u, folder):
@@ -91,10 +137,11 @@ def add(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "Files can't go into a folder whose name begins or ends with a space, or has a \\ in it. Pick another, or rename it in your NAS's own file manager first.")
     with db.connect() as c:
         files._into(c, folder)
-        if c.execute("SELECT count(*) AS n FROM device_keys WHERE who = %s", (_who(),)).fetchone()["n"] >= 20:
-            raise HTTPException(400, "Remove a device you don't use first")
+        gone = _make_room(c, _who())
         key = "on_" + secrets.token_urlsafe(32)
         r = c.execute("INSERT INTO device_keys (who, name, folder, key_hash) VALUES (%s, %s, %s, %s) RETURNING id", (_who(), name, folder, _hash(key))).fetchone()
+    for n in gone:
+        activity.log("security", f"Turned off sending from {n}, which never sent anything, to make room", request)
     activity.log("security", f"Made a key for sending files from {name}", request)
     return {"id": r["id"], "key": key, "url": f"{shares._base(request)}/api/send", "folder": folder}
 
@@ -150,7 +197,7 @@ def _delivered(c, u: dict[str, Any], device: int, want: str, size: int, whole: s
     """The file an earlier try of this same send left: the NAS stored it, the answer got lost on the way back,
     and the phone sends it again. It came from the same device, for the same folder and under the same name
     (`want`), with the same size and the same hash of every byte. Since then it may have been moved, renamed or
-    filed, or OneNAS has made it searchable (then it's the size of that copy). Not one that somebody has changed,
+    filed, or Nasby has made it searchable (then it's the size of that copy). Not one that somebody has changed,
     that's in the Trash or gone, or that's where this account may not look: what was sent is stored then, as if
     for the first time."""
     rows = c.execute("""SELECT i.path, s.mtime,
@@ -226,16 +273,10 @@ async def send(request: Request, name: str = ""):
             d = c.execute("SELECT id, who, name, folder FROM device_keys WHERE key_hash = %s", (_hash(key),)).fetchone() if key.startswith("on_") else None
             u = accounts.by_key(c, d["who"]) if d else None
             if not d or not u:
-                raise HTTPException(401, "This key isn't valid. Make a new one in OneNAS: Settings → Sharing → Send from your phone.")
+                raise HTTPException(401, "This key isn't valid. Make a new one in Nasby: Settings → Sharing → Send from your phone.")
             tok = accounts.CURRENT.set(u)
             try:
-                if u["role"] != "owner":
-                    files._abs(d["folder"])
-                    # It may have been more than it is now when the key was made: an editor, or one that sees all folders
-                    if not accounts.sends_into(u, d["folder"]):
-                        raise HTTPException(403, f"Your account can't put files into {d['folder']} any more. Make a new key in OneNAS: "
-                                                 "Settings → Sharing → Send from your phone.")
-                full = files._comes_into(c, d["folder"])
+                full = _goes_to(c, u, d["folder"])
             finally:
                 accounts.CURRENT.reset(tok)
         with files._disk():

@@ -16,7 +16,7 @@ from conftest import ROOT, client, reset_db
 @pytest.fixture()
 def cl():
     """A signed-in client on an empty library, with a folder of its own on the NAS (W3). Nothing of it is left
-    afterwards, on the NAS or in the answers OneNAS keeps: the test files after this one scan the whole NAS."""
+    afterwards, on the NAS or in the answers Nasby keeps: the test files after this one scan the whole NAS."""
     from onenas import config, memo
     mine = [os.path.join(config.DATA_ROOT, d) for d in ("W3", "_to_delete/W3")]
 

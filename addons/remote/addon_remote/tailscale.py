@@ -1,7 +1,7 @@
 """Tailscale, asked through the socket its program listens on (its "LocalAPI", which its own apps use).
 It answers whoever runs as the same user as it does, so both containers run as PUID (compose.tailscale.json).
 
-What OneNAS sets up there: a machine named onenas; https on its .ts.net name, passed on to the web
+What Nasby sets up there: a machine named onenas; https on its .ts.net name, passed on to the web
 container; http sent to https. Nothing public (Tailscale's Funnel stays off)."""
 import http.client
 import json
@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import quote
 
 log = logging.getLogger("onenas.remote")
-WEB = os.environ.get("REMOTE_WEB", "http://web:8080")         # OneNAS, inside Docker
+WEB = os.environ.get("REMOTE_WEB", "http://web:8080")         # Nasby, inside Docker
 
 
 class Away(Exception):
@@ -71,7 +71,7 @@ def sign_in(sock: str, name: str, server: str) -> None:
     _asked[sock] = time.time()
     p = ask(sock, "GET", "prefs")
     p.pop("Config", None)                     # its keys: never sent back
-    # OneNAS only answers there: it takes no names, routes or settings from the network
+    # Nasby only answers there: it takes no names, routes or settings from the network
     p.update(WantRunning=True, LoggedOut=False, Hostname=name, CorpDNS=False, RouteAll=False, ShieldsUp=False)
     if server:
         p["ControlURL"] = server
@@ -161,7 +161,7 @@ def look(sock: str, name: str, server: str) -> dict[str, Any]:
     out: dict[str, Any] = {"step": "on", "said": "", "https": https, "expires": me.get("KeyExpiry"),
                            "network": (st.get("CurrentTailnet") or {}).get("Name") or "", "devices": _devices(st)}
     if not host:
-        return {**out, "said": "Turn on MagicDNS in Tailscale's settings (the DNS page), so OneNAS gets a name.", "link": "https://login.tailscale.com/admin/dns"}
+        return {**out, "said": "Turn on MagicDNS in Tailscale's settings (the DNS page), so Nasby gets a name.", "link": "https://login.tailscale.com/admin/dns"}
     _serve(sock, host, https)
     out["url"] = f"{'https' if https else 'http'}://{host}"
     if https:

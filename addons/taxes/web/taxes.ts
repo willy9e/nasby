@@ -17,7 +17,7 @@ export async function viewTaxes(params: Params) {
       <div class="path">Income ${money(p.income)} · expenses ${money(p.expenses)} · net ${money(p.net)}</div></div></a>`).join("")}</div>` : ""}
     ${d.groups.length ? d.groups.map(g => `<h3>${esc(g.label)} <span class="muted small">${g.docs.length}</span></h3><div class="list">${g.docs.map(x => `<div class="it" data-act="open" data-id="${x.id}"><div class="grow"><div class="name">${esc(x.title || x.name)}</div>
       <div class="path">${[x.correspondent, x.doc_date, x.amount != null ? money(x.amount) : ""].filter(Boolean).map(esc).join(" · ")}</div></div></div>`).join("")}</div>`).join("")
-      : `<div class="empty">No ${y} tax documents found yet. W-2s, 1099s and 1098s show up here once OneNAS has read them.</div>`}`;
+      : `<div class="empty">No ${y} tax documents found yet. W-2s, 1099s and 1098s show up here once Nasby has read them.</div>`}`;
 }
 
 interface TaxYear {

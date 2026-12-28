@@ -14,7 +14,7 @@ const look = (sc: ScanState) => sc.look ?? pref("scan.color");
 
 export async function viewScan() {
   scanState();
-  view().innerHTML = `<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small">Pages go into <code>${esc(S.cfg.inbox || "Scans")}</code> as one PDF, made searchable and filed like anything else there.</span></div>
+  view().innerHTML = `<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small">Pages go into <code>${esc(S.cfg.inbox || "Scans")}</code> as one PDF${S.cfg.inbox_off ? "" : ", made searchable and filed like anything else there"}.</span></div>
     <div id="scanbody"></div>
     <input type="file" id="scanCam" accept="image/*" capture="environment" hidden><input type="file" id="scanPick" accept="image/*" multiple hidden></div>`;
   scanRender();
@@ -24,7 +24,7 @@ export function scanRender() {
   const sc = scanState(), b = $("#scanbody"); if (!b) return;
   const p = sc.pages[sc.cur];
   if (!sc.pages.length) {
-    b.innerHTML = `<div class="scanempty"><div class="scanico">${icon("camera")}</div><p>Lay the page on a darker surface, fill the screen with it, and take the photo straight on. OneNAS finds the edges and flattens it.</p>
+    b.innerHTML = `<div class="scanempty"><div class="scanico">${icon("camera")}</div><p>Lay the page on a darker surface, fill the screen with it, and take the photo straight on. Nasby finds the edges and flattens it.</p>
       <div class="row wrap" style="justify-content:center"><button class="primary" data-act="scanCam">${icon("camera")} Take a photo</button><button data-act="scanPick">Choose photos</button></div></div>`;
     return;
   }
@@ -83,7 +83,7 @@ async function saveScan(el: HTMLInputElement | HTMLButtonElement | null) {
     const r = await api<{ pages: number; path: string; inbox: boolean }>("/api/capture/save", { method: "POST", body: { pages: sc.pages.map(p => ({ id: p.id, corners: p.corners, rotate: p.rotate || 0 })),
       name: ($maybe<HTMLInputElement>("#scanName")?.value ?? sc.name ?? scanName()).trim(), look: $maybe<HTMLSelectElement>("#scanColor")?.value ?? look(sc),
       folder: pref("scan.folder") || undefined, review: pref("scan.review") } });
-    S.scan = null; toast(`Saved ${r.pages} page${r.pages === 1 ? "" : "s"} to ${r.path}${r.inbox ? ". OneNAS will make it searchable and suggest where it goes." : ""}`, 5000);
+    S.scan = null; toast(`Saved ${r.pages} page${r.pages === 1 ? "" : "s"} to ${r.path}${r.inbox ? ". Nasby will make it searchable and suggest where it goes." : ""}`, 5000);
     if (onPage("scan")()) viewScan();                            // another page may be open by now
   } finally { if (el?.isConnected) { el.disabled = false; el.textContent = "Save PDF"; } }
 }

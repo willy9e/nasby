@@ -1,4 +1,4 @@
-"""What OneNAS asks the AI, through Ollama (in the add-on's own container, or on another computer):
+"""What Nasby asks the AI, through Ollama (in the add-on's own container, or on another computer):
 summaries, details and a folder for each file, the text of hard scans, a line about a photo, and
 whether one is sensitive. The core calls these by the "ai" hook and saves the answers (reading.py)."""
 import base64
@@ -118,7 +118,7 @@ def answers(timeout: int = 60) -> bool:
 
 
 def can_embed():
-    """The small model on this NAS doesn't come with one for search: OneNAS's own (meaning.py) does that there."""
+    """The small model on this NAS doesn't come with one for search: Nasby's own (meaning.py) does that there."""
     from . import local
     return config.OLLAMA_URL != local.URL
 

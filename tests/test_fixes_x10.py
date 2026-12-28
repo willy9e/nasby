@@ -106,7 +106,7 @@ def test_a_group_leaves_alone_what_was_sent_somewhere_else_before_it(cl):
 
 
 def test_every_button_that_approves_goes_by_the_place_typed_for_a_file():
-    """Every ticked file went to the place OneNAS suggested, also one whose "To" box said something else by then, and so did
+    """Every ticked file went to the place Nasby suggested, also one whose "To" box said something else by then, and so did
     those a group's "Approve 3" and "Approve all" took."""
     js = _page("review.ts")
     typed = _between(js, "function rvTyped(", "\n}\n")
@@ -470,7 +470,7 @@ def test_history_doesnt_call_a_move_a_rename():
     assert f"→ ${{{moved} ? esc(x.to_path) : name(x.to_path)}}" in row                 # "show all": where each of them went
     assert f"""${{{moved} ? ' data-moved="1"' : ""}}""" in row
     undo = _between(js, "  undoBatch:", "\n  }),")
-    ask, done = undo[:undo.index("await api")], undo[undo.index("toast("):]
+    ask, done = undo[:undo.index("/api/moves/batch/")], undo[undo.index("toast("):]
     assert re.search(r'const back = \(one: boolean\) => moved \? [^;]*"where it was" : "where they were"[^;]*"to its old name" : "to their old names";', ask)
     assert "back ${back(n === 1)}?" in ask and "back ${back(r.done === 1)}" in done             # and one is one, also when the others were skipped
 
@@ -524,7 +524,8 @@ def test_moving_several_files_says_which_ones_stay_and_why():
     not why it had."""
     move = _between(_page("browse.ts"), "  fsMoveSel:", "\n  fsTrashItem:")
     assert """stayed(r.errors, "couldn't be moved")""" in move
-    assert "toast(r.moved ? `Moved ${r.moved}. Undo it from History. ${left}` : left || " in move           # nothing moved: nothing to undo
+    undo = """${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}"""
+    assert f"toast(r.moved ? `Moved ${{r.moved}}. {undo} ${{left}}` : left || " in move           # nothing moved: nothing to undo
 
 
 # ---------------------------------------------------------------- the Map: pins that are close together

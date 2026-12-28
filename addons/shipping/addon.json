@@ -1,14 +1,14 @@
 {
   "id": "shipping",
-  "version": "0.34.1",
+  "version": "0.35.0",
   "name": "Shipping",
   "icon": "truck",
   "summary": "Every package in one place: what you sent and received, a Track button for each carrier, and an address book made from your labels.",
-  "description": "Gathers the shipping labels OneNAS recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; OneNAS itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
+  "description": "Gathers the shipping labels Nasby recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; Nasby itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
   "files": {
     "addon_shipping/__init__.py": "1aba288ead73192087db147632c6d52e0627e9c573a9ff34a787182a2ebca78b",
-    "addon_shipping/packages.py": "a96b985de7989b1de74c42972ae5bcdb1e7765c7dcbdaf03545c21cf5834e9f0",
+    "addon_shipping/packages.py": "3717ba44b3c07e87e8fb6cac434f5cfc45515eafc3fff66478d64599f5ade994",
     "addon_shipping/schema.sql": "f1e3c3b0d3c06fc9febca8bda9e770a4c151ef030a1b001db9168b3681e0c671",
-    "web.js": "1973924a018440e21fdc844039b2e0014d17f6f82217ad0e39892a241aea3a4b"
+    "web.js": "4653e1819f40759ff65e97d2c950e7e7f6c138c040396fc9460f05742f0b9ebd"
   }
 }

@@ -1,0 +1,41 @@
+# Builds the iPhone app and runs the tests that need no Nasby server (the ones against a server skip themselves).
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The one with Xcode 27: macos-15 and macos-26 stop at 26, which doesn't know where the fold of an iPhone Duo runs
+    runs-on: xcode-27
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - name: Pick the newest Xcode on the runner
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Build
+        run: |
+          xcodebuild -project Nasby.xcodeproj -scheme Nasby -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build build-for-testing
+      - name: Test
+        timeout-minutes: 45
+        # on the newest iOS that has an iPhone here, which needn't be the newest that this Xcode knows
+        run: |
+          id=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          by = json.load(sys.stdin)["devices"]
+          at = lambda runtime: [int(n) for n in runtime.rsplit("iOS-", 1)[1].split("-") if n.isdigit()]
+          phones = [d for r in sorted((r for r in by if ".iOS-" in r), key=at, reverse=True) for d in by[r] if d["name"].startswith("iPhone")]
+          print(next((d for d in phones if d["name"] == "iPhone 18 Pro Max"), phones[0])["udid"])')
+          xcodebuild -project Nasby.xcodeproj -scheme Nasby -destination "platform=iOS Simulator,id=$id" \
+            -derivedDataPath build -only-testing:NasbyTests test-without-building

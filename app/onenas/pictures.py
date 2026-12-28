@@ -125,7 +125,7 @@ def _session(which: str):
 
 # ---------------------------------------------------------------- the graphics chip (opt-in)
 # Photo search on an Intel graphics chip, through OpenVINO, when the worker was built with it
-# (PHOTO_CHIP=openvino; Settings → Smart features asks the updater for that). OneNAS doesn't take the
+# (PHOTO_CHIP=openvino; Settings → Smart features asks the updater for that). Nasby doesn't take the
 # chip's word for it: once per build it runs the same photos through the processor and the chip, and
 # uses the chip only if it gives the same answers and is clearly faster on this NAS.
 def _chip_kept() -> str | None:
@@ -183,7 +183,7 @@ def chip_test() -> dict[str, Any]:
         cpu = ort.InferenceSession(path, _options(), providers=["CPUExecutionProvider"])
         chip = ort.InferenceSession(whole, _options(), providers=_chip_providers())
         if "OpenVINOExecutionProvider" not in chip.get_providers():
-            return {**out, "why": "No Intel graphics chip that OneNAS can use was found."}
+            return {**out, "why": "No Intel graphics chip that Nasby can use was found."}
         i, x = cpu.get_inputs()[0], _made_up()
         names = [o.name for o in cpu.get_outputs()]
         want = ["image_embeds" if "image_embeds" in names else names[0]]
@@ -352,7 +352,7 @@ def next_batch(conn, n: int = BATCH) -> int:
     if not config.PICTURE_SEARCH or not ready():
         return 0
     chip_setup(conn)
-    from . import scanner
+    from . import photo_tags, scanner
     rows = conn.execute(f"SELECT i.id, i.path, i.ext, i.mtime, i.kind {TODO}{scanner.reachable_sql(conn, 'i.')} ORDER BY i.id DESC LIMIT %s", (n,)).fetchall()
     got = []
     for r in rows:
@@ -367,9 +367,11 @@ def next_batch(conn, n: int = BATCH) -> int:
     ims = [im for _, im in got if im is not None]
     vecs = iter(image_vectors(ims) if ims else [])
     for r, im in got:
+        vec = next(vecs) if im is not None else None
+        photo_tags.forget(conn, r["id"], vec)       # the file changed: the tags for what it showed before go, and it gets its own (tagged)
         conn.execute("""INSERT INTO image_vectors (item_id, embedding, mtime) VALUES (%s, %s::vector, %s)
-                        ON CONFLICT (item_id) DO UPDATE SET embedding = EXCLUDED.embedding, mtime = EXCLUDED.mtime, paper = NULL""",
-                     (r["id"], str(next(vecs)) if im is not None else None, r["mtime"]))
+                        ON CONFLICT (item_id) DO UPDATE SET embedding = EXCLUDED.embedding, mtime = EXCLUDED.mtime, paper = NULL, tagged = false""",
+                     (r["id"], str(vec) if vec is not None else None, r["mtime"]))
     return len(rows)
 
 
@@ -377,9 +379,11 @@ def next_batch(conn, n: int = BATCH) -> int:
 def state(conn) -> dict[str, Any]:
     total = sum(s for _, s, _ in MODELS.values())
     here = ready()
-    # Only while they're being done: that takes both the setting and its model (next_batch)
+    # Only while they're being done: that takes both the setting and its model (next_batch). And as that takes them: not what's
+    # on a drive that's away
+    from . import scanner
     own, op = accounts.scope_items()
-    left = conn.execute(f"{own}SELECT count(*) AS n {TODO}", op).fetchone()["n"] if config.PICTURE_SEARCH and here else None
+    left = conn.execute(f"{own}SELECT count(*) AS n {TODO}{scanner.reachable_sql(conn, 'i.')}", op).fetchone()["n"] if config.PICTURE_SEARCH and here else None
     return {"on": bool(config.PICTURE_SEARCH), "ready": here, "downloading": bool(_get["running"]),
             "percent": round(100 * _get["done"] / total) if _get["running"] else None, "error": _get["error"], "left": left, "bytes": total}
 
@@ -509,16 +513,20 @@ def chip_ask(body: dict = Body(...)):
     with db.connect() as c:
         st = updates.info(c)
         if not st["updater_online"]:
-            raise HTTPException(409, "The updater isn't running, so OneNAS can't rebuild its worker from here. On the NAS: add PHOTO_CHIP=openvino to .env in OneNAS's folder, then run install.sh.")
+            raise HTTPException(409, "The updater isn't running, so Nasby can't rebuild its worker from here. On the NAS: add PHOTO_CHIP=openvino to .env in Nasby's folder, then run install.sh.")
         if (st["status"] or {}).get("state") in ("queued", "running") or st["system"]["state"] in ("queued", "running"):
             raise HTTPException(409, "An update or a refresh is running. Try again when it's done.")
         if on and not _chip_there():
-            raise HTTPException(400, "OneNAS doesn't see an Intel graphics chip on this NAS.")
+            raise HTTPException(400, "Nasby doesn't see an Intel graphics chip on this NAS.")
         db.set_state(c, "chip_test", None)
         activity.log("settings", f"Photo search on the graphics chip: {'asked for' if on else 'turned off'}", conn=c)
     os.makedirs(STATE_DIR, exist_ok=True)
-    with open(os.path.join(STATE_DIR, "chip-request"), "w") as f:
+    # Under another name first: the updater looks every few seconds and takes what it finds. A wish it met before the word
+    # was in it said nothing, and was dropped
+    req = os.path.join(STATE_DIR, "chip-request")
+    with open(req + ".tmp", "w") as f:
         f.write("openvino" if on else "off")
+    os.replace(req + ".tmp", req)
     if on:
         chip_model()                      # downloaded while the worker is rebuilt
     else:

@@ -125,7 +125,7 @@ _ENDING = re.compile(r"\*?((?:\.[a-z0-9][a-z0-9_-]{0,15}){1,3})", re.I)
 
 @lru_cache(1)
 def _known_endings():
-    """The endings OneNAS knows a kind of file by."""
+    """The endings Nasby knows a kind of file by."""
     from .. import appfiles, archives, config, filetypes, formats, thumbs
     return {*config.IMAGE_EXT, *config.MEDIA_EXT, *appfiles.OWN_EXT, *archives.ARCHIVE_EXTS, *filetypes._EXT, *formats.VIDEO_EXT, *formats.AUDIO_EXT,
             *formats.DESIGN_EXT, *formats.OFFICE_EXT, *formats.TRACK_EXT, *formats.FINANCE_EXT, *formats.MAIL_ARCHIVE_EXT, *formats.THUMB_EXT,
@@ -241,10 +241,27 @@ def _spellfix(c, q):
     return fixed if fixed and hit(fixed) else None   # the word list can hold words from deleted files
 
 
+# The moment a camera wrote down, as the index keeps it: "2024-05-01T10:20:00", and only one that there is. A camera whose clock
+# was never set writes zeros, and a file can say a day the calendar hasn't got, like a 30th of February: asked to make a time
+# of such a one, the database gives up the whole page. A year under 1000 is no camera's either. (A video that names no zone
+# can have a space where the T is: formats._clock.)
+_DAY = (r"(?:[1-9]\d{3}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))"
+        r"|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)")       # the 29th of February: in a leap year
+_MOMENT = "^" + _DAY + r"[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d"
+# The usual pictures (JPEG, HEIC) have it under the document reader's name for it; RAW pictures and videos, which Nasby reads
+# itself, under its own (raw.py, formats.read_video). No file has both. The reader's is asked first: most photos have that one.
+TAKEN_NAMES = ("exif:DateTimeOriginal", "DateTimeOriginal")
+
+
+def _camera_sql(alias: str = "") -> str:
+    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is. The one
+    place that knows where and how that's kept: Photos, Ask, Similar photos and renaming many at once all ask here."""
+    return "coalesce(" + ", ".join(f"substring({alias}meta->>'{name}' FROM '{_MOMENT}')" for name in TAKEN_NAMES) + ")"
+
+
 def _taken_sql(alias: str = "") -> str:
     """SQL for when a photo or video was taken: as the camera wrote it down, or else the date of its file."""
-    when = f"{alias}meta->>'DateTimeOriginal'"
-    return f"coalesce(CASE WHEN {when} ~ '^\\d{{4}}-\\d{{2}}-\\d{{2}}T' THEN ({when})::timestamp END, {alias}mtime::timestamp)"
+    return f"coalesce(({_camera_sql(alias)})::timestamp, {alias}mtime::timestamp)"
 
 
 LIVE_STILL = {".heic", ".heif", ".jpg", ".jpeg", ".avif"}

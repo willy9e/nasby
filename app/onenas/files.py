@@ -3,7 +3,7 @@
 Nothing here deletes straight away: "delete" moves into _to_delete/<original path>, the same place
 duplicates and undone conversions already go. The Trash lists what's there, puts things back where
 they were, and empties itself after Trash days (Settings → Drives & folders; 0 keeps everything). Emptying
-by hand asks first. Every move is recorded, so History can undo it too. What OneNAS knows about a
+by hand asks first. Every move is recorded, so History can undo it too. What Nasby knows about a
 file waits with it in there, and comes back or goes for good with it (organize.keep, put_back)."""
 import asyncio
 import contextlib
@@ -14,6 +14,7 @@ import itertools
 import logging
 import os
 import posixpath
+import re
 import shutil
 import stat
 import tempfile
@@ -22,7 +23,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 from functools import partial
-from typing import Any, Iterable, Iterator
+from typing import Any, AsyncIterator, Iterable, Iterator
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
@@ -43,8 +44,10 @@ WAIT = 20                                        # seconds "Put back" waits for 
 
 
 def _not_drive(c, rel: str) -> None:
+    """By way of a link to the top of the NAS, or in other capitals, it's that drive all the same (as in _not_a_home)."""
     from . import storage
-    if any(d["name"] == rel for d in storage.configured(c)):
+    goes = posixpath.normpath(posixpath.join(_leads(posixpath.dirname(rel), conn=c), posixpath.basename(rel)))
+    if "/" not in goes and accounts._in(goes, [d["name"] for d in storage.configured(c)]):
         raise HTTPException(400, "That's a drive of its own. The owner can change or remove it in Settings → Drives & folders")
 
 def _root():
@@ -55,7 +58,7 @@ def _leads(rel: str, shut: Iterable[str] = (), who: dict[str, Any] | None = None
     """Where a path leads. With a link on the way it's another place than the path says, or by way of a volume that has the
     main folder inside it (scanner.known_as), and what holds for that place (it's locked, it's somebody's own, it's the
     Trash) holds for the way there too. So does it on a disk that doesn't tell capitals from small letters, where users/ann
-    is Users/Ann: these places come back as OneNAS writes them. `shut` are the locked folders, and `who` is the account when
+    is Users/Ann: these places come back as Nasby writes them. `shut` are the locked folders, and `who` is the account when
     it isn't the one that asks."""
     at = os.path.relpath(os.path.realpath(os.path.join(_root(), rel)), _root())
     with contextlib.nullcontext(conn) if conn is not None else db.connect() as c:
@@ -112,7 +115,7 @@ def _whole(conn, rel: str) -> None:
         if any(accounts._in(f, [at]) for f in scanner.main_twice(conn)):        # on a volume that has the main folder inside, everything would go along
             raise HTTPException(400, "Your main folder or another drive is inside that one, so it stays where it is")
         if own.holds(conn, at):
-            raise HTTPException(400, "OneNAS's own folder is in that one, so it stays where it is")
+            raise HTTPException(400, "Nasby's own folder is in that one, so it stays where it is")
         if at == accounts.home_of():
             raise HTTPException(400, "That's your own folder: it stays where it is")
         if inside := [f for f in shut if accounts._in(f, [at]) and not _gone(f)]:
@@ -134,10 +137,10 @@ def _abs(rel):
     """The real path of a relative one, refusing anything outside the NAS, in the Trash, or locked.
     An empty path (or just "/") is the top of the NAS; a request that names no place at all is refused."""
     if not isinstance(rel, str):
-        raise HTTPException(400, "That isn't a place inside OneNAS")
+        raise HTTPException(400, "That isn't a place inside Nasby")
     rel = organize.safe_rel(rel, exact=True) if rel.strip("/") else ""
     if rel is None:
-        raise HTTPException(400, "That isn't a place inside OneNAS")
+        raise HTTPException(400, "That isn't a place inside Nasby")
     asked = rel
     with db.connect() as c:
         rel = scanner.known_as(c, rel)      # what's done there is done by this path, so that the index has it where it is
@@ -150,7 +153,7 @@ def _abs(rel):
         raise HTTPException(404, "not found")
     full = os.path.normpath(os.path.join(_root(), at))
     if full != _root() and not full.startswith(_root() + os.sep):
-        raise HTTPException(400, "That isn't a place inside OneNAS")
+        raise HTTPException(400, "That isn't a place inside Nasby")
     return rel, full
 
 
@@ -220,25 +223,25 @@ def _unless_silent(request: Request) -> Request:
 
 
 def _not_ours(rel):
-    """Where something new, renamed or moved would land mustn't be one of OneNAS's own names. A folder called
+    """Where something new, renamed or moved would land mustn't be one of Nasby's own names. A folder called
     _to_delete at the top is the Trash, and what's in the Trash is emptied by its date; a file of that name
-    is in the Trash's way. The same for _originals, and for what OneNAS names its working files anywhere.
+    is in the Trash's way. The same for _originals, and for what Nasby names its working files anywhere.
     Nor may it land inside one of those folders: it would be emptied too, or never be listed anywhere.
     And to an account but the owner's, the folder with everybody's private ones in it isn't a place to put things:
     it would lose sight of them, or give somebody a private folder."""
     for at in (rel, _leads(rel)):
         *folders, name = at.split("/")
         if at in scanner.ALWAYS_SKIP or name.startswith(".onenas-"):
-            raise HTTPException(400, "OneNAS keeps that name for itself")
+            raise HTTPException(400, "Nasby keeps that name for itself")
         if folders and folders[0] in scanner.ALWAYS_SKIP or any(f.startswith(".onenas-") for f in folders):
-            raise HTTPException(400, "OneNAS keeps that folder for itself")
+            raise HTTPException(400, "Nasby keeps that folder for itself")
         if not _in_reach(at):
             raise HTTPException(400, f"Everybody's private folders are in {config.HOMES_FOLDER}, so only the owner can do that")
 
 
 def _not_the_nas(conn, rel: str, folder: bool = False) -> None:
     """Nor may a file land in a folder of the NAS's own: its recycle bin, which it empties by itself, or one that it keeps
-    its own things in. No list shows what's in there. OneNAS's own count too: move asks about a folder before it comes to
+    its own things in. No list shows what's in there. Nasby's own count too: move asks about a folder before it comes to
     the names of what goes there (_not_ours). One that's only left out in Settings takes files: an app's folder that
     everything a phone sends is for. The index leaves them out there (_scans_keep). What comes there as a `folder` may not
     have such a name itself: Browse said it was made, and never showed it."""
@@ -247,22 +250,51 @@ def _not_the_nas(conn, rel: str, folder: bool = False) -> None:
     for at in (rel, _leads(rel, conn=conn)):
         *folders, name = at.split("/")
         if any(f.startswith(".onenas-") or not n and f in scanner.ALWAYS_SKIP for n, f in enumerate(folders)):
-            raise HTTPException(400, "OneNAS keeps that folder for itself")
+            raise HTTPException(400, "Nasby keeps that folder for itself")
         if any(scanner.system_here("/".join(folders[:n]), f, vols) for n, f in enumerate(folders)):
             raise HTTPException(400, "The NAS keeps that folder for itself")
         if folder and scanner.system_here("/".join(folders), name, vols):
             raise HTTPException(400, "The NAS keeps that name for itself")
 
 
-def _guard(conn, rel, locks=True):
+def _guard(conn, rel, locks=True, into=False):
+    """Refuses what Nasby changes nothing in: its own folder, an app's library, a locked folder. A library can be moved as a
+    whole, so nothing is said of its own top folder, unless something is to come `into` it."""
     shut = locked.folders(conn) if locks else []
-    for at in (rel, _leads(rel, shut, conn=conn)):
+    leads = _leads(rel, shut, conn=conn)
+    for at in (rel, leads):
         if own.has(at):
             raise HTTPException(400, own.SAID)
-        if config.in_library(at):
+        if config.in_library(posixpath.join(at, "x") if into else at):
             raise HTTPException(400, "That's part of an app library (like a Lightroom catalog); changing it would break the app")
         if locked.is_locked(conn, at, shut):
             raise HTTPException(400, "That's in a locked folder")
+    # Nor by another road to a locked drive. While that one isn't connected the disk can't say where the road leads, but the last scan
+    # wrote it down. A file would come into the empty folder at the drive's place, and be out of sight once the drive is back
+    if locks and locked.is_locked(conn, leads, scanner.locked_roads(conn)):
+        raise HTTPException(400, "That's in a locked folder")
+
+
+def _no_lock_left(conn, rel: str) -> None:
+    """Nor does anything take the place of a locked folder that isn't there any more, or one inside it. Its lock stays on
+    the list when the folder is deleted over the network, so that it's locked again when it's back. Whatever got its name
+    in Browse was locked without a word, and the next scan took all that's known of it off every list, with its tags,
+    people and albums. The owner reads why not, and how to get to Stop locking: Browse shows no folder that's gone. Anybody
+    else reads only that the name can't be used: what's locked is the owner's business."""
+    shut = locked.folders(conn)
+
+    def its_place(at: str, f: str) -> bool:
+        """In other capitals too: some disks take vault for Vault, and with nothing there they can't be asked. A vault that's
+        there beside a Vault that's gone is another folder, on a disk that tells them apart."""
+        head = "/".join(at.split("/")[:f.count("/") + 1])
+        return accounts._alike(head) == accounts._alike(f) and _gone(f) and _gone(head)
+    for at in dict.fromkeys((rel, _leads(rel, shut, conn=conn))):
+        if left := next((f for f in shut if its_place(at, f)), None):
+            if not accounts.is_owner():
+                raise HTTPException(400, "That name can't be used here")
+            raise HTTPException(400, f"The folder {left} is still locked, though it isn't there any more: whatever took its place would be locked at once, "
+                                     "and drop out of search with its tags. Use another name. Or stop locking it first: put an empty folder with "
+                                     "that name there from your computer, then choose “Stop locking” in its menu in Browse.")
 
 
 def _into(conn, folder: str) -> str:
@@ -274,7 +306,7 @@ def _into(conn, folder: str) -> str:
     _guard(conn, inside)
     full = there = os.path.normpath(os.path.join(_root(), _leads(folder)))
     if not full.startswith(_root() + os.sep):
-        raise HTTPException(400, "That isn't a place inside OneNAS")
+        raise HTTPException(400, "That isn't a place inside Nasby")
     while not os.path.lexists(there):
         there = os.path.dirname(there)
     if not os.path.isdir(there):
@@ -322,6 +354,19 @@ def _scans_keep(conn, rel: str, yours: bool = False, sorter: appfiles.Sorter | N
     return yours or not config.APP_FILES or (sorter or appfiles.Sorter(vols)).takes(rel)
 
 
+def _stays_listed(conn, folder: str) -> None:
+    """Nor does anything that Nasby knows go into one of the folders to leave out (Settings). Browse shows such a folder
+    like any other, and the next scan would take the file off every list: what's known about it would be gone for good,
+    its tags, its place in albums, its earlier versions. Something new may come there, from a phone or by an upload link
+    (_into): nothing is known about that yet, and it isn't taken into the index. Not asked of a folder that scans pass by
+    for its name (docker): no list shows or offers one, and whoever types its path hands the file to the app in there."""
+    for at in dict.fromkeys((folder, _leads(folder, conn=conn))):
+        if out := next((f for f in config.EXCLUDE_FOLDERS if accounts._in(at, [f])), None):
+            which = out if at == folder else "That folder"         # where a link leads isn't said
+            raise HTTPException(400, f"{which} is one of the folders to leave out (Settings → Drives & folders), so a file that's moved there "
+                                     "would lose its tags and drop out of search")
+
+
 def _like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -334,7 +379,7 @@ def _still(conn, rel: str, full: str, to: str = "") -> None:
         raise organize.Gone(f"source no longer exists: {rel}")
     _guard(conn, rel)
     if to:
-        _guard(conn, to)
+        _guard(conn, to, into=True)
     _whole(conn, rel)
     _not_drive(conn, rel)
 
@@ -342,17 +387,21 @@ def _still(conn, rel: str, full: str, to: str = "") -> None:
 # ---------------------------------------------------------------- Browse
 @router.post("/api/fs/folder")
 def new_folder(request: Request, body: dict = Body(...)):
-    """{"path": folder, "name": name}. With "there" only in a folder that's (still) there: a page can be open on one that has
-    been renamed since, which would come back with nothing else in it. Without it the ones above are made too, and a
-    phone's photo backup goes on when its folder is gone."""
+    """{"path": folder, "name": name}. Only in a folder that's (still) there: a page or an app can be open on one that has
+    been renamed since, which would come back with nothing else in it. With "parents" the ones on the way are made too.
+    The iPhone app as it was before it could say that sends neither "parents" nor "there", and its photo backup needs its
+    folder made: for it, saying nothing means yes. ("there" always means no.)"""
     rel, full = _abs(body.get("path"))
     name = _name(body.get("name"))
     _not_ours(posixpath.join(rel, name))
     with db.connect() as c:
+        _no_lock_left(c, posixpath.join(rel, name))
         _guard(c, posixpath.join(rel, name))
         _not_the_nas(c, posixpath.join(rel, name), folder=True)
-    accounts.need("add", posixpath.join(rel, name))
-    if body.get("there") and not os.path.isdir(full):
+        accounts.need("add", posixpath.join(rel, name))
+        _its_there(c, os.path.join(full, name))         # on a drive that isn't connected it would be made in the NAS's own folder at its place
+    on_the_way = body["parents"] is True if "parents" in body else request.headers.get("user-agent", "").startswith(("Nasby-iOS/", "OneNAS-iOS/"))
+    if (body.get("there") or not on_the_way and rel) and not os.path.isdir(full):
         raise HTTPException(*AWAY)
     dest = os.path.join(full, name)
     if os.path.exists(dest):
@@ -363,7 +412,8 @@ def new_folder(request: Request, body: dict = Body(...)):
     with _disk():
         organize.make_dirs(dest, exist_ok=False)
     with db.connect() as c:
-        accounts.folder_made(c, first)
+        for at in dict.fromkeys((first, organize._as_found(first))):       # by way of a link, it's where that leads that something was shared before
+            accounts.folder_made(c, at)
     activity.log("move", f"Made the folder {posixpath.join(rel, name)}", request)
     return {"path": posixpath.join(rel, name)}
 
@@ -379,9 +429,24 @@ def _renamed(conn, rel: str, to: str, gone: str, **more: Any) -> str:
     except organize.Taken:
         raise HTTPException(*TAKEN) from None
     except organize.MoveError as e:
-        if e.__cause__:                     # it's there, but OneNAS isn't allowed to move it (organize._transfer)
+        if e.__cause__:                     # it's there, but Nasby isn't allowed to move it (organize._transfer)
             raise HTTPException(500, f"The NAS couldn't write there ({e}).") from None
         raise HTTPException(409, str(e)) from None
+
+
+def _clips(conn, ids: list[int]) -> dict[int, int]:
+    """The clips of the Live Photos among these files that aren't named themselves, each by its id, with its photo's. Photos shows
+    the two as one and names only the photo, so what's done to that is done to the clip too. One that a second photo beside it
+    plays as well (a JPEG made of the HEIC) stays with that one."""
+    from .routes.common import LIVE_STILL, _live_pairs
+    clips: dict[int, int] = {}
+    for r in _live_pairs(conn, conn.execute("SELECT id, path, sensitive FROM items WHERE id = ANY(%s)", (ids,)).fetchall()):
+        stem = os.path.splitext(r["path"])[0]
+        if r.get("live_id") is not None and r["live_id"] not in ids and not conn.execute(
+                "SELECT 1 FROM items WHERE path = ANY(%s) AND NOT id = ANY(%s) LIMIT 1",
+                ([stem + e for low in LIVE_STILL for e in (low, low.upper())], ids)).fetchone():
+            clips[r["live_id"]] = r["id"]
+    return clips
 
 
 @router.post("/api/fs/rename")
@@ -399,10 +464,23 @@ def rename(request: Request, body: dict = Body(...)):
             accounts.need("organize", rel)
             dst = posixpath.join(posixpath.dirname(rel), name)
             _not_ours(dst)
+            _no_lock_left(c, dst)
             here, there = os.path.join(_root(), rel), os.path.join(_root(), dst)
             if os.path.exists(there) and not organize._respelled(here, there):          # to some disks plan.pdf is Plan.pdf already
                 raise HTTPException(409, "There's already something with that name here")
+            # Its clip is found by the name it has now, and its new one has to be free before either of them is touched
+            clip = c.execute("SELECT id, path FROM items WHERE id = ANY(%s)", (list(_clips(c, [it["id"]])),)).fetchone()
+            if clip and posixpath.splitext(name)[1].lower() not in livephoto.STILL:
+                clip = None
+            if clip:
+                was = os.path.join(_root(), clip["path"])
+                for new in (os.path.splitext(there)[0] + e for e in (posixpath.splitext(clip["path"])[1], ".mov", ".MOV", ".mp4", ".MP4")):
+                    if os.path.exists(new) and not organize._respelled(was, new):
+                        raise HTTPException(409, "There's already something with that name here")
+                _guard(c, clip["path"])
             final = _renamed(c, rel, dst, "That file isn't there any more", item_id=it["id"])
+            if clip and (to := posixpath.splitext(final)[0] + posixpath.splitext(clip["path"])[1]) != clip["path"]:
+                _renamed(c, clip["path"], to, "That file isn't there any more", item_id=clip["id"])
         else:
             rel, full = _abs(body.get("path"))
             if not rel:
@@ -414,9 +492,15 @@ def rename(request: Request, body: dict = Body(...)):
                 raise HTTPException(400, "Pick a folder")
             final = posixpath.join(posixpath.dirname(rel), name)
             _not_ours(final)
+            _no_lock_left(c, final)
             _not_a_home(c, rel)
             _not_the_nas(c, final, folder=True)
             _not_drive(c, rel)
+            if _gone(final) and _listed(c, rel):            # as in move. Nor does it get a name that scans pass by wherever it is
+                _stays_listed(c, final)
+                if scanner.excluded(name) or config.library_dir(name):
+                    raise HTTPException(400, f"Nasby passes by a folder called {name}, so the files in it would lose their tags and drop out of search. "
+                                             "Use another name")
             _renamed(c, rel, final, "Pick a folder", what="folder", check=partial(_still, c, rel, full))
     activity.log("move", f"Renamed {rel} to {name}", request)
     return {"path": final}
@@ -429,12 +513,14 @@ def move(request: Request, body: dict = Body(...)):
     to, to_full = _abs(body.get("to"))
     ids = _ids(body, "item_ids")
     folders = [str(f) for f in (body.get("folders") or [])][:200]
+    # Files moved with one press are one row in History, with one Undo for all of them: like what Rename and Ask do in one go
+    batch = f"move-{datetime.now():%Y%m%d-%H%M%S}-{os.urandom(3).hex()}" if len(ids) > 1 else None
     done, missing, errors = 0, 0, []
     gone: list[str] = []
     refused: HTTPException | None = None
     with db.connect() as c:
-        _guard(c, to)
-        _not_the_nas(c, posixpath.join(to, "x"))        # before the next answer, as in rename
+        _not_the_nas(c, posixpath.join(to, "x"))        # first: a NAS's recycle bin is one of the libraries too, and this says it better
+        _guard(c, to, into=True)
         if _leads(to) != config.HOMES_FOLDER:                   # right in there is nobody's place, which _not_ours says of each below
             accounts.need("organize", posixpath.join(to, "x"))
         if not os.path.isdir(to_full):
@@ -444,11 +530,14 @@ def move(request: Request, body: dict = Body(...)):
         # halves that are moved, by the path without them, and what the first of them is called now
         halves: dict[str, list[str]] = {}
         landed: dict[str, str] = {}
-        for r in c.execute("SELECT path, sensitive FROM items WHERE id = ANY(%s)", (ids,)).fetchall():
+        clips, went = _clips(c, ids), set[int]()        # a clip goes after its photo, and only if that did
+        for r in c.execute("SELECT path, sensitive FROM items WHERE id = ANY(%s)", ([*ids, *clips],)).fetchall():
             stem, end = posixpath.splitext(r["path"])
             if livephoto.is_half(end) and seen(r["path"]) and not (kept and r["sensitive"]):
                 halves.setdefault(stem, []).append(end)
-        for i in ids:
+        for i in [*ids, *clips]:
+            if i in clips and clips[i] not in went:
+                continue
             it = c.execute("SELECT id, path, sensitive FROM items WHERE id = %s", (i,)).fetchone()
             # someone else's private file isn't there, nor a picture the owner hides from this account: it isn't named in the errors
             if not it or not seen(it["path"]) or (kept and it["sensitive"]):
@@ -462,15 +551,20 @@ def move(request: Request, body: dict = Body(...)):
                     continue
                 dest = posixpath.join(to, posixpath.basename(rel))
                 _not_ours(dest)
+                _no_lock_left(c, dest)
+                _stays_listed(c, to)
                 stem, end = posixpath.splitext(rel)
                 both = halves.get(stem, []) if livephoto.is_half(end) else []
                 if both:
                     dest = landed[stem] + end if stem in landed else livephoto.place(rel, dest, [e for e in both if e != end])
-                dest = organize.move(c, rel, dest, item_id=i)
+                dest = organize.move(c, rel, dest, item_id=i, batch=batch)
                 if both:
                     landed[stem] = posixpath.splitext(dest)[0]
-                done += 1
+                went.add(i)
+                done += i not in clips                  # counted with its photo: it's one picture to whoever asked
             except (HTTPException, organize.MoveError, OSError) as e:
+                if i in clips and isinstance(e, organize.Gone):
+                    continue
                 refused = refused or _refusal(e)
                 if isinstance(e, organize.Gone):
                     gone.append(it["path"])
@@ -491,10 +585,14 @@ def move(request: Request, body: dict = Body(...)):
                     raise HTTPException(400, "can't move a folder into itself")
                 if organize._same_file(posixpath.dirname(rel), to):         # it's there already: left as it is, like a file
                     continue
-                _not_ours(posixpath.join(to, posixpath.basename(rel)))
+                dest = posixpath.join(to, posixpath.basename(rel))
+                _not_ours(dest)
+                _no_lock_left(c, dest)
                 _not_a_home(c, rel)
-                _not_the_nas(c, posixpath.join(to, posixpath.basename(rel)), folder=True)
+                _not_the_nas(c, dest, folder=True)
                 _not_drive(c, rel)
+                if _listed(c, rel):                         # one that nothing is known of may go there
+                    _stays_listed(c, dest if _gone(dest) else to)       # nor to the very place of one that's gone; beside one that's there it may
                 organize.move(c, rel, posixpath.join(to, posixpath.basename(rel)), "folder", check=partial(_still, c, rel, full, to))
                 done += 1
             except organize.Gone:                       # while this waited for its turn
@@ -521,7 +619,10 @@ def to_trash(request: Request, body: dict = Body(...)):
     refused: HTTPException | None = None
     with db.connect() as c:
         seen, kept = accounts.sight(c), sensitive.made_to_hide(c)
-        for i in ids:
+        clips, went = _clips(c, ids), set[int]()        # as in move
+        for i in [*ids, *clips]:
+            if i in clips and clips[i] not in went:
+                continue
             it = c.execute("SELECT path, sensitive FROM items WHERE id = %s", (i,)).fetchone()
             if not it or not seen(it["path"]) or (kept and it["sensitive"]):         # as in move
                 missing += 1
@@ -531,8 +632,11 @@ def to_trash(request: Request, body: dict = Body(...)):
                 _guard(c, rel)
                 accounts.need("delete", rel)
                 organize.quarantine(c, i)
-                done += 1
+                went.add(i)
+                done += i not in clips
             except (HTTPException, organize.MoveError, OSError) as e:
+                if i in clips and isinstance(e, organize.Gone):
+                    continue
                 refused = refused or _refusal(e)
                 errors.append(f"{it['path']}: {getattr(e, 'detail', e)}")
         for f in folders:
@@ -562,29 +666,11 @@ def to_trash(request: Request, body: dict = Body(...)):
     return {"trashed": done, "errors": errors[:20], **({"missing": missing} if missing else {})}
 
 
-@router.post("/api/fs/upload")
-async def upload(request: Request, path: str = Query("", max_length=4000), name: str = Query(...)):
-    """The file is the request body. Never overwrites: a name that's taken gets (2), (3)…
-    Answers where it is now and its id (schemas.Uploaded).
-    No limit on `name` up there: that would be refused with a list, and the page shows a sentence (_name has one)."""
-    # What waits for the disk or the database is done on a thread. This runs on the one loop that answers
-    # everybody: every page, every photo and the film somebody is watching would wait along.
+@contextlib.asynccontextmanager
+async def _received(request: Request, full: str) -> AsyncIterator[tuple[str, int]]:
+    """The request's body, in a hidden file in the folder `full`: its path and size. What the disk refuses, also of what's
+    done with it in here, is said in words (_disk). One that isn't moved to its place in here goes again."""
     from starlette.concurrency import run_in_threadpool as pool
-
-    def begin():
-        rel, full = _abs(path)
-        fname = _name(name.translate(organize.UNSEEN))
-        _not_ours(posixpath.join(rel, fname))
-        with db.connect() as c:
-            _guard(c, posixpath.join(rel, fname))
-            _not_the_nas(c, posixpath.join(rel, fname))
-            accounts.need("add", posixpath.join(rel, fname))
-            _its_there(c, full)
-        if not os.path.isdir(full):
-            raise HTTPException(400, "Upload into an existing folder")
-        _fits(full, fname)          # said now, not after all of the file has been sent
-        return full, fname
-    full, fname = await pool(begin)
     size = 0
     with _disk():
         # The folder is held open: should it be renamed while the file comes in, the temporary file is still found
@@ -601,17 +687,101 @@ async def upload(request: Request, path: str = Query("", max_length=4000), name:
                     await pool(out.write, chunk)
             finally:
                 await pool(out.close)       # on a thread too: a network drive has everything written before it's closed
-            # The temporary file was made for the user OneNAS runs as and nobody else. It gets its folder's owner
-            # and permissions, so it opens over the NAS's own file sharing and in other apps too.
-            await pool(organize.match_owner, tmp, full)
-            dest = await pool(organize.place, tmp, await pool(livephoto.spot, tmp, os.path.join(full, fname)))
-        except BaseException:
-            if tmp:
+            yield tmp, size
+        finally:
+            if tmp:                         # gone already when it was moved to its place
                 with contextlib.suppress(OSError):
                     await pool(os.unlink, os.path.basename(tmp), dir_fd=folder)
-            raise
-        finally:
             os.close(folder)
+
+
+def _sent_before(c, who: str, key: str) -> dict[str, Any] | None:
+    """The file that came with this key within the last day, where it is now: None when it isn't there for this account."""
+    was = c.execute("SELECT path, item_id, bytes FROM upload_keys WHERE who = %s AND key = %s AND at > now() - interval '1 day'",
+                    (who, key)).fetchone()
+    if not was:
+        return None
+    row = c.execute("SELECT id, path FROM items WHERE id = %s", (was["item_id"],)).fetchone() if was["item_id"] else None
+    if not row:                                 # not listed (any more): only what's still at its place, as long as it was
+        row = c.execute("SELECT id, path FROM items WHERE path = %s", (was["path"],)).fetchone() or {"id": None, "path": was["path"]}
+        try:
+            if os.path.getsize(os.path.join(_root(), row["path"])) != was["bytes"]:
+                return None
+        except OSError:
+            return None
+    try:
+        rel, full = _abs(row["path"])           # not one that's locked by now, in the Trash, or out of the account's reach
+        if row["id"]:
+            sensitive.check_details(c, row["id"])
+    except HTTPException:
+        return None
+    return {"path": rel, "bytes": was["bytes"], "id": row["id"], "already": True} if os.path.isfile(full) else None
+
+
+@router.post("/api/fs/upload")
+async def upload(request: Request, path: str = Query("", max_length=4000), name: str = Query(...), key: str = Query("")):
+    """The file is the request body. Never overwrites: a name that's taken gets (2), (3)…
+    Answers where it is now and its id (schemas.Uploaded).
+    `key` is the sender's own for this file (a random one): sent again within a day, after an answer that got lost, nothing
+    is stored and the answer is the file that's there, with "already".
+    No limit on `name` up there: that would be refused with a list, and the page shows a sentence (_name has one)."""
+    # What waits for the disk or the database is done on a thread. This runs on the one loop that answers
+    # everybody: every page, every photo and the film somebody is watching would wait along.
+    from starlette.concurrency import run_in_threadpool as pool
+
+    if key and not re.fullmatch(r"[A-Za-z0-9._-]{8,100}", key):
+        raise HTTPException(400, "That isn't a key for a file: 8 to 100 letters, digits, dots, dashes or underscores")
+    u = accounts.current()
+    who = "owner" if u["id"] is None else f"user:{u['id']}"
+
+    def begin():
+        rel, full = _abs(path)
+        fname = _name(name.translate(organize.UNSEEN))
+        _not_ours(posixpath.join(rel, fname))
+        with db.connect() as c:
+            _guard(c, posixpath.join(rel, fname))
+            _not_the_nas(c, posixpath.join(rel, fname))
+            accounts.need("add", posixpath.join(rel, fname))
+            _its_there(c, full)
+            if key and (was := _sent_before(c, who, key)):
+                return full, fname, was
+        # With the inbox off, an app is told of this folder in its place (/api/config), and can't make it itself
+        if not config.INBOX_FOLDER and rel == accounts.phone_folder():
+            with _disk():
+                organize.make_dirs(full)
+        if not os.path.isdir(full):
+            raise HTTPException(400, "Upload into an existing folder")
+        _fits(full, fname)          # said now, not after all of the file has been sent
+        return full, fname, None
+    full, fname, was = await pool(begin)
+    if was:
+        async for _ in _unless_silent(request).stream():        # heard out: a sender cut off in the middle may not read the answer
+            pass
+        return was
+
+    def put(tmp: str, size: int) -> tuple[str, dict[str, Any] | None]:
+        spot = livephoto.spot(tmp, os.path.join(full, fname))
+        if not key:
+            return organize.place(tmp, spot), None
+        # The one sent first may have arrived while this one was on its way
+        with db.connect() as c, c.transaction():
+            c.execute("SELECT pg_advisory_xact_lock(770241, hashtext(%s))", (f"{who} {key}",))
+            if was := _sent_before(c, who, key):
+                return "", was
+            dest = organize.place(tmp, spot)
+            c.execute("DELETE FROM upload_keys WHERE at <= now() - interval '1 day'")      # these rows only: no file goes
+            c.execute("""INSERT INTO upload_keys (who, key, path, bytes) VALUES (%s, %s, %s, %s)
+                         ON CONFLICT (who, key) DO UPDATE SET path = excluded.path, bytes = excluded.bytes, item_id = NULL, at = now()""",
+                      (who, key, os.path.relpath(dest, _root()), size))
+        return dest, None
+
+    async with _received(request, full) as (tmp, size):
+        # The temporary file was made for the user Nasby runs as and nobody else. It gets its folder's owner
+        # and permissions, so it opens over the NAS's own file sharing and in other apps too.
+        await pool(organize.match_owner, tmp, full)
+        dest, was = await pool(put, tmp, size)
+    if was:
+        return was
 
     def finish():
         out_rel = os.path.relpath(dest, _root())
@@ -619,6 +789,8 @@ async def upload(request: Request, path: str = Query("", max_length=4000), name:
             # In the index straight away, not at the end of the next scan of everything: the file shows in its
             # folder, and the answer says which file it became, so it can be renamed, moved or shared at once.
             iid = scanner.index_one(c, out_rel) if _scans_keep(c, out_rel) else None
+            if key and iid is not None:
+                c.execute("UPDATE upload_keys SET item_id = %s WHERE who = %s AND key = %s", (iid, who, key))
             if iid is not None:
                 # What changed hears of new files from scans, and no scan will meet this one as new
                 c.execute("INSERT INTO file_events (kind, path, size) VALUES ('added', %s, %s)", (out_rel, size))
@@ -628,9 +800,80 @@ async def upload(request: Request, path: str = Query("", max_length=4000), name:
     return await pool(finish)
 
 
+# ---------------------------------------------------------------- saving over a file
+def _changeable(c, iid: int) -> tuple[dict[str, Any], str]:
+    """A file whose content the account may change now, and where it is on the disk."""
+    it = c.execute("SELECT id, path, name, ext, size, mtime, hash FROM items WHERE id = %s", (iid,)).fetchone()
+    if not it or not accounts.in_scope(it["path"]):
+        raise HTTPException(404, "no such file")
+    sensitive.check_item(c, iid)
+    rel, full = _abs(it["path"])
+    _guard(c, rel)
+    accounts.need("organize", rel)
+    _its_there(c, full)
+    if not os.path.isfile(full):
+        raise HTTPException(404, "That file isn't there any more")
+    if os.path.islink(os.path.join(_root(), rel)):
+        raise HTTPException(400, f"{it['name']} is a link to another file, so it can't be saved over")
+    return it, full
+
+
+@router.post("/api/fs/replace")
+async def replace(request: Request, item_id: int = Query(...), state: str = Query("", max_length=100)):
+    """An app's changed file, as the request body, goes over the original, which is kept as an earlier version. `state`
+    is the one the app's copy had (the X-OneNAS-State header of GET /api/file/{id}, or "state" of GET /api/items/{id}):
+    with another one by now, nothing is written."""
+    from starlette.concurrency import run_in_threadpool as pool
+
+    from . import pdf_tools, versions
+
+    def look(c) -> tuple[dict[str, Any], str]:
+        it, full = _changeable(c, item_id)
+        if pdf_tools._state(full) != state:
+            raise pdf_tools.Changed(it["name"])
+        return it, full
+
+    def begin():
+        if not state:
+            raise HTTPException(400, "Say which state of the file was changed")
+        with db.connect() as c:
+            return look(c)[1]
+    full = await pool(begin)
+
+    def put(tmp: str) -> str:
+        with db.connect() as c:
+            it, now = look(c)                   # it may have been locked, moved or saved while this one came in
+            if now != full:
+                raise HTTPException(*AWAY)
+            # Surely written down before the swap, not with it: a version that isn't would be cleared away (versions.collect)
+            with c.transaction():
+                kept = versions._keep_now(c, it)
+            if not kept:
+                raise HTTPException(409, "What's there couldn't be kept as an earlier version, so it wasn't changed")
+            organize.match_owner(tmp, full)
+            with c.transaction():
+                c.execute("SELECT pg_advisory_xact_lock(770240, %s)", (item_id,))       # one save of a file at a time
+                it, now = look(c)               # keeping it took a while: one more look before the swap
+                if now != full:
+                    raise HTTPException(*AWAY)
+                os.replace(tmp, full)
+        return it["path"]
+
+    async with _received(request, os.path.dirname(full)) as (tmp, size):
+        rel = await pool(put, tmp)
+
+    def finish():
+        with db.connect() as c:
+            pdf_tools.listed(c, rel, True)
+        tasks.wake()
+        activity.log("edit", f"Saved over {rel}", request, dedupe=60)
+        return {"path": rel, "id": item_id, "bytes": size, "state": pdf_tools._state(full)}
+    return await pool(finish)
+
+
 # ---------------------------------------------------------------- the Trash
 NOT_IN_TRASH = "It's not in the Trash any more"
-NOT_TEXT = "Its name has letters in it that OneNAS can't read. Take it out of _to_delete with the NAS's own file manager"
+NOT_TEXT = "Its name has letters in it that Nasby can't read. Take it out of _to_delete with the NAS's own file manager"
 
 
 def _trash_root():
@@ -746,7 +989,7 @@ def _since(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     only knows when a file was last written once the NAS has been started again, and the row of a move to this place can be
     of another thing with that name, which has gone since. Taken at their word, what came in a moment ago has been there
     for years, and is deleted for good at the next look. So they only ever make it later.
-    What moves had taken there before OneNAS wrote down what it finds goes by the day of its move, until the first look. The
+    What moves had taken there before Nasby wrote down what it finds goes by the day of its move, until the first look. The
     disk has to have that day too, give or take a minute (it can have a clock of its own): with a later one it's something
     else, and with an older one the disk doesn't tell, and then nobody can say whether it's what that move took there."""
     with db.connect() as c:
@@ -770,7 +1013,7 @@ def _look(conn, cutoff: float) -> list[dict[str, Any]]:
     """Look at everything in the Trash, and give what has been there since before `cutoff`. What wasn't written down yet is from
     now on. And what isn't at its place any more is crossed out: whatever comes there next has only just come, be it the
     same thing again. Its folders are shut where the ones they stand for are (organize.keep_shut): those from before
-    OneNAS did that when it made them, and where one was shut since."""
+    Nasby did that when it made them, and where one was shut since."""
     was = {r["place"]: r["changed"] for r in conn.execute("SELECT place, changed FROM trash_seen")}
     over, folders = [], set()
     for some in itertools.batched(_entries(), 5000):
@@ -810,15 +1053,16 @@ def trash_entries() -> list[dict[str, Any]]:
 def trash_newest() -> tuple[list[dict[str, Any]], int, int]:
     """The newest SHOWN things in the Trash, and of everything in it the number and the size. A list cut
     anywhere else would leave out what was deleted last, the thing most likely to be looked for.
-    All of it only what this account might see where it was: not what's from someone else's private folder."""
+    All of it only what this account might see where it was: not what's from someone else's private folder, nor a picture
+    that the owner made it hide as sensitive."""
     total = size = 0
     with db.connect() as c:
-        seen = accounts.sight(c)
+        seen, hidden = accounts.sight(c), sensitive.in_trash(c)
 
     def counted():
         nonlocal total, size
         for e in _entries():
-            if not seen(e["from"]):
+            if not seen(e["from"]) or e["path"] in hidden:
                 continue
             total += 1
             size += e["bytes"]
@@ -846,7 +1090,7 @@ def _was_in(c, rel: str) -> str:
 
 def _back_to(c, rel: str) -> str:
     """Where something is put back: where it was. But an account's private folder can be there again by then, and so can the one
-    they're all in, since OneNAS makes them at each start. Beside that it would be nobody's, or open to everybody. So a folder
+    they're all in, since Nasby makes them at each start. Beside that it would be nobody's, or open to everybody. So a folder
     goes into the new one: the account has all of its own there, and what's everybody's is where only the owner sees it.
     And the half of a Live Photo doesn't go beside somebody else's photo that has their name by now, it goes with its other
     half (livephoto)."""
@@ -860,20 +1104,22 @@ def _back_to(c, rel: str) -> str:
 
 
 def _was_seen(rel: str) -> None:
-    """Refuse something in the Trash that this account couldn't see where it was: for it, it isn't there, as it isn't
-    in the list it gets either (trash_newest). The same for a folder that holds such a thing: one that didn't go in
-    whole is only where single things lie, each from a place of its own. Nor may it have in it what's a locked folder
-    where it was: that would be open where it lands."""
+    """Refuse something in the Trash that this account couldn't see where it was, or is made to hide as sensitive: for it,
+    it isn't there, as it isn't in the list it gets either (trash_newest). The same for a folder that holds such a thing:
+    one that didn't go in whole is only where single things lie, each from a place of its own. Nor may it have in it what's
+    a locked folder where it was: that would be open where it lands."""
     if accounts.is_owner():
         return
     with db.connect() as c:
         was, full = _was_in(c, rel), os.path.join(_root(), rel)
-        inside, shut = [], []
+        inside, shut, hidden = [], [], sensitive.in_trash(c, rel)
         if os.path.isdir(full):
-            inside = [m["from_path"] for m in c.execute(f"SELECT from_path, to_path FROM {organize.MOVED} WHERE to_path LIKE %s", (_like(rel) + "/%",))
-                      if os.path.lexists(os.path.join(_root(), m["to_path"]))]
+            went = [m for m in c.execute(f"SELECT from_path, to_path FROM {organize.MOVED} WHERE to_path LIKE %s", (_like(rel) + "/%",))
+                    if os.path.lexists(os.path.join(_root(), m["to_path"]))]
+            inside = [m["from_path"] for m in went]
+            hidden = sensitive.in_trash(c) & {m["to_path"] for m in went}
             shut = [f for f in locked.folders(c) if accounts._in(f, [was]) and os.path.lexists(os.path.join(full, *f.split("/")[was.count("/") + 1:]))]
-        if not accounts.in_view(c, was, *inside):
+        if hidden or not accounts.in_view(c, was, *inside):
             raise HTTPException(404, NOT_IN_TRASH)
         if shut:
             raise _locked_inside(shut, "put back")
@@ -897,12 +1143,13 @@ def _in_trash(rel):
 
 def _goes_back(c, rel: str) -> None:
     """Whether this can still be put back, asked in its turn. A folder can't that things lie in which went there one by one: it's
-    OneNAS's own, called as there was room ("Docs (2)"), and each of them was somewhere else. The page lists those, so only a
+    Nasby's own, called as there was room ("Docs (2)"), and each of them was somewhere else. The page lists those, so only a
     request by hand asks for the folder."""
-    _, full = _in_trash(rel)
-    if os.path.isdir(full) and not os.path.islink(full) and not organize.moved_to(c, [rel]) \
-            and organize.moved_to(c, [e["path"] for e in _entries() if e["path"].startswith(rel + "/")]):
-        raise HTTPException(409, "That folder didn't go into the Trash as a whole. Put back what's in it one by one")
+    with accounts.by_now(c):          # it can have got another name while this waited for its turn
+        _, full = _in_trash(rel)
+        if os.path.isdir(full) and not os.path.islink(full) and not organize.moved_to(c, [rel]) \
+                and organize.moved_to(c, [e["path"] for e in _entries() if e["path"].startswith(rel + "/")]):
+            raise HTTPException(409, "That folder didn't go into the Trash as a whole. Put back what's in it one by one")
 
 
 def _drop_empty(conn, path):
@@ -947,12 +1194,15 @@ def restore(request: Request, body: dict = Body(...)):
     with db.connect() as c:
         for p in sorted(paths, key=lambda p: (turn[posixpath.splitext(p)[0]], p.lower().endswith(livephoto.CLIP))):
             try:
-                rel, _ = _in_trash(p)
-                if _shown(rel) != rel:                  # a move is written down first, and the database can't hold that name
-                    raise HTTPException(409, NOT_TEXT)
-                # Where it was is asked in its turn, and again after a wait, as is whether it's still in there: what went
-                # first may have been this very thing, put back, and something else at its place in here by now
-                back.append(organize.move(c, rel, partial(_back_to, c, rel), "restored", check=partial(_goes_back, c, rel)))
+                if named := organize.safe_rel(p, exact=True):
+                    organize.wait_for_rename(c, _was_in(c, named))
+                with accounts.by_now(c):
+                    rel, _ = _in_trash(p)
+                    if _shown(rel) != rel:                  # a move is written down first, and the database can't hold that name
+                        raise HTTPException(409, NOT_TEXT)
+                    # Where it was is asked in its turn, and again after a wait, as is whether it's still in there: what went
+                    # first may have been this very thing, put back, and something else at its place in here by now
+                    back.append(organize.move(c, rel, partial(_back_to, c, rel), "restored", check=partial(_goes_back, c, rel)))
             except (HTTPException, organize.MoveError, OSError) as e:
                 if isinstance(e, organize.MoveError):
                     e = HTTPException(404, NOT_IN_TRASH) if isinstance(e, organize.Gone) else HTTPException(*TAKEN) if isinstance(e, organize.Taken) \
@@ -983,7 +1233,7 @@ _finishing = threading.Lock()
 
 def _finish() -> None:
     """Puts back what's known about files that are out of the Trash already: the rest of a big folder, once "Put back"
-    has answered, and what was left of it when OneNAS was stopped."""
+    has answered, and what was left of it when Nasby was stopped."""
     with _finishing, db.connect() as c:
         done = 0
         while n := organize.put_back(c):
@@ -1059,7 +1309,7 @@ def delete_forever(request: Request, body: dict = Body(...)):
                 with organize.on_its_way(_in_trash(p)[0]):          # not while it's being put back, or what isn't out yet would be gone
                     rel, full = _in_trash(p)
                     # That isn't what was to go: it came there meanwhile. Or it's on its way still, in the other container or since
-                    # OneNAS was stopped: what goes first is settled first (organize.recover)
+                    # Nasby was stopped: what goes first is settled first (organize.recover)
                     if organize.came_since(before, rel) or organize.noted(c)(rel):
                         continue
                     takes = _size(full)
@@ -1092,7 +1342,7 @@ _not_there: set[str] = set()      # in trash_kept, and the file wasn't there whe
 
 
 def _forget_emptied(conn) -> None:
-    """What was kept about files that somebody deleted from the Trash without OneNAS (over the NAS's own file
+    """What was kept about files that somebody deleted from the Trash without Nasby (over the NAS's own file
     sharing) goes too. Only when they were gone the last time as well, and nothing is on its way there or back: a folder
     from another drive can be for hours, and what's kept goes ahead of it. And not while the drive one is back on is
     unplugged."""
@@ -1145,7 +1395,7 @@ UNFINISHED_DAYS = 2             # without a change for so long, nobody is writin
 
 
 def _half(full: str) -> str:
-    """Is this a thing that OneNAS never finished, by a name that only it gives (scanner.UNFINISHED) and by what's there? Then
+    """Is this a thing that Nasby never finished, by a name that only it gives (scanner.UNFINISHED) and by what's there? Then
     what it is: an "upload", an "attachment", a "copy" or an "unpacking"."""
     name = os.path.basename(full)
     its = scanner.UNFINISHED.fullmatch(name)
@@ -1162,7 +1412,7 @@ def _half(full: str) -> str:
 
 
 def clear_unfinished(conn) -> int:
-    """What OneNAS was in the middle of writing when it was stopped, or when the drive went, still has the hidden name it was
+    """What Nasby was in the middle of writing when it was stopped, or when the drive went, still has the hidden name it was
     written under. No list has it, and it would take up room for good. So it goes into the Trash, by a name that says what it
     is: somebody may want to see what's there of it, and it's deleted in its time like anything else in there. Not a copy that
     a note speaks of: that's cleared once its move is settled (organize.recover)."""
@@ -1189,7 +1439,7 @@ def clear_unfinished(conn) -> int:
         except (HTTPException, organize.MoveError, OSError) as e:
             log.info("couldn't put %s into the Trash, which was never finished: %s", rel, getattr(e, "detail", e))
     if n:
-        activity.log("move", f"Put {n} thing{'s' if n != 1 else ''} into the Trash that {'were' if n != 1 else 'was'} never finished: OneNAS was stopped, "
+        activity.log("move", f"Put {n} thing{'s' if n != 1 else ''} into the Trash that {'were' if n != 1 else 'was'} never finished: Nasby was stopped, "
                              "or a drive went, in the middle of an upload or a copy", conn=conn, who="")
     return n
 
@@ -1208,7 +1458,7 @@ def _settle_moves() -> None:
 def start(every=3600):
     def loop():
         time.sleep(5)
-        _settle_moves()                                 # cut short by what made OneNAS restart
+        _settle_moves()                                 # cut short by what made Nasby restart
         time.sleep(115)
         while True:
             _settle_moves()

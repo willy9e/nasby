@@ -86,7 +86,7 @@ def create_password(request: Request, response: Response, body: dict = Body(...)
     # An app from before the owner had a name sends the password alone: it's asked for at the next sign-in (needs_profile)
     who = accounts.clean_profile(body, {"email": ""} | {k: "" for k in accounts.PROFILE}) if any(k in body for k in accounts.PROFILE) else None
     if not local_host(request.headers.get("host")):
-        raise HTTPException(403, "Open OneNAS at its IP address (for example http://192.168.1.10:8484) to create the password")
+        raise HTTPException(403, "Open Nasby at its IP address (for example http://192.168.1.10:8484) to create the password")
     with db.connect() as c:
         with c.transaction():
             # Only the first one wins, even if two browsers try at the same moment
@@ -100,7 +100,7 @@ def create_password(request: Request, response: Response, body: dict = Body(...)
         auth.end_all_sessions(c)
         ip, ag = activity.client(request)
         token = auth.new_session(c, ip, ag)
-    activity.log("security", "Created the OneNAS password", request)
+    activity.log("security", "Created the Nasby password", request)
     auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
 
@@ -110,7 +110,7 @@ def login(request: Request, response: Response, body: dict = Body(...)):
     addr = _client(request)
     wait = auth.locked_for(addr)
     if wait:
-        raise HTTPException(429, f"Too many wrong passwords. Try again in {max(1, wait // 60)} minute(s).")
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {auth.in_minutes(wait)}.")
     time.sleep(0.3)   # slow down guessing
     pw = body.get("password")
     name = str(body.get("name") or "").strip()
@@ -244,7 +244,7 @@ ADDRESSES = {
     "immich_url": ("Immich's address", "http://192.168.1.20:2283"),
     "immich_public_url": ("The address you open Immich at", "http://192.168.1.20:2283"),
     "transcribe_url": ("The speech-to-text server's address", "http://192.168.1.20:8000/v1"),
-    "onenas_url": ("The address you open OneNAS at", "http://192.168.1.10:8484"),
+    "onenas_url": ("The address you open Nasby at", "http://192.168.1.10:8484"),
     "share_url": ("The address for shared links", "https://share.example.com"),
     "notify_url": ("The topic or webhook address for alerts", "https://ntfy.sh/my-nas-8f3k2"),
     "ntfy_url": ("The ntfy topic's address", "https://ntfy.sh/my-nas-8f3k2"),
@@ -258,8 +258,24 @@ def cant_be(key, new):
     return bool(key in ADDRESSES and new and new != config.current(key) and not targets.can_be(new))
 
 
-# The lists of folders that the web's form has one line for, with commas between the folders
+# The lists of folders that people typed on one line of the web's form, with commas between the folders, until it had a line
+# for each. A page that was opened before that still sends them so, and somebody may go on typing them so
 FOLDER_LINES = ("photo_folders", "movie_folders", "tv_folders", "book_folders", "audiobook_folders")
+# and every setting that names folders, or one
+FOLDERS = (*FOLDER_LINES, "exclude_folders", "app_files_keep", "files_offsite", "inbox_folder", "music_folder", "recordings_folder", "homes_folder")
+
+
+def to_the_letter(rel):
+    """How a folder's name is saved for config to read it as it is. White space at the ends of a setting comes off each time it's
+    read, and a backslash is taken for a slash, but a name can have both: between slashes they stay."""
+    return f"/{rel}/" if rel != rel.strip() or "\\" in rel else rel
+
+
+def as_named(key, v):
+    """How what a setting is now is saved: a folder that it names, or each of them, to the letter."""
+    if key not in FOLDERS:
+        return v
+    return [to_the_letter(x) for x in v] if isinstance(v, list) else to_the_letter(v)
 
 
 def _there(conn, key, name, anywhere):
@@ -276,30 +292,33 @@ def _there(conn, key, name, anywhere):
     return conn.execute("SELECT 1 FROM items WHERE path ILIKE %s OR path ILIKE %s LIMIT 1", (like + "/%", "%/" + like + "/%")).fetchone() is not None
 
 
-def _on_line(conn, key, line):
+def _on_line(conn, key, line, now):
     """The folders on the web's one line. A comma can be in a folder's own name, too: "Smith, John" was saved as "Smith"
     and "John", neither of which is the folder that was meant, and the page sends its line again with every Save. So
-    what stands between commas stays together where that is one of the folders saved already (the iPhone app sends
+    what stands between commas stays together where that is one of the folders saved already (`now`; the iPhone app sends
     a list, which is kept as it is; the folder may be away just now), or a folder that's there under that very name."""
     conv = config.SETTINGS[key][1]
-    parts, saved = line.split(","), set(config.current(key))
+    parts, saved = line.split(","), set(now)
+
+    def text(i, j):                                   # what's written there. The space after a comma is no part of a name
+        return ",".join(parts[i:j + 1]).removeprefix(" " if i else "")
 
     def name(i, j):                                   # what parts i to j are called when they're one folder
-        return (conv([",".join(parts[i:j + 1])]) or [""])[0]
+        return text(i, j) if text(i, j) in saved else (conv([text(i, j)]) or [""])[0]
 
     def apart(one):
         out, i = [], 0
         while i < len(parts):
             j = next((j for j in range(len(parts) - 1, i, -1) if one(i, j)), i)       # the longest first
-            out.append(",".join(parts[i:j + 1]).strip())
+            out.append(to_the_letter(text(i, j)) if text(i, j) in saved else text(i, j))
             i = j + 1
-        return [x for x in out if x]
+        return [x for x in out if x.strip()]
 
     as_saved = apart(lambda i, j: name(i, j) in saved)
     row = conn.execute("SELECT value FROM settings WHERE key = %s", (key,)).fetchone()
     # Nothing on the line but what is saved: nothing to look for, Save after Save. Unless it was saved as a line, by an
-    # older OneNAS, which split it there: that is put right by looking once
-    if (conv(as_saved) == config.current(key) and not (row and isinstance(row["value"], str))) or len(parts) > 20:
+    # older Nasby, which split it there: that is put right by looking once
+    if (conv(as_saved) == now and not (row and isinstance(row["value"], str))) or len(parts) > 20:
         return as_saved
     typed = [name(n, n) not in saved for n in range(len(parts))]          # not a folder that's saved: typed just now
 
@@ -309,9 +328,52 @@ def _on_line(conn, key, line):
     return apart(one)
 
 
+def _on_lines(conn, key, lines, now):
+    """The folders where each has a line of its own, as the web's form and the iPhone app send them: a comma is part of the
+    name there, also of a folder that isn't there yet, unless it's the last thing on the line. Only a line that names several
+    folders which are all there, and that no folder is called as a whole, is several: some go on typing them as they did on
+    the one line."""
+    saved = set(now)
+    out: list[str] = []
+    for line in lines:
+        apart = _on_line(conn, key, line, now) if isinstance(line, str) and "," in line else [line]
+        if len(apart) > 1 and not all(name in saved or _there(conn, key, name, True) for name in config.SETTINGS[key][1](apart)):
+            apart = [line.strip(" ,")]
+        out += apart
+    return out
+
+
+def _as_called(conn, key, value, now):
+    """What's saved for a setting that names folders. "Old " was tidied, as anything typed is: leaving it out left out "Old"
+    beside it, and the index forgot that folder's files, with their tags. One that's there under the very name that was
+    sent is that one, and so is one of `now`, those the page was told of: it sends its fields again with every Save, and by
+    then the folder may be away (its drive unplugged)."""
+    from . import organize
+    kept = now if isinstance(now, list) else [now]
+    if key in FOLDER_LINES and isinstance(value, str) and "," in value:
+        value = _on_line(conn, key, value, now)
+    elif key in FOLDER_LINES and isinstance(value, list):
+        value = _on_lines(conn, key, value, now)
+
+    def one(x):
+        if key == "photo_folders":                    # a name, which counts wherever the folder is
+            name = x.strip("/")
+            there = name in kept or name != name.strip() and _there(conn, key, name, anywhere=True)
+            return to_the_letter(name if there else x.strip(organize.ENDS))
+        rel, typed = organize.picked(x, kept), x.strip(organize.ENDS)
+        if not rel or ".." in x.replace("\\", "/").split("/"):
+            return x                                  # there's none, as far as the settings go
+        # The off-site page has a folder the way it was typed, "./Docs" too, and knows which one that is (offsite_files._name)
+        return typed if key == "files_offsite" and os.path.normpath(typed) == rel else to_the_letter(rel)
+
+    if not isinstance(now, list):
+        return one(str(value or ""))
+    return [one(x) for x in map(str, value if isinstance(value, list) else str(value or "").split(",")) if x.strip()]
+
+
 def _as_told(key, new, told):
     """Whether a setting comes back as an Admin was told it. The page has one line for some lists, commas and all."""
-    return new == told or isinstance(told, list) and new == config.SETTINGS[key][1](", ".join(told))
+    return new == told or key not in FOLDERS and isinstance(told, list) and new == config.SETTINGS[key][1](", ".join(told))
 
 
 def _with_unsaid(key, value, said):
@@ -319,7 +381,7 @@ def _with_unsaid(key, value, said):
     new = config.SETTINGS[key][1](value)
     for at, x in [(at, x) for at, x in enumerate(config.current(key)) if x not in said and x not in new]:
         new.insert(at, x)
-    return new
+    return as_named(key, new)
 
 
 @router.put("/api/settings")
@@ -328,46 +390,44 @@ def put_settings(request: Request, body: dict = Body(...)):
     # Every field is checked before any is saved, and then they're saved together. A page sends its
     # fields in one request, and when one of them was refused the ones before it were saved already
     # (and in force) while the page showed an error, and the ones after it weren't.
-    changes, said, told = [], {}, {}
-    if not accounts.is_owner():
+    changes, said, told, called = [], {}, {}, {}
+    names = {key: value for key, value in body.items() if key in FOLDERS}
+    if names or not accounts.is_owner():
         with db.connect() as c:
             _reload(c)                    # by what is saved now
-            said = instead(c)
-            told = {**effective(), **said}
-    for key, value in body.items():
+            if not accounts.is_owner():
+                said = instead(c)
+                told = {**effective(), **said}
+            called = {key: _as_called(c, key, value, said.get(key, config.current(key))) for key, value in names.items()}
+    for key, value in {**body, **called}.items():
         if key not in config.SETTINGS:
             raise HTTPException(400, f"unknown setting {key}")
-        attr, conv, secret = config.SETTINGS[key]
+        secret = config.SETTINGS[key][2]
         if secret and value in (None, ""):
             continue                      # blank secret = keep the current one
         if secret and value == "__clear__":
             value = ""
         try:
-            new = conv(value)
+            new = config.checked(key, value)
         except (TypeError, ValueError):
             raise HTTPException(400, f"bad value for {key}")
         if key in told and not secret and _as_told(key, new, told[key]):
             continue                      # a page sends all of its fields: this is no change, and what the owner wrote there may not have been on it
         if cant_be(key, new):
-            raise HTTPException(400, "%s isn't one OneNAS can use. It should look like %s" % ADDRESSES[key])
+            raise HTTPException(400, "%s isn't one Nasby can use. It should look like %s" % ADDRESSES[key])
         if key == "homes_folder":
             if (there := accounts.spelled(new)) != new:
-                value = there                   # the disk takes USERS for Users, and that's what the folder is called
+                value = to_the_letter(there)    # the disk takes USERS for Users, and that's what the folder is called
             if name := accounts.left_open(there):
                 homes = said.get(key, config.HOMES_FOLDER)
                 raise HTTPException(409, f"{name} has files in {homes}, and the other accounts could open them there. "
                                          f"Give {homes} its new name or place in Browse instead: everything in it goes along and stays private.")
         if key in OWNER_KEYS and not accounts.is_owner():
             if secret or new != config.current(key):
-                raise HTTPException(403, "Only the owner can change the email accounts OneNAS uses, and where off-site copies go")
+                raise HTTPException(403, "Only the owner can change the email accounts Nasby uses, and where off-site copies go")
             continue                      # a page sends all of its fields
         changes.append((key, value))
     with db.connect() as c:
-        lines = [n for n, (key, value) in enumerate(changes) if key in FOLDER_LINES and isinstance(value, str) and "," in value]
-        if lines:
-            _reload(c)                    # by what is saved now
-            for n in lines:
-                changes[n] = (changes[n][0], _on_line(c, *changes[n]))
         changes = [(key, _with_unsaid(key, value, said[key]) if isinstance(said.get(key), list) else value) for key, value in changes]
         with c.transaction():
             for key, value in changes:
@@ -381,13 +441,13 @@ def put_settings(request: Request, body: dict = Body(...)):
     return get_settings()
 
 
-@router.post("/api/settings/password")
+@router.post("/api/settings/password", dependencies=[Depends(auth.one_try)])
 def change_password(request: Request, response: Response, body: dict = Body(...)):
     """Change the password (needs the current one). Signs out every other browser."""
     addr = _client(request)
     wait = auth.locked_for(addr)
     if wait:
-        raise HTTPException(429, f"Too many wrong passwords. Try again in {max(1, wait // 60)} minute(s).")
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {auth.in_minutes(wait)}.")
     if not auth.check_password(body.get("current_password"), config.AUTH["hash"]):
         auth.failed(addr)
         raise HTTPException(403, "Your current password isn't right")
@@ -414,7 +474,7 @@ def _need_password(request, pw):
     addr = _client(request)
     wait = auth.locked_for(addr)
     if wait:
-        raise HTTPException(429, f"Too many wrong passwords. Try again in {max(1, wait // 60)} minute(s).")
+        raise HTTPException(429, f"Too many wrong passwords. Try again in {auth.in_minutes(wait)}.")
     if not auth.check_password(pw, config.AUTH["hash"]):
         auth.failed(addr)
         activity.log("signin_failed", "wrong password when asked for it again", request)
@@ -459,14 +519,14 @@ def end_one(sid: str, request: Request):
     return {"ended": n}
 
 
-@router.post("/api/security/2fa/start")
+@router.post("/api/security/2fa/start", dependencies=[Depends(auth.one_try)])
 def twofa_start(request: Request, body: dict = Body(...)):
     """Step 1 of turning on two-step sign-in: a new secret to scan (not active until confirmed)."""
     _need_password(request, body.get("password"))
     secret = twofa.new_secret()
     with db.connect() as c:
         db.set_state(c, "totp_pending", json.dumps({"secret": secret, "at": time.time()}))
-    u = twofa.uri(secret, request.headers.get("host", "OneNAS").split(":")[0] or "OneNAS")
+    u = twofa.uri(secret, request.headers.get("host", "Nasby").split(":")[0] or "Nasby")
     return {"secret": secret, "uri": u, "qr": twofa.qr_svg(u)}
 
 
@@ -492,7 +552,7 @@ def twofa_confirm(request: Request, body: dict = Body(...)):
     return {"ok": True, "recovery_codes": codes}
 
 
-@router.post("/api/security/2fa/recovery")
+@router.post("/api/security/2fa/recovery", dependencies=[Depends(auth.one_try)])
 def twofa_new_recovery(request: Request, body: dict = Body(...)):
     _need_password(request, body.get("password"))
     if not twofa.enabled():
@@ -505,7 +565,7 @@ def twofa_new_recovery(request: Request, body: dict = Body(...)):
     return {"recovery_codes": codes}
 
 
-@router.post("/api/security/2fa/disable")
+@router.post("/api/security/2fa/disable", dependencies=[Depends(auth.one_try)])
 def twofa_disable(request: Request, body: dict = Body(...)):
     _need_password(request, body.get("password"))
     with db.connect() as c:
@@ -550,7 +610,7 @@ def test(body: dict = Body(...)):
     from . import accounts
     svc = body.get("service")
     if svc == "mail" and not accounts.is_owner():
-        raise HTTPException(403, "Only the owner can change the email accounts OneNAS uses")
+        raise HTTPException(403, "Only the owner can change the email accounts Nasby uses")
     url = config._url(body.get("url"))
     try:
         targets.check(body.get("host") if svc == "mail" else url)

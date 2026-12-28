@@ -2,7 +2,7 @@
 import type { Actions, Changes, Params } from "./types";
 import { api, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, toast } from "./dom";
 import { go, render, runsIt } from "./router";
-import { S, onPage, view } from "./state";
+import { S, onPage, sameAddress, view } from "./state";
 import { pathText } from "./trash";
 
 const KINDS: [string, string][] = [["", "Everything"], ["added", "Added"], ["changed", "Changed"], ["deleted", "Gone"], ["moved", "Moved"]];
@@ -30,7 +30,7 @@ export async function viewChanges(params: Params) {
       <span class="right row">${!d.hold && runsIt() ? `<button class="sm" data-act="chHold" title="Stop the off-site copy and clean-ups until you say">Put on hold</button>` : ""}<a class="btn sm" href="#/history">Moves and approvals</a></span></div>
     ${holdHTML(d.hold)}
     ${d.alert && !d.hold ? `<div class="card note bad" style="margin-bottom:12px"><b>${icon("shield")} Lots changed at once.</b> ${esc(d.alert)}</div>` : ""}
-    <p class="muted small">Files added, changed, gone or moved on the NAS, as OneNAS saw them on its scans (every few minutes). A burst of changes you didn't make can be ransomware or a sync gone wrong: OneNAS alerts you when it sees one.</p>
+    <p class="muted small">Files added, changed, gone or moved on the NAS, as Nasby saw them on its scans (every few minutes). A burst of changes you didn't make can be ransomware or a sync gone wrong: Nasby alerts you when it sees one.</p>
     ${d.total ? `<div class="grid2 chgrid"><div class="card"><h3 style="margin-top:0">By day</h3>${d.days.map(x => `<div class="row chrow"><span class="grow">${new Date(x.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>${n(x)}</div>`).join("")}</div>
       <div class="card"><h3 style="margin-top:0">By folder</h3>${d.folders.map(x => `<a href="javascript:void 0" class="row chrow" data-act="chFolder" data-v="${esc(x.folder === "(top level)" ? "" : x.folder)}"><span class="grow">${esc(pathText(x.folder))}</span>${n(x)}</a>`).join("")}</div></div>
       <h3>Latest</h3><div class="list">${d.events.map(e => `<div class="it"><div class="grow"><div class="name"><span class="chip ${e.kind === "deleted" ? "due" : ""}">${WORD[e.kind]}</span> ${esc(e.path.split("/").pop() || e.path)}</div>
@@ -45,7 +45,7 @@ export const change = {
   chKind: (el: HTMLInputElement) => { const p = Object.fromEntries(at()); go("changes", { ...p, kind: el.value }); },
 };
 export const actions = {
-  chFine: () => guard(async () => { if (!confirm("Let the off-site copy and clean-ups carry on? Files changed or deleted here will change there too.")) return; await api("/api/changes/hold", { method: "POST", body: { on: false } }); S.cfg.hold = false; toast("Carrying on"); render(); }),
-  chHold: () => guard(async () => { await api("/api/changes/hold", { method: "POST", body: { on: true } }); S.cfg.hold = true; render(); }),
+  chFine: () => guard(async () => { if (!confirm("Let the off-site copy and clean-ups carry on? Files changed or deleted here will change there too.")) return; const here = sameAddress(); await api("/api/changes/hold", { method: "POST", body: { on: false } }); S.cfg.hold = false; toast("Carrying on"); if (here()) render(); }),
+  chHold: () => guard(async () => { const here = sameAddress(); await api("/api/changes/hold", { method: "POST", body: { on: true } }); S.cfg.hold = true; if (here()) render(); }),
   chFolder: el => { const p = Object.fromEntries(at()); go("changes", { ...p, folder: el.dataset.v ?? "" }); },
 } satisfies Actions;

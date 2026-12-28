@@ -3,7 +3,7 @@
 The `7z` program does the reading. A password is given to it on its standard input, only when it asks: it's never on a
 command line, in a log or in a file, and a job forgets it once 7z has it. The archive itself is never changed or removed.
 
-Unpacking goes into a hidden folder beside the archive that only OneNAS can look into (.onenas-unpack-…). What's in it is
+Unpacking goes into a hidden folder beside the archive that only Nasby can look into (.onenas-unpack-…). What's in it is
 checked, and only then given its own name, never one that's taken. Whatever goes wrong, that hidden folder is removed.
 """
 from __future__ import annotations
@@ -58,10 +58,10 @@ AT_ONCE = 2
 MOST_JOBS = 50
 FORGOTTEN_AFTER = 3600
 
-NO_7Z = "This OneNAS can't open compressed files yet: update it"
+NO_7Z = "This Nasby can't open compressed files yet: update it"
 NEEDS = "This one needs a password"
 WRONG = "That password doesn't open it"
-MEMORY = "It needs more memory to unpack than OneNAS may use"
+MEMORY = "It needs more memory to unpack than Nasby may use"
 DAMAGED = "It couldn't be opened. It may be damaged, or a part of it may be missing"
 SLOW = "It takes too long to look inside this one. You can still unpack it"
 CROWDED = "It has too many files in it"
@@ -178,7 +178,7 @@ def _why(code: int, said: str, password: str) -> Refused:
     if "No space left" in said:
         return Refused("The NAS is full")
     if "Unsupported Method" in said:
-        return Refused("It's packed in a way OneNAS can't unpack")
+        return Refused("It's packed in a way Nasby can't unpack")
     return Refused(DAMAGED)
 
 
@@ -311,7 +311,7 @@ def _archive(item_id: int) -> tuple[str, str, str]:
         if m[3] != "001":
             raise HTTPException(400, f"This is a later part. Open the first one: {name[:len(m[1])]}.001")
     elif low.endswith(".001") or not low.endswith(tuple(ARCHIVE_EXTS)):
-        raise HTTPException(400, "That isn't a compressed file OneNAS can open")
+        raise HTTPException(400, "That isn't a compressed file Nasby can open")
     return full, name, row["path"]
 
 
@@ -377,7 +377,7 @@ def _one(item_id: int, body: dict[str, Any]) -> tuple[Run, bytes, str]:
     return run, first, posixpath.basename(path) or "file"
 
 
-@router.post("/api/items/{item_id}/archive/file")
+@router.post("/api/items/{item_id:int}/archive/file")         # (:int, as /api/file: what is sent has its line in the activity log)
 async def one_file(item_id: int, body: dict = Body(...)):
     """The bytes of one file in it, for showing or saving. Nothing is unpacked."""
     run, first, name = await run_in_threadpool(_one, item_id, body)
@@ -482,6 +482,7 @@ def _checks(rel_folder: str, name: str, is_folder: bool) -> str:
     there = posixpath.join(rel, fname)
     files._not_ours(there)
     with db.connect() as c:
+        files._no_lock_left(c, there)           # nothing takes the name of a locked folder that's gone, as with a new folder
         files._guard(c, there)
         files._not_the_nas(c, there, folder=is_folder)
         accounts.need("add", there)
@@ -616,7 +617,7 @@ def _extract(job: Job, full: str, out: str, secret: list[str], pick: list[str], 
 
 
 def _open_up(top: str) -> None:
-    """An archive can give a folder rights that keep even OneNAS (when it isn't root) from looking in or removing it."""
+    """An archive can give a folder rights that keep even Nasby (when it isn't root) from looking in or removing it."""
     for folder, dirs, _ in os.walk(top):
         for d in dirs:
             full = os.path.join(folder, d)
@@ -713,7 +714,7 @@ def _work(job: Job, full: str, folder_rel: str, folder: str, secret: list[str], 
             try:
                 staging = tempfile.mkdtemp(prefix=".onenas-unpack-", dir=folder)
                 ino = os.stat(staging).st_ino
-                out = os.path.join(staging, "out")          # made as any new folder is; the one around it is OneNAS's alone
+                out = os.path.join(staging, "out")          # made as any new folder is; the one around it is Nasby's alone
                 os.mkdir(out)
                 _extract(job, full, out, secret, pick, skip, limit)
                 if not os.path.isdir(out) or os.stat(staging).st_ino != ino:

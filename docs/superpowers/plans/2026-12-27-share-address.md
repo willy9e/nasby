@@ -15,7 +15,7 @@ module decides which address links get and tests it from outside. The Remote acc
 
 - The port is `8090`; what a tunnel is pointed at is `http://web:8090`. It is never published in a compose file.
 - Everything on 8080 stays exactly as it is. No new packages. Nothing is installed on this Mac.
-- What people read is plain, short US English in OneNAS's own voice, no jargon; code comments say why, as those around them do.
+- What people read is plain, short US English in Nasby's own voice, no jargon; code comments say why, as those around them do.
 - Tests: `DATABASE_URL=postgresql://localhost:5432/onenas_share_test ONENAS_TESTS=1 nice ~/.venvs/onenas/bin/pytest -q <files>`;
   only the files a task touches. Never the whole suite in a task.
 - Web, from `app/web`: `ELECTRON_RUN_AS_NODE=1 "/Applications/Visual Studio Code.app/Contents/MacOS/Code" build.mjs`, then
@@ -27,7 +27,7 @@ module decides which address links get and tests it from outside. The Remote acc
 - `/s/../api/items`, `//api/items`, `/static/../api`, `/s/x/../../api/me` on 8090: 404, never the app. (Task 1)
 - A WebSocket or a signed-in owner's cookie on 8090: refused all the same. (Task 1)
 - The public address answers with somebody's sign-in page, status 200: said as "signin", not "ok". (Task 2)
-- Alerts used the Cloudflare address before it was narrowed to links: they move to an address that opens OneNAS. (Task 2)
+- Alerts used the Cloudflare address before it was narrowed to links: they move to an address that opens Nasby. (Task 2)
 - An Editor without a public address opens the Share box: "ask the owner", no button to a page they can't open. (Task 3)
 
 ---
@@ -90,13 +90,13 @@ Create `addons/remote/web/guide.ts` (steps and pictures). Build. Test: `tests/te
 - [ ] Remote access: the guide in two stages, so only what's needed now shows. Pictures are inline HTML in the page's own colors,
   light and dark, with alt text, no text under 11 px, fine at 375 px wide. Words for Cloudflare:
   1. "Open **Networking → Tunnels** at Cloudflare" (link `https://dash.cloudflare.com/?to=/:account/tunnels`), "press **Create a tunnel** and name it `onenas`."
-  2. "Choose **Docker** and copy the command. Don't run it: paste it here and OneNAS does the rest."
+  2. "Choose **Docker** and copy the command. Don't run it: paste it here and Nasby does the rest."
   then, once connected: 3. "Open the tunnel, then **Routes → Add route → Published application**." 4. "Type a name such as
-  `share`, choose your domain, and set **Service URL** to `http://web:8090`" (Copy). "Press **Add route**." "OneNAS notices by itself and tests it."
+  `share`, choose your domain, and set **Service URL** to `http://web:8090`" (Copy). "Press **Add route**." "Nasby notices by itself and tests it."
   Before 1: "You need a free Cloudflare account and a domain that's on it." The advice to put Access in front goes.
   Pangolin: target `http`, `web`, port `8090`; "Pangolin puts its own sign-in in front of each address. Turn that off for this one:
   only shared links open here."
-- [ ] A card for a way with `opens: "all"`: "This address opens all of OneNAS, with its sign-in page. To open only shared links,
+- [ ] A card for a way with `opens: "all"`: "This address opens all of Nasby, with its sign-in page. To open only shared links,
   change **Service URL** to `http://web:8090`." With `links`: chip "Only shared links", and no "Use it in alerts and links".
 - [ ] Type check, build, commit with the built files.
 

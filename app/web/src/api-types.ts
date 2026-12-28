@@ -41,7 +41,7 @@ export interface Suggestion {
   to_path: string;
 }
 
-/** A file OneNAS has indexed. Lists send some of these fields; a file's details send most. */
+/** A file Nasby has indexed. Lists send some of these fields; a file's details send most. */
 export interface Item {
   ext?: string | null;
   kind?: string | null;
@@ -91,6 +91,7 @@ export interface Item {
   id: number;
   path: string;
   name: string;
+  state?: string;
   expires?: string | null;
 }
 
@@ -231,6 +232,7 @@ export interface BrowseFolder {
   bytes: number;
   mtime: string | null;
   locked?: boolean;
+  number?: number;
 }
 
 export interface BrowseResult {
@@ -242,10 +244,19 @@ export interface BrowseResult {
   locked?: boolean;
 }
 
+/** A changed file saved over the original (POST /api/fs/replace). */
+export interface Saved {
+  path: string;
+  id: number;
+  bytes: number;
+  state: string;
+}
+
 /** A file added in Browse (POST /api/fs/upload). */
 export interface Uploaded {
   path: string;
   bytes: number;
+  already?: boolean;
   id: number | null;
 }
 
@@ -449,7 +460,7 @@ export interface ReviewView {
   q?: string;
 }
 
-/** A file moved or renamed (a bulk rename's moves share a batch). */
+/** A file or a folder moved or renamed (a bulk rename's moves share a batch). */
 export interface Move {
   id: number;
   suggestion_id: number | null;
@@ -500,6 +511,14 @@ export interface Rule {
   created_at: string;
 }
 
+/** What "Apply to existing files" did. */
+export interface RuleApplied {
+  matched: number;
+  updated: number;
+  suggested: number;
+  why?: string;
+}
+
 export interface DiskSpace {
   used: number;
   total: number;
@@ -535,7 +554,7 @@ export interface TaskNow {
   left: number | null;
 }
 
-/** The sidebar's line: what's being worked on, and OneNAS's CPU and memory. */
+/** The sidebar's line: what's being worked on, and Nasby's CPU and memory. */
 export interface TasksNow {
   jobs: TaskNow[];
   cpu: number | null;
@@ -654,6 +673,7 @@ export interface OcrFailed {
 export interface Intake {
   online: boolean;
   inbox: string;
+  inbox_error: string;
   in_inbox: number;
   auto_file: boolean;
   mail_enabled: boolean;
@@ -903,8 +923,10 @@ export interface Storage {
   unknown: string[];
   drives: DriveChoice[];
   pending: boolean;
+  restored: boolean;
   error: string | null;
   offline: string[];
+  in_main: string[];
   exclude_folders: string[];
   app_files: AppFiles | null;
   updater: boolean;
@@ -1348,6 +1370,7 @@ export interface RecycleBin {
   files: number;
   count: number;
   folders: BinFolder[];
+  locked?: number;
 }
 
 export interface BinEntry {
@@ -1409,7 +1432,7 @@ export interface Artist {
   cover: number | null;
 }
 
-/** A file whose contents changed while its size and date stayed the same, or that can't be read any more. */
+/** A file whose contents changed while its size and date stayed the same, or that can't be read any more. Or a whole drive that gives nothing back: that has no file, and says so in `path`. */
 export interface IntegrityIssue {
   id: number;
   item_id: number | null;
@@ -1417,6 +1440,7 @@ export interface IntegrityIssue {
   size: number | null;
   found_at: string;
   unreadable: boolean;
+  drive: boolean;
   has_good_copy: boolean;
 }
 
@@ -1611,6 +1635,7 @@ export interface AskSkipped {
 export interface AskUndone {
   undone: number;
   skipped: AskSkipped[];
+  changed_since?: number;
 }
 
 /** An add-on you can add from Add-ons, and whether it's here. */
@@ -1708,6 +1733,7 @@ export interface PhoneKey {
   created_at: string;
   last_used: string | null;
   files: number;
+  stopped?: string;
 }
 
 export interface Phones {

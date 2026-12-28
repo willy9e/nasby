@@ -1,4 +1,4 @@
-// People: the faces OneNAS found in the NAS's photos, grouped by person (faces.py)
+// People: the faces Nasby found in the NAS's photos, grouped by person (faces.py)
 import type { Actions, FaceInPhoto, People, PersonPage } from "./types";
 import { $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { nasTile } from "./photos";
@@ -18,17 +18,17 @@ export async function viewPeople(params: { hidden?: string; all?: string }, rest
   if (!here()) return;
   const named = d.people.filter(p => p.name), unnamed = d.people.filter(p => !p.name);
   const card = (p: People["people"][number]) => `<a class="personcard${p.hidden ? " dim" : ""}" href="#/people/${p.id}">${face(p.cover)}<b>${label(p.name)}</b><span class="muted small">${p.photos.toLocaleString()} photo${p.photos === 1 ? "" : "s"}</span></a>`;
-  const note = !d.available ? `<div class="card" style="padding:14px">This OneNAS doesn't have the face models. They come with the Docker image; ${S.cfg.me?.owner !== false ? "update OneNAS (Settings → Updates) to get them" : "they're there once the owner updates OneNAS"}.</div>`
+  const note = !d.available ? `<div class="card" style="padding:14px">This Nasby doesn't have the face models. They come with the Docker image; ${S.cfg.me?.owner !== false ? "update Nasby (Settings → Updates) to get them" : "they're there once the owner updates Nasby"}.</div>`
     : !d.on ? `<div class="card" style="padding:14px">Finding faces is off. ${S.cfg.me?.owner !== false ? `Turn it on in <a href="#/settings/ai">Settings → AI</a>.` : "The owner can turn it on."}</div>`
-    : d.left ? `<p class="muted small">Still looking through ${d.left.toLocaleString()} photo${d.left === 1 ? "" : "s"}; more people appear as it goes (it works while nobody is using OneNAS).</p>` : "";
+    : d.left ? `<p class="muted small">Still looking through ${d.left.toLocaleString()} photo${d.left === 1 ? "" : "s"}; more people appear as it goes (it works while nobody is using Nasby).</p>` : "";
   view().innerHTML = `<div class="toolbar phead"><h2>People</h2><span class="muted count">${d.faces.toLocaleString()} faces found</span>
       <span class="right row"><a class="sm" href="#/people?${hidden ? "" : "hidden=1"}${all ? "&all=1" : ""}"><button class="sm ghost">${hidden ? "Hide hidden people" : "Show hidden people"}</button></a>
       <a href="#/people?${all ? "" : "all=1"}${hidden ? "&hidden=1" : ""}"><button class="sm ghost">${all ? "Only people in 3+ photos" : "Everyone, even once"}</button></a></span></div>
-    <p class="muted small">Found on the NAS by OneNAS itself; nothing is sent anywhere. Name someone to search for them ("Anna beach"); merge two groups that are the same person.</p>
+    <p class="muted small">Found on the NAS by Nasby itself; nothing is sent anywhere. Name someone to search for them ("Anna beach"); merge two groups that are the same person.</p>
     ${note}
     ${named.length ? `<h3>Named</h3><div class="peoplegrid">${named.map(card).join("")}</div>` : ""}
     ${unnamed.length ? `<h3>${named.length ? "Not named yet" : "People found"}</h3><div class="peoplegrid">${unnamed.map(card).join("")}</div>` : ""}
-    ${!d.people.length && d.available && d.on ? emptyHTML("people", "No people yet", d.left ? "They'll appear as OneNAS looks through your photos." : "No faces were found in the photos.") : ""}`;
+    ${!d.people.length && d.available && d.on ? emptyHTML("people", "No people yet", d.left ? "They'll appear as Nasby looks through your photos." : "No faces were found in the photos.") : ""}`;
 }
 
 async function viewPerson(id: number, more = false) {

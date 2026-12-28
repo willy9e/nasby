@@ -1,6 +1,6 @@
 #!/bin/sh
-# OneNAS updater. Waits for an update request from the web UI (a file in /state), then
-# fetches that exact commit from GitHub into /app (OneNAS's folder on the NAS) and
+# Nasby updater. Waits for an update request from the web UI (a file in /state), then
+# fetches that exact commit from GitHub into /app (Nasby's folder on the NAS) and
 # rebuilds the web + worker containers. Your .env, database, cache and state are untracked
 # by git and never touched. If the rebuild fails it rolls back to the previous version.
 APP=${APP:-/app}
@@ -21,11 +21,11 @@ log() { echo "$(date -u +%FT%TZ) $*" >> "$ST/update.log"; }
 long() { { wc -c < "$1"; } 2>/dev/null || echo 0; }                   # how long a log is, and what was written to it since it was that long
 since() { tail -c "+$(($2 + 1))" "$1"; }
 
-# Starts OneNAS: start_up "last" (or "") <the log> <the command>. Docker refuses a container with a volume that went away
+# Starts Nasby: start_up "last" (or "") <the log> <the command>. Docker refuses a container with a volume that went away
 # and left its mount there, dead (a drive that was pulled out, a share whose server is off), and by then it has stopped
-# the one that was running: OneNAS would stay down, with no page left to say why. So the volumes that Docker names are
+# the one that was running: Nasby would stay down, with no page left to say why. So the volumes that Docker names are
 # left out, and it's tried again. With "last", when there's no other way left, that's all of them if it names none and
-# OneNAS is down. They count as unplugged then: they stay on the list, and the scanner keeps their files in the index.
+# Nasby is down. They count as unplugged then: they stay on the list, and the scanner keeps their files in the index.
 # If that doesn't help either, it wasn't about them, and what did start gets them back. What Docker says of the port (another
 # app has it, or the NAS's firewall was set up anew and Docker's own rules went with the old one) is never about them: the
 # scanner and the inbox run then, and each try without the volumes would cut them off.
@@ -50,7 +50,7 @@ start_up() {
       [ -z "$why" ] || printf '%s\n' "$vols" > "$ST/drives.compose.yml"
       return 1 ;;
     esac
-    log "Docker refuses it. Starting OneNAS without $(printf '%s' "$gone" | jq -r 'join(", ")')"
+    log "Docker refuses it. Starting Nasby without $(printf '%s' "$gone" | jq -r 'join(", ")')"
     why="$why$(printf '%s\n' "$said" | tail -5)
 "
     jq --argjson gone "$gone" '(.services[].volumes) |= map(select(.source | IN($gone[]) | not))' "$ST/drives.compose.yml" > "$ST/drives.compose.yml.tmp" \
@@ -62,7 +62,7 @@ start_up() {
 rebuild() { cd "$APP" && { [ ! -f scripts/upgrade-env.sh ] || sh scripts/upgrade-env.sh "$APP" >> "$ST/update.log" 2>&1; } && start_up "$1" "$ST/update.log" docker compose up -d --build --no-deps web worker intake backup health; }
 
 # Apps (the Status → Apps page): every container on this Docker, its state and resource use, every
-# minute while someone has OneNAS open (state/apps-wanted) and every ten otherwise; whether a newer image is published, daily. Nothing secret is written (no environment).
+# minute while someone has Nasby open (state/apps-wanted) and every ten otherwise; whether a newer image is published, daily. Nothing secret is written (no environment).
 # /state/apps-request.json asks to restart a container or save its recent log.
 apps_at=0; images_at=0; alive_at=0
 wanted() { w=$(cat "$ST/apps-wanted" 2>/dev/null); case "$w" in ''|*[!0-9]*) return 1 ;; esac; [ $((now - w)) -lt 180 ]; }
@@ -86,8 +86,8 @@ newest() {   # the digest each image's tag points to now, at its registry
   done
   mv "$ST/apps/remote.tmp" "$ST/apps/remote.jsonl"; date -u +%FT%TZ > "$ST/apps/remote-checked"
 }
-project() { (cd "$APP" 2>/dev/null && docker compose config --format json 2>/dev/null | jq -r '.name // empty'); }        # what Docker calls OneNAS
-# A container is started again. When Docker refuses that, it's down: one of OneNAS's own is started without the volume it's about
+project() { (cd "$APP" 2>/dev/null && docker compose config --format json 2>/dev/null | jq -r '.name // empty'); }        # what Docker calls Nasby
+# A container is started again. When Docker refuses that, it's down: one of Nasby's own is started without the volume it's about
 again() {
   docker restart "$1" > /dev/null 2>&1 && return 0
   own=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' "$1" 2>/dev/null)
@@ -106,7 +106,7 @@ app_request() {
   esac
 }
 
-# A container of OneNAS's whose health check keeps failing (docker-compose.yml: the pages, the worker, the
+# A container of Nasby's whose health check keeps failing (docker-compose.yml: the pages, the worker, the
 # inbox, the document reader, the database) is restarted, each at most once in half an hour. Docker only
 # restarts what exits by itself; this is for what hangs. Written down in state/restarts.log (System check shows it).
 heal_at=0
@@ -122,8 +122,8 @@ heal() {
     again "$c"
   done
 }
-# When the NAS comes on, or its Docker does, Docker starts OneNAS, and tries that once. What it refuses then, over a volume
-# that's dead or isn't there yet, stays down, with no page left to say why. So OneNAS is started here: for the first LATE
+# When the NAS comes on, or its Docker does, Docker starts Nasby, and tries that once. What it refuses then, over a volume
+# that's dead or isn't there yet, stays down, with no page left to say why. So Nasby is started here: for the first LATE
 # minutes with all its volumes, as a drive or a share can take a while to come, and after that, every half hour, without the
 # one that Docker names. What somebody stopped has no error to it, and stays as it is.
 LATE=${LATE:-5}; refused=0
@@ -132,8 +132,8 @@ bring_back() {
     | xargs -r docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Error}}' 2>/dev/null \
     | grep -qE '^(web|worker|intake) .' && down || { refused=0; return; }
   refused=$((refused + 1))
-  if [ "$refused" -le "$LATE" ]; then log "Docker didn't start OneNAS. Trying again"; drives_up
-  elif [ $(((refused - LATE) % 30)) -eq 1 ]; then start_up last "$ST/update.log" docker compose up -d --no-deps web worker intake || log "OneNAS couldn't be started"; fi
+  if [ "$refused" -le "$LATE" ]; then log "Docker didn't start Nasby. Trying again"; drives_up
+  elif [ $(((refused - LATE) % 30)) -eq 1 ]; then start_up last "$ST/update.log" docker compose up -d --no-deps web worker intake || log "Nasby couldn't be started"; fi
 }
 
 # The document reader (Tika) rests while there's nothing to read: the web container asks for it to be
@@ -146,11 +146,11 @@ reader_apply() {
   esac
 }
 
-# Settings → Updates → Restart OneNAS: its pages, worker and inbox (not the database, whose restart would
+# Settings → Updates → Restart Nasby: its pages, worker and inbox (not the database, whose restart would
 # cut off whatever is being written, and not this updater).
 restart_apply() {
   rm -f "$ST/restart-request"
-  log "restarting OneNAS (asked for in Settings)"
+  log "restarting Nasby (asked for in Settings)"
   (cd "$APP" && docker compose restart web worker intake >> "$ST/update.log" 2>&1) \
     || start_up last "$ST/update.log" docker compose up -d --no-deps web worker intake || log "the restart didn't go through"
 }
@@ -176,16 +176,21 @@ chip_apply() {
 }
 
 ONCE=${ONCE:-}
-# Drives (Settings → Drives & folders): the volumes besides the main folder that OneNAS indexes, each
+# Drives (Settings → Drives & folders): the volumes besides the main folder that Nasby indexes, each
 # mounted at /data/<name> in web, worker (read-only) and intake. The web page leaves the list in
 # /state/drives.json; this writes it as state/drives.compose.yml (which upgrade-env.sh adds to
 # COMPOSE_FILE) and restarts those three. Paths are checked again here: only absolute paths that
 # aren't system folders, and folder names without slashes. A drive that's unplugged shows up as an
-# empty folder (so OneNAS still starts), and the scanner keeps its files in the index until it's back.
+# empty folder (so Nasby still starts), and the scanner keeps its files in the index until it's back.
 drives_up() { (cd "$APP" && docker compose up -d --no-deps web worker intake) >> "$ST/update.log" 2>&1; }
 drives_apply() {
-  rm -f "$ST/drives-error" "$ST/drives-request"
-  [ -f "$ST/drives.json" ] || return 0
+  # The request is set aside, and it's there until this is through: when the NAS is turned off in the middle of it, or this
+  # updater is started again, it's taken up once more (where this script starts, below). Taken away first, nothing was left
+  # to say that there had been one. A list that's asked for meanwhile has its own request, for the next turn.
+  # What the list before went wrong with goes first: the page takes it for this one's as soon as there's no request beside it.
+  rm -f "$ST/drives-error"
+  mv "$ST/drives-request" "$ST/drives-doing" 2>/dev/null || return 0
+  [ -f "$ST/drives.json" ] || { rm -f "$ST/drives-doing"; return 0; }
   log "applying drives"
   jq '[.drives[] | select((.path | type == "string") and (.name | type == "string")
         and (.path | test("^/[A-Za-z0-9/ ._@-]+$")) and (.path | test("(^|/)\\.\\.(/|$)") | not)
@@ -194,7 +199,7 @@ drives_apply() {
       | {services: (["web", "worker", "intake"] | map(. as $s | {key: $s, value: {volumes: [$d[] |
           {type: "bind", source: .path, target: ("/data/" + .name), read_only: ($s == "worker")}]}})
           | from_entries)}' "$ST/drives.json" > "$ST/drives.compose.yml.tmp" \
-    || { echo "The list of drives couldn't be read" > "$ST/drives-error"; return 0; }
+    || { echo "The list of drives couldn't be read" > "$ST/drives-error"; rm -f "$ST/drives-doing"; return 0; }
   had=$(cat "$ST/drives.compose.yml" 2>/dev/null || echo '{"services": {}}')
   mv "$ST/drives.compose.yml.tmp" "$ST/drives.compose.yml"; size=$(long "$ST/update.log")
   # The same places as before, and not applied yet: there's another disk in one of them, and it's the one to go on with. Docker
@@ -207,12 +212,13 @@ drives_apply() {
   else
     since "$ST/update.log" "$size" | tail -5 > "$ST/drives-error"          # what was said the last time: start_up looks at the log each time it tries
     # A mount is refused when the new containers start, and by then the old ones are gone: no page would be left to
-    # say why. So when Docker doesn't say which volume it is, OneNAS starts with the ones it had. If that's refused too,
+    # say why. So when Docker doesn't say which volume it is, Nasby starts with the ones it had. If that's refused too,
     # it starts without them: they count as unplugged then, and stay on the list.
     log "going back to the volumes from before"
     printf '%s\n' "$had" > "$ST/drives.compose.yml"
-    start_up last "$ST/update.log" docker compose up -d --no-deps web worker intake || log "OneNAS couldn't be started"
+    start_up last "$ST/update.log" docker compose up -d --no-deps web worker intake || log "Nasby couldn't be started"
   fi
+  rm -f "$ST/drives-doing"
 }
 
 # Add-ons' own containers (the Document editor's ONLYOFFICE server). The web container only names
@@ -306,8 +312,8 @@ system_refresh() {
     docker builder prune -f --filter until=720h >> "$L" 2>&1              # build leftovers unused for a month
   else
     # shellcheck disable=SC2086
-    back; start_up last "$L" docker compose up -d --no-deps $SYS || log "OneNAS couldn't be started"
-    sysstatus failed "OneNAS didn't start with the new tools, so it went back to the previous ones."; log "system refresh: went back"
+    back; start_up last "$L" docker compose up -d --no-deps $SYS || log "Nasby couldn't be started"
+    sysstatus failed "Nasby didn't start with the new tools, so it went back to the previous ones."; log "system refresh: went back"
   fi
   return 0
 }
@@ -319,15 +325,27 @@ if left_running update-status.json; then
   TAG=$(jq -r '.tag // ""' "$ST/update-status.json"); log "the update to $TAG was interrupted"
   status failed "The update was interrupted: the NAS or the updater restarted in the middle of it. Start it again."
 fi
-if left_running system-refresh.json; then sysstatus failed "It stopped partway. OneNAS kept what it had; try it again."; fi
+if left_running system-refresh.json; then sysstatus failed "It stopped partway. Nasby kept what it had; try it again."; fi
 if [ "$(cat "$ST/chip-status" 2>/dev/null)" = building ]; then
   log "building the worker for the graphics chip was interrupted"; chipenv ""; echo failed > "$ST/chip-status"
 fi
-rm -f "$ST/addons-pulling"                            # an add-on's server is asked for again when OneNAS itself starts
+rm -f "$ST/addons-pulling"                            # an add-on's server is asked for again when Nasby itself starts
+# A choice of volumes that was being applied when this script last stopped (drives_apply): nothing says how far that got, so
+# it's applied once more. Only once: cut short again, it may be Nasby, started with that list, that takes the NAS down, and
+# the page says what happened instead. And not when another list has been asked for since: that's the one to apply.
+if [ -f "$ST/drives-doing" ]; then
+  if [ -f "$ST/drives-request" ]; then :
+  elif [ "$(stamp drives-doing)" -lt 1 ]; then log "applying drives was interrupted; taking it up again"; echo 1 > "$ST/drives-request"
+  else
+    log "applying drives was interrupted again"
+    echo "Applying the choice of volumes was interrupted twice: the NAS or the updater restarted in the middle of it." > "$ST/drives-error"
+  fi
+  rm -f "$ST/drives-doing"
+fi
 # A restart, or a look at an app's log, that was asked for just before it stopped is only still wanted when it wasn't away
 # for long: days later an app would restart out of the blue. Both files hold the time it was asked for.
 for f in apps-request.json restart-request; do
-  late=$(jq -r 'select(now - (.at? // .) > 600) | if type == "object" then "\(.action) \(.name)" else "Restart OneNAS" end' "$ST/$f" 2>/dev/null)
+  late=$(jq -r 'select(now - (.at? // .) > 600) | if type == "object" then "\(.action) \(.name)" else "Restart Nasby" end' "$ST/$f" 2>/dev/null)
   [ -z "$late" ] || { log "not done, since it was asked for too long ago: $late"; rm -f "$ST/$f"; }
 done
 
@@ -370,7 +388,7 @@ while true; do
     fi
     status running "Downloading $TAG"
     log "Updating to $TAG ($SHA) from $REPO@$BRANCH"
-    cd "$APP" || { status failed "OneNAS folder not mounted"; continue; }
+    cd "$APP" || { status failed "Nasby folder not mounted"; continue; }
     [ -d .git ] || git init -q
     PREV=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
     if [ -n "$TOKEN" ]; then
@@ -389,13 +407,13 @@ while true; do
     fi
     git reset -q --hard "$SHA" >> "$ST/update.log" 2>&1 || { status failed "Couldn't unpack $TAG"; continue; }
     echo "$TAG" > "$ST/deployed-version"
-    status running "Rebuilding OneNAS $TAG (a few minutes)"
+    status running "Rebuilding Nasby $TAG (a few minutes)"
     if rebuild; then
       log "Done"; status done "Updated to $TAG"
     elif [ -n "$PREV" ]; then
       log "Rebuild failed, rolling back to $PREV"
       git reset -q --hard "$PREV" && rebuild last
-      status failed "The new version didn't build, so OneNAS went back to the previous one. Details are in the log."
+      status failed "The new version didn't build, so Nasby went back to the previous one. Details are in the log."
     else
       status failed "The new version didn't build. Details are in the log."
     fi

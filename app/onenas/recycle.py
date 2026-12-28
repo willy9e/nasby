@@ -44,9 +44,9 @@ def _state(conn):
     return json.loads(raw) if raw else {"folders": [], "root": ""}
 
 
-def page(conn):
-    """What the last measurement found, and which of the folders can be opened."""
-    r = analytics.recycle_bins(conn)
+def page(conn, shut: list[str]):
+    """What the last measurement found, and which of the folders can be opened. `shut`: the locked folders that are closed to who asks."""
+    r = analytics.recycle_bins(conn, shut)
     if r:
         for b in r["folders"]:
             b["opens"] = on_disk(conn, b["path"], bool(r["root"])) is not None
@@ -65,7 +65,7 @@ def _find(conn, folder: str, path: str) -> str:
         raise HTTPException(404, "It isn't in the recycle bin")
     top = on_disk(conn, folder, bool(st["root"]))
     if not top:
-        raise HTTPException(404, "OneNAS can't open this recycle folder: it's on a drive that isn't added in Settings → Drives & folders")
+        raise HTTPException(404, "Nasby can't open this recycle folder: it's on a drive that isn't added in Settings → Drives & folders")
     full = os.path.join(top, *parts)
     if os.path.realpath(full) != full or not os.path.exists(full):        # gone, or a link to somewhere else
         raise HTTPException(404, "It isn't in the recycle bin any more")
@@ -98,7 +98,7 @@ def list_inside(folder: str = Query(..., max_length=4000), path: str = Query("",
                 (folders if is_dir else files).append({"name": name, "path": rel, "bytes": 0 if is_dir else st.st_size,
                                                        "changed": st.st_mtime, "opens": name == e.name})
     except OSError:
-        raise HTTPException(403, "OneNAS isn't allowed to read this folder")
+        raise HTTPException(403, "Nasby isn't allowed to read this folder")
     folders.sort(key=lambda x: x["name"].lower())
     files.sort(key=lambda x: (-x["bytes"], x["name"].lower()))
     return {"folder": folder, "path": path, "folders": folders[:MOST], "files": files[:MOST],
@@ -112,7 +112,7 @@ def open_file(request: Request, folder: str = Query(..., max_length=4000), path:
     if not os.path.isfile(full):
         raise HTTPException(404, "That isn't a file")
     if not os.access(full, os.R_OK):
-        raise HTTPException(403, "OneNAS isn't allowed to read this file")
+        raise HTTPException(403, "Nasby isn't allowed to read this file")
     activity.log("download", f"Opened {path} (recycle bin)", request, dedupe=600)
     return FileResponse(full, filename=os.path.basename(full), media_type=mimetypes.guess_type(full)[0] or "application/octet-stream",
                         content_disposition_type="attachment" if download else delivery.shown(full),

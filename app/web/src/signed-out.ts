@@ -48,7 +48,7 @@ document.addEventListener("visibilitychange", lookedAt); window.addEventListener
 /** A request was turned away (401): on to the sign-in page, taking along the page this happened on, so that
  *  signing in comes back to it. When it's the NAS that says nobody is signed in (needs_password: false, api.py's
  *  Guard), this browser forgets first. Something in front of the NAS that wants a sign-in of its own doesn't say it:
- *  whoever is signed in to OneNAS still is, and nothing is forgotten. "true" isn't enough either: that is also what a NAS
+ *  whoever is signed in to Nasby still is, and nothing is forgotten. "true" isn't enough either: that is also what a NAS
  *  that has just started says when it couldn't read its settings yet (the sign-in page asks again, and forgets if so). */
 export async function toSignIn(r: Response) {
   const d = (await r.json().catch(() => null)) as { needs_password?: unknown } | null;

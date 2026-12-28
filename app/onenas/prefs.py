@@ -155,8 +155,8 @@ SPEC: dict[str, tuple[str, Any, Any]] = {
     "me.zip": ("str", "", 20),
     "me.addresses": ("list", [], 30),
 }
-# Those that name a folder. The iPhone app has it picked from a list
-FOLDERS = ("ask.scope", "browse.start", "scan.folder")
+# Those that name a folder, or some. The iPhone app has the first three picked from a list
+FOLDERS = ("ask.scope", "browse.start", "scan.folder", "photos.exclude", "dupes.exclude")
 # What the owner can lock for another account
 LOCKABLE = ("menu.hidden", "photos.sensitive")
 
@@ -165,8 +165,10 @@ def defaults() -> dict[str, Any]:
     return {k: v[1] for k, v in SPEC.items()}
 
 
-def _one(key: str, v: Any) -> Any:
+def _one(key: str, v: Any, was: Any = None) -> Any:
+    """`was`: what the account has chosen now. A folder in there is left as it is when it's sent again (organize.picked)."""
     kind, _, d = SPEC[key]
+    kept = was if isinstance(was, list) else [was]
     if kind == "bool":
         if not isinstance(v, bool):
             raise ValueError("yes or no")
@@ -174,7 +176,7 @@ def _one(key: str, v: Any) -> Any:
     if kind == "int":
         try:
             n = int(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):          # OverflowError: 1e999, which is a number in JSON
             raise ValueError("a whole number")
         return max(d[0], min(d[1], n))
     if kind == "enum":
@@ -184,7 +186,7 @@ def _one(key: str, v: Any) -> Any:
     if kind == "str":
         s = str(v or "").strip()
         if key in FOLDERS:
-            s = organize.picked(str(v or "")) or s
+            s = organize.picked(str(v or ""), kept) or s
         if key == "ui.currency":
             s = s.upper()
             if s and not (len(s) == 3 and s.isalpha()):
@@ -196,7 +198,10 @@ def _one(key: str, v: Any) -> Any:
             raise ValueError("a list")
         out: list[str] = []
         for x in v:
-            x = str(x).strip()[:200]
+            sent, x = str(x), str(x).strip()
+            if key in FOLDERS and (rel := organize.picked(sent, kept)) and rel != organize.safe_rel(sent):
+                x = rel                  # there's one of that very name, with a space at its end, say
+            x = x[:200]
             if x and x not in out:
                 out.append(x)
         return out[:d]
@@ -209,7 +214,7 @@ def _one(key: str, v: Any) -> Any:
             if kind == "dictint":
                 try:
                     out2[k2] = max(0, min(730, int(x)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     continue
             else:
                 out2[k2] = str(x)[:40]
@@ -217,13 +222,16 @@ def _one(key: str, v: Any) -> Any:
     raise ValueError("unknown")
 
 
-def clean(body: dict) -> dict[str, Any]:
+def clean(body: dict, now: dict[str, Any]) -> dict[str, Any]:
     out = {}
     for k, v in (body or {}).items():
         if k not in SPEC:
             raise HTTPException(400, f"Unknown option {k}")
         try:
-            out[k] = _one(k, v)
+            out[k] = _one(k, v, now.get(k))
+            json.dumps(out[k], ensure_ascii=False).encode()
+        except UnicodeEncodeError:                  # no text in the database can have it
+            raise HTTPException(400, f"{k}: there's half a character in it (an emoji cut in two, say)")
         except ValueError as e:
             raise HTTPException(400, f"{k}: {e}")
     if "menu.tabs" in out and len(out["menu.tabs"]) != 4:
@@ -317,8 +325,8 @@ def get_prefs():
 @router.put("/api/prefs")
 def put_prefs(body: dict = Body(...)):
     u = accounts.current()
-    v = clean(body)
     with db.connect() as c:
+        v = clean(body, _load(c, _who(u)))
         locks = locks_for(c, u)
         if "photos.sensitive" in v and locks.get("photos.sensitive"):
             raise HTTPException(403, "The owner set this for your account")
@@ -377,7 +385,7 @@ def put_account_prefs(uid: int, body: dict = Body(...)):
         for part in ("prefs", "locked"):
             if body.get(part) is not None and not isinstance(body[part], dict):
                 raise HTTPException(400, f"“{part}” is a list of options and values")
-        own = clean(body.get("prefs") or {})
+        own = clean(body.get("prefs") or {}, _load(c, _who(u)))
         lk = body.get("locked") or {}
         locks: dict[str, Any] = {}
         for k in LOCKABLE:

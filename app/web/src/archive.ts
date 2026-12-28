@@ -208,7 +208,7 @@ async function follow(t: Tracked) {
   while (running(t) && jobs.get(t.job.item_id) === t) {
     await new Promise(done => setTimeout(done, 1000));
     try { const job = await api<UnpackJob>(`/api/unpack/${encodeURIComponent(t.job.id)}`); if (!t.over) t.job = job; failed = 0; }
-    catch { if (++failed >= 30) t.job = { ...t.job, state: "failed", password: false, error: "OneNAS lost track of this unpacking. Look in the folder to see what's there." }; }
+    catch { if (++failed >= 30) t.job = { ...t.job, state: "failed", password: false, error: "Nasby lost track of this unpacking. Look in the folder to see what's there." }; }
     if (cur && cur.id === t.job.item_id && mine(cur)) drawJob(cur);
   }
   if (jobs.get(t.job.item_id) === t) ended(t);

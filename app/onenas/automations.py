@@ -34,7 +34,7 @@ def _clean(body: dict[str, Any], kept: tuple[str, ...] = ()) -> tuple[str, bool,
     match = {"field": m.get("field") or "any", "match_type": m.get("match_type") or "contains", "pattern": str(m.get("pattern") or "").strip(),
              "folder": organize.picked(looks, kept) or "", "category": m.get("category") or ""}
     if not match["folder"] and posixpath.normpath(looks.replace("\\", "/").strip().lstrip("/")) != ".":
-        raise HTTPException(400, "The folder must be inside OneNAS")      # "..", "../x": without a folder it would be for all of the NAS, as "/" and "." are
+        raise HTTPException(400, "The folder must be inside Nasby")      # "..", "../x": without a folder it would be for all of the NAS, as "/" and "." are
     if match["pattern"]:
         try:
             rules.validate(match)
@@ -47,7 +47,7 @@ def _clean(body: dict[str, Any], kept: tuple[str, ...] = ()) -> tuple[str, bool,
     if said.strip().strip("/"):
         folder = organize.picked(said, kept)
         if not folder:
-            raise HTTPException(400, "The folder must be inside OneNAS")
+            raise HTTPException(400, "The folder must be inside Nasby")
         if folder not in kept:              # nor the Trash or the NAS's recycle bin, as for a rule (routes/filing_rules.py)
             with db.connect() as c:
                 if why := organize.refused(c, posixpath.join(folder, "x"), itself=True) or organize.cant_make(c, folder):
@@ -132,8 +132,9 @@ def next_batch(conn) -> int:
                 except Exception as e:
                     log.warning("automation %s on %s: %s", a["name"], it["path"], e)
                     said = f"Didn't work: {e}"[:300]
-            conn.execute("""INSERT INTO automation_runs (automation_id, item_id, matched, said) VALUES (%s, %s, %s, %s)
-                            ON CONFLICT DO NOTHING""", (a["id"], it["id"], hit, said))
+            # (One that was filed into a locked folder is off the lists by now, organize._into_locked: there's no file to note it for)
+            conn.execute("""INSERT INTO automation_runs (automation_id, item_id, matched, said) SELECT %s, id, %s, %s FROM items WHERE id = %s
+                            ON CONFLICT DO NOTHING""", (a["id"], hit, said, it["id"]))
     return done
 
 
@@ -341,7 +342,12 @@ def list_automations():
         # An Admin isn't told of a locked folder: without the whole automation that names one. With the folder left empty it
         # would be about every file, once it's saved again
         shut = locked.folders(c)
-        return [a for a in rows if all(a[k] == locked.unsaid(c, a[k], shut) for k in ("name", "match", "actions"))]
+        return [a for a in rows if _told(c, a, shut)]
+
+
+def _told(c, a, shut) -> bool:
+    """Whether this account is told of an automation: not of one that names a locked folder."""
+    return all(a[k] == locked.unsaid(c, a[k], shut) for k in ("name", "match", "actions"))
 
 
 @router.post("/api/automations")
@@ -357,16 +363,24 @@ def make(request: Request, body: dict = Body(...)):
 @router.put("/api/automations/{aid}")
 def change(aid: int, request: Request, body: dict = Body(...)):
     _owner()
-    with db.connect() as c:
-        had = c.execute("SELECT match->>'folder' AS folder, actions->>'folder' AS target FROM automations WHERE id = %s", (aid,)).fetchone()
-    name, on, match, act = _clean(body, tuple((had or {}).values()))
+    # The switch alone: the rest stays as it is now (None below), also what was changed since the page was opened
+    if set(body) == {"enabled"}:
+        with db.connect() as c:
+            was = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
+            if not was or not _told(c, was, locked.folders(c)):
+                raise HTTPException(404)
+        name, on, match, act = was["name"], body["enabled"] is not False, None, None
+    else:
+        with db.connect() as c:
+            had = c.execute("SELECT match->>'folder' AS folder, actions->>'folder' AS target FROM automations WHERE id = %s", (aid,)).fetchone()
+        name, on, match, act = _clean(body, tuple((had or {}).values()))
     with db.connect() as c:
         # "Run on files already here" put `since` back to the year 2000 (run_existing). It stops counting
         # with the next change: otherwise the changed automation would go over every file on the NAS,
         # and the form says they stay as they are. Only that button reaches the older files.
-        r = c.execute("""UPDATE automations SET name = %s, enabled = %s, match = %s, actions = %s,
+        r = c.execute("""UPDATE automations SET name = coalesce(%s, name), enabled = %s, match = coalesce(%s, match), actions = coalesce(%s, actions),
                          since = CASE WHEN (%s AND NOT enabled) OR since <= %s THEN now() ELSE since END WHERE id = %s RETURNING id""",
-                      (name, on, Jsonb(match), Jsonb(act), on, EPOCH, aid)).fetchone()
+                      (None if match is None else name, on, None if match is None else Jsonb(match), None if act is None else Jsonb(act), on, EPOCH, aid)).fetchone()
         if not r:
             raise HTTPException(404)
         # files it looked at and passed over may match now, but only ones that arrived after `since`

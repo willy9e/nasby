@@ -71,7 +71,7 @@ def _here(rel):
 
 
 def _by_hand(rel, to=None):
-    """Somebody moves something over the network, without OneNAS: into the Trash's folder, or to where it's said."""
+    """Somebody moves something over the network, without Nasby: into the Trash's folder, or to where it's said."""
     to = _full(to or "_to_delete/" + rel)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     os.rename(_full(rel), to)
@@ -129,7 +129,7 @@ def _no_change_dates(monkeypatch):
 @pytest.mark.parametrize("left", ["emptied", "deleted for good", "deleted over the network", "put back"])
 @pytest.mark.parametrize("what", ["G/sub.txt", "G/sub/a.txt"])
 def test_nothing_new_in_the_trash_goes_by_the_date_of_what_was_at_its_place(cl, days, monkeypatch, what, left, disk):
-    """A file or a folder that OneNAS had put into the Trash has gone from there, and a new one was made under its name. Later
+    """A file or a folder that Nasby had put into the Trash has gone from there, and a new one was made under its name. Later
     on the folder it's in is moved into the Trash by hand: what's in there was taken for the first one still, whose days
     were over, and deleted for good at the next look."""
     if disk == "FAT":
@@ -172,7 +172,7 @@ def test_what_was_out_of_the_trash_for_a_while_begins_its_days_again(cl, days):
 
 @pytest.mark.parametrize("why", ["on hold", "Trash days 0"])
 def test_what_leaves_the_trash_while_nothing_is_deleted_there_is_known_too(cl, days, monkeypatch, why):
-    """The same when OneNAS was on hold just then, or kept everything in the Trash: it deletes nothing, but it still looks."""
+    """The same when Nasby was on hold just then, or kept everything in the Trash: it deletes nothing, but it still looks."""
     from onenas import changes, config, db
     _trash(cl, _file("G/sub.txt"))
     assert days.look(0) == 0
@@ -273,7 +273,7 @@ def test_what_onenas_didnt_put_into_the_trash_goes_when_its_days_are_over(cl, da
 
 def test_the_whole_trash_taken_away_for_a_while_begins_its_days_again(cl, days, monkeypatch):
     """The same when it's the Trash's own folder that somebody gives another name for some weeks. But not when nothing is there
-    of what OneNAS knows: then the main folder is encrypted, and nobody has opened it yet."""
+    of what Nasby knows: then the main folder is encrypted, and nobody has opened it yet."""
     from onenas import scanner
     monkeypatch.setattr(scanner, "MAIN_FEW", 1)
     _trash(cl, _file("one.txt"), _file("G/two.txt"))
@@ -313,7 +313,7 @@ def test_after_a_restore_the_days_in_the_trash_begin_again(cl, days):
 
 
 def test_the_trash_as_it_was_before_the_update_keeps_its_days(cl, days, monkeypatch):
-    """What moves had taken to the Trash before OneNAS wrote down what it finds there goes by the day of its move, when the disk
+    """What moves had taken to the Trash before Nasby wrote down what it finds there goes by the day of its move, when the disk
     has that day as well. What no move tells of begins when it's first found, whatever its date, and so does what has a later
     date than the move had: that's something else with its name. And what has an older one: a disk with FAT or exFAT can't
     tell, and then this can be something else too."""
@@ -408,7 +408,7 @@ SHUT = [f"_to_delete/{f}" for f in ("Users", "Users/Ann", "Users/Ann/Box", "Fami
 
 
 def test_nobody_gets_further_into_the_trash_than_into_the_folder_it_was_in(cl):
-    """The folders in the Trash are OneNAS's own, and were open to everybody who comes to the NAS over its file sharing. A file is
+    """The folders in the Trash are Nasby's own, and were open to everybody who comes to the NAS over its file sharing. A file is
     mostly open itself, and shut away by its folder: what was for its owner alone could be read by all the others in there."""
     _trash(cl, *_shut_folders(), folders=["Users/Ann/Box"])
     assert _rights(*SHUT) == ["0o755", "0o700", "0o755", "0o750", "0o711", "0o755"]         # Box went in as it is, and Ann shuts it in
@@ -416,7 +416,7 @@ def test_nobody_gets_further_into_the_trash_than_into_the_folder_it_was_in(cl):
     os.chmod(_full("Users/Ann/Box"), 0o750)
     _trash(cl, _file("Users/Ann/Box/Deep/d.txt"))
     assert _rights(*(f"_to_delete/Users/Ann/Box (2){f}" for f in ("", "/Deep"))) == ["0o750", "0o755"]
-    # OneNAS itself still lists it all, and what's put back is as open as the folder it goes to
+    # Nasby itself still lists it all, and what's put back is as open as the folder it goes to
     assert sorted(e[1] for e in _listed(cl)) == ["Drop/a.txt", "Family/a.txt", "Open/a.txt", "Users/Ann/Box", "Users/Ann/Box/Deep/d.txt", "Users/Ann/Box/c.txt", "Users/Ann/a.txt"]
     os.rmdir(_full("Users/Ann/Box/Deep"))
     os.rmdir(_full("Users/Ann/Box"))
@@ -427,7 +427,7 @@ def test_nobody_gets_further_into_the_trash_than_into_the_folder_it_was_in(cl):
 
 def test_the_trashs_folders_from_before_are_shut_as_well(cl, monkeypatch):
     """What older ones left open is shut at the next look, and so is a folder whose own one was shut since. Not a folder that isn't
-    OneNAS's: one that went in whole keeps its rights, since it comes back with them, and so does somebody else's."""
+    Nasby's: one that went in whole keeps its rights, since it comes back with them, and so does somebody else's."""
     from onenas import files
     _trash(cl, *_shut_folders(), folders=["Users/Ann/Box"])
     for folder in SHUT:
@@ -442,8 +442,8 @@ def test_the_trashs_folders_from_before_are_shut_as_well(cl, monkeypatch):
 
 @pytest.mark.parametrize("may", [True, False])
 def test_a_group_may_look_into_the_trash_where_it_may_look_into_the_folder(cl, monkeypatch, may):
-    """A family's folder is mostly its group's. Without the right to give a folder to that group (OneNAS doesn't run as root) it's
-    shut for all of them: OneNAS's own group can be everybody's."""
+    """A family's folder is mostly its group's. Without the right to give a folder to that group (Nasby doesn't run as root) it's
+    shut for all of them: Nasby's own group can be everybody's."""
     others = [g for g in os.getgroups() if g != os.stat(_full("")).st_gid]
     if not others:
         pytest.skip("this user is in one group only")
@@ -506,7 +506,7 @@ def test_what_one_group_may_look_into_in_the_trash_isnt_given_to_another(cl):
 
 
 def test_the_original_of_a_searchable_copy_is_no_more_open_than_it_was(cl):
-    """The same with the originals that OneNAS keeps when it makes a scan searchable: their folders were as open as the main one."""
+    """The same with the originals that Nasby keeps when it makes a scan searchable: their folders were as open as the main one."""
     from onenas import db, organize
     os.chmod(_full(""), 0o775)
     _shut_folders()
@@ -562,7 +562,7 @@ def test_what_is_busy_in_the_trash_is_said_to_be(cl, monkeypatch):
     with organize.on_its_way("_to_delete/busy.txt", "busy.txt"):
         with ThreadPoolExecutor(1) as other:
             r = other.submit(cl.post, "/api/trash/delete", json={"all": True}).result()
-    assert r.json() == {"deleted": 1, "bytes": 1, "errors": ["_to_delete/busy.txt: OneNAS is still busy with something there. Try again in a while"]}
+    assert r.json() == {"deleted": 1, "bytes": 1, "errors": ["_to_delete/busy.txt: Nasby is still busy with something there. Try again in a while"]}
 
 
 def test_a_folder_with_a_link_that_leads_nowhere_is_deleted_like_any_other(cl):
@@ -603,7 +603,7 @@ def test_a_link_in_the_trash_is_a_thing_of_its_own(cl):
 
 
 def test_a_link_to_a_folder_takes_no_more_room_than_a_link(cl):
-    """A link to a folder that OneNAS put into the Trash itself was listed with all that's in that folder: "Empty Trash" was to free
+    """A link to a folder that Nasby put into the Trash itself was listed with all that's in that folder: "Empty Trash" was to free
     room that stays taken."""
     _file("Films/long.mkv", b"x" * 5000)
     os.symlink(_full("Films"), _full("Shortcut"))
@@ -635,7 +635,7 @@ STUCK = ["11/stuck.txt", "3/stuck.txt", "7/stuck.txt"]
 
 
 def test_one_thing_that_cant_be_deleted_doesnt_keep_the_rest_of_its_folder(cl, monkeypatch):
-    """Single files lie in folders of OneNAS's own in there, which it can always delete from. What it can't is in a folder that went
+    """Single files lie in folders of Nasby's own in there, which it can always delete from. What it can't is in a folder that went
     in whole, and all that came after it in that folder stayed as well, at every new try: a film library, for one file."""
     _stuck_inside(monkeypatch)
     _trash(cl, _file("a.txt", b"12345"), folders=["Big"])
@@ -740,7 +740,7 @@ def test_what_has_such_a_name_can_be_deleted_for_good(cl, monkeypatch):
     assert [e[0] for e in _listed(cl)] == [r"_to_delete/caf\xe8.txt", r"_to_delete/caf\xe9.txt"]
     _trash(cl, _file("a.txt"))
     r = cl.post("/api/trash/restore", json={"paths": [r"_to_delete/caf\xe9.txt", "_to_delete/a.txt"]})
-    why = "Its name has letters in it that OneNAS can't read. Take it out of _to_delete with the NAS's own file manager"
+    why = "Its name has letters in it that Nasby can't read. Take it out of _to_delete with the NAS's own file manager"
     assert (r.status_code, r.json()) == (200, {"restored": 1, "paths": ["a.txt"], "errors": [rf"_to_delete/caf\xe9.txt: {why}"]})
     who = {"name": "Ann", "password": "Another-Strong-Pass-88"}
     assert cl.post("/api/accounts", json={**who, "role": "editor"}).status_code == 200
@@ -804,7 +804,7 @@ def test_a_copy_on_its_way_into_the_trash_isnt_in_there_yet(cl, monkeypatch):
 
 
 def test_a_folder_that_holds_single_things_isnt_put_back_as_one(cl):
-    """The page lists what's in such a folder, not the folder, which is OneNAS's own. Asked for by its path it came out under the
+    """The page lists what's in such a folder, not the folder, which is Nasby's own. Asked for by its path it came out under the
     name it has in the Trash, with those things in it, and not each of them where it was."""
     back = lambda p: cl.post("/api/trash/restore", json={"paths": [p]})
     _file("T/Box/Sub/k.txt")
@@ -826,7 +826,7 @@ def test_a_folder_that_holds_single_things_isnt_put_back_as_one(cl):
 # ---------------------------------------------------------------- what a refused move leaves behind
 def test_a_move_that_the_disk_refuses_leaves_no_empty_folders(cl, monkeypatch):
     """The folders on the way to where something goes are made before it goes. When the disk said no then, to a file in a folder
-    that OneNAS may only read, they stayed: empty ones in the Trash, which only file sharing shows, among the originals, and
+    that Nasby may only read, they stayed: empty ones in the Trash, which only file sharing shows, among the originals, and
     where people file things."""
     from onenas import db, organize
     rename, shut, meanwhile = organize._rename, _full("Docs/Shut/"), []

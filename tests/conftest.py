@@ -220,6 +220,11 @@ def reset_db():
             pc.execute("DROP TABLE IF EXISTS " + ", ".join(f'"{n}"' for n in names) + " CASCADE")
     if "onenas.addons" in sys.modules:          # the list of added add-ons lived in the tables just dropped
         sys.modules["onenas.addons"]._cache = (0.0, {})
+    # And what Nasby counted in them is kept for a while, unless ONENAS_TESTS=1: the next test would be told of this one's files
+    if "onenas.memo" in sys.modules:
+        sys.modules["onenas.memo"].forget()
+    if "onenas.routes.search" in sys.modules:
+        sys.modules["onenas.routes.search"]._NAMES.clear()
 
 
 TEST_PASSWORD = "Correct-Horse-42-Battery"
@@ -238,7 +243,7 @@ def add_addons(names=ALL_ADDONS):
 
 def client(addons=ALL_ADDONS):
     """A TestClient signed in with TEST_PASSWORD. Creates the password on a fresh database
-    (OneNAS always needs one now), or signs in if it's already set. The add-ons named are added
+    (Nasby always needs one now), or signs in if it's already set. The add-ons named are added
     (from this checkout's addons/), the way an owner adds them on the Add-ons page."""
     from fastapi.testclient import TestClient
     from onenas import api, auth, config, db

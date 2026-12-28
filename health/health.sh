@@ -3,7 +3,7 @@
 # saved as /state/smart/<n>.json, with the list of drives in /state/smart/scan.json.
 # DRIVE_HEALTH=off in .env turns it off. /state/health-test ("<device> <type>", written by the Status
 # page's "Run a short self-test") starts a drive's own short test; it's read again when that's done. That's one
-# drive at a time: for a second one OneNAS waits (10 seconds) until this file is gone.
+# drive at a time: for a second one Nasby waits (10 seconds) until this file is gone.
 # Every few minutes it also notes how the NAS's storage is laid out, in /state/storage: the drives and
 # partitions (lsblk), what's mounted where on the NAS itself (/proc/1/mountinfo; the container shares
 # the NAS's process list for this), how full each of those is, and the RAID arrays and pools the
@@ -60,10 +60,14 @@ storage() {
   lsblk -J -b -o "$COLS" > "$out/lsblk-here.json" 2>/dev/null
   cat /proc/1/mountinfo > "$out/mountinfo" 2>/dev/null
   cat /proc/mdstat > "$out/mdstat" 2>/dev/null
+  # A share on another computer that has stopped answering keeps whoever asks about it waiting for as long as it's away. So each
+  # place has five seconds to say how full it is, and the ones after it are asked all the same. (Its answer goes to a file: a pipe
+  # is read until everything that timeout has started lets go of it, and that can be later than the answer.)
   # The kernel writes a space in a path as \040 and a backslash as \134; one with a tab or a line end in it (\011, \012) is left out
   awk '{print $5}' "$out/mountinfo" 2>/dev/null | sort -u | grep -Ev "$SKIPMP" | grep -v '\\01[12]' | sed 's/\\040/ /g; s/\\134/\\/g' | while IFS= read -r mp; do
-    u=$(stat -f -c '%S %b %a' "/proc/1/root$mp" 2>/dev/null) && printf '%s\t%s\n' "$mp" "$u"
+    timeout -s KILL 5 stat -f -c '%S %b %a' "/proc/1/root$mp" > "$out/usage.one" 2>/dev/null && printf '%s\t%s\n' "$mp" "$(cat "$out/usage.one")"
   done > "$out/usage"
+  rm -f "$out/usage.one"
   for d in /sys/fs/btrfs/*/; do
     [ -d "$d/devices" ] || continue
     u=$(basename "$d")
@@ -87,7 +91,7 @@ storage() {
 
 while true; do
   date -u +%s > "$ST/health-alive"
-  # First what's mounted where, which takes a moment: OneNAS waits for it when it starts, to know which disk is in each
+  # First what's mounted where, which takes a moment: Nasby waits for it when it starts, to know which disk is in each
   # place (storage.py). The drives' SMART data can take minutes, when they have to wake up for it.
   slast=$(cat "$ST/storage/at" 2>/dev/null || echo 0)
   snow=$(date -u +%s)
@@ -111,13 +115,14 @@ while true; do
     read -r dev typ < "$ST/health-test" || true
     rm -f "$ST/health-test"
     case "$dev" in *..*|*[!A-Za-z0-9/_-]*) dev="" ;; /dev/?*) ;; *) dev="" ;; esac
-    case "$typ" in ''|*[!A-Za-z0-9,_-]*) typ=auto ;; esac
+    # What smartctl's own types are written with, and nothing else ("sat+megaraid,8", "areca,2/3"): it goes onto its command line
+    case "$typ" in ''|*[!A-Za-z0-9,_+/-]*) typ=auto ;; esac
     if [ -n "$dev" ]; then
       smartctl -t short -d "$typ" "$dev" > /dev/null 2>&1
       tnow=$(date -u +%s)
       echo $((tnow + 180)) > "$ST/smart/test-until"
       # And which drive it's on, a line for each test that's under way ("<when it's done> <device> <type>": the drives on a
-      # RAID controller are all reached by one device): a drive's page says "Testing" of its own alone. (An older OneNAS
+      # RAID controller are all reached by one device): a drive's page says "Testing" of its own alone. (An older Nasby
       # reads the time above, and says it of every drive.)
       { awk -v now="$tnow" -v dev="$dev" -v typ="$typ" '$1 > now && !($2 == dev && $3 == typ)' "$ST/smart/test-on" 2>/dev/null; echo "$((tnow + 180)) $dev $typ"; } > "$ST/smart/test-on.new" \
         && mv "$ST/smart/test-on.new" "$ST/smart/test-on"

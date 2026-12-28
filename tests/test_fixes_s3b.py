@@ -169,7 +169,7 @@ def test_a_file_isnt_approved_into_a_place_a_move_in_browse_refuses(cl):
                                    (ed, "Users/Flo", 404, "not found"),
                                    (ed, "Users", 404, "not found"),              # right in the folder of private folders: nobody's, and hidden from all but the owner
                                    (ed, "_to_delete/bill.pdf", 400, "Use the Trash page for things in the Trash"),
-                                   (ed, "../bill.pdf", 400, "That isn't a place inside OneNAS"),
+                                   (ed, "../bill.pdf", 400, "That isn't a place inside Nasby"),
                                    (ed, "S3b/Family.photoslibrary/bill.pdf", 400, "That's part of an app library"),
                                    (ed, "S3b/Bills/.onenas-bill", 400, "Names can't be empty or use"),
                                    (ed, "S3b/Bills/what?.pdf", 400, "Names can't be empty or use"),
@@ -378,7 +378,7 @@ def test_tidying_up_leaves_other_peoples_private_files_alone(cl):
     his = _file("Users/Dad/scan.pdf", b"same", hash="h1", title="His lease", correspondent="Dr. Secret")
     hers = _file("S3b/scan.pdf", b"same", hash="h1", title="Lease")
     mom = _signin("Mom")
-    # Tidy names: the preview told where a file is and, with the right pattern, all that OneNAS had read in it
+    # Tidy names: the preview told where a file is and, with the right pattern, all that Nasby had read in it
     r = mom.post("/api/rename/preview", json={"ids": [his, hers], "pattern": "{title} {from}"}).json()
     assert [(x["id"], x["from"], x["to"]) for x in r["rows"]] == [(hers, "S3b/scan.pdf", "S3b/Lease.pdf")] and r["changes"] == 1
     r = mom.post("/api/rename/apply", json={"ids": [his, hers], "pattern": "{title}"}).json()
@@ -430,10 +430,10 @@ def test_undoing_an_ask_change_leaves_other_peoples_private_files_as_they_are(cl
     mom = _signin("Mom")
     tagged = cl.post("/api/ask/apply", json={"text": "tag zebra lease as paid", "ids": [his, hers]}).json()
     assert tagged["done"] == 2, tagged
-    assert mom.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 1, "skipped": []}
+    assert mom.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 1, "skipped": [], "changed_since": 0}
     assert _details(his)["tags"] == ["paid"] and _details(hers)["tags"] == []
     # the rest of it can still be taken back, by who may see it
-    assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 1, "skipped": []} and _details(his)["tags"] == []
+    assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").json() == {"undone": 1, "skipped": [], "changed_since": 0} and _details(his)["tags"] == []
     assert cl.post(f"/api/ask/actions/{tagged['action_id']}/undo").status_code == 404
 
     _folder("S3b/Leases")
@@ -520,7 +520,7 @@ def test_folders_no_page_shows_arent_there_for_other_accounts(cl):
     # the owner sees them as before. Nothing is renamed inside them, for the owner either: an original is found by its path
     assert [f["name"] for f in cl.get("/api/browse", params={"path": "_originals/Users/Dad"}).json()["folders"]] == ["Divorce"]
     r = cl.post("/api/fs/rename", json={"path": "_originals/Users/Dad/Divorce", "name": "Papers"})
-    assert r.status_code == 400 and r.json()["detail"] == "OneNAS keeps that folder for itself", r.text
+    assert r.status_code == 400 and r.json()["detail"] == "Nasby keeps that folder for itself", r.text
     assert all(_there(rel) for rel in kept)
 
 
@@ -801,7 +801,7 @@ def test_a_browser_asks_about_a_file_each_time_and_gets_it_again_only_if_it_chan
 
 def test_a_file_renamed_to_another_kind_is_sent_again(cl):
     """A page is only saved, a text is shown. A browser that kept page.html and is told "not changed" when it's
-    page.txt by now would show what it has as the page it was, scripts and all, on OneNAS's own site."""
+    page.txt by now would show what it has as the page it was, scripts and all, on Nasby's own site."""
     i = _file("S3b/page.html", b"<script>alert(1)</script>")
     r = cl.get(f"/api/file/{i}")
     assert r.headers["content-type"].startswith("text/html") and r.headers["content-disposition"].startswith("attachment")
@@ -969,7 +969,7 @@ def test_the_links_an_account_made_stay_its_own_under_another_name(cl):
 
 
 def test_an_editor_cant_move_a_picture_the_owner_hides_from_them_nor_put_it_in_the_trash(cl):
-    """Moved, it would be named in History. Out of the Trash again it would be a new file to OneNAS, without its mark."""
+    """Moved, it would be named in History. Out of the Trash again it would be a new file to Nasby, without its mark."""
     pic, other = _picture("S3b/Shots/night.jpg", sensitive=True), _picture("S3b/Shots/day.jpg")
     _folder("S3b/Open")
     teen = _made_to_hide(cl, "Teen", "editor")

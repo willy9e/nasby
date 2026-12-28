@@ -167,7 +167,7 @@ def render(d: dict[str, Any], docs: dict[int, str] | None = None) -> str:
            "h1{margin-bottom:2px}h2{border-bottom:1px solid #ddd;padding-bottom:4px;margin-top:28px}.m{color:#666;font-size:13px}"
            ".e{margin:10px 0}.e b{display:block}.b{white-space:pre-wrap}table{border-collapse:collapse}td{padding:3px 10px 3px 0;vertical-align:top}"
            "@media print{a{color:inherit}}</style>",
-           f"<h1>{FOLDER}</h1><div class=m>Made with OneNAS on {date.today():%B %-d, %Y}. Keep it somewhere safe; it says where important things are.</div>"]
+           f"<h1>{FOLDER}</h1><div class=m>Made with Nasby on {date.today():%B %-d, %Y}. Keep it somewhere safe; it says where important things are.</div>"]
     for s in d["sections"]:
         if not s["entries"]:
             continue
@@ -191,8 +191,8 @@ def render(d: dict[str, Any], docs: dict[int, str] | None = None) -> str:
             out.append("</div>")
     if d["home"] and d["home"]["items"]:
         h = d["home"]
-        out.append(f"<h2>What we own</h2><div class=m>{h['items']} things listed in OneNAS's home inventory, worth ${h['total']:,.0f} in all. "
-                   "The full list, with receipts and photos, is in OneNAS → Household → Claim pack.</div><table>")
+        out.append(f"<h2>What we own</h2><div class=m>{h['items']} things listed in Nasby's home inventory, worth ${h['total']:,.0f} in all. "
+                   "The full list, with receipts and photos, is in Nasby → Household → Claim pack.</div><table>")
         out += [f"<tr><td>{e(r['name'])}</td><td>{e(r['room'] or '')}</td><td>${r['price']:,.0f}</td></tr>" for r in h["top"]]
         out.append("</table>")
     return "\n".join(out)
@@ -386,7 +386,7 @@ def _save(request: Request) -> dict[str, Any]:
         d = gather(c)
         docs: dict[int, str] = {}
         copies = os.path.join(top, "Documents")
-        organize.make_dirs(copies)              # the folders, the copies and the page are whose the main folder is, not OneNAS's own user's
+        organize.make_dirs(copies)              # the folders, the copies and the page are whose the main folder is, not Nasby's own user's
         linked = {r["item_id"]: r["path"] for s in d["sections"] for r in s["entries"] if r["item_id"]}
         mine = _wrote(c, copies, root, linked)
         used: set[str] = set()                  # the copies this save wrote, or keeps

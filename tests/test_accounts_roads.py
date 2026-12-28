@@ -8,7 +8,7 @@ from test_accounts_admin import nas  # noqa: F401
 
 @pytest.fixture
 def home(nas, monkeypatch):  # noqa: F811
-    """A NAS where the folder that's organized has OneNAS's own folder in it, and its backups in another place."""
+    """A NAS where the folder that's organized has Nasby's own folder in it, and its backups in another place."""
     root = nas.root
     for d in ("docker/onenas/state", "docker/onenas/postgres", "Copies/onenas", "Documents", "Shared"):
         (root / d).mkdir(parents=True)
@@ -66,7 +66,7 @@ def test_no_rule_or_link_from_before_puts_a_file_there(home):
 
 
 def test_a_backup_isnt_for_reading(home):
-    """Whatever is left out in Settings, which an Admin may change: nothing of OneNAS's own is listed or opened."""
+    """Whatever is left out in Settings, which an Admin may change: nothing of Nasby's own is listed or opened."""
     from onenas import config, db, scanner
     was = list(config.EXCLUDE)
     config.EXCLUDE[:] = [p for p in was if p != "docker"]

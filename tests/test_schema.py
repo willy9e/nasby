@@ -41,7 +41,7 @@ def test_upgrade_from_an_old_schema_drops_source_and_keeps_files():
 
 
 def test_settings_saved_before_the_rename_keep_working():
-    """The password and the "open OneNAS at" address were saved as hub_* before 0.1.0."""
+    """The password and the "open Nasby at" address were saved as hub_* before 0.1.0."""
     reset_db()
     import psycopg
     from psycopg.types.json import Jsonb

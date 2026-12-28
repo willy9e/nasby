@@ -127,7 +127,7 @@ export function appearanceHTML(full?: boolean) {
   </div>
   <div class="appear-preview" aria-hidden="true"><div class="small muted" style="margin-bottom:8px">Preview</div>
     <div class="apv">
-      <div class="apv-menu"><div class="apv-brand"><span class="apv-logo"></span>OneNAS</div>
+      <div class="apv-menu"><div class="apv-brand"><span class="apv-logo"></span>Nasby</div>
       <div class="apv-nav on">Photos<span>18k</span></div>
       <div class="apv-nav">Review<span>12</span></div></div>
       <div class="apv-card"><div class="row small"><b class="grow" style="font-weight:500">Storage</b><span class="muted">34%</span></div><div class="apv-bar"><i></i></div></div>

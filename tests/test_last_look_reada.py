@@ -9,7 +9,7 @@ from test_fixes_x12 import FILMS, ONENAS, _drives_page, _runs, box, volumes  # n
 from test_last_look_eyes import SCANNER, _anew, _full, _listed, _rows, _scan, _write, cl  # noqa: F401  (the last one is a fixture)
 
 
-# ---------------------------------------------------------------- the updater, when Docker refuses to start OneNAS
+# ---------------------------------------------------------------- the updater, when Docker refuses to start Nasby
 @pytest.mark.parametrize("says", [
     "Error response from daemon: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f):  (iptables failed: iptables --wait -t nat -A DOCKER -p tcp "
     "-d 0/0 --dport 8484 -j DNAT --to-destination 172.18.0.5:8080 ! -i br-4e1f: iptables: No chain/target/match by that name.\n (exit status 1))",
@@ -26,7 +26,7 @@ def test_when_dockers_firewall_rules_are_gone_the_scanner_isnt_started_anew_ever
     (volumes.at / "onenas").unlink()                                    # the NAS has just come on, and Docker started all but the pages
     (volumes.at / "stopped").write_text(says)
     volumes.turn(LATE="0", REFUSES=says)
-    assert "OneNAS couldn't be started" in volumes.log() and _anew(volumes) == [], volumes.log()
+    assert "Nasby couldn't be started" in volumes.log() and _anew(volumes) == [], volumes.log()
     assert _drives_page(nas) == (False, None)
     volumes.turn(LATE="0")                                              # Docker was started again
     assert _runs(volumes) == ["v1", T7, FILMS] and _anew(volumes) == [] and _drives_page(nas) == (False, None)

@@ -120,7 +120,7 @@ def test_a_copy_edited_since_the_last_scan_stays(cl, road):
         f.write(b", retouched for an hour")
     n, said = _aside(cl, road, KEEP, GOES)
     assert _there(KEEP, GOES) == [KEEP, GOES] and _read(GOES) == PHOTO + b", retouched for an hour"
-    assert n == 0 and "changed since OneNAS last looked at it" in said and _trashed() == []
+    assert n == 0 and "changed since Nasby last looked at it" in said and _trashed() == []
     # as big as it was, saved a minute later
     with open(_full(GOES), "wb") as f:
         f.write(PHOTO[::-1])
@@ -131,7 +131,7 @@ def test_a_copy_edited_since_the_last_scan_stays(cl, road):
     os.unlink(_full(GOES))
     n, said = _aside(cl, road, KEEP, GOES)
     assert n == 0 and "no longer exists" in said and "changed" not in said
-    # as OneNAS last saw it, it's a copy, and goes
+    # as Nasby last saw it, it's a copy, and goes
     with open(_full(GOES), "wb") as f:
         f.write(PHOTO)
     os.utime(_full(GOES), ns=(before.st_atime_ns, before.st_mtime_ns))
@@ -149,7 +149,7 @@ def test_nothing_goes_for_a_copy_that_was_edited_since(cl, road):
         os.utime(_full(KEEP), (before.st_atime, before.st_mtime + later))
         n, said = _aside(cl, road, KEEP, GOES)
         assert _there(KEEP, GOES) == [KEEP, GOES] and _read(GOES) == PHOTO and _trashed() == []
-        assert n == 0 and "isn't on the disk as OneNAS last saw it" in said
+        assert n == 0 and "isn't on the disk as Nasby last saw it" in said
 
 
 def test_the_clean_up_leaves_a_file_that_was_used_again_since_it_was_listed(cl):
@@ -163,7 +163,7 @@ def test_the_clean_up_leaves_a_file_that_was_used_again_since_it_was_listed(cl):
         f.write(b"MZ this week's version of it")
     r = cl.post("/api/cleanup/trash", json={"ids": [old, other]}).json()
     assert r["trashed"] == 1 and _trashed() == ["T2/Downloads/tool.exe"] and _there("T2/Downloads/setup.exe")
-    assert len(r["errors"]) == 1 and r["errors"][0].startswith("T2/Downloads/setup.exe: it changed since OneNAS last looked at it")
+    assert len(r["errors"]) == 1 and r["errors"][0].startswith("T2/Downloads/setup.exe: it changed since Nasby last looked at it")
 
 
 def test_a_photo_saved_over_with_another_picture_isnt_alike_any_more(cl):
@@ -413,7 +413,7 @@ LATER = CARD[:600] + b"the pictures of another week" + CARD[628:]               
 @pytest.mark.parametrize("road", ROADS)
 def test_big_files_that_differ_between_the_samples_are_no_copies(cl, small_is_big, road):
     _real_file(KEEP, CARD), _real_file(GOES, LATER)
-    assert len(CARD) == len(LATER) and _row(KEEP)["hash"] == _row(GOES)["hash"]       # all that OneNAS knows of them is the same
+    assert len(CARD) == len(LATER) and _row(KEEP)["hash"] == _row(GOES)["hash"]       # all that Nasby knows of them is the same
     n, said = _aside(cl, road, KEEP, GOES)
     assert _there(KEEP, GOES) == [KEEP, GOES] and _read(GOES) == LATER
     assert n == 0 and "isn't the same all the way through" in said
@@ -577,7 +577,7 @@ def test_why_a_copy_couldnt_be_moved_is_said_in_words(cl, monkeypatch, road):
         raise OSError(28, "No space left on device", src, None, dst)
     monkeypatch.setattr(organize, "_transfer", full)
     n, said = _aside(cl, road, KEEP, GOES)
-    # the page shows this: not the number of the error, nor where the folders are inside OneNAS's container
+    # the page shows this: not the number of the error, nor where the folders are inside Nasby's container
     assert n == 0 and said.removeprefix(GOES + ": ") == "No space left on device" and _there(KEEP, GOES) == [KEEP, GOES]
 
 
@@ -831,7 +831,7 @@ def test_a_file_put_right_and_then_settled_isnt_taken_for_the_damaged_one(cl, da
     before, right = os.stat(_full(KEEP)), _row(KEEP)["hash"]
     problem = _rot(KEEP)
     _real_file(backup, _read(KEEP))                         # last night's backup has the damaged one, and is indexed as what it is
-    # OneNAS kept no good copy, so its owner puts one back from a backup of his own, as Status tells him to
+    # Nasby kept no good copy, so its owner puts one back from a backup of his own, as Status tells him to
     with open(_full(KEEP), "wb") as f:
         f.write(PHOTO)
     os.utime(_full(KEEP), ns=(before.st_atime_ns, before.st_mtime_ns + (0 if date == "kept" else 60 * 10**9)))
@@ -933,7 +933,7 @@ def test_what_was_indexed_by_the_other_road_to_a_locked_volume_isnt_forgotten(cl
     from onenas import db, scanner
     _nas_with(monkeypatch, tmp_path, ("Volume1", "Usb"), ("Volume1/usb", "Usb"), "Usb/x.txt", "Volume1/usb/x.txt")
     with db.connect() as c:
-        # locked before OneNAS noticed that the two are one: what it knows of the files (tags, albums) hangs on this road alone.
+        # locked before Nasby noticed that the two are one: what it knows of the files (tags, albums) hangs on this road alone.
         # The road is shut now, so the scan meets no file, and what's known stays for the owner (test_fixes_y12.py)
         _was_indexed(c, "Volume1/usb/x.txt")
         assert cl.post("/api/locked", json={"path": "Usb"}).status_code == 200

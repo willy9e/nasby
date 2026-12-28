@@ -1,5 +1,5 @@
-"""Document editor: edit Word, Excel, PowerPoint and PDF files in OneNAS (ONLYOFFICE Docs, in a
-container of its own that OneNAS starts: compose.json)."""
+"""Document editor: edit Word, Excel, PowerPoint and PDF files in Nasby (ONLYOFFICE Docs, in a
+container of its own that Nasby starts: compose.json)."""
 from onenas.addons import Addon
 
 from . import docedit

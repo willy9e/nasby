@@ -64,7 +64,7 @@ def _nas_with_volumes(monkeypatch, tmp_path):
 
 
 def _goes_to(cl, tmp_path, path, started=True):
-    """X15Disk's folder name is given to the volume at `path` in Drives & folders. started: the updater has started OneNAS
+    """X15Disk's folder name is given to the volume at `path` in Drives & folders. started: the updater has started Nasby
     again with it, so that's what is mounted there from now on."""
     assert cl.post("/api/storage/drives", json={"drives": [{"path": path, "name": "X15Disk"}]}).status_code == 200
     if started:
@@ -75,7 +75,7 @@ def _goes_to(cl, tmp_path, path, started=True):
 
 
 def _its_the_new_one(cl, tmp_path):
-    """"It's the new “X15Disk”" is pressed in Drives & folders, for the disk that's at /volume2 now, and OneNAS has started again."""
+    """"It's the new “X15Disk”" is pressed in Drives & folders, for the disk that's at /volume2 now, and Nasby has started again."""
     assert cl.post("/api/storage/drives", json={"drives": [{"path": "/volume2", "name": "X15Disk", "other": True}]}).status_code == 200
     state = tmp_path / "state"
     (state / "drives-applied").write_text(json.loads((state / "drives.json").read_text())["digest"])
@@ -105,7 +105,7 @@ def test_another_disk_under_a_volumes_name_keeps_the_copy_of_the_one_before(cl, 
     old = _of_the_disk(there)
     assert len(old) == 32 and there.has("files:versions") == []
 
-    # the updater has started OneNAS with the new disk, which has its first file
+    # the updater has started Nasby with the new disk, which has its first file
     _goes_to(cl, tmp_path, "/volume3")
     shutil.rmtree(disk.top)
     _file("X15Disk/New/the first file on the new disk.txt")
@@ -120,7 +120,7 @@ def test_another_disk_under_a_volumes_name_keeps_the_copy_of_the_one_before(cl, 
     # the page says so, in the words of the copy for the iPhone app, and names the volume for the web app's button
     assert page["other_disk"] == ["X15Disk"] and page["status"]["state"] == "done" and page["status"]["check"]["ok"]
     assert page["status"]["message"].startswith("Copied 2 folders in ") and page["status"]["message"].endswith(
-        ". What's in X15Disk may be another disk's now: when OneNAS looked, not all of what was copied of it before was in it, or only as an older "
+        ". What's in X15Disk may be another disk's now: when Nasby looked, not all of what was copied of it before was in it, or only as an older "
         "version. So nothing is cleared out of its copy. What's there now is added to it, and files that this replaces are kept as earlier versions, "
         "until you press “The old files may go” in the web app (Settings → Backups)")
     assert _history(cl, "Off-site:") == [
@@ -147,7 +147,7 @@ def test_another_disk_under_a_volumes_name_keeps_the_copy_of_the_one_before(cl, 
 
 
 def test_until_onenas_has_started_with_the_other_place_nothing_is_decided(cl, there, monkeypatch, tmp_path):
-    """The updater starts OneNAS with the new choice a moment later, or not at all when Docker refuses it. Until then the disk
+    """The updater starts Nasby with the new choice a moment later, or not at all when Docker refuses it. Until then the disk
     from before is what's there: looked at now, its files would all be found, and the next night's copy would follow the new one."""
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _choose(cl, "X15Disk")
@@ -268,7 +268,7 @@ def test_a_new_disk_with_nearly_all_of_the_old_ones_files_keeps_the_rest_there_t
 
 
 def test_what_tells_a_disk_isnt_what_comes_and_goes_on_every_disk(cl, there, monkeypatch, tmp_path):
-    """The same stick at another place: what an older OneNAS sent there of the NAS's own (a snapshot that's gone by now), caches in hidden
+    """The same stick at another place: what an older Nasby sent there of the NAS's own (a snapshot that's gone by now), caches in hidden
     folders, and names that rclone can only write its own way aren't looked for."""
     _nas_with_volumes(monkeypatch, tmp_path)
     for i in range(40):
@@ -393,7 +393,7 @@ def test_a_copy_that_cant_be_looked_at_is_only_added_to_and_the_others_are_copie
 
 
 def _at_its_place(monkeypatch, tmp_path, uuid, number=0, source="/dev/sdb1", fstype="ext4", majmin="8:17"):
-    """X15Disk as OneNAS's own container has it mounted, from the device `source`, and what the NAS says of its devices (health.sh):
+    """X15Disk as Nasby's own container has it mounted, from the device `source`, and what the NAS says of its devices (health.sh):
     the filesystem on that one has this UUID. None: the NAS doesn't say. number: the one that the kernel has for that filesystem."""
     from onenas import config, storage
     top, real = f"{os.path.realpath(config.DATA_ROOT)}/X15Disk", os.statvfs
@@ -444,7 +444,7 @@ def test_another_disk_at_the_very_same_place_is_told_by_its_filesystem(cl, there
         now = _of_the_disk(there)
         assert went and set(old) <= set(now), f"{len(set(old) - set(now))} of the old disk's {len(old)} files left the copy, for that night's deleted files"
         assert now == sorted([*old, "New/a.txt"]) and there.has("files:versions") == [] and page["other_disk"] == ["X15Disk"]
-    assert "What's in X15Disk may be another disk's now: when OneNAS looked, " in page["status"]["message"]
+    assert "What's in X15Disk may be another disk's now: when Nasby looked, " in page["status"]["message"]
     # and as with one that came to another place, the owner can say that they may go: then it's looked at no more
     assert cl.post("/api/offsite/files/follow", json={"volumes": ["X15Disk"]}).status_code == 200
     there.asked.clear()
@@ -610,7 +610,7 @@ def test_the_nas_own_folders_in_a_chosen_volume_arent_copied_off_site(cl, there,
         scanner.scan(c)
         indexed = sorted(r["path"][len("X15Disk/"):] for r in c.execute("SELECT path FROM items WHERE path LIKE 'X15Disk/%%'"))
     assert indexed == yours                                 # what scans take for yours
-    # what an older OneNAS sent there of the NAS's own
+    # what an older Nasby sent there of the NAS's own
     for rel in OWN[:3]:
         os.makedirs(os.path.dirname(there.path(f"files:current/X15Disk/{rel}")), exist_ok=True)
         shutil.copyfile(f"{NAS}/X15Disk/{rel}", there.path(f"files:current/X15Disk/{rel}"))
@@ -669,7 +669,7 @@ def test_a_chosen_folder_in_one_of_the_nas_own_keeps_its_copy(cl, there, monkeyp
         assert there.has("files:versions") == [], "a night took the copy of a chosen folder away"
     by_folder = {a[2]: "--delete-excluded" in a for a in _args(there)}
     assert by_folder == {"files:current/X15Disk": False, "files:current/X15Disk/@appdata/cloud": True, "files:current/X15Disk/@anything of the NAS's/mine": True}
-    # one that isn't in what's left out is no reason to keep what an older OneNAS sent there of the NAS's own
+    # one that isn't in what's left out is no reason to keep what an older Nasby sent there of the NAS's own
     _choose(cl, "X15Disk", "X15Disk/Film")
     there.asked.clear()
     assert _night(cl)[0] and {a[2]: "--delete-excluded" in a for a in _args(there)} == {"files:current/X15Disk": True, "files:current/X15Disk/Film": True}
@@ -746,7 +746,7 @@ def test_a_storage_that_has_gone_away_ends_the_round_at_the_first_folder(cl, the
     away: list[bool] = []
 
     def gone(args):
-        if args[0] == "sync":               # it was there still when OneNAS looked whether something of these folders is in it already
+        if args[0] == "sync":               # it was there still when Nasby looked whether something of these folders is in it already
             away.append(True)
         if away:
             raise RuntimeError("Couldn't reach the storage (dial tcp: lookup b: no such host)")
@@ -941,22 +941,22 @@ def _said_of_links(page):
 
 
 def test_a_link_with_the_whole_path_that_the_nas_has_is_said_too(cl, there, monkeypatch, tmp_path):
-    """Made on the NAS itself, over SSH, a link mostly says /volume1/…, which is nothing in OneNAS's container: it went for a link
+    """Made on the NAS itself, over SSH, a link mostly says /volume1/…, which is nothing in Nasby's container: it went for a link
     that leads nowhere, and the page still said "Copied 1 folder" and no more."""
     _nas_with_volumes(monkeypatch, tmp_path)                            # /volume1/data is the main folder, /volume2 is X15Disk
     _file("X15/Archive/Taxes/2025.pdf", "the tax return")
-    for name, to in {"Taxes": "/volume1/data/X15/Archive/Taxes", "films": "/volume2/Film", "on a volume that OneNAS doesn't have": "/volume3/Pictures",
+    for name, to in {"Taxes": "/volume1/data/X15/Archive/Taxes", "films": "/volume2/Film", "on a volume that Nasby doesn't have": "/volume3/Pictures",
                      "the same again.txt": "/volume1/data/X15/Docs/a.txt", "was removed": "/volume1/data/X15/Archive/2019"}.items():
         os.symlink(to, f"{NAS}/X15/Docs/{name}")
     went, page = _night(cl)
     assert went and there.has() == ["X15/Docs/a.txt"], page["status"]
-    assert _said_of_links(page) == ("3 links in it", "X15/Docs/Taxes, X15/Docs/films, X15/Docs/on a volume that OneNAS doesn't have"), page["status"]["message"]
+    assert _said_of_links(page) == ("3 links in it", "X15/Docs/Taxes, X15/Docs/films, X15/Docs/on a volume that Nasby doesn't have"), page["status"]["message"]
     _choose(cl, "X15/Docs", "X15/Archive", "X15Disk")
-    assert _said_of_links(_night(cl)[1]) == ("1 link in them", "X15/Docs/on a volume that OneNAS doesn't have")
+    assert _said_of_links(_night(cl)[1]) == ("1 link in them", "X15/Docs/on a volume that Nasby doesn't have")
     # one into a folder of the volume that's the NAS's own, which its copy leaves out
     _file("X15Disk/@appdata/cloud/kept.db")
     os.symlink("/volume2/@appdata/cloud", f"{NAS}/X15/Docs/cloud")
-    assert _said_of_links(_night(cl)[1]) == ("2 links in them", "X15/Docs/cloud, X15/Docs/on a volume that OneNAS doesn't have")
+    assert _said_of_links(_night(cl)[1]) == ("2 links in them", "X15/Docs/cloud, X15/Docs/on a volume that Nasby doesn't have")
 
 
 def test_a_link_in_a_folder_thats_chosen_twice_is_counted_once(cl, there):
@@ -968,7 +968,7 @@ def test_a_link_in_a_folder_thats_chosen_twice_is_counted_once(cl, there):
 
 
 def test_a_link_in_a_locked_folder_is_told_by_the_folder_alone(cl, there):
-    """What's in a locked folder is shown for the password only, and OneNAS writes nothing of it down: a name in it wasn't to be on
+    """What's in a locked folder is shown for the password only, and Nasby writes nothing of it down: a name in it wasn't to be on
     this page, nor in the database (and with that in every backup of it)."""
     from onenas import db
     _file("X15/Archive/will.pdf", "the will")
@@ -1141,7 +1141,7 @@ def test_what_a_copy_says_has_the_number_with_the_right_word(cl, there, monkeypa
 
 # ---------------------------------------------------------------- a hold that comes while a folder is copied
 PROGRAM = '''#!%s
-"""Stands in for the program rclone, for what OneNAS does with the program itself. Copying takes as long as does.json says,
+"""Stands in for the program rclone, for what Nasby does with the program itself. Copying takes as long as does.json says,
 unless it's told to end; everything else answers at once."""
 import json, os, signal, sys, time
 here, args = os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
@@ -1194,7 +1194,7 @@ class Program:
 
 @pytest.fixture()
 def program(cl, there, monkeypatch, tmp_path):
-    """OneNAS's own way of running rclone (not test_fixes_x15's stand-in for it), with a program of that name to run."""
+    """Nasby's own way of running rclone (not test_fixes_x15's stand-in for it), with a program of that name to run."""
     from onenas import offsite, offsite_files
     monkeypatch.setattr(offsite, "_rclone", there.real)
     monkeypatch.setattr(offsite, "ASKS_EVERY", 0.05, raising=False)
@@ -1249,7 +1249,7 @@ def test_a_hold_that_comes_while_a_folder_is_copied_ends_the_copying(cl, program
 
 
 def test_a_hold_thats_lifted_again_at_once_doesnt_leave_the_folder_half_copied(cl, program, monkeypatch):
-    """rclone was ended for a hold, and by the time OneNAS looks, somebody has said that it's fine: the folder is copied after all,
+    """rclone was ended for a hold, and by the time Nasby looks, somebody has said that it's fine: the folder is copied after all,
     and the page doesn't go on saying that it's being copied with nobody at it."""
     from onenas import offsite_files
     held, looks = offsite_files._held, []
@@ -1305,7 +1305,7 @@ def test_an_rclone_that_may_be_stopped_answers_as_any_other(cl, program):
         with pytest.raises(RuntimeError, match="^a.txt: Failed to copy: permission denied$"):
             offsite._rclone(["sync", "/here", "files:current/X15/Docs"])
         program.does(takes=8)
-        with pytest.raises(offsite.Slow, match="so OneNAS stopped waiting"):
+        with pytest.raises(offsite.Slow, match="so Nasby stopped waiting"):
             offsite._rclone(["sync", "/here", "files:current/X15/Docs"], timeout=1)
         with pytest.raises(ProcessLookupError):                     # and it isn't left running
             os.kill(program.copying(), 0)

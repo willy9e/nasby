@@ -1,10 +1,10 @@
-# GitHub looks for newer versions of what OneNAS is built from and opens one pull request per kind.
+# GitHub looks for newer versions of what Nasby is built from and opens one pull request per kind.
 # CI then tests it like any other change; nothing reaches a NAS until it's merged and released.
 # New versions wait a week first (security fixes don't), so others find the bad ones.
 #
 # Not left to Dependabot: Postgres (its data files belong to a major version, and pgvector's pg16
 # image follows the minor ones), Python and Node majors, TypeScript 6+ and Tika majors (each needs
-# changes in OneNAS). A pull request for "npm" may also need `node build.mjs` and
+# changes in Nasby). A pull request for "npm" may also need `node build.mjs` and
 # `scripts/build_addons.py` run and committed, because the add-ons' built files are in the repository.
 version: 2
 updates:

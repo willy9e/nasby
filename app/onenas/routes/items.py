@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, thumbs
+from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
 from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, conn
 
 router = APIRouter()
@@ -20,6 +20,8 @@ def item(item_id: int):
             raise HTTPException(404)
         accounts.check_path(row["path"])
         sensitive.check_details(c, item_id)
+        from .. import pdf_tools
+        row["state"] = pdf_tools._state(os.path.join(config.DATA_ROOT, row["path"]))      # for saving over it (/api/fs/replace)
         row["copies"] = []
         if row["hash"] and row["size"]:      # not for an empty file: they all have the same in them, and aren't each other's copies (Duplicates counts none either)
             sc, sp = accounts.scope_sql()
@@ -83,8 +85,13 @@ def edit_item(item_id: int, body: dict = Body(...)):
             if body[f] and not d:
                 raise HTTPException(400, f"{f} must be a date (YYYY-MM-DD)")
             sets.append(f"{f}=%s"); params.append(d)
+    if "expires" in body:           # decided by hand, also when it's taken away: it isn't looked for in the file's words again (expiry.backfill)
+        sets.append("expiry_checked=true")
     if not sets:
         raise HTTPException(400, "nothing to change")
+    # Which of them were set or emptied here: the reading leaves those as they are, empty too (reading._read)
+    if yours := [f for f in (*reading.BY_HAND, "category") if f in body]:
+        sets.append("by_hand=(SELECT coalesce(array_agg(DISTINCT f ORDER BY f), '{}') FROM unnest(by_hand || %s::text[]) f)"); params.append(yours)
     with conn() as c:
         # The checks come before the change: each statement is saved as it runs, so a refusal after it undoes nothing
         row = c.execute("SELECT path FROM items WHERE id=%s", (item_id,)).fetchone()
@@ -118,8 +125,9 @@ def bulk_edit(body: dict = Body(...)):
                       "FROM unnest(tags || %s::text[]) t WHERE NOT t = ANY(%s::text[])), "
                       "locked=true, updated_at=now() WHERE id = ANY(%s)", (add, remove, ids))
         if "category" in body:
-            c.execute("UPDATE items SET category=%s, locked=true, updated_at=now() WHERE id = ANY(%s)",
-                      (cat, ids))
+            # (by_hand: a category taken away here stays away when the file is read again, reading._read)
+            c.execute("UPDATE items SET category=%s, locked=true, updated_at=now(), by_hand=(SELECT coalesce(array_agg(DISTINCT f ORDER BY f), '{}') "
+                      "FROM unnest(by_hand || '{category}'::text[]) f) WHERE id = ANY(%s)", (cat, ids))
     return {"updated": len(ids)}
 
 
@@ -147,12 +155,16 @@ def request_searchable(item_id: int):
     return {"ok": True}
 
 
+# The PDFs that "Check every PDF" takes, and that Status counts for it: all but those in the Trash and among the kept originals.
+# By their names: a folder of somebody's own may begin with an underscore too
+UNCHECKED = "ext='.pdf' AND ocr_state IS NULL AND path NOT LIKE '\\_to\\_delete/%%' AND path NOT LIKE '\\_originals/%%'"
+
+
 @router.post("/api/searchable/all")
 def searchable_all():
     """Queue every PDF not checked yet. The intake container skips the ones that already have text."""
     with conn() as c:
-        n = c.execute("UPDATE items SET ocr_state='queued' WHERE ext='.pdf' AND ocr_state IS NULL "
-                      "AND path NOT LIKE '\\_%%'").rowcount
+        n = c.execute(f"UPDATE items SET ocr_state='queued' WHERE {UNCHECKED}").rowcount
     return {"queued": n}
 
 
@@ -174,8 +186,7 @@ def intake_status():
         own, op = accounts.scope_items()
         q = {r["ocr_state"]: r["n"] for r in c.execute(
             f"{own}SELECT ocr_state, count(*) AS n FROM items WHERE ocr_state IS NOT NULL GROUP BY 1", op)}
-        unchecked = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE ext='.pdf' "
-                              "AND ocr_state IS NULL", op).fetchone()["n"]
+        unchecked = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE {UNCHECKED}", op).fetchone()["n"]
         # who wrote to the owner and what about is the owner's alone, as the connection to the mailbox is
         recent = c.execute("SELECT sender, subject, files, at FROM mail_imports ORDER BY at DESC LIMIT 8").fetchall() if accounts.runs_it() else []
         mail_total = c.execute("SELECT count(*) AS n, coalesce(sum(jsonb_array_length(files)),0) AS files "
@@ -188,8 +199,12 @@ def intake_status():
         inbox = intake.inbox_rel()
         waiting = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE path LIKE %s",
                             (*op, _like_prefix(inbox))).fetchone()["n"] if inbox else 0
+        # nothing in it is looked at then, and no email's attachment is put there (intake.process_inbox, mail._take)
+        away = storage.not_there(c, inbox) if inbox else ""
+        if away and storage.away(c, inbox):
+            away = "Its drive isn't connected right now. What's in it waits until it is"
     alive = st["intake_alive"] and time.time() - int(st["intake_alive"]) < 120
-    return {"online": bool(alive), "inbox": inbox, "in_inbox": waiting, "auto_file": config.AUTO_FILE,
+    return {"online": bool(alive), "inbox": inbox, "inbox_error": away, "in_inbox": waiting, "auto_file": config.AUTO_FILE,
             "mail_enabled": config.MAIL_ENABLED, "mail_last": st["mail_last"], "mail_error": st["mail_error"],
             "mail_recent": recent, "mail_emails": mail_total["n"], "mail_files": int(mail_total["files"]),
             "ocr": q, "ocr_failed": failed, "pdf_unchecked": unchecked}
@@ -234,12 +249,14 @@ def _nas_file(item_id):
     return full, row["name"]
 
 
-@router.get("/api/file/{item_id}")
+@router.get("/api/file/{item_id:int}")         # (:int, see api.FILE_PATH)
 def open_file(item_id: int, request: Request, download: bool = False):
     full, name = _nas_file(item_id)
+    from .. import pdf_tools
+    # The state is taken before the file is opened: one that changes in between is refused when it's saved over it
     return delivery.file_reply(request, full, filename=name,
                                content_disposition_type="attachment" if download else delivery.shown(name),
-                               headers={"X-Content-Type-Options": "nosniff"})
+                               headers={"X-Content-Type-Options": "nosniff", "X-OneNAS-State": pdf_tools._state(full)})
 
 
 @router.get("/api/thumb/{item_id}")

@@ -144,7 +144,7 @@ def add_property(body: dict = Body(...)):
     p = _clean(body)
     with db.connect() as c:
         if c.execute("SELECT count(*) AS n FROM properties").fetchone()["n"] >= 50:
-            raise HTTPException(400, "that's the most properties OneNAS keeps (50)")
+            raise HTTPException(400, "that's the most properties Nasby keeps (50)")
         return c.execute("INSERT INTO properties (name, address, folders, keywords) VALUES (%(name)s, %(address)s, "
                          "%(folders)s, %(keywords)s) RETURNING *", p).fetchone()
 
@@ -341,7 +341,7 @@ def report(pid: int, year: int = Query(..., ge=1900, le=2200), format: str = "js
     out.writerow([f"{p['name']}: income and expenses for {year}"])
     if p.get("address"):
         out.writerow([p["address"]])
-    out.writerow(["Made by OneNAS from the amounts read off each document. Check each line before using it."])
+    out.writerow(["Made by Nasby from the amounts read off each document. Check each line before using it."])
     out.writerow([])
     out.writerow(["Schedule E line", "Category", "Total"])
     for L in rep["lines"]:

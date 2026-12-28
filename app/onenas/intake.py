@@ -40,7 +40,7 @@ class LockedPdf(OcrError):
 
 
 def inbox_rel():
-    return organize.safe_rel(config.INBOX_FOLDER) if config.INBOX_FOLDER else None
+    return organize.safe_rel(config.INBOX_FOLDER, exact=True) if config.INBOX_FOLDER else None
 
 
 def _full(rel):
@@ -127,7 +127,7 @@ def _unsaved(aside, rel, why):
     to say where it is."""
     if "stuck" in aside:
         original = aside["to_path"]
-        # In the activity log too: it isn't in its folder until OneNAS gets it back there (organize.recover)
+        # In the activity log too: it isn't in its folder until Nasby gets it back there (organize.recover)
         activity.log("system", f"The scan {rel} is in {original} now: its searchable copy couldn't be saved, and it couldn't be put back", who="")
         return (f"the scan is in {original} now: its searchable copy couldn't be saved ({why}), "
                 f"and it couldn't be put back where it was ({aside['stuck']})")
@@ -218,7 +218,7 @@ def restore(conn, conv_id):
         raise organize.MoveError("The drive it's on isn't connected right now")
     there = _stat(at) if it else None
     # What's listed there can be another file all the same: somebody took the copy away over the network, and the next
-    # scan got its name before OneNAS had looked again. Or the copy was changed since. Neither has to go for the
+    # scan got its name before Nasby had looked again. Or the copy was changed since. Neither has to go for the
     # original, which gets a place beside it, as a file of its own.
     other = there and not _the_copy(c, there)
     return organize.unconvert(conn, c["original"], back, conv_id, c["item_id"] if it and not other else None, at if there and not other else None)
@@ -236,12 +236,12 @@ def _remember(conn, rel, result, was=None):
 
 
 def settled_files(conn, inbox):
-    """Inbox files that have finished copying and haven't been looked at yet."""
-    now = time.time()
+    """Inbox files that have finished copying and haven't been looked at yet. None in a locked folder: Nasby leaves those alone."""
+    now, locks = time.time(), scanner.Locks(conn, look=False)
     seen = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute(
         "SELECT path, size, mtime FROM intake_seen WHERE path = %s OR path LIKE %s", organize._at_or_in(inbox))}
     out = []
-    for full, st in scanner.walk(_full(inbox)):
+    for full, st in scanner.walk(_full(inbox), {*locks.folders, *locks.noted}, locks=locks):
         name = os.path.basename(full)
         if name.startswith((".", "~$")) or name.lower().endswith(PARTIAL):
             continue
@@ -336,12 +336,19 @@ def process_queue(conn, limit=2):
 
 
 # ---------------------------------------------------------------- loop
+def mail_due(conn, at):
+    """Whether it's time to look for emails: at `at`, or when asked. Not while it isn't known yet whether the inbox's drive is
+    the right one, a moment after a start: the check would only say that it isn't connected."""
+    return bool(config.MAIL_ENABLED and (time.time() >= at or db.get_state(conn, "mail_requested") == "1")
+                and not storage.not_known_yet(conn, inbox_rel() or ""))
+
+
 def cloud_loop():
     """Copies connected cloud drives onto the NAS every few hours (and when asked)."""
     conn, wait = db.reconnect(), 45
     while True:
         try:
-            # One that was under way when OneNAS, or its database, was restarted isn't any more. It begins again: it may have
+            # One that was under way when Nasby, or its database, was restarted isn't any more. It begins again: it may have
             # been asked for with Copy now, and nothing else remembers that
             if db.get_state(conn, "cloud_running") == "1":
                 db.set_state(conn, "cloud_requested", "1")
@@ -373,6 +380,7 @@ def main():
     tasks.start("intake")
     keeplog.start("intake")
     try:
+        storage.unsure(storage.configured(conn))        # asks for a look at the disks, so it's known by the time something goes to one
         organize.recover(conn)                 # moves the last run didn't get to finish
     except Exception as e:
         log.warning("couldn't look for unfinished moves: %s", e)
@@ -386,7 +394,7 @@ def main():
                 alive = time.time()
                 db.set_state(conn, "intake_alive", str(int(alive)))
             worked = tasks.run("inbox", process_inbox, conn)
-            if config.MAIL_ENABLED and (time.time() >= next_mail or db.get_state(conn, "mail_requested") == "1"):
+            if mail_due(conn, next_mail):
                 db.set_state(conn, "mail_requested", "0")
                 next_mail = time.time() + config.MAIL_INTERVAL_MIN * 60
                 worked += tasks.run("mail", mail.run, conn)

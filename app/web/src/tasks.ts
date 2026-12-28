@@ -1,4 +1,4 @@
-// Tasks: what OneNAS is doing right now, what's waiting and why, and the CPU and memory it uses
+// Tasks: what Nasby is doing right now, what's waiting and why, and the CPU and memory it uses
 // (tasks.py). The sidebar's card shows the short version and opens this page.
 import type { Actions, Task, Tasks, TasksNow } from "./types";
 import { $, $$, $maybe, api, esc, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
@@ -14,7 +14,7 @@ let last: TasksNow | null = null;
 export function tasksRowHTML(): string {
   const d = last, j = d?.jobs[0], more = (d?.jobs.length ?? 0) - 1;
   const use = d && (d.cpu != null || d.mem != null) ? `<span class="muted">${[d.cpu != null ? `CPU ${pct(d.cpu)}` : "", d.mem != null ? fmtBytes(d.mem) : ""].filter(Boolean).join(" · ")}</span>` : "";
-  return `<a class="sfbk sftask" id="sftask" href="#/tasks" title="What OneNAS is working on">${icon(j ? "spin" : "check")}
+  return `<a class="sfbk sftask" id="sftask" href="#/tasks" title="What Nasby is working on">${icon(j ? "spin" : "check")}
     <span class="sftxt"><span class="ellip">${j ? `${esc(j.name)}${j.left ? ` <span class="muted">${n(j.left)} left</span>` : more > 0 ? ` <span class="muted">+${more} more</span>` : ""}` : d ? "Nothing running" : "Tasks"}</span>${use}</span></a>`;
 }
 
@@ -71,13 +71,13 @@ export async function viewTasks() {
   const fixOpen = $maybe<HTMLDetailsElement>("#wfix")?.open;          // the page redraws every few seconds
   view().innerHTML = `<div class="toolbar phead"><h2>Tasks</h2><span class="muted count">Updates by itself</span></div>
     ${d.worker_ok ? "" : `<div class="note">${stateChip("warn", "needs attention")} The part that does the background work hasn't answered for a while. It may just be restarting.${howFix('If this stays, check the background worker on <a href="#/apps">Apps</a>.', "wfix")}</div>`}
-    ${d.ai_ok ? "" : `<div class="note">The AI isn't answering, so reading new files is waiting. Everything else carries on, and OneNAS looks for it again every minute. See <a href="#/ai">AI</a>.</div>`}
-    <div class="stats tasknums"><div class="stat"><div class="small muted">CPU</div><div class="v">${pct(d.cpu) || "–"}</div><div class="small muted">of this NAS's ${d.cores} cores, by OneNAS</div></div>
-      <div class="stat"><div class="small muted">Memory</div><div class="v">${d.mem != null ? fmtBytes(d.mem) : "–"}</div><div class="small muted">${d.mem_total ? `of ${fmtBytes(d.mem_total)}, by OneNAS` : "used by OneNAS"}</div></div>
+    ${d.ai_ok ? "" : `<div class="note">The AI isn't answering, so reading new files is waiting. Everything else carries on, and Nasby looks for it again every minute. See <a href="#/ai">AI</a>.</div>`}
+    <div class="stats tasknums"><div class="stat"><div class="small muted">CPU</div><div class="v">${pct(d.cpu) || "–"}</div><div class="small muted">of this NAS's ${d.cores} cores, by Nasby</div></div>
+      <div class="stat"><div class="small muted">Memory</div><div class="v">${d.mem != null ? fmtBytes(d.mem) : "–"}</div><div class="small muted">${d.mem_total ? `of ${fmtBytes(d.mem_total)}, by Nasby` : "used by Nasby"}</div></div>
       <div class="stat"><div class="small muted">Running</div><div class="v">${run.length}</div><div class="small muted">${wait.length} waiting</div></div>
       ${d.errors ? `<div class="stat"><div class="small muted">Couldn't be read</div><div class="v">${n(d.errors)}</div><div class="small"><a href="#/status">See which files</a></div></div>` : ""}</div>
     ${controlHTML(d)}
-    ${card("Working on now", run, "Nothing right now. OneNAS looks for new files on its own.")}
+    ${card("Working on now", run, "Nothing right now. Nasby looks for new files on its own.")}
     ${card("Waiting", wait)}
     ${d.containers.length ? `<h3>CPU and memory by part</h3><div class="card taskbox">${d.containers.map(c => `<div class="row small"><span class="tname">${esc(c.name)}</span><span class="sfbar grow"><i style="width:${((c.mem ?? 0) / top * 100).toFixed(1)}%"></i></span><span class="tnum">${c.mem != null ? fmtBytes(c.mem) : "–"}</span><span class="tnum muted">${c.cpu != null ? pct(c.cpu) + " CPU" : "–"}</span></div>`).join("")}
       <div class="small muted" style="margin-top:8px">The bars are memory. CPU here is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.</div></div>` : ""}

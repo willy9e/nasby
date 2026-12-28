@@ -1,13 +1,13 @@
 {
-  "version": "0.34.1",
+  "version": "0.35.0",
   "addons": [
     {
       "id": "ai",
       "name": "AI",
       "icon": "ask",
       "summary": "Summaries, better details and filing, hard scans read, and Ask: questions answered from your own files. Runs on this NAS or another computer; nothing leaves your network.",
-      "description": "OneNAS already sorts files by rules, finds faces and searches photos and files by meaning without this. The AI reads better: it writes a summary of each file, copes with odd layouts and messy scans, picks a folder and a name, describes Immich photos, checks photos for nudity if you want them blurred, and answers questions in Ask with links to the files. Two ways to run it: on this NAS, with one click (a small model; about 8 GB to download and 13 GB on disk, for a NAS with 8 GB of memory or more; it reads a file in roughly 15 to 30 seconds, in the background), or with Ollama on another computer on your network, like a Mac or a PC with a graphics card, which is faster and can use a bigger model.",
-      "sha256": "76695bc420e7848701bfb7cab1cb6d043861680cef250b726ac3c9a5bc4c7d1a"
+      "description": "Nasby already sorts files by rules, finds faces and searches photos and files by meaning without this. The AI reads better: it writes a summary of each file, copes with odd layouts and messy scans, picks a folder and a name, describes Immich photos, checks photos for nudity if you want them blurred, and answers questions in Ask with links to the files. Two ways to run it: on this NAS, with one click (a small model; about 8 GB to download and 13 GB on disk, for a NAS with 8 GB of memory or more; it reads a file in roughly 15 to 30 seconds, in the background), or with Ollama on another computer on your network, like a Mac or a PC with a graphics card, which is faster and can use a bigger model.",
+      "sha256": "f136f5173abcf7c5ce2e658ffeea8177e1802c31b47aa0e3e55ca08375a22bf7"
     },
     {
       "id": "binder",
@@ -15,7 +15,7 @@
       "icon": "shield",
       "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
       "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
-      "sha256": "2d9332b58e6f4a9757350dd00467e2f62cedd3d4610a65049999560c75723305"
+      "sha256": "c03351629c122f7b32e703646e84b4c32bae966c6236bbf1febd7733bbda0f96"
     },
     {
       "id": "business",
@@ -23,23 +23,23 @@
       "icon": "briefcase",
       "summary": "Clients, invoices and whether they're paid, expenses, mileage, and a Schedule C year.",
       "description": "Keep your clients and the invoices you send (with the PDF you sent), see what's unpaid and overdue (in Coming up), log business miles, and gather expenses from the folders or tag you use for the business. The year adds up by Schedule C line, with a spreadsheet for your accountant.",
-      "sha256": "b49e1b13d66e642428d7d807039f888c621ce8eb39c6a6c1801d7bf0925c9813"
+      "sha256": "29d4e1d82cfd402cbb3456f05ba0821c3ac4fa5889c1d423bb57179866848b36"
     },
     {
       "id": "docedit",
       "name": "Document editor",
       "icon": "pen",
-      "summary": "Edit Word, Excel, PowerPoint and PDF files right in OneNAS, on the computer or the phone.",
-      "description": "Adds an Edit button to documents, spreadsheets, presentations and PDFs. They open in ONLYOFFICE, a full office suite that runs on the NAS in a container of its own (OneNAS downloads and starts it when you add this; about 1.5 GB to download, and it uses about 1.5 GB of memory while it runs). Changes save back to the file on the NAS, and the file as it was is kept among its earlier versions, so an edit can be undone. Older formats (.doc, .xls, .ppt) open to read, with a button to save a copy as .docx, .xlsx or .pptx to edit.",
-      "sha256": "d16736c122bf2fe27d067e1b7490e6df0f7a4aa7b8606a511b9135b2998614a8"
+      "summary": "Edit Word, Excel, PowerPoint and PDF files right in Nasby, on the computer or the phone.",
+      "description": "Adds an Edit button to documents, spreadsheets, presentations and PDFs. They open in ONLYOFFICE, a full office suite that runs on the NAS in a container of its own (Nasby downloads and starts it when you add this; about 1.5 GB to download, and it uses about 1.5 GB of memory while it runs). Changes save back to the file on the NAS, and the file as it was is kept among its earlier versions, so an edit can be undone. Older formats (.doc, .xls, .ppt) open to read, with a button to save a copy as .docx, .xlsx or .pptx to edit.",
+      "sha256": "6fb7d68154360c14201f4279c9a86e8e51b184a023f2f5874381af57f3c0da1c"
     },
     {
       "id": "family",
       "name": "Family & pets",
       "icon": "people",
       "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
-      "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. OneNAS suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
-      "sha256": "0c8c8176d0d423d8c52067ec6240d784205822624b18606df87577955f737c31"
+      "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
+      "sha256": "b02d08ca9e04d951c54fcad5e7b008f77b036c870fe26bbb01f1bb753b9446e4"
     },
     {
       "id": "household",
@@ -47,31 +47,31 @@
       "icon": "house",
       "summary": "What you own, for an insurance claim, and the upkeep that comes round again.",
       "description": "Inventory: list what you own by room and category, link each item's receipt, photos and manual, and download a claim pack (a spreadsheet plus every file). Fill an item in from a receipt with \u201cAdd to inventory\u201d. Upkeep: the furnace filter, gutters, smoke alarms and the rest, how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up.",
-      "sha256": "fb1c730e811dbb5275d34fb89101d75ae27eafb2b2051bbbb984a7bc8a26486d"
+      "sha256": "f8b37420165dcd15bd5336b746d1edfcbf724da5312ea0fa6e067274700aa770"
     },
     {
       "id": "recipes",
       "name": "Recipes",
       "icon": "chef",
       "summary": "Recipe photos and PDFs read into searchable recipes, a week's meal plan and a shopping list.",
-      "description": "OneNAS finds recipes among your documents and photos (anything with ingredients and steps) and reads them into recipes you can search by ingredient. Plan the week's meals and get one shopping list for all of them.",
-      "sha256": "570a6736f463663278826cfb0b00a884bc485166dcad82affd32135a64f33e65"
+      "description": "Nasby finds recipes among your documents and photos (anything with ingredients and steps) and reads them into recipes you can search by ingredient. Plan the week's meals and get one shopping list for all of them.",
+      "sha256": "2e802b1f3e5c9d17f45d53b0d3fb10bc3d455c8810822f6deb94d8ae489a1645"
     },
     {
       "id": "remote",
       "name": "Remote access",
       "icon": "link",
-      "summary": "Open OneNAS away from home without opening ports on your router: Tailscale, Cloudflare Tunnel or Pangolin.",
-      "description": "Pick how to reach OneNAS from outside, and it sets that up in a small container of its own. Tailscale is private: OneNAS gets an https address that only your own devices can open, so you can also sign in with Face ID or Windows Hello, keep files offline and add it to your phone's home screen. Cloudflare Tunnel and Pangolin are public: an address on a domain of your own where anyone can open the links you share, and nothing else of OneNAS. Those need two-step sign-in on. You can use more than one at a time. Each needs an account with that service, and nothing is opened on your router.",
-      "sha256": "396d4218f8ec25a38a3ba5b15e6d415c0d24588592efe94db971656312e59cec"
+      "summary": "Open Nasby away from home without opening ports on your router: Tailscale, Cloudflare Tunnel or Pangolin.",
+      "description": "Pick how to reach Nasby from outside, and it sets that up in a small container of its own. Tailscale is private: Nasby gets an https address that only your own devices can open, so you can also sign in with Face ID or Windows Hello, keep files offline and add it to your phone's home screen. Cloudflare Tunnel and Pangolin are public: an address on a domain of your own where anyone can open the links you share, and nothing else of Nasby. Those need two-step sign-in on. You can use more than one at a time. Each needs an account with that service, and nothing is opened on your router.",
+      "sha256": "17dd5d6108a462ce508a0e019a129733436d63323f1b2cff481076f2a61db372"
     },
     {
       "id": "rentals",
       "name": "Rentals",
       "icon": "house",
       "summary": "Rental properties, leases and rent roll, bank transactions and Schedule E.",
-      "description": "A page for each property with its documents by year, units and leases (OneNAS can read them), rent received by month, and income and expenses by Schedule E line. Reads your bank's exports (OFX, QFX, QBO or CSV) and pairs each payment with its receipt. Leases ending show in Coming up.",
-      "sha256": "08bb5e715bc93e8a632823d0e6961f369553f11ccd68d59135eb8443333cf805"
+      "description": "A page for each property with its documents by year, units and leases (Nasby can read them), rent received by month, and income and expenses by Schedule E line. Reads your bank's exports (OFX, QFX, QBO or CSV) and pairs each payment with its receipt. Leases ending show in Coming up.",
+      "sha256": "2bc0240ef8281ca6f54a8cb16a892c796fd64094780c81e0972d4271d993706f"
     },
     {
       "id": "resumes",
@@ -79,23 +79,23 @@
       "icon": "briefcase",
       "summary": "Every resume and cover letter on the NAS by person, what changed between versions, a check against a job posting, and your applications.",
       "description": "Finds the resumes, CVs and cover letters on the NAS and groups them by person, newest first, with the current one marked. Compare two versions to see what changed, and paste a job posting to see which of its keywords your resume covers and which it's missing. Track your applications (company, role, date, status, the resume and cover letter you sent), with follow-ups and interviews in Coming up.",
-      "sha256": "23a92f12cf18ff49b6089669aa27946ccc1a5349843a072a2077f468461554b1"
+      "sha256": "983496cc8af4afadfa58cd72fe7eadc3e22a9492b0f3f39a1f788a455745d773"
     },
     {
       "id": "shipping",
       "name": "Shipping",
       "icon": "truck",
       "summary": "Every package in one place: what you sent and received, a Track button for each carrier, and an address book made from your labels.",
-      "description": "Gathers the shipping labels OneNAS recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; OneNAS itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
-      "sha256": "8814350b8a90a049488c5dc4ab44e2be0f63fb4f04bba76e511e1bc7bb8347d2"
+      "description": "Gathers the shipping labels Nasby recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; Nasby itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
+      "sha256": "f4b6b164e18943c7773dd78c6a486fb01077c0f28e3d21aa59427da1c5dc61d1"
     },
     {
       "id": "subscriptions",
       "name": "Subscriptions",
       "icon": "repeat",
       "summary": "Recurring charges found in your bills and bank exports, with what they cost a year.",
-      "description": "Finds what charges you again and again (streaming, software, memberships, insurance) from receipts and bills OneNAS has read, and from bank exports if you have the Rentals add-on. Shows each one's cost per month and per year, when the next charge is due, and when a price went up. Free trials that end soon and yearly renewals show in Coming up.",
-      "sha256": "2dbc21114668f060c61f26586c725dcde42bae4911a5cb643b05cd2ee6614541"
+      "description": "Finds what charges you again and again (streaming, software, memberships, insurance) from receipts and bills Nasby has read, and from bank exports if you have the Rentals add-on. Shows each one's cost per month and per year, when the next charge is due, and when a price went up. Free trials that end soon and yearly renewals show in Coming up.",
+      "sha256": "bd4bd915414244c19e414baaa88e97e5688717fee67dad522604e3b413bfbc24"
     },
     {
       "id": "taxes",
@@ -103,23 +103,23 @@
       "icon": "taxes",
       "summary": "Each year's tax documents in one list and one zip for your accountant.",
       "description": "Gathers W-2s, 1099s, 1098s, property tax, donations and more for a year, lists what came last year but hasn't arrived yet, and downloads it all as a zip with a README. With Rentals, each property's year is added too.",
-      "sha256": "bfc4b86f9b57c85ae8d213f052a4758402b978b4446a91dd9ee91c591343b6e7"
+      "sha256": "f62061268ce55d47da4c55648b19d1525fff07b07ead2d6d5974032037dbac3d"
     },
     {
       "id": "travel",
       "name": "Travel",
       "icon": "plane",
       "summary": "Each trip's bookings in one place, and a check that everyone's passport is good for it.",
-      "description": "Add a trip with its dates, where you're going and who's going, and OneNAS finds the booking confirmations, tickets and itineraries already on the NAS (from the inbox, email or scans) to keep with it. It checks each traveler's passport is valid for six months past the trip, using Family & pets if you have it or the passport documents on the NAS, and puts the trip and any passport problem in Coming up.",
-      "sha256": "c518b21f173d129526c9f6dc5f4c70185a5dc33a83ec19a9ab168bad637407f0"
+      "description": "Add a trip with its dates, where you're going and who's going, and Nasby finds the booking confirmations, tickets and itineraries already on the NAS (from the inbox, email or scans) to keep with it. It checks each traveler's passport is valid for six months past the trip, using Family & pets if you have it or the passport documents on the NAS, and puts the trip and any passport problem in Coming up.",
+      "sha256": "6a3a2b3d928eb1dc47af0a780564adc8dae99153dfd1fca99a1b306f0ac12bac"
     },
     {
       "id": "vehicles",
       "name": "Vehicles",
       "icon": "car",
       "summary": "Each car's registration, insurance, service log, mileage and reminders.",
-      "description": "A page for each vehicle: registration, insurance and inspection dates (in Coming up), a service log you can fill from receipts OneNAS finds, mileage, what you've spent by year, and reminders like an oil change every 5,000 miles or 6 months.",
-      "sha256": "1b455e3a53b8a54b16c1b03ad5d9ae49d6957c1b06708046203c764a0ffee814"
+      "description": "A page for each vehicle: registration, insurance and inspection dates (in Coming up), a service log you can fill from receipts Nasby finds, mileage, what you've spent by year, and reminders like an oil change every 5,000 miles or 6 months.",
+      "sha256": "4d4e167384537d3985d62d994c2834b28f6bdb2245457ff617614e5f0425bc85"
     }
   ]
 }

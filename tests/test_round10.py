@@ -302,7 +302,11 @@ def _photo(rel, seed, blur=0, size=(800, 600), shift=0):
     if blur:
         img = cv2.GaussianBlur(img, (0, 0), blur)
     ok, buf = cv2.imencode(".jpg", img)
-    return _file(rel, buf.tobytes(), hash=f"h-{rel}")
+    from onenas import db, extract
+    iid = _file(rel, buf.tobytes())
+    with db.connect() as c:             # its checksum: the photo that stays is read again before the others go
+        c.execute("UPDATE items SET hash = %s WHERE id = %s", (extract.file_hash(os.path.join(_root(), rel), len(buf)), iid))
+    return iid
 
 
 def test_similar_photos(cl):

@@ -17,17 +17,17 @@ import { loadPhones, loadUploads, phonesHTML, uploadsHTML } from "./phone";
 import { followOffsite, offFilesHTML } from "./offfiles";
 import { backupCard, drivesCard } from "./status";
 import { pollUpdate, updatesHTML, watchSystem } from "./updates";
-import { drivesHTML, loadStorage } from "./storage";
+import { drivesHTML, drivesTyped, loadStorage } from "./storage";
 import { loadTarget, lockSensitiveHTML, menuHTML, pagesWrapHTML, wireDrag } from "./menu-settings";
-import { pagesHTML, sectionHTML } from "./prefs";
+import { askAnyway, pagesHTML, sectionHTML } from "./prefs";
 import { bringUp, closeFound, searchBoxHTML, showField, tuck, wireSearch } from "./settings-search";
 
 // One line under each page's title in Settings
-export const SET_SUB: Record<string, string> = { welcome: "What OneNAS should know about you and your files.", ai: "What OneNAS recognizes by itself: what files are about, and who and what is in photos.",
+export const SET_SUB: Record<string, string> = { welcome: "What Nasby should know about you and your files.", ai: "What Nasby recognizes by itself: what files are about, and who and what is in photos.",
   immich: "Show your Immich library in Photos, Videos and Map.", organize: "Where things go, and how sure to be.",
   inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", alerts: "Notifications on your phone or anywhere else.",
   connect: "Calendars, Home Assistant, transcripts and photo descriptions.", cloud: "Copy cloud drives onto the NAS.",
-  appearance: "Make OneNAS yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of OneNAS, and how often to look for them." };
+  appearance: "Make Nasby yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of Nasby, and how often to look for them." };
 
 /** The set-up's steps in five stages: one line of progress instead of twelve pills */
 const STAGES: [name: string, steps: string[]][] = [["Your files", ["welcome", "drives"]], ["Extras", ["ai", "addons", "immich"]], ["Filing", ["organize", "inbox"]],
@@ -59,32 +59,32 @@ const OLD_GROUPS: Record<string, string> = { general: "filing", rules: "filing",
 /** First-time setup asks some questions together that Settings keeps in different places */
 const SETUP_PARTS: Record<string, string[]> = { organize: ["organize", "scanning", "trashdays"], immich: ["immich", "photoset"] };
 
-export const GROUP_SUB: Record<string, string> = { personalize: "How OneNAS looks and works for you: colors, text and dates, the menu, and options for each page.",
-  drives: "Which volumes and folders OneNAS indexes, how often it looks for new files, and when the Trash empties.",
-  filing: "What OneNAS should know about you, how it sorts files, and your filing rules.",
+export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks and works for you: colors, text and dates, the menu, and options for each page.",
+  drives: "Which volumes and folders Nasby indexes, how often it looks for new files, and when the Trash empties.",
+  filing: "What Nasby should know about you, how it sorts files, and your filing rules.",
   photos: "Immich, your photo folders, music, movies and books.",
-  ai: "What OneNAS recognizes by itself, and the AI add-on.",
-  connections: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening OneNAS away from home.",
+  ai: "What Nasby recognizes by itself, and the AI add-on.",
+  connections: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening Nasby away from home.",
   updates: SET_SUB.updates,
-  backups: "OneNAS's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
-  security: "Who signed in and from where, and what happened in OneNAS.",
-  accounts: "How you sign in, and everyone else who can use this OneNAS.",
+  backups: "Nasby's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
+  security: "Who signed in and from where, and what happened in Nasby.",
+  accounts: "How you sign in, and everyone else who can use this Nasby.",
   sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone." };
 
 export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"]]);
 
-SET_SUB["drives"] = "Which volumes and folders OneNAS indexes, and how the NAS's drives and RAID pools are doing.";
-SET_SUB["scanning"] = "How often OneNAS looks for new files, how many it reads at once, and names to skip.";
+SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
+SET_SUB["scanning"] = "How often Nasby looks for new files, how many it reads at once, and names to skip.";
 SET_SUB["trashdays"] = "When things in the Trash are deleted for good.";
 SET_SUB["photoset"] = "Where your photos are, and how they show.";
 SET_SUB["aipage"] = "Summaries, better filing, messy scans, and Ask.";
-SET_SUB["remotepage"] = "Open OneNAS away from home, without opening ports on your router.";
+SET_SUB["remotepage"] = "Open Nasby away from home, without opening ports on your router.";
 SET_SUB["menu"] = "What the menu shows, in what order and groups, which pages share one item, the phone's tabs, the start page and badges.";
 SET_SUB["pages"] = "Options for each page: how Search sorts, where Browse starts, how Photos groups and whether it shows sensitive photos, and more. Each page's ⋯ Options button has the same.";
 SET_SUB["uiopts"] = "Spacing, text size, dates and times, currency, “are you sure?” questions, animations and keyboard shortcuts.";
 SET_SUB["music"] = "A Music page, and where music and recordings get filed.";
 SET_SUB["library"] = "Movies, TV, books and audiobooks: which folders they're in, and where posters come from.";
-SET_SUB["move"] = "Take everything OneNAS knows to new hardware, or put a backup back.";
+SET_SUB["move"] = "Take everything Nasby knows to new hardware, or put a backup back.";
 SET_SUB["safety"] = "Catch files that get damaged, and keep earlier versions of documents to put back.";
 
 /** The parts that are the owner's alone: an Admin's Settings are without them */
@@ -125,13 +125,78 @@ export function drawPart(k: string, html: () => string) {
 // Boxes with a button of their own that sends them, which Save doesn't: a new cloud drive, and the address and the code for password resets
 const OWN = "#cdName, #cdType, #cdFolder, #cdDest, #cdTok, #rsEmail, #rsCode";
 
+/** The boxes of the page of Settings that's open */
+const pageBoxes = () => { const wz = $maybe("#wz"); return wz ? $$<Box>(BOXES, wz) : []; };
+/** What a box holds: for one to tick, whether it's ticked */
+const held = (b: Box) => b instanceof HTMLInputElement && b.type === "checkbox" ? b.checked : b.value;
+/** "More options", or whatever else a box is folded away in, is opened: the box is in sight */
+const unfold = (b: Box) => { for (let p = b.parentElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true; };
+
+/** For Save, which sends what the page holds as it's pressed and draws the page again when the NAS has answered: on a slow NAS somebody has
+ *  typed on by then. Called at the press, it gives what tells, before the page is drawn again, which boxes were typed in since: those that
+ *  hold something else than they did. None of that was sent. A box that was drawn after the press (a part by itself, or another page of
+ *  Settings that was opened meanwhile) counts when it holds something else than it was drawn with. */
+export function typedSince() {
+  const sent = new Map(pageBoxes().map(b => [b, held(b)]));
+  return () => pageBoxes().filter(b => sent.has(b) ? held(b) !== sent.get(b) : typedIn(b));
+}
+
+// The boxes Save sends: each setting's own, and the ticks of a list
+const SENT = "#wz input[data-k]:not([type=file]), #wz select[data-k], #wz textarea[data-k], #wz [data-list=checks] input";
+
+/** What a box holds now is what it's drawn with from here on: the NAS has it */
+function nowSaved(b: Box) {
+  if (b instanceof HTMLSelectElement) { const v = b.value; for (const o of b.options) o.defaultSelected = o.value === v; b.value = v; }
+  else if (b instanceof HTMLInputElement && b.type === "checkbox") b.defaultChecked = b.checked;
+  else b.defaultValue = b.value;
+}
+
+/** Whether the page of Settings that's on the screen holds something that isn't saved: in a box Save sends, on a page that has a Save, or in
+ *  one with a button of its own. What else can be chosen there (which entries Activity lists) is nothing to lose. */
+const unsaved = () => $$<Box>(OWN).some(typedIn) || !!$maybe('#view [data-act="wzSave"]') && ($$<Box>(SENT).some(typedIn) || drivesTyped());
+
+/** For the moment the address changes, before anything of the new page is done. A page of Settings was lost without a word when another page
+ *  was opened, with what had been typed on it. That's asked about now, and for a no the address is put back and this gives true: the page stays. */
+export function keptHere(from: string) {
+  if (!/#\/(settings|setup)\b/.test(from) || !$maybe("#wz") || !unsaved()) return false;
+  const { route, rest, params } = parseHash();
+  // Another part of the page that's open only brings that part into view (viewSettingsGroup): nothing is lost
+  if (route === "settings" && !params.person) {
+    const all = groupOf(rest || SET_GROUPS[0][0])[2], at = rest && all.includes(rest) ? rest : all.find(p => p !== "reset");
+    if ($maybe(`.wsec#ws-${at}`)) return false;
+  }
+  if (askAnyway("Leave this page? What you changed on it hasn't been saved.")) { settle(`${SENT}, ${OWN}`); return false; }
+  history.replaceState(history.state, "", from);
+  return true;
+}
+
+/** For a page that's about to be drawn again. Called before, it gives what finds, after, the box that's drawn in the place of one that was
+ *  there: the one of its name. (Two boxes can have one name, where the off-site copy goes: the second is the second again.) */
+function sameBox() {
+  const place = (b: Box, all: Box[]) => `${nameOf(b)} ${all.filter(x => nameOf(x) === nameOf(b)).indexOf(b)}`;
+  const before = pageBoxes(), was = new Map(before.map(b => [b, place(b, before)]));
+  return (b: Box) => { const now = pageBoxes(); return now.find(x => x.tagName === b.tagName && place(x, now) === was.get(b)); };
+}
+
+/** The box somebody is typing in, on a page that's about to be drawn again: what this gives puts the cursor into the box that's drawn in
+ *  its place (`twin` finds it), where it was. */
+function typingAt(twin: (b: Box) => Box | undefined) {
+  const was = pageBoxes().find(b => b === document.activeElement), sel = !was || was instanceof HTMLSelectElement ? null : [was.selectionStart, was.selectionEnd];
+  return () => {
+    const now = was && twin(was);
+    if (!now) return;
+    unfold(now); now.focus();
+    if (sel && sel[0] !== null && !(now instanceof HTMLSelectElement) && now.selectionStart !== null) now.setSelectionRange(sel[0], sel[1]);
+  };
+}
+
 /** A setting's current value, typed by name (see settings-types.ts) */
 export const V = <K extends SettingKey>(k: K): SettingValues[K] => need(S.st, "Settings").values[k];
 /** Whether a secret setting has been filled in */
 export const isSet = (k: SettingKey): boolean => { const v: unknown = need(S.st, "Settings").values[k]; return typeof v === "object" && v !== null && (v as SecretSetting).set === true; };
 
-export async function viewSettings(params: Params, rest?: string) {
-  if (parseHash().route === "settings") return viewSettingsGroup(rest, params);
+export async function viewSettings(params: Params, rest?: string, since?: () => Box[]) {
+  if (parseHash().route === "settings") return viewSettingsGroup(rest, params, since);
   const here = onPage("setup");
   S.st = await api<SettingsState>("/api/settings");
   if (!here()) return;
@@ -150,16 +215,16 @@ export async function viewSettings(params: Params, rest?: string) {
         ${wizard && !["welcome", "done"].includes(S.step) ? `<button class="ghost" data-act="wzGo" data-to="${steps[i + 1][0]}">Skip</button>` : ""}
         ${S.step === "appearance" ? "" : S.step === "done" ? `<button class="primary" data-act="wzFinish">Start scanning</button>`
           : `<button class="primary" data-act="wzSave" data-next="${wizard ? steps[i + 1][0] : ""}">${wizard ? "Save & continue" : "Save"}</button>`}
-      </span></div>${wizard && S.step !== "done" ? `<p class="small muted" style="text-align:right;margin-top:10px"><a href="javascript:void 0" data-act="wzLater">Not now: take me to OneNAS</a>. Everything here is in Settings too.</p>` : ""}`;
+      </span></div>${wizard && S.step !== "done" ? `<p class="small muted" style="text-align:right;margin-top:10px"><a href="javascript:void 0" data-act="wzLater">Not now: take me to Nasby</a>. Everything here is in Settings too.</p>` : ""}`;
   view().innerHTML = wizard ? `<div class="wizard">
-    <h2>Set up OneNAS</h2><p class="muted">A few quick steps. You can change any of this later in Settings.</p>
+    <h2>Set up Nasby</h2><p class="muted">A few quick steps. You can change any of this later in Settings.</p>
     ${stagesHTML(steps, i)}
     <div class="wzhead"><h3>${steps[i][1]}</h3>${OPTIONAL.includes(steps[i][0]) ? `<span class="chip">Optional</span>` : ""}</div>
     <div class="card wz" id="wz">${(SETUP_PARTS[S.step] ?? [S.step]).map(p => WZ[p]()).join("")}</div>${buttons}</div>`
     : `<div class="setwrap">
     <nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
       ${steps.map(([k, l]) => `<a href="#/settings/${k}" class="${k === S.step ? "on" : ""}" ${k === S.step ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">OneNAS v${esc(S.st?.version ?? "")}</div></nav>
+      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>
     <div class="setmain"><h2>${steps[i][1]}</h2>${SET_SUB[S.step] ? `<p class="muted setsub">${SET_SUB[S.step]}</p>` : ""}
       <div class="wz" id="wz">${WZ[S.step]()}</div>${buttons}</div></div>`;
   tabInView();
@@ -178,10 +243,10 @@ let shown = "";          // the address the page of Settings that's on the scree
 const tabInView = () => { const on = $(".setnav a.on"); if (on && matchMedia("(max-width:820px)").matches) on.scrollIntoView({ inline: "center", block: "nearest" }); };
 const setNavHTML = (gk: string) => `<nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
       ${SET_GROUPS.map(([k, l, , h], i) => `${h !== SET_GROUPS[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">OneNAS v${esc(S.st?.version ?? "")}</div></nav>`;
+      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>`;
 
-// Settings: one page per group, its sections one under another, saved together
-export async function viewSettingsGroup(rest?: string, params: Params = {}) {
+// Settings: one page per group, its sections one under another, saved together. `since` comes with the page that Save draws again (typedSince)
+export async function viewSettingsGroup(rest?: string, params: Params = {}, since?: () => Box[]) {
   if (rest === "addons") { location.hash = "#/addons"; return; }      // moved to its own page
   const [gk, label, all] = groupOf(rest || SET_GROUPS[0][0]), part = rest && all.includes(rest) ? rest : null;
   // Someone else's options are only their menu and pages: the rest of this page is this browser's and yours
@@ -228,6 +293,8 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}) {
   }
   const multi = parts.length > 1, saves = !["personalize", "backups", "security", "accounts", "sharing"].includes(gk);
   const own = $$<Box>(OWN).filter(typedIn);        // the same page again, after Save: what that didn't send stays typed
+  // And so does what was typed after Save was pressed: that wasn't sent either. Whoever is typing still goes on where they were
+  const typed = since?.() ?? [], twin = sameBox(), typing = since ? typingAt(twin) : null;
   view().innerHTML = `<div class="setwrap">
     ${setNavHTML(gk)}
     <div class="setmain">${searchBoxHTML()}${reset ? `<a href="#/settings/accounts" class="small">‹ Accounts</a>` : ""}<h2>${reset ? STEP_LABEL["reset"] : label}</h2><p class="muted setsub">${reset ? "For when you forget your password." : GROUP_SUB[gk]}</p>
@@ -235,9 +302,12 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}) {
       <div class="wz" id="wz">${parts.map(p => `<section class="wsec" id="ws-${p}">${multi ? `<h3 class="wsech">${STEP_LABEL[p]}</h3>${SET_SUB[p] ? `<p class="muted small wsecsub">${SET_SUB[p]}</p>` : ""}` : ""}${WZ[p]()}</section>`).join("")}</div>
       ${saves ? `<div class="row wrap setbtns"><span class="muted small">Saves everything on this page.</span><span class="right row"><button class="primary" data-act="wzSave">Save</button></span></div>` : ""}</div></div>`;
   for (const was of own) { const now = $maybe<Box>(`#${was.id}`); if (now) now.value = was.value; }
+  const kept = typed.map(was => { const now = twin(was); if (now instanceof HTMLInputElement && was instanceof HTMLInputElement && now.type === "checkbox") now.checked = was.checked; else if (now) now.value = was.value; return now; });
   tabInView();
   if (parts.includes("menu")) wireDrag();
   tuck(); wireSearch();
+  for (const now of kept) if (now) unfold(now);       // "More options" is folded away as it's drawn: what was typed in there is in sight again
+  typing?.();
   if (part && params.f) showField(part, params.f);
   else if (part && part !== parts[0]) { const sec = $maybe(`#ws-${part}`); if (sec) setTimeout(() => sec.scrollIntoView({ block: "start" }), 30); }
   if (parts.includes("ai")) smartDraw();
@@ -258,7 +328,7 @@ export function svcStep(svc: string, ku: "immich_url", kp: "immich_public_url", 
   const saved = V(kt).set;
   return `<p class="muted small">Optional. Shows your Immich photos on the Photos page.</p>
     <div class="row wrap" style="margin-bottom:8px"><button data-act="detect" data-svc="${svc}" data-port="${port}">Find it on this NAS</button><span id="detectMsg" class="small muted"></span></div>
-    <div class="field"><label>Address OneNAS uses to reach it</label><input data-k="${ku}" value="${esc(V(ku))}" placeholder="http://host.docker.internal:${port}"></div>
+    <div class="field"><label>Address Nasby uses to reach it</label><input data-k="${ku}" value="${esc(V(ku))}" placeholder="http://host.docker.internal:${port}"></div>
     <div class="field"><label>Address you open in your browser (for links)</label><input data-k="${kp}" value="${esc(V(kp))}" placeholder="${esc(location.protocol + "//" + location.hostname + ":" + port)}"></div>
     <div class="field"><label>${label}</label><input type="password" data-k="${kt}" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : "Paste it here"}"><div class="small muted" style="margin-top:4px">${help}</div></div>
     <div class="row wrap"><button data-act="testSvc" data-svc="${svc}">Test connection</button><span id="svcMsg" class="small"></span></div>`;
@@ -272,12 +342,12 @@ export const WZ: Record<string, () => string> = {
   welcome: () => `<h3 style="margin-top:0">About your files</h3>
     <div class="field"><label>Describe yourself and what's on this NAS. The AI add-on uses this to file things the way you think.</label>
       <textarea data-k="about" rows="3" placeholder="e.g. Family NAS. Household bills, taxes, the kids' school papers, my small business's invoices, and family photos.">${esc(V("about") || "")}</textarea></div>`,
-  ai: () => `<p class="muted small">These run on the NAS itself, on any processor, while nobody's using OneNAS. Nothing leaves your network.</p>
+  ai: () => `<p class="muted small">These run on the NAS itself, on any processor, while nobody's using Nasby. Nothing leaves your network.</p>
     <div class="list" id="smart"><div class="muted small">Looking…</div></div>
     <div class="field" style="margin-top:14px"><label>Find faces in photos and group them by person (People, in the menu)</label><select data-k="faces" data-bool="1"><option value="true" ${V("faces") !== false ? "selected" : ""}>On</option><option value="false" ${V("faces") === false ? "selected" : ""}>Off</option></select></div>
     ${hasAddon("ai") ? `<div class="field"><label>Check photos and videos for nudity (so accounts can blur or hide them, in Photos' options)</label><select data-k="sensitive_check" data-bool="1"><option value="true" ${V("sensitive_check") !== false ? "selected" : ""}>On: the AI looks at each one once</option><option value="false" ${V("sensitive_check") === false ? "selected" : ""}>Off</option></select></div>` : ""}`,
   aipage: () => hasAddon("ai") ? `<p class="small">The AI add-on writes summaries, reads hard scans and answers questions in Ask.</p><a class="btn sm" href="#/ai">Open the AI add-on's page</a>`
-    : `<p class="small">OneNAS reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and <b>Ask</b> (questions answered from your files), add the AI add-on: it runs on this NAS or on another computer.</p><a class="btn sm" href="#/addons">Add it</a>`,
+    : `<p class="small">Nasby reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and <b>Ask</b> (questions answered from your files), add the AI add-on: it runs on this NAS or on another computer.</p><a class="btn sm" href="#/addons">Add it</a>`,
   remotepage: () => hasAddon("remote") ? `<p class="small">Tailscale, Cloudflare Tunnel or Pangolin, set up in a container of its own.</p><a class="btn sm" href="#/remote">Open Remote access</a>`
     : `<p class="small">The Remote access add-on sets up Tailscale, Cloudflare Tunnel or Pangolin for you.</p><a class="btn sm" href="#/addons">Add it</a>`,
   immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", "In Immich: profile icon → Account Settings → API Keys → New API Key.", 2283),
@@ -293,7 +363,7 @@ export const WZ: Record<string, () => string> = {
       <div class="field"><label>Files to read at once</label><input type="number" min="1" max="16" data-k="extract_workers" data-num="1" value="${V("extract_workers")}"></div></div>
     <div class="field" data-adv><label>The document reader (Tika) while there's nothing to read</label><select data-k="reader_rests" data-bool="1"><option value="true" ${V("reader_rests") !== false ? "selected" : ""}>Stops, and starts again when a file needs it (saves memory; the first file waits half a minute)</option><option value="false" ${V("reader_rests") === false ? "selected" : ""}>Always running</option></select></div>`,
   trashdays: () => `<div class="field"><label>Empty the Trash of things older than (days; 0 keeps everything)</label><input type="number" min="0" max="3650" data-k="trash_days" data-num="1" value="${V("trash_days") ?? 30}" style="max-width:140px"></div>`,
-  photoset: () => `<div class="field"><label>Photo folders (not read as documents)</label><input data-k="photo_folders" value="${esc((V("photo_folders") || []).join(", "))}"></div>
+  photoset: () => `<div class="field"><label>Photo folders, not read as documents (one per line)</label><textarea data-k="photo_folders" data-list="lines" rows="4">${esc((V("photo_folders") || []).join("\n"))}</textarea></div>
     <div class="grid2"><div class="field"><label>Words in photos</label><select data-k="photo_text" data-bool="1"><option value="true" ${V("photo_text") !== false ? "selected" : ""}>Read them, so search finds receipts and signs you photographed</option><option value="false" ${V("photo_text") === false ? "selected" : ""}>Don't</option></select></div>
       <div class="field"><label>Show them as</label><select data-k="media_tabs">
         <option value="separate" ${V("media_tabs") !== "together" ? "selected" : ""}>Separate Photos and Videos tabs</option>
@@ -312,14 +382,14 @@ export const WZ: Record<string, () => string> = {
       <p class="small muted">Tagged music is filed as <code>${esc(V("music_folder") || "Music")}/Artist/Album/01 Title.mp3</code>, using the artist, album, track number and title in the file. Audio with no tags (voice memos, recordings) goes to <code>${esc(V("recordings_folder") || "Audio/Recordings")}/2026</code> by year. Files already in the music folder, or in iTunes or Apple Music's library, are never moved, and nothing moves until you approve it in Review.</p>`;
   },
   library: () => {
-    const f = (k: "movie_folders" | "tv_folders" | "book_folders" | "audiobook_folders", label: string, usual: string) => `<div class="field"><label>${label}</label><input data-k="${k}" data-list="1" value="${esc((V(k) || []).join(", "))}" list="folderlist" placeholder="Any folder named ${usual}"></div>`;
+    const f = (k: "movie_folders" | "tv_folders" | "book_folders" | "audiobook_folders", label: string, usual: string) => `<div class="field"><label>${label}</label><textarea data-k="${k}" data-list="lines" rows="2" placeholder="Any folder named ${usual}">${esc((V(k) || []).join("\n"))}</textarea></div>`;
     return `<div class="field" style="max-width:420px"><label>Movies & books page</label>${yesNo("library_menu", "Show Movies & books in the menu", "Hide it")}</div>
       <div class="field" style="max-width:420px"><label>Movies and TV shows in other folders</label>${yesNo("movies_organize", "Find them and suggest where they go, in Review", "Leave them alone")}</div>
       <div class="grid2">${f("movie_folders", "Movies", "Movies or Films")}${f("tv_folders", "TV shows", "TV Shows, TV or Series")}${f("book_folders", "Books and comics (PDFs count only in here)", "Books or Comics")}${f("audiobook_folders", "Audiobooks", "Audiobooks")}</div>
-      <p class="small muted" style="margin-top:-6px">Leave these empty to find folders by their usual names. Separate several with commas. Nothing is moved.</p>
+      <p class="small muted" style="margin-top:-6px">Leave these empty to find folders by their usual names, or name one on each line. Nothing is moved.</p>
       <div class="field" style="max-width:420px"><label>TMDB key, for posters and descriptions (optional)</label><input type="password" data-k="tmdb_key" autocomplete="off" placeholder="${isSet("tmdb_key") ? "Saved. Leave blank to keep it" : "API key from themoviedb.org"}"></div>
       <div class="field" style="max-width:420px"><label>Converting videos your browser can't play</label>${yesNo("video_hw", "On the graphics chip when there is one (faster)", "Always on the processor")}</div>
-      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, OneNAS uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
   },
   uploads: () => uploadsHTML(),
   phones: () => phonesHTML(),
@@ -349,20 +419,20 @@ export const WZ: Record<string, () => string> = {
   safety: () => safetyHTML(S.verSum ?? null),
   addons: () => `<div id="xbox">${addonsHTML()}</div>`,
   offfiles: () => offFilesHTML(),
-  homes: () => `<p class="small muted">Each person has a private folder in <code>${esc(V("homes_folder") || "Users")}</code> (for example <code>${esc(V("homes_folder") || "Users")}/Ann</code>). Other people can't see what's in it anywhere in OneNAS; the owner and Admins can.</p>
+  homes: () => `<p class="small muted">Each person has a private folder in <code>${esc(V("homes_folder") || "Users")}</code> (for example <code>${esc(V("homes_folder") || "Users")}/Ann</code>). Other people can't see what's in it anywhere in Nasby; the owner and Admins can.</p>
     <div class="field"><label>Folder they're kept in</label><input data-k="homes_folder" value="${esc(V("homes_folder") || "Users")}" style="max-width:240px"></div>
     <div class="row"><button class="primary sm" data-act="wzSave">Save</button></div>`,
-  cfgfile: () => `<p class="small muted">One file with your settings, filing rules, saved searches, Review views, properties, playlists and how OneNAS looks: to keep somewhere safe, or to load into a new or rebuilt OneNAS. It has no files and no history (the backups above have those). Every backup also keeps one of these, without passwords and keys.</p>
+  cfgfile: () => `<p class="small muted">One file with your settings, filing rules, saved searches, Review views, properties, playlists and how Nasby looks: to keep somewhere safe, or to load into a new or rebuilt Nasby. It has no files and no history (the backups above have those). Every backup also keeps one of these, without passwords and keys.</p>
     <div class="card" style="padding:16px">
       ${isOwner() ? "" : `<p class="small muted">Passwords and keys can only be put in the file by the owner, and only the owner can load one.</p>`}
       <label class="row" style="gap:8px" ${isOwner() ? "" : "hidden"}><input type="checkbox" id="cfgSecrets"> Include passwords and keys (mail, Immich, GitHub, calendar link…), locked with a passphrase</label>
-      <div id="cfgPhrase" hidden style="margin-top:10px"><div class="field"><label>Passphrase for this file (8+ characters; you'll need it to load them)</label><input id="cfgP1" type="password" autocomplete="new-password" maxlength="256"></div>
+      <div id="cfgPhrase" data-by="cfgSecrets" hidden style="margin-top:10px"><div class="field"><label>Passphrase for this file (8+ characters; you'll need it to load them)</label><input id="cfgP1" type="password" autocomplete="new-password" maxlength="256"></div>
         <div class="field"><label>Type it again</label><input id="cfgP2" type="password" autocomplete="new-password" maxlength="256"></div></div>
       <div class="row wrap" style="margin-top:12px"><button class="primary sm" data-act="cfgExport">${icon("download")} Download settings file</button>
         ${isOwner() ? `<button class="sm" data-act="cfgPick">Load a settings file…</button>` : ""}<input type="file" id="cfgFile" accept=".json,application/json" hidden></div>
       <div id="cfgPlan"></div></div>`,
   updates: () => updatesHTML(),
-  done: () => `<h3 style="margin-top:0">Ready</h3><p>OneNAS will scan your folders, read your documents, and start putting filing suggestions in Review. The first pass over a big NAS takes a while; the Status page shows progress.</p><div id="doneChecks"></div>`,
+  done: () => `<h3 style="margin-top:0">Ready</h3><p>Nasby will scan your folders, read your documents, and start putting filing suggestions in Review. The first pass over a big NAS takes a while; the Status page shows progress.</p><div id="doneChecks"></div>`,
 };
 
 /** Every setting on the page, read from its field (data-k names the setting; data-list, data-num and data-bool say how to read it) */
@@ -376,7 +446,7 @@ export function wzCollect() {
     let v: string | number | boolean | string[] = raw;
     // A box to tick holds "on", ticked or not: every Save under Connections turned the weekly email on, and none could turn it off
     if (el.type === "checkbox") v = el.checked;
-    else if (el.dataset.list === "lines") v = raw.split("\n").map(x => x.trim()).filter(Boolean);
+    else if (el.dataset.list === "lines") v = raw.split("\n").filter(x => x.trim());          // as they are: a folder's name can end with a space, and the NAS knows which do
     else if (el.dataset.list === "checks") v = [...el.querySelectorAll<HTMLInputElement>("input:checked")].map(i => i.value);
     else if (el.dataset.num) v = Number(raw);
     else if (el.dataset.bool) v = raw === "true";
@@ -389,12 +459,14 @@ export function wzCollect() {
  *  which stands on no page: the name beside its box is said instead, and the box is brought into sight. */
 export async function saveSettings(vals: ReturnType<typeof wzCollect>) {
   if (!Object.keys(vals).length) return;
+  const sent = $$<Box>(SENT).map(b => ({ b, was: held(b) }));
   try { S.st = await api<SettingsState>("/api/settings", { method: "PUT", body: vals }); }
   catch (e) {
     const key = /^bad value for (\w+)$/.exec(errText(e))?.[1], field = key && $maybe(`#wz [data-k="${key}"]`)?.closest<HTMLElement>(".field"), name = field && field.querySelector("label")?.textContent?.trim();
     if (!field || !name) throw e;
-    bringUp(field); throw new Error(`OneNAS can't use what's in “${name}”. Nothing was saved.`);
+    bringUp(field); throw new Error(`Nasby can't use what's in “${name}”. Nothing was saved.`);
   }
+  for (const { b, was } of sent) if (held(b) === was) nowSaved(b);      // not one that was typed in while this was on its way
 }
 
 export async function doneChecks() {
@@ -404,7 +476,7 @@ export async function doneChecks() {
   const el = $("#doneChecks"); if (el) el.innerHTML = out.map(x => `<div class="small" style="margin:4px 0">${x}</div>`).join("");
 }
 
-/** The parts of OneNAS that recognize things by themselves, each turned on by a one-time download (meaning.py, pictures.py) */
+/** The parts of Nasby that recognize things by themselves, each turned on by a one-time download (meaning.py, pictures.py) */
 interface Smart { on: boolean; ready: boolean; downloading: boolean; percent: number | null; error: string | null; left: number | null; bytes: number }
 async function smartDraw() {
   const [m, p] = await Promise.all([api<Smart>("/api/meaning").catch(() => null), api<Smart>("/api/pictures").catch(() => null)]), box = $maybe("#smart");
@@ -427,7 +499,7 @@ async function chipDraw() {
   const t = c.test, times = t?.cpu_ms != null && t.chip_ms != null ? ` (8 photos: ${t.cpu_ms} ms on the processor, ${t.chip_ms} ms on the chip)` : "";
   const said = c.building ? `<span class="spin"></span> Rebuilding the worker for it. This takes a few minutes; photo search carries on afterwards.`
     : c.failed ? `<span class="err">The worker couldn't be built for it, so nothing changed.</span> The end of the update log (Settings → Updates) says why.`
-    : !c.on ? "Makes photos searchable faster on a big library. OneNAS rebuilds its worker for it (a few minutes, about 750 MB more on the drive with the model the chip uses, more memory while it runs), measures the chip against the processor on this NAS, and only uses it if it's clearly faster."
+    : !c.on ? "Makes photos searchable faster on a big library. Nasby rebuilds its worker for it (a few minutes, about 750 MB more on the drive with the model the chip uses, more memory while it runs), measures the chip against the processor on this NAS, and only uses it if it's clearly faster."
     : !t ? `<span class="spin"></span> On. Measuring it against the processor…`
     : t.waiting ? `<span class="spin"></span> On. ${esc(t.why)}. Photos are learned on the processor meanwhile.`
     : t.use ? `In use: about ${(t.cpu_ms! / Math.max(1, t.chip_ms!)).toFixed(1)}× as fast as the processor here${times}.`
@@ -442,10 +514,10 @@ export const yesNo = (k: SettingKey, yes: string, no: string) => `<select data-k
 
 export function inboxHTML() {
   const pw = V("mail_password").set;
-  return `<p class="muted small">Drop anything into the inbox folder: scans from your scanner, phone photos of receipts, downloads. OneNAS reads it, suggests where it belongs in Review, and turns scans into searchable PDFs.</p>
+  return `<p class="muted small">Drop anything into the inbox folder: scans from your scanner, phone photos of receipts, downloads. Nasby reads it, suggests where it belongs in Review, and turns scans into searchable PDFs.</p>
     <div class="grid2"><div class="field"><label>Inbox folder (inside your NAS folder)</label><input data-k="inbox_folder" value="${esc(V("inbox_folder") || "")}" placeholder="Inbox"><div class="small muted" style="margin-top:4px">Leave blank to turn the inbox off. Created if it doesn't exist.</div></div>
       <div class="field"><label>Turn scans into searchable PDFs</label>${yesNo("ocr_inbox", "Yes (original kept in _originals)", "No")}</div></div>
-    <div class="grid2"><div class="field"><label>File inbox items without asking</label>${yesNo("auto_file", "Yes, when OneNAS is sure enough", "No, wait for me in Review")}</div>
+    <div class="grid2"><div class="field"><label>File inbox items without asking</label>${yesNo("auto_file", "Yes, when Nasby is sure enough", "No, wait for me in Review")}</div>
       <div class="field"><label>…when it's at least <b id="afv">${Math.round((V("auto_file_min") || 0.9) * 100)}%</b> sure</label>
         <input type="range" min="0.75" max="0.99" step="0.01" data-k="auto_file_min" data-num="1" value="${V("auto_file_min") || 0.9}" oninput="document.getElementById('afv').textContent=Math.round(this.value*100)+'%'"></div></div>
     <h3>Email import</h3>
@@ -470,7 +542,7 @@ export function inboxHTML() {
 export const actions = {
   chipSet: el => guard(async () => {
     const on = !!el.dataset.on;
-    if (on && !confirm("Try photo search on the graphics chip?\n\nOneNAS rebuilds its worker (a few minutes; background work pauses meanwhile), then measures the chip against the processor and only uses it if it's faster. You can turn it off again here.")) return;
+    if (on && !confirm("Try photo search on the graphics chip?\n\nNasby rebuilds its worker (a few minutes; background work pauses meanwhile), then measures the chip against the processor and only uses it if it's faster. You can turn it off again here.")) return;
     await api("/api/pictures/chip", { method: "POST", body: { on } });
     await chipDraw();
   }),

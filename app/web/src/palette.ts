@@ -14,9 +14,9 @@ import { refreshUpdatePill } from "./updates";
 
 /** label, icon, what it does, and when it shows: not to an account the NAS would refuse it to, or whose page it isn't */
 export const ACTIONS: [label: string, icon: string, run: () => unknown, when?: () => boolean][] = [
-  ["Back up OneNAS now", "bolt", () => A.backupNow(), () => runsIt()],
+  ["Back up Nasby now", "bolt", () => A.backupNow(), () => runsIt()],
   ["Check for updates", "bolt", () => guard(async () => { const u = await api<UpdateState>("/api/updates/check", { method: "POST" }); S.cfg = await api<Config>("/api/config"); refreshUpdatePill();
-    toast(u.available ? `OneNAS ${u.latest} is available: Settings → Updates` : u.check && !u.check.ok ? u.check.message ?? "Couldn't check for updates" : "OneNAS is up to date", 4000); }), () => runsIt()],
+    toast(u.available ? `Nasby ${u.latest} is available: Settings → Updates` : u.check && !u.check.ok ? u.check.message ?? "Couldn't check for updates" : "Nasby is up to date", 4000); }), () => runsIt()],
   ["Look for new files now", "bolt", () => A.scan(), () => runsIt()],
   ["Switch to dark mode", "bolt", () => { ls("mode", "dark"); refreshAppearance(); }, () => document.documentElement.dataset.mode !== "dark"],
   ["Switch to light mode", "bolt", () => { ls("mode", "light"); refreshAppearance(); }, () => document.documentElement.dataset.mode === "dark"],

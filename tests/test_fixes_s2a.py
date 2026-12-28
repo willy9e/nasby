@@ -368,7 +368,7 @@ def test_a_move_that_cant_take_the_original_away_leaves_one_copy_not_two(monkeyp
         monkeypatch.setattr(os, "access", lambda path, mode, **kw: access(path, mode, **kw)
                             and not (mode & os.W_OK and (os.path.realpath(path) + os.sep).startswith(only_read + os.sep)))
         for r in tries()[-refused:]:
-            assert r["moved"] == 0 and "it's on a drive or in a folder that OneNAS may only read" in r["errors"][0]
+            assert r["moved"] == 0 and "it's on a drive or in a folder that Nasby may only read" in r["errors"][0]
         assert [os.path.basename(f) for f in copied] == ["report.pdf"] * (2 - refused) and _names("S2a") == before
 
 
@@ -663,7 +663,7 @@ def test_undo_puts_a_folder_that_was_put_back_into_the_trash_again(monkeypatch):
     # and it can still be put back from there
     assert cl.post("/api/trash/restore", json={"paths": ["_to_delete/S2a/B_x"]}).json()["paths"] == ["S2a/B_x"]
     assert _names("S2a/B_x") == ["Sub", "Sub/b.txt", "a.txt"]
-    # locked since, it stays: OneNAS moves nothing in a locked folder, by this as little as from Browse
+    # locked since, it stays: Nasby moves nothing in a locked folder, by this as little as from Browse
     with db.connect() as c:
         db.set_state(c, "locked_folders", json.dumps(["S2a/B_x"]))
     r = cl.post(f"/api/moves/{_move_from(cl, '_to_delete/S2a/B_x')['id']}/undo")
@@ -672,7 +672,7 @@ def test_undo_puts_a_folder_that_was_put_back_into_the_trash_again(monkeypatch):
 
 
 def test_undo_leaves_a_folder_alone_that_took_the_place_of_a_file():
-    """What moved was a file. It was deleted outside OneNAS since, and somebody made a folder of that name."""
+    """What moved was a file. It was deleted outside Nasby since, and somebody made a folder of that name."""
     cl = _fresh()
     i, j = _file("S2a/Docs/plan"), _file("S2a/Docs/notes")
     os.makedirs(f"{_root()}/S2a/Other")
@@ -719,7 +719,7 @@ def test_undo_moves_a_folder_between_drives_too(monkeypatch):
     with monkeypatch.context() as full:
         _fills_up(full)
         r = cl.post(f"/api/moves/{move}/undo")
-        assert r.status_code == 409 and "No space left" in r.json()["detail"]
+        assert r.status_code == 409 and r.json()["detail"] == "The NAS is full"
     # all of it is still in the Trash, nothing is where it was going, and the move can still be undone
     assert _names("_to_delete/S2a/Other/Box") == ["Sub", "Sub/b.bin", "a.bin"]
     assert _names("S2a/Other") == []
@@ -745,7 +745,7 @@ def test_a_file_brought_back_from_the_trash_by_undo_is_listed_at_once(monkeypatc
     assert (row["name"], row["ext"], row["size"]) == ("letter.txt", ".txt", 4)
     assert cl.get(f"/api/items/{row['id']}").json()["path"] == "S2a/Docs/letter.txt"
 
-    # A file that goes back into a folder locked meanwhile isn't listed: OneNAS keeps nothing of what's in one.
+    # A file that goes back into a folder locked meanwhile isn't listed: Nasby keeps nothing of what's in one.
     # Nor is one where scans don't look any more (a folder or a kind of name left out in Settings since).
     left_out = ["S2a/Private/id.txt", "S2a/Left/old.txt", "S2a/Docs/letter.draft"]
     ids = [_file(rel) for rel in left_out]

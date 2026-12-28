@@ -1,4 +1,4 @@
-"""In CI, inside the built image: OneNAS's own way of asking Tika, against the real Tika server."""
+"""In CI, inside the built image: Nasby's own way of asking Tika, against the real Tika server."""
 import io
 import subprocess
 import sys

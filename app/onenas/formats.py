@@ -17,6 +17,7 @@ Each reader returns a Result: searchable text, metadata, and optionally key-deta
   Bank exports  .ofx .qfx .qbo                              bank, period, balance, transactions
   Mail archives .mbox .pst                                  (text via Tika; .mbox counted here)
 """
+import html
 import io
 import json
 import logging
@@ -819,6 +820,37 @@ def package_preview(full, ext):
     return None
 
 
+def _book_text(raw):
+    """Words as they stand in an e-book's package file: an "&" is written "&amp;" there."""
+    return _clean(html.unescape(raw), 160)
+
+
+def _book_title(meta):
+    return " by ".join(filter(None, [meta.get("Title"), meta.get("Author")]))[:160]
+
+
+def unescape_book_names(conn):
+    """Once: e-books that were read while their title and author were kept as they stand in the file are put right from what
+    was kept, without reading a file again. A title that isn't the one made from the book is somebody's own, and stays.
+    Gives how many books were changed."""
+    from psycopg.types.json import Jsonb
+    from . import db
+    if db.get_state(conn, "book_names_unescaped"):
+        return 0
+    n = 0
+    for r in conn.execute("SELECT id, title, meta FROM items WHERE lower(ext) = '.epub' AND meta::text LIKE '%%&%%'").fetchall():
+        meta = r["meta"]
+        right = {**meta, **{k: _book_text(meta[k]) for k in ("Title", "Author", "Publisher") if isinstance(meta.get(k), str)}}
+        if right == meta:
+            continue
+        conn.execute("UPDATE items SET meta = %s, title = CASE WHEN title = %s THEN %s ELSE title END, updated_at = now() WHERE id = %s",
+                     (Jsonb(right), _book_title(meta), _book_title(right), r["id"]))
+        conn.execute("UPDATE library SET mtime = NULL WHERE item_id = %s", (r["id"],))   # Movies & books sorts it again
+        n += 1
+    db.set_state(conn, "book_names_unescaped", "1")
+    return n
+
+
 def epub_info(full):
     """(meta, cover bytes) from an EPUB's package file."""
     with zipfile.ZipFile(full) as z:
@@ -833,7 +865,7 @@ def epub_info(full):
                           ("language", "Language")):
             m = re.search(rf"<dc:{tag}[^>]*>([^<]+)</dc:{tag}>", opf)
             if m:
-                meta[name] = _clean(m.group(1), 160)
+                meta[name] = _book_text(m.group(1))
         cover_id = re.search(r'<meta[^>]+name="cover"[^>]+content="([^"]+)"', opf) or \
             re.search(r'<meta[^>]+content="([^"]+)"[^>]+name="cover"', opf)
         href = None
@@ -859,8 +891,7 @@ def epub_info(full):
 
 def read_epub(full):
     meta, _ = epub_info(full)
-    title = " by ".join(filter(None, [meta.get("Title"), meta.get("Author")])) or None
-    return Result(None, meta, fields={"title": title[:160] if title else None}, tika=True, ai=True)
+    return Result(None, meta, fields={"title": _book_title(meta) or None}, tika=True, ai=True)
 
 
 # ================================================================ GPS tracks

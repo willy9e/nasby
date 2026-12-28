@@ -1,4 +1,4 @@
-# OneNAS drive health: reads each drive's SMART data with smartctl and leaves it in /state for
+# Nasby drive health: reads each drive's SMART data with smartctl and leaves it in /state for
 # the web page. It has no network; it needs to be privileged only so smartctl can reach the disks.
 FROM alpine:3.24
 ARG SYSTEM=0

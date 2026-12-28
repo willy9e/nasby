@@ -1,6 +1,6 @@
 """What a scan forgets and what it reads again: folders that can't be listed, a main folder that comes up empty,
 a folder locked while a scan runs, a picture saved over, the recycle bins of other NASes, a locked drive's other
-road, and a folder of one's own that has one of OneNAS's names."""
+road, and a folder of one's own that has one of Nasby's names."""
 import errno
 import json
 import os
@@ -233,7 +233,7 @@ def test_status_says_how_many_couldnt_be_read_at_the_last_scan(cl):
 
 def test_a_folder_whose_name_isnt_text_doesnt_take_status_down(cl):
     """On a NAS a name can be any bytes: a folder an old computer called "café" is one that isn't valid UTF-8. Shut to
-    OneNAS, it was written down as it is, and Status and the numbers in the menu didn't come any more."""
+    Nasby, it was written down as it is, and Status and the numbers in the menu didn't come any more."""
     from onenas import db, scanner
     _file("Docs/a.txt")
     with db.connect() as c:
@@ -243,11 +243,11 @@ def test_a_folder_whose_name_isnt_text_doesnt_take_status_down(cl):
 
 
 # ---------------------------------------------------------------- a main folder that comes up empty
-MANY = 24               # more than a main folder may hold for OneNAS to take its emptiness as somebody's doing
+MANY = 24               # more than a main folder may hold for Nasby to take its emptiness as somebody's doing
 
 
 def _library(n=MANY, folder="Docs"):
-    """A main folder with this many files that OneNAS knows, tagged by hand."""
+    """A main folder with this many files that Nasby knows, tagged by hand."""
     for i in range(n):
         _file(f"{folder}/f{i:02d}.txt", f"file {i}".encode(), tags=["tax", "2025"])
     _scan()
@@ -273,7 +273,7 @@ def _not_mounted(m, tmp_path, there=True):
 
 @pytest.mark.parametrize("there", (True, False))
 def test_a_main_folder_that_comes_up_empty_costs_nothing(cl, tmp_path, monkeypatch, there):
-    """One scan in that state forgot every file OneNAS knew, with tags, albums, people and earlier versions; the hold for
+    """One scan in that state forgot every file Nasby knew, with tags, albums, people and earlier versions; the hold for
     "a lot changed at once" came after the forgetting."""
     before = _library()
     with monkeypatch.context() as m:
@@ -332,7 +332,7 @@ def test_an_added_drive_is_read_as_ever_while_the_main_folder_is_away(cl, tmp_pa
         os.makedirs(os.path.join(empty, "Usb"))             # the drive is there, where it always is
         with open(os.path.join(empty, "Usb/x.txt"), "wb") as f:
             f.write(b"x")
-        os.makedirs(os.path.join(empty, "Scans"))           # and the inbox, which OneNAS makes anew wherever it's missing
+        os.makedirs(os.path.join(empty, "Scans"))           # and the inbox, which Nasby makes anew wherever it's missing
         assert _scan() == 1
         assert _known() == {p: v for p, v in before.items() if p != "Usb/y.txt"} and _gone() == ["Usb/y.txt"]
         assert _known()["Usb/x.txt"] == (x, ["keep"]) and y and _hold()["by"] == "main"
@@ -377,7 +377,7 @@ def test_what_arrives_while_the_main_folder_is_away_doesnt_make_it_be_there(cl, 
             assert _gone() == [] and _hold()["by"] == "main"
     # back: the files from before are met again, and that's what lifts it
     assert _scan() == MANY and {p: v for p, v in _known().items()} == before and _hold() is None
-    assert _gone() == ["Phone/IMG_1.jpg"]                   # it's under the main folder now, where OneNAS can't see it
+    assert _gone() == ["Phone/IMG_1.jpg"]                   # it's under the main folder now, where Nasby can't see it
 
 
 def _lands(empty, rel, body=b"x"):
@@ -388,7 +388,7 @@ def _lands(empty, rel, body=b"x"):
 
 
 def _long_known():
-    """OneNAS has known these files since yesterday."""
+    """Nasby has known these files since yesterday."""
     _rows("UPDATE items SET added_at = now() - interval '1 day' RETURNING id")
 
 
@@ -398,7 +398,7 @@ def _but(rel):
 
 def test_whats_left_underneath_doesnt_make_the_main_folder_be_there_the_next_time(cl, tmp_path, monkeypatch):
     """What was sent to the empty folder underneath stays in it, out of sight, when the main folder is back. After the next
-    restart without the share unlocked those few files were met, OneNAS took the main folder for there, and forgot all
+    restart without the share unlocked those few files were met, Nasby took the main folder for there, and forgot all
     that it knows of it."""
     before = _library(200)
     with monkeypatch.context() as m:
@@ -412,13 +412,13 @@ def test_whats_left_underneath_doesnt_make_the_main_folder_be_there_the_next_tim
         for _ in range(2):
             assert _scan() == 1 and _but("Phone/IMG_1.jpg") == before
         h = _hold()
-        assert h["by"] == "main" and "nearly empty" in h["text"] and "was 1 file in it, and 200 that OneNAS knows weren't there" in h["text"]
+        assert h["by"] == "main" and "nearly empty" in h["text"] and "was 1 file in it, and 200 that Nasby knows weren't there" in h["text"]
     assert _scan() == 200 and _known() == before and _hold() is None
 
 
 def test_a_folder_renamed_over_the_network_is_no_empty_main_folder(cl):
     """Every file has another path then, but as many as are missing are there, and nobody is asked anything. Not either when
-    OneNAS starts just then, and its first look finds none of the files it knows."""
+    Nasby starts just then, and its first look finds none of the files it knows."""
     from onenas import db, scanner
     before = _library(200)
     _long_known()
@@ -509,7 +509,7 @@ def _found():
 
 @pytest.mark.parametrize("why", ["main folder", "main folder, right after a start", "drive", "shut folder"])
 def test_whats_out_of_reach_is_looked_at_when_its_back(cl, tmp_path, monkeypatch, why):
-    """OneNAS kept what it knows of these files, but its jobs went through them all the same, and what isn't there has nothing
+    """Nasby kept what it knows of these files, but its jobs went through them all the same, and what isn't there has nothing
     in it: a new file was taken for deleted and forgotten with its tags, an explicit picture for harmless, a photo for one
     with nobody in it and no words. None is looked at twice, so that stayed when the files were back."""
     from onenas import db, scanner, storage
@@ -652,7 +652,7 @@ def _saved_over(rel, body=EXPLICIT):
 
 
 def _noticed(how, *rels):
-    """The change is seen, by the next scan or where OneNAS takes a file in itself, and the reader has read the file again."""
+    """The change is seen, by the next scan or where Nasby takes a file in itself, and the reader has read the file again."""
     from onenas import db, scanner
     with db.connect() as c:
         if how == "scan":
@@ -804,7 +804,7 @@ def _rated(rel):
 
 
 def test_a_photo_thats_given_a_rating_keeps_who_is_in_it(cl, monkeypatch):
-    """The faces OneNAS had found by itself were thrown away and found anew. Somebody who is in just one photo by now
+    """The faces Nasby had found by itself were thrown away and found anew. Somebody who is in just one photo by now
     lost their name with it, and the picture that was picked to show somebody by wasn't that any more."""
     plan = {"a.jpg": [_vec(1)], "b.jpg": [_vec(1, 0.1)], "c.jpg": [_vec(1, 0.12)]}
     _fake_faces(monkeypatch, plan)
@@ -1301,7 +1301,7 @@ def test_nothing_on_a_locked_drive_is_handed_out_by_its_other_road(cl, monkeypat
     assert sorted(handed) == ["Volume1/Docs/" + n for n in ("changed.jpg", "changed.m4a", "changed.pdf", "new.m4a")]
 
 
-# ---------------------------------------------------------------- a folder of one's own that has one of OneNAS's names
+# ---------------------------------------------------------------- a folder of one's own that has one of Nasby's names
 THEIRS = ["Docs/Project/_to_delete/old.txt", "Photos/2019/_originals/2018/raw2.txt", "Photos/2019/_originals/raw1.txt"]
 OURS = ["_originals/Docs/scan.txt", "_to_delete/Docs/gone.txt"]         # the originals of scans and the Trash, at the top as ever
 
@@ -1318,7 +1318,7 @@ def _shown(who, at=""):
 
 
 def test_a_folder_of_ones_own_called_originals_is_listed_like_any_other(both, monkeypatch):
-    """Only the two at the top are OneNAS's own. One of that name anywhere else was passed over without a word: not found,
+    """Only the two at the top are Nasby's own. One of that name anywhere else was passed over without a word: not found,
     not in Browse, and what was uploaded into it was never seen again."""
     from onenas import storage
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": "Usb", "path": "/mnt/Usb"}])
@@ -1384,7 +1384,7 @@ def test_such_a_folder_can_be_picked_like_any_other(both):
 
 
 def test_a_file_in_the_way_of_the_trash_stays_out(cl):
-    """At the top the names are OneNAS's, whatever has them."""
+    """At the top the names are Nasby's, whatever has them."""
     for rel in ("_to_delete", "_originals", "Docs/_to_delete"):
         _write(rel)
     assert _scan() == 1 and list(_known()) == ["Docs/_to_delete"]

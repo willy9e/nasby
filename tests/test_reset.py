@@ -81,7 +81,7 @@ def test_reset_by_email(env):
     assert r.status_code == 200, r.text
     assert anon.get("/api/stats").status_code == 200   # signed in
     assert old.get("/api/stats").status_code == 401                            # everyone else signed out
-    assert sent[-1]["subject"] == "Your OneNAS password was reset"
+    assert sent[-1]["subject"] == "Your Nasby password was reset"
     auth.reset_limits()
     assert anon.post("/api/reset/finish", json={"code": code, "password": "Another-New-One-2028"}).status_code == 400   # used up
     assert _tc().post("/api/login", json={"password": GOOD}).status_code == 401

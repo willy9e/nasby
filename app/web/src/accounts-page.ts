@@ -1,8 +1,9 @@
 // Settings → Accounts: you, everybody else who can sign in, and one person's page. And "Your account", the page of
-// one's own for everybody who doesn't run OneNAS.
+// one's own for everybody who doesn't run Nasby.
 import type { Account, Me, SignIn } from "./api-types";
 import type { PasskeyState, ResetSetup, SecurityState } from "./state";
 import type { Actions } from "./types";
+import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
 import { $, $$, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, localDay, need, toast } from "./dom";
 import { wireDrag } from "./menu-settings";
@@ -17,7 +18,7 @@ type Right = Me["rights"][number];
 type Level = Account["level"];
 export const LEVEL: Record<Me["level"], string> = { owner: "Owner", admin: "Admin", editor: "Editor", contributor: "Contributor", viewer: "Viewer" };
 const LEVELS: [Level, string][] = [["viewer", "Opens and searches files. Changes nothing."], ["contributor", "Also adds files. Can't move or delete what's there."],
-  ["editor", "Also organizes, edits, deletes and shares."], ["admin", "Runs OneNAS with you: settings, accounts, backups, updates. Only you can give this role."]];
+  ["editor", "Also organizes, edits, deletes and shares."], ["admin", "Runs Nasby with you: settings, accounts, backups, updates. Only you can give this role."]];
 /** The switches each role starts with, as in rights.py */
 const STARTS: Record<Level, Right[]> = { viewer: ["ask"], contributor: ["add", "ask"], editor: ["add", "organize", "delete", "share", "ask", "addons"], admin: ["add", "organize", "delete", "share", "ask", "addons"] };
 const SWITCHES: [Right, string, string][] = [["add", "Add files", "Upload, scan, and send from a phone"], ["organize", "Organize and edit", "Rename, move, tag, edit documents, and answer Review"],
@@ -42,28 +43,33 @@ export async function loadMine() {
   S.pk = pk; mine = { me, signins, reset, codes: sec?.recovery_left };
 }
 
+/** The Remote access add-on sends an Admin here with "Turn it on", but it asks for the owner's two-step sign-in, not theirs */
+const withRemote = (me: Me, line: string) => me.admin && !me.owner && hasAddon("remote") ? [line, "Remote access from the internet goes by the owner's two-step sign-in, not yours"].filter(Boolean).join(". ") : line;
+
 export function youHTML(): string {
   if (!mine) return "";
   const { me, signins, reset, codes } = mine, n = signins.length, keys = S.pk?.passkeys.length ?? 0;
   return `<section class="card youcard" id="youbox"><div class="row">${face(me.name, true)}<div class="grow"><h3 style="margin:0">${esc(me.name)} <span class="chip">${LEVEL[me.level]}</span></h3>
       <div class="small muted">Signs in as ${esc(me.login || "owner")}${me.email ? ` · ${esc(me.email)}` : ""}</div></div><button class="sm" data-act="meEdit">Edit</button></div>
     ${row("Password", "", `<button class="sm" data-act="mePw">Change</button>`)}
-    ${me.admin || me.twofa ? row(`Two-step sign-in <span class="chip ${me.twofa ? "" : "lock"}">${me.twofa ? "On" : "Off"}</span>`, me.twofa ? codes === undefined ? "" : `${codes} recovery code${codes === 1 ? "" : "s"} left` : me.owner ? "A code from an authenticator app on your phone, besides the password" : "You help run this OneNAS, so turning it on is a good idea", me.twofa
+    ${me.admin || me.twofa ? row(`Two-step sign-in <span class="chip ${me.twofa ? "" : "lock"}">${me.twofa ? "On" : "Off"}</span>`, withRemote(me, me.twofa ? codes === undefined ? "" : `${codes} recovery code${codes === 1 ? "" : "s"} left` : me.owner ? "A code from an authenticator app on your phone, besides the password" : "You help run this Nasby, so turning it on is a good idea"), me.twofa
       ? `<button class="sm" data-act="me2faCodes">New recovery codes</button><button class="sm" data-act="me2faOff">Turn off</button>` : `<button class="sm" data-act="me2fa">Turn on</button>`) : ""}
     ${row(`Passkeys <span class="chip lock">${keys || "None"}</span>`, "", `<button class="sm" data-act="meKeys">Manage</button>`)}
     ${row(`Where you're signed in <span class="chip lock">${n}</span>`, "", `<button class="sm" data-act="meSignins">See all</button>`)}
-    ${me.owner ? row("If you forget your password", reset?.email ? `A code goes to ${esc(reset.email)}` : "Email isn't set up yet, so you'd reset it on the NAS itself", `<a class="btn sm" href="#/settings/reset">${reset?.email ? "Change" : "Set up"}</a>`) : ""}</section>`;
+    ${me.owner ? row("If you forget your password", reset?.email ? (reset.can_send ? `A code goes to ${esc(reset.email)}` : "Nasby has no email account to send a code with yet") : "Email isn't set up yet, so you'd reset it on the NAS itself", `<a class="btn sm" href="#/settings/reset">${reset?.email ? "Change" : "Set up"}</a>`) : ""}</section>`;
 }
 
 /** What somebody may do, for their own page */
 function mayHTML(me: Me): string {
   const words: Record<Right, string> = { add: "add files", organize: "organize and edit", delete: "delete", share: "share", ask: "use Ask", addons: "open add-on pages" };
   const list = (l: string[], w: string) => l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} ${w} ${l[l.length - 1]}`;
-  const on = SWITCHES.filter(([r]) => me.rights.includes(r)).map(([r]) => words[r]), off = SWITCHES.filter(([r]) => !me.rights.includes(r)).map(([r]) => words[r]);
+  // An account kept to some folders is refused every add-on page, so that switch is listed with what it can't do
+  const cant = (r: Right) => !me.rights.includes(r) || (r === "addons" && me.folders.length > 0);
+  const on = SWITCHES.filter(([r]) => !cant(r)).map(([r]) => words[r]), off = SWITCHES.filter(([r]) => cant(r)).map(([r]) => words[r]);
   return `<section class="card youcard"><h3 class="wsech">What you can do</h3>
-    <p class="small">${me.admin ? "You run this OneNAS along with its owner." : `You can open and search ${me.folders.length ? list(me.folders.map(f => `<b>${esc(f)}</b>`), "and") : "every shared folder"}.${on.length ? ` There you can also ${list(on, "and")}.` : ""}`}</p>
-    ${off.length ? `<p class="small muted">You can't ${list(off, "or")} there. Ask whoever runs OneNAS if you need it.</p>` : ""}
-    ${me.home ? `<p class="small muted"><b>${esc(me.home)}</b> is your private folder. You can do everything there, and only you and whoever runs OneNAS can open it.</p>` : ""}</section>`;
+    <p class="small">${me.admin ? "You run this Nasby along with its owner." : `You can open and search ${me.folders.length ? list(me.folders.map(f => `<b>${esc(f)}</b>`), "and") : "every shared folder"}.${on.length ? ` There you can also ${list(on, "and")}.` : ""}`}</p>
+    ${off.length ? `<p class="small muted">You can't ${list(off, "or")} there. Ask whoever runs Nasby if you need it.</p>` : ""}
+    ${me.home ? `<p class="small muted"><b>${esc(me.home)}</b> is your private folder. Only you and whoever runs Nasby can open it. There you can do whatever the switches above allow.</p>` : ""}</section>`;
 }
 
 /** "Your account" (#/me), for everybody who has no Settings. Whoever does finds it all on the Accounts page. */
@@ -233,7 +239,7 @@ export const actions = {
     ask("Your details", `<div class="field"><label>Your name</label><input name="name" maxlength="60" autocomplete="name" value="${me.name === "Owner" && !me.login ? "" : esc(me.name)}"></div>${me.owner
       ? `<div class="field"><label>Name you sign in with</label><input name="login" maxlength="40" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(me.login)}"><div class="small muted" style="margin-top:4px">Just your password, or “owner”, works too.</div></div>
         <div class="field"><label>Email (optional)</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${esc(me.email)}"></div>`
-      : `<p class="small muted">You sign in as <b>${esc(me.login)}</b>. Whoever runs OneNAS can change that.</p>`}`, "Save", async f => {
+      : `<p class="small muted">You sign in as <b>${esc(me.login)}</b>. Whoever runs Nasby can change that.</p>`}`, "Save", async f => {
       await api("/api/me", { method: "PUT", body: me.owner ? { name: val(f, "name"), login: val(f, "login"), email: val(f, "email") } : { name: val(f, "name") } }); toast("Saved"); await mineAgain(); });
   },
   mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too." : "Your other browsers are signed out."}</p>`, "Change password", async f => {
@@ -271,7 +277,7 @@ export const actions = {
     if (!d.all && !d.folders.length) return say("Choose at least one folder, or Everything");
     if (!d.level) return say("Choose what they can do");
     // Asked also where only deleting is: it can be taken back, but not what they've seen by then
-    if (d.id && d.level === "admin" && person?.level !== "admin" && !askAnyway(`Make ${shown(need(person))} an Admin? They'll see everything, private folders included, and run OneNAS with you.`)) return;
+    if (d.id && d.level === "admin" && person?.level !== "admin" && !askAnyway(`Make ${shown(need(person))} an Admin? They'll see everything, private folders included, and run Nasby with you.`)) return;
     const body = { level: d.level, rights: d.rights, folders: d.all ? [] : d.folders, everything: d.all, ends_on: d.ends || null };
     el.disabled = true;
     const here = sameAddress();

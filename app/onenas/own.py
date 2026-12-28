@@ -1,4 +1,4 @@
-"""OneNAS's own folder on the NAS: its database, its settings (.env), what the updater runs, and the backups. When the folder that's
+"""Nasby's own folder on the NAS: its database, its settings (.env), what the updater runs, and the backups. When the folder that's
 organized has that in it (a whole volume, say), nobody's request goes in there. Whoever could put a file there would run the NAS with
 the next update, and a backup has everybody's sign-in details in it.
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from . import config
 
-SAID = "OneNAS keeps its own files there, so nothing goes in or out"
+SAID = "Nasby keeps its own files there, so nothing goes in or out"
 
 
 def _stat(path: str) -> os.stat_result | None:
@@ -22,7 +22,7 @@ def _stat(path: str) -> os.stat_result | None:
 
 def _marks(tops: list[str]) -> tuple[os.stat_result | None, os.stat_result | None]:
     """The state folder and the backups folder. Neither counts when it looks like the top of a drive: some drivers give all
-    folders of a drive one number, and everything on it would be OneNAS's own."""
+    folders of a drive one number, and everything on it would be Nasby's own."""
     seen = [st for t in tops if (st := _stat(t))]
     state, backups = (_stat(config.env(k, d)) for k, d in (("STATE_DIR", "/state"), ("BACKUPS_MOUNT", "/backups")))
     state, backups = (None if m is None or any(os.path.samestat(m, t) for t in seen) else m for m in (state, backups))
@@ -40,7 +40,7 @@ def _is(full: str, state: os.stat_result | None, backups: os.stat_result | None)
 
 
 def within(full: str) -> bool:
-    """Whether a place on the disk (it may still have to be made) is OneNAS's own folder, or in it."""
+    """Whether a place on the disk (it may still have to be made) is Nasby's own folder, or in it."""
     root, at = os.path.realpath(config.DATA_ROOT), os.path.realpath(full)
     if not at.startswith(root.rstrip(os.sep) + os.sep):
         return False

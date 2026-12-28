@@ -254,7 +254,7 @@ def test_a_tunnel_to_8090_is_for_shared_links_only(ra, monkeypatch):
     assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 200 and config.ONENAS_URL == FILES
     cf.hosts = {"share": NEW}
     work(ra)
-    assert config.ONENAS_URL == ""                               # it doesn't open OneNAS any more
+    assert config.ONENAS_URL == ""                               # it doesn't open Nasby any more
     assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 409
 
 
@@ -374,7 +374,7 @@ def test_only_the_owner_sees_it(ra):
 
 
 def test_five_wrong_passwords_lock_out_one_person_not_everyone(monkeypatch):
-    """Everyone behind a proxy shares its address: OneNAS goes by the one the proxy passes on, and only from a proxy it knows."""
+    """Everyone behind a proxy shares its address: Nasby goes by the one the proxy passes on, and only from a proxy it knows."""
     import ipaddress
     from onenas import addons, clients
     ip = ipaddress.ip_address
@@ -403,3 +403,21 @@ def test_its_containers_are_kept_small_and_private():
         assert "ports" not in s and "network_mode" not in s and "privileged" not in s and s["cap_drop"] == ["ALL"] and s["read_only"]
         assert s["volumes"] == [f"${{APPDATA}}/${{ONENAS_FOLDER:-onenas}}/state/remote/{k}:/remote"] and "env_file" not in s    # no other secrets
         assert not s["image"].endswith("latest") and s["user"] == "${PUID:-0}:${PGID:-0}"
+
+
+def test_an_admin_is_told_that_the_owners_two_step_sign_in_is_what_counts(ra):
+    """Turning on their own changes nothing here, so neither the page nor the refusal sends an Admin to do that."""
+    from fastapi.testclient import TestClient
+    from onenas import api, auth
+    pw = "teal-otter-lamp-ninety-four"
+    r = ra.post("/api/accounts", json={"name": "Ada", "password": pw, "level": "admin"})
+    assert r.status_code == 200, r.text
+    auth.reset_limits()
+    admin = TestClient(api.app)
+    assert admin.post("/api/login", json={"name": "Ada", "password": pw}).status_code == 200
+    r = admin.post("/api/remote/cloudflare/on", json={})
+    assert r.status_code == 409 and r.json()["detail"].endswith("The owner has to turn on their two-step sign-in first.")
+    assert "Settings → Accounts" in ra.post("/api/remote/cloudflare/on", json={}).json()["detail"]
+    with open(f"{ROOT}/addons/remote/web/remote.ts") as f:
+        page = f.read()
+    assert "isOwner()" in page and "the owner has to turn on their two-step sign-in first" in page

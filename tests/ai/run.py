@@ -1,5 +1,5 @@
-"""How well a model reads household papers: the first 14 of docs.py, with OneNAS's own questions. Needs Ollama
-with the model on it, and OneNAS's packages. From the repository:
+"""How well a model reads household papers: the first 14 of docs.py, with Nasby's own questions. Needs Ollama
+with the model on it, and Nasby's packages. From the repository:
 
     MODEL=gemma4:e2b OLLAMA_URL=http://localhost:11434 DATABASE_URL=postgresql://x python tests/ai/run.py
 """

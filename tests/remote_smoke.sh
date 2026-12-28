@@ -1,7 +1,7 @@
 #!/bin/bash
 # With real Docker (CI): the Remote access add-on's containers, started by the updater the way a NAS does.
 # Tailscale signs in to a Headscale server of our own (no account needed) and a second machine opens
-# OneNAS through it; Cloudflare's and Pangolin's connectors start and say they can't connect (made-up tokens).
+# Nasby through it; Cloudflare's and Pangolin's connectors start and say they can't connect (made-up tokens).
 # Works in a temporary copy. Usage: bash tests/remote_smoke.sh   (from the repository)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -71,7 +71,7 @@ until_step tailscale on 20
 way tailscale | jq -c '{step, url, https, network, said}'
 [ "$(way tailscale | jq -r .url)" = http://onenas.tail.test ] || no "not the address expected"
 
-echo "== another machine on that network opens OneNAS"
+echo "== another machine on that network opens Nasby"
 key=$(hs preauthkeys create --user 1 --expiration 1h | tail -1)
 docker run -d --name phone --network "$NET" tailscale/tailscale:v1.106.6 tailscaled --tun=userspace-networking --state=mem: --outbound-http-proxy-listen=127.0.0.1:1055 >/dev/null
 sleep 3

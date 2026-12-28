@@ -13,7 +13,7 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     logging: *logs
-    # Tuned for a home NAS: more memory for the busiest tables, no JIT (it slows OneNAS's short
+    # Tuned for a home NAS: more memory for the busiest tables, no JIT (it slows Nasby's short
     # queries down), and costs that suit SSDs and NAS drives with a cache.
     command: ["postgres", "-c", "shared_buffers=${DB_MEMORY:-256MB}", "-c", "effective_cache_size=1GB",
               "-c", "work_mem=16MB", "-c", "maintenance_work_mem=128MB", "-c", "jit=off",
@@ -130,10 +130,10 @@ services:
       - ${APPDATA}/${ONENAS_FOLDER:-onenas}/cache:/cache
       # Shared with the updater: update requests and progress; and the add-ons you add (state/addons)
       - ${APPDATA}/${ONENAS_FOLDER:-onenas}/state:/state
-      # OneNAS's own backups, read-only (listed in Status)
+      # Nasby's own backups, read-only (listed in Status)
       - ${BACKUP_DIR:-/volume1/docker/onenas/backups}:/backups:ro
       # The NAS's graphics chip, for converting video (the Library's player). Mounted as a folder, not
-      # as "devices:", so OneNAS still starts on a NAS without one, or when its driver isn't loaded.
+      # as "devices:", so Nasby still starts on a NAS without one, or when its driver isn't loaded.
       - /dev/dri:/dev/dri
     # Lets the web container open that folder's devices (type 226) and no others
     device_cgroup_rules: ["c 226:* rw"]
@@ -167,6 +167,9 @@ services:
       DATA_ROOT: /data
     volumes:
       - ${NAS_ROOT}:/data
+      # Read-only: which disk is in each drive's place (the drive health service writes it down), so nothing
+      # of yours is saved onto another stick that's in the socket of one you added
+      - ${APPDATA}/${ONENAS_FOLDER:-onenas}/state:/state:ro
     depends_on:
       db: { condition: service_healthy }
     mem_limit: ${INTAKE_MEMORY:-2g}
@@ -213,7 +216,7 @@ services:
       - ${APPDATA}/${ONENAS_FOLDER:-onenas}/state:/state
 
   backup:
-    # Nightly copy of OneNAS's own data (the database and .env) into BACKUP_DIR, keeping the
+    # Nightly copy of Nasby's own data (the database and .env) into BACKUP_DIR, keeping the
     # newest BACKUP_KEEP. Uses the database's own image, so pg_dump always matches it.
     image: pgvector/pgvector:pg16
     entrypoint: ["sh", "/backup.sh"]

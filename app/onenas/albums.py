@@ -363,7 +363,7 @@ def album_thumb(aid: int, item_id: int, size: str = ""):
     return FileResponse(out, media_type=thumbs.media_type(out), headers={"Cache-Control": "private, max-age=604800"})
 
 
-@router.get("/api/albums/{aid}/file/{item_id}")
+@router.get("/api/albums/{aid:int}/file/{item_id:int}")         # (:int, see api.FILE_PATH)
 def album_file(aid: int, item_id: int, request: Request, download: bool = False):
     import os
     from . import config
@@ -383,8 +383,7 @@ def shared(request: Request):
     uid = my_id()
     with db.connect() as c:
         names = _owner_names(c)
-        to_me = [dict(r) for r in c.execute(
-            "SELECT id, path, from_who, created_at FROM folder_shares WHERE user_id = %s ORDER BY path", (uid if uid is not None else -1,))]
+        to_me = accounts.open_to(c, uid) if uid is not None else []
         mine = [dict(r) for r in c.execute(
             """SELECT f.id, f.path, f.created_at, u.id AS user_id, coalesce(nullif(u.display, ''), u.name) AS user_name FROM folder_shares f JOIN users u ON u.id = f.user_id
                WHERE f.from_who = %s ORDER BY f.path, u.name""", (me(),))]
@@ -434,8 +433,4 @@ def unshare_folder(sid: int):
         # and what that account had passed on of it, back when it could
         c.execute("DELETE FROM folder_shares WHERE from_who = %s AND (path = %s OR starts_with(path, %s || '/'))", (f"user:{r['user_id']}", r["path"], r["path"]))
     return {"ok": True}
-
-
-def shared_paths(conn, user_id: int) -> list[str]:
-    return [r["path"] for r in conn.execute("SELECT path FROM folder_shares WHERE user_id = %s", (user_id,))]
 

@@ -97,7 +97,7 @@ export async function viewMusic(params: Params) {
 export const muTabs = (tab: string, q: string) => `<div class="rvtabs" role="tablist">${MU_TABS.map(([k, l]) => `<a href="#/music?tab=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}" class="${k === tab ? "on" : ""}">${l}</a>`).join("")}</div>`;
 
 export const muEmpty = (q: string) => q ? `<div class="empty">Nothing matches.</div>`
-  : emptyHTML("music", "No music yet", "OneNAS shows audio files here as it finds them (MP3, M4A, FLAC, WAV and more), sorted by the artist and album in their tags.");
+  : emptyHTML("music", "No music yet", "Nasby shows audio files here as it finds them (MP3, M4A, FLAC, WAV and more), sorted by the artist and album in their tags.");
 
 export function tracksHTML(t: Item[], showAlbum: boolean, inPl: boolean) {
   return `<div class="card mutracks"><table>${t.map((x, i) => `<tr data-act="muPlay" data-i="${i}" class="${S.player?.cur?.id === x.id ? "on" : ""}">
@@ -106,7 +106,7 @@ export function tracksHTML(t: Item[], showAlbum: boolean, inPl: boolean) {
       : `<a href="javascript:void 0" data-act="plAdd" data-id="${x.id}" class="small" title="Add to a playlist">+</a>`} <a href="javascript:void 0" data-act="open" data-id="${x.id}" class="small" title="Details">⋯</a></td></tr>`).join("")}</table></div>`;
 }
 
-// The player stays at the bottom while you move around OneNAS
+// The player stays at the bottom while you move around Nasby
 export function playQueue(list: Item[], i: number, how?: { book?: boolean; at?: number }) {
   const x = list[i]; if (!x) return;
   leaveOff();
@@ -218,6 +218,7 @@ export function pickPlaylist(ids: number[]) {
   const here = sameAddress("over");
   return api<Playlist[]>("/api/music/playlists").then(pls => {
     if (!here()) return;
+    if ($maybe("#plname")) return;            // pressed twice before the playlists had come: its box is open already, not a second one over it
     const bg = document.createElement("div"); bg.className = "modal-bg";
     bg.innerHTML = `<div class="modal" style="max-width:380px"><h3 style="margin-top:0">Add to a playlist</h3>
       <div class="list">${pls.map(p => `<a class="it" href="javascript:void 0" data-act="plPick" data-id="${p.id}"><div class="grow"><div class="name">${esc(p.name)}</div><div class="path">${p.n} song${p.n === 1 ? "" : "s"}</div></div></a>`).join("")}</div>
@@ -246,24 +247,32 @@ export const actions = {
   plAdd: el => guard(() => pickPlaylist([Number(el.dataset.id)])),
   plPick: el => guard(async () => {
     const id = el.dataset.id, box = el.closest(".modal-bg"); let name: string;      // the box it was asked for in: by the time the NAS answers another song's may be open
-    if (id === "new") { name = ($<HTMLInputElement>("#plname").value || "").trim(); if (!name) { $("#plname").focus(); return; }
-      await api("/api/music/playlists", { method: "POST", body: { name, ids: S.plPending } }); }
-    else { const r = await api<{ added: number }>(`/api/music/playlists/${id}/add`, { method: "POST", body: { ids: S.plPending } }); name = el.querySelector(".name")?.textContent ?? "the playlist";
-      if (!r.added) { box?.remove(); toast(`Already in ${name}`); return; } }
-    box?.remove(); toast(`Added to ${name}`);
+    // What was pressed waits until the NAS has answered: pressed again, "Make" made a second playlist by the same name. A row of the
+    // box is no button and can't look it, but waits all the same
+    if (el.disabled) return;
+    el.disabled = true;
+    try {
+      if (id === "new") { name = ($<HTMLInputElement>("#plname").value || "").trim(); if (!name) { $("#plname").focus(); return; }
+        await api("/api/music/playlists", { method: "POST", body: { name, ids: S.plPending } }); }
+      else { const r = await api<{ added: number }>(`/api/music/playlists/${id}/add`, { method: "POST", body: { ids: S.plPending } }); name = el.querySelector(".name")?.textContent ?? "the playlist";
+        if (!r.added) { box?.remove(); toast(`Already in ${name}`); return; } }
+      box?.remove(); toast(`Added to ${name}`);
+    } finally { el.disabled = false; }
   }),
-  plNew: () => guard(async () => { const n = prompt("Name the playlist"); if (!n || !n.trim()) return;
-    const here = sameAddress(), p = await api<Playlist>("/api/music/playlists", { method: "POST", body: { name: n.trim() } }); if (here()) location.hash = `#/music?playlist=${p.id}`; }),
+  plNew: el => guard(async () => { if (el.disabled) return; const n = prompt("Name the playlist"); if (!n || !n.trim()) return; el.disabled = true;         // as above: it made a second playlist
+    try { const here = sameAddress(), p = await api<Playlist>("/api/music/playlists", { method: "POST", body: { name: n.trim() } }); if (here()) location.hash = `#/music?playlist=${p.id}`; } finally { el.disabled = false; } }),
   plRename: () => guard(async () => { const n = prompt("Rename the playlist", need(S.muPl, "The playlist").name); if (!n || !n.trim()) return;
-    await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { name: n.trim() } }); render(); }),
+    const here = sameAddress(); await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { name: n.trim() } }); if (here()) render(); }),
   plDelete: () => guard(async () => { const { id, name } = need(S.muPl, "The playlist"); if (!confirm(`Delete the playlist "${name}"? The songs stay where they are.`)) return;
     const here = sameAddress(); await api(`/api/music/playlists/${id}`, { method: "DELETE" });
     if (here()) location.hash = "#/music?tab=playlists"; else $maybe(`a.mucard[href="#/music?playlist=${id}"]`)?.remove(); }),        // back at the list by then: its card goes
-  plMove: el => guard(async () => { const ids = S.muList.map(x => x.id), i = Number(el.dataset.i), j = i + Number(el.dataset.d);
+  // The NAS takes off the songs that aren't sent. With the songs as they're listed here (shown) it knows which ones this page never
+  // had: what somebody else has put on the playlist since it was opened stays on it
+  plMove: el => guard(async () => { const shown = S.muList.map(x => x.id), ids = [...shown], i = Number(el.dataset.i), j = i + Number(el.dataset.d);
     if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
-    await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { ids } }); render(); }),
-  plRemove: el => guard(async () => { const ids = S.muList.map(x => x.id).filter((_, k) => k !== Number(el.dataset.i));
-    await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { ids } }); render(); }),
+    const here = sameAddress(); await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { ids, shown } }); if (here()) render(); }),
+  plRemove: el => guard(async () => { const shown = S.muList.map(x => x.id), ids = shown.filter((_, k) => k !== Number(el.dataset.i));
+    const here = sameAddress(); await api(`/api/music/playlists/${need(S.muPl, "The playlist").id}`, { method: "PUT", body: { ids, shown } }); if (here()) render(); }),
   muPrev: () => { const p = S.player; if (!p) return; const au = $maybe<HTMLAudioElement>("#player audio"); if (au && au.currentTime > 3) au.currentTime = 0; else if (p.i > 0) playQueue(p.queue, p.i - 1); },
   muSkip: el => { const a = $maybe<HTMLAudioElement>("#player audio"); if (a) a.currentTime = Math.max(0, a.currentTime + Number(el.dataset.s)); },
   muClose: () => { leaveOff(); clearTimeout(S.player?.sleep); const b = $maybe("#player"); if (b) { b.querySelector("audio")?.pause(); b.remove(); } document.body.classList.remove("hasplayer"); S.player = null; },

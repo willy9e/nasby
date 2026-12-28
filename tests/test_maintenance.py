@@ -19,7 +19,7 @@ def test_addons_from_0_21_are_carried_over(tmp_path, monkeypatch):
     with db.connect() as c:
         c.execute("DELETE FROM state WHERE key LIKE 'addons%' OR key LIKE 'extras%'")
         c.execute("INSERT INTO state (key, value) VALUES ('extras', %s), ('extras_adopted', '1')", (was,))
-    db.init()                                            # what an updated OneNAS does when it starts
+    db.init()                                            # what an updated Nasby does when it starts
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     with db.connect() as c:
         assert "taxes" in addons.installed(c, max_age=0) and db.get_state(c, "addons_adopted") == "1"
@@ -107,7 +107,7 @@ def test_sensitive_thumbnails_stay_hidden(cl, monkeypatch):
 
 
 def test_versions_are_pinned():
-    """Every package OneNAS asks for has its exact version in constraints.txt (what the image gets)."""
+    """Every package Nasby asks for has its exact version in constraints.txt (what the image gets)."""
     import re
     app = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
     norm = lambda s: re.sub(r"[-_.]+", "-", s).lower()

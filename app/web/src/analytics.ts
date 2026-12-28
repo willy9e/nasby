@@ -94,7 +94,7 @@ export async function viewAnalytics() {
         <div class="meter ${used > 90 ? "serious" : used > 80 ? "warning" : ""}" tabindex="0" data-tip="${used.toFixed(1)}% used"><i style="width:${used}%"></i></div>
         ${used > 80 ? `<div class="small" style="margin-top:6px"><span class="chipst ${used > 90 ? "serious" : "warning"}"><b>!</b>${used > 90 ? "Almost full" : "Getting full"}</span></div>` : ""}
         <h3 style="margin:18px 0 8px">What's using the space</h3>${segbar(v.groups, disk)}
-        ${!v.whole_volume ? `<div class="small muted" style="margin-top:8px">Only your OneNAS folder is measured. Update OneNAS (it adds a read-only view of the whole volume) to include Immich, apps and backups stored elsewhere.</div>` : ""}
+        ${!v.whole_volume ? `<div class="small muted" style="margin-top:8px">Only your Nasby folder is measured. Update Nasby (it adds a read-only view of the whole volume) to include Immich, apps and backups stored elsewhere.</div>` : ""}
         ${v.truncated ? `<div class="small muted" style="margin-top:8px">The volume is very large, so this measurement stopped early; numbers are a lower bound.</div>` : ""}</div>`; })()
     : `<div class="card viz hero"><b>Measuring your NAS…</b><div class="small muted" style="margin-top:4px">The first full measurement runs in the background and can take a while on a big NAS. Indexed files are shown below in the meantime.</div>
         <button class="sm" style="margin-top:8px" data-act="anScan" ${a.running ? "disabled" : ""}>${a.running ? "Measuring…" : "Measure now"}</button></div>`;
@@ -142,11 +142,11 @@ export async function viewAnalytics() {
     ${H("forecast") ? "" : forecast}
     ${H("hero") ? "" : hero}${H("tiles") ? "" : `<div class="stats two">${tiles}</div>`}
     <div class="vgrid">${H("backups") ? "" : backups}${H("cleanup") ? "" : cleanupCard}
-      ${H("types") ? "" : vizCard("By file type", "Space used by each kind of file OneNAS has indexed", hbars(kinds), kinds.map(k => [esc(k.label), k.text]), ["Type", "Size"])}
-      ${H("folders") ? "" : vizCard("Biggest folders", volFolders ? "Across the whole NAS" : "In your OneNAS folder", hbars(folders), folders.map(f => [esc(f.label), f.text]), ["Folder", "Size"])}
+      ${H("types") ? "" : vizCard("By file type", "Space used by each kind of file Nasby has indexed", hbars(kinds), kinds.map(k => [esc(k.label), k.text]), ["Type", "Size"])}
+      ${H("folders") ? "" : vizCard("Biggest folders", volFolders ? "Across the whole NAS" : "In your Nasby folder", hbars(folders), folders.map(f => [esc(f.label), f.text]), ["Folder", "Size"])}
       ${H("exts") ? "" : vizCard("By file extension", "Top 15 by size", hbars(exts), exts.map(e => [esc(e.label), e.text]), ["Extension", "Size"])}
       ${years.length && !H("age") ? vizCard("By age", "Size of files by the year they were last changed", columns(years), years.map(y => [y.label, fmtBytes(y.value)]), ["Year", "Size"]) : ""}
-      ${H("history") ? "" : vizCard("Used space over time", hist.length < 2 ? "Builds up as OneNAS measures once a day" : `${hist[0].x.toLocaleDateString()} to today`,
+      ${H("history") ? "" : vizCard("Used space over time", hist.length < 2 ? "Builds up as Nasby measures once a day" : `${hist[0].x.toLocaleDateString()} to today`,
           hist.length >= 2 ? lineChart(hist) : `<div class="small muted" style="padding:20px 0">Check back tomorrow: the line starts once there are two days of measurements.</div>`,
           hist.length ? hist.map(h => [h.x.toLocaleDateString(), fmtBytes(h.y)]) : null, ["Day", "Used"])}
       ${cams.length && !H("cameras") ? vizCard("Cameras", "Photos with camera details, by camera", hbars(cams), cams.map(k => [esc(k.label), k.text]), ["Camera", "Photos"]) : ""}

@@ -256,12 +256,12 @@ export async function viewReview() {
       <button class="sm right" data-act="rvAll">Select all</button></div>
     <div class="list">${rows.length ? rows.map(s => `
       <div class="it rvrow" data-sid="${s.id}" data-g="${esc(rvKey(s, asked.by))}"${s.folder && s.found ? ` data-found="${esc(rvFoundKey(s.found, rvKey(s, "to")))}"` : ""}${!s.folder && rvFolder(s.from_path) === rvFolder(s.to_path) ? ` data-stays="1"` : ""}>
-        <input type="checkbox" class="ck rvck" value="${s.id}">
+        <input type="checkbox" class="ck rvck" value="${s.id}" aria-label="Select ${esc(s.from_path.split("/").pop())}">
         <div class="tn" data-act="open" data-id="${s.item_id}">${thumbHTML({ id: s.item_id, kind: s.kind, ext: s.ext, sensitive: s.sensitive })}</div>
         <div class="grow"><div class="name"><a href="javascript:void 0" data-act="open" data-id="${s.item_id}">${esc(s.from_path.split("/").pop())}</a></div>
           ${s.summary ? `<div class="sum">${esc(s.summary)}</div>` : ""}
           <div class="path" style="margin-top:6px">${s.folder ? "Whole folder, from" : "From"} ${esc(s.from_path)}</div>
-          <div class="row" style="margin-top:4px"><span class="small muted">To</span><input class="grow rvto" data-id="${s.id}" data-item="${s.item_id}" data-orig="${esc(s.to_path)}" value="${esc(rvPlaces.get(s.item_id)?.to ?? s.to_path)}" list="folderlist"></div>
+          <div class="row" style="margin-top:4px"><span class="small muted">To</span><input class="grow rvto" aria-label="Where it goes" data-id="${s.id}" data-item="${s.item_id}" data-orig="${esc(s.to_path)}" value="${esc(rvPlaces.get(s.item_id)?.to ?? s.to_path)}" list="folderlist"></div>
           ${rvWhy(s)}</div>
         <div class="row wrap rvacts"><button class="sm${byGroup ? "" : " primary"}" data-act="rvOne" data-v="approve" data-id="${s.id}">Approve</button><button class="sm" data-act="rvOne" data-v="reject" data-id="${s.id}">Reject</button>
           ${runsIt() && !s.folder ? `<button class="sm ghost" data-act="rvRule" data-id="${s.id}" title="Always file files like this here">Make a rule</button>` : ""}</div>
@@ -448,8 +448,8 @@ async function folderPairs() {
     <div class="fpairs">${d.pairs.slice(0, 12).map(pairHTML).join("")}</div><h3>Each set of copies</h3>`);
 }
 
-/** A button that sets copies aside. Files over 64 MB are compared from start to end before one goes, which can take
- *  minutes: it says what it's doing meanwhile, and can't be pressed a second time. */
+/** A button that sets copies aside. They're compared from start to end before one goes, which can take minutes when
+ *  they're big or many: it says what it's doing meanwhile, and can't be pressed a second time. */
 export async function comparing<T>(el: ActEl, run: () => Promise<T>): Promise<T> {
   const label = el.textContent; el.disabled = true; el.textContent = "Comparing and moving…";
   try { return await run(); } finally { el.disabled = false; el.textContent = label; }
@@ -524,10 +524,12 @@ export function ruleForm(r: Partial<Rule> = {}) {
   bg.onclick = e => { if (e.target === bg || tgtEl(e).dataset.m === "cancel") bg.remove(); };
   form.onsubmit = async e => {
     e.preventDefault();
+    const save = $<HTMLButtonElement>("button.primary", form); save.disabled = true;           // until the NAS has answered: pressed again, the rule was sent a second time
     await guard(async () => {
       await api(r.id ? `/api/rules/${r.id}` : "/api/rules", { method: r.id ? "PUT" : "POST", body: body() });
       bg.remove(); toast("Rule saved. It applies to newly tagged files; use Apply to run it on existing ones."); viewRules();
     });
+    save.disabled = false;              // the NAS said no: the form is there to be put right and sent again
   };
 }
 
@@ -577,7 +579,7 @@ export const actions = {
     if (!f) return;
     const typed = rvTyped(row => v === "approve" && row.dataset.found === el.dataset.k);
     if (!rvConfirm(v === "approve" ? `Move ${rvFoundName(f)} to "${f.to}"${rvElsewhere(typed)}? You can undo each move in History.`
-      : `Leave ${rvFoundName(f)} where ${f.n === 1 ? "it is" : "they are"}? OneNAS won't suggest ${f.n === 1 ? "it" : "them"} again.`)) return;
+      : `Leave ${rvFoundName(f)} where ${f.n === 1 ? "it is" : "they are"}? Nasby won't suggest ${f.n === 1 ? "it" : "them"} again.`)) return;
     await guard(async () => {
       if (v === "approve") toast("Moving…");
       await rvMany(v, { by: "to", key: f.to, found: f.kind, upto: f.newest }, typed);
@@ -661,6 +663,6 @@ export const actions = {
     if (n && $maybe("#dgroups") && dupNow.sets > $$(".dgroup").length) await guard(viewDupes);
   },
   ruleEdit: el => ruleForm(el.dataset.id ? S.rules[el.dataset.id] : {}),
-  ruleToggle: el => guard(async () => { const r = need(S.rules[el.dataset.id ?? ""], "The rule"); await api(`/api/rules/${r.id}`, { method: "PUT", body: { ...r, enabled: !r.enabled } }); viewRules(); }),
+  ruleToggle: el => guard(async () => { const r = need(S.rules[el.dataset.id ?? ""], "The rule"); await api(`/api/rules/${r.id}`, { method: "PUT", body: { enabled: !r.enabled } }); viewRules(); }),
   ruleDel: el => guard(async () => { if (!confirm("Delete this rule?")) return; await api(`/api/rules/${el.dataset.id}`, { method: "DELETE" }); viewRules(); }),
 } satisfies Actions;

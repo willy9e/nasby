@@ -20,7 +20,7 @@ export async function viewRecipes(params: Params, rest?: string) {
   all = d.recipes;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Recipes</h2><input type="search" id="rcQ" placeholder="Search by name or ingredient" value="${esc(q)}" maxlength="100" style="max-width:280px">
       <span class="right row"><a class="btn sm primary" href="#/recipes/plan">${icon("cal")} Meal plan</a>${canManage() ? `<button class="sm" data-act="rcNew">${icon("plus")} Add</button><button class="sm" data-act="rcScan">Look again</button>` : ""}</span></div>
-    <p class="muted small">Recipes OneNAS found among your documents and photos (anything with an ingredients list and steps)${d.still_looking ? `, still looking through ${d.still_looking.toLocaleString()} more files` : ""}. Photographed recipe cards are read too.</p>
+    <p class="muted small">Recipes Nasby found among your documents and photos (anything with an ingredients list and steps)${d.still_looking ? `, still looking through ${d.still_looking.toLocaleString()} more files` : ""}. Photographed recipe cards are read too.</p>
     ${d.tags.length ? `<div class="chips" style="margin-bottom:10px">${d.tags.map(t => `<a class="chip ${t.tag === tag ? "on" : ""}" href="#/recipes${t.tag === tag ? "" : `?tag=${encodeURIComponent(t.tag)}`}">${esc(t.tag)} <span class="muted">${t.n}</span></a>`).join("")}</div>` : ""}
     <div id="rcform"></div>
     ${d.recipes.length ? `<div class="list">${d.recipes.map(r => `<a class="it" href="#/recipes/${r.id}"><div class="tn"><span class="tnicon">${icon("chef")}</span></div><div class="grow"><div class="name">${esc(r.title)}</div>

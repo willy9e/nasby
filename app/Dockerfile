@@ -25,12 +25,12 @@ RUN echo "System tools as of $SYSTEM" && apt-get update && apt-get install -y --
         fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 # Unpacking RAR: in Debian's non-free section. On the usual processors the build fails when it can't be had;
-# on others, where Debian may not have it, OneNAS works without (all but RAR).
+# on others, where Debian may not have it, Nasby works without (all but RAR).
 RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && apt-get update \
     && { apt-get install -y --no-install-recommends 7zip-rar || [ "$(dpkg --print-architecture)" != amd64 ]; } \
     && rm -rf /var/lib/apt/lists/*
 # Drivers for converting video on the graphics chip: AMD's (Mesa), and Intel's, which Debian keeps in
-# its non-free section. Not every kind of processor has them; OneNAS works without.
+# its non-free section. Not every kind of processor has them; Nasby works without.
 RUN (apt-get update \
         && apt-get install -y --no-install-recommends mesa-va-drivers \
         && { [ "$(dpkg --print-architecture)" != amd64 ] || apt-get install -y --no-install-recommends intel-media-va-driver-non-free; }) \

@@ -1,6 +1,6 @@
 """Earlier versions of documents.
 
-OneNAS keeps a copy of each version of a document it reads (PDFs, Word, Excel, PowerPoint and the
+Nasby keeps a copy of each version of a document it reads (PDFs, Word, Excel, PowerPoint and the
 like, up to VERSIONS_MAX_MB), so when one is changed or damaged the earlier one can be opened or
 put back. Copies live in .onenas-versions/ in your NAS folder, stored once per content: the same
 file in two places, or a version that comes back, takes the space once. The newest VERSIONS_KEEP
@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import accounts, activity, config, db, delivery, extract, sensitive
+from . import accounts, activity, config, db, delivery, extract, sensitive, storage
 
 log = logging.getLogger("onenas.versions")
 router = APIRouter()
@@ -104,7 +104,7 @@ def prune(conn) -> int:
 
 def _not_its_own(conn) -> float:
     """What was kept before this moment isn't this database's to clear (0: it has been here for a month, and all of it is). A new one
-    knows of no version. On a new NAS that's what OneNAS starts with, with the files there already, until the backup that knows them is
+    knows of no version. On a new NAS that's what Nasby starts with, with the files there already, until the backup that knows them is
     put back (movein). And one that was just put back doesn't know what the one before it kept, which can be gone back to."""
     # Its first scan here, or while that's still to come, when a backup was put back (movein.ready)
     if since := db.get_state(conn, "changes_since") or db.get_state(conn, "moved_in_at"):
@@ -179,7 +179,7 @@ def start(every=120):
 
 def restore_version(conn, item_id: int, vid: int) -> str:
     """Write version vid over the file. The file as it is now is kept as a version first, so putting
-    a version back can be undone: whatever it holds, also what was written since OneNAS last read it
+    a version back can be undone: whatever it holds, also what was written since Nasby last read it
     (the index's checksum is an hour old at times). Only what the bit-rot check found damaged isn't
     kept (it isn't worth keeping): one that can't be read is looked at by that check then and there.
     A file that can't be kept isn't written over."""
@@ -190,6 +190,9 @@ def restore_version(conn, item_id: int, vid: int) -> str:
     src = _kept(v["hash"], it["ext"])
     if not os.path.isfile(src):
         raise HTTPException(410, "That version's copy is missing from .onenas-versions")
+    # Written where a drive isn't connected, it would be in the NAS's own folder at the drive's place, and out of sight once that is back
+    if away := storage.not_there(conn, it["path"]):
+        raise HTTPException(409, away)
     full = os.path.join(config.DATA_ROOT, it["path"])
     why = ""
     try:
@@ -208,7 +211,7 @@ def restore_version(conn, item_id: int, vid: int) -> str:
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(full), prefix=".onenas-restore-")
         with os.fdopen(fd, "wb") as out, open(src, "rb") as s:
             shutil.copyfileobj(s, out, 1024 * 1024)
-        # A temporary file is made for OneNAS alone to read. What's put back belongs to who the file belonged to,
+        # A temporary file is made for Nasby alone to read. What's put back belongs to who the file belonged to,
         # with the rights it had (its folder's, when it's gone), so it still opens over the share and in other apps.
         intake.match_owner(tmp, full if os.path.exists(full) else os.path.dirname(full))
         os.replace(tmp, full)
@@ -219,7 +222,7 @@ def restore_version(conn, item_id: int, vid: int) -> str:
         log.warning("couldn't put a version of %s back: %s%s", it["path"], e, f" (what was written of it is still beside it: {left})" if left else "")
         raise HTTPException(500, f"Couldn't put that version back: {e.strerror or e}. The file is as it was.") from e
     st = os.stat(full)
-    # It's a version OneNAS kept now: whatever the bit-rot check had found in the file is over. (Before the file's own
+    # It's a version Nasby kept now: whatever the bit-rot check had found in the file is over. (Before the file's own
     # row: the lists it was left out of, Duplicates', are kept until that changes.)
     conn.execute("UPDATE integrity_issues SET resolved = 'restored', resolved_at = now() WHERE item_id = %s AND resolved IS NULL", (item_id,))
     conn.execute("UPDATE items SET hash = %s, size = %s, mtime = %s, status = 'new' WHERE id = %s",
@@ -232,7 +235,7 @@ def _set_aside(tmp: str, store: str) -> str:
     """The copy that restore_version couldn't finish doesn't stay in the person's folder, where its hidden
     name would keep it out of sight for good: it goes to the store, as one of the unfinished copies that
     collect() clears there. When it can't go there (the store is on another drive, or in another of the
-    NAS's shares) it's removed: it's OneNAS's own, made a moment ago, and nobody's file. "" when nothing is
+    NAS's shares) it's removed: it's Nasby's own, made a moment ago, and nobody's file. "" when nothing is
     left in the folder, or its name when it can't be removed either."""
     if not tmp or not os.path.exists(tmp):
         return ""
@@ -253,7 +256,7 @@ def _unreadable(conn, it) -> bool:
     """The file couldn't be kept as it is now. Is that because the disk doesn't give it back? Then there's nothing in it
     to keep, and no reason to wait until the bit-rot check comes by in its turn, weeks from now perhaps: it looks at
     this one file now, and what it finds is on Status like anything it finds. Not so a file that was saved since
-    OneNAS last read it, one OneNAS may not read, or one whose drive is away: those may be somebody's work."""
+    Nasby last read it, one Nasby may not read, or one whose drive is away: those may be somebody's work."""
     from . import integrity
     if not it["hash"]:
         return False                # never read as it is now: there's nothing to check it against
@@ -264,7 +267,7 @@ def _unreadable(conn, it) -> bool:
 
 
 def _keep_now(conn, it) -> bool:
-    """Keep what the file holds now as a version, also what was written since OneNAS last read it. True
+    """Keep what the file holds now as a version, also what was written since Nasby last read it. True
     when it's kept, or holds nothing worth keeping: it's gone, or it's what the bit-rot check found
     damaged. The document editor's save uses this too (addons/docedit)."""
     from .integrity import _same_stat
@@ -328,7 +331,7 @@ def open_version(item_id: int, vid: int, request: Request):
         raise HTTPException(410, "That version's copy is missing")
     stem, ext = os.path.splitext(it["name"])
     # Sent as the kind of file it was kept as, not the kind its name says now: notes.txt can be renamed to
-    # notes.html, and its versions would then open as pages of OneNAS's own site and run their scripts.
+    # notes.html, and its versions would then open as pages of Nasby's own site and run their scripts.
     # And like any file (open_file), never shown in the browser under a name that says it's a page.
     kept = os.path.splitext(src)[1].lower()
     shown = "inline" if delivery.shown(it["name"]) == delivery.shown("x" + kept) == "inline" else "attachment"

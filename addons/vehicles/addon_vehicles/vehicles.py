@@ -1,5 +1,5 @@
 """Vehicles: each car, truck or motorcycle with its registration, insurance and inspection dates,
-a service log (by hand, or from receipts OneNAS finds that mention the car), mileage, what was
+a service log (by hand, or from receipts Nasby finds that mention the car), mileage, what was
 spent by year, and reminders by miles or months ("Oil change every 5,000 miles or 6 months").
 
 A reminder is due by whichever comes first. The last time it was done is the newest service in the
@@ -247,7 +247,7 @@ def delete_reminder(rid: int):
 @router.get("/api/vehicles/{vid}/find")
 def find_receipts(vid: int):
     """Receipts and invoices that mention this vehicle and aren't in its log yet, filled in from what
-    OneNAS read off them."""
+    Nasby read off them."""
     with db.connect() as c:
         v = _get(c, vid)
         used = {r["item_id"] for r in c.execute("SELECT item_id FROM vehicle_service WHERE item_id IS NOT NULL")}

@@ -1,4 +1,4 @@
-"""The volumes OneNAS indexes besides its main folder (storage.py, the updater's part of it) and the cloud
+"""The volumes Nasby indexes besides its main folder (storage.py, the updater's part of it) and the cloud
 drives it copies onto the NAS (cloud.py)."""
 import json
 import os
@@ -67,7 +67,7 @@ def _indexed():
 @pytest.fixture()
 def updater(nas, tmp_path):
     """updater.sh, run once over this NAS's state folder with a pretend Docker (and a socket, so it thinks it has
-    one). `says`: what Docker complains about when it's to start OneNAS again; nothing, and it does. `about`: only with
+    one). `says`: what Docker complains about when it's to start Nasby again; nothing, and it does. `about`: only with
     this among the volumes. Gives the names of what was in the state folder at that moment."""
     import socket
     import subprocess
@@ -98,7 +98,7 @@ def test_a_drive_thats_unplugged_stays_on_the_list_when_the_others_change(nas):
     _mounted(T7)
     assert _choose(nas, (T7, "T7")).status_code == 200
     _index("T7/a.jpg", tags=["holiday"])
-    # pulled out, and another one plugged in and added: T7 stays, with what OneNAS knows about its files
+    # pulled out, and another one plugged in and added: T7 stays, with what Nasby knows about its files
     _mounted("/mnt/@usb/sde1")
     r = _choose(nas, (T7, "T7"), ("/mnt/@usb/sde1", "Films"))
     assert r.status_code == 200, r.text
@@ -116,13 +116,13 @@ def test_nothing_else_the_nas_doesnt_have_gets_on_the_list(nas):
     assert _choose(nas, (T7, "T7")).status_code == 200
     _index("T7/a.jpg")
     _mounted()
-    # its folder can't get another name while it's away: OneNAS would forget its files and find none under the new one
+    # its folder can't get another name while it's away: Nasby would forget its files and find none under the new one
     r = _choose(nas, (T7, "Photos"))
     assert r.status_code == 400 and r.json()["detail"] == f"{T7} isn't connected right now. Connect it before giving its folder another name"
     # one that was never added, and the main folder's own volume, are refused as they always were
     for path in ("/mnt/@usb/sdz1", "/volume1", ""):
         r = _choose(nas, (T7, "T7"), (path, "Other"))
-        assert r.status_code == 400 and r.json()["detail"] == f"{path or 'That'} isn't a volume OneNAS can add"
+        assert r.status_code == 400 and r.json()["detail"] == f"{path or 'That'} isn't a volume Nasby can add"
     assert _on_the_list(nas) == [(T7, "T7")] and list(_indexed()) == ["T7/a.jpg"]
     # left off on purpose (the iPhone app's Stop indexing sends just that), it goes, and its files with it
     assert _choose(nas).status_code == 200
@@ -130,7 +130,7 @@ def test_nothing_else_the_nas_doesnt_have_gets_on_the_list(nas):
 
 
 def test_a_drive_pulled_out_while_it_was_mounted_can_stay_too(nas, monkeypatch):
-    """What's left of it in OneNAS's container is a mount that answers nothing but errors."""
+    """What's left of it in Nasby's container is a mount that answers nothing but errors."""
     from onenas import config
     _mounted(T7)
     assert _choose(nas, (T7, "T7")).status_code == 200
@@ -144,7 +144,7 @@ def test_a_drive_pulled_out_while_it_was_mounted_can_stay_too(nas, monkeypatch):
     monkeypatch.setattr(os, "makedirs", makedirs)
     assert _choose(nas, (T7, "T7"), ("/mnt/@usb/sde1", "Films")).status_code == 200
     assert _on_the_list(nas) == [(T7, "T7"), ("/mnt/@usb/sde1", "Films")]
-    # plugged in again, the NAS has it back, and OneNAS only once it has restarted: any new choice makes it do that
+    # plugged in again, the NAS has it back, and Nasby only once it has restarted: any new choice makes it do that
     _mounted(T7, "/mnt/@usb/sde1", "/mnt/@usb/sdf1")
     assert _choose(nas, (T7, "T7"), ("/mnt/@usb/sde1", "Films"), ("/mnt/@usb/sdf1", "Music")).status_code == 200
     assert _on_the_list(nas) == [(T7, "T7"), ("/mnt/@usb/sde1", "Films"), ("/mnt/@usb/sdf1", "Music")]
@@ -164,7 +164,7 @@ def test_more_volumes_than_onenas_takes_are_refused_not_cut_off(nas):
     # one more, which comes first in the list: the last one used to drop off the end, and its files with it
     r = _choose(nas, (many[0], "v00"), *had)
     assert r.status_code == 400
-    assert r.json()["detail"] == "OneNAS indexes up to 16 volumes besides the main folder. Untick 1 volume."
+    assert r.json()["detail"] == "Nasby indexes up to 16 volumes besides the main folder. Untick 1 volume."
     assert _choose(nas, *[(p, p[-3:]) for p in many]).json()["detail"].endswith("Untick 2 volumes.")
     from onenas import config
     assert _on_the_list(nas) == had and _indexed() == {"v16/a.jpg": ["holiday"]}
@@ -184,7 +184,7 @@ def test_a_list_that_isnt_one_changes_nothing(nas):
 
 
 def _mounts():
-    """What the updater has Docker mount in OneNAS's containers."""
+    """What the updater has Docker mount in Nasby's containers."""
     with open(_state("drives.compose.yml")) as f:
         return [v["source"] for v in json.load(f)["services"]["web"]["volumes"]]
 
@@ -195,12 +195,12 @@ def test_a_volume_the_updater_wont_mount_is_refused_with_the_reason(nas, updater
     _mounted(odd, plain)
     assert {odd, plain} <= {v["path"] for v in nas.get("/api/storage").json()["volumes"]}
     r = _choose(nas, (odd, "Photos 2024"))
-    assert r.status_code == 400 and r.json()["detail"].startswith(f"OneNAS can't mount {odd}: its path has characters other than"), r.text
+    assert r.status_code == 400 and r.json()["detail"].startswith(f"Nasby can't mount {odd}: its path has characters other than"), r.text
     assert _on_the_list(nas) == [] and not os.path.exists(_state("drives.json"))
     assert _choose(nas, (plain, "Films")).status_code == 200                                # a space is nothing special
     updater()
     assert _mounts() == [plain]
-    # one that's on the list from before OneNAS refused them: the updater leaves it out, and the page says why it isn't there
+    # one that's on the list from before Nasby refused them: the updater leaves it out, and the page says why it isn't there
     both = [{"path": odd, "name": "Photos 2024"}, {"path": plain, "name": "Films"}]
     with db.connect() as c:
         db.set_state(c, "drives", json.dumps(both))
@@ -209,11 +209,11 @@ def test_a_volume_the_updater_wont_mount_is_refused_with_the_reason(nas, updater
     assert _mounts() == [plain]
     st = nas.get("/api/storage").json()
     how = {v["path"]: v["how"] for v in st["volumes"]}
-    assert st["pending"] is False and "OneNAS can't mount it: its path has characters other than" in how[odd]
+    assert st["pending"] is False and "Nasby can't mount it: its path has characters other than" in how[odd]
     assert how[plain] == "Indexed as the folder “Films”"
     # unplugged as well, it can't be kept on the list, but it can be taken off
     _mounted(plain)
-    assert _choose(nas, (odd, "Photos 2024"), (plain, "Films")).json()["detail"].startswith(f"OneNAS can't mount {odd}: ")
+    assert _choose(nas, (odd, "Photos 2024"), (plain, "Films")).json()["detail"].startswith(f"Nasby can't mount {odd}: ")
     assert _choose(nas, (plain, "Films")).status_code == 200
 
 
@@ -256,7 +256,7 @@ def test_onenas_goes_back_to_the_volumes_it_had_when_docker_refuses_a_choice(nas
     refused = f"Error response from daemon: error while creating mount source path '{films}': mkdir {films}: file exists"
 
     def started():
-        """The volumes Docker was to start OneNAS with, each time since the last look."""
+        """The volumes Docker was to start Nasby with, each time since the last look."""
         tries = [json.loads(x)["services"] for x in (tmp_path / "started").read_text().splitlines()]
         (tmp_path / "started").unlink()
         return [[v["source"] for v in t["web"]["volumes"]] if t else [] for t in tries]
@@ -279,7 +279,7 @@ def test_onenas_goes_back_to_the_volumes_it_had_when_docker_refuses_a_choice(nas
     updater(refused, about="@usb")
     assert started() == [[T7, films], [T7], [T7], []] and now() == (True, refused)       # (this Docker names the same one each time)
     assert _on_the_list(nas) == [(T7, "T7"), (films, "Films")]
-    # and the list from before is something to apply again, not what OneNAS is running with
+    # and the list from before is something to apply again, not what Nasby is running with
     assert _choose(nas, (T7, "T7")).status_code == 200
     assert now() == (True, None)
     updater()
@@ -318,8 +318,8 @@ def test_an_updater_that_stopped_isnt_taken_for_one_thats_there(nas):
 
 # ---------------------------------------------------------------- a volume that's taken off the list
 class _Drive:
-    """T7, on the list and mounted in OneNAS's containers, with three files on it that OneNAS has read in. A volume that's
-    taken off the list stays mounted until the updater has started OneNAS again."""
+    """T7, on the list and mounted in Nasby's containers, with three files on it that Nasby has read in. A volume that's
+    taken off the list stays mounted until the updater has started Nasby again."""
 
     def __init__(self, cl, monkeypatch):
         from onenas import config
@@ -343,7 +343,7 @@ class _Drive:
         return sorted(_indexed(), key=lambda p: (p == "keep.txt", p))
 
     def unmounted(self):
-        """OneNAS has started again without it: the empty folder it was mounted on is what's left."""
+        """Nasby has started again without it: the empty folder it was mounted on is what's left."""
         import shutil
         shutil.rmtree(self.top)
         os.mkdir(self.top)
@@ -386,7 +386,7 @@ def test_a_volume_taken_off_the_list_isnt_read_in_again_while_its_still_mounted(
 
 def test_a_choice_made_while_a_volumes_files_are_leaving_waits_for_that(nas, drive, monkeypatch):
     """They can take minutes to leave the index, longer than an app waits for its answer: Save is pressed again, perhaps
-    with another volume ticked. OneNAS is started again when they're all out, and with the last choice."""
+    with another volume ticked. Nasby is started again when they're all out, and with the last choice."""
     from onenas import storage
     films = "/mnt/@usb/sde1"
     _mounted(T7, films)
@@ -486,7 +486,7 @@ def test_onenas_starts_while_files_are_still_to_be_forgotten(nas, drive, monkeyp
     _tidied()                                                           # it fails once more, and stands in nobody's way
     monkeypatch.setattr(storage, "forget", lambda c, name: go_on.wait(10) and forget(c, name))
     storage.start()
-    assert len(drive.known()) == 4                                      # OneNAS is there, and at it
+    assert len(drive.known()) == 4                                      # Nasby is there, and at it
     go_on.set()
     _tidied()
     drive.scan()
@@ -500,7 +500,7 @@ def _tidied():
 
 
 def test_a_volume_on_the_list_never_counts_as_taken_off(nas, drive):
-    """Whatever else is written down about it: what OneNAS knows about its files is at stake."""
+    """Whatever else is written down about it: what Nasby knows about its files is at stake."""
     from onenas import db
     with db.connect() as c:
         db.set_state(c, "drives_removed", '["T7"]')
@@ -619,7 +619,7 @@ def test_adding_a_onedrive_leaves_the_others_as_they_are_by_then(nas, rclone, mo
 
 
 def _program(folder, name, does):
-    """A stand-in for a program OneNAS runs, first on the PATH."""
+    """A stand-in for a program Nasby runs, first on the PATH."""
     folder.mkdir(exist_ok=True)
     (folder / name).write_text("#!/bin/sh\n" + does)
     (folder / name).chmod(0o755)
@@ -629,9 +629,9 @@ def test_a_cloud_drive_that_cant_be_tested_says_why(nas, tmp_path, monkeypatch):
     from onenas import cloud
     _add(nas, "Photos", "p")
     path = os.environ["PATH"]
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))                   # a OneNAS without rclone in it
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))                   # a Nasby without rclone in it
     r = nas.post("/api/cloud/Photos/test")
-    assert r.status_code == 200 and r.json() == {"ok": False, "message": "rclone isn't in this OneNAS yet. Update OneNAS, then test again."}
+    assert r.status_code == 200 and r.json() == {"ok": False, "message": "rclone isn't in this Nasby yet. Update Nasby, then test again."}
     # one that gets a new token and then hears nothing more, as on a NAS that can't reach the internet
     _program(tmp_path / "bin", "rclone", """sed -i.bak 's/"p"/"p refreshed"/' "$2"; exec sleep 30\n""")
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{path}")

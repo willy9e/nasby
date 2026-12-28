@@ -137,13 +137,15 @@ def test_two_do_the_same_at_the_same_moment(nas, other, monkeypatch, act):
         "trashed": ("fs/trash", file, gone), "a folder trashed": ("fs/trash", folder, '"trashed":0'), "moved": ("fs/move", {**file, "to": "C/To"}, gone),
         "put back": ("trash/restore", {"paths": ["_to_delete/C/Box/x.jpg"]}, not_there),
         "a folder put back": ("trash/restore", {"paths": ["_to_delete/C/Box"]}, not_there), "undone": (f"moves/{_move_id()}/undo", {}, gone)}[act]
+    # Two undos of one move take turns (organize.undo), so there it's somebody at the Trash page who is quicker
+    theirs = ("trash/restore", {"paths": ["_to_delete/C/Box/x.jpg"]}) if act == "undone" else (url, body)
     moves = len(_rows("SELECT * FROM moves"))
     with monkeypatch.context() as m:
-        came = _cut_as(m, "_begin", lambda: elsewhere(other, nas, f"cl.post('/api/{url}', json={body!r})"), False)
+        came = _cut_as(m, "_begin", lambda: elsewhere(other, nas, f"cl.post('/api/{theirs[0]}', json={theirs[1]!r})"), False)
         r = nas.post(f"/api/{url}", json=body)
     assert came and says in r.text, r.text
     _settle(monkeypatch)
-    assert len(_rows("SELECT * FROM moves")) == moves + (act != "undone")       # (what's undone has its own row)
+    assert len(_rows("SELECT * FROM moves")) == moves + 1
     now = "C/To/x.jpg" if act == "moved" else "C/Box/x.jpg"
     if act.endswith("trashed"):
         assert _places()[0][b"what C/Box/x.jpg holds"] == [f"_to_delete/{now}"]
@@ -264,8 +266,8 @@ def test_what_is_kept_couldnt_go_ahead(nas, monkeypatch, kind):
 
 @pytest.mark.parametrize("kind", ["filed", "undone", "put_back_undone"])
 def test_the_next_one_of_that_name_has_come_since(nas, other, monkeypatch, kind):
-    """A scanner calls everything it makes scan.jpg, and goes on while OneNAS is being updated. So what's there by that name isn't what
-    was just on its way when OneNAS was stopped: it would get all that's known about that one, and that one nothing."""
+    """A scanner calls everything it makes scan.jpg, and goes on while Nasby is being updated. So what's there by that name isn't what
+    was just on its way when Nasby was stopped: it would get all that's known about that one, and that one nothing."""
     from onenas import files, organize
     way = KINDS[kind][0](nas, "K0", "")
     [(i, (old, new))] = way.files.items()
@@ -482,7 +484,7 @@ def test_a_scan_in_a_folder_thats_on_its_way_is_made_searchable_later(nas, monke
 @pytest.mark.parametrize("way", ["into it", "out of it"])
 @pytest.mark.parametrize("act", FOLDER)
 def test_a_folder_goes_elsewhere_while_a_file_of_it_has_to_wait(nas, other, monkeypatch, act, way):
-    """OneNAS was stopped right after a file had got into a folder, or out of it to another drive, and what's noted about that can't be
+    """Nasby was stopped right after a file had got into a folder, or out of it to another drive, and what's noted about that can't be
     settled yet: the drive isn't connected, or a backup was restored and nobody has said that the files are here. The folder goes
     elsewhere meanwhile, with what's in it."""
     from onenas import db, files, storage
@@ -718,6 +720,8 @@ def test_what_goes_there_another_way_is_known_there(nas, act, way):
     if act == "approved":
         known[x][1]["suggestions"] = _about(x)[1]["suggestions"]
         assert known[x][1]["suggestions"][-1]["to_path"] == now
+    if act == "a file moved in":                                # what waits in Review for it goes by where it is now
+        known[x][1]["suggestions"] = [{**r, "from_path": now} if r["status"] == "pending" else r for r in known[x][1]["suggestions"]]
     assert _at(now) == (x if "x.jpg" in now else b if "b.jpg" in now else i) and {n: _about(n) for n in known} == known
 
 
@@ -772,7 +776,7 @@ def test_what_was_on_a_drive_doesnt_wait_for_the_main_folder(nas, monkeypatch):
 
 
 def test_the_biggest_folder_of_all_had_just_got_another_name(nas, other, monkeypatch):
-    """None of the files that OneNAS has known longest is where it was, then. The main folder is there all the same."""
+    """None of the files that Nasby has known longest is where it was, then. The main folder is there all the same."""
     from onenas import changes, db, organize, scanner
     ids = [_known(f"Everything/{n}.jpg") for n in range(25)]
     _write("Else/x.txt")
@@ -807,7 +811,7 @@ def test_nothing_is_moved_onto_a_drive_that_isnt_there(nas, monkeypatch):
     assert nas.post("/api/fs/move", json={"item_ids": [x], "folders": ["C/Box"], "to": DISK}).json() == {"moved": 0, "errors": [f"C/x.jpg: {why}", f"C/Box: {why}"]}
     r = nas.post(f"/api/suggestions/{s}/approve", json={})
     assert r.status_code == 409 and r.json()["detail"] == why and _rows("SELECT status FROM suggestions WHERE id = %s", s) == [{"status": "pending"}]
-    # What OneNAS files by itself isn't even tried: fifty of those would be tried again and again, and nothing after them ever filed
+    # What Nasby files by itself isn't even tried: fifty of those would be tried again and again, and nothing after them ever filed
     second = _rows("INSERT INTO suggestions (item_id, from_path, to_path) VALUES (%s, 'C/Box/a.jpg', 'C/To/a.jpg') RETURNING id", box)[0]["id"]
     _run("UPDATE suggestions SET confidence = 1 WHERE status = 'pending'")
     tried = []
@@ -828,7 +832,7 @@ def test_nothing_is_moved_onto_a_drive_that_isnt_there(nas, monkeypatch):
 
 
 def test_its_pulled_out_right_before_a_file_goes_to_it(nas, monkeypatch):
-    """OneNAS had just seen that it's there. The file was copied into the folder underneath then, and the original went."""
+    """Nasby had just seen that it's there. The file was copied into the folder underneath then, and the original went."""
     from onenas import organize, storage
     monkeypatch.setattr(storage, "_is_mounted", lambda full: os.path.exists(os.path.join(full, "here.txt")))
     x, box = _known("C/x.jpg"), _known("C/Box/a.jpg")
@@ -866,7 +870,7 @@ def test_whats_under_a_drive_isnt_taken_for_whats_on_it(nas, monkeypatch, act):
 
 
 def test_its_pulled_out_right_before_a_folder_goes_from_it(nas, monkeypatch):
-    """As above, but OneNAS had just seen that it's there. What goes is what's underneath, and what's known about the files on the drive stays."""
+    """As above, but Nasby had just seen that it's there. What goes is what's underneath, and what's known about the files on the drive stays."""
     from onenas import organize, storage
     monkeypatch.setattr(storage, "_is_mounted", lambda full: os.path.exists(os.path.join(full, "here.txt")))
     ids = {n: _known(f"{DISK}/Phone/{n}.jpg") for n in "ab"}
@@ -906,7 +910,7 @@ def test_its_pulled_out_as_a_scan_on_it_is_made_searchable(nas, monkeypatch):
 
 
 def test_a_new_drive_gets_its_first_file(nas, monkeypatch):
-    """There's nothing on it, and that's how one that isn't connected looks. OneNAS knows of nothing on it either."""
+    """There's nothing on it, and that's how one that isn't connected looks. Nasby knows of nothing on it either."""
     from onenas import db, storage
     x, box = _known("C/x.jpg"), _known("C/Box/a.jpg")
     os.unlink(_full(f"{DISK}/here.txt"))
@@ -922,7 +926,7 @@ def test_a_new_drive_gets_its_first_file(nas, monkeypatch):
 
 
 def _pull_out(underneath=()):
-    """The other drive isn't connected any more, and OneNAS knows that. Where it was there's the empty folder that it leaves, or these
+    """The other drive isn't connected any more, and Nasby knows that. Where it was there's the empty folder that it leaves, or these
     files are in it, which came there since. Gives where the drive is now."""
     from onenas import db
     away = _full(DISK) + "-away"
@@ -947,7 +951,7 @@ def _back(away):
 def test_the_drive_is_pulled_out_as_a_folder_is_copied_to_it(nas, monkeypatch, says):
     """The files are where they were. What was copied by then is on that drive, hidden, and in the way of nobody but whoever wonders
     what the drive is full of: it goes when the drive is back. Not what a move that's still going on is copying there. (When the disk said
-    that the folder it was copying to isn't there, OneNAS made it once more, underneath, and copied all of it there.)"""
+    that the folder it was copying to isn't there, Nasby made it once more, underneath, and copied all of it there.)"""
     from onenas import db, files, organize
     ids = _box("C/Box")
     known = {i: _about(i) for i in ids}
@@ -1041,7 +1045,7 @@ def test_somebody_needs_whats_left_of_a_folder_while_the_drive_is_away(nas, othe
 
 def test_what_arrives_for_a_drive_that_isnt_there_waits_for_it(nas, monkeypatch):
     """A photo from a phone, a file somebody sends or uploads, an email's attachment, a copy of a cloud drive: they went to the empty folder
-    that the drive leaves on the NAS, and were out of sight when it was back. The phone was told that OneNAS has the photo."""
+    that the drive leaves on the NAS, and were out of sight when it was back. The phone was told that Nasby has the photo."""
     from email.message import EmailMessage
 
     from onenas import cloud, config, db, mail, storage
@@ -1069,7 +1073,7 @@ def test_what_arrives_for_a_drive_that_isnt_there_waits_for_it(nas, monkeypatch)
             cloud.sync_all(c)
             return [(r.status_code, r.json().get("detail")) for r in sent], came, json.loads(db.get_state(c, "cloud_status"))["Mine"]
     away = _pull_out()
-    os.makedirs(_full(f"{DISK}/In"))                    # (somebody has made it there since, or OneNAS had)
+    os.makedirs(_full(f"{DISK}/In"))                    # (somebody has made it there since, or Nasby had)
     told, came, how = arrives()
     why = "drive it goes to isn't connected right now"
     assert told == [(409, f"The {why}")] * 3 and why in came and not how["ok"] and why in how["error"] and not copied
@@ -1152,7 +1156,7 @@ def test_a_big_folder_was_renamed_while_onenas_was_off(nas):
 
 
 def _restored():
-    """The NAS has just got a backup's database, as backup.sh leaves it: OneNAS waits until somebody says that the files are here too."""
+    """The NAS has just got a backup's database, as backup.sh leaves it: Nasby waits until somebody says that the files are here too."""
     from onenas import changes, db
     _run("UPDATE items SET added_at = now() - interval '1 day'")
     with db.connect() as c:
@@ -1194,7 +1198,7 @@ def test_after_a_restore_a_look_at_the_inbox_forgets_nothing(nas, monkeypatch):
 
 
 def _files_by_itself(nas, monkeypatch):
-    """A file for an automation, one that OneNAS is sure of, and a PDF that's to be made searchable. Gives their numbers, and a look by each
+    """A file for an automation, one that Nasby is sure of, and a PDF that's to be made searchable. Gives their numbers, and a look by each
     of the three that see to such: what has become of the files then."""
     from onenas import automations, config, db, intake
     d, f, q = _known("C/In/duke.jpg"), _known("C/In/f.jpg"), _known("C/q.pdf")
@@ -1247,7 +1251,7 @@ def test_nothing_is_filed_while_the_main_folder_isnt_there(nas, tmp_path, monkey
 
 
 def test_a_private_folder_gets_its_own_name_and_no_other(nas, other, monkeypatch):
-    """Ann is Anna now, and OneNAS was stopped before her folder was. As that's finished after the start, she signs in, and for who has
+    """Ann is Anna now, and Nasby was stopped before her folder was. As that's finished after the start, she signs in, and for who has
     no folder yet one is made: hers isn't "Anna (2)" for that, which would be nobody's. It has its turn once more."""
     from onenas import accounts, db, organize
     uid = nas.post("/api/accounts", json={"name": "Ann", "password": "Another-Strong-Pass-88", "role": "editor"}).json()["id"]
@@ -1268,7 +1272,7 @@ def _account(nas, name):
 
 @pytest.mark.parametrize("at", ["_noted", "_begin", "_begin+"])
 def test_an_account_and_its_folder_have_the_new_name_or_neither(nas, other, monkeypatch, at):
-    """OneNAS was stopped when Ben was Benno already, and it wasn't written down yet that his folder is to have that name too. He had an
+    """Nasby was stopped when Ben was Benno already, and it wasn't written down yet that his folder is to have that name too. He had an
     empty one from then on, and all that was his was in a folder that's nobody's."""
     uid = _account(nas, "Ben")
     i = _known("Users/Ben/Letters/a.jpg")
@@ -1300,7 +1304,7 @@ def test_an_account_keeps_its_name_while_something_is_on_its_way_out_of_its_fold
 @pytest.mark.parametrize("kind", ["filed", "renamed", "folder_renamed", "folder_trashed", "folder_put_back", "undone"])
 def test_a_move_is_on_the_disk_before_its_told(nas, monkeypatch, kind):
     """A disk writes down a new name when it gets round to it, up to half a minute later, and the database at once. After a power cut
-    in between, the file was where it had been, and OneNAS looked for it at its new place, and forgot it."""
+    in between, the file was where it had been, and Nasby looked for it at its new place, and forgot it."""
     from onenas import organize
     way = KINDS[kind][0](nas, "K0", "")
     written, open_, real = [], {}, {n: getattr(os, n) for n in ("open", "rename", "fsync")}

@@ -70,7 +70,7 @@ def page(p: Path) -> str:
 
 
 # What may open in the page itself. Anything else downloads: a web page or an XML file from the share could
-# run its scripts as OneNAS, with the sign-in of whoever opened it. A list of what's fine, since the kinds
+# run its scripts as Nasby, with the sign-in of whoever opened it. A list of what's fine, since the kinds
 # that aren't are many (.xht, .xsl, .rdf, .svgz…) and differ from one system to the next.
 SHOWN = {"application/pdf", "application/json", "text/plain", "text/csv", "text/markdown", "text/css", "text/vtt", "text/tab-separated-values"}
 
@@ -91,7 +91,7 @@ def file_reply(request: Request, path: str, **kw: Any) -> Response:
     from the file's age. When what it has is still right it's told just that (304), not sent it all again.
     It asks with a tag: FileResponse's, made of the file's date and size, and what the file is sent as. A browser
     that's told "not changed" goes by the kind it kept: page.html, only ever saved, may be called page.txt by now,
-    and shown, and would then run its scripts as a page of OneNAS."""
+    and shown, and would then run its scripts as a page of Nasby."""
     r = FileResponse(path, stat_result=os.stat(path), **kw)
     # Opened on a page of its own, it isn't to be kept at all: Back would show that page out of the browser's memory, without
     # asking. (Not so a PDF: its viewer's page isn't kept, and the preview shows PDFs in a frame, which asks the same way.)

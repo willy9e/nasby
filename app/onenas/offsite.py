@@ -5,7 +5,7 @@ array doesn't take the backups with it.
 Everything sent is encrypted first with a passphrase you choose (rclone crypt: XSalsa20-Poly1305),
 so the storage company can't read it. Without the passphrase the copies can't be restored: keep it
 in your password manager. File names stay readable (onenas-2026-12-21_0300.dump.bin) so you can
-tell copies apart. Only OneNAS's own backup files are ever deleted there, to keep the newest N.
+tell copies apart. Only Nasby's own backup files are ever deleted there, to keep the newest N.
 
 To restore by hand on any computer with rclone, see `README.md` → Off-site backup."""
 import json
@@ -151,12 +151,12 @@ def _rclone(args, timeout=3600):
 def _too_long(seconds):
     """What to say when the time was up: minutes are for a question, hours are for copying."""
     if seconds < 3600:
-        return f"The storage didn't answer in {seconds // 60} minutes, so OneNAS stopped waiting"
+        return f"The storage didn't answer in {seconds // 60} minutes, so Nasby stopped waiting"
     h = seconds // 3600
-    return f"It took longer than {h} hour{'s' if h != 1 else ''}, so OneNAS stopped it"
+    return f"It took longer than {h} hour{'s' if h != 1 else ''}, so Nasby stopped it"
 
 
-# What's wrong with the storage itself, in OneNAS's own words, and what rclone says then
+# What's wrong with the storage itself, in Nasby's own words, and what rclone says then
 AT_FAULT = {"The key ID or secret isn't right, or can't write to that bucket": ("SignatureDoesNotMatch", "InvalidAccessKeyId", "403"),
             "That bucket doesn't exist": ("NoSuchBucket", "404"),
             "The SFTP name or password isn't right": ("ssh: handshake failed", "unable to authenticate"),
@@ -297,8 +297,8 @@ def settle(conn):
     try:
         s = status(conn) or {}               # asked again: one that was just ending has said so by now
         if s.get("state") == "running":
-            again = " OneNAS tries again within minutes." if _to_send(conn) else ""
-            _status(conn, **{**s, "state": "failed", "message": f"Sending {s.get('file') or 'a backup'} was cut short when OneNAS restarted.{again}"})
+            again = " Nasby tries again within minutes." if _to_send(conn) else ""
+            _status(conn, **{**s, "state": "failed", "message": f"Sending {s.get('file') or 'a backup'} was cut short when Nasby restarted.{again}"})
     finally:
         _lock.release()
 
@@ -347,14 +347,14 @@ def test(request: Request):
         raise HTTPException(400, "Fill in where to send backups, and a passphrase of at least 10 characters")
     name = f"onenas-test-{int(time.time())}.txt"
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, name), "w").write("OneNAS off-site test\n")
+        open(os.path.join(d, name), "w").write("Nasby off-site test\n")
         try:
             _rclone(["copy", d, "safe:", "--include", name], timeout=120)
             got = _rclone(["cat", f"safe:{name}"], timeout=120)
             _rclone(["deletefile", f"safe:{name}"], timeout=120)
         except (RuntimeError, Slow) as e:
             raise HTTPException(400, str(e))
-    if "OneNAS off-site test" not in got:
+    if "Nasby off-site test" not in got:
         raise HTTPException(400, "Wrote a test file but couldn't read it back")
     activity.log("system", "Tested off-site backup", request)
     return {"ok": True}

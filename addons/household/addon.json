@@ -1,15 +1,15 @@
 {
   "id": "household",
-  "version": "0.34.1",
+  "version": "0.35.0",
   "name": "Household",
   "icon": "house",
   "summary": "What you own, for an insurance claim, and the upkeep that comes round again.",
   "description": "Inventory: list what you own by room and category, link each item's receipt, photos and manual, and download a claim pack (a spreadsheet plus every file). Fill an item in from a receipt with \u201cAdd to inventory\u201d. Upkeep: the furnace filter, gutters, smoke alarms and the rest, how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up.",
   "files": {
     "addon_household/__init__.py": "505be0e79f7e47c96c335e3eba7225f13619050aec441a0e3c5fecd79662cc22",
-    "addon_household/inventory.py": "982a5a61dd77d282fc837c1a906c54c8b9d6dc21445d6d3c88901842ce878b2c",
+    "addon_household/inventory.py": "59621d6f66b5badcdffba65acdd8c94e100e7c2d1394c943a2195bdcc555b4f0",
     "addon_household/schema.sql": "467cd4d2610f574506ef400ee21326c03e86c8ce07ded82adfd486ac72a823c8",
     "addon_household/upkeep.py": "e0752663522fb04b0b63afc3065c4f47c28562ec43a6b66a5e5063541cada299",
-    "web.js": "f90ca2a20135ed8498cafef88c9ce851d14c04bfcf5b4f084ec08c23574fd7c6"
+    "web.js": "7abc2d12f240d7e2fc39f31bcae31e222c944cc3b1ac49131e5b83e855e85e52"
   }
 }

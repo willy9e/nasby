@@ -22,7 +22,7 @@ export async function viewAutomations() {
   if (!here()) return;
   list = now;
   view().innerHTML = `<div class="toolbar phead"><h2>Automations</h2><span class="right row"><button class="primary" data-act="auNew">New automation</button></span></div>
-    <p class="muted small">When a file arrives, OneNAS does these by itself, once its text has been read. Unlike filing rules, they don't wait for the AI. Moves are in History, where you can undo them.</p>
+    <p class="muted small">When a file arrives, Nasby does these by itself, once its text has been read. Unlike filing rules, they don't wait for the AI. Moves are in History, where you can undo them.</p>
     ${list.map((a, i) => `<div class="card"><div class="row wrap"><button class="toggle ${a.enabled ? "on" : ""}" data-act="auToggle" data-i="${i}" aria-label="${a.enabled ? "Turn off" : "Turn on"}"></button><b class="grow auname">${esc(a.name)}</b>
         <button class="sm" data-act="auRun" data-i="${i}" ${a.enabled ? "" : 'disabled title="Turn it on first"'}>Run on files already here</button><button class="sm" data-act="auEdit" data-i="${i}">Edit</button><button class="sm danger" data-act="auDel" data-i="${i}">Delete</button></div>
       <div class="small" style="margin-top:6px">${sentence(a)}</div>
@@ -90,7 +90,7 @@ export const actions = {
   auNew: () => form({ name: "", match: { ...M }, actions: {} }),
   auIdea: el => form(IDEAS[Number(el.dataset.i)]),
   auEdit: el => form(list[Number(el.dataset.i)]),
-  auToggle: el => guard(async () => { const a = list[Number(el.dataset.i)]; await api(`/api/automations/${a.id}`, { method: "PUT", body: { ...a, enabled: !a.enabled } }); viewAutomations(); }),
+  auToggle: el => guard(async () => { const a = list[Number(el.dataset.i)]; await api(`/api/automations/${a.id}`, { method: "PUT", body: { enabled: !a.enabled } }); viewAutomations(); }),
   auDel: el => guard(async () => { const a = list[Number(el.dataset.i)]; if (!confirm(`Delete “${a.name}”? What it already did stays.`)) return; await api(`/api/automations/${a.id}`, { method: "DELETE" }); viewAutomations(); }),
   auRun: el => guard(async () => { const a = list[Number(el.dataset.i)], t = await api<{ matched: number }>("/api/automations/test", { method: "POST", body: a });
     if (!t.matched) { toast("No files here match it"); return; }
@@ -99,6 +99,7 @@ export const actions = {
   rmAdd: el => { const id = Number(el.dataset.item), ends = el.dataset.ends ?? "", bg = document.createElement("div"); bg.className = "modal-bg";
     bg.innerHTML = `<form class="modal" style="max-width:420px"><h3 style="margin-top:0">Remind me about this file</h3><div class="field"><label>About</label><input name="text" maxlength="200" placeholder="Renew it"></div>
       <div class="grid2"><div class="field"><label>On</label><input name="on" type="date"></div>${ends ? `<div class="field"><label>Or days before it ends (${fmtDate(ends)})</label><input name="before" type="number" min="0" max="3650" placeholder="30"></div>` : ""}</div>
+      <p class="small muted">Everybody who can see this file sees the reminder.</p>
       <div class="row" style="justify-content:flex-end"><button type="button" data-act="closeModal">Cancel</button><button class="primary">Save</button></div></form>`;
     document.body.appendChild(bg); field("[name=text]", bg).focus();
     need(bg.querySelector("form"), "The form").onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target as HTMLFormElement)) as Record<string, string>;

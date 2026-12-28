@@ -1,15 +1,20 @@
-"""Locked folders: for IDs, tax returns, medical papers. OneNAS doesn't index what's inside (so it
+"""Locked folders: for IDs, tax returns, medical papers. Nasby doesn't index what's inside (so it
 isn't in search, Ask, the AI, alerts, Home or the database at all), nothing in them can be shared
-or moved by OneNAS, and opening one asks for the password again. It stays open in that browser for
+or moved by Nasby, and opening one asks for the password again. It stays open in that browser for
 10 minutes. Only the owner sees them; other accounts don't.
 
-Locking a folder forgets everything OneNAS had indexed inside it, along with its thumbnails. The
+Locking a folder forgets everything Nasby had indexed inside it, along with its thumbnails. The
 files themselves don't change, and other apps on the NAS (Immich, a file manager) still see them."""
+import ctypes
+import hashlib
 import json
 import mimetypes
 import os
 import posixpath
 import re
+import stat
+import struct
+import sys
 import time
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -63,7 +68,7 @@ def _meant(path: str) -> str | None:
 
 def _moved_to(conn, f: str) -> str:
     """Where the folder is by now that was locked at `f`: there, or where a link in its place leads. That can be some other
-    folder too, one that took in its files, say. A folder of another name that OneNAS knows files in is taken for that:
+    folder too, one that took in its files, say. A folder of another name that Nasby knows files in is taken for that:
     nobody locked it, and with its files all that's known about them would be forgotten."""
     at = _meant(f) or f
     was, now = (accounts._alike(posixpath.basename(p)) for p in (f, at))
@@ -85,7 +90,7 @@ def follow(conn) -> None:
 def volumes_chosen(conn, was: list[dict[str, str]], now: list[dict[str, str]]) -> None:
     """There's another list of volumes in Drives & folders. What's locked on one whose folder has another name on it is locked
     by the new path as well, or the next scan would read it in for everybody. By the old one too: the volume is there until
-    OneNAS has started again, and What changed and History name its files by it. One that's taken off the list with something
+    Nasby has started again, and What changed and History name its files by it. One that's taken off the list with something
     locked on it is remembered (locked_volumes), as it can come back under another name."""
     from . import storage
     lst, known, same = folders(conn), [*was, *storage.configured(conn, "locked_volumes")], storage.same_volume
@@ -111,14 +116,17 @@ def _change(conn, new) -> None:
         db.set_state(conn, "locked_folders", json.dumps(sorted(new(folders(conn)))))
 
 
-def as_there(conn, place: str, to: str) -> list[str]:
+def as_there(conn, place: str, to: str, out_of: str | None = None) -> list[str]:
     """A folder is about to be put back into another one (`to`) from a copy of what was at `place`: what's locked there is locked
     in `to` as well, before anything of it comes, or it would lie open beside the locked one, be read and turn up in searches.
-    Gives back what was locked for it, for not_there() once all has come."""
+    `out_of`: the folder on the NAS that it is now, in the Trash; only what's in that one is locked then. Gives back what was
+    locked for it, for not_there() once all has come."""
     lst = folders(conn)
     here = [os.path.join(to, *f.split("/")[place.count("/") + 1:]) for f in lst if accounts._in(f, [place])]
     if to not in here and is_locked(conn, place, lst):
         here.append(to)
+    here = [f for f in here if not is_locked(conn, f, lst)
+            and (out_of is None or os.path.isdir(os.path.join(config.DATA_ROOT, out_of + f[len(to):])))]
     if here:
         _change(conn, lambda now: {*now, *here})
     return here
@@ -129,6 +137,110 @@ def not_there(conn, here: list[str]) -> None:
     gone = {f for f in here if not os.path.isdir(os.path.join(config.DATA_ROOT, f))}
     if gone:
         _change(conn, lambda now: set(now) - gone)
+
+
+# A lock goes by the folder's path, as scans do. When the folder is renamed or moved over the network, in Finder or Explorer, no link
+# is left in its place, and under its new name it would be open to all. On its disk it's the same folder still, with the same number:
+# that's written down with the lock (mark), and a scan that comes by a folder of that number locks it there as well (scanner.Locks.moved).
+# The number is given out again once the folder is deleted. When it was made is written down too, then, which tells it from the next
+# one. Not every disk says that: there it's what was in it that tells, MARKED things at most, and none by its name, as nothing in a
+# locked folder is written down by name. A lock can have had more than one folder at its place (a new one was made there by the old
+# name), and goes on knowing the last few (MARKS).
+MARKED, MARKS = 32, 4
+
+
+def marks(conn) -> dict:
+    """{"at": the end of the last full scan, "of": {lock: [[device, number, when it was made, [what was in it]], ...]}}"""
+    try:
+        v = json.loads(db.get_state(conn, "locked_marks") or "{}")
+        return {"at": str(v["at"]), "of": {str(f): [[int(dev), int(n), int(at), [str(x) for x in has]] for dev, n, at, has in lst] for f, lst in v["of"].items()}}
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return {"at": None, "of": {}}
+
+
+def made(rel: str, st: os.stat_result) -> int:
+    """When this folder was made, as its disk has it, in millionths of a second. 0 when that isn't to be had: some disks don't
+    write it down, and an old system doesn't say."""
+    if sys.platform != "linux":
+        return int(getattr(st, "st_birthtime", 0) * 1_000_000)
+    # Python doesn't ask Linux for this, so it's asked here: statx, with AT_FDCWD, AT_SYMLINK_NOFOLLOW, and STATX_INO and STATX_BTIME
+    libc, said = ctypes.CDLL(None), ctypes.create_string_buffer(256)
+    if not hasattr(libc, "statx") or libc.statx(-100, os.fsencode(os.path.join(config.DATA_ROOT, rel)), 0x100, 0x900, said) != 0:
+        return 0
+    has, number, at, part = struct.unpack_from("=I28xQ40xqI", said)
+    return at * 1_000_000 + part // 1000 if has & 0x800 and number == st.st_ino else 0
+
+
+def things(rel: str, number: int) -> list[str]:
+    """What's in the folder at `rel` that has this number, each as a mark that doesn't give its name away."""
+    from . import scanner
+    try:
+        names = [n for n in os.listdir(os.path.join(config.DATA_ROOT, rel)) if not n.startswith(".") and not scanner.excluded(n)]
+    except OSError:
+        return []
+    return sorted(hashlib.sha256(f"{number}/{n}".encode("utf-8", "surrogateescape")).hexdigest()[:10] for n in names)
+
+
+def mark(conn, only: list[str] | None = None, scanned: bool = False) -> None:
+    """Writes down which folder is at the place of each lock, or of these: right after a lock, and after each full scan (`scanned`).
+    What isn't at its place keeps the mark it has. One that's locked where it is now isn't looked for by another lock any more,
+    or it couldn't be opened again there. Not of a whole drive: that's known by its disk (volumes_chosen)."""
+    from . import storage
+    here = {}
+    for f in set(folders(conn) if only is None else only) - {d["name"] for d in storage.configured(conn)}:
+        full = os.path.join(config.DATA_ROOT, f)
+        try:
+            st, up = os.lstat(full), os.stat(os.path.dirname(full))
+        except OSError:
+            continue
+        # some drivers give all folders of a drive one number, which says nothing then
+        if stat.S_ISDIR(st.st_mode) and (st.st_dev, st.st_ino) != (up.st_dev, up.st_ino):
+            here[f] = [st.st_dev, st.st_ino, made(f, st), things(f, st.st_ino)[:MARKED]]
+    taken = [m[:2] for m in here.values()]
+    with conn.transaction():
+        conn.execute("SELECT 1 FROM state WHERE key = 'locked_folders' FOR UPDATE")        # one after the other, as for the list (_change)
+        was, of = marks(conn), {}
+        for f in folders(conn):
+            known = [m for m in was["of"].get(f, []) if m[:2] not in taken]
+            if f in here and any(here[f][2:]):      # (the same number on another device: the disk has a new one since the NAS was started)
+                known = [here[f], *(m for m in known if m[1] != here[f][1])]
+            if known:
+                of[f] = known[:MARKS]
+        at = was["at"]
+        if scanned or not at:
+            at = conn.execute("SELECT now() AS t").fetchone()["t"].isoformat()      # the database's clock, as for a file's seen_at
+        db.set_state(conn, "locked_marks", json.dumps({"at": at, "of": of}, sort_keys=True) if of else None)
+
+
+def along(conn, f: str, to: str) -> bool:
+    """A scan has found the folder that was locked at `f`: it's at `to` now. It's locked there too, with what was locked inside it, and
+    what's known of it there already is forgotten, as by any lock. The one at `f` stays on the list. False when that isn't
+    locked any more by this moment, and so neither is the other."""
+    new: list[str] = []
+
+    def add(held: list[str]) -> list[str]:
+        if f in held:
+            inside = [to + g[len(f):] for g in held if g.startswith(f + "/")]
+            new.extend(p for p in (to, *inside) if p not in held and os.path.isdir(os.path.join(config.DATA_ROOT, p)))
+        return [*held, *new]
+    with conn.transaction():
+        _change(conn, add)
+        mark(conn, new)
+    if not new:
+        return is_locked(conn, to)
+    forget(conn, to)
+    # (an Admin isn't shown a line with "locked folder" in it: activity.list_activity)
+    activity.log("security", f"Locked {to} too: it's the locked folder {f}, which was renamed or moved outside Nasby", conn=conn, who="")
+    return True
+
+
+def in_trash(conn, f: str) -> bool:
+    """Is the folder that's locked at `f` in the Trash, by itself or with the one it's in? It comes back to there (files._was_in)."""
+    from . import files
+    ways = organize._text([f[:i] for i, ch in enumerate(f) if ch == "/"] + [f])
+    went = conn.execute(f"SELECT DISTINCT to_path || substr(%s, length(from_path) + 1) AS at FROM {organize.MOVED} WHERE from_path = ANY(%s) AND starts_with(to_path, %s)",
+                        (f, ways, files.TRASH + "/")).fetchall()
+    return any(os.path.isdir(os.path.join(config.DATA_ROOT, r["at"])) and files._was_in(conn, r["at"]) == f for r in went)
 
 
 def forget(conn, f):
@@ -200,7 +312,7 @@ def named(conn, request, rows, key="path"):
     return [r for r in rows if not is_locked(conn, at(r[key]), shut)]
 
 
-# The fields of what goes through unsaid that hold a word of OneNAS's own, or a time: a folder can be called Text, Done or 2026, too.
+# The fields of what goes through unsaid that hold a word of Nasby's own, or a time: a folder can be called Text, Done or 2026, too.
 # And how the Admin's own browser looks, which came from there
 OWN_WORDS = frozenset(("format", "field", "match_type", "by", "kind", "state", "night", "at", "made", "browser"))
 
@@ -254,13 +366,13 @@ def lock(request: Request, body: dict = Body(...)):
     _owner()
     rel = _meant(str(body.get("path") or ""))
     if not rel:
-        raise HTTPException(400, "Pick a folder inside OneNAS")
+        raise HTTPException(400, "Pick a folder inside Nasby")
     try:
         # In its turn: it, or a folder it's in, may be on its way to another place (to another drive that takes a while),
         # and the old one would be locked
         with organize.on_its_way(rel), db.connect() as c:
             if not os.path.isdir(os.path.join(config.DATA_ROOT, rel)):
-                raise HTTPException(400, "Pick a folder inside OneNAS")
+                raise HTTPException(400, "Pick a folder inside Nasby")
             lst = folders(c)
             if any(rel == f or rel.startswith(f + "/") for f in lst):          # to the letter, as scans go by it
                 return {"folders": lst}
@@ -268,13 +380,15 @@ def lock(request: Request, body: dict = Body(...)):
             # before this one, and would be open to all when this one isn't to be locked any more
             _change(c, lambda held: [f for f in held if f.count("/") > rel.count("/") or not accounts._in(f, [rel])] + [rel])
             n, lst = forget(c, rel), folders(c)
+            mark(c, [rel])
+            db.set_state(c, "scan_requested", "1")          # if the NAS shows it at a second place, a scan finds that and shuts it there (scanner.Locks)
     except organize.MoveError as e:
         raise HTTPException(409, str(e)) from None
     activity.log("security", f"Locked {rel} (forgot {n} indexed file{'s' if n != 1 else ''})", request)
     return {"folders": sorted(lst), "forgot": n}
 
 
-@router.post("/api/locked/remove")
+@router.post("/api/locked/remove", dependencies=[Depends(auth.one_try)])
 def unlock_for_good(request: Request, body: dict = Body(...)):
     _owner()
     _need_password(request, body.get("password"))
@@ -284,7 +398,7 @@ def unlock_for_good(request: Request, body: dict = Body(...)):
         _change(c, lambda held: [f for f in held if f != rel and (at is None or _meant(f) != at)])
         db.set_state(c, "scan_requested", "1")
         lst = folders(c)
-    activity.log("security", f"Stopped locking {at or rel}; OneNAS will index it again", request)
+    activity.log("security", f"Stopped locking {at or rel}; Nasby will index it again", request)
     return {"folders": lst}
 
 
@@ -308,10 +422,11 @@ def close_locked(request: Request):
 
 
 def _inside(conn, request, rel):
-    from . import files
+    from . import files, scanner
     _owner()
     rel = organize.safe_rel((rel or "").strip("/"), exact=True)
-    if not rel or not any(is_locked(conn, at) for at in (rel, files._leads(rel))):          # a link may lead in there
+    shut = [*folders(conn), *scanner.locked_roads(conn)]        # another road to a locked drive too, also while the drive isn't connected
+    if not rel or not any(is_locked(conn, at, shut) for at in (rel, files._leads(rel))):    # a link may lead in there
         raise HTTPException(404, "not found")
     if not is_open(conn, request):
         raise HTTPException(423, "Locked. Enter your password to open it.")
@@ -324,6 +439,7 @@ def _inside(conn, request, rel):
 
 @router.get("/api/locked/list")
 def list_inside(request: Request, path: str = Query(..., max_length=4000)):
+    from . import scanner
     with db.connect() as c:
         rel, full = _inside(c, request, path)
     if not os.path.isdir(full):
@@ -331,7 +447,7 @@ def list_inside(request: Request, path: str = Query(..., max_length=4000)):
     out = {"path": rel, "folders": [], "files": []}
     with os.scandir(full) as it:
         for e in sorted(it, key=lambda e: e.name.lower()):
-            if e.name.startswith("."):
+            if e.name.startswith(".") or not scanner.is_text(e.name):
                 continue
             try:
                 st = e.stat(follow_symlinks=False)

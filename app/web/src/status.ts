@@ -3,7 +3,8 @@ import { integrityCard } from "./safety";
 import type { Integrity, Storage } from "./api-types";
 import { poolsCard } from "./storage";
 import type { Actions, Backups, DriveHealth, Intake, Move, Stats } from "./types";
-import { KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
+import { $$, KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
+import { atWork, nFiles } from "./items";
 import { can, mayOpen, parseHash, renderNav, renderSideFoot } from "./router";
 import { backupsReload } from "./settings";
 import { S, onPage, view } from "./state";
@@ -40,12 +41,14 @@ async function historyPart(older: boolean) {
 }
 
 function drawHistory() {
-  const list = past.list;
+  const list = past.list, days = pref("history.days");
+  // The lists of files that were open stay open: after an Undo in one of them, the next file to put back may be in the same list
+  const shown = new Set($$<HTMLDetailsElement>("details[data-b]").filter(d => d.open).map(d => d.dataset.b));
   // "What changed" is a page of its own, and on the web the owner's: its button is for whoever can open it
-  view().innerHTML = `<div class="toolbar phead"><h2>History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">What changed on the NAS</a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length) : `
+  view().innerHTML = `<div class="toolbar phead"><h2>History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">What changed on the NAS</a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length, shown.has(m.batch ?? "")) : `
     <tr><td class="small">${fmtDateTime(m.moved_at)}</td><td class="small">${esc(m.from_path)}</td><td class="small">${esc(m.to_path)}</td>
     <td>${m.undone_at ? '<span class="muted small">undone</span>' : `<button class="sm" data-act="undo" data-id="${m.id}">Undo</button>`}</td></tr>`).join("")}</table></div>
-    ${past.more ? `<div class="row" style="justify-content:center"><button class="sm" data-act="historyOlder">Show older</button></div>` : ""}` : emptyHTML("history", "No files moved yet")}`;
+    ${past.more ? `<div class="row" style="justify-content:center"><button class="sm" data-act="historyOlder">Show older</button></div>` : ""}` : emptyHTML("history", days >= 3650 ? "No files moved yet" : `No files moved in the last ${days.toLocaleString()} days`, "Files that are moved, renamed or deleted show here, and can be put back.")}`;
 }
 
 /** After an Undo: the moves it took back are marked in the rows that are shown, and those are drawn again. Asked anew, the NAS would
@@ -56,14 +59,15 @@ function historyUndone(which: (m: Move) => boolean, here: () => boolean) {
   if (here()) drawHistory();
 }
 
-/** Files renamed or moved in one go: by Rename, or by asking ("move all 2024 bills to Taxes"). Renamed ones stayed in their
- *  folders. Undo takes them all back: the page has all of them, however many there are. */
-function batchRow(m: Move, all: Move[], open: number) {
+/** Files renamed or moved in one go: by Rename, by asking ("move all 2024 bills to Taxes"), or ticked and moved in Browse. Renamed
+ *  ones stayed in their folders. Undo takes them all back: the page has all of them, however many there are. In the list of them
+ *  each has an Undo of its own, for the one that should have stayed. */
+function batchRow(m: Move, all: Move[], open: number, shown: boolean) {
   const moved = all.some(x => dirOf(x.from_path) !== dirOf(x.to_path));
   const name = (p: string) => esc(p.split("/").pop()), place = (p: string) => esc(dirOf(p) || "the top folder");
   return `
     <tr><td class="small">${fmtDateTime(m.moved_at)}</td><td class="small" colspan="2"><b>${moved ? "Moved" : "Renamed"} ${all.length.toLocaleString()} file${all.length === 1 ? "" : "s"}</b>, e.g. ${name(m.from_path)} → ${moved ? place(m.to_path) : name(m.to_path)}
-      <details class="small"><summary class="muted">show all</summary>${all.map(x => `<div>${esc(x.from_path)} → ${moved ? esc(x.to_path) : name(x.to_path)}${x.undone_at ? ' <span class="muted">(undone)</span>' : ""}</div>`).join("")}</details></td>
+      <details class="small" data-b="${esc(m.batch)}"${shown ? " open" : ""}><summary class="muted">show all</summary>${all.map(x => `<div>${esc(x.from_path)} → ${moved ? esc(x.to_path) : name(x.to_path)}${x.undone_at ? ' <span class="muted">(undone)</span>' : open > 1 ? ` <a href="javascript:void 0" data-act="undo" data-id="${x.id}">Undo</a>` : ""}</div>`).join("")}</details></td>
     <td>${open ? `<button class="sm" data-act="undoBatch" data-b="${esc(m.batch)}" data-n="${open}"${moved ? ' data-moved="1"' : ""}>Undo${open > 1 ? ` all ${open.toLocaleString()}` : ""}</button>` : '<span class="muted small">undone</span>'}</td></tr>`;
 }
 
@@ -103,7 +107,7 @@ export async function viewStatus() {
     ${s.errors.length && !H("errors") ? `<div class="card"><b>Recent errors</b> <span class="muted">(${(by.error || s.errors.length).toLocaleString()} total)</span><table>${s.errors.map(e => `<tr><td class="small">${esc(e.path)}</td><td class="small err">${esc(e.error)}</td></tr>`).join("")}</table></div>` : ""}`;
 }
 
-// OneNAS's own backups (the database and .env), made by the backup container
+// Nasby's own backups (the database and .env), made by the backup container
 export function backupCard(b: Backups) {
   const st = b.status || {}, last = b.files[0];
   const when = (d: string) => fmtDateTime(d);
@@ -111,10 +115,10 @@ export function backupCard(b: Backups) {
   const old = age !== null && age > 2;
   const state = !b.online || st.state === "failed" || (b.verify && !b.verify.ok) || old ? stateChip("warn", "needs attention")
     : st.state === "running" ? stateChip("good", "backing up now…") : last ? stateChip("good", "no problems") : stateChip("off", "no backups yet");
-  const wrong = !b.online ? `<div class="small" style="margin-top:4px">The part that makes OneNAS's backups isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the backup service).")}`
+  const wrong = !b.online ? `<div class="small" style="margin-top:4px">The part that makes Nasby's backups isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in Nasby's folder once; it adds the missing part (the backup service).")}`
     : st.state === "failed" ? `<div class="err small" style="margin-top:4px">Last backup failed: ${esc(st.message || "")}</div>` : "";
   const running = b.online && st.state === "running" ? `<div class="small" style="margin-top:4px">Backing up now…</div>` : "";
-  return `<div class="card"><b>Backups of OneNAS</b> ${state}${wrong}${running}
+  return `<div class="card"><b>Backups of Nasby</b> ${state}${wrong}${running}
     <div class="small" style="margin-top:4px">${last
       ? `Last: <b>${esc(last.day)} ${esc(last.time)}</b> (${fmtBytes(last.bytes)})${old ? ' <span class="err">· more than 2 days old</span>' : ""} · ${b.count} kept (newest ${b.keep}), ${fmtBytes(b.total_bytes)} in all`
       : "No backups yet."} ${b.online ? '<button class="sm" data-act="backupNow">Back up now</button>' : ""}</div>
@@ -123,7 +127,7 @@ export function backupCard(b: Backups) {
         : `${stateChip("warn", "restore check failed")} ${esc(b.verify.message || "")} (${when(b.verify.at ?? "")})`)
       : "The newest backup hasn't been test-restored yet."} ${b.online ? '<button class="sm" data-act="verifyNow">Test a restore now</button>' : ""}
       <span class="muted">Checked by itself every ${b.verify_days || 30} days.</span></div>` : ""}
-    <div class="muted small" style="margin-top:4px">Every night at ${esc(String(b.hour))}:00: OneNAS's database (tags, summaries, filing history, settings) and its <code>.env</code>, into ${esc(b.dir)}. Your files aren't copied. Set <code>BACKUP_DIR</code> in <code>.env</code> to another disk so a failed drive can't take them too.${st.at && st.state === "done" ? ` Last run ${when(st.at)}.` : ""}</div></div>`;
+    <div class="muted small" style="margin-top:4px">Every night at ${esc(String(b.hour))}:00: Nasby's database (tags, summaries, filing history, settings) and its <code>.env</code>, into ${esc(b.dir)}. Your files aren't copied. Set <code>BACKUP_DIR</code> in <code>.env</code> to another disk so a failed drive can't take them too.${st.at && st.state === "done" ? ` Last run ${when(st.at)}.` : ""}</div></div>`;
 }
 
 // Each drive's SMART health, read by the health container
@@ -140,7 +144,7 @@ export function drivesCard(h: DriveHealth) {
   const part = (title: string, ds: DriveHealth["drives"]) => ds.length ? `<h4 class="muted small" style="margin:12px 0 0">${title} (${ds.length})</h4>${list(ds)}` : "";
   // the container isn't running: old reports say nothing about the drives now
   const off = !h.online && !h.note?.includes("DRIVE_HEALTH=off");
-  const stopped = off ? `<div class="small" style="margin-top:4px">The drives aren't being checked now${h.checked ? `, not since ${fmtDateTime(h.checked)}` : ""}.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the health container).")}` : "";
+  const stopped = off ? `<div class="small" style="margin-top:4px">The drives aren't being checked now${h.checked ? `, not since ${fmtDateTime(h.checked)}` : ""}.</div>${howFix("On the NAS, run <code>install.sh</code> in Nasby's folder once; it adds the missing part (the health container).")}` : "";
   return `<div class="card"><div class="row"><span class="grow"><b>Drives</b> ${state}</span>${h.online ? '<button class="sm" data-act="healthNow">Check now</button>' : ""}</div>${stopped}
     ${h.drives.length ? (usb.length ? part(rest.every(d => d.usb === false) ? "Inside the NAS" : "Other drives", rest) + part("Connected by USB", usb) : list(h.drives))
       : off ? "" : `<div class="small muted" style="margin-top:4px">${esc(h.note || "No drive reports yet.")}</div>`}
@@ -149,12 +153,12 @@ export function drivesCard(h: DriveHealth) {
 
 export function intakeCard(ib: Intake) {
   const o = ib.ocr || {};
-  const inbox = ib.inbox ? `<a href="#/browse/${ib.inbox.split("/").map(encodeURIComponent).join("/")}">${esc(ib.inbox)}</a>: ${ib.in_inbox.toLocaleString()} file${ib.in_inbox === 1 ? "" : "s"} waiting${ib.auto_file ? " · auto-filing on" : ""}` : '<span class="muted">Inbox off</span>';
+  const inbox = ib.inbox ? `<a href="#/browse/${ib.inbox.split("/").map(encodeURIComponent).join("/")}">${esc(ib.inbox)}</a>: ${ib.in_inbox.toLocaleString()} file${ib.in_inbox === 1 ? "" : "s"} waiting${ib.auto_file ? " · auto-filing on" : ""}${ib.inbox_error ? `<div class="err small">${esc(ib.inbox_error)}</div>` : ""}` : '<span class="muted">Inbox off</span>';
   const mail = !ib.mail_enabled ? '<span class="muted">Email import off</span>'
     : `Email: ${ib.mail_files.toLocaleString()} attachment${ib.mail_files === 1 ? "" : "s"} from ${ib.mail_emails.toLocaleString()} email${ib.mail_emails === 1 ? "" : "s"} · ${ib.mail_last ? "checked " + fmtDateTime(ib.mail_last) : "not checked yet"} <button class="sm" data-act="mailCheck">Check now</button>${ib.mail_error ? `<div class="err small">${esc(ib.mail_error)}</div>` : ""}`;
   const pdf = `Searchable PDFs: ${(o.done || 0).toLocaleString()} made${o.queued ? ` · ${o.queued.toLocaleString()} in line` : ""}${ocrFailedLine(ib)}${ib.pdf_unchecked ? ` · <button class="sm" data-act="searchableAll">Check ${ib.pdf_unchecked.toLocaleString()} PDFs for scans</button>` : ""}`;
   const state = !ib.online || (ib.mail_enabled && ib.mail_error) ? stateChip("warn", "needs attention") : stateChip("good", "running");
-  const wrong = ib.online ? "" : `<div class="small" style="margin-top:4px">The part that brings in emailed and dropped files isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in OneNAS's folder once; it adds the missing part (the intake container).")}`;
+  const wrong = ib.online ? "" : `<div class="small" style="margin-top:4px">The part that brings in emailed and dropped files isn't running.</div>${howFix("On the NAS, run <code>install.sh</code> in Nasby's folder once; it adds the missing part (the intake container).")}`;
   return `<div class="card"><b>Inbox</b> ${state}${wrong}
     <div class="small" style="margin-top:4px;line-height:1.9">${inbox}<br>${mail}<br>${pdf}</div>${ocrFailedList(ib)}</div>`;
 }
@@ -169,7 +173,7 @@ function ocrFailedList(ib: Intake) {
   const fs = ib.ocr_failed, locked = fs.filter(f => f.lock).length;
   if (!fs.length) return "";
   return `<details class="small" style="margin-top:4px"><summary>${fs.length === 1 ? "Which one, and why" : "Which ones, and why"}</summary>
-    ${locked ? `<div class="muted" style="margin:6px 0">These are locked with a password, so OneNAS can't open them to add searchable text. The files themselves are fine.${can("organize") ? " Click one to type its password, or to skip it." : ""}</div>` : ""}
+    ${locked ? `<div class="muted" style="margin:6px 0">These are locked with a password, so Nasby can't open them to add searchable text. The files themselves are fine.${can("organize") ? " Click one to type its password, or to skip it." : ""}</div>` : ""}
     ${fs.map(f => `<div style="margin:6px 0"><a href="javascript:void 0" data-act="open" data-id="${f.id}" title="${esc(f.path)}">${esc(f.name)}</a>${f.lock === "ask" ? "" : `<div class="${f.lock ? "muted" : "err"}">${esc(ocrWhy(f))}</div>`}</div>`).join("")}</details>`;
 }
 
@@ -188,7 +192,7 @@ export const actions = {
     const n = Number(el.dataset.n), moved = !!el.dataset.moved, here = onPage("history");
     const back = (one: boolean) => moved ? (one ? "where it was" : "where they were") : one ? "to its old name" : "to their old names";
     if (!confirm(`Put the ${n > 1 ? `${n.toLocaleString()} ` : ""}${moved ? "moved" : "renamed"} file${n === 1 ? "" : "s"} back ${back(n === 1)}?`)) return;
-    const r = await api<{ done: number; skipped: { id: number; reason: string }[] }>(`/api/moves/batch/${encodeURIComponent(el.dataset.b ?? "")}/undo`, { method: "POST" });
+    const r = await atWork(`Putting ${nFiles(n)} back…`, () => api<{ done: number; skipped: { id: number; reason: string }[] }>(`/api/moves/batch/${encodeURIComponent(el.dataset.b ?? "")}/undo`, { method: "POST" }));
     toast(`${r.done.toLocaleString()} back ${back(r.done === 1)}${r.skipped.length ? `, ${r.skipped.length} skipped (${r.skipped[0].reason})` : ""}`, 5000);
     const left = new Set(r.skipped.map(x => x.id));
     historyUndone(m => m.batch === el.dataset.b && !left.has(m.id), here);

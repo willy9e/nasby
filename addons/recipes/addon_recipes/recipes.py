@@ -1,4 +1,4 @@
-"""Recipes: OneNAS looks through documents and photos it has read (including the words in photos)
+"""Recipes: Nasby looks through documents and photos it has read (including the words in photos)
 for anything with an ingredients list and steps, and reads each into a recipe: title, ingredients,
 steps, time and servings. Search them by name or ingredient, plan the week's meals, and get one
 shopping list for all of them, with the same ingredient from several recipes put together.

@@ -19,7 +19,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from psycopg.types.json import Jsonb
 
 from . import accounts, activity, config, db, files, livephoto, locked, organize, scanner, sensitive, times
-from .times import years_in  # noqa: F401  (an AI add-on from before OneNAS read all times itself asks for it here)
+from .times import years_in  # noqa: F401  (an AI add-on from before Nasby read all times itself asks for it here)
 
 router = APIRouter()
 LIMIT = 2000
@@ -97,7 +97,7 @@ def _folder(body: dict) -> str | None:
     said = str(body.get("folder") or "")
     folder = organize.picked(said)
     if not folder and said.strip().strip("/"):      # a question falls back to everything; a change mustn't reach further than was said
-        raise HTTPException(400, f"“{said}” isn't a folder OneNAS can use")
+        raise HTTPException(400, f"“{said}” isn't a folder Nasby can use")
     return folder
 
 
@@ -197,8 +197,9 @@ def _there(folder: str) -> str:
 
 def _open_to_moves(c, folder: str) -> None:
     """Refuses, in Browse's words, a folder that a move in Browse doesn't go to either: the Trash (which empties
-    itself), a locked folder, an app's own library, OneNAS's own folders, a place outside the NAS, or a folder that
-    Browse never shows (docker, a NAS's own recycle bin). The next scan would drop the files from the index, for everybody."""
+    itself), a locked folder, an app's own library, Nasby's own folders, a place outside the NAS, or a folder that
+    Browse never shows (docker, a NAS's own recycle bin) or that's left out in Settings. The next scan would drop the files
+    from the index, for everybody."""
     from . import storage
     files._abs(folder)
     files._guard(c, folder + "/x")          # a file in it: of a library's own folder _guard says nothing
@@ -207,7 +208,7 @@ def _open_to_moves(c, folder: str) -> None:
         at = "/".join(parts[:n + 1])
         files._not_ours(at)
         if scanner.excluded(name) or scanner.system_here("/".join(parts[:n]), name, volumes):
-            raise HTTPException(400, f"OneNAS doesn't look inside a folder called “{name}”, so the files wouldn't be found there any more")
+            raise HTTPException(400, f"Nasby doesn't look inside a folder called “{name}”, so the files wouldn't be found there any more")
         full = os.path.join(config.DATA_ROOT, at)
         if os.path.isdir(full):
             continue
@@ -215,6 +216,7 @@ def _open_to_moves(c, folder: str) -> None:
             raise HTTPException(400, f"“{at}” is a file, and files can only go into a folder")
         files._name(name)                   # it would be made: by a name Browse makes too
         files._guard(c, at)
+    files._stays_listed(c, folder)          # nor one that's left out in Settings
 
 
 def _target(c, kind: str, target: str, whole: str = "") -> str:
@@ -222,7 +224,7 @@ def _target(c, kind: str, target: str, whole: str = "") -> str:
     if kind == "move":
         folder = organize.safe_rel(target.strip().strip("/"))
         if not folder:
-            raise HTTPException(400, f"“{target}” isn't a folder OneNAS can use")
+            raise HTTPException(400, f"“{target}” isn't a folder Nasby can use")
         # "To My Documents", "to The Beatles": the folder called so when there is one. "To my Taxes" is Taxes when there isn't.
         # A locked one is there for the owner only: to another account "the Vault" is Vault, though The Vault is there too
         named = organize.safe_rel(whole.strip().strip("/")) if whole else None
@@ -327,7 +329,7 @@ def apply(request: Request, body: dict = Body(...)):
     _allowed()
     p = _asked(str(body.get("text") or "")[:500])
     if not p:
-        raise HTTPException(400, "That isn't a request OneNAS can carry out")
+        raise HTTPException(400, "That isn't a request Nasby can carry out")
     want = _ids(body.get("ids") or [])
     folder = _folder(body)
     with db.connect() as c:
@@ -404,13 +406,16 @@ def undo(aid: int, request: Request):
     "reason"}]}: a moved file whose old place has been taken since (or that is gone) stays where it
     is, by its move's number in History. While any did, the change can be undone again for those.
     A tag or a category is only taken back where it's still what the change set: a file that was
-    given another by hand since is left as it is, and isn't counted."""
+    given another by hand since is left as it is, and counted in "changed_since". One that's gone, or
+    that this account may not see or change any more, stays as it is too, and nothing is said of it:
+    whoever made the change knows how many files it was about, and anybody else isn't to hear of one."""
     with db.connect() as c:
         a = c.execute("SELECT * FROM ask_actions WHERE id = %s AND undone_at IS NULL", (aid,)).fetchone()
         if not a:
             raise HTTPException(404, "Nothing to undo")
         n = mine = 0            # how many files went back, and how many of them now: somebody else may be undoing it too
         skipped: list[dict[str, Any]] = []
+        since: dict[str, int] = {}
         # What of it is out of this account's sight stays as it is, and can be taken back by who may see it
         if a["kind"] == "move":
             from . import rename
@@ -443,6 +448,7 @@ def undo(aid: int, request: Request):
                                     (x.get("category"), *was, x["id"], a["target"]))
                 n += cur.rowcount
             mine = n
+            since["changed_since"] = max(0, len(there) - len(hidden) - n)       # of those this account may change
             _pass_on(c, a, items)
             if left:                # what's still to be taken back, so that a second go leaves these alone
                 c.execute("UPDATE ask_actions SET items = %s WHERE id = %s", (Jsonb(rest), aid))
@@ -451,4 +457,4 @@ def undo(aid: int, request: Request):
     if mine:
         activity.log("move" if a["kind"] == "move" else "settings",
                      f"Undid an Ask change ({n:,} of {_files(n + len(skipped))})" if skipped else f"Undid an Ask change ({_files(n)})", request)
-    return {"undone": n, "skipped": skipped}
+    return {"undone": n, "skipped": skipped, **since}
