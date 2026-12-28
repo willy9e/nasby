@@ -67,12 +67,16 @@ export async function viewPhotos(params: Params) {
   });
 }
 
-/** The squid under the heading while the first pictures are on their way. Beside #pbody, which counts what it has got. */
-async function firstOnes<T>(asked: Promise<T>): Promise<T> {
+/** The squid under the heading while the first pictures are on their way, until what this gives back is called. It stands
+ *  beside #pbody, which counts what it has got. */
+function waitHere(): () => void {
   const body = $maybe("#pbody"), box = document.createElement("div");
-  if (!body || body.childElementCount) return asked;
-  box.innerHTML = squidWait(); body.after(box);
-  try { return await asked; } finally { box.remove(); }
+  if (body && !body.childElementCount) { box.innerHTML = squidWait(); body.after(box); }
+  return () => box.remove();
+}
+async function firstOnes<T>(asked: Promise<T>): Promise<T> {
+  const done = waitHere();
+  try { return await asked; } finally { done(); }
 }
 
 /** A timeline gets a page at a time: the next one when the marker at its end comes near the screen. `load` draws one, and
@@ -83,7 +87,9 @@ async function byPages(what: string, load: () => Promise<boolean>) {
   const end = $("#psent");
   const more = async () => {
     io.unobserve(end);
-    const r = await firstOnes(load().catch((e: unknown) => ({ why: errText(e) })));
+    const done = waitHere();
+    const r = await load().catch((e: unknown) => ({ why: errText(e) }));
+    done();
     if (!end.isConnected) return;                // another page was opened meanwhile
     $maybe("#pfail")?.remove();
     if (r === true) io.observe(end);

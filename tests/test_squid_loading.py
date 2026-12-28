@@ -51,7 +51,7 @@ def test_no_page_waits_in_words_only():
 
 def test_photos_and_videos_wait_with_the_squid_under_their_heading():
     photos = _src("photos.ts")
-    assert "const r = await firstOnes(load().catch(" in photos
+    assert re.search(r"const done = waitHere\(\);\s*const r = await load\(\)\.catch\(.*?\n\s*done\(\);", photos)
     assert "firstOnes(api<PictureHits>(" in photos and "firstOnes(api<PhotoSearch>(" in photos
 
 
