@@ -96,7 +96,7 @@ struct SearchFiltersSheet: View {
                     Button("Done") { typing = nil }
                 }
             }
-            .sheet(isPresented: $choosingFolder) { FolderPicker(title: "Folder") { draft.folder = $0 } }
+            .bareSheet(isPresented: $choosingFolder) { FolderPicker(title: "Folder") { draft.folder = $0 } }
             .task(id: Counting(params: toCount?.facetParams(by: ways), returns: session.returns)) { await count() }
             .task { await findFolders() }
         }

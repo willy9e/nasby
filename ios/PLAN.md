@@ -17,6 +17,7 @@ largest text sizes. What keeps it calm:
 - What a page is for is said once, at its foot, and not again where a row or a title already says it.
 - A thing stands in one place: no second card with the same number, no name under itself.
 - Shelves of films, books and music stand on the page itself, not in cards.
+- There are no scroll bars, on any page, list or sheet (`themed` and `bareSheet` in `Parts/Theme.swift`).
 
 **How it's laid out.** Five tabs (Home, Browse, Photos, Movies & books, Search; which ones is yours to choose).
 At the top left of Home one block holds the web app's menu (Files, Media, Add-ons, System), + and Settings; beside it

@@ -189,7 +189,7 @@ struct ReviewScreen: View {
             }
         }
         .toolbar { if !picks.isOn { bars } }
-        .sheet(item: $choosing) { what in picker(what) }
+        .bareSheet(item: $choosing) { what in picker(what) }
         .alert("Name this view", isPresented: $naming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}

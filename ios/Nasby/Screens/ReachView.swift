@@ -48,7 +48,7 @@ struct ReachView: View {
             }
             .buttonStyle(.doorLink)
         }
-        .sheet(isPresented: $readdressing) { AddressEditor() }
+        .bareSheet(isPresented: $readdressing) { AddressEditor() }
         // While it isn't answering, ask now and then: when the NAS is back the app goes in by itself
         .task(id: trying) {
             guard !trying else { return }

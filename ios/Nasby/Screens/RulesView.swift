@@ -58,7 +58,7 @@ struct RulesView: View {
                 }
             }
         }
-        .sheet(item: $editing) { rule in
+        .bareSheet(item: $editing) { rule in
             RuleEditor(rule: rule) { kept in
                 applied[kept.id] = nil
                 said = Said("Rule saved. It applies to newly tagged files; use Apply to run it on existing ones.")
@@ -286,7 +286,7 @@ private struct RuleEditor: View {
                         .accessibilityIdentifier("rulesSave")
                 }
             }
-            .sheet(isPresented: $choosing) { FolderPicker(title: "File into folder") { draft.targetFolder = $0 } }
+            .bareSheet(isPresented: $choosing) { FolderPicker(title: "File into folder") { draft.targetFolder = $0 } }
             .problem($problem)
             .task(id: looksFor) { await test() }
         }

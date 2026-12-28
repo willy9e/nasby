@@ -18,7 +18,7 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = UIColor(Theme.bg)
 
         let page = ShareView(model: model, again: { [weak self] in self?.send() }, close: { [weak self] in self?.finish() })
-        let host = UIHostingController(rootView: page)
+        let host = UIHostingController(rootView: page.scrollIndicators(.never))
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

@@ -227,10 +227,10 @@ struct SecurityView: View {
             Text(asking?.message ?? "Type your Nasby password to go on.")
         }
         // However it was closed, the page looks again: it may be on although the answer never came
-        .sheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
+        .bareSheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
             TwoStepSetupView(setup: sheet.setup) { Task { await load() } }
         }
-        .sheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
+        .bareSheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
     }
 
     /// This iPhone first, then whichever was used last.
@@ -918,7 +918,7 @@ struct UploadLinksView: View {
         }
         .navigationTitle("Upload links")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Where the files land") { folder in
                 change { _ = try await $0.makeUploadLink(folder: folder, title: "Send files", days: 14) }
             }

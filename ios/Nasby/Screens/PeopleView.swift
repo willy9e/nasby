@@ -254,10 +254,10 @@ struct PersonView: View {
         } message: { _ in
             Text("Merge them into one? They can't be told apart again.")
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             PersonChooser(except: who, called: called) { other in Task { await merge(into: other) } }
         }
-        .fullScreenCover(item: $viewing) { v in
+        .bareCover(item: $viewing) { v in
             PhotoViewer(shots: shots, start: v.id, mode: mode, shown: $shown, showsLive: session.config?.showsLivePhotos ?? true,
                         onNearEnd: { Task { await fetchMore() } },
                         onMark: { await mark($0, $1) },

@@ -69,8 +69,8 @@ struct ScanView: View {
                     picked = []
                     take { try await desk.take(photos) }
                 }
-                .fullScreenCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
-                .sheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
+                .bareCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
+                .bareSheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
                 .quickLookPreview($closeUp)
                 .problem($problem)
                 .task {

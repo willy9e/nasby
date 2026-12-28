@@ -729,7 +729,7 @@ private struct ShotAsks: ViewModifier {
             } message: { short in
                 Text(short.why)
             }
-            .sheet(item: $deeds.asking) { ask in
+            .bareSheet(item: $deeds.asking) { ask in
                 switch ask.what {
                 case .album:
                     AlbumChooser(files: ask.files) { words in
@@ -745,7 +745,7 @@ private struct ShotAsks: ViewModifier {
                     }
                 }
             }
-            .sheet(item: $deeds.handing) { ShareFiles(copies: $0.copies) }
+            .bareSheet(item: $deeds.handing) { ShareFiles(copies: $0.copies) }
     }
 }
 

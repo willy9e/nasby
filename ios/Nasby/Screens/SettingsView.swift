@@ -151,8 +151,8 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $readdressing) { AddressEditor() }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $readdressing) { AddressEditor() }
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Where photos go", needs: .add) { place in
                 let isGone = backup.settled == .gone
                 compare { try await backup.choose(place, isGone: isGone, on: $0) }

@@ -45,7 +45,7 @@ struct AutomationsView: View {
                 }
             }
         }
-        .sheet(item: $editing) { automation in
+        .bareSheet(item: $editing) { automation in
             AutomationEditor(automation: automation) {
                 said = Said("Saved")
                 Task { await load() }
@@ -379,7 +379,7 @@ private struct AutomationEditor: View {
                         .accessibilityIdentifier("automationsSave")
                 }
             }
-            .sheet(item: $choosing) { which in
+            .bareSheet(item: $choosing) { which in
                 FolderPicker(title: which == .goesTo ? "Move it to" : "In this folder") { folder in
                     if which == .goesTo { draft.actions.folder = folder } else { draft.match.folder = folder }
                 }

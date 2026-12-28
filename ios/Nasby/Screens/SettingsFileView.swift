@@ -109,7 +109,7 @@ struct SettingsFileView: View {
         .navigationTitle("Settings file")
         .problem($problem)
         .said($said)
-        .sheet(item: $sharing) { shared in
+        .bareSheet(item: $sharing) { shared in
             ShareSheet(files: [shared.file]) { handed(shared) }.presentationDetents([.medium, .large])
         }
         .alert(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { what in

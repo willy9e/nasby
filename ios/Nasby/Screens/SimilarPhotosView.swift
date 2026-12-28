@@ -92,7 +92,7 @@ struct SimilarPhotosView: View {
         .navigationTitle("Similar photos")
         .navigationBarTitleDisplayMode(.inline)
         .tidyOptions("similarOptions")
-        .fullScreenCover(item: $looking) { now in
+        .bareCover(item: $looking) { now in
             SimilarViewer(group: now.group, at: now.at, canEdit: mayTidy, veil: now.veil,
                           kept: Binding(get: { kept(now.group) }, set: { chosen[now.group.id] = $0 }), shown: $shown,
                           open: { file in

@@ -47,7 +47,7 @@ struct ImportView: View {
         .navigationTitle("Import from Google or iCloud")
         .navigationBarTitleDisplayMode(.inline)
         .problem($problem)
-        .sheet(isPresented: $picking) {
+        .bareSheet(isPresented: $picking) {
             FolderPicker(title: "An unpacked export") { path = $0 }
         }
         // With a round done, the ticks are on what's left: here, and when the page is opened again

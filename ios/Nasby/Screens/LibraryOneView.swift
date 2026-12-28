@@ -77,10 +77,10 @@ struct LibraryOneView: View {
                 }
             }
         }
-        .fullScreenCover(item: $showing, onDismiss: watched) { it in
+        .bareCover(item: $showing, onDismiss: watched) { it in
             VideoScreen(what: it.what, startAt: it.at, remembers: true, queue: queue(for: it.what))
         }
-        .fullScreenCover(item: $reading) { file in
+        .bareCover(item: $reading) { file in
             if file.type == "epub" {
                 EpubReader(file: file, title: one.value?.title?.nilIfEmpty ?? file.title, appIsDark: scheme == .dark) { left(file, at: $0, kept: $1) }
             } else {

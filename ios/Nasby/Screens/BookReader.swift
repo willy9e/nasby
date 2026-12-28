@@ -307,7 +307,7 @@ struct EpubReader: View {
                 }
             }
             .onChange(of: look.style(size: size)) { _, style in pages.dress(style, paper: look.paper) }
-            .sheet(isPresented: $contents) {
+            .bareSheet(isPresented: $contents) {
                 BookContents(marks: book.toc, chapter: pages.chapter) { pages.open($0) }
                     .preferredColorScheme(chrome)
             }
@@ -442,6 +442,7 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
         web.navigationDelegate = self
         web.scrollView.delegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.hidesScrollBars()
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = false
@@ -954,8 +955,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         scroll.delegate = self
         scroll.maximumZoomScale = 5
         scroll.contentInsetAdjustmentBehavior = .never
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.indicatorStyle = .white
+        scroll.hidesScrollBars()
         view.addSubview(scroll)
         sheet.contentMode = .scaleAspectFit
         sheet.isAccessibilityElement = true

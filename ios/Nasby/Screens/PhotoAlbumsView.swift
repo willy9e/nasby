@@ -90,7 +90,7 @@ struct PhotoAlbumsView: View {
                 if !new.isEmpty, new != album.name { change { try await $0.renameAlbum(album.id, to: new) } }
             }
         }
-        .sheet(item: $sheet) { sheet in
+        .bareSheet(item: $sheet) { sheet in
             AlbumSheets(sheet: sheet) { album, words in
                 said = words.map { Said($0) }
                 if case .new = sheet { made = album }
@@ -281,19 +281,19 @@ struct PhotoAlbumView: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { Task { await rename() } }
         }
-        .sheet(item: $sheet) { sheet in
+        .bareSheet(item: $sheet) { sheet in
             AlbumSheets(sheet: sheet) { _, words in
                 deeds.said = words.map { Said($0) }
                 Task { await load() }
             }
         }
-        .fullScreenCover(item: $viewing, onDismiss: showWhatCame) { v in
+        .bareCover(item: $viewing, onDismiss: showWhatCame) { v in
             PhotoViewer(shots: shots.filter(\.isPicture), start: v.id, mode: mode, shown: $shown, showsLive: session.config?.showsLivePhotos ?? true,
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
                         album: page.value?.album, onNews: heardInViewer)
         }
-        .fullScreenCover(item: $song, onDismiss: showWhatCame) { AlbumPlayer(file: $0) }
+        .bareCover(item: $song, onDismiss: showWhatCame) { AlbumPlayer(file: $0) }
         .quickLookPreview($preview)
         .onChange(of: preview) { was, now in
             // The preview closed: nothing of the file stays on this iPhone

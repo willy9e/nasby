@@ -111,20 +111,20 @@ struct ItemView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { menu }
         .coveredWhenPutAway(isBlurred)
-        .sheet(item: $sharing) { ShareSheet(file: $0.url, isVeiled: isBlurred) }
-        .sheet(isPresented: $moving) {
+        .bareSheet(item: $sharing) { ShareSheet(file: $0.url, isVeiled: isBlurred) }
+        .bareSheet(isPresented: $moving) {
             FolderPicker(title: "Move to", action: "Move here", needs: .organize) { to in
                 guard to.onDisk != it.folder.onDisk else { return said = Said("It's in this folder already") }
                 change(Said("Moved", see: .moves, me: me)) { try await $0.move(items: [it.id], to: to).checked() }
             }
         }
-        .sheet(isPresented: $choosingAlbum) { AlbumChooser(files: [it]) { said = Said($0) } }
-        .sheet(isPresented: $linking) {
+        .bareSheet(isPresented: $choosingAlbum) { AlbumChooser(files: [it]) { said = Said($0) } }
+        .bareSheet(isPresented: $linking) {
             FilesExtra.SharedLinkSheet(to: .file(id: it.id, name: it.name)).presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $reminding, onDismiss: { Task { await readReminders() } }) { Filing.RemindersSheet(item: it, adding: reminders.isEmpty) }
-        .sheet(item: $editing) { DetailsEditor(item: $0) { saved($0) } }
-        .sheet(isPresented: $owning) { ItemPieces.InventorySheet(item: it) { said = Said($0) } }
+        .bareSheet(isPresented: $reminding, onDismiss: { Task { await readReminders() } }) { Filing.RemindersSheet(item: it, adding: reminders.isEmpty) }
+        .bareSheet(item: $editing) { DetailsEditor(item: $0) { saved($0) } }
+        .bareSheet(isPresented: $owning) { ItemPieces.InventorySheet(item: it) { said = Said($0) } }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -139,7 +139,7 @@ struct ItemView: View {
             Text(copy.words)
         }
         .quickLookPreview($preview)
-        .fullScreenCover(item: $playing) { VideoScreen(what: $0) }
+        .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)
         .task { await load() }

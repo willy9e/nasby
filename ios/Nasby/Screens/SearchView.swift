@@ -115,7 +115,7 @@ struct SearchView: View {
             .toolbar { bars }
             .modifier(KeepingBox(keeping: $keeping, name: $name, keep: keep))
             .problem($problem)
-            .sheet(item: $filtering, onDismiss: open) { one in
+            .bareSheet(item: $filtering, onDismiss: open) { one in
                 SearchFiltersSheet(one.search, facets: one.facets, ways: ways) { asked in
                     if one.opens {
                         if asked.isAsking { wanted = asked }
@@ -125,7 +125,7 @@ struct SearchView: View {
                     }
                 }
             }
-            .sheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
+            .bareSheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
             .opens($made) { $0 }
             .autocorrectionDisabled()
             .onChange(of: text) { _, now in retyped(now) }

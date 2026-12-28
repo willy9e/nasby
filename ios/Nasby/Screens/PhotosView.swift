@@ -351,7 +351,7 @@ struct PhotosView: View {
         // time there's nothing here yet, and the end of it asks (above).
         .task { if first.value != nil { await renew() } }
         .catchesUp { await catchUp() }
-        .fullScreenCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
+        .bareCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
             PhotoViewer(shots: v.searching ? found ?? [] : shots, start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
                         onNearEnd: { if !v.searching { Task { await more() } } },
                         onMark: { await mark($0, sensitive: $1) },
@@ -1004,11 +1004,11 @@ struct PhotoViewer: View {
         }
         .task(id: landing) { await land() }
         .onDisappear { live.rest() }
-        .sheet(isPresented: $details) {
+        .bareSheet(isPresented: $details) {
             if let shot { PhotoDetails(shot: shot, mode: mode, onMark: onMark, onFile: onFile) }
         }
-        .fullScreenCover(item: $playing) { VideoScreen(what: $0) }
-        .fullScreenCover(item: $clip) { AlbumPlayer(file: $0) }
+        .bareCover(item: $playing) { VideoScreen(what: $0) }
+        .bareCover(item: $clip) { AlbumPlayer(file: $0) }
     }
 
     /// One of the round marks over the picture.

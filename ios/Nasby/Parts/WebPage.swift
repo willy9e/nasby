@@ -183,6 +183,9 @@ extension WebPages {
     /// tells the page nothing.
     nonisolated static let printing = "window.print=function(){location.href='nasby-app:print'}"
 
+    /// The app has no scroll bars. The web view turns off a page's own, this the ones of the lists and boxes on it.
+    nonisolated static let barless = "var s=document.createElement('style');s.textContent='::-webkit-scrollbar{display:none}';document.documentElement.appendChild(s)"
+
     /// How the web app looks in here: dark or light and the accent as chosen in this app, and its
     /// words as large as the iPhone's text is set.
     struct Look: Equatable, Sendable {
@@ -463,6 +466,7 @@ extension WebPages {
             web.allowsLinkPreview = false
             web.accessibilityIdentifier = "webPage"
             web.scrollView.alwaysBounceVertical = true
+            web.scrollView.hidesScrollBars()
             let pull = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.reload() })
             pull.tintColor = UIColor(Theme.muted)
             web.scrollView.refreshControl = pull
@@ -501,6 +505,7 @@ extension WebPages {
             let scripts = web.configuration.userContentController
             scripts.removeAllUserScripts()
             scripts.addUserScript(WKUserScript(source: look.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+            scripts.addUserScript(WKUserScript(source: WebPages.barless, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
             scripts.addUserScript(WKUserScript(source: WebPages.printing, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
             if web.url != nil { web.evaluateJavaScript(look.script, in: nil, in: .defaultClient) }
         }

@@ -259,12 +259,12 @@ struct BrowseView: View {
             .modifier(LockedBoxes(locking: $locking, unlocking: $unlocking, password: $password, lock: lock, stopLocking: stopLocking))
             .problem($problem)
             .addSheets($adding, folder: path)
-            .sheet(item: $moving) { what in
+            .bareSheet(item: $moving) { what in
                 FolderPicker(title: "Move to", action: "Move here", hidden: { if case .folder(let n) = what { [join(n)] } else { [] } }(), needs: .organize) { to in
                     Task { await move(what, to: to) }
                 }
             }
-            .sheet(item: $asking) { ask in
+            .bareSheet(item: $asking) { ask in
                 switch ask.what {
                 case .move:
                     FolderPicker(title: "Move \(FilesExtra.files(ask.files.count)) to", action: "Move here", needs: .organize) { to in move(ask.files, to: to) }
@@ -279,7 +279,7 @@ struct BrowseView: View {
                     FilesExtra.BulkCopiesSheet(files: ask.files, shared: stopSelecting)
                 }
             }
-            .sheet(item: $sharing) { how in
+            .bareSheet(item: $sharing) { how in
                 switch how {
                 case .accounts(let folder):
                     FilesExtra.SharedFolderSheet(path: folder) { said = Said($0) }.presentationDetents([.medium, .large])
