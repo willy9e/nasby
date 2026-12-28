@@ -115,7 +115,7 @@ def suggestions(status: str = "pending", limit: int = Query(200, ge=1, le=1000),
             where, params = "s.status = %s" + sc, [status, *sp]
         # sensitive: the page shows a file's picture, and blurs a marked one for an account that blurs those. One that
         # hides them gets the row all the same, without the picture: the file still has to be filed
-        return _reasons(c.execute(
+        return _reasons(c, c.execute(
             f"""SELECT s.*, i.summary, i.category, i.tags, i.size, i.ext, i.kind, i.correspondent, i.doc_type,
                        coalesce(i.sensitive, false) AS sensitive
                 FROM suggestions s JOIN items i ON i.id = s.item_id
@@ -123,13 +123,17 @@ def suggestions(status: str = "pending", limit: int = Query(200, ge=1, le=1000),
             (*params, limit)).fetchall())
 
 
-def _reasons(rows):
+def _reasons(c, rows):
     """An assistant wrote its reason from all it could see, so it may name files that this account may not: only whoever
-    runs Nasby gets the words, everybody else whose suggestion it is."""
-    if not accounts.runs_it():
-        for r in rows:
-            if (r["reason"] or "").startswith("Assistant ("):
-                r["reason"] = r["reason"].partition("): ")[0] + "): "
+    runs Nasby gets the words, everybody else whose suggestion it is. An Admin doesn't get those that name a folder the
+    owner locked since."""
+    if accounts.is_owner():
+        return rows
+    shut, all_of_it = locked.folders(c), accounts.runs_it()
+    for r in rows:
+        who, ends, words = (r["reason"] or "").partition("): ")
+        if who.startswith("Assistant (") and ends and (not all_of_it or locked.unsaid(c, words, shut) != words):
+            r["reason"] = who + ends
     return rows
 
 

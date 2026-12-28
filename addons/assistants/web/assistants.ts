@@ -2,6 +2,7 @@
 import type { Actions } from "@core/types";
 import { $, $$, $maybe, api, emptyHTML, esc, fmtDate, fmtDateTime, fmtTime, guard, icon, localDay, toast } from "@core/dom";
 import { pickFolder } from "@core/browse";
+import { askAnyway } from "@core/prefs";
 import { onPage } from "@core/state";
 
 type App = "claude" | "code" | "ollama" | "other";
@@ -284,7 +285,7 @@ export const actions: Actions = {
     draw();
   }),
   asOff: el => guard(async () => {
-    const a = found(el.dataset.id); if (!a || !confirm(`Turn off ${a.name}? It can't look or suggest any more, and to use it again you connect it anew. Its suggestions stay in Review.`)) return;
+    const a = found(el.dataset.id); if (!a || !askAnyway(`Turn off ${a.name}? It can't look or suggest any more, and to use it again you connect it anew. Its suggestions stay in Review.`)) return;
     await api(`/api/assistants/${a.id}/off`, { method: "POST" });
     toast("Turned off"); await refresh();
   }),

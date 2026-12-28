@@ -468,3 +468,145 @@ def test_the_key_is_written_nowhere(nas, caplog):
         kept = json.dumps([c.execute("SELECT * FROM activity").fetchall(), c.execute("SELECT * FROM assistants").fetchall(),
                            c.execute("SELECT * FROM state").fetchall()], default=str)
     assert a.key[3:] not in kept and a.key[3:] not in caplog.text
+
+
+# ---------------------------------------------------------------- what counts, held requests and other people's pages tell
+def _account(level):
+    from fastapi.testclient import TestClient
+    from onenas import api, auth, db, rights
+    with db.connect() as c:
+        c.execute("UPDATE users SET level = %s, rights = %s, role = 'editor' WHERE name = 'Ann'", (level, list(rights.RIGHTS)))
+    auth.reset_limits()
+    t = TestClient(api.app)
+    assert t.post("/api/login", json={"name": "Ann", "password": PW}).status_code == 200
+    return t
+
+
+def test_counts_at_their_limit_dont_tell_of_sensitive_pictures(nas, monkeypatch):
+    from addon_assistants import tools
+    from onenas.routes import search
+    monkeypatch.setattr(tools, "MOST_FOUND", 4)          # 1000 and 3000 in real life
+    monkeypatch.setattr(search, "BROWSE_MAX", 4)
+    a = nas.connect()
+    for n in range(4):
+        nas.put(f"q{n}", f"Papers/q{n}.pdf", text_content="quince", mtime="2026-01-01")
+    for n in range(8):
+        nas.put(f"b{n}", f"Photos/b{n}.jpg", mtime="2026-01-01")
+    asked = (("search", {"query": "quince"}), ("search", {"query": "", "folder": "Photos"}), ("list_folder", {"path": "Photos"}))
+    before = [a.text(tool, **args) for tool, args in asked]
+    assert before[0].startswith("4 files found.") and before[1].startswith("At least 4 files found.")
+    assert before[2].startswith("Photos: 0 folders, at least 4 files.")
+    for n in range(2):
+        nas.put(f"s{n}", f"Photos/a{n}.jpg", text_content="quince", sensitive=True, mtime="2026-06-01")
+    assert [a.text(tool, **args) for tool, args in asked] == before
+
+
+def test_a_count_looks_past_what_only_the_last_check_leaves_out(nas, monkeypatch):
+    """A link into a locked folder is still in the index, so it takes a place among the first ones found."""
+    from addon_assistants import tools
+    monkeypatch.setattr(tools, "MOST_FOUND", 2)
+    a = nas.connect()
+    for n in range(3):
+        nas.put(f"q{n}", f"Papers/q{n}.pdf", text_content="quince", mtime="2026-01-01")
+    before = a.text("search", query="quince")
+    for n in range(3):
+        nas.put(f"l{n}", f"Papers/l{n}.pdf", text_content="quince quince quince", mtime="2026-06-01")
+        (nas.tmp / f"Papers/l{n}.pdf").unlink()
+        (nas.tmp / f"Papers/l{n}.pdf").symlink_to(nas.tmp / "Vault/zzlocked.pdf")
+    assert a.text("search", query="quince") == before and before.startswith("At least 2 files found.")
+
+
+def test_what_only_the_meaning_finds_stands_apart_and_isnt_counted(nas, monkeypatch):
+    from onenas import db, reading
+    near = [1.0] + [0.0] * 767
+    monkeypatch.setattr(reading, "embed", lambda *a, **k: near)
+    nas.put("far", "Papers/roof.pdf", text_content="shingles")
+    with db.connect() as c:
+        c.execute("UPDATE items SET embedding = %s::vector", (str(near),))
+    a = nas.connect(folders=["Papers"])
+    got = a.tool("search", query="policy")
+    assert got["content"][0]["text"].startswith("1 file found. Page 1 of 1.") and got["data"]["total"] == 1
+    assert [f["id"] for f in got["data"]["files"]] == [nas.ids["ok"]] and [f["id"] for f in got["data"]["near"]] == [nas.ids["far"]]
+    assert "zz" not in _all(got) and "closest in meaning" in got["content"][0]["text"]
+    assert not a.tool("search", query="")["data"]["near"]
+
+
+def test_a_folder_of_many_folders_comes_in_pages(nas):
+    a = nas.connect()
+    for n in range(60):
+        (nas.tmp / "Many" / f"f{n:02d}").mkdir(parents=True)
+    nas.put("m", "Many/last.pdf")
+    one, two = (a.tool("list_folder", path="Many", page=n)["data"] for n in (1, 2))
+    assert len(one["folders"]) == 50 and not one["files"] and one["pages"] == 2
+    assert len(two["folders"]) == 10 and [f["id"] for f in two["files"]] == [nas.ids["m"]]
+
+
+def test_a_link_out_of_the_nas_leads_nowhere(nas, tmp_path_factory):
+    away = tmp_path_factory.mktemp("elsewhere")
+    (away / "zzaway").mkdir()
+    (nas.tmp / "Papers" / "out").symlink_to(away)
+    a = nas.connect()
+    for path in ("Papers/out", "Papers/out/zzaway"):
+        assert a.text("list_folder", path=path) == a.text("list_folder", path="Papers/nothing")
+
+
+def _held(a, meanwhile, name, args):
+    """A request whose headers are sent, and whose body only after `meanwhile`."""
+    import anyio
+    from onenas import api
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode()
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "path": "/mcp", "raw_path": b"/mcp",
+             "query_string": b"", "scheme": "http", "server": ("testserver", 80), "client": ("127.0.0.1", 5), "root_path": "",
+             "headers": [(b"host", b"testserver"), (b"authorization", f"Bearer {a.key}".encode()), (b"content-length", str(len(body)).encode())]}
+    sent, asked = [], []
+
+    async def main():
+        async def receive():
+            if not asked and meanwhile:
+                asked.append(1)
+                await anyio.to_thread.run_sync(meanwhile)
+                return {"type": "http.request", "body": body, "more_body": False}
+            await anyio.sleep(30)
+            return {"type": "http.disconnect"}
+
+        async def send(m):
+            sent.append(m)
+        await api.app(scope, receive, send)
+    anyio.run(main)
+    return next(m["status"] for m in sent if m["type"] == "http.response.start"), b"".join(m.get("body", b"") for m in sent)
+
+
+def test_a_request_begun_before_goes_by_what_holds_when_its_there(nas):
+    a, b, late = nas.connect(), nas.connect(name="B"), nas.connect(name="C")
+    status, out = _held(a, lambda: nas.owner.put(f"/api/assistants/{a.id}", json={"folders": ["Papers"]}), "read_file", {"id": nas.ids["outside"]})
+    assert status == 200 and b"No such file." in out and b"zzoutside" not in out
+    assert _held(b, lambda: nas.owner.post(f"/api/assistants/{b.id}/off"), "search", {"query": "policy"})[0] == 401
+    change = {"current_password": TEST_PASSWORD, "password": "Another-Long-Horse-99"}
+    assert _held(late, lambda: nas.owner.post("/api/settings/password", json=change), "read_file", {"id": nas.ids["ok"]})[0] == 401
+
+
+def test_a_request_that_never_comes_ends(nas, monkeypatch):
+    from addon_assistants import mcp
+    monkeypatch.setattr(mcp, "BODY_SECONDS", 0.2)
+    assert _held(nas.connect(), None, "search", {"query": "policy"})[0] == 408
+
+
+def test_an_admin_isnt_told_which_assistants_there_are(nas):
+    a = nas.connect(name="Lawyer bot")
+    nas.owner.put(f"/api/assistants/{a.id}", json={"folders": ["Papers"]})
+    nas.owner.post(f"/api/assistants/{a.id}/off")
+    lines = lambda t: [r["detail"] for r in t.get("/api/activity").json()["rows"] if "Lawyer" in r["detail"]]
+    assert len(lines(nas.owner)) == 3 and lines(_account("admin")) == []
+
+
+def test_a_reason_doesnt_name_a_folder_thats_locked_since(nas):
+    from onenas import db
+    a = nas.connect(name="Desk")
+    nas.put("p", "Plans/offer.pdf"); nas.put("fine", "Papers/fine.pdf")
+    a.tool("suggest", id=nas.ids["ok"], folder="Other", reason="Belongs with Plans/offer.pdf")
+    a.tool("suggest", id=nas.ids["fine"], folder="Other", reason="It's a letter")
+    with db.connect() as c:
+        db.set_state(c, "locked_folders", json.dumps(["Vault", "Plans"]))
+    reasons = lambda t: sorted(r["reason"] for r in t.get("/api/suggestions").json())
+    assert reasons(_account("admin")) == ["Assistant (Desk): ", "Assistant (Desk): It's a letter"]
+    assert "Assistant (Desk): Belongs with Plans/offer.pdf" in reasons(nas.owner)

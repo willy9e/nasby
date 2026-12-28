@@ -28,6 +28,8 @@ _NOBODY = "assistant-" + secrets.token_hex(32)
 NO_FILE, NO_FOLDER = "No such file.", "No such folder."
 PART = 8000                 # characters of a file's text in one answer
 SEARCH_PAGE, FOLDER_PAGE, MOST_FOUND, WAITING = 20, 50, 1000, 100
+MOST_IN_FOLDER = 2000       # files of one folder that are listed. Below Browse's own limit, for what's left out of that
+NEAREST = 200               # looked through for those that are closest by meaning
 
 
 class Refused(Exception):
@@ -39,7 +41,7 @@ def as_assistant(a: dict[str, Any]) -> Iterator[None]:
     with db.connect() as c:
         shut = sorted(scanner.locked_roads(c))
     u = {"id": -int(a["id"]), "name": _NOBODY, "display": "", "role": "viewer", "level": "viewer", "rights": frozenset(),
-         "folders": list(a["folders"]), "shared": [], "shut": shut}
+         "folders": list(a["folders"]), "shared": [], "shut": shut, "hides": True}       # hides: sensitive.mode
     token = accounts.CURRENT.set(u)
     try:
         yield
@@ -62,6 +64,8 @@ def _hidden_place(conn, path: str, shut: list[str]) -> bool:
     if os.path.realpath(full) == os.path.normpath(full):            # nearly always: no link
         return False
     at = files._leads(path, shut, conn=conn)
+    if at.split("/")[0] == "..":                                    # out of the NAS
+        return True
     return not files._in_reach(at) or accounts.put_away(at) or locked.is_locked(conn, at, shut)
 
 
@@ -140,23 +144,40 @@ def _written(e: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------- the tools
+def _found(args: dict[str, Any], most: int, mode: str) -> list[dict[str, Any]]:
+    """The first files that a search finds, of those this assistant may see. It looks on until there are `most` of them or
+    no more: with fewer, how many are missing would tell how many were left out."""
+    take = most
+    while True:
+        try:
+            # exact: the spelling help would name words out of files. No snippets are passed on either
+            got = searching._search(q=_text(args, "query"), folder=_text(args, "folder", 1000), kind=_text(args, "kind", 100), mode=mode,
+                                    date_from=_text(args, "from", 40), date_to=_text(args, "to", 40), exact="1", limit=take)["results"]
+        except HTTPException as e:
+            raise Refused(str(e.detail).replace("date_from", "from").replace("date_to", "to") + ".")
+        with db.connect() as c:
+            seen = may_see(c, [r["id"] for r in got])
+        found = [seen[r["id"]] for r in got if r["id"] in seen]
+        if len(found) >= most or len(got) < take:
+            return found[:most]
+        take *= 4
+
+
 def search(a: dict[str, Any], args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     page = _number(args, "page", 1)
-    try:
-        # exact: the spelling help would name words out of files. No snippets are passed on either
-        got = searching._search(q=_text(args, "query"), folder=_text(args, "folder", 1000), kind=_text(args, "kind", 100),
-                                date_from=_text(args, "from", 40), date_to=_text(args, "to", 40), exact="1", limit=MOST_FOUND)
-    except HTTPException as e:
-        raise Refused(str(e.detail).replace("date_from", "from").replace("date_to", "to") + ".")
-    with db.connect() as c:
-        seen = may_see(c, [r["id"] for r in got["results"]])
-    ids = [r["id"] for r in got["results"] if r["id"] in seen]
-    # Counted from what's left, never by the database's count, which knows of more
-    total, more = len(ids), len(got["results"]) >= MOST_FOUND
-    found = [_entry(seen[i]) for i in ids[(page - 1) * SEARCH_PAGE:page * SEARCH_PAGE]]
-    pages = max(1, -(-total // SEARCH_PAGE))
-    head = f"{'At least ' if more else ''}{total} file{'' if total == 1 else 's'} found. Page {page} of {pages}."
-    return "\n".join([head, *map(_written, found)]), {"total": total, "page": page, "pages": pages, "files": found}
+    rows = _found(args, MOST_FOUND + 1, "keyword")
+    more, rows = len(rows) > MOST_FOUND, rows[:MOST_FOUND]
+    total, pages = len(rows), max(1, -(-len(rows) // SEARCH_PAGE))
+    found = [_entry(r) for r in rows[(page - 1) * SEARCH_PAGE:page * SEARCH_PAGE]]
+    lines = [f"{'At least ' if more else ''}{total} file{'' if total == 1 else 's'} found. Page {page} of {pages}.", *map(_written, found)]
+    near: list[dict[str, Any]] = []
+    if page == 1 and total < SEARCH_PAGE and _text(args, "query").strip():
+        # Apart, and not counted: by meaning there's always a closest one, however far off it is
+        have = {r["id"] for r in rows}
+        near = [_entry(r) for r in _found(args, NEAREST, "semantic") if r["id"] not in have][:SEARCH_PAGE - total]
+        if near:
+            lines += ["Without these words, but closest in meaning:", *map(_written, near)]
+    return "\n".join(lines), {"total": total, "page": page, "pages": pages, "files": found, "near": near}
 
 
 def read_file(a: dict[str, Any], args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -218,7 +239,8 @@ def list_folder(a: dict[str, Any], args: dict[str, Any]) -> tuple[str, dict[str,
     prefix = f"{out['path']}/" if out["path"] else ""
     with db.connect() as c:
         shut = locked.folders(c)
-        if out["path"] and (locked.is_locked(c, out["path"], shut) or accounts.put_away(out["path"])):
+        if out["path"] and (locked.is_locked(c, out["path"], shut) or accounts.put_away(out["path"])
+                            or accounts.in_scope(out["path"]) and _hidden_place(c, out["path"], shut)):
             raise Refused(NO_FOLDER)
         folders = []
         for f in out["folders"]:
@@ -231,13 +253,16 @@ def list_folder(a: dict[str, Any], args: dict[str, Any]) -> tuple[str, dict[str,
         if out["path"] and u["folders"] and not accounts.in_scope(out["path"]) and not folders:
             raise Refused(NO_FOLDER)          # nothing of its own is down there any more
     ids = [r["id"] for r in out["files"] if r["id"] in seen]
-    total, pages = len(ids), max(1, -(-len(ids) // FOLDER_PAGE))
-    here = [_entry(seen[i]) for i in ids[(page - 1) * FOLDER_PAGE:page * FOLDER_PAGE]]
+    more, ids = bool(out.get("more")) or len(ids) > MOST_IN_FOLDER, ids[:MOST_IN_FOLDER]
+    total, pages = len(ids), max(1, -(-(len(folders) + len(ids)) // FOLDER_PAGE))
+    start = (page - 1) * FOLDER_PAGE                                 # the folders first, then the files, on as many pages as it takes
+    down = folders[start:start + FOLDER_PAGE]
+    here = [_entry(seen[i]) for i in ids[max(0, start - len(folders)):max(0, start + FOLDER_PAGE - len(folders))]]
     head = (f"{_line(out['path'] or 'The top folder')}: {len(folders)} folder{'' if len(folders) == 1 else 's'}, "
-            f"{total} file{'' if total == 1 else 's'}. Page {page} of {pages}.")
-    lines = [head, *(f"folder: {_line(f)}" for f in folders if page == 1), *map(_written, here)]
-    return "\n".join(lines), {"path": out["path"], "folders": folders if page == 1 else [], "files": here, "total": total,
-                              "page": page, "pages": pages}
+            f"{'at least ' if more else ''}{total} file{'' if total == 1 else 's'}. Page {page} of {pages}."
+            f"{' Search in this folder to find the others.' if more else ''}")
+    lines = [head, *(f"folder: {_line(f)}" for f in down), *map(_written, here)]
+    return "\n".join(lines), {"path": out["path"], "folders": down, "files": here, "total": total, "page": page, "pages": pages}
 
 
 def coming_up(a: dict[str, Any], args: dict[str, Any]) -> tuple[str, dict[str, Any]]:

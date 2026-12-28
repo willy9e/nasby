@@ -62,8 +62,8 @@ const NOT_LISTED = ["search", ...SETUP_PAGES];
 
 type Right = Me["rights"][number];
 /** What an account may do, as far as the pages go by it: whoever is signed in, or one whose options the owner is setting up */
-export type Who = Pick<Me, "admin" | "rights" | "folders">;
-export const EVERYTHING: Who = { admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
+export type Who = Pick<Me, "admin" | "rights" | "folders"> & { owner?: boolean };
+export const EVERYTHING: Who = { owner: true, admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
 
 /** The owner, and nobody else: for what somebody could take over the owner's account with, and locked folders */
 export const isOwner = () => !S.cfg.me || S.cfg.me.owner;
@@ -94,6 +94,7 @@ export const addonRole = (who: Who = S.cfg.me ?? EVERYTHING) => who.admin ? "own
 
 /** Whether an account can open a page */
 export const opens = (who: Who, r: string): boolean => {
+  if (OWNER_PAGES.includes(r)) return !!who.owner;
   if (who.admin) return true;
   if (SWITCHED[r]) return SWITCHED[r].every(x => who.rights.includes(x)) && (r === "ask" || !limited(who));
   const role = addonRole(who);
@@ -102,7 +103,7 @@ export const opens = (who: Who, r: string): boolean => {
 /** @deprecated for add-ons from before there were switches */
 export const meRole = () => runsIt() ? "owner" : limited() ? "limited" : can("organize") ? "editor" : "viewer";
 /** The same for whoever is signed in. The menu and render() both ask this. */
-export const mayOpen = (r: string) => (!OWNER_PAGES.includes(r) || isOwner()) && opens(S.cfg.me ?? EVERYTHING, r);
+export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);
 
 /** Pages that can share one menu item, as tabs (Settings → Personalize → Menu): [option, label, icon, pages] */
 export const MERGES: [k: "menu.merge_files" | "menu.merge_photos" | "menu.merge_cleanup" | "menu.merge_history" | "menu.merge_system" | "menu.merge_review", label: string, icon: string, routes: string[]][] = [
