@@ -668,11 +668,11 @@ struct SearchView: View {
                    first: Space.shared.isTight ? start.map { SearchFilter.kind.values(in: $0.base) } ?? [] : [])
     }
 
-    /// The kinds to offer, most files first. The ones in force are always among them, so they can be taken off again even when
+    /// The kinds to offer, most files first and "Other" last. The ones in force are always among them, so they can be taken off again even when
     /// they left nothing. `first` are the kinds a list was opened with: where their strip is a short one they begin it, and not
     /// the ones that are tapped, which would jump away from under the finger.
     nonisolated static func kinds(_ counted: [FacetRow], inForce: [String], first: [String] = []) -> [FacetRow] {
-        let rows = counted.filter { $0.n > 0 }
+        let rows = otherLast(counted.filter { $0.n > 0 }, \.v)
         let all = inForce.filter { kind in !rows.contains { $0.v == kind } }.map { FacetRow(v: $0, n: 0) } + rows
         return all.filter { first.contains($0.v) } + all.filter { !first.contains($0.v) }
     }

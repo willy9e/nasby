@@ -202,6 +202,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(kinds(counted, ["video"], ["image"]), ["image 5", "pdf 90", "video 9"], "taken off, and still where it was")
         XCTAssertEqual(kinds(counted, ["image"]), ["pdf 90", "video 9", "image 5"], "most files first, where there's room")
         XCTAssertEqual(kinds(counted, ["audio"]), ["audio 0", "pdf 90", "video 9", "image 5"], "it left nothing, and can be taken off")
+        XCTAssertEqual(kinds([FacetRow(v: "other", n: 200)] + counted, []), ["pdf 90", "video 9", "image 5", "other 200"], "what's left over comes last")
     }
 
     // ---------------------------------------------------------------- searches that were kept
