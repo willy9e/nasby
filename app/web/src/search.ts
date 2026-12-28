@@ -5,6 +5,7 @@ import { itemsHTML, layoutButtons, thumbHTML } from "./items";
 import { nasTile, photoTile } from "./photos";
 import { canAll, go, limited, setParams } from "./router";
 import { S, onPage, view } from "./state";
+import { squidWait } from "./squid";
 
 export const FILTER_KEYS = ["person", "kind", "doc_type", "correspondent", "category", "tag", "folder", "ext", "date_from", "date_to", "size_min", "size_max"];
 /** A size as it goes to the NAS, which reads megabytes with a point: a phone's number keys have a comma where its language
@@ -52,7 +53,7 @@ export async function viewSearch(params: Params) {
       <div class="chips active-filters" id="activef" style="margin-bottom:10px"></div>
       <div id="note"></div><div id="photostrip"></div><div id="picstrip"></div>
       ${!params.q ? recentHTML() : ""}
-      <div id="results" class="${pref("search.snippets") ? "" : "nosnip"}"><div class="empty">Searching…</div></div>
+      <div id="results" class="${pref("search.snippets") ? "" : "nosnip"}">${squidWait()}</div>
       <div class="more" id="more"></div>
     </div></div>`;
   renderActiveFilters();

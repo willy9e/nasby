@@ -5,6 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### The squid shows that something is loading
+- While a page loads, Nasby's squid swims back and forth instead of a spinning circle or nothing at all. A quick page opens without it, and one that takes long says so and offers to try again.
+- A page that can't be opened says why, on the page itself. When the NAS isn't answering, it opens by itself as soon as the NAS is back.
+- In the iPhone app the squid also comes out when you pull a list down. With Reduce Motion on it stands still.
+
 ### iPhone app
 - The pages are calmer and show more at once: each explains itself once, in fewer words, and nothing is said in two places. Home shows storage as one bar and has one card for what needs you.
 - Movies, TV, books and music stand on shelves right on the page, and a title's page takes its colors from its cover.

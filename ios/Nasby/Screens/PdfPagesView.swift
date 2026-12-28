@@ -767,7 +767,7 @@ extension PdfTools {
                 CardList {
                     switch found {
                     case .waiting:
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        PageSquid().padding(.vertical, 36).listRowBackground(Color.clear).listRowSeparator(.hidden)
                     case .failed(let words):
                         SettingsNote(text: words)
                         Button("Try again", action: retry).buttonStyle(.quiet)

@@ -174,6 +174,15 @@ final class Theme {
         func arms(_ paint: Paint) -> [UInt32] { Self.arms(on: paint.fill, deep: paint.ink != Paint.white) }
         return zip(arms(paints.light), arms(paints.dark)).map { Color(light: $0, dark: $1) }
     }
+    /// The same three arms without the tile, on the page itself: lighter than a tile's in light, and
+    /// further from the page for somebody who has turned on Increase Contrast. Those of a gray accent are
+    /// near gray.
+    var looseArms: [Color] {
+        let light = Self.arms(loose: paints.light.fill, dark: false), dark = Self.arms(loose: paints.dark.fill, dark: true)
+        let strongLight = Self.arms(loose: paints.light.fill, dark: false, strong: true)
+        let strongDark = Self.arms(loose: paints.dark.fill, dark: true, strong: true)
+        return (0..<3).map { Color(light: light[$0], dark: dark[$0], strongLight: strongLight[$0], strongDark: strongDark[$0]) }
+    }
     /// The accent, faint, on a card: selected rows and badges. The web app's --soft.
     var soft: Color { tint(0.12) }
     /// Fainter still, for chips. The web app's --chip.
@@ -257,6 +266,16 @@ final class Theme {
         return [-55.0, 0, 55].map {
             screen(lightness: deep ? 0.52 : 0.86, strength: min(strength * (deep ? 6 : 4), deep ? 0.17 : 0.12),
                    hue: hue + $0 * .pi / 180)
+        }
+    }
+
+    /// The arms of the squid that stands on a page: the hues of `arms(on:deep:)`, lightness .68 and strength
+    /// .14 in light, .86 and .12 in dark.
+    nonisolated static func arms(loose fill: UInt32, dark: Bool, strong: Bool = false) -> [UInt32] {
+        let (strength, hue) = strengthAndHue(of: fill)
+        return [-55.0, 0, 55].map {
+            screen(lightness: dark ? (strong ? 0.92 : 0.86) : (strong ? 0.52 : 0.68),
+                   strength: min(strength * (dark ? 4 : 6), dark ? 0.12 : 0.14), hue: hue + $0 * .pi / 180)
         }
     }
 
@@ -509,7 +528,7 @@ struct Mark: View {
 }
 
 /// One arm, left to right: the line, or the dot it ends in.
-private struct MarkArm: Shape {
+struct MarkArm: Shape {
     var arm: Int
     var tip = false
 
@@ -534,7 +553,7 @@ private struct MarkArm: Shape {
     }
 }
 
-private struct MarkBody: Shape {
+struct MarkBody: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: 256, y: 38))
@@ -551,7 +570,7 @@ private struct MarkBody: Shape {
     }
 }
 
-private struct MarkEyes: Shape {
+struct MarkEyes: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         for x in [229.0, 283] {

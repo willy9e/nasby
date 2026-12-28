@@ -28,6 +28,8 @@ import { viewPdf } from "./pdf";
 import { viewForm } from "./form";
 import { viewCheck } from "./check";
 import { showTip } from "./tips";
+import { loadPage, pageFailed } from "./pageload";
+import { turnedAway } from "./signed-out";
 import { openPreview } from "./preview";
 import { viewDupes, viewReview, viewRules } from "./review";
 import { viewRecycle } from "./recycle";
@@ -347,9 +349,16 @@ function nameWindow(route: string) {
   document.title = name ? `${name} · Nasby` : "Nasby";
 }
 
+/** "Try again" on a page that failed: it stays up, with its squid swimming, until the page has drawn itself */
+let retrying = false;
+const renderAgain = () => { retrying = true; return render(); };
+/** The NAS answers again. Where Nasby's settings never came, the whole of it loads anew. */
+const nasBack = () => S.cfg.version === undefined ? location.reload() : renderAgain();
+
 export async function render() {
   optsFor = "";
-  if (asksProfile()) { viewProfile(render); return; }
+  const load = loadPage(render, retrying); retrying = false;
+  if (asksProfile()) { viewProfile(render); load.done(); return; }
   const { route, rest, params } = parseHash();
   // Only Settings changes another account's options (the owner's "Options for…"). Anywhere else a change is one's own.
   leaveTarget(params.account);
@@ -360,15 +369,24 @@ export async function render() {
   window.scrollTo(0, 0);
   if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: (p: Params) => viewPhotos({ ...p, kind: S.cfg.media_tabs === "together" ? (p.kind || "") : "photos" }), videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
-  const name = pages[route] ? route : "search", fn = pages[name];
+  const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);
-  onPrefsChange(() => guard(() => fn(params, rest)));
+  let failed: { why: unknown } | undefined;
+  // With nothing of the page drawn, why it failed is said on the page. Otherwise it's a line at the bottom, as ever.
+  const fn = async (p: Params, r?: string) => {
+    try { await draw!(p, r); } catch (e) { if (!here() || turnedAway || !load.nothing()) throw e; failed = { why: e }; }
+  };
+  onPrefsChange(() => guard(() => draw!(params, rest)));
   await guard(() => fn(params, rest));
   // Left while it loaded: each page asks that itself (onPage), an add-on's too, and has drawn nothing. The page that's open now
   // isn't drawn again for it either: somebody may be typing there.
   if (!here()) return;
   arrived();
+  load.done();
+  if (failed) { pageFailed(failed.why, nasBack, renderAgain); return; }
+  load.drawn();
+  $maybe("#view > .sqfail")?.remove();                                           // tried again, and the page drew nothing
   addOptsButton(route); optsFor = route;
   if (Number(params.open)) guard(() => openPreview(Number(params.open)));        // an alert's link to one file
 }

@@ -3,6 +3,7 @@ import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPho
 import { go, render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref } from "./prefs";
+import { squidWait } from "./squid";
 
 export async function viewPhotos(params: Params) {
   const here = onPage("photos", "videos"), kind = params.kind || "";             // "photos" | "videos" | "" (both)
@@ -25,7 +26,7 @@ export async function viewPhotos(params: Params) {
   if (pf) pf.onsubmit = e => { e.preventDefault(); const v = String(new FormData(e.target as HTMLFormElement).get("q") ?? "").trim(); go(base, { ...(together && kind ? { kind } : {}), ...(v ? { q: v } : {}) }); };
   if (nas) {
     if (!q) return nasTimeline(kind, what);
-    const r = await api<PictureHits>(`/api/pictures/search?limit=200&kind=${kind}&q=${encodeURIComponent(q)}`);
+    const r = await firstOnes(api<PictureHits>(`/api/pictures/search?limit=200&kind=${kind}&q=${encodeURIComponent(q)}`));
     if (!here()) return;
     $("#pbody").innerHTML = r.items.length ? `<div class="pgrid">${r.items.map(nasTile).join("")}</div>` : `<div class="empty">No ${what} look like that. Try simpler words, like the main thing in the picture.</div>`;
     return;
@@ -33,7 +34,7 @@ export async function viewPhotos(params: Params) {
   S.photoList = [];
   const k = kind ? "&kind=" + kind : "";
   if (q) {
-    const r = await api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q) + k);
+    const r = await firstOnes(api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q) + k));
     if (!here()) return;
     const seenQ = new Set<string>();
     S.photoList = (r.results || []).filter(a => { const key = a.checksum || a.id; if (seenQ.has(key) || !showIt(a)) return false; seenQ.add(key); return true; });
@@ -66,6 +67,18 @@ export async function viewPhotos(params: Params) {
   });
 }
 
+/** The squid under the heading while the first pictures are on their way, until what this gives back is called. It stands
+ *  beside #pbody, which counts what it has got. */
+function waitHere(): () => void {
+  const body = $maybe("#pbody"), box = document.createElement("div");
+  if (body && !body.childElementCount) { box.innerHTML = squidWait(); body.after(box); }
+  return () => box.remove();
+}
+async function firstOnes<T>(asked: Promise<T>): Promise<T> {
+  const done = waitHere();
+  try { return await asked; } finally { done(); }
+}
+
 /** A timeline gets a page at a time: the next one when the marker at its end comes near the screen. `load` draws one, and
  *  says whether there are more. A page can be short (screenshots, repeats and the videos of Live Photos are left out), or
  *  the screen large, and the marker still be near after it. So it's watched anew after each: that says where it is, and
@@ -74,7 +87,9 @@ async function byPages(what: string, load: () => Promise<boolean>) {
   const end = $("#psent");
   const more = async () => {
     io.unobserve(end);
+    const done = waitHere();
     const r = await load().catch((e: unknown) => ({ why: errText(e) }));
+    done();
     if (!end.isConnected) return;                // another page was opened meanwhile
     $maybe("#pfail")?.remove();
     if (r === true) io.observe(end);
@@ -167,7 +182,7 @@ export async function viewMap(params: Params) {
       <div class="segl" id="mapseg" style="flex-wrap:wrap;gap:4px 0">${[["all", "Everything"], ["media", "Photos & videos"], ["files", "Other files"]].map(([k, l]) => `<a href="#/map?show=${k}" class="${show === k ? "on" : ""}">${l}</a>`).join("")}</div>
       <span class="right row">${optsButton("map")}</span></div>
     <p class="muted small" id="mapnone"></p>
-    <div id="map" class="mapbox"><div class="empty">Loading map…</div></div>`;
+    <div id="map" class="mapbox">${squidWait()}</div>`;
   let pts: MapPoints;
   try { [, pts] = await Promise.all([loadMapLib(), api<MapPoints>("/api/map/points")]); }
   catch (e) { if (here()) $("#map").innerHTML = `<div class="empty">${esc(errText(e))}</div>`; return; }

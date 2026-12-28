@@ -168,7 +168,7 @@ function show() { const b = $("#vp"); if (!b) return; b.classList.remove("quiet"
 
 function draw() {
   const b = document.createElement("div"); b.id = "vp"; b.className = "vp"; b.setAttribute("role", "dialog"); b.setAttribute("aria-label", "Video player");
-  b.innerHTML = `<video id="vpv" playsinline></video><div class="vpspin">${icon("spin")}</div>
+  b.innerHTML = `<video id="vpv" playsinline></video><div class="vpspin" role="status"><nas-squid class="onfilm"></nas-squid><span class="vh">Loading</span></div>
     <div class="vptop"><button class="iconbtn" id="vpx" aria-label="Close">${icon("back")}</button><b id="vpt" class="ellip"></b></div><div class="vpup" id="vpup" hidden></div>
     <div class="vpbot"><input type="range" id="vpk" min="0" max="1000" step="1" value="0" aria-label="Where you are">
       <div class="row"><button class="iconbtn" id="vpb" aria-label="Back 10 seconds">${icon("back10")}</button><button class="iconbtn" id="vpp" aria-label="Play or pause">${icon("play")}</button><button class="iconbtn" id="vpf" aria-label="Ahead 30 seconds">${icon("fwd30")}</button>

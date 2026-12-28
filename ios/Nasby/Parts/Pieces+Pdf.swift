@@ -503,7 +503,7 @@ extension PdfTools {
                     Text("This page couldn't be loaded").font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     Button("Try again") { again += 1 }.buttonStyle(.quiet).accessibilityIdentifier("pdfPageAgain")
                 } else {
-                    ProgressView()
+                    PageSquid(under: .white)
                 }
             }
             .padding(12)

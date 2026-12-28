@@ -53,9 +53,12 @@ export const dirOf = (p: string) => p.includes("/") ? p.slice(0, p.lastIndexOf("
 
 export interface ApiOpts { method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH"; body?: unknown; headers?: Record<string, string> }
 
+/** Told apart from a refusal by its kind: a page that got no answer is opened again by itself (pageload.ts) */
+export class NoAnswer extends Error {}
+
 /** For fetch(…).catch(noAnswer), here and in a page that asks the NAS by itself. A request that gets no answer at all (the NAS is restarting,
  *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
-export const noAnswer = (): never => { throw new Error("The NAS didn't answer. Check the connection and try again."); };
+export const noAnswer = (): never => { throw new NoAnswer("The NAS didn't answer. Check the connection and try again."); };
 
 /** Calls Nasby's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
 export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
