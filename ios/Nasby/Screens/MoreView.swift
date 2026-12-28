@@ -1,0 +1,654 @@
+import SwiftUI
+
+/// Every place in the app besides Home and Search, by the names the web app's menu has for them.
+/// Any but Settings can be a tab or a shortcut on Home (Settings chooses which); the Menu has the rest.
+enum Page: String, Hashable, CaseIterable, Identifiable, Sendable {
+    case files, photos, library, music, review, due, albums, offline, trash, tasks, status, activity, settings
+    case menu, rules, automations, moves, analytics, pools, apps, importing, ask, addons
+    case shared, dupes, similar, cleanup, people, map, recycle
+
+    var id: String { rawValue }
+
+    /// The web app's groups (router.ts, GROUPS), in its order, and what's in each. An account can move a
+    /// page to another (`MenuPlan`).
+    enum Group: String, CaseIterable, Identifiable, Sendable {
+        case main, organize, library, addons, system
+
+        var id: String { rawValue }
+
+        /// Its name on the page.
+        var title: String {
+            switch self {
+            case .main: "Top"
+            case .organize: "Files"
+            case .library: "Media"
+            case .system: "System"
+            case .addons: "Add-ons"
+            }
+        }
+
+        /// Its name in the account's options. These stay as they always were, so that nobody's own
+        /// arrangement has to change, on any NAS.
+        var saved: String {
+            switch self {
+            case .main: "Main"
+            case .library: "Library"
+            case .organize: "Organize"
+            case .system: "System"
+            case .addons: "Add-ons"
+            }
+        }
+
+        var pages: [Page] {
+            switch self {
+            case .main: [.ask, .due, .review, .rules, .automations]
+            case .organize: [.files, .shared, .offline, .dupes, .similar, .cleanup, .trash, .recycle, .moves]
+            case .library: [.photos, .map, .people, .albums, .music, .library]
+            // After the pages the add-ons bring, which aren't pages of this app's
+            case .addons: [.addons]
+            case .system: [.status, .pools, .tasks, .apps, .analytics, .activity, .importing]
+            }
+        }
+    }
+
+    var canBeTab: Bool { self != .settings }
+
+    /// Whether this account gets the page, by the web app's own rule for its menu (`opens` in router.ts): an
+    /// account kept to some folders has its files, albums, the library and the Trash; Ask, Review and the
+    /// duplicates take their switches; the upkeep is for whoever runs Nasby. On a NAS without switches a viewer
+    /// has everything but Review, Duplicates, Similar photos, History, the Trash and the upkeep. The NAS refuses
+    /// the rest whatever the app shows. Before it has said who this is, nothing is held back.
+    func isOpen(to me: Me?) -> Bool {
+        guard let me, !me.runsIt else { return true }
+        switch self {
+        case .files, .library, .albums, .shared, .offline, .settings, .menu: return true
+        case .photos, .map, .people, .music, .due: return !me.isLimited
+        // Without switches this one isn't for an account that's kept to folders
+        case .ask: return me.may(.ask)
+        // What each may do with what's in there goes by the file
+        case .trash: return me.hasSwitches || me.mayEverywhere(.organize)
+        case .moves: return me.hasSwitches ? !me.isLimited : me.mayEverywhere(.organize)
+        case .review: return me.mayEverywhere(.organize)
+        case .dupes, .similar: return me.mayEverywhere(.organize) && me.mayEverywhere(.delete)
+        case .cleanup, .tasks, .status, .activity, .rules, .automations, .analytics, .pools, .apps, .importing, .addons, .recycle: return false
+        }
+    }
+
+    /// Whether this NAS has the page: Ask comes with the AI add-on, the owner can take Music and
+    /// Movies & books out of the menu, and an older NAS doesn't look in its recycle bin.
+    func isThere(on config: ServerConfig?) -> Bool {
+        guard let config else { return true }
+        switch self {
+        case .ask: return config.has(addon: "ai")
+        case .music: return config.musicMenu != false
+        case .library: return config.libraryMenu != false
+        case .recycle: return config.isAtLeast("0.26.0")
+        default: return true
+        }
+    }
+
+    /// Whether the owner locked it off for this account.
+    func isLockedOff(by config: ServerConfig?) -> Bool { config?.isLockedOff(menuName) ?? false }
+
+    /// Whether to offer it: the NAS has it, and this account gets it.
+    func isOffered(by config: ServerConfig?) -> Bool { isThere(on: config) && isOpen(to: config?.me) && !isLockedOff(by: config) }
+
+    var title: String {
+        switch self {
+        case .files: "Browse"
+        case .photos: "Photos"
+        case .library: "Movies & books"
+        case .music: "Music"
+        case .review: "Review"
+        case .due: "Coming up"
+        case .albums: "Albums"
+        case .offline: "On this iPhone"
+        case .trash: "Trash"
+        case .tasks: "Tasks"
+        case .status: "Status"
+        case .activity: "Activity"
+        case .settings: "Settings"
+        case .menu: "Menu"
+        case .rules: "Rules"
+        case .automations: "Automations"
+        case .moves: "History"
+        case .analytics: "Analytics"
+        case .pools: "Storage pools"
+        case .apps: "Apps"
+        case .importing: "Import"
+        case .ask: "Ask"
+        case .addons: "Manage add-ons"
+        case .recycle: "Recycle bin"
+        case .shared: "Shared"
+        case .dupes: "Duplicates"
+        case .similar: "Similar photos"
+        case .cleanup: "Clean up"
+        case .people: "People"
+        case .map: "Map"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .files: "folder"
+        case .photos: "photo.on.rectangle"
+        case .library: "books.vertical"
+        case .music: "music.note"
+        case .review: "tray.full"
+        case .due: "calendar"
+        case .albums: "rectangle.stack"
+        case .offline: "arrow.down.circle"
+        case .trash: "trash"
+        case .recycle: "arrow.3.trianglepath"
+        case .tasks: "gearshape.2"
+        case .status: "waveform.path.ecg"
+        case .activity: "clock.arrow.circlepath"
+        case .settings: "gearshape"
+        case .menu: "line.3.horizontal"
+        case .rules: "list.bullet.rectangle"
+        case .automations: "wand.and.stars"
+        case .moves: "arrow.uturn.backward.circle"
+        case .analytics: "chart.bar"
+        case .pools: "externaldrive.connected.to.line.below"
+        case .apps: "shippingbox"
+        case .importing: "square.and.arrow.down.on.square"
+        case .ask: "questionmark.bubble"
+        case .addons: "puzzlepiece.extension"
+        case .shared: "person.2"
+        case .dupes: "doc.on.doc"
+        case .similar: "square.on.square"
+        case .cleanup: "externaldrive.badge.minus"
+        case .people: "person.crop.square.on.square.angled"
+        case .map: "map"
+        }
+    }
+
+    var route: Route {
+        switch self {
+        case .offline: .offline
+        case .settings: .settings
+        default: .page(self)
+        }
+    }
+}
+
+struct PageView: View {
+    var page: Page
+
+    var body: some View {
+        switch page {
+        case .files: BrowseView(path: "", starts: true)
+        case .photos: PhotosView()
+        case .library: LibraryView()
+        case .music: MusicView()
+        case .review: ReviewScreen()
+        case .due: DueView()
+        case .albums: PhotoAlbumsView()
+        case .trash: TrashView()
+        case .recycle: RecycleBinView()
+        case .tasks: TasksView()
+        case .status: StatusView()
+        case .activity: ActivityView()
+        case .offline: OfflineView()
+        case .settings: SettingsView()
+        case .menu: MenuView()
+        case .rules: RulesView()
+        case .automations: AutomationsView()
+        case .moves: MovesView()
+        case .analytics: AnalyticsView()
+        case .pools: StoragePoolsView()
+        case .apps: NasAppsView()
+        case .importing: ImportView()
+        case .ask: AskView()
+        case .addons: AddonPagesView()
+        case .shared: SharedView()
+        case .dupes: DuplicatesView()
+        case .similar: SimilarPhotosView()
+        case .cleanup: CleanupView()
+        case .people: PeopleView()
+        case .map: MapView()
+        }
+    }
+}
+
+/// A list that changes things on the NAS: shows what went wrong in an alert. The words stay until
+/// they've been read: a second change that goes well meanwhile sets `text` back to nil, which would
+/// take the alert about the first one off the screen.
+struct Problem: ViewModifier {
+    @Binding var text: String?
+    @State private var words = ""
+    @State private var isUp = false
+
+    /// Words with a title of their own, for what did work in part: "Moved 3; 2 couldn't move" over why.
+    nonisolated static func titled(_ title: String, _ words: String) -> String { title + between + words }
+
+    /// The title an alert gets, and what's under it.
+    nonisolated static func parts(of text: String) -> (title: String, words: String) {
+        guard let cut = text.range(of: between) else { return ("That didn't work", text) }
+        return (String(text[..<cut.lowerBound]), String(text[cut.upperBound...]))
+    }
+
+    /// Nothing the NAS says has this in it.
+    nonisolated private static let between = "\u{2028}"
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: text, initial: true) {
+                guard let text else { return }
+                words = text
+                isUp = true
+            }
+            .alert(Self.parts(of: words).title, isPresented: $isUp) {
+                Button("OK") { text = nil }
+            } message: {
+                Text(Self.parts(of: words).words)
+            }
+    }
+}
+
+extension View {
+    func problem(_ text: Binding<String?>) -> some View { modifier(Problem(text: text)) }
+}
+
+/// What's been happening on the NAS, in two lists that share the page: the files that were added,
+/// changed, gone or moved, as the web app's What changed; and the log of who did what, as its
+/// Activity.
+struct ActivityView: View {
+    @Environment(Session.self) private var session
+    /// Which list the page is on, kept from one visit to the next.
+    @AppStorage("activity.pane") private var kept = Pane.changes
+    /// The same for a page that's opened for the log: it's this page's own, and what was kept stays as it was.
+    @State private var here = Pane.log
+    private let isLog: Bool
+    private var pane: Pane { isLog ? here : kept }
+    private var chosen: Binding<Pane> { isLog ? $here : $kept }
+
+    init(isLog: Bool = false) { self.isLog = isLog }
+    @State private var changes: Loaded<Changes> = .waiting
+    @State private var activity: Loaded<Activity> = .waiting
+    /// What each of the two lists was asked for.
+    @State private var changesAsked: Query?
+    @State private var activityAsked: Query?
+    @State private var changesRound = Round()
+    @State private var activityRound = Round()
+    @State private var problem: String?
+    /// What changed: the period in days, the kind ("" is every kind) and the folder it's kept to.
+    @State private var days = 7
+    @State private var kind = ""
+    @State private var folder = ""
+    @State private var allDays = false
+    @State private var allFolders = false
+    /// The log: the kinds shown ("" is every kind), what's typed to filter it, and what was sent.
+    @State private var show = ""
+    @State private var typed = ""
+    @State private var words = ""
+    @State private var fetching = false
+    /// The last ask for older rows brought none that weren't here already: there are no older ones.
+    @State private var noOlder = false
+    /// What goes for the page whatever is chosen, as the NAS last said, so that it stays while
+    /// another choice loads: the failed sign-ins of the last 7 days, and whether the off-site copy
+    /// and clean-ups can be put on hold (they aren't already).
+    @State private var failedSignIns = 0
+    @State private var canHold = false
+    /// It's being put on hold, or taken off it.
+    @State private var holding = false
+    /// The bar has the two tabs. Where they don't fit in it, they're a row on the page.
+    @State private var barHasTabs = true
+
+    private enum Pane: String, CaseIterable {
+        case changes, log
+
+        var title: String { self == .changes ? "What changed" : "Activity log" }
+    }
+
+    /// Everything that decides what's asked of the NAS for the list on the page: when any of it
+    /// changes, the page asks again.
+    private enum Query: Equatable {
+        case changes(days: Int, kind: String, folder: String)
+        case log(show: String, words: String)
+    }
+
+    private var query: Query {
+        switch pane {
+        case .changes: .changes(days: days, kind: kind, folder: folder)
+        case .log: .log(show: show, words: words)
+        }
+    }
+
+    /// A change with its place in the list, which is all that tells two alike apart.
+    private struct Latest: Identifiable {
+        var id: Int
+        var event: Changes.Event
+    }
+
+    /// The log's rows that happened on one day.
+    private struct LogDay: Identifiable {
+        var id: Date
+        var rows: [Activity.Row]
+    }
+
+    var body: some View {
+        Upkeep.Scroll {
+            if !barHasTabs || !PageBarRoom.holds(PageBarRoom.forAHeading) { WordTabs(tabs: Pane.allCases, tab: chosen) { $0.title } }
+            // The choices stay where they are while a list loads, and when it couldn't be had
+            switch pane {
+            case .changes:
+                changeChoices
+                LoadedPart(state: changes, retry: load) { changed($0) }
+            case .log:
+                logChoices
+                LoadedPart(state: activity, retry: load) { logged($0) }
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .pulledDown { await load() }
+        .catchesUp(load)
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Activity")
+        .pageBar(search: pane == .log ? BarSearch(text: $typed, prompt: "File, address or browser") { words = typed.trimmingCharacters(in: .whitespaces) } : nil) {
+            BarTabs(tabs: Pane.allCases, tab: chosen, name: "Activity", fits: $barHasTabs) { $0.title }.accessibilityIdentifier("activityPane")
+        }
+        // Emptied, by the cross or by hand, it filters nothing any more
+        .onChange(of: typed) { if typed.isEmpty { words = "" } }
+        .toolbar {
+            if pane == .changes, session.runsIt, canHold {
+                Menu {
+                    Section("Stops the off-site copy and clean-ups until you say") {
+                        Button("Put on hold", systemImage: "pause.circle") { hold(true) }
+                    }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        .problem($problem)
+        .task(id: query) { await load() }
+    }
+
+    // ---------------------------------------------------------------- what changed
+
+    private static let about = "Files added, changed, gone or moved on the NAS, as Nasby saw them on its scans (every few minutes). A burst of changes you didn't make can be ransomware or a sync gone wrong: Nasby alerts you when it sees one."
+
+    private var changeChoices: some View {
+        Flow {
+            Upkeep.Choice(name: "Period", value: $days, options: [1, 7, 30, 90].map { ($0, $0 == 1 ? "Today" : "Last \($0) days") })
+            Upkeep.Choice(name: "Kind", value: $kind,
+                          options: [("", "Everything"), ("added", "Added"), ("changed", "Changed"), ("deleted", "Gone"), ("moved", "Moved")])
+            if !folder.isEmpty { folderChip }
+        }
+    }
+
+    @ViewBuilder
+    private func changed(_ d: Changes) -> some View {
+        if let hold = d.hold {
+            HoldNotice(hold: hold, busy: holding, me: session.config?.me, carryOn: { self.hold(false) }) {
+                if days != 1 { TextButton("See what changed", small: true) { days = 1 } }
+            }
+        } else if let alert = d.alert, !alert.isEmpty {
+            Upkeep.Notice(icon: "exclamationmark.shield", title: "Lots changed at once.", text: alert, warn: true)
+        }
+        PageWords(Self.about, at: .top)
+        if d.total > 0 {
+            // Side by side on a wide screen, as the web app has them
+            FoldedCards {
+                TitledCard(title: "By day") {
+                    Upkeep.Lines {
+                        ForEach(allDays ? d.days : Array(d.days.prefix(8))) { day in
+                            tally(Self.dayName(day.day), added: day.added, changed: day.changed, deleted: day.deleted, moved: day.moved)
+                                .accessibilityElement(children: .combine)
+                        }
+                    }
+                    if d.days.count > 8 { Upkeep.More(total: d.days.count, open: $allDays) }
+                }
+                TitledCard(title: "By folder") {
+                    Upkeep.Lines {
+                        ForEach(allFolders ? d.folders : Array(d.folders.prefix(8))) { place in
+                            // The NAS's name for files in no folder isn't a folder to keep the list to
+                            if place.folder == "(top level)" {
+                                tally(place.folder, added: place.added, changed: place.changed, deleted: place.deleted, moved: place.moved)
+                                    .accessibilityElement(children: .combine)
+                            } else {
+                                Button { folder = place.folder } label: {
+                                    tally(place.folder, added: place.added, changed: place.changed, deleted: place.deleted, moved: place.moved, leads: true)
+                                        // The room around a row is part of it: by itself, one line is little to hit
+                                        .padding(.vertical, 11)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.vertical, -11)
+                                .accessibilityHint("Shows only what changed in this folder")
+                            }
+                        }
+                    }
+                    if d.folders.count > 8 { Upkeep.More(total: d.folders.count, open: $allFolders) }
+                }
+            }
+            SectionHeading("Latest")
+            if d.events.isEmpty {
+                CardEmpty(icon: "checkmark.circle", text: "Nothing of this kind changed in this period\(folder.isEmpty ? "" : " in this folder").").card()
+            } else {
+                Upkeep.Rows(items: d.events.enumerated().map { Latest(id: $0.offset, event: $0.element) }) { latest in
+                    eventRow(latest.event)
+                }
+                // The NAS counts every kind, so the rest is only known when every kind is shown
+                if kind.isEmpty, d.total > d.events.count {
+                    Text("…and \((d.total - d.events.count).formatted()) more").font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+                }
+            }
+        } else {
+            CardEmpty(icon: "checkmark.circle", text: "Nothing changed in this period\(folder.isEmpty ? "" : " in this folder").").card()
+        }
+        // The web app's button beside the page's name
+        NavigationLink("Moves and approvals", value: Page.moves.route)
+            .buttonStyle(.doorLink)
+            .padding(.horizontal, -6)
+            .accessibilityIdentifier("activityMoves")
+        PageWords(Self.about, at: .foot)
+    }
+
+    /// The folder the lists are kept to, and the way back out of it.
+    private var folderChip: some View {
+        Button { folder = "" } label: {
+            SearchChip(text: folder, icon: "folder", removes: true).truncationMode(.middle)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -5)
+        .accessibilityLabel("Only \(folder)")
+        .accessibilityHint("Shows every folder again")
+    }
+
+    /// A day or a folder and what changed in it, in the web app's order. `leads` when tapping
+    /// the row goes somewhere: the name says so in the accent.
+    private func tally(_ name: String, added: Int, changed: Int, deleted: Int, moved: Int, leads: Bool = false) -> some View {
+        Upkeep.NameAndChips {
+            Text(name).font(.subheadline).foregroundStyle(leads ? Theme.shared.accent : Theme.ink)
+        } chips: {
+            if added > 0 { Chip(text: "\(added.formatted()) added") }
+            if changed > 0 { Chip(text: "\(changed.formatted()) changed") }
+            if deleted > 0 { ToneChip(text: "\(deleted.formatted()) gone", tone: .soon) }
+            if moved > 0 { Chip(text: "\(moved.formatted()) moved") }
+        }
+    }
+
+    private func eventRow(_ event: Changes.Event) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Upkeep.SideBySide {
+                ToneChip(text: Self.word(event.kind), tone: event.kind == "deleted" ? .soon : .quiet)
+                Text(Upkeep.name(event.path)).foregroundStyle(Theme.ink).lineLimit(2, large: nil).truncationMode(.middle)
+            }
+            Text(Self.detail(event)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(3, large: nil).truncationMode(.middle)
+        }
+        .wordsColumn()
+        .cardRow()
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The web app's word for a kind of change: a file that's deleted is "gone".
+    nonisolated static func word(_ kind: String) -> String { kind == "deleted" ? "gone" : kind }
+
+    /// "Documents/Tax → Archive · 1.2 MB · Today 3:04 PM", under the file's name. One that got another name says that name too.
+    nonisolated static func detail(_ event: Changes.Event) -> String {
+        let from = Upkeep.place(Upkeep.folder(event.path))
+        let path = event.toPath.map { to in
+            // The Trash, and not what that folder is called on the disk
+            if to.hasPrefix("_to_delete/") { return "\(from) → Trash" }
+            return "\(from) → \(Upkeep.name(to) == Upkeep.name(event.path) ? Upkeep.place(Upkeep.folder(to)) : to)"
+        } ?? from
+        return [path, Words.size(event.size), Upkeep.dayTime(event.at)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Sat, Mar 14", for a day as the NAS sends it ("2026-03-14").
+    nonisolated static func dayName(_ day: String) -> String {
+        Dates.parse(day)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? day
+    }
+
+    // ---------------------------------------------------------------- the log
+
+    @ViewBuilder private var logChoices: some View {
+        if failedSignIns > 0 {
+            Upkeep.Notice(icon: "exclamationmark.triangle", text: "\(Upkeep.count(failedSignIns, "failed sign-in", "failed sign-ins")) in the last 7 days.", warn: true) {
+                if show != "signin_failed" {
+                    TextButton("Show them") { show = "signin_failed" }
+                }
+            }
+        }
+        Flow(spacing: 12) {
+            Upkeep.Choice(name: "Show", value: $show, options: Self.choices(on: session.config))
+            if let total = activity.value?.total {
+                Text("\(Upkeep.count(total, "event", "events")) · kept for a year").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func logged(_ a: Activity) -> some View {
+        if a.rows.isEmpty {
+            CardEmpty(icon: "clock", text: "Nothing yet.").card()
+        } else {
+            ForEach(Self.byDay(a.rows)) { day in
+                SectionHeading(Words.day(day.id) ?? "")
+                Upkeep.Rows(items: day.rows) { row in logRow(row) }
+            }
+            if a.total > a.rows.count, !noOlder {
+                PagingButton(title: "Show older", busy: fetching) { Task { await older() } }
+            }
+        }
+    }
+
+    private func logRow(_ row: Activity.Row) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            NameAndAmount(spacing: 22) {
+                ToneChip(text: Self.label(row.kind), tone: row.kind == "signin_failed" ? .over : .quiet)
+            } amount: {
+                if let at = row.at {
+                    Text(at.asTime).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                }
+            }
+            if !row.detail.isEmpty { Text(row.detail).foregroundStyle(Theme.ink) }
+            let from = Self.from(row)
+            if !from.isEmpty { Text(from).font(.footnote).foregroundStyle(Theme.muted) }
+        }
+        .cardRow()
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The web app's choices of what the log shows; several of the NAS's kinds can stand behind one.
+    nonisolated private static let shows: [(value: String, label: String)] = [
+        ("", "Everything"), ("signin,signin_failed,signout", "Sign-ins"), ("signin_failed", "Failed sign-ins"),
+        ("security", "Security changes"), ("download", "Files opened"), ("edit", "Edits"), ("move", "Moves"), ("delete", "Deletions"),
+        ("settings", "Settings"), ("system", "Updates & backups"),
+    ]
+
+    /// What there is to choose from on this NAS: an older one keeps no edits apart, and would show none.
+    nonisolated static func choices(on nas: ServerConfig?) -> [(value: String, label: String)] {
+        shows.filter { $0.value != "edit" || nas?.isAtLeast(ServerConfig.repairs) == true }
+    }
+
+    /// The web app's word for one of the log's kinds.
+    nonisolated static func label(_ kind: String) -> String {
+        switch kind {
+        case "signin": "Signed in"
+        case "signin_failed": "Failed sign-in"
+        case "signout": "Signed out"
+        case "security": "Security"
+        case "download": "Opened"
+        case "edit": "Edited"
+        case "move": "Moved"
+        case "delete": "Deleted"
+        case "settings": "Settings"
+        case "system": "System"
+        default: kind
+        }
+    }
+
+    /// "Anna · Safari on iPhone · 192.168.1.20": who did it, and from what and where.
+    nonisolated static func from(_ row: Activity.Row) -> String {
+        [row.who, row.agent, row.ip].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+
+    /// The rows under the day they happened on. They come newest first, so a day's rows are together.
+    private nonisolated static func byDay(_ rows: [Activity.Row]) -> [LogDay] {
+        var days: [LogDay] = []
+        for row in rows {
+            let day = Calendar.current.startOfDay(for: row.at ?? .distantPast)
+            if days.last?.id == day {
+                days[days.count - 1].rows.append(row)
+            } else {
+                days.append(LogDay(id: day, rows: [row]))
+            }
+        }
+        return days
+    }
+
+    // ---------------------------------------------------------------- asking and loading
+
+    private func hold(_ on: Bool) {
+        holding = true
+        Task {
+            problem = await session.attempt { try await $0.holdChanges(on) }
+            await load()
+            holding = false
+        }
+    }
+
+    /// The next hundred of the log, under the ones already here.
+    private func older() async {
+        guard let now = activity.value else { return }
+        fetching = true
+        let show = show, words = words
+        let mine = activityRound.ask()
+        var next: Activity?
+        problem = await session.attempt { next = try await $0.activity(kind: show, q: words, offset: now.rows.count) }
+        if next == nil { activityRound.takeBack(mine) }
+        // Asked for something else meanwhile, or read afresh: these don't go under what's showing now
+        if let next, activityRound.isLast(mine) {
+            let have = Set(now.rows.map(\.id))
+            let more = next.rows.filter { !have.contains($0.id) }
+            // New things at the top push the count past what's listed: nothing more down here is the end
+            noOlder = more.isEmpty
+            activity = .here(Activity(rows: now.rows + more, total: next.total, failed7D: next.failed7D))
+        }
+        fetching = false
+    }
+
+    /// Asks for the list that's on the page. The rows of another choice aren't what was asked for
+    /// now, so they go first: if no answer comes, they'd stand under the new choice for good.
+    private func load() async {
+        let asked = query
+        switch asked {
+        case .changes(let days, let kind, let folder):
+            if changesAsked != asked { changes = .waiting }
+            changesAsked = asked
+            await session.load($changes, round: $changesRound) { try await $0.changes(days: days, kind: kind, folder: folder) }
+            if let now = changes.value { canHold = now.hold == nil }
+        case .log(let show, let words):
+            if activityAsked != asked { activity = .waiting }
+            activityAsked = asked
+            noOlder = false
+            await session.load($activity, round: $activityRound) { try await $0.activity(kind: show, q: words) }
+            if let now = activity.value { failedSignIns = now.failed7D ?? 0 }
+        }
+    }
+}

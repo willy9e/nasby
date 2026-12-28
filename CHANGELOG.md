@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### iPhone app
+- There is now a native iPhone app for Nasby, built from `ios/` with Xcode. It isn't in the App Store yet.
+- It offers what your account may do, and can manage accounts, look inside compressed files and unpack them, and share links.
+
 ### A new name
 - OneNAS is now called **Nasby**. Updating keeps everything as it is: nothing to move, nobody is signed out, and older backups and settings files still load. Folders, files and settings on the NAS keep their old `onenas` names.
 

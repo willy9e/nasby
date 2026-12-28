@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NasbyAppGroup</key>
+	<string>$(NASBY_APP_GROUP)</string>
+	<!-- A Nasby at home or over Tailscale is plain http at an address each person picks. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<!-- Music keeps playing with the screen off -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>processing</string>
+	</array>
+	<!-- Photo backup looks for new photos now and then -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).backup</string>
+	</array>
+	<!-- The app starts dark, so the moment before it draws is dark too -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<!-- Only iOS's own https and fingerprints of files: Apple needs no papers for that, and asks at every upload if this isn't here -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Nasby copies your photos and videos to your NAS when you turn on photo backup.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Nasby saves photos and videos from your NAS to your photo library when you ask it to.</string>
+	<!-- With only some photos allowed, Settings says so and leads to where that's changed -->
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Nasby uses the camera to scan documents to your NAS.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Nasby records sound only when you record a video to upload to your NAS.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Nasby connects to your NAS on your home network.</string>
+</dict>
+</plist>

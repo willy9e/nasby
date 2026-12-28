@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// The add-ons that are on, each with the pages it brings: the "Add-ons" part of the web app's menu.
+/// An add-on's pages are the web app's own, so they open in `WebPageView`, signed in already.
+/// Adding and removing them is `AddonsView`, in NAS settings.
+struct AddonPagesView: View {
+    @Environment(Session.self) private var session
+    @State private var addons: Loaded<[WebPages.AddonOn]> = .waiting
+
+    /// Only whoever runs Nasby adds them. Until the NAS has said who this is, assume so, as the app does.
+    private var runsIt: Bool { session.runsIt }
+
+    var body: some View {
+        LoadedView(state: addons, retry: load) { all in
+            let mine = forMe(all)
+            Upkeep.Scroll {
+                if mine.isEmpty {
+                    empty(othersHave: !all.isEmpty)
+                } else {
+                    FoldedCards {
+                        ForEach(mine) { AddonPagesCard(addon: $0) }
+                    }
+                    if runsIt { manage }
+                }
+            }
+            .pulledDown { await load() }
+        }
+        .navigationTitle("Add-ons")
+        .navigationBarTitleDisplayMode(.inline)
+        // Again each time the page is back in view: one may have been added or removed meanwhile
+        .task { await load() }
+    }
+
+    /// What this account can do something with: the pages it may open, and for whoever runs Nasby also an
+    /// add-on that has none of its own.
+    private func forMe(_ all: [WebPages.AddonOn]) -> [WebPages.AddonOn] {
+        let me = session.config?.me
+        return all.compactMap { addon in
+            var mine = addon
+            mine.entries = addon.entries.filter { $0.isOpen(to: me, on: session.config) }
+            return mine.entries.isEmpty && !runsIt ? nil : mine
+        }
+    }
+
+    /// The way to where add-ons are added and removed.
+    private var manage: some View {
+        PageLink { AddonsView() } label: {
+            HStack(spacing: 12) {
+                IconTile(icon: "plus")
+                Text("Add or remove add-ons").font(.body).foregroundStyle(Theme.ink)
+            }
+            .cardRow(chevron: true)
+        }
+        .buttonStyle(.plain)
+        .card(padding: 0)
+        .accessibilityIdentifier("addonPagesManage")
+    }
+
+    @ViewBuilder private func empty(othersHave: Bool) -> some View {
+        if runsIt {
+            EmptyNote(icon: "puzzlepiece.extension", title: "No add-ons yet",
+                      text: "Nasby keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs, like rentals or taxes. They're in Settings, under NAS settings, Add-ons.") {
+                PageLink { AddonsView() } label: { Text("Choose add-ons") }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("addonPagesChoose")
+            }
+        } else {
+            EmptyNote(icon: "puzzlepiece.extension", title: othersHave ? "Nothing here for your account" : "No add-ons",
+                          text: othersHave ? "This NAS has add-ons, and \(session.config?.me.hasSwitches == true ? "none of their pages are for your account" : "their pages are the owner's")."
+                              : "Add-ons add pages for particular jobs, like rentals or taxes. \(session.config?.me.hasSwitches == true ? session.whoRuns.atStart : "The owner of this NAS") adds them.")
+        }
+    }
+
+    private func load() async {
+        await session.load($addons) { try await $0.addonPages() }
+    }
+}
+
+/// One add-on on a card: what it's for, and the way to its pages. Most have one page, and then the
+/// whole card leads to it.
+private struct AddonPagesCard: View {
+    var addon: WebPages.AddonOn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if addon.entries.count == 1, let only = addon.entries.first {
+                link(to: only) { head.cardRow(chevron: true) }
+            } else {
+                head.cardRow()
+                ForEach(addon.entries) { entry in
+                    CardDivider(inset: 14)
+                    link(to: entry) {
+                        HStack(spacing: 12) {
+                            Image(systemName: WebPages.symbol(entry.icon) ?? Page.addons.icon).font(.body).foregroundStyle(Theme.shared.accent)
+                                .frame(minWidth: 40).accessibilityHidden(true)
+                            Text(entry.title).font(.body).foregroundStyle(Theme.ink)
+                        }
+                        .cardRow(chevron: true)
+                    }
+                }
+                if addon.entries.isEmpty {
+                    CardDivider(inset: 14)
+                    Text("It has no page of its own: in the web app, it adds to the pages that are there.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .cardRow()
+                }
+            }
+        }
+        .card(padding: 0)
+    }
+
+    private var head: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IconTile(icon: WebPages.symbol(addon.entries.first?.icon ?? (addon.id == "docedit" ? "pen" : nil)) ?? Page.addons.icon)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(addon.name).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                if !addon.summary.isEmpty {
+                    Text(addon.summary).font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func link(to entry: WebPages.Entry, @ViewBuilder label: () -> some View) -> some View {
+        NavigationLink(value: Route.web(route: entry.route, title: entry.title)) { label() }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("addonPages-\(entry.route)")
+    }
+}
