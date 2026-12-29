@@ -48,6 +48,11 @@ struct WebPageView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)      // a page can't be pulled down with a mouse
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Reload", systemImage: "arrow.clockwise", action: page.reload)
+                }
+                #endif
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         if page.canGoBack {
@@ -376,15 +381,22 @@ extension WebPages {
         /// When iOS last took the page away, or it broke down.
         @ObservationIgnored private var lost = Date.distantPast
         /// The question the page is waiting on, and the way to answer it.
-        @ObservationIgnored private var asking: (alert: UIAlertController, answer: CheckedContinuation<String?, Never>)?
+        #if os(iOS)
+        private typealias Question = UIAlertController
+        #else
+        private typealias Question = NSAlert
+        #endif
+        @ObservationIgnored private var asking: (alert: Question, answer: CheckedContinuation<String?, Never>)?
         @ObservationIgnored private var download: WKDownload?
         @ObservationIgnored private var downloading: NSKeyValueObservation?
         @ObservationIgnored private var saved: URL?
         /// What's on its way is to be kept, not only looked at.
         @ObservationIgnored private var keeps = false
         @ObservationIgnored private var came: URL?
+        #if os(iOS)
         /// The iPhone's own page for where to save, while it's open, and what it was opened for.
         @ObservationIgnored private weak var picker: UIDocumentPickerViewController?
+        #endif
         @ObservationIgnored private var offered: [URL] = []
         /// The folders files were saved in, to be cleared away with the page.
         @ObservationIgnored private var folders: [URL] = []
@@ -411,7 +423,9 @@ extension WebPages {
         /// file on its way, not a question nobody will answer.
         func close() {
             letGo()
+            #if os(iOS)
             picker?.dismiss(animated: false)
+            #endif
             came = nil
             unsaved = []
             for folder in folders { try? FileManager.default.removeItem(at: folder) }
@@ -423,8 +437,9 @@ extension WebPages {
             loading?.cancel()
             settling?.cancel()
             stopFile()
-            asking?.alert.dismiss(animated: false)
+            let question = asking
             answer(nil)
+            dismiss(question?.alert)
             watching = []
             progress = nil
             canGoBack = false
@@ -462,9 +477,13 @@ extension WebPages {
             guard let address, let base else { return }
             let setup = WKWebViewConfiguration()
             setup.websiteDataStore = .nonPersistent()
+            #if os(iOS)
             // "Mobile" is what an iPhone's browser says, and what a document editor looks for
             setup.applicationNameForUserAgent = "Mobile/15E148 \(NasbyClient.userAgent)"
             setup.allowsInlineMediaPlayback = true
+            #else
+            setup.applicationNameForUserAgent = NasbyClient.userAgent
+            #endif
             // The page is asked for just where the app finds the NAS: http at home stays http
             setup.upgradeKnownHostsToHTTPS = false
             let web = WKWebView(frame: .zero, configuration: setup)
@@ -474,12 +493,16 @@ extension WebPages {
             // nothing to go back to, and the swipe is the app's own (see Holder)
             web.allowsBackForwardNavigationGestures = true
             web.allowsLinkPreview = false
+            #if os(iOS)
             web.accessibilityIdentifier = "webPage"
             web.scrollView.alwaysBounceVertical = true
             web.scrollView.hidesScrollBars()
             let pull = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.reload() })
             pull.tintColor = UIColor(Theme.muted)
             web.scrollView.refreshControl = pull
+            #else
+            web.setAccessibilityIdentifier("webPage")
+            #endif
             self.web = web
             dress(look)
             watching = [
@@ -528,6 +551,7 @@ extension WebPages {
 
         func back() { web?.goBack() }
 
+        #if os(iOS)
         func printOut() {
             guard let web, stage == .shown, isOnScreen else { return }
             let info = UIPrintInfo(dictionary: nil)
@@ -538,11 +562,25 @@ extension WebPages {
             printer.printFormatter = web.viewPrintFormatter()
             printer.present(animated: true)
         }
+        #else
+        func printOut() {
+            guard let web, stage == .shown, isOnScreen, let window = web.window else { return }
+            let job = web.printOperation(with: .shared)
+            job.jobTitle = title
+            // Without a size of its own it prints empty sheets
+            job.view?.frame = web.bounds
+            job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        }
+        #endif
 
         /// The browser opens where the person has got to, not where they started.
         func openInBrowser() {
             guard let base, let url = place ?? InBrowserRow.url(base: base.absoluteString, page: route) else { return }
+            #if os(iOS)
             UIApplication.shared.open(url)
+            #else
+            NSWorkspace.shared.open(url)
+            #endif
         }
 
         /// The page of the web app that's open now.
@@ -601,7 +639,9 @@ extension WebPages {
 
         private func ended() {
             progress = nil
+            #if os(iOS)
             web?.scrollView.refreshControl?.endRefreshing()
+            #endif
         }
 
         private func failed(_ error: Error) {
@@ -683,9 +723,14 @@ extension WebPages {
             came = nil
             guard unsaved.contains(ready) else { return file = ready }
             // Not over something that was opened meanwhile: the strip at the foot offers it as well
+            #if os(iOS)
             if let front, web?.isDescendant(of: front.view) == true { save() }
+            #else
+            if let window = web?.window, window.attachedSheet == nil { Task { save() } }
+            #endif
         }
 
+        #if os(iOS)
         /// Asks where to save what isn't saved yet: on this iPhone, in iCloud Drive or in another app.
         func save() {
             guard !unsaved.isEmpty, let front else { return }
@@ -696,6 +741,18 @@ extension WebPages {
             offered = unsaved
             front.present(picker, animated: true)
         }
+        #else
+        /// Asks where on this Mac to save what isn't saved yet. Each is let go of only once its copy is there.
+        func save() {
+            let offered = unsaved
+            guard !offered.isEmpty else { return }
+            do {
+                if try Saving.save(offered) { unsaved.removeAll { offered.contains($0) } }
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+        #endif
 
         func lookAtUnsaved() { file = unsaved.last }
 
@@ -705,6 +762,7 @@ extension WebPages {
             unsaved = []
         }
 
+        #if os(iOS)
         /// What's in front of everything else, to show something over it.
         private var front: UIViewController? {
             var front = web?.window?.rootViewController
@@ -747,6 +805,44 @@ extension WebPages {
                 }
             }
         }
+
+        private func dismiss(_ question: Question?) { question?.dismiss(animated: false) }
+        #else
+        /// Puts the page's own question on a sheet and waits for the answer: what was typed, ""
+        /// for a plain OK, nil for Cancel. The page stands still until it has one, so it always
+        /// gets one: with nobody looking at it, that's Cancel.
+        private func ask(_ words: String, canCancel: Bool, field: String? = nil) async -> String? {
+            // A window holds one sheet at a time
+            guard isOnScreen, asking == nil, let window = web?.window, window.attachedSheet == nil else { return nil }
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = words
+            var box: NSTextField?
+            if let field {
+                let made = WebPages.wantsPassword(words) ? NSSecureTextField(string: field) : NSTextField(string: field)
+                made.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+                alert.accessoryView = made
+                alert.window.initialFirstResponder = made
+                box = made
+            }
+            // The web app's questions say what "OK" and "Cancel" will do, so those are the words
+            alert.addButton(withTitle: "OK")
+            if canCancel { alert.addButton(withTitle: "Cancel") }
+            return await withCheckedContinuation { answer in
+                asking = (alert, answer)
+                alert.beginSheetModal(for: window) { [weak self] pressed in
+                    // One that was taken away has had its answer
+                    guard let self, asking?.alert === alert else { return }
+                    self.answer(pressed == .alertFirstButtonReturn ? box?.stringValue ?? "" : nil)
+                }
+            }
+        }
+
+        private func dismiss(_ question: Question?) {
+            guard let sheet = question?.window else { return }
+            sheet.sheetParent?.endSheet(sheet, returnCode: .cancel)
+        }
+        #endif
 
         private func answer(_ said: String?) {
             let waiting = asking
@@ -791,7 +887,11 @@ extension WebPages.Shown: WKNavigationDelegate, WKUIDelegate {
     /// that's been said. Nothing opens over what the person has gone on to meanwhile.
     private func leave(for url: URL) {
         guard isOnScreen else { return }
+        #if os(iOS)
         Task { if await !UIApplication.shared.open(url) { problem = "Nothing on this \(ThisDevice.name) opens that link." } }
+        #else
+        if !NSWorkspace.shared.open(url) { problem = "Nothing on this \(ThisDevice.name) opens that link." }
+        #endif
     }
 
     /// Before anything has been shown, it isn't a link that was tapped: the NAS answers from another
@@ -862,6 +962,18 @@ extension WebPages.Shown: WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame frame: WKFrameInfo) async -> String? {
         await ask(prompt, canCancel: true, field: defaultText ?? "")
     }
+
+    #if os(macOS)
+    /// The page's "choose a file": on a Mac the web view asks the app for the panel.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard webView === web, let window = webView.window, window.attachedSheet == nil else { return nil }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+    #endif
 }
 
 extension WebPages.Shown: WKDownloadDelegate {
@@ -918,15 +1030,18 @@ extension WebPages.Shown: WKDownloadDelegate {
     }
 }
 
+#if os(iOS)
 extension WebPages.Shown: UIDocumentPickerDelegate {
     func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt places: [URL]) {
         unsaved.removeAll { offered.contains($0) }
     }
 }
+#endif
 
 // MARK: - The web view among the app's own views
 
 extension WebPages {
+    #if os(iOS)
     /// Holds the page's web view. When this goes from the screen for good, the page is closed.
     struct Host: UIViewRepresentable {
         let web: WKWebView?
@@ -990,6 +1105,36 @@ extension WebPages {
             if #available(iOS 26.0, *) { stack?.interactiveContentPopGestureRecognizer?.isEnabled = toStack }
         }
     }
+    #else
+    /// Holds the page's web view. When this goes from the screen for good, the page is closed.
+    struct Host: NSViewRepresentable {
+        let web: WKWebView?
+        let page: Shown
+
+        func makeCoordinator() -> Shown { page }
+        func makeNSView(context: Context) -> Holder { Holder() }
+        func updateNSView(_ holder: Holder, context: Context) { holder.hold(web) }
+        static func dismantleNSView(_ holder: Holder, coordinator: Shown) {
+            holder.hold(nil)
+            coordinator.close()
+        }
+    }
+
+    final class Holder: NSView {
+        private weak var web: WKWebView?
+
+        func hold(_ new: WKWebView?) {
+            guard web !== new else { return }
+            web?.removeFromSuperview()
+            web = new
+            if let new {
+                new.frame = bounds
+                new.autoresizingMask = [.width, .height]
+                addSubview(new)
+            }
+        }
+    }
+    #endif
 
     /// The thin line under the title bar while a page is on its way.
     struct ProgressLine: View {
@@ -1066,7 +1211,12 @@ extension WebPages {
                     .accessibilityIdentifier("webPageDropFiles")
                 }
                 Flow(spacing: 10) {
-                    Button("Save to Files", action: save).buttonStyle(.primary).accessibilityIdentifier("webPageSaveFiles")
+                    #if os(iOS)
+                    let saves = "Save to Files"
+                    #else
+                    let saves = "Save…"
+                    #endif
+                    Button(saves, action: save).buttonStyle(.primary).accessibilityIdentifier("webPageSaveFiles")
                     if one { Button("Look at it", action: look).buttonStyle(.quiet) }
                 }
             }
