@@ -54,7 +54,7 @@ def test_status_goes_on_after_its_tab_was_hidden():
     again = _part(js, "const again = ", "\n  };")
     assert re.search(r"if \(document\.hidden\) \{ statusTimer = setTimeout\(again, \d+\); return; \}", again)
     assert "guard(" not in again
-    assert 'api<Storage>("/api/storage").catch(() => null)]);' in js and "const stor = await" not in js
+    assert 'lastKnown<Storage>("/api/storage")]);' in js and "const stor = await" not in js       # asked along with the rest
 
 
 def test_a_download_of_smart_features_is_followed_past_a_missed_answer():

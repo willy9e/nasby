@@ -153,9 +153,14 @@ def add_client(body: dict = Body(...)):
 
 @router.put("/api/business/clients/{cid}")
 def edit_client(cid: int, body: dict = Body(...)):
+    # Only what's sent is changed: the page sends the name and the email, and there may be notes besides
+    v = {k: text(body.get(k), n) for k, n in (("name", 120), ("email", 200), ("notes", 2000)) if k in body}
+    if not v:
+        raise HTTPException(400, "nothing to change")
+    if v.get("name") == "":
+        raise HTTPException(400, "A client needs a name")
     with db.connect() as c:
-        r = c.execute("UPDATE biz_clients SET name = coalesce(nullif(%s, ''), name), email = %s, notes = %s WHERE id = %s RETURNING *",
-                      (text(body.get("name"), 120), text(body.get("email"), 200), text(body.get("notes"), 2000), cid)).fetchone()
+        r = c.execute(f"UPDATE biz_clients SET {', '.join(f'{k} = %s' for k in v)} WHERE id = %s RETURNING *", (*v.values(), cid)).fetchone()
     if not r:
         raise HTTPException(404, "No such client")
     return r
