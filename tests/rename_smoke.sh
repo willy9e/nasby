@@ -2,7 +2,7 @@
 # With real Docker (CI): Settings → Updates → Rename Nasby's folder, on an install called onenas (folder, project, database) with
 # files, tags, an account, an add-on's server and an extra drive.
 #  - what can't start under the new name goes back to the old one, with everything in it
-#  - so does what is killed in the middle, at the riskiest steps
+#  - so does what is cut short in the middle, at the riskiest steps: killed, or Docker restarted under it
 #  - and then it works: the same data under the new name, and install.sh would find it
 # Works in a temporary copy. Usage: bash tests/rename_smoke.sh   (from the repository; needs sudo, as the containers' files are root's)
 set -euo pipefail
@@ -93,12 +93,16 @@ sudo grep -q "nasby-web-1" state/rename.log || no "it failed for another reason:
 docker rm nasby-web-1 >/dev/null
 
 for step in remove files start; do
-  echo "== killed at: $step"
+  echo "== cut short at: $step"
   ask
   for _ in $(seq 1 6000); do sudo grep -q " $step\$" "$IN/.nasby-rename/journal" 2>/dev/null && break; sleep 0.05; done
-  docker kill nasby-rename >/dev/null || no "it was through already"
-  docker start nasby-rename >/dev/null                 # which Docker itself does when the NAS is turned on again
-  back "after being killed at $step"
+  if [ $step = remove ]; then
+    docker kill nasby-rename >/dev/null || no "it was through already"
+    docker start nasby-rename >/dev/null
+  else
+    sudo systemctl restart docker                      # as after a power cut: Docker itself starts again whatever is to run, in what order it likes
+  fi
+  back "after being cut short at $step"
   jq -r .message state/rename-status.json | grep -q "in the middle of it" || no "it says: $(cat state/rename-status.json)"
 done
 
