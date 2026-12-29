@@ -39,7 +39,7 @@ export function alertsHTML() {
     <div class="field"><label>Tell me about</label><div class="checks" data-k="notify_events" data-list="checks">${EVENTS.map(([k, l]) => `<label class="chk"><input type="checkbox" value="${k}" ${ev.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
     <div class="grid2"><div class="field"><label>Daily summary at (hour, 0–23, NAS time)</label><input type="number" min="0" max="23" data-k="notify_digest_hour" data-num="1" value="${V("notify_digest_hour") ?? 8}"></div>
       <div class="field"><label>"Coming due" means within (days)</label><input type="number" min="1" max="90" data-k="notify_due_days" data-num="1" value="${V("notify_due_days") ?? 7}"></div></div>
-    <div class="field"><label>Address you open Nasby at (for tap-to-open links)</label><input data-k="onenas_url" value="${esc(V("onenas_url") || "")}" placeholder="${esc(location.origin)}"></div>
+    <div class="field"><label>Address you open Nasby at (for tap-to-open links)</label><input data-k="nasby_url" value="${esc(V("nasby_url") || "")}" placeholder="${esc(location.origin)}"></div>
     <div class="row wrap"><button data-act="notifyTest">Send a test</button><span id="ntMsg" class="small">${S.conn && S.conn.notify_error ? `<span class="err">Last error: ${esc(S.conn.notify_error)}</span>` : ""}</span></div>
     <h4 style="margin:22px 0 6px">Weekly email</h4>
     <p class="small muted" style="margin-top:0">Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Settings → Accounts → Password reset by email → Password reset by email.</p>

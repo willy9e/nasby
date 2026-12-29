@@ -140,7 +140,7 @@ extension Options {
         ], also: ["form", "pdf"]),
         Section(id: "apps", title: "Apps", icon: "shippingbox", fields: [
             Field(key: "apps.hide_stopped", label: "Hide stopped apps", kind: .flag),
-            Field(key: "apps.hide_onenas", label: "Hide Nasby's own containers", kind: .flag),
+            Field(key: "apps.hide_nasby", label: "Hide Nasby's own containers", kind: .flag),
             Field(key: "apps.group", label: "Group by compose project", kind: .flag),
             Field(key: "apps.pins", label: "Pinned to the top", kind: .names),
             Field(key: "apps.alerts", label: "Send an alert when a newer image is published", kind: .flag, isOwners: true),

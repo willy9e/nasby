@@ -22,7 +22,7 @@ final class WebPageTests: XCTestCase {
             XCTAssertEqual(try way(address), .outside, address)
             XCTAssertEqual(try way(address, inFrame: true), .nowhere, address)      // a frame shows the NAS's own things or nothing
         }
-        for address in ["javascript:alert(1)", "data:text/html,hi", "file:///etc/hosts", "onenas://add", "about:blank"] {
+        for address in ["javascript:alert(1)", "data:text/html,hi", "file:///etc/hosts", "nasby://add", "about:blank"] {
             XCTAssertEqual(try way(address), .nowhere, address)
         }
         for address in ["mailto:a@example.com", "tel:5550100", "sms:5550100"] {
@@ -73,17 +73,17 @@ final class WebPageTests: XCTestCase {
     }
 
     func testTheSessionIsForTheNASsOwnHostAndOutOfReachOfScripts() throws {
-        let cookie = try XCTUnwrap(WebPages.cookie(token: "abc-DEF_123", for: nas))
+        let cookie = try XCTUnwrap(WebPages.cookies(token: "abc-DEF_123", for: nas).first)
         XCTAssertEqual(cookie.name, NasbyClient.cookieName)
         XCTAssertEqual(cookie.value, "abc-DEF_123")
         XCTAssertEqual(cookie.domain, "192.168.1.10")       // no dot in front: this host, and none under it
         XCTAssertTrue(cookie.isHTTPOnly)
         XCTAssertFalse(cookie.isSecure)
         XCTAssertEqual(cookie.sameSitePolicy, .sameSiteStrict)
-        XCTAssertTrue(try XCTUnwrap(WebPages.cookie(token: "abc", for: URL(string: "https://nas.example.ts.net")!)).isSecure)
+        XCTAssertTrue(try XCTUnwrap(WebPages.cookies(token: "abc", for: URL(string: "https://nas.example.ts.net")!).first).isSecure)
         // Nothing but a token the NAS makes gets into the cookie's line
         for token in ["", "a b", "a; Domain=example.com", "a\r\nSet-Cookie: x=y", "a,b", "é", "a=b"] {
-            XCTAssertNil(WebPages.cookie(token: token, for: nas), token)
+            XCTAssertEqual(WebPages.cookies(token: token, for: nas), [], token)
         }
     }
 
@@ -93,9 +93,11 @@ final class WebPageTests: XCTestCase {
         XCTAssertTrue(script.contains(#"mode = "dark""#))
         XCTAssertTrue(script.contains("var by = 160 / 100"))           // the largest its rows of buttons can take
         XCTAssertTrue(WebPages.Look(mode: .light, pick: 0, letters: 82).script.contains("var by = 100 / 100"))
-        XCTAssertFalse(script.contains("onenas_session"))
+        XCTAssertFalse(script.contains("_session"))
         XCTAssertEqual(script.matches(of: /(\w+)Storage\.setItem\("([^"]+)"/).map { "\($0.1) \($0.2)" },
-                       ["local onenas.mode", "local onenas.accent", "local onenas.accentCss", "session onenas.profileLater"])
+                       ["nasby", Before.storage].flatMap {        // the second for a NAS from before the rename
+                           ["local \($0).mode", "local \($0).accent", "local \($0).accentCss", "session \($0).profileLater"]
+                       })
         XCTAssertEqual(WebPages.printing, "window.print=function(){location.href='nasby-app:print'}")
     }
 
@@ -134,12 +136,12 @@ final class WebPageTests: XCTestCase {
     func testTheColorsArePutAsTheNASsWebAppKeepsThem() {
         let new = WebPages.Look(mode: .dark, pick: 0xff0000, letters: 100).script
         XCTAssertTrue(new.contains(##"{ light: { fill: "#FF0000", ink: "#0D0D0F", text: "#D10000" }, dark: { fill: "#FF0000", ink: "#0D0D0F", text: "#FF4242" } }"##))
-        XCTAssertTrue(new.contains(#"setItem("onenas.accentCss", JSON.stringify(accent))"#))
+        XCTAssertTrue(new.contains(#"setItem("nasby.accentCss", JSON.stringify(accent))"#))
         let old = WebPages.Look(mode: .dark, pick: 0xff0000, letters: 100, tames: true).script
         XCTAssertTrue(old.contains(##"{ light: { fill: "#9C4439", ink: "#FFFFFF", text: "#9C4439" }, dark: { fill: "#FB998A", ink: "#0D0D0F", text: "#FB998A" } }"##))
-        XCTAssertTrue(old.contains(#"setItem("onenas.accentCss", JSON.stringify({ light: accent.light.text, dark: accent.dark.text }))"#))
+        XCTAssertTrue(old.contains(#"setItem("nasby.accentCss", JSON.stringify({ light: accent.light.text, dark: accent.dark.text }))"#))
         for script in [new, old] {
-            XCTAssertTrue(script.contains(##"setItem("onenas.accent", "#FF0000")"##))
+            XCTAssertTrue(script.contains(##"setItem("nasby.accent", "#FF0000")"##))
             for name in ["--accent", "--fill", "--accent-ink"] { XCTAssertTrue(script.contains(#"setProperty("\#(name)""#), name) }
         }
     }

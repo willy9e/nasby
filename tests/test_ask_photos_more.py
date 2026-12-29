@@ -11,7 +11,7 @@ from test_ask_photos import _ask
 from test_fixes_x5 import _accounts, _signin
 from test_lighter import _add
 
-pytestmark = pytest.mark.skipif(not os.environ.get("ONENAS_TESTS"), reason="needs the test database")
+pytestmark = pytest.mark.skipif(not os.environ.get("NASBY_TESTS"), reason="needs the test database")
 
 
 @pytest.fixture()
@@ -20,7 +20,7 @@ def cl(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ask
-    from onenas import config, pictures
+    from nasby import config, pictures
     monkeypatch.setattr(ask.requests, "post", lambda *a, **k: pytest.fail("the AI isn't needed for this"))
     monkeypatch.setattr(config, "refresh", lambda c: None)
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
@@ -54,7 +54,7 @@ def test_photos_are_found_behind_many_nearer_ones_that_are_not_asked_about(cl, m
     that can't see whose those are, Ask found nothing when 400 other dogs were nearer, and said that none look like one.
     Search is told to read on past them (routes/search._reads_on), and so is this."""
     import psycopg
-    from onenas import config, db
+    from nasby import config, db
     homes = config.HOMES_FOLDER
     _accounts(cl, "Mom", "Dad")
     with db.connect() as c:
@@ -96,7 +96,7 @@ def test_photos_are_found_behind_many_nearer_ones_that_are_not_asked_about(cl, m
 
 def test_a_live_photo_says_so_in_an_answer_too(cl):
     """Photos, albums, people and similar photos mark a Live Photo and play it. In an answer it was a still."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         sam = _person(c, "Sam")
         _photo(c, "Trip/IMG_1.HEIC", 0.30, [sam])
@@ -112,7 +112,7 @@ def test_a_live_photo_says_so_in_an_answer_too(cl):
 def test_a_question_about_a_month_goes_by_when_the_photos_were_taken(cl):
     """Photos has a picture under the day the camera wrote into it. Ask went by the date of the file, which for one that
     was copied is the day of the copy: none of June's photos were from June, and "newest first" wasn't."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         sam = _person(c, "Sam")
         _photo(c, "Trip/june.jpg", 0.30, [sam], mtime="2026-12-01", meta=Jsonb({"DateTimeOriginal": "2024-06-05T10:00:00"}))
@@ -128,7 +128,7 @@ def test_a_question_about_a_month_goes_by_when_the_photos_were_taken(cl):
 
 
 def test_an_account_is_shown_told_of_and_counted_only_what_it_may_see(cl):
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     homes = config.HOMES_FOLDER
     _accounts(cl, "Mom", "Dad")
     with db.connect() as c:
@@ -168,7 +168,7 @@ def test_and_by_the_day_as_the_document_reader_keeps_it(cl):
     was asked, which RAW pictures and videos have: for nearly every photo Ask and Photos went by the day of the copy after
     all. And a day that never was (a clock that was never set, a 30th of February) took the whole answer down, under
     either name: such a photo goes by the date of its file."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         sam = _person(c, "Sam")
         _photo(c, "Trip/june.jpg", 0.30, [sam], mtime="2026-12-01", meta=Jsonb({"exif:DateTimeOriginal": "2024-06-05T10:00:00"}))

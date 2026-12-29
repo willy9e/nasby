@@ -13,31 +13,31 @@ HAS_FFMPEG = shutil.which("ffmpeg")
 def nas():
     shutil.rmtree("/tmp/nas2/Conn", ignore_errors=True); os.makedirs("/tmp/nas2/Conn")
     reset_db()
-    from onenas import config, db
-    for k, v in {"NOTIFY_PROVIDER": "off", "TRANSCRIBE_URL": "", "PHOTO_CAPTIONS": False, "ONENAS_URL": ""}.items():
+    from nasby import config, db
+    for k, v in {"NOTIFY_PROVIDER": "off", "TRANSCRIBE_URL": "", "PHOTO_CAPTIONS": False, "NASBY_URL": ""}.items():
         setattr(config, k, v)
     db.init(); config.invalidate()
     c = db.connect()
     config.refresh(c)
     HOOKS.clear()
     yield c
-    for k, v in {"NOTIFY_PROVIDER": "off", "TRANSCRIBE_URL": "", "PHOTO_CAPTIONS": False, "ONENAS_URL": ""}.items():
+    for k, v in {"NOTIFY_PROVIDER": "off", "TRANSCRIBE_URL": "", "PHOTO_CAPTIONS": False, "NASBY_URL": ""}.items():
         setattr(config, k, v)
     c.close()
 
 
 def _client():
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return client()
 
 
 def test_notifications_alerts_and_digest(nas):
-    from onenas import config, db, notify, scanner
+    from nasby import config, db, notify, scanner
     cl = _client()
     assert cl.post("/api/notify/test").status_code == 400                       # not set up yet
     cl.put("/api/settings", json={"notify_provider": "webhook", "notify_url": "http://127.0.0.1:8777/hook",
-                                  "onenas_url": "http://nas.local:8484", "notify_digest_hour": 8})
+                                  "nasby_url": "http://nas.local:8484", "notify_digest_hour": 8})
     assert cl.post("/api/notify/test").json()["ok"] is True
     assert json.loads(HOOKS[-1][2])["title"] == "Nasby test"
 
@@ -70,7 +70,7 @@ def test_notifications_alerts_and_digest(nas):
 
 
 def test_calendar_feed_and_home_assistant(nas):
-    from onenas import scanner
+    from nasby import scanner
     open("/tmp/nas2/Conn/insurance.pdf", "w").write("x"); scanner.scan(nas)
     nas.execute("UPDATE items SET title='Insurance renewal, State Farm; policy 12', expires=%s, amount=812.5, doc_type='insurance' "
                 "WHERE name='insurance.pdf'", (date.today() + timedelta(days=5),))
@@ -96,7 +96,7 @@ def test_calendar_feed_and_home_assistant(nas):
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
 def test_transcripts(nas):
-    from onenas import config, extract, media_text, scanner
+    from nasby import config, extract, media_text, scanner
     d = "/tmp/nas2/Conn"
     subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "sine=frequency=300:duration=3", "-y", f"{d}/voice memo.m4a"], check=True)
     subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "sine=frequency=500:duration=3", "-metadata", "artist=Band",
@@ -121,7 +121,7 @@ def test_transcripts(nas):
 
 def test_photo_descriptions(nas):
     from conftest import add_addons
-    from onenas import config, media_text
+    from nasby import config, media_text
     add_addons(("ai",))
     config.PHOTO_CAPTIONS = True
     assert media_text.captions_next(nas) == 1                                    # the photo (videos are skipped)
@@ -136,7 +136,7 @@ def test_photo_descriptions(nas):
 
 
 def test_cloud_drives(nas, tmp_path, monkeypatch):
-    from onenas import cloud
+    from nasby import cloud
     # a stand-in rclone: "copies" a file and refreshes the token like the real one does
     fake = tmp_path / "rclone"
     fake.write_text("""#!/usr/bin/env python3
@@ -176,7 +176,7 @@ if 'copy' in args:
     st = con["cloud"][0]["status"]
     assert st["ok"] and st["copied"] == 1 and "token" not in json.dumps(con)
     assert cloud.due(nas) is False
-    from onenas import db
+    from nasby import db
     assert db.get_state(nas, "scan_requested") == "1"
     assert cl.delete("/api/cloud/GDrive").json() == {"ok": True} and cloud.remotes(nas) == []
     assert os.path.exists("/tmp/nas2/Cloud/GDrive/from-cloud.txt")              # removing a drive keeps the copies

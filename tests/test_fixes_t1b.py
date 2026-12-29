@@ -18,7 +18,7 @@ OTHER = "Another-Strong-Pass-88"
 def _signin(cl, name, new=True):
     """Another account, one that may change files, signed in: a `new` one, or one that's there already."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     if new:
         assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": "editor"}).status_code == 200
     auth.reset_limits()
@@ -73,7 +73,7 @@ def test_what_waited_for_its_turn_goes_where_it_was_itself(cl, monkeypatch):
     one is being put back, the same is asked for once more, and waits for its turn. By then the first is out, and the
     other one lies there: it goes back where that one was (the place is asked for in its turn, files.restore), and is
     known as that one."""
-    from onenas import organize
+    from nasby import organize
     _known("T1/Box/k.jpg")
     _trash(cl, folders=["T1/Box"])                          # Box is one thing in there, and nothing more goes into it
     a, c = _known("T1/Box/a.jpg"), _known("T1/Box (2)/a.jpg")
@@ -101,7 +101,7 @@ def test_everybodys_private_folders_dont_go_to_the_trash_after_a_wait_either(cl,
     """Only the owner may delete the folder all private ones are in, also when it's asked for through a link
     (files._whole). That's looked at before the folder waits for its turn, at the moment the path is followed to the
     folder that will go. Looked at after the wait, a link that led somewhere harmless by then let Users go."""
-    from onenas import organize
+    from nasby import organize
     ed = _signin(cl, "Ed")
     _write("Users/Ann/Diary/may.txt"), _write("T1/Stuff/x.txt")
     os.symlink("../Users", _full("T1/People"))
@@ -123,7 +123,7 @@ def test_everybodys_private_folders_dont_go_to_the_trash_after_a_wait_either(cl,
 def test_what_became_a_drive_while_it_waited_for_its_turn_doesnt_go_to_the_trash(cl, monkeypatch):
     """And what a folder is, and who may delete it, is asked once more after the wait (files.to_trash), for what the
     owner changed in Settings meanwhile: a folder that is a drive of its own by then stays where it is."""
-    from onenas import db, organize
+    from nasby import db, organize
     _write("Stick/x.txt")
     turn = organize.on_its_way
 
@@ -143,7 +143,7 @@ def test_what_people_do_while_a_big_folder_is_put_aside_counts_too(cl, monkeypat
     """What's known about a folder's files is put aside before the folder goes to the Trash, which takes seconds for
     thousands of them. A title or a reminder given in those seconds to a file that was done already wasn't in what came
     back with the folder: it was put aside once more only when the move itself had taken that long (organize.move)."""
-    from onenas import organize
+    from nasby import organize
     a, b, c = _known("T1/Box/a.jpg"), _known("T1/Box/b.jpg"), _known("T1/pic.jpg")
     before = {b: _knows(b)}
     real, asked = organize.keep, []
@@ -175,7 +175,7 @@ def test_a_home_folder_renamed_with_a_file_only_just_back_knows_all_its_files(cl
     account gets another name. It's put back then (accounts.edit_account), but only once the index has the new name: a
     scan can have listed such a file as a new one before it went, and that row is on its way there. Put back before,
     the two met at one place, and nothing in the home folder was known under its new name."""
-    from onenas import files, organize
+    from nasby import files, organize
     ann = cl.post("/api/accounts", json={"name": "Ann", "password": OTHER, "role": "editor"}).json()["id"]
     a, b = _known("Users/Ann/a.jpg"), _known("Users/Ann/b.jpg")
     before = _renamed(_knows(a), "Ann", "Bea")
@@ -196,7 +196,7 @@ def test_a_home_folder_gets_another_name_in_its_turn(cl, monkeypatch):
     that. Its folder was renamed at once: what came back then went into a new one of the old name, which was nobody's, or
     whose who got that name next. Or it stayed in the Trash, as the folder it was to go into had just gone, and what was
     known about it had gone along with that folder: put back later, it was a file Nasby had never seen."""
-    from onenas import accounts, organize
+    from nasby import accounts, organize
     ann = cl.post("/api/accounts", json={"name": "Ann", "password": OTHER, "role": "editor"}).json()["id"]
     a, b, c = _known("Users/Ann/Box/a.jpg"), _known("Users/Ann/b.jpg"), _known("Users/Ann/c.jpg")
     before = {i: _knows(i) for i in (a, b, c)}
@@ -264,7 +264,7 @@ def test_a_face_in_the_trash_goes_with_its_person_into_another(cl):
 
 def _old_files(monkeypatch):
     """The dates as the disk has them in the Trash: a file in there was last touched years ago, a folder just now."""
-    from onenas import files
+    from nasby import files
     now = time.time()
     monkeypatch.setattr(files, "_when", lambda full: now - (1000 * 86400 if os.path.isfile(full) else 0))
 
@@ -303,7 +303,7 @@ def test_a_folder_that_went_although_the_disk_said_no_is_one_thing_in_the_trash(
     about the folder's files stays with it in the Trash then (organize.move). But the row that says it went in
     whole was taken back, as after every no, and without that the next hourly look emptied the folder
     file by file, by dates from long before."""
-    from onenas import files, organize
+    from nasby import files, organize
     a, b = _known("T1/Box/a.jpg"), _known("T1/Box/Deep/b.jpg")
     before = {i: _knows(i) for i in (a, b)}
     real = organize._transfer
@@ -392,7 +392,7 @@ def test_undo_of_a_put_back_doesnt_make_a_folder_somebody_elses(cl, monkeypatch)
     next account of the same name. By that one's move the folder was listed as that one, and was put back into its
     place: Bea's folder was in the new Ann's Trash, and not in her own. It gets a move of its own now, one that says
     where it was (organize._did_undo)."""
-    from onenas import organize
+    from nasby import organize
     last = lambda place: _rows("SELECT id FROM moves WHERE from_path = %s ORDER BY id DESC LIMIT 1", place)[0]["id"]
     _known("T1/Box/k.jpg")
     _trash(cl, folders=["T1/Box"])
@@ -515,7 +515,7 @@ def test_what_waits_in_review_for_a_file_in_the_trash_follows_its_accounts_new_n
 def test_what_was_suggested_follows_the_new_name_also_when_its_file_is_put_back_right_then(cl, monkeypatch):
     """The file is only just back, and what's known about it is put into the index again at the very moment the new name is
     written down (accounts._home_renamed): what's kept comes first there, so that it's among the others by then."""
-    from onenas import accounts, files, organize
+    from nasby import accounts, files, organize
     uid = cl.post("/api/accounts", json={"name": "Ann", "password": OTHER, "role": "editor"}).json()["id"]
     a = _known("Users/Ann/a.jpg")
     before = _knows(a)
@@ -600,14 +600,14 @@ def test_a_folder_on_a_drive_of_its_own_goes_to_the_trash_and_back_with_all_that
             assert os.readlink(_full("T1/Drive/Box/link")) == "a.jpg"
     assert _kept() == ["_to_delete/T1/Drive/Box/a.jpg"] and _at("T1/Drive/Box/a.jpg") is None
     # and no copy that was only half way there is left anywhere, under the name it had until it was whole
-    assert {n for _, ds, fs in os.walk(_full("")) for n in ds + fs if n.startswith(".onenas-")} <= {".onenas-versions"}
+    assert {n for _, ds, fs in os.walk(_full("")) for n in ds + fs if n.startswith(".nasby-")} <= {".nasby-versions"}
 
 
-def test_onenas_stopped_right_after_the_folders_row_was_written(cl, monkeypatch):
+def test_nasby_stopped_right_after_the_folders_row_was_written(cl, monkeypatch):
     """The note that says a folder goes to the Trash is written before the folder is moved (organize.move), and what's known
     about its files is put aside before that too. Stopped right there, the folder is where it always was: started
     again, Nasby knows its files as before, tells nobody that they're gone, and the folder can go to the Trash, whole."""
-    from onenas import files, organize
+    from nasby import files, organize
     a, b = _known("T1/Box/a.jpg"), _known("T1/Box/Deep/b.jpg")
     before = {i: _knows(i) for i in (a, b)}
     _run("INSERT INTO state (key, value) VALUES ('changes_since', '2026-01-01') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
@@ -645,7 +645,7 @@ def test_onenas_stopped_right_after_the_folders_row_was_written(cl, monkeypatch)
 def test_the_same_folder_goes_to_the_trash_again_and_again(cl, monkeypatch):
     """To the same place each time, with new rows in moves and new days, and its files are known each time it's back. A
     second one of its name that goes in beside it has its own days, and its own files."""
-    from onenas import files
+    from nasby import files
     a = _known("T1/Box/a.jpg")
     before = {a: _knows(a)}
     _old_files(monkeypatch)
@@ -692,7 +692,7 @@ def test_a_name_that_ends_in_a_space_or_a_dot_is_known_again_too(cl):
 def test_the_same_things_put_back_by_several_at_the_same_moment(cl, monkeypatch):
     """Two people press "Put back", or one presses it twice. Each thing comes back once, under its own name, and is known;
     who comes second hears that it isn't in the Trash any more, or got the rest."""
-    from onenas import files, organize
+    from nasby import files, organize
     a, b, i = _known("T1/Box/a.jpg"), _known("T1/Box/b.jpg"), _known("T1/pic.jpg")
     before = {x: _knows(x) for x in (a, b, i)}
     _trash(cl, i, folders=["T1/Box"])
@@ -716,7 +716,7 @@ def test_a_folder_with_a_locked_one_in_it_goes_to_the_trash_and_back(cl, monkeyp
     """Browse takes none along: the locked folder would be open where it lands. One that went in while it still did comes
     back, and what's in the locked folder stays unknown on the way: nothing about it is kept, and it isn't in the index
     when it's back, while the files beside it are as they were."""
-    from onenas import files
+    from nasby import files
     a, _ = _known("T1/Box/a.jpg"), _known("T1/Box/Private/p.jpg")
     before = _knows(a)
     assert cl.post("/api/locked", json={"path": "T1/Box/Private"}).status_code == 200

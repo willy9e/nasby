@@ -15,8 +15,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, db, sensitive
-from onenas.addon_kit import DOC_COLS, day, mentioning, seen_sql, text, words
+from nasby import accounts, db, sensitive
+from nasby.addon_kit import DOC_COLS, day, mentioning, seen_sql, text, words
 
 router = APIRouter()
 KINDS = [("flight", "Flights", r"flight|airline|boarding pass|e-?ticket|itinerary receipt|\b(delta|united|american airlines|southwest|jetblue|lufthansa|british airways|air france|klm|ryanair|easyjet|emirates)\b"),

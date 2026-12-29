@@ -21,8 +21,8 @@ ALL = ["add", "organize", "delete", "share", "ask", "addons"]
     ("editor", ALL, [], date(2099, 1, 1), False, ("editor", True)),          # nothing would end it there
     ("editor", ALL, [], None, True, ("editor", True)),
 ])
-def test_what_an_older_onenas_sees(level, on, folders, ends, off, want):
-    from onenas import rights
+def test_what_an_older_nasby_sees(level, on, folders, ends, off, want):
+    from nasby import rights
     assert rights.legacy(level, on, folders, ends, off) == want
 
 
@@ -34,26 +34,26 @@ def cl():
 
 def _make(name, role="viewer", folders=(), **more):
     """An account as the version before this made it, or with this one's columns too."""
-    from onenas import auth, db
+    from nasby import auth, db
     cols = {"name": name, "role": role, "folders": list(folders), "pw_hash": auth.hash_password(PW), **more}
     with db.connect() as c:
         return c.execute(f"INSERT INTO users ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) RETURNING id", list(cols.values())).fetchone()["id"]
 
 
 def _row(uid):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT * FROM users WHERE id = %s", (uid,)).fetchone()
 
 
 def _set(uid, **cols):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(f"UPDATE users SET {', '.join(k + ' = %s' for k in cols)} WHERE id = %s", (*cols.values(), uid))
 
 
 def _reconcile():
-    from onenas import accounts, db
+    from nasby import accounts, db
     with db.connect() as c:
         accounts.reconcile(c)
 
@@ -71,8 +71,8 @@ def test_accounts_from_before_keep_what_they_could_do(cl):
     assert [_row(u) for u in got] == before
 
 
-def test_what_was_changed_on_an_older_onenas_counts(cl):
-    from onenas import rights
+def test_what_was_changed_on_an_older_nasby_counts(cl):
+    from nasby import rights
     def made(name, level, on, ends=None):
         role, disabled = rights.legacy(level, on, [], ends, False)
         return _make(name, role, level=level, rights=on, ends_on=ends, disabled=disabled)
@@ -95,7 +95,7 @@ def test_what_was_changed_on_an_older_onenas_counts(cl):
 def _knocks(cl, uid, name):
     """What each way in says for this account: password, session, phone, link, passkey."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     return t.post("/api/login", json={"name": name, "password": PW}).status_code
@@ -103,7 +103,7 @@ def _knocks(cl, uid, name):
 
 def test_an_account_stops_after_its_last_day(cl, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
-    from onenas import accounts, api, auth, config, db
+    from nasby import accounts, api, auth, config, db
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     (tmp_path / "Users/Guest").mkdir(parents=True)
     (tmp_path / "a.txt").write_text("hello")
@@ -132,7 +132,7 @@ def test_an_account_stops_after_its_last_day(cl, monkeypatch, tmp_path):
 
 
 def test_the_signed_in_account_says_what_it_may(cl):
-    from onenas import accounts, db
+    from nasby import accounts, db
     uid = _make("Con", "viewer", level="contributor", rights=["add", "ask"], disabled=True)
     old = _make("Old", "editor")                             # not looked at yet since the update
     boss = _make("Boss", "editor", level="admin", rights=ALL)
@@ -173,7 +173,7 @@ def test_what_makes_no_sense_is_refused(cl, body):
 
 def test_an_older_app_still_works(cl):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     r = _new(cl, role="editor", folders=[]).json()
     assert (r["level"], r["rights"]) == ("editor", ALL)
     uid = _new(cl, "Con", level="contributor", everything=True).json()["id"]

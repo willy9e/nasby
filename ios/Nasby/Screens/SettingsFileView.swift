@@ -384,10 +384,10 @@ struct SettingsFileView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// "onenas-settings-2026-12-24.json · made today 3:04 PM by Nasby 0.24.0"
+    /// "nasby-settings-2026-12-24.json · made today 3:04 PM by Nasby 0.24.0"
     nonisolated static func summary(of name: String, _ plan: SettingsFilePlan) -> String {
         let made = Upkeep.dayTime(Upkeep.moment(plan.made?.text), inLine: true) ?? "?"
-        let version = plan.onenas?.text ?? ""
+        let version = plan.nasby?.text ?? ""
         return "\(name) · made \(made)" + (version.isEmpty ? "" : " by Nasby \(version)")
     }
 

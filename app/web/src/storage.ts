@@ -73,7 +73,7 @@ const same = (a: DriveChoice[], b: DriveChoice[]) => JSON.stringify([...a].sort(
 const whatNext = (st: Storage) => !st.updater ? "This needs Nasby's updater service, which isn't running: run install.sh on the NAS once."
   : wait ? "This page reloads by itself." : "It's taking longer than it should. Reload this page to look again, or press “Index the ticked volumes” to ask once more.";
 
-/** Programs' own folders and files, which scans leave out (app/onenas/appfiles.py) */
+/** Programs' own folders and files, which scans leave out (app/nasby/appfiles.py) */
 function appFilesHTML() {
   const on = S.st?.values.app_files !== false, keep = S.st?.values.app_files_keep ?? [], a = S.stor?.app_files, list = (a?.folders ?? []).filter(f => !keep.includes(f.path));
   return `<h3>Files that belong to apps</h3>

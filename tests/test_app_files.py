@@ -12,7 +12,7 @@ NAS = "/tmp/nas_appfiles"
 
 @pytest.fixture()
 def nas(monkeypatch):
-    from onenas import config, db
+    from nasby import config, db
     shutil.rmtree(NAS, ignore_errors=True)
     os.makedirs(NAS)
     monkeypatch.setattr(config, "DATA_ROOT", NAS)
@@ -35,7 +35,7 @@ def put(*paths):
 
 
 def indexed(c, sub=None):
-    from onenas import scanner
+    from nasby import scanner
     scanner.scan(c, sub)
     return {r["path"] for r in c.execute("SELECT path FROM items").fetchall()}
 
@@ -53,7 +53,7 @@ def test_a_laptops_backup_keeps_your_files_and_not_its_programs(nas):
     put(*YOURS, *APPS, "PC/Users/me/Documents/cv.docx")
     assert indexed(nas) == YOURS | {"PC/Users/me/Documents/cv.docx"}
     assert all(os.path.exists(os.path.join(NAS, p)) for p in APPS)             # nothing on the disk changes
-    from onenas import db
+    from nasby import db
     left = json.loads(db.get_state(nas, "app_files"))
     why = {f["path"]: f["why"] for f in left["folders"]}
     assert why[f"{MAC}/Library"] == "Mac settings and caches" and why[f"{MAC}/anaconda3"] == "Python and its packages"
@@ -70,7 +70,7 @@ def test_an_app_on_the_nas_keeps_the_photos_in_it(nas):
 
 
 def test_leaving_them_out_later_is_not_a_deletion(nas, monkeypatch):
-    from onenas import changes, config
+    from nasby import changes, config
     monkeypatch.setattr(config, "APP_FILES", False)
     monkeypatch.setattr(config, "MASS_CHANGE", 5)
     put(*YOURS, *APPS)
@@ -92,7 +92,7 @@ def test_leaving_them_out_later_is_not_a_deletion(nas, monkeypatch):
 def test_leaving_out_a_big_backup_doesnt_look_like_an_empty_main_folder(nas, monkeypatch):
     """The first scan that leaves programs' files out finds next to nothing of what was known: with a laptop's backup, most of it was theirs.
     They're on the disk all the same, so nobody is asked whether the main folder is there, and nothing goes on hold."""
-    from onenas import changes, config, scanner
+    from nasby import changes, config, scanner
     monkeypatch.setattr(config, "APP_FILES", False)
     apps = {f"{MAC}/Library/Caches/{n}/pic.png" for n in range(260)} | {f"{MAC}/Library/{n}/x.db" for n in ("Preferences", "Containers", "Keychains")}
     put(*apps, "Documents/a.pdf", "Documents/b.pdf")
@@ -105,7 +105,7 @@ def test_leaving_out_a_big_backup_doesnt_look_like_an_empty_main_folder(nas, mon
 
 def test_a_main_folder_that_isnt_there_is_still_asked_about(nas):
     """Leaving programs' files out goes by what's on the disk: nothing is, so nothing is taken off the lists."""
-    from onenas import changes
+    from nasby import changes
     known = {f"Documents/{n}.pdf" for n in range(30)}
     put(*known, *APPS)
     assert indexed(nas) == known
@@ -118,7 +118,7 @@ def test_a_main_folder_that_isnt_there_is_still_asked_about(nas):
 
 
 def test_index_it_anyway(nas, monkeypatch):
-    from onenas import config
+    from nasby import config
     put(*YOURS, *APPS)
     monkeypatch.setattr(config, "APP_FILES_KEEP", [f"{MAC}/Library/Application Support/Code", "PC/Windows"])
     assert indexed(nas) == YOURS | {f"{MAC}/Library/Application Support/Code/state.json", "PC/Windows/System32/a.dll"}
@@ -145,6 +145,6 @@ def test_settings_say_what_was_left_out(nas):
 def test_a_nas_systems_own_folders_are_left_out_at_the_top_of_a_drive_only(nas):
     put("ugos-adopt-backups/2026/fstab.txt", "@appstore/x/readme.txt", "@home/me/letter.txt", "Projects/ugos-notes/plan.txt", "ugos.txt")
     assert indexed(nas) == {"@home/me/letter.txt", "Projects/ugos-notes/plan.txt", "ugos.txt"}
-    from onenas import appfiles
+    from nasby import appfiles
     assert appfiles.child("ugos-adopt-backups", set(), True) == "The NAS's own system" and not appfiles.child("ugos-adopt-backups", set())
     assert not any(appfiles.child(n, set(), True) for n in ("@home", "homes", "Backups", "ugosy", "docs"))

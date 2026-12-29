@@ -8,7 +8,7 @@ NAS = "/tmp/nas2"
 
 def _setup():
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     db.init(); config.invalidate()
     shutil.rmtree(f"{NAS}/Rv", ignore_errors=True); os.makedirs(f"{NAS}/Rv/Downloads")
     c = db.connect()
@@ -124,7 +124,7 @@ def test_bulk_undo():
 
 
 def test_app_libraries_left_alone():
-    from onenas import config, scanner, organize
+    from nasby import config, scanner, organize
     assert config.in_library("T9/Master Catalog Previews.lrdata/D/DDF3/x_1188")
     assert config.in_library("T9/Master Catalog.lrcat-data/000023.blob")
     assert config.in_library("T9/Master Catalog.lrcat")                         # the catalog file itself

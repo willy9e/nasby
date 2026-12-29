@@ -2,7 +2,7 @@
 receipts, and each property's year by Schedule E line."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import bank, properties, schemas, units
 

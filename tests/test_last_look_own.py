@@ -13,7 +13,7 @@ def test_locking_a_folder_says_what_is_gone_for_good():
     for word in ("tags", "details", "reminders", "albums", "earlier versions", "gone for good", "also if you stop locking"):
         assert word in asked, word
     # and so it is: they hang on the file's row, which locking takes away
-    sql = (APP / "onenas/schema.sql").read_text()
+    sql = (APP / "nasby/schema.sql").read_text()
     for table in ("album_items", "reminders", "file_versions"):
         assert re.search(rf"CREATE TABLE IF NOT EXISTS {table} \((?:(?!\n\);).)*REFERENCES items\(id\) ON DELETE CASCADE", sql, re.S), table
 
@@ -29,7 +29,7 @@ def test_leaving_a_folder_out_says_so_too():
 def test_approving_many_asks_first_as_its_option_says():
     """"Approving many at once" stands on "Ask first" as Nasby comes, and nobody was asked: "Ask are you sure?" stands on "Only
     before deleting or emptying", and answered this question yes unseen. "Approve all" moves up to 5,000 files."""
-    from onenas import prefs
+    from nasby import prefs
     assert prefs.SPEC["review.confirm"][1] is True and prefs.SPEC["ui.confirm"][1] == "deletes"
     review, ui = ((APP / "web/src" / f).read_text() for f in ("review.ts", "prefs.ts"))
     assert 'const rvConfirm = (msg: string) => !pref("review.confirm") || askAnyway(msg);' in review
@@ -57,8 +57,8 @@ def test_the_option_for_disk_alerts_says_all_it_turns_off():
     label = re.search(r'\["disk", "([^"]+)"\]', (APP / "web/src/connections.ts").read_text())[1]
     for word in ("almost full", "failing", "damaged files", "changed at once"):
         assert word in label, word
-    told = (APP / "onenas/notify.py").read_text()
-    assert told.count('if "disk" in ev:') >= 4 and '"disk" in config.NOTIFY_EVENTS' in (APP / "onenas/changes.py").read_text()
+    told = (APP / "nasby/notify.py").read_text()
+    assert told.count('if "disk" in ev:') >= 4 and '"disk" in config.NOTIFY_EVENTS' in (APP / "nasby/changes.py").read_text()
     readme = (APP.parent / "README.md").read_text()
     assert "Settings → Alerts" not in readme and "Trouble with the disks" in readme          # it moved with the new menus
 

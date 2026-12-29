@@ -1,4 +1,4 @@
-// Interface options: how each account wants the menu and each page (app/onenas/prefs.py). They come
+// Interface options: how each account wants the menu and each page (app/nasby/prefs.py). They come
 // with /api/config (S.cfg.ui), are changed with PUT /api/prefs, and are edited in Settings → Personalize, and each page's "⋯ Options" button.
 import type { PrefKey, PrefValues } from "./prefs-types";
 import { PREF_DEFAULTS, PREF_RANGES } from "./prefs-types";
@@ -198,7 +198,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
   ]],
   ["apps", "Apps", [
     { k: "apps.hide_stopped", label: "Stopped apps", opts: yes("Hide them", "Show them") },
-    { k: "apps.hide_onenas", label: "Nasby's own containers", opts: yes("Hide them", "Show them") },
+    { k: "apps.hide_nasby", label: "Nasby's own containers", opts: yes("Hide them", "Show them") },
     { k: "apps.group", label: "Group by", opts: yes("Their compose project", "Don't group") },
     { k: "apps.pins", label: "Pinned to the top (one name per line)", list: "lines" },
     { k: "apps.alerts", label: "A newer image is published", opts: yes("Send an alert", "Just show it here"), owner: true },

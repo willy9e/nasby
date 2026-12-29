@@ -1,4 +1,4 @@
-// Made by app/web/tools/gen_api_types.py from app/onenas/schemas.py. Don't edit by hand:
+// Made by app/web/tools/gen_api_types.py from app/nasby/schemas.py. Don't edit by hand:
 // change schemas.py and run the script. The tests check real replies against the same shapes.
 
 export interface ArchiveFile {

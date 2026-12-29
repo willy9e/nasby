@@ -5,7 +5,7 @@ import os
 import pytest
 
 from test_fixes_v3 import T7, nas  # noqa: F401  (a fixture)
-from test_fixes_x12 import FILMS, ONENAS, _drives_page, _runs, box, volumes  # noqa: F401  (the last two are fixtures)
+from test_fixes_x12 import FILMS, NASBY, _drives_page, _runs, box, volumes  # noqa: F401  (the last two are fixtures)
 from test_last_look_eyes import SCANNER, _anew, _full, _listed, _rows, _scan, _write, cl  # noqa: F401  (the last one is a fixture)
 
 
@@ -19,11 +19,11 @@ from test_last_look_eyes import SCANNER, _anew, _full, _listed, _rows, _scan, _w
 def test_when_dockers_firewall_rules_are_gone_the_scanner_isnt_started_anew_every_half_hour(volumes, nas, says):
     """The NAS's firewall was set up anew, or its system is too old for the Docker on it: the pages can't get their port, and it has
     nothing to do with the volumes either. The scanner and the inbox were cut off twice every half hour, without them and with them."""
-    volumes.docker(ONENAS.replace("start() {\n", "start() {" + SCANNER + """
-  [ -z "$REFUSES" ] || { rm -f "$HOME/onenas"; echo "$REFUSES" >&2; echo "$REFUSES" > "$HOME/stopped"; exit 1; }
+    volumes.docker(NASBY.replace("start() {\n", "start() {" + SCANNER + """
+  [ -z "$REFUSES" ] || { rm -f "$HOME/nasby"; echo "$REFUSES" >&2; echo "$REFUSES" > "$HOME/stopped"; exit 1; }
 """, 1))
     (volumes.at / "scanner").write_text(f"{T7}\n{FILMS}\n")
-    (volumes.at / "onenas").unlink()                                    # the NAS has just come on, and Docker started all but the pages
+    (volumes.at / "nasby").unlink()                                    # the NAS has just come on, and Docker started all but the pages
     (volumes.at / "stopped").write_text(says)
     volumes.turn(LATE="0", REFUSES=says)
     assert "Nasby couldn't be started" in volumes.log() and _anew(volumes) == [], volumes.log()
@@ -78,7 +78,7 @@ def test_what_comes_back_in_one_go_is_judged_when_all_of_it_is_there(cl, last):
 
 def test_a_folder_is_looked_up_once_for_all_that_comes_back_into_it(cl, monkeypatch):
     """It was listed anew for each of them: 300 photos put back into a folder of 20,000 took ten seconds, on a fast disk."""
-    from onenas import appfiles
+    from nasby import appfiles
     names = [f"letter {n}.txt" for n in range(5)]
     _write(*(f"In/{n}" for n in names))
     _scan()

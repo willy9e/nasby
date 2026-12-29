@@ -6,7 +6,9 @@ import Foundation
 /// as a `Cookie` header. No `Origin` header is ever sent: Nasby refuses changes that carry one from
 /// another site.
 final class NasbyClient: Sendable {
-    static let cookieName = "onenas_session"
+    static let cookieName = "nasby_session"
+    /// The session goes under both names: a NAS from before the rename knows the old one.
+    static let cookieNames = [cookieName, Before.cookieName]
 
     /// Another only once the NAS has sent on to https: see `answeringAddress`.
     var base: URL { baseBox.value }
@@ -19,6 +21,8 @@ final class NasbyClient: Sendable {
     private let patience: TimeInterval
     private let tokenBox: Locked<String?>
 
+    /// The NAS sent a setting or an option under its name from before the rename, so that's what it's saved as.
+    let hasOldSettings = Locked(false), hasOldOptions = Locked(false)
     /// An option that was just changed is on its way to the NAS.
     let sendsOptions = Locked(false)
     /// The owner's new password is on its way to the NAS. For that it signs everybody out, this iPhone too, and only then answers with a new sign-in.
@@ -163,12 +167,18 @@ final class NasbyClient: Sendable {
 
     static func sessionToken(in http: HTTPURLResponse) -> String? {
         guard let url = http.url, let fields = http.allHeaderFields as? [String: String] else { return nil }
-        return HTTPCookie.cookies(withResponseHeaderFields: fields, for: url).first { $0.name == cookieName }?.value
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+        return cookieNames.lazy.compactMap { name in cookies.first { $0.name == name }?.value }.first
     }
 
     // ---------------------------------------------------------------- reading
 
-    func config() async throws -> ServerConfig { try await get("/api/config") }
+    func config() async throws -> ServerConfig {
+        var config: ServerConfig = try await get("/api/config")
+        config.ui = config.ui.map(heard(options:))
+        config.uiLocked = config.uiLocked.map(heard(options:))
+        return config
+    }
     func sidebar() async throws -> Sidebar { try await get("/api/sidebar") }
     func suggestionGroups() async throws -> SuggestionGroups { try await get("/api/suggestions/groups") }
 
@@ -210,14 +220,19 @@ final class NasbyClient: Sendable {
     /// anything else read as bytes.
     func authorized(_ url: URL) -> URLRequest {
         var req = URLRequest(url: url)
-        if let token { req.setValue("\(Self.cookieName)=\(token)", forHTTPHeaderField: "Cookie") }
+        if let token { req.setValue(Self.cookieNames.map { "\($0)=\(token)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
         return req
     }
 
     /// The session as a cookie, for `AVURLAsset`'s `AVURLAssetHTTPCookiesKey`.
-    var sessionCookie: HTTPCookie? {
-        guard let token, let host = base.host else { return nil }
-        return HTTPCookie(properties: [.name: Self.cookieName, .value: token, .domain: host, .path: "/"])
+    var sessionCookies: [HTTPCookie] {
+        guard let token, let host = base.host else { return [] }
+        return Self.cookieNames.compactMap { HTTPCookie(properties: [.name: $0, .value: token, .domain: host, .path: "/"]) }
+    }
+
+    /// What the NAS says a file it sent was like, by which it tells whether it has changed since.
+    static func state(in reply: HTTPURLResponse) -> String? {
+        reply.value(forHTTPHeaderField: "X-Nasby-State") ?? reply.value(forHTTPHeaderField: Before.state)
     }
 
     func data(_ url: URL) async throws -> Data {
@@ -534,7 +549,9 @@ final class NasbyClient: Sendable {
     func request(_ path: String, _ params: [String: String] = [:], method: String = "GET") -> URLRequest {
         var req = authorized(url(path, params))
         req.httpMethod = method
-        if Self.isAskedByItself, method == "GET" { req.setValue("1", forHTTPHeaderField: "X-OneNAS-By-Itself") }
+        if Self.isAskedByItself, method == "GET" {
+            for header in ["X-Nasby-By-Itself", Before.byItself] { req.setValue("1", forHTTPHeaderField: header) }
+        }
         return req
     }
 
@@ -850,7 +867,7 @@ struct SearchQuery: Sendable, Hashable {
         set { tag = newValue.joined(separator: ",") }
     }
 
-    /// The tags or the senders in one line, as the NAS parts them (`_csv` in app/onenas/routes/common.py). One
+    /// The tags or the senders in one line, as the NAS parts them (`_csv` in app/nasby/routes/common.py). One
     /// can hold a comma of its own ("Acme, Inc."): a comma with a space after it, or nothing, is part of the
     /// name, and only a bare one stands between two. A long name is cut to fit when the NAS keeps it, and
     /// what's left can end in a space, so they stay just as they came.

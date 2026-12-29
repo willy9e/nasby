@@ -4,7 +4,7 @@ Fills a throwaway database with N made-up files (photos, documents, music, video
 and folders), then times each main reply. Used by hand to find slow spots, and by CI (with a
 smaller N and loose limits) so a later change can't quietly make a page slow.
 
-  ONENAS_TESTS=1 DATABASE_URL=... python tests/bench.py [N] [--explain] [--check]
+  NASBY_TESTS=1 DATABASE_URL=... python tests/bench.py [N] [--explain] [--check]
 """
 import os
 import statistics
@@ -91,7 +91,7 @@ ON CONFLICT (path) DO NOTHING
 
 
 def seed(n: int) -> None:
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(SEED, (n,))
         c.execute("UPDATE items SET hash = md5('dup' || (id % 200)) WHERE id % 97 = 0")   # some exact copies
@@ -108,7 +108,7 @@ def seed(n: int) -> None:
 def run(n: int, explain: bool = False, check: bool = False) -> int:
     reset_db()
     cl = client(addons=())
-    from onenas import config, pictures
+    from nasby import config, pictures
     config.PICTURE_SEARCH = True
     pictures.ready = lambda: True                      # the searching is timed, not the model
     pictures.text_vector = lambda q: [1.0 if i % 7 == 0 else 0.01 for i in range(512)]
@@ -129,7 +129,7 @@ def run(n: int, explain: bool = False, check: bool = False) -> int:
         if r.status_code != 200 or ms > CEILING_MS:
             slow.append(f"{label}: {ms:.0f} ms, HTTP {r.status_code}")
     if explain:
-        from onenas import db
+        from nasby import db
         with db.connect() as c:
             for row in c.execute("SELECT calls, round(mean_exec_time) ms, left(query, 160) FROM pg_stat_statements "
                                  "ORDER BY mean_exec_time DESC LIMIT 15").fetchall():

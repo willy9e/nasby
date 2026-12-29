@@ -47,7 +47,7 @@ def _hammer(mode, work):
     names = _make_pdfs(nas)
     import contextlib
     import pypdfium2
-    from onenas import pdf_tools, thumbs
+    from nasby import pdf_tools, thumbs
     if os.environ.get("PDFIUM_TEST_WITHOUT_LOCK") == "1":      # to see what the lock is for; never set by the tests
         thumbs.pdfium_lock = contextlib.nullcontext()
 

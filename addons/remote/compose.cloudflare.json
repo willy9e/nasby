@@ -14,7 +14,7 @@
       ],
       "restart": "unless-stopped",
       "volumes": [
-        "${APPDATA}/${ONENAS_FOLDER:-onenas}/state/remote/cloudflare:/remote"
+        "${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state/remote/cloudflare:/remote"
       ],
       "read_only": true,
       "tmpfs": [

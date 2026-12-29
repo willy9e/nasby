@@ -83,7 +83,7 @@ def test_a_name_that_could_be_a_month_is_a_word(ai):  # noqa: F811
 
 def test_the_days_are_right_on_any_day():
     """The end of a month, a leap day, the first day of a year."""
-    from onenas import times
+    from nasby import times
     for said_on, said, days in (("2024-02-29", "since a year ago", ("2023-02-28", "2024-02-29")), ("2024-02-29", "in February", ("2024-02-01", "2024-02-29")), ("2024-02-29", "in February 2023", ("2023-02-01", "2023-02-28")),
                                 ("2024-02-29", "on February 29", ("2024-02-29", "2024-02-29")), ("2026-06-15", "on February 29", ("2024-02-29", "2024-02-29")), ("2026-03-31", "a month ago", ("2026-02-01", "2026-02-28")),
                                 ("2026-03-31", "since a month ago", ("2026-02-28", "2026-03-31")), ("2026-01-01", "yesterday", ("2025-12-31", "2025-12-31")), ("2026-01-01", "last quarter", ("2025-10-01", "2025-12-31")),
@@ -133,7 +133,7 @@ def test_a_change_is_of_the_time_it_names(ai):  # noqa: F811
 def test_a_yes_after_midnight_is_for_the_files_that_were_shown(ai, monkeypatch):  # noqa: F811
     """ "Last month" is another one a day later: a list made on the last evening of June and approved on the first of July
     would have changed none of the files that it showed."""
-    from onenas import ask_actions, times
+    from nasby import ask_actions, times
     _hvac()
     text = "tag the HVAC bills from last month as repairs"
 
@@ -229,7 +229,7 @@ LETTER = "Dear Ann, the roof was repaired by the company, and the bill is in the
 
 def _batch(times=1):
     """Has the worker read what waits, as it does: what became of each turn."""
-    from onenas import db, reading
+    from nasby import db, reading
     said = []
     with db.connect() as c:
         for _ in range(times):
@@ -245,7 +245,7 @@ def _batch(times=1):
 def test_files_wait_while_another_program_answers_at_the_ais_address(ai, monkeypatch, at, answer, many):  # noqa: F811
     """They failed one after another, "ai: Expecting value: line 1 column 1", and after their third try stayed like that until
     somebody pressed Retry errors. Check now said "It's answering"."""
-    from onenas import config, db, meaning
+    from nasby import config, db, meaning
     url = at(answer)
     monkeypatch.setattr(config, "OLLAMA_URL", url)
     monkeypatch.setattr(config, "AI_PARALLEL", many)
@@ -274,7 +274,7 @@ def test_files_wait_while_another_program_answers_at_the_ais_address(ai, monkeyp
 @pytest.mark.parametrize("many", [1, 3])
 def test_a_file_the_ai_itself_fails_at_is_one_files_failure(ai, monkeypatch, at, many):  # noqa: F811
     """Nonsense written by the model, and a no of Ollama's own: neither says that the AI is away."""
-    from onenas import config, meaning
+    from nasby import config, meaning
 
     def ollama(h, sent):
         if h.path == "/api/version":
@@ -304,7 +304,7 @@ def test_another_programs_answer_doesnt_pass_a_photo_as_harmless(ai, monkeypatch
 
     import requests
     from addon_ai import ollama
-    from onenas import config, db, sensitive
+    from nasby import config, db, sensitive
     pic = io.BytesIO()
     Image.new("RGB", (64, 48), "navy").save(pic, "JPEG")
     photo = _file("Photos/shore.jpg", pic.getvalue())
@@ -338,7 +338,7 @@ def _camera(h, _sent):
 def test_an_address_that_never_stops_sending_isnt_waited_for(ai, monkeypatch, at, stops_at):  # noqa: F811
     """Test, on the AI page, and System check waited as long as it went on, and the reading of files with them."""
     from addon_ai import check, models, ollama
-    from onenas import config
+    from nasby import config
     real = ollama.within
     if stops_at == "a size":
         monkeypatch.setattr(ollama, "MOST_SENT", 20_000)
@@ -404,7 +404,7 @@ def test_ask_finds_what_is_in_the_folder_although_much_elsewhere_is_nearer(ai, m
     from contextlib import contextmanager
 
     import psycopg
-    from onenas import config, db, reading
+    from nasby import config, db, reading
     from test_fixes_x5 import _accounts, _signin
     monkeypatch.setattr(reading, "embed", lambda text, kind="document": [1.0] + [0.0] * (config.EMBED_DIM - 1))
     _accounts(ai, "Mom", "Dad")
@@ -464,7 +464,7 @@ def _robot(cl, name, waits=None, **does):
 
 def _round():
     """The automations' turn: what's written down for each file."""
-    from onenas import automations, db
+    from nasby import automations, db
     with db.connect() as c:
         automations.next_batch(c)
     return [r["said"] for r in _rows("SELECT said FROM automation_runs ORDER BY item_id")]
@@ -476,7 +476,7 @@ def _waiting():
 
 def _suggests(item, folder, confidence=0.9):
     """The AI is through with a file, and would put it there: as the worker goes on from that."""
-    from onenas import automations, db, organize
+    from nasby import automations, db, organize
     with db.connect() as c:
         it = c.execute("SELECT * FROM items WHERE id = %s", (item,)).fetchone()
         return organize.propose(c, it, automations.after_ai(c, item, {"confidence": confidence, "suggested_folder": folder, "suggested_name": "", "tags": [], "reason": "AI"}))
@@ -488,7 +488,7 @@ def _no_folder(c):
 
 
 def _lock(c):
-    from onenas import db
+    from nasby import db
     db.set_state(c, "locked_folders", json.dumps(["Filed"]))
 
 
@@ -510,7 +510,7 @@ def test_a_move_that_cant_be_made_leaves_what_waits_in_review(cl, monkeypatch, p
     """The automation took the suggestion away for its own move, then couldn't make that one. The file had lost its place in
     Review, and since the AI makes no other for a file an automation has had, it stayed where it was, unsorted for good.
     For three of these it wasn't told either: "nothing left to do"."""
-    from onenas import db
+    from nasby import db
     if "Users/" in path:
         from test_fixes_x5 import _accounts
         _accounts(cl, "Mom", "Dad")
@@ -530,7 +530,7 @@ def test_a_move_that_cant_be_made_leaves_what_waits_in_review(cl, monkeypatch, p
 
 def test_a_move_that_goes_wrong_puts_back_what_waited(cl, monkeypatch):
     """A full disk, or a drive that went away at that moment."""
-    from onenas import organize
+    from nasby import organize
     _dirs("Filed", "Paid", "In")
     item = _robot(cl, OPEN, "Paid/bill.pdf", folder="Filed")
     was = _rows("SELECT id, from_path, to_path, reason, created_at FROM suggestions")
@@ -597,7 +597,7 @@ def test_a_new_folder_in_a_rule_or_an_automation_is_one_windows_can_open(cl, doo
 
 
 def test_what_an_old_rule_files_into_is_still_made(cl):
-    from onenas import rules
+    from nasby import rules
     _dirs("Bills")
     _file("In/duke.pdf")
     rid = _rows("INSERT INTO rules (name, field, match_type, pattern, target_folder) VALUES ('Duke', 'name', 'contains', 'duke', 'Bills/Tax: 2024') RETURNING id")[0]["id"]
@@ -610,7 +610,7 @@ def test_what_an_old_rule_files_into_is_still_made(cl):
 
 def test_the_ais_ideas_are_names_that_windows_can_open(cl):
     """A folder or a file name of the AI's own was made as it had written it."""
-    from onenas import organize
+    from nasby import organize
     _dirs("Bills/Tax: 2023")
     to = lambda folder, name="", has="scan.pdf", **more: organize.build_target({"name": has}, {"suggested_folder": folder, "suggested_name": name, **more})
     assert to("Bills/Tax: 2024") == "Bills/Tax 2024/scan.pdf"

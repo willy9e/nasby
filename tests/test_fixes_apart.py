@@ -11,7 +11,7 @@ OTHER = "Another-Strong-Pass-88"
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
@@ -30,7 +30,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import db
+    from nasby import db
     full = os.path.join(_root(), rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -56,7 +56,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -105,7 +105,7 @@ def test_an_albums_card_is_of_the_files_its_page_shows(cl):
 def _get(link):
     """A page of a link, for somebody who isn't signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app).get("/s/" + link["url"].rsplit("/", 1)[1])
 
 
@@ -114,7 +114,7 @@ def test_what_was_shared_of_a_private_folder_is_still_of_that_folder_under_anoth
     it or filed into it stayed behind under the old name: lost to that account, and open to the same people again as soon
     as another account got the old name and made a folder called the same."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     uid, bob = _account(cl, "Ann_B"), _account(cl, "Bob")
     ann, bobs = _signin("Ann_B"), _signin("Bob")
     boat, letter = _photo("Users/Ann_B/Trip/boat.jpg"), _file("Users/Ann_B/Post/letter.txt")
@@ -279,7 +279,7 @@ def test_a_trips_booking_of_a_private_document_is_its_owners_only(cl):
 def test_nobody_is_told_who_is_in_somebody_elses_private_photos(cl):
     """People lists who is in a photo the account may see. Search's suggestions offered everybody who has a name, and a
     person's own page, by its number, said it."""
-    from onenas import db
+    from nasby import db
     _account(cl, "Ann"), _account(cl, "Bob")
     party, clinic = _photo("Apart/party.jpg"), _photo("Users/Ann/clinic.jpg", "blue")
     with db.connect() as c:
@@ -304,7 +304,7 @@ def test_nobody_is_told_who_is_in_somebody_elses_private_photos(cl):
 def test_somebody_in_private_photos_alone_isnt_changed_by_their_number(cl):
     """Whoever may change files could rename, hide or merge anybody by their number, also a person who's only in somebody's
     private photos. Merged into a nameless group, or put on a photo of one's own, that person's name was told."""
-    from onenas import db
+    from nasby import db
     _account(cl, "Ann"), _account(cl, "Bob")
     party, clinic = _photo("Apart/party.jpg"), _photo("Users/Ann/clinic.jpg", "blue")
     with db.connect() as c:
@@ -357,7 +357,7 @@ def test_browse_counts_what_the_account_may_see(cl):
 def test_a_decision_on_a_file_that_is_private_by_now_isnt_undone_by_others(cl):
     """Review said no to moving a file, and later somebody took it into their own folder. To the others it's gone from then
     on, but Undo in History, for one or for all at once, still put the suggestion for it back in Review."""
-    from onenas import db
+    from nasby import db
     _account(cl, "Ann"), _account(cl, "Bob")
     ann, bob = _signin("Ann"), _signin("Bob")
     _file("Users/Ann/diary.txt")
@@ -442,7 +442,7 @@ def test_a_folder_guessed_at_in_the_trash_gives_out_nothing_from_out_of_sight(cl
 def test_a_show_says_nothing_of_episodes_in_somebody_elses_private_folder(cl):
     """An episode in somebody's private folder isn't among those a show has for the others. But its page took the show's
     genres from that one, when it had more of them, and what the show is about from the folder it is in."""
-    from onenas import db
+    from nasby import db
     _account(cl, "Ann"), _account(cl, "Bob")
     hers, here = _file("Users/Ann/Tides/one.mkv"), _file("Apart/Tides/two.mkv")
     _file("Users/Ann/Tides/tvshow.nfo", b"<tvshow><plot>Filmed by us</plot></tvshow>")
@@ -461,7 +461,7 @@ def test_a_show_says_nothing_of_episodes_in_somebody_elses_private_folder(cl):
 def test_no_spelling_is_offered_that_only_somebody_elses_files_have(cl):
     """When nothing is found, Search looks for the nearest word it knows, and says so. That word could be one that is
     in somebody's private files alone, or in the name of a picture the account hides."""
-    from onenas import db, spell
+    from nasby import db, spell
     _account(cl, "Ann"), _account(cl, "Bob")
     teen = _account(cl, "Teen")
     assert cl.put(f"/api/accounts/{teen}/prefs", json={"locked": {"photos.sensitive": "hide"}}).status_code == 200
@@ -496,7 +496,7 @@ def test_a_file_beside_the_private_folders_isnt_listed_for_those_who_cant_open_i
 def test_whats_left_to_look_through_is_counted_of_what_the_account_may_see(cl, monkeypatch):
     """Status, People, Similar photos, the search in pictures and Recipes say how much there is still to look through, or
     how much was found. That was of everybody's files, for an account that can't see those too."""
-    from onenas import config, db, pictures
+    from nasby import config, db, pictures
     client(addons=("household", "recipes"))
     monkeypatch.setattr(config, "PICTURE_SEARCH", True), monkeypatch.setattr(pictures, "ready", lambda: True)
     _account(cl, "Ann"), _account(cl, "Bob")
@@ -537,7 +537,7 @@ def test_the_list_of_rules_names_no_private_folder_that_one_goes_by(cl):
 def test_nothing_is_filed_out_of_the_private_folder_of_an_account_thats_turned_off(cl):
     """Filing never takes a file out of somebody's private folder. With every account turned off for a while, Users counted
     as a folder like the others, and what was private lay where all could see it when they were turned on again."""
-    from onenas import db, organize, reading
+    from nasby import db, organize, reading
     ann = _account(cl, "Ann")
     for rel in ("Users/Ann/In/power.pdf", "Apart/In/power.pdf"):
         _file(rel, text_content="A power bill")

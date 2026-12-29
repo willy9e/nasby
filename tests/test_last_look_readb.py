@@ -14,7 +14,7 @@ def test_making_somebody_an_admin_and_turning_off_their_two_step_sign_in_are_ask
         assert [way for said, way in how.items() if said.startswith(begins)] == ["askAnyway"], begins
 
 
-def test_a_way_in_is_asked_about_before_its_turned_off_also_when_onenas_doesnt_know_that_its_the_one_in_use():
+def test_a_way_in_is_asked_about_before_its_turned_off_also_when_nasby_doesnt_know_that_its_the_one_in_use():
     """Only the way in that the page came by was asked about, going by its address. Nasby has none for Pangolin when it wasn't given
     (test_remote.py has it connected, step "route", with no address), none for any while it's starting, and one of the two that a
     Cloudflare tunnel can have: away from home, one press on "Turn off" still put Nasby out of reach, and nobody was asked."""
@@ -25,7 +25,7 @@ def test_a_way_in_is_asked_about_before_its_turned_off_also_when_onenas_doesnt_k
 def test_a_new_version_leaves_room_for_the_search_box_beside_homes_greeting():
     """0.27.0 greets by name, in the middle of the bar. With "Update v0.28.0" beside it, a tablet held upright had 64 px left for the box
     next to "Good afternoon, Willa" and 3 next to "Christopher": it lay over the greeting. A phone has a mark on the round button for it."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         css = f.read()
     mark = ".top.greets .updpill:not(.hidden){position:absolute;"
     for width in (375, 768, 834, 900, 1000):

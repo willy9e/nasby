@@ -4,7 +4,7 @@ import os
 import pytest
 
 from conftest import ROOT, client, reset_db
-from onenas import config
+from nasby import config
 
 
 @pytest.fixture()
@@ -50,7 +50,7 @@ def test_analytics_calls_only_that_free_which_the_disk_does():
     assert '{ name: "Not measured", bytes: rest, look: "rest" }' in bar
     assert '{ name: "Free", bytes: disk.free, look: "free" }' in bar
     assert "segbar(v.groups, disk)" in js
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css")) as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css")) as f:
         assert ".segbar i.rest,.sw.rest{" in f.read()
 
 

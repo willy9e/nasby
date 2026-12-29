@@ -1,7 +1,7 @@
 import Foundation
 
 /// The volumes Nasby indexes besides its main folder: what the web app's Settings, Drives & folders
-/// reads and sends (app/onenas/storage.py). Only for whoever runs Nasby.
+/// reads and sends (app/nasby/storage.py). Only for whoever runs Nasby.
 enum Volumes {
     /// A volume to index, and the folder it shows as at the top of Browse.
     struct Choice: Decodable, Sendable, Hashable {
@@ -144,7 +144,7 @@ enum Volumes {
 }
 
 /// The cloud drives Nasby copies onto the NAS: the web app's Settings, Connections, Cloud drives
-/// (app/onenas/cloud.py). Only for whoever runs Nasby.
+/// (app/nasby/cloud.py). Only for whoever runs Nasby.
 enum CloudDrives {
     /// The services a drive can be on, by the NAS's names for them, in the web app's order.
     static let kinds: [(id: String, name: String)] = [("drive", "Google Drive"), ("dropbox", "Dropbox"), ("onedrive", "OneDrive")]
@@ -262,7 +262,7 @@ extension NasbyClient {
         do {
             try await index(volumes: volumes + away, newDisk: newDisk)
             return true
-        } catch APIError.server(status: 400, message: let words) where away.contains(where: { volume in ["OneNAS", "Nasby"].contains { words == "\(volume.path) isn't a volume \($0) can add" } }) {
+        } catch APIError.server(status: 400, message: let words) where away.contains(where: { volume in [Before.name, "Nasby"].contains { words == "\(volume.path) isn't a volume \($0) can add" } }) {
             return false
         }
     }

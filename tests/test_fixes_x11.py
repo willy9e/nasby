@@ -16,7 +16,7 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config, memo
+    from nasby import config, memo
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     memo.forget()
     yield t
@@ -24,7 +24,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -38,7 +38,7 @@ def _here(rel=""):
 
 def _file(rel, body=b"x", **cols):
     """A file on the disk and in the index, read already. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
         f.write(body)
@@ -50,7 +50,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, args).fetchall()
 
@@ -59,7 +59,7 @@ def _rows(sql, *args):
 def test_a_suggested_name_with_a_dot_in_it_isnt_cut_short(cl):
     """Some of the AI's names come without the file's ending. They were cut at their last dot, as if that's where an
     ending began: "Dr. Smith referral" was proposed as "Dr.pdf"."""
-    from onenas import organize
+    from nasby import organize
     _folder("L")
 
     def to(name, file="a.pdf"):
@@ -76,7 +76,7 @@ def test_a_suggested_name_with_a_dot_in_it_isnt_cut_short(cl):
 def test_a_scan_gets_the_name_the_ai_gave_it_though_theres_a_dot_in_it(cl, monkeypatch):
     """The same on its way from the AI to the disk. For a scan whose own name says nothing there's one look more at the
     AI's name, whether that says anything: it was asked of "Dr" and of "2024", and the name was dropped."""
-    from onenas import config, db, meaning, reading, tidy
+    from nasby import config, db, meaning, reading, tidy
     cl = client(addons=("ai",))
     from addon_ai import ollama
     names = {"scan0001.pdf": "Dr. Smith referral", "scan0002.pdf": "2024.01 bill", "referral.pdf": "Dr. Jones referral", "scan0003.pdf": "Scan 3"}
@@ -142,7 +142,7 @@ def test_photos_leaves_out_a_folder_with_a_backslash_in_its_name_and_not_another
 def test_only_the_inbox_itself_is_filed_without_asking_and_counted(cl, monkeypatch):
     """In the pattern a _ stands for any character, so an inbox called My_Scans had a folder My Scans in it too: with
     auto-filing on, what lay there went where the AI thought it belonged, and nobody had asked."""
-    from onenas import config, db, intake, organize
+    from nasby import config, db, intake, organize
     monkeypatch.setattr(config, "INBOX_FOLDER", "My_Scans")
     monkeypatch.setattr(config, "AUTO_FILE", True)
     _folder("Bills")
@@ -158,7 +158,7 @@ def test_only_the_inbox_itself_is_filed_without_asking_and_counted(cl, monkeypat
 def test_an_inbox_typed_the_way_of_windows_is_the_same_inbox_everywhere(cl, monkeypatch):
     """The inbox's own work took Papers\\In for the folder In in Papers, as was meant. The apps were told Papers\\In, a
     folder that isn't there to add files to, and the daily summary found nothing in it."""
-    from onenas import config, db, intake, notify
+    from nasby import config, db, intake, notify
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")                # put back when this test is over
     assert cl.put("/api/settings", json={"inbox_folder": "Papers\\In\\"}).status_code == 200
     _file("Papers/In/letter.pdf")
@@ -170,7 +170,7 @@ def test_an_inbox_typed_the_way_of_windows_is_the_same_inbox_everywhere(cl, monk
 
 def test_home_assistant_is_told_how_many_files_are_in_the_inbox(cl, monkeypatch):
     """It was always told 0: the name was looked for with a bracket on either side."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "INBOX_FOLDER", "My_Scans")
     for rel in ("My_Scans/bill.pdf", "My_Scans/New/water.pdf", "My Scans/gas.pdf"):
         _file(rel)
@@ -181,7 +181,7 @@ def test_home_assistant_is_told_how_many_files_are_in_the_inbox(cl, monkeypatch)
 def test_another_road_to_a_folder_is_told_by_all_of_its_name(cl, monkeypatch):
     """A folder in a volume that's another volume again isn't indexed twice, or at all when that one is locked. With a
     backslash in its name, that was done to the folder of that name without it."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     road, beside = _file("Usb/a\\b/x.txt"), _file("Usb/ab/x.txt")
     with db.connect() as c:
         scanner.forget_twice(c, {"Usb/a\\b"})
@@ -198,7 +198,7 @@ def test_another_road_to_a_folder_is_told_by_all_of_its_name(cl, monkeypatch):
 def test_a_folder_looked_at_or_left_out_is_told_by_all_of_its_name(cl, monkeypatch):
     """The same for a look at one folder, which forgets what's gone from there, and for a folder that's left out: with a
     backslash in its name, the folder of that name without it lost its files' tags."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     looked, beside = _file("My\\Scans/a.txt"), _file("MyScans/b.txt")
     with db.connect() as c:
         scanner.scan(c, "My\\Scans")
@@ -269,7 +269,7 @@ def test_a_file_thats_sent_with_such_a_name_is_taken_with_a_space_there(cl):
 
 
 def test_a_name_the_ai_gives_has_no_character_in_it_that_nobody_sees(cl):
-    from onenas import organize
+    from nasby import organize
     _folder("Bills")
     asked = {"name": "scan.pdf"}
     for name in ("Water\nbill 2024.pdf", "Water\tbill\x002024", "\nWater bill 2024\n"):
@@ -280,7 +280,7 @@ def test_a_name_the_ai_gives_has_no_character_in_it_that_nobody_sees(cl):
 def test_a_folder_thats_to_be_made_has_no_character_in_it_that_nobody_sees(cl):
     """The one an AI suggests, a rule files into or a scan is to go to may not be there yet, and is made by that name. With
     a line end or a tab in it, it looked like any other, and nobody could type it."""
-    from onenas import db, organize
+    from nasby import db, organize
     _folder("Bills/a\tb")
     to = lambda folder: organize.build_target({"name": "scan.pdf"}, {"suggested_folder": folder, "suggested_name": ""})
     assert to("Bills/Duke\tEnergy\n2024") == "Bills/Duke Energy 2024/scan.pdf"
@@ -325,7 +325,7 @@ def test_a_zero_byte_is_refused_in_words_wherever_its_sent(cl):
 
 def test_any_other_fault_the_database_finds_is_still_a_server_error(cl, monkeypatch):
     import psycopg
-    from onenas.routes import search
+    from nasby.routes import search
 
     def refused(*a, **k):
         raise psycopg.errors.InvalidTextRepresentation('invalid input syntax for type integer: "NUL (0x00)"')
@@ -338,7 +338,7 @@ def test_any_other_fault_the_database_finds_is_still_a_server_error(cl, monkeypa
 def test_a_move_that_moved_nothing_has_nothing_looked_through_again(cl):
     """Each move asked for a look through the whole NAS, also when the file was in that folder already or wasn't let go:
     minutes of work for the disks of a large one."""
-    from onenas import db
+    from nasby import db
     i = _file("Docs/a.txt")
     _folder("Docs/Sub")
     _folder("Else")
@@ -357,7 +357,7 @@ def test_a_move_that_moved_nothing_has_nothing_looked_through_again(cl):
 def test_what_a_move_finds_gone_is_looked_for_though_nothing_was_moved(cl):
     """Renamed over the network since the last look through the NAS: it's said not to be there any more, and Browse would go
     on showing it until the next one, up to an hour later. One that has another name in Nasby too is no reason to look."""
-    from onenas import db
+    from nasby import db
     a, b, c = _file("Docs/a.txt"), _file("Docs/b.txt"), _file("Docs/Sub/c.txt")
     _file("Docs/Old/d.txt")
     _folder("Else")
@@ -375,7 +375,7 @@ def test_what_a_move_finds_gone_is_looked_for_though_nothing_was_moved(cl):
 def test_a_folder_that_isnt_there_any_more_is_said_to_be_gone(cl, monkeypatch):
     """Renamed, or put in the Trash, a moment ago on another device. The answer was the same as for a folder that's in its
     place already, and that's what the page said it was."""
-    from onenas import organize
+    from nasby import organize
     i = _file("Docs/a.txt")
     _folder("Docs/Sub")
     _folder("Else")
@@ -420,7 +420,7 @@ def _renamed(cl, *names):
 def _twice(monkeypatch, press, each=0.3):
     """What two presses are answered, when the second comes while the first is at its first file and takes `each` seconds over
     every one: [the first, the second]."""
-    from onenas import organize
+    from nasby import organize
     undo, said, first = organize.undo, {}, []
     second = threading.Thread(target=lambda: said.update(second=press()), daemon=True)
 
@@ -497,7 +497,7 @@ def test_a_file_thats_on_its_way_back_isnt_in_the_way_of_the_second_undo(cl, mon
 
 def test_nobody_waits_for_hours_for_somebody_elses_undo(cl, monkeypatch):
     """Files that go back to another drive are copied, which can take that long. What's back by then counts all the same."""
-    from onenas import organize
+    from nasby import organize
     batch = _renamed(cl, "a", "b", "c")
     monkeypatch.setattr(organize, "TURN", 1)
     first, second = _twice(monkeypatch, lambda: cl.post(f"/api/moves/batch/{batch}/undo").json(), each=0.7)
@@ -509,7 +509,7 @@ def test_nobody_waits_for_hours_for_somebody_elses_undo(cl, monkeypatch):
 def test_a_new_folder_doesnt_bring_back_the_one_that_was_renamed_meanwhile(cl):
     """Browse is open on a folder, which gets another name on another device, and then New folder is pressed: the folder was
     there again under its old name, with nothing in it but the new one, beside the one with all the files."""
-    from onenas import files
+    from nasby import files
     _file("Trips/Rome/a.txt")
     for was, now in (("Trips/Rome", "Italy"), ("Trips", "Travels")):                     # inside another one, and at the top
         assert cl.post("/api/fs/rename", json={"path": was, "name": now}).status_code == 200

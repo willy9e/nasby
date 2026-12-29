@@ -1,7 +1,7 @@
 """Edit Word, Excel, PowerPoint and PDF files in Nasby, with ONLYOFFICE Docs.
 
 ONLYOFFICE Document Server runs in its own container (compose.json, started by the updater:
-onenas/addon_services.py). The browser reaches it through Nasby at /office/ (proxy() and
+nasby/addon_services.py). The browser reaches it through Nasby at /office/ (proxy() and
 proxy_ws() below), so it works over the same address and HTTPS as the rest of Nasby and needs no
 port of its own. The server fetches the file from Nasby and hands back the edited one over the
 Docker network (/docedit/file and /docedit/save), each request carrying a signature only Nasby
@@ -36,9 +36,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from onenas import accounts, activity, addon_services, config, db, extract, intake, organize, sensitive, versions
+from nasby import accounts, activity, addon_services, config, db, extract, intake, organize, sensitive, versions
 
-log = logging.getLogger("onenas.docedit")
+log = logging.getLogger("nasby.docedit")
 router = APIRouter()
 
 DS = os.environ.get("DOCEDIT_URL", "http://docedit")                  # the server, inside Docker
@@ -160,7 +160,7 @@ def _item(conn, item_id: int) -> dict[str, Any]:
         raise HTTPException(404, "not found")
     accounts.check_path(it["path"])
     sensitive.check_item(conn, item_id)                 # all of it is shown here, so it's as with the file itself
-    from onenas import locked
+    from nasby import locked
     if locked.is_locked(conn, it["path"]):
         raise HTTPException(403, "That file is in a locked folder")
     return dict(it)
@@ -247,7 +247,7 @@ def save_bytes(conn, item_id: int, data: bytes, who: str = "") -> str:
     try:
         if not versions._keep_now(conn, it):
             raise OSError("it couldn't be kept as an earlier version first")
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(full), prefix=".onenas-edit-")
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(full), prefix=".nasby-edit-")
         with os.fdopen(fd, "wb") as out:
             out.write(data)
         intake.match_owner(tmp, full if os.path.exists(full) else os.path.dirname(full))        # it stays whose it was
@@ -357,7 +357,7 @@ def convert(item_id: int):
     except requests.RequestException as e:
         raise HTTPException(502, f"The editor couldn't convert it: {e}")
     folder = os.path.dirname(os.path.join(config.DATA_ROOT, it["path"]))
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".onenas-edit-")
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".nasby-edit-")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -368,7 +368,7 @@ def convert(item_id: int):
             os.unlink(tmp)
         raise
     rel = os.path.relpath(full, config.DATA_ROOT)
-    from onenas import scanner
+    from nasby import scanner
     with db.connect() as c:
         new_id = scanner.index_one(c, rel)
     activity.log("edit", f"Made {rel} from {it['path']}")
@@ -412,9 +412,9 @@ async def proxy(rest: str, request: Request):
 async def proxy_ws(ws: WebSocket, rest: str):
     """ONLYOFFICE's live connection (typing, co-editing, saving). WebSockets skip Nasby's
     sign-in middleware, so the session is checked here."""
-    from onenas import auth
+    from nasby import auth
     with db.connect() as c:
-        user = auth.session_user(c, ws.cookies.get(auth.COOKIE, ""))
+        user = auth.session_user(c, auth.token(ws))
     origin = ws.headers.get("origin")                 # another site's page may open one with this browser's cookie
     foreign = origin is not None and urlsplit(origin).netloc.lower() != (ws.headers.get("host") or "").lower()
     if user is None or foreign or ".." in rest.split("/"):

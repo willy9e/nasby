@@ -496,7 +496,7 @@ enum Words {
 
 /// The squid on its tile, as the web app draws it beside its name: the tile in the accent, the squid
 /// in what reads on the accent, and its three arms fading from the squid into colors made from the
-/// accent. The shapes are app/onenas/static/brand/mark.svg, number for number.
+/// accent. The shapes are app/nasby/static/brand/mark.svg, number for number.
 struct Mark: View {
     var size: CGFloat = 28
 

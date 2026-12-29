@@ -31,7 +31,7 @@ def test_rule_patterns_that_could_hang_are_refused():
 
 def test_app_starts_through_lifespan_and_errors_stay_vague():
     from fastapi.testclient import TestClient
-    from onenas import api, config
+    from nasby import api, config
     with TestClient(api.app) as tc:                # runs the lifespan (creates the schema)
         assert tc.get("/api/health").json()["ok"] is True
     cl = client()
@@ -48,7 +48,7 @@ def test_saved_keys_only_go_to_their_saved_servers(monkeypatch):
     """The Test buttons can reach any machine on the network, but a saved key or password is only
     sent to the address it was saved for, and cloud metadata addresses are refused."""
     reset_db()
-    from onenas import config
+    from nasby import config
     cl = client()
     for k, v in {"IMMICH_URL": "http://127.0.0.1:2283", "IMMICH_API_KEY": "saved-key", "MAIL_HOST": "imap.saved",
                  "MAIL_USER": "me", "MAIL_PASSWORD": "saved-pw"}.items():
@@ -69,7 +69,7 @@ def test_saved_keys_only_go_to_their_saved_servers(monkeypatch):
 
 def test_example_database_password_is_refused(monkeypatch):
     import pytest
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "DATABASE_URL", "postgresql://onenas:change-me@db:5432/onenas")
     with pytest.raises(SystemExit, match="example value"):
         db.check_password()

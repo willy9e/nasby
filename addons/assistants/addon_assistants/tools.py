@@ -18,10 +18,10 @@ from typing import Any
 
 from fastapi import HTTPException, Request
 
-from onenas import accounts, config, db, deadlines, files, locked, organize, scanner
-from onenas.routes import search as searching
+from nasby import accounts, config, db, deadlines, files, locked, organize, scanner
+from nasby.routes import search as searching
 
-log = logging.getLogger("onenas.assistants")
+log = logging.getLogger("nasby.assistants")
 
 # A name no account can have (theirs stop at 40 characters), so the made-up account has no private folder of anybody's
 _NOBODY = "assistant-" + secrets.token_hex(32)

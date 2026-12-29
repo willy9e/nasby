@@ -10,8 +10,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from onenas import accounts, activity, db
-from onenas.addon_kit import day, mentioning, money, number, text, without_unseen, words
+from nasby import accounts, activity, db
+from nasby.addon_kit import day, mentioning, money, number, text, without_unseen, words
 
 router = APIRouter()
 FIELDS = ("name", "year", "make", "model", "vin", "plate", "mileage", "mileage_on", "reg_expires", "insurance_expires",

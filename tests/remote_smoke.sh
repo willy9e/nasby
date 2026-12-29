@@ -6,13 +6,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 docker info >/dev/null 2>&1 || { echo "Docker isn't running here"; exit 1; }
-T=$(mktemp -d); D="$T/onenasremote"; P=onenasremote
+T=$(mktemp -d); D="$T/nasbyremote"; P=nasbyremote
 cp -r "$ROOT" "$D"; cd "$D"
 rm -rf app/web/node_modules .env state; mkdir -p state cache postgres backups "$T/nas"
 {
-  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "ONENAS_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
-  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "ONENAS_PORT=8499"
-  echo "ONENAS_ADDONS_SRC=/state/src"                                # this checkout's add-ons, not GitHub's
+  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "NASBY_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
+  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "NASBY_PORT=8499"
+  echo "NASBY_ADDONS_SRC=/state/src"                                # this checkout's add-ons, not GitHub's
 } > .env
 cp -r addons state/src
 sh scripts/upgrade-env.sh .
@@ -20,7 +20,7 @@ touch state/system-refresh-off        # not the monthly refresh in the middle of
 finish() {
   code=$?
   if [ $code -ne 0 ]; then
-    docker compose exec -T db psql -U onenas -d onenas -c "SELECT kind, detail, ip FROM activity ORDER BY id DESC LIMIT 8" || true
+    docker compose exec -T db psql -U nasby -d nasby -c "SELECT kind, detail, ip FROM activity ORDER BY id DESC LIMIT 8" || true
     docker compose ps -a || true; tail -40 state/update.log || true
     docker compose logs --tail 60 web || true
     for c in $(docker ps -aq --filter name=remote-) ; do docker logs --tail 40 "$c" || true; done
@@ -69,7 +69,7 @@ link=$(way tailscale | jq -r .link); echo "sign-in link: $link"
 hs auth register --auth-id "${link##*/}" --user me >/dev/null
 until_step tailscale on 20
 way tailscale | jq -c '{step, url, https, network, said}'
-[ "$(way tailscale | jq -r .url)" = http://onenas.tail.test ] || no "not the address expected"
+[ "$(way tailscale | jq -r .url)" = http://nasby.tail.test ] || no "not the address expected"
 
 echo "== another machine on that network opens Nasby"
 key=$(hs preauthkeys create --user 1 --expiration 1h | tail -1)
@@ -78,19 +78,19 @@ sleep 3
 docker exec phone tailscale up --login-server http://hs:8080 --auth-key "$key" --hostname phone --accept-dns=false
 ip=$(docker exec phone tailscale ip -4)
 phone() { docker exec -e http_proxy=http://127.0.0.1:1055 phone wget -T 20 -O - "$@" 2>&1; }
-for _ in $(seq 1 20); do phone http://onenas.tail.test/api/health | grep -q '"ok"' && ok=1 && break; sleep 3; done
-[ "${ok:-}" = 1 ] || no "the other machine couldn't open it: $(phone http://onenas.tail.test/api/health)"
+for _ in $(seq 1 20); do phone http://nasby.tail.test/api/health | grep -q '"ok"' && ok=1 && break; sleep 3; done
+[ "${ok:-}" = 1 ] || no "the other machine couldn't open it: $(phone http://nasby.tail.test/api/health)"
 # a wrong password from there counts against that machine, not against everyone who comes in this way
 docker run --rm --network container:phone "${P}-web" python -c "
 import requests
-r = requests.post('http://onenas.tail.test/api/login', json={'password': 'wrong wrong wrong'}, proxies={'http': 'http://127.0.0.1:1055'}, timeout=30)
+r = requests.post('http://nasby.tail.test/api/login', json={'password': 'wrong wrong wrong'}, proxies={'http': 'http://127.0.0.1:1055'}, timeout=30)
 print('a wrong password from there:', r.status_code, r.text[:100])"
-from=$(docker compose exec -T db psql -U onenas -d onenas -Atc "SELECT ip FROM activity WHERE kind = 'signin_failed' ORDER BY id DESC LIMIT 1")
+from=$(docker compose exec -T db psql -U nasby -d nasby -Atc "SELECT ip FROM activity WHERE kind = 'signin_failed' ORDER BY id DESC LIMIT 1")
 [ "$from" = "$ip" ] || no "the wrong password was put down to '$from', not to $ip"
 way tailscale | jq -e '.devices[] | select(.name == "phone" and .online)' >/dev/null || no "the phone isn't in the list: $(way tailscale)"
 # nothing else of the NAS is there
-docker exec phone tailscale ping --c 1 onenas >/dev/null 2>&1 || true
-if phone http://onenas.tail.test:5432/ | grep -qi "postgres\|bad request"; then no "the database can be reached"; fi
+docker exec phone tailscale ping --c 1 nasby >/dev/null 2>&1 || true
+if phone http://nasby.tail.test:5432/ | grep -qi "postgres\|bad request"; then no "the database can be reached"; fi
 
 echo "== the network keeps its state when the container is made again"
 docker compose rm -sf remote-tailscale >/dev/null 2>&1; docker compose up -d --no-deps remote-tailscale >/dev/null 2>&1

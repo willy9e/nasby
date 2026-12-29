@@ -4,7 +4,7 @@ Until 0.23.1 its id was "inventory", the name it had before upkeep joined it; a 
 name is moved over at its next start (addons.RENAMED). Its tables and pages keep their names."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import inventory, upkeep
 

@@ -12,20 +12,20 @@ def _nas(tmp_path, monkeypatch, *addons):
     reset_db()
     monkeypatch.setenv("STATE_DIR", str(tmp_path / "state"))
     t = client(addons=addons)
-    from onenas import config
+    from nasby import config
     (tmp_path / "nas").mkdir()
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "nas"))
     return t
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _file(rel, body):
     """A file on the disk, found by a scan. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
         f.write(body)

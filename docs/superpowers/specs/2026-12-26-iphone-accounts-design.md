@@ -42,7 +42,7 @@ hasn't. `main` still calls itself 0.26.0, so the number would be wrong today.
   - With several files picked, an action shows only if it's allowed for every one of them.
   - The same goes for photo backup, the share sheet, phones that send files, and the NAS in Apple's Files app.
 - **An Admin** gets what the owner has, private folders included, except: the owner's account and security, locked
-  folders, off-site copies and their passphrase, the email accounts OneNAS uses, moving to a new NAS, restoring a
+  folders, off-site copies and their passphrase, the email accounts Nasby uses, moving to a new NAS, restoring a
   backup, and passwords in a settings file.
 - **Your account** opens from your name at the top of Settings: name, role, sign-in name, password, passkeys (browser),
   where you're signed in, sign out. The owner and Admins also have two-step sign-in and "Other people"; the owner also

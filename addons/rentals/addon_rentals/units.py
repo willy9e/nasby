@@ -11,8 +11,8 @@ from datetime import date
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from onenas import accounts, activity, config, db, locked, reading, scanner
-from onenas.addon_kit import money, without_unseen
+from nasby import accounts, activity, config, db, locked, reading, scanner
+from nasby.addon_kit import money, without_unseen
 from . import properties
 
 router = APIRouter()

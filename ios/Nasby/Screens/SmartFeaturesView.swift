@@ -290,7 +290,7 @@ struct SmartFeaturesView: View {
     /// is made ready or measured: every five seconds, also as the web does. While the NAS goes
     /// through the files or photos: twice a minute. It does that only "while nobody's using Nasby",
     /// and whatever this page asks counts as somebody using it for the next 20 seconds
-    /// (app/onenas/background.py). Asked every few seconds, it would get through one batch a minute,
+    /// (app/nasby/background.py). Asked every few seconds, it would get through one batch a minute,
     /// and the number would hardly move for being watched.
     nonisolated static func pace(_ both: Both) -> Double? {
         let states = SmartFeature.allCases.compactMap { both[$0].state }

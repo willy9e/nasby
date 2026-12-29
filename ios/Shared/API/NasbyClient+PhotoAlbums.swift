@@ -1,7 +1,7 @@
 import Foundation
 
 // Albums, beyond the reading, naming and deleting of them in NasbyClient+Pages.swift: what a smart
-// album goes by, its cover, and who an album is shared with (app/onenas/albums.py).
+// album goes by, its cover, and who an album is shared with (app/nasby/albums.py).
 
 /// What a smart album goes by: a search that the NAS makes anew each time the album is looked at. The
 /// parts are the NAS's own, `SMART_KEYS` in albums.py. Where one has several values any of them will

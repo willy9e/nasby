@@ -8,7 +8,7 @@ NAS = "/tmp/nas2"
 
 def _setup():
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     db.init(); config.invalidate()
     shutil.rmtree(f"{NAS}/Mu", ignore_errors=True); os.makedirs(f"{NAS}/Mu/Downloads"); os.makedirs(f"{NAS}/Music/Old", exist_ok=True)
     c = db.connect()
@@ -50,13 +50,13 @@ def test_music_library_and_filing():
     assert cl.post("/api/music/organize").json()["suggested"] == 0                  # not twice
     # turning it off
     assert cl.put("/api/settings", json={"music_organize": False, "music_menu": False}).status_code == 200
-    from onenas import config; config.invalidate()
+    from nasby import config; config.invalidate()
     assert cl.post("/api/music/organize").status_code == 409 and cl.get("/api/config").json()["music_menu"] is False
 
 
 def test_document_previews(tmp_path, monkeypatch):
     reset_db()
-    from onenas import config, db, thumbs
+    from nasby import config, db, thumbs
     db.init(); config.invalidate()
     monkeypatch.setattr(thumbs, "CACHE_DIR", str(tmp_path))
     os.makedirs(f"{NAS}/Pv", exist_ok=True)

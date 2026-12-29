@@ -19,8 +19,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, db, sensitive
-from onenas.addon_kit import day, text
+from nasby import accounts, db, sensitive
+from nasby.addon_kit import day, text
 
 router = APIRouter()
 FIND = r"\m(resume|résumé|curriculum vitae|cv|cover letter|coverletter)\M"

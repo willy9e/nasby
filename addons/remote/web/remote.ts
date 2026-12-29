@@ -27,7 +27,7 @@ const ABOUT: Record<Kind, [string, string]> = {
 const ext = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 const field = (id: string, label: string, ph = "", type = "text") => `<div class="field"><label for="ra-${id}">${label}</label><input id="ra-${id}" type="${type}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false"></div>`;
 const FORM: Record<Kind, () => string> = {
-  tailscale: () => `<details class="small"><summary>More choices</summary><div class="grid2" style="margin-top:10px">${field("name", "Name on your network", "onenas")}${field("server", "Your own Headscale server (optional)", "https://headscale.example.com")}</div></details>`,
+  tailscale: () => `<details class="small"><summary>More choices</summary><div class="grid2" style="margin-top:10px">${field("name", "Name on your network", "nasby")}${field("server", "Your own Headscale server (optional)", "https://headscale.example.com")}</div></details>`,
   cloudflare: () => `${steps("cloudflare", "connect")}${field("token", "The command, or just its token", "", "password")}`,
   pangolin: () => `${steps("pangolin", "connect")}${field("command", "The command", "", "password")}
     <details class="small"><summary>Fill in the parts instead</summary><div class="grid2" style="margin-top:10px">${field("endpoint", "Pangolin's address", "https://app.pangolin.net")}${field("id", "ID")}${field("secret", "Secret", "", "password")}</div></details>

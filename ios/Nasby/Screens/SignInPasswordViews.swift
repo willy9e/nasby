@@ -107,6 +107,8 @@ struct ForgotPasswordDoor: View {
     @State private var busy = false
     @State private var problem: String?
     @FocusState private var focus: PasswordField?
+    /// The NAS's version, for the command that fits it. Nil until it has said.
+    @State private var version: String?
 
     var body: some View {
         Door(line: "Reset your password") {
@@ -135,7 +137,7 @@ struct ForgotPasswordDoor: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("No email set up? Reset it on the NAS:")
-                    Text(verbatim: "docker compose exec web python -m onenas.reset_password").font(.footnote.monospaced()).textSelection(.enabled)
+                    Text(verbatim: Before.resetCommand(on: version)).font(.footnote.monospaced()).textSelection(.enabled)
                 }
                 .font(.footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -159,6 +161,7 @@ struct ForgotPasswordDoor: View {
         .animation(.snappy(duration: 0.25), value: problem)
         .animation(.snappy(duration: 0.25), value: asked)
         .animation(.snappy(duration: 0.25), value: wantsSecond)
+        .task { version = try? await session.client?.health().version }
     }
 
     @ViewBuilder private var fields: some View {

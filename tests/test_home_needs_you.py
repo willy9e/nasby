@@ -56,7 +56,7 @@ def test_the_rows_that_open_keep_their_buttons_and_their_words_for_one():
 
 
 def test_the_card_has_the_heros_color_and_the_hero_is_gone():
-    css = _read("onenas/static/app.css")
+    css = _read("nasby/static/app.css")
     assert re.search(r"\.hneed\{[^}]*background:var\(--fill\);color:var\(--accent-ink\)", css)
     assert re.search(r"\.hneed-r\.hold\{[^}]*background:var\(--card\);color:var\(--ink\)", css)       # the warning on a panel of its own
     assert re.search(r"\.hneed-r\.hold>svg\.i,\.hneed-r\.hold b\{color:var\(--warn\)\}", css)

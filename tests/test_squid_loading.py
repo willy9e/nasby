@@ -21,7 +21,7 @@ def test_the_squid_is_an_element_of_its_own_that_stops_when_it_is_gone():
     assert 'customElements.define("nas-squid", NasSquid)' in squid
     assert "disconnectedCallback()" in squid and "cancelAnimationFrame(frame)" in squid
     assert 'import "./squid";' in _src("main.ts")
-    assert '<div class="content" id="view"><div class="sqwait sqboot" role="status"><nas-squid></nas-squid>' in _read("onenas", "static", "index.html")
+    assert '<div class="content" id="view"><div class="sqwait sqboot" role="status"><nas-squid></nas-squid>' in _read("nasby", "static", "index.html")
 
 
 def test_it_does_not_swim_where_motion_is_to_be_reduced():
@@ -32,7 +32,7 @@ def test_it_does_not_swim_where_motion_is_to_be_reduced():
 def test_the_squid_over_an_opening_page_lies_beside_the_page_not_in_it():
     load = _src("pageload.ts")
     assert '$(".main").appendChild(el);' in load
-    assert '.sqold{visibility:hidden!important}' in _read("onenas", "static", "app.css")
+    assert '.sqold{visibility:hidden!important}' in _read("nasby", "static", "app.css")
 
 
 def test_a_nas_that_did_not_answer_is_told_apart_and_asked_again():

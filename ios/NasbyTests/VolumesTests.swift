@@ -127,10 +127,10 @@ final class VolumesTests: XCTestCase {
     /// A NAS with its main folder on /volume1, a volume mounted inside that, a USB drive that's added,
     /// a volume that isn't, a boot partition, and an added drive that's unplugged.
     private static let storage = #"""
-        {"checked": "2026-12-24T09:15:00+00:00", "available": true, "main": "/volume1/onenas",
+        {"checked": "2026-12-24T09:15:00+00:00", "available": true, "main": "/volume1/nasby",
          "volumes": [
            {"path": "/volume1", "fstype": "btrfs", "label": "", "total": 4000000000000, "free": 1000000000000, "disks": ["sda", "sdb"], "removable": false, "also": [], "system": "", "indexed": "main", "how": "The main folder is on this volume", "name": "volume1", "rel": ""},
-           {"path": "/volume1/onenas/Media", "fstype": "ext4", "label": "media", "total": 2000000000000, "free": 500000000000, "disks": ["sdd"], "removable": false, "also": [], "system": "", "indexed": "inside", "how": "Inside the main folder", "name": "Media", "rel": "Media"},
+           {"path": "/volume1/nasby/Media", "fstype": "ext4", "label": "media", "total": 2000000000000, "free": 500000000000, "disks": ["sdd"], "removable": false, "also": [], "system": "", "indexed": "inside", "how": "Inside the main folder", "name": "Media", "rel": "Media"},
            {"path": "/mnt/usb", "fstype": "exfat", "label": "T7", "total": 1000000000000, "free": 250000000000, "disks": ["sdc"], "removable": true, "also": ["/media/usb", "/run/usb", "/a", "/b"], "system": "", "indexed": "added", "how": "Indexed as the folder “USB”", "name": "USB", "rel": ""},
            {"path": "/mnt/films", "fstype": "ext4", "label": "", "total": 8000000000000, "free": 7900000000000, "disks": ["sde", "sdf"], "removable": false, "also": [], "system": "", "indexed": "no", "how": "Not indexed", "name": "films", "rel": ""},
            {"path": "/boot", "fstype": "vfat", "label": "", "total": 500000000, "free": 400000000, "disks": ["sda"], "removable": false, "also": [], "system": "A boot partition", "indexed": "no", "how": "Not indexed", "name": "boot", "rel": ""}
@@ -166,8 +166,8 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(asked, ["GET /api/storage"])
         XCTAssertEqual(s.checked, "2026-12-24T09:15:00+00:00")
         XCTAssertTrue(s.available)
-        XCTAssertEqual(s.main, "/volume1/onenas")
-        XCTAssertEqual(s.volumes.map(\.path), ["/volume1", "/volume1/onenas/Media", "/mnt/usb", "/mnt/films", "/boot"])
+        XCTAssertEqual(s.main, "/volume1/nasby")
+        XCTAssertEqual(s.volumes.map(\.path), ["/volume1", "/volume1/nasby/Media", "/mnt/usb", "/mnt/films", "/boot"])
         XCTAssertEqual(s.drives, [usb, Volumes.Choice(path: "/mnt/gone", name: "Old")])
         XCTAssertFalse(s.pending)
         XCTAssertEqual(s.offline, ["Old"])
@@ -417,9 +417,9 @@ final class VolumesTests: XCTestCase {
     /// A Nasby can list its volumes and be from before it wrote them up for a bug report (that came
     /// with 0.23.1): the page is there, and "Copy details" said the NAS's bare "Not Found".
     func testTheDetailsForABugReportOnANASFromBeforeThem() async throws {
-        var client = nas(["GET /api/storage/details": [Reply(#"{"text": "Nasby 0.23.4, main folder /volume1/onenas"}"#)]])
+        var client = nas(["GET /api/storage/details": [Reply(#"{"text": "Nasby 0.23.4, main folder /volume1/nasby"}"#)]])
         let text = try await client.volumesDetails()
-        XCTAssertEqual(text, "Nasby 0.23.4, main folder /volume1/onenas")
+        XCTAssertEqual(text, "Nasby 0.23.4, main folder /volume1/nasby")
         XCTAssertEqual(asked, ["GET /api/storage/details"])
 
         client = nas(["GET /api/storage": [Reply(Self.storage)]])
@@ -566,7 +566,7 @@ final class VolumesTests: XCTestCase {
         XCTAssertTrue(IndexedVolumesView.isChanged(renamed, from: s))
 
         // A tick for what can't be chosen, or isn't in the list any more, sends nothing
-        XCTAssertEqual(IndexedVolumesView.wanted(in: s, ticks: ["/volume1": true, "/volume1/onenas/Media": true, "/mnt/nowhere": true], names: [:]), [usb])
+        XCTAssertEqual(IndexedVolumesView.wanted(in: s, ticks: ["/volume1": true, "/volume1/nasby/Media": true, "/mnt/nowhere": true], names: [:]), [usb])
 
         XCTAssertTrue(IndexedVolumesView.isTicked(s.volumes[2], [:]))
         XCTAssertFalse(IndexedVolumesView.isTicked(s.volumes[3], [:]))
@@ -646,7 +646,7 @@ final class VolumesTests: XCTestCase {
     /// The main folder was moved (NAS_ROOT), and a volume added before that is inside it now. It isn't
     /// unplugged, and sent along with a change the NAS would refuse the whole list for it.
     func testAVolumeInsideTheMainFolderSinceItMovedIsntTakenForUnplugged() throws {
-        let media = Volumes.Choice(path: "/volume1/onenas/Media", name: "Shows"), old = Volumes.Choice(path: "/mnt/gone", name: "Old")
+        let media = Volumes.Choice(path: "/volume1/nasby/Media", name: "Shows"), old = Volumes.Choice(path: "/mnt/gone", name: "Old")
         var s = try layout(Self.storage)
         s.drives.insert(media, at: 0)
         XCTAssertEqual(IndexedVolumesView.unplugged(s), [old])
@@ -717,7 +717,7 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(try sent("POST /api/storage/drives"), ["drives": [["path": "/mnt/usb", "name": "USB"], ["path": "/mnt/gone", "name": "Old"]]])
 
         // Older servers call themselves OneNAS, newer ones Nasby
-        for name in ["OneNAS", "Nasby"] {
+        for name in [Before.name, "Nasby"] {
             client = nas(["POST /api/storage/drives": [Reply(#"{"detail": "/mnt/gone isn't a volume \#(name) can add"}"#, status: 400)]])
             took = try await client.index(volumes: [usb], keeping: [old])
             XCTAssertFalse(took, name)

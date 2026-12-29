@@ -104,7 +104,7 @@ final class FakeNAS: URLProtocol {
 
     /// As it was when it was asked, and where that is.
     private var nas = NAS(), address = ""
-    private var sign: String? { request.value(forHTTPHeaderField: "Cookie")?.replacingOccurrences(of: "\(NasbyClient.cookieName)=", with: "") }
+    private var sign: String? { request.value(forHTTPHeaderField: "Cookie")?.split(separator: ";").first?.replacingOccurrences(of: "\(NasbyClient.cookieName)=", with: "") }
 
     override func startLoading() {
         guard let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }

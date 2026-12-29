@@ -2,7 +2,7 @@
 It searches, reads the text of files, sees what's coming up and puts suggestions into Review. It changes nothing."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import assistants, mcp
 

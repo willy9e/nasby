@@ -22,7 +22,7 @@ def _events(c):
 
 
 def test_a_scan_writes_only_what_changed(cl, tmp_path, monkeypatch):
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     for i in range(30):
         (tmp_path / "Docs").mkdir(exist_ok=True)
@@ -61,7 +61,7 @@ def test_a_scan_writes_only_what_changed(cl, tmp_path, monkeypatch):
 
 def test_failed_files_are_still_tried_again_after_scans(cl, tmp_path, monkeypatch):
     """Every scan used to reset the clock the retry goes by, so a file that failed twice never got its third try."""
-    from onenas import config, db, extract, scanner
+    from nasby import config, db, extract, scanner
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     (tmp_path / "a.pdf").write_text("x")
     with db.connect() as c:
@@ -72,7 +72,7 @@ def test_failed_files_are_still_tried_again_after_scans(cl, tmp_path, monkeypatc
 
 
 def test_big_removals_go_in_batches(cl):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         with c.cursor() as cur:
             cur.executemany("INSERT INTO items (path, name, size) VALUES (%s, %s, 1)", [(f"V/@docker/x{i}", f"x{i}") for i in range(2300)] + [("V/keep.txt", "keep.txt")])
@@ -98,7 +98,7 @@ def test_the_ai_is_looked_for_every_minute_and_on_request(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "OLLAMA_URL", "http://127.0.0.1:9")            # nothing listens there
     t = time.time()
     assert ollama.alive() is False and time.time() - t < 6
@@ -113,7 +113,7 @@ def test_the_ai_is_looked_for_every_minute_and_on_request(monkeypatch):
     assert cl.post("/api/ai/check").json()["ok"] is True
     with db.connect() as c:
         assert db.get_state(c, "ai_check") == "1"                               # the worker picks reading up at its next look
-    src = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    src = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     assert "ai_retry_at = time.time() + 60" in src and "a.alive()" in src and '"ai_check"' in src
 
 
@@ -149,10 +149,10 @@ def test_the_reader_and_database_get_a_size_and_a_ceiling(tmp_path):
 
 
 def test_warnings_are_kept_for_diagnostics_and_a_flood_is_capped(cl):
-    from onenas import db, keeplog
+    from nasby import db, keeplog
     keeplog._proc = "worker"
     h = keeplog._Keep(level=logging.WARNING)
-    lg = logging.getLogger("onenas.test")
+    lg = logging.getLogger("nasby.test")
     lg.addHandler(h)
     try:
         for i in range(400):
@@ -177,7 +177,7 @@ def test_warnings_are_kept_for_diagnostics_and_a_flood_is_capped(cl):
 
 
 def test_download_diagnostics(cl, tmp_path, monkeypatch):
-    from onenas import config, db, diagnostics, scanner
+    from nasby import config, db, diagnostics, scanner
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     (tmp_path / "Docs").mkdir()
     (tmp_path / "Docs" / "a.txt").write_text("the contents of the file")
@@ -199,13 +199,13 @@ def test_download_diagnostics(cl, tmp_path, monkeypatch):
         for r0 in c.execute("SELECT value FROM settings WHERE key IN ('password_hash', 'secret_key', 'calendar_token', 'ha_token')"):
             assert str(r0["value"]).strip('"') not in t
     assert diagnostics.scrub("api_key: sk-123 and passwd=x") == "api_key: *** and passwd=***"
-    from onenas import accounts
+    from nasby import accounts
     monkeypatch.setattr(accounts, "runs_it", lambda *a: False)
     assert cl.get("/api/diagnostics").status_code == 403
 
 
 def test_the_drive_list_is_read_while_its_folder_is_being_swapped(tmp_path, monkeypatch):
-    from onenas import storage
+    from nasby import storage
     monkeypatch.setattr(storage, "STATE_DIR", str(tmp_path))
     (tmp_path / "storage.old").mkdir()
     (tmp_path / "storage.old" / "checked").write_text("before")
@@ -224,7 +224,7 @@ def _add(c, path, text, status="extracted", **more):
 
 def test_the_main_folder_inside_a_volume_is_not_indexed_twice(cl, tmp_path, monkeypatch):
     """A UGREEN's /home is a part of /volume2: add Volume 2 and the main folder is there again, as Volume2/@home/me."""
-    from onenas import config, db, scanner, storage
+    from nasby import config, db, scanner, storage
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     for p in ("Docs/a.txt", "Volume2/@home/me/Docs/a.txt", "Volume2/@home/other/c.txt", "Volume2/Shared/b.txt"):
         (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
@@ -246,7 +246,7 @@ def test_the_main_folder_inside_a_volume_is_not_indexed_twice(cl, tmp_path, monk
 
 
 def test_the_main_folder_named_by_the_mount_list_is_left_out_too(cl, tmp_path, monkeypatch):
-    from onenas import config, db, scanner, storage
+    from nasby import config, db, scanner, storage
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     for p in ("Docs/a.txt", "Volume2/@home/me/Docs/a.txt", "Volume2/Shared/b.txt"):
         (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
@@ -262,7 +262,7 @@ def test_files_with_nothing_for_the_ai_get_the_rules(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(ollama, "embed", lambda t, kind="document": [0.1] * config.EMBED_DIM)
     asked = []
@@ -311,7 +311,7 @@ def test_files_with_nothing_for_the_ai_dont_wait_for_it(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, reading, tasks
+    from nasby import config, db, meaning, reading, tasks
     monkeypatch.setattr(meaning, "ready", lambda: False)
     embedded = []
     monkeypatch.setattr(reading, "can_embed", lambda: True)
@@ -357,14 +357,14 @@ def test_files_with_nothing_for_the_ai_dont_wait_for_it(monkeypatch):
     t = cl.get("/api/diagnostics").text
     assert "waiting for the AI: image 3, pdf 1" in t
     assert "pictures waiting for the AI, by type: .jpg 2, .png 1" in t and "pictures waiting for the AI, by folder: Phone/2026 2, Scans/In 1" in t
-    w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     quick = w.split("def connections_loop():")[1].split("\ndef ")[0]
     assert 'tasks.run_for("ai", reading.process_plain, conn, _folders, seconds=20)' in quick
     assert quick.index("reading.process_plain") < quick.index("wait_while_busy")            # before the jobs that wait while someone's using Nasby
 
 
 def test_compact_database(cl, monkeypatch):
-    from onenas import compact, db, selfcheck
+    from nasby import compact, db, selfcheck
     with db.connect() as c:
         with c.cursor() as cur:
             cur.executemany("INSERT INTO items (path, name, size, text_content) VALUES (%s, %s, 1, %s)", [(f"V/x{i}", f"x{i}", ("word%d " % i) * 150) for i in range(6000)])
@@ -405,7 +405,7 @@ def test_compact_database(cl, monkeypatch):
     js = open(os.path.join(ROOT, "app", "web", "src", "check.ts")).read()
     assert 'c.state !== "ok" || c.link.startsWith("act:")' in js
     assert 'dbCompact: "Compact"' in js and "/api/database/compact" in js
-    w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     assert "compact.run(conn)" in w and 'if ai_ok is None and db.get_state(conn, "ai_ok") == "0":' in w
 
 
@@ -414,7 +414,7 @@ def test_compact_waits_for_a_backup_without_holding_up_the_pages(cl):
     and every page that needed it stood behind Compact, for as long as the backup took."""
     import threading
     import psycopg
-    from onenas import compact, db
+    from nasby import compact, db
     assert cl.post("/api/database/compact").json() == {"ok": True}
     with db.connect() as c:
         db.set_state(c, "compacted", None)
@@ -446,7 +446,7 @@ def test_compact_waits_for_a_backup_without_holding_up_the_pages(cl):
 
 
 def test_empty_room_counts_the_indexes_and_not_long_texts(cl):
-    from onenas import compact, db
+    from nasby import compact, db
     def items(c):
         return compact.look(c)["tables"][0]
     with db.connect() as c:
@@ -472,7 +472,7 @@ def test_empty_room_counts_the_indexes_and_not_long_texts(cl):
 def test_diagnostics_says_what_is_waiting_and_the_add_ons_real_version(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
-    from onenas import __version__, changes, db
+    from nasby import __version__, changes, db
     with db.connect() as c:
         _add(c, "Docs/bill.pdf", "Statement for March 2026. Total amount due $131.60, payment due by April 3.")
         _add(c, "Backup/a.plist", None)
@@ -489,7 +489,7 @@ def test_diagnostics_says_what_is_waiting_and_the_add_ons_real_version(monkeypat
 # ---------------------------------------------------------------- 0.23.7
 
 def test_quick_jobs_get_a_stretch_of_time_not_one_batch(monkeypatch):
-    from onenas import tasks
+    from nasby import tasks
     left = [30]
 
     def batch():
@@ -503,7 +503,7 @@ def test_quick_jobs_get_a_stretch_of_time_not_one_batch(monkeypatch):
     assert tasks.run_for("pictures", batch, seconds=5) == rest and left[0] == 0                 # the rest, and it stops when there's no more
     assert tasks.run_for("pictures", batch, seconds=5) == 0                                     # not asked again for a minute
     assert tasks._idle[("pictures", batch.__qualname__)] > time.time() + 50
-    w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     main_loop = w.split("def main():")[1]
     assert 'tasks.run_for("pictures", pictures.next_batch, conn)' in w and "target=long_loop" in w and "target=ai_loop" in w
     assert "reading.process_batch" not in main_loop and "_ai_more.set()" in main_loop          # the AI no longer holds up reading files from disk
@@ -516,7 +516,7 @@ def test_several_files_are_given_to_the_ai_at_once_and_a_model_just_for_filing(m
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(ollama, "embed", lambda t, kind="document": [0.1] * config.EMBED_DIM)
     said = {"summary": "A bill.", "title": "Bill", "doc_type": "bill", "correspondent": "", "amount": None, "doc_date": None, "expires": None, "category": "Home",
@@ -580,7 +580,7 @@ def test_several_files_are_given_to_the_ai_at_once_and_a_model_just_for_filing(m
 
 
 def test_diagnostics_shows_each_jobs_backlog_pace_and_memory(cl, monkeypatch):
-    from onenas import db, tasks
+    from nasby import db, tasks
     monkeypatch.setattr(tasks, "_mem_by", {})
     monkeypatch.setattr(tasks, "_mem_bytes", iter([100 * 1048576, 420 * 1048576, 420 * 1048576, 430 * 1048576]).__next__)
     with tasks.running("pictures"):
@@ -638,7 +638,7 @@ class _FakeRuntime:
 
 def test_the_graphics_chip_is_used_only_if_it_measures_faster_and_the_same(cl, tmp_path, monkeypatch):
     import sys
-    from onenas import db, pictures, updates
+    from nasby import db, pictures, updates
     models = tmp_path / "models"
     models.mkdir()
     monkeypatch.setattr(pictures, "folder", lambda: models)
@@ -755,8 +755,8 @@ def test_save_only_sends_what_can_hold_a_value():
     assert 'if (!el.matches("input, select, textarea, [data-list]")) return;' in s and 'data-act="smartOff" data-key=' in s
 
 
-def test_a_refresh_stops_going_back_to_set_up_once_onenas_is_in_use(cl):
-    from onenas import config, db, setup
+def test_a_refresh_stops_going_back_to_set_up_once_nasby_is_in_use(cl):
+    from nasby import config, db, setup
     with db.connect() as c:
         c.execute("DELETE FROM settings WHERE key = 'setup_done'")
         setup._reload(c)
@@ -777,7 +777,7 @@ def test_a_refresh_stops_going_back_to_set_up_once_onenas_is_in_use(cl):
 def test_the_chips_model_is_downloaded_by_the_pages_when_the_chip_is_on(cl, tmp_path, monkeypatch):
     """The worker can only read the models' folder, so the pages fetch the chip's model: when it's asked
     for, and for a NAS that had the chip on before it had a model of its own (0.23.8)."""
-    from onenas import db, pictures
+    from nasby import db, pictures
     models = tmp_path / "models"
     models.mkdir()
     monkeypatch.setattr(pictures, "folder", lambda: models)

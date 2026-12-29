@@ -244,7 +244,7 @@ struct IndexedVolumesView: View {
 
     // ---------------------------------------------------------------- the volumes
 
-    /// How many volumes the NAS takes besides the main folder (set_drives in app/onenas/storage.py). An
+    /// How many volumes the NAS takes besides the main folder (set_drives in app/nasby/storage.py). An
     /// older one leaves out the rest without saying so, and what it leaves out it stops indexing.
     nonisolated static let most = 16
 
@@ -503,7 +503,7 @@ struct IndexedVolumesView: View {
 
     /// What sending a list does on the NAS, besides indexing what's on it. The NAS goes by the
     /// folders' names: one that's on its list and not on the new one it forgets at once, with every
-    /// file in it (set_drives in app/onenas/storage.py), whatever became of the volume. One that
+    /// file in it (set_drives in app/nasby/storage.py), whatever became of the volume. One that
     /// another volume has now keeps what's known of its files, until the next scan doesn't find them there.
     struct Change: Equatable, Sendable {
         var want: [Volumes.Choice]

@@ -26,7 +26,7 @@ def _pdf(path, text, pw=None, owner_only=False):
 
 def _extract(c, monkeypatch, name):
     """As the worker reads a new file, with a document reader that can't open it."""
-    from onenas import extract
+    from nasby import extract
     monkeypatch.setattr(extract, "tika", lambda full, ocr=True: (None, {}, "application/pdf"))
     row = c.execute("SELECT id, path, size, ext FROM items WHERE name = %s", (name,)).fetchone()
     extract._save(c, row, extract._work(row))
@@ -39,7 +39,7 @@ def test_password_asked_used_and_skipped(monkeypatch, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     reset_db()
     api = client()
-    from onenas import config, db, meaning, pdf_password, reading
+    from nasby import config, db, meaning, pdf_password, reading
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(meaning, "ready", lambda: False)
     os.makedirs(tmp_path / "Docs")
@@ -104,7 +104,7 @@ def test_status_says_which_pdfs_need_a_password(monkeypatch, tmp_path):
     import subprocess
     reset_db()
     api = client()
-    from onenas import accounts, config, db, intake
+    from nasby import accounts, config, db, intake
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(intake, "pdf_needs_ocr", lambda full: True)
     codes = {"locked.pdf": 8, "typed.pdf": 8, "skipped.pdf": 8, "broken.pdf": 2}
@@ -126,7 +126,7 @@ def test_status_says_which_pdfs_need_a_password(monkeypatch, tmp_path):
     # a file in someone's own folder isn't named to another account
     token = accounts.CURRENT.set({"id": 99, "name": "guest", "role": "viewer", "folders": []})
     try:
-        from onenas.routes import items
+        from nasby.routes import items
         assert items.intake_status()["ocr_failed"] == []
     finally:
         accounts.CURRENT.reset(token)
@@ -142,7 +142,7 @@ def test_status_says_which_pdfs_need_a_password(monkeypatch, tmp_path):
 
 
 def test_who_may_answer():
-    from onenas import accounts
+    from nasby import accounts
     ed, vw, lim = ({"id": 5, "name": "Eve", "role": r, "rights": frozenset(on), "folders": f} for r, on, f in (
         ("editor", ["organize"], []), ("viewer", ["ask"], []), ("editor", ["organize"], ["Docs"])))
     assert accounts.allowed(ed, "POST", "/api/locked-pdfs/skip") and not accounts.allowed(vw, "POST", "/api/locked-pdfs/skip")

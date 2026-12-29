@@ -31,8 +31,12 @@ if [ "$OS" = "Darwin" ]; then
   osascript -e 'quit app "Ollama"' 2>/dev/null || true
   sleep 3; open -a Ollama; sleep 5
 else
-  sudo mkdir -p /etc/systemd/system/ollama.service.d
-  printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0"\n' | sudo tee /etc/systemd/system/ollama.service.d/onenas.conf >/dev/null
+  CONF_DIR=${OLLAMA_CONF_DIR:-/etc/systemd/system/ollama.service.d}
+  setting() { printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0"\n'; }
+  sudo mkdir -p "$CONF_DIR"
+  setting | sudo tee "$CONF_DIR/nasby.conf" >/dev/null
+  # Before 0.40.0 this script called the file onenas.conf: taken away if it says the same, so there aren't two
+  if setting | cmp -s - "$CONF_DIR/onenas.conf"; then sudo rm "$CONF_DIR/onenas.conf"; fi
   sudo systemctl daemon-reload && sudo systemctl restart ollama
   sleep 3
 fi

@@ -14,12 +14,12 @@ OTHER = "Another-Strong-Pass-88"
 
 
 def _tidy():
-    from onenas import config
+    from nasby import config
     for base in (config.DATA_ROOT, os.path.join(config.DATA_ROOT, "_to_delete")):
         for n in os.listdir(base) if os.path.isdir(base) else []:
             if n.startswith(("S4a", "Users")):
                 shutil.rmtree(os.path.join(base, n), ignore_errors=True)
-    shutil.rmtree(os.path.join(config.DATA_ROOT, ".onenas-versions"), ignore_errors=True)
+    shutil.rmtree(os.path.join(config.DATA_ROOT, ".nasby-versions"), ignore_errors=True)
 
 
 @pytest.fixture()
@@ -31,13 +31,13 @@ def cl():
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _real_file(rel, body, days_old=0):
     """A file on disk and in the index as the scanner and reader would leave it."""
-    from onenas import db, extract
+    from nasby import db, extract
     full = _full(rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -56,7 +56,7 @@ def _real_file(rel, body, days_old=0):
 
 # ---------------------------------------------------------------- earlier versions
 def test_an_earlier_version_never_opens_as_a_page(cl):
-    from onenas import db, versions
+    from nasby import db, versions
     page = b"<script>alert(1)</script>"
     doc = _real_file("S4a/notes.txt", page)
     lease = _real_file("S4a/lease.pdf", b"%PDF one")
@@ -90,7 +90,7 @@ def _rot(rel, body):
 
 
 def test_putting_a_version_back_keeps_what_the_file_holds_now(cl, monkeypatch):
-    from onenas import db, integrity, versions
+    from nasby import db, integrity, versions
     doc = _real_file("S4a/plan.txt", b"first draft")
     with db.connect() as c:
         assert versions.run_batch(c) == 1
@@ -152,7 +152,7 @@ def test_putting_a_version_back_keeps_what_the_file_holds_now(cl, monkeypatch):
 
 
 def test_the_good_copy_goes_over_a_damaged_file_the_disk_cant_read_any_more(cl, monkeypatch):
-    from onenas import db, extract, integrity, versions
+    from nasby import db, extract, integrity, versions
     full = _full("S4a/tax.txt")
     doc = _real_file("S4a/tax.txt", b"tax return 2025")
     with db.connect() as c:
@@ -184,7 +184,7 @@ def test_the_document_editor_keeps_what_was_written_since_too(cl, monkeypatch, t
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     ed = client(addons=("docedit",))
     from addon_docedit import docedit
-    from onenas import db, versions
+    from nasby import db, versions
     doc = _real_file("S4a/Docs/plan.txt", b"first draft")
     with db.connect() as c:
         assert versions.run_batch(c) == 1
@@ -198,7 +198,7 @@ def test_the_document_editor_keeps_what_was_written_since_too(cl, monkeypatch, t
 
 def test_a_file_put_back_or_uploaded_keeps_the_rights_of_what_is_around_it(cl, monkeypatch, tmp_path):
     import stat
-    from onenas import db, intake, versions
+    from nasby import db, intake, versions
     mode = lambda rel: stat.S_IMODE(os.stat(_full(rel)).st_mode)
     doc = _real_file("S4a/Shared/minutes.txt", b"first draft")
     with db.connect() as c:
@@ -234,7 +234,7 @@ def test_a_file_put_back_or_uploaded_keeps_the_rights_of_what_is_around_it(cl, m
 
 
 def test_a_version_that_cant_be_put_back_says_why_and_the_file_is_as_it_was(cl, monkeypatch):
-    from onenas import db, versions
+    from nasby import db, versions
     doc = _real_file("S4a/Papers/lease.txt", b"the first lease")
     with db.connect() as c:
         assert versions.run_batch(c) == 1
@@ -249,10 +249,10 @@ def test_a_version_that_cant_be_put_back_says_why_and_the_file_is_as_it_was(cl, 
         raise OSError(28, "No space left on device")
 
     def replace(src, dst, **k):         # the copy that's moved over the file, not the version that's kept first
-        return no_room() if os.path.basename(src).startswith(".onenas-restore-") else real_replace(src, dst, **k)
+        return no_room() if os.path.basename(src).startswith(".nasby-restore-") else real_replace(src, dst, **k)
 
     def copy(src, out, *a):             # the disk fills up half way through writing that copy
-        if ".onenas-versions" in src.name:
+        if ".nasby-versions" in src.name:
             out.write(src.read(5))
             no_room()
         return real_copy(src, out, *a)
@@ -277,7 +277,7 @@ def test_a_version_that_cant_be_put_back_says_why_and_the_file_is_as_it_was(cl, 
     real_rename = os.rename
 
     def rename(src, dst, **k):
-        if os.path.basename(src).startswith(".onenas-restore-"):
+        if os.path.basename(src).startswith(".nasby-restore-"):
             raise OSError(18, "Invalid cross-device link")
         return real_rename(src, dst, **k)
     monkeypatch.setattr(os, "replace", replace)
@@ -294,7 +294,7 @@ def test_a_version_that_cant_be_put_back_says_why_and_the_file_is_as_it_was(cl, 
 # ---------------------------------------------------------------- similar photos
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -318,7 +318,7 @@ def _photo(rel, seed, blur=0, shift=0):
 
 def _burst(folder):
     """Three shots of one scene, fingerprinted: the group Similar photos shows, and its photos' ids."""
-    from onenas import db, similar
+    from nasby import db, similar
     ids = [_photo(f"{folder}/burst-1.jpg", 1), _photo(f"{folder}/burst-2.jpg", 1, blur=4), _photo(f"{folder}/burst-3.jpg", 1, shift=3)]
     with db.connect() as c:
         similar.compute_batch(c)
@@ -375,7 +375,7 @@ def test_a_tick_on_a_page_reaches_its_action():
 
 
 def test_similar_photos_keeper_has_to_be_one_the_account_sees(cl):
-    from onenas import config
+    from nasby import config
     grp = _burst(f"{config.HOMES_FOLDER}/Dad/Trip")
     others = [p["id"] for p in grp["photos"] if p["id"] != grp["best"]]
     for name in ("Mom", "Dad"):
@@ -387,7 +387,7 @@ def test_similar_photos_keeper_has_to_be_one_the_account_sees(cl):
 
 def _stuck(monkeypatch, rel, why):
     """The move to the Trash fails for this one file, as on a full disk or without the rights to it."""
-    from onenas import organize
+    from nasby import organize
     real = organize._transfer
 
     def move(src, dst, tmp):
@@ -496,7 +496,7 @@ def test_cleanup_moves_a_copy_only_while_what_stays_is_on_the_disk(cl):
 
 
 def test_cleanup_a_photo_like_it_doesnt_make_up_for_the_copy_that_stays(cl):
-    from onenas import db, similar
+    from nasby import db, similar
     kept, like = _photo("S4a/Shoot/a.jpg", 1), _photo("S4a/Shoot/b.jpg", 1, shift=3)
     body, st = open(_full("S4a/Shoot/a.jpg"), "rb").read(), os.stat(_full("S4a/Shoot/a.jpg"))
     copy = _real_file("S4a/Shoot/copies/a.jpg", body)
@@ -544,7 +544,7 @@ def _hiding(cl, name):
 
 
 def test_an_account_that_hides_sensitive_pictures_isnt_told_of_them(cl, monkeypatch):
-    from onenas import db, memo
+    from nasby import db, memo
     party = [_real_file(f"S4a/{d}/party.jpg", b"\xff\xd8 the party, twice") for d in ("Pics", "Pics copy")]
     beach = [_real_file(f"S4a/{d}/beach.jpg", b"\xff\xd8 the beach, three times") for d in ("Pics", "Pics copy", "Marked")]
     clip = _real_file("S4a/Pics/clip.mp4", b"a film")
@@ -578,7 +578,7 @@ def test_an_account_that_hides_sensitive_pictures_isnt_told_of_them(cl, monkeypa
     assert r == {"moved": ["_to_delete/S4a/Pics copy/beach.jpg"], "failed": []} and os.path.isfile(_full("S4a/Pics copy/party.jpg"))
 
     # the owner's clean-up plan, when the owner hides them too: also a plan worked out before
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    monkeypatch.setenv("NASBY_MEMO", "1")
     memo.forget()
     listed = lambda: {i["id"] for g in cl.get("/api/cleanup").json()["groups"] for i in g["items"]}
     try:
@@ -590,7 +590,7 @@ def test_an_account_that_hides_sensitive_pictures_isnt_told_of_them(cl, monkeypa
 
 
 def test_a_hidden_picture_isnt_the_copy_of_one_the_account_is_shown(cl):
-    from onenas import db
+    from nasby import db
     for folder in ("S4a/Pics", "S4a/Pics copy"):
         _real_file(f"{folder}/beach.jpg", b"\xff\xd8 the beach, twice")
     marked = _real_file("S4a/Pics/party.jpg", b"\xff\xd8 the party, twice")             # marked by hand, and only this one
@@ -612,7 +612,7 @@ def test_a_hidden_picture_isnt_the_copy_of_one_the_account_is_shown(cl):
 
 
 def test_similar_photos_and_album_covers_say_which_are_marked(cl):
-    from onenas import db
+    from nasby import db
     grp = _burst("S4a/Trip")
     plain, nude = grp["best"], next(p["id"] for p in grp["photos"] if p["id"] != grp["best"])
     with db.connect() as c:

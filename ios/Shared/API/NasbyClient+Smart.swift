@@ -2,7 +2,7 @@ import Foundation
 
 // What the NAS learns by itself once it has a model for it: what files are about, and what's in
 // photos. Whoever runs Nasby turns each on in Settings, Smart features, and the NAS downloads the
-// model then. The routes are app/onenas/meaning.py and pictures.py, and they say the same things of both.
+// model then. The routes are app/nasby/meaning.py and pictures.py, and they say the same things of both.
 
 /// One of the smart features that need a download before they work.
 enum SmartFeature: String, CaseIterable, Identifiable, Sendable {
@@ -13,7 +13,7 @@ enum SmartFeature: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// The setting that says whether it's on (app/onenas/config.py). Off is set there; on is asked
+    /// The setting that says whether it's on (app/nasby/config.py). Off is set there; on is asked
     /// for at the feature's own address, which fetches the model first.
     var setting: String {
         switch self {

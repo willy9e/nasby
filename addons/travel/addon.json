@@ -6,9 +6,9 @@
   "summary": "Each trip's bookings in one place, and a check that everyone's passport is good for it.",
   "description": "Add a trip with its dates, where you're going and who's going, and Nasby finds the booking confirmations, tickets and itineraries already on the NAS (from the inbox, email or scans) to keep with it. It checks each traveler's passport is valid for six months past the trip, using Family & pets if you have it or the passport documents on the NAS, and puts the trip and any passport problem in Coming up.",
   "files": {
-    "addon_travel/__init__.py": "6d16346ed00aa3ef8c286754979895aafb72d32a29c801ca48ca962c169c1a9a",
-    "addon_travel/schema.sql": "7836cd4885b324f4e439d289c3dc9357e84d45358c0d050bbd416c1d8cd643f3",
-    "addon_travel/travel.py": "b874be9489597f011f3471af208138a81a4df8a7e149172685b99ee68f05d7cb",
-    "web.js": "609dadc468ca6d001180c9d9c4649cac39e9332ddb6eb12c7eba9f4a293c1e28"
+    "addon_travel/__init__.py": "b22ccf0bd0259e9d46e8623a6537bba761c53bc59dda5922702798e0bd0272af",
+    "addon_travel/schema.sql": "0b7471bad8abeb4b73f7705e7db46bb1dacb3fc7ad3b1b45c3b64248c60dc560",
+    "addon_travel/travel.py": "b16f0c0249cd080017fcf1186827387c094b862f4f581490f7117921898867ac",
+    "web.js": "c93afc17c34d95a29f7311c812be8ca44142af774a7e1ab23156faa464d3eb03"
   }
 }

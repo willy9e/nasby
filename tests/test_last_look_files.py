@@ -8,7 +8,7 @@ from conftest import client, reset_db
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own. What's put back is known again by the time the answer comes."""
-    from onenas import config, files, memo
+    from nasby import config, files, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -20,12 +20,12 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
@@ -37,7 +37,7 @@ def _read(rel):
 
 def _new(rel, body):
     """A file that has just come, with a tag that says which one it is. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "w") as f:
         f.write(body)
@@ -88,7 +88,7 @@ def test_undo_leaves_the_next_file_of_that_name_alone(cl, gone):
 
 
 def test_undo_in_review_leaves_the_next_file_of_that_name_alone(cl):
-    from onenas import db, organize
+    from nasby import db, organize
     os.makedirs(_full("Bills"))
     first, asked = _new("Inbox/scan.txt", "the first"), []
     for n in range(2):
@@ -176,7 +176,7 @@ def test_earlier_versions_wait_for_the_backup_that_knows_of_them(cl):
     the backup is put back. Copies that nothing points to were cleared in Nasby's first minute."""
     from datetime import datetime, timedelta, timezone
 
-    from onenas import db, versions
+    from nasby import db, versions
     kept = versions.obj_path("ab" + "12" * 19, ".txt")
     store, before = os.path.split(kept)
     os.makedirs(store)
@@ -196,7 +196,7 @@ def test_earlier_versions_wait_for_the_backup_that_knows_of_them(cl):
 def test_earlier_versions_are_left_until_the_first_scan_after_a_restore(cl):
     """A backup of last week doesn't know the versions kept since, and what was here before it can be gone back to. From "My files are
     here" to the end of the scan it asks for, the copies that nothing points to were cleared all the same."""
-    from onenas import db, scanner, versions
+    from nasby import db, scanner, versions
     i = _new("Docs/lease.txt", "the lease as it is now")
     kept = versions.obj_path("ab" + "12" * 19, ".txt")
     os.makedirs(os.path.dirname(kept))

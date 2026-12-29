@@ -42,7 +42,7 @@ final class UpkeepFixTests: XCTestCase {
     private static let nas = NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc")
 
     private static func saysSo(_ path: String, method: String = "GET") -> Bool {
-        nas.request(path, method: method).value(forHTTPHeaderField: "X-OneNAS-By-Itself") == "1"
+        nas.request(path, method: method).value(forHTTPHeaderField: "X-Nasby-By-Itself") == "1"
     }
 
     /// The NAS makes its thumbnails and finds faces while nobody uses it, and can't tell a page that's

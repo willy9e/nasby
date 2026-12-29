@@ -11,7 +11,7 @@ struct NasAppsView: View {
     /// The NAS was asked to read Docker again, and the page is waiting to see that it has.
     @State private var asked: Insight.Asked?
     @AccountOption("apps.hide_stopped") private var hidesStopped: Bool
-    @AccountOption("apps.hide_onenas") private var hidesNasby: Bool
+    @AccountOption("apps.hide_nasby") private var hidesNasby: Bool
     @AccountOption("apps.group") private var groups: Bool
     @AccountOption("apps.pins") private var pins: [String]
     /// The owner is told of a newer image wherever the NAS sends its alerts, and not only here. The NAS goes by the

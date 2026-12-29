@@ -3,7 +3,7 @@ the passwords), insurance, medical and wishes, with the key documents; pulls in 
 Home when they're there. Printable, and saved as a folder to share. The owner's only."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import binder
 

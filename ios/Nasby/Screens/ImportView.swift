@@ -176,7 +176,7 @@ struct ImportView: View {
     // ---------------------------------------------------------------- the exports to import
 
     /// How many exports an older NAS takes at a time. It leaves out the rest without saying so (start() in
-    /// app/onenas/importer.py), so a longer list goes to it in rounds. A newer one takes them all, and has to
+    /// app/nasby/importer.py), so a longer list goes to it in rounds. A newer one takes them all, and has to
     /// have them all at once: a photo's date can be in another part of the export than the photo.
     nonisolated static let most = 50
 

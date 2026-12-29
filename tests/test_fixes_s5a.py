@@ -14,8 +14,8 @@ OTHER = "Another-Strong-Pass-88"
 
 @pytest.fixture()
 def cl(monkeypatch):
-    from onenas import memo
-    from onenas.routes import status
+    from nasby import memo
+    from nasby.routes import status
     reset_db()
     memo.forget()           # totals kept from another test's library (Analytics keeps its own for two minutes)
     monkeypatch.setattr(status, "_COUNTS", status._COUNTS)      # and Home's counts kept here are put back as they were
@@ -28,7 +28,7 @@ def cl(monkeypatch):
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -41,7 +41,7 @@ def _file(rel, body=b"x", **cols):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -49,7 +49,7 @@ def _signin(name):
 
 
 def _one(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchone()
 
@@ -57,7 +57,7 @@ def _one(sql, *a):
 def _phone(cl, folder="S5a/Phone"):
     """A browser that isn't signed in, and the header of a key that sends into `folder`."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     d = cl.post("/api/phone", json={"name": "Sam's iPhone", "folder": folder}).json()
     return TestClient(api.app), {"Authorization": "Bearer " + d["key"]}
 
@@ -67,7 +67,7 @@ def _in_pieces(params, headers, pieces):
     hands a body over whole)."""
     import asyncio
     import httpx2 as httpx          # what the test client itself is made of
-    from onenas import api
+    from nasby import api
 
     async def go():
         async def body():
@@ -87,7 +87,7 @@ def _people(cl):
 
 # ---------------------------------------------------------------- what Home and Analytics name
 def test_files_that_couldnt_be_read_are_named_only_to_who_may_see_them(cl):
-    from onenas import db
+    from nasby import db
     ann, bob = _people(cl)
     ids = [_file("Users/Bob/broken.pdf"), _file("S5a/Shared/broken.pdf"), _file("S5a/Shared/nude.jpg", sensitive=True)]
     with db.connect() as c:
@@ -104,7 +104,7 @@ def test_files_that_couldnt_be_read_are_named_only_to_who_may_see_them(cl):
 
 
 def test_largest_files_and_biggest_folders_leave_out_other_peoples_folders(cl, monkeypatch):
-    monkeypatch.setenv("ONENAS_MEMO", "1")          # answers are kept, as on a NAS: one account's must not reach another
+    monkeypatch.setenv("NASBY_MEMO", "1")          # answers are kept, as on a NAS: one account's must not reach another
     ann, bob = _people(cl)
     huge = _file("Users/Bob/Tapes/huge.bin", b"x" * 5000)
     ours = _file("S5a/Shared/big.bin", b"x" * 3000)
@@ -125,7 +125,7 @@ def test_largest_files_and_biggest_folders_leave_out_other_peoples_folders(cl, m
 
 def test_measured_folders_and_backups_leave_out_other_peoples_folders(cl, monkeypatch):
     """The daily measuring of the volume names folders too: the biggest ones, and every backup it comes across."""
-    from onenas import analytics, config, db
+    from nasby import analytics, config, db
     ann, bob = _people(cl)
     monkeypatch.setattr(analytics, "VOLUME_HOST", "/volume1")
     volume = lambda who: who.get("/api/analytics").json()["volume"]
@@ -160,9 +160,9 @@ def test_measured_folders_and_backups_leave_out_other_peoples_folders(cl, monkey
 
 
 def test_home_counts_follow_the_files(cl, monkeypatch):
-    from onenas import db
-    from onenas.routes import status
-    monkeypatch.delenv("ONENAS_TESTS", raising=False)       # the counts are kept, as they are on a NAS
+    from nasby import db
+    from nasby.routes import status
+    monkeypatch.delenv("NASBY_TESTS", raising=False)       # the counts are kept, as they are on a NAS
     totals = lambda: cl.get("/api/stats").json()["totals"]
     _file("S5a/one.txt")
     totals()                                                # kept from here (or from a test before this one)
@@ -241,7 +241,7 @@ def test_plain_binary_data_gets_the_ending_its_first_bytes_call_for(cl):
 
 
 def test_a_second_try_of_the_same_send_keeps_one_copy(cl):
-    from onenas import activity
+    from nasby import activity
     activity._recent.clear()
     a, h = _phone(cl)
     there = lambda: sorted(os.listdir(f"{NAS}/S5a/Phone"))
@@ -289,7 +289,7 @@ def test_a_second_try_of_the_same_send_keeps_one_copy(cl):
 def test_a_second_try_of_a_big_file_is_known_only_by_every_byte(cl, monkeypatch):
     """A film is too big to read again while the phone waits. It's known by a hash of every byte, taken as it
     arrived, which is only remembered for a file this process stored and nobody has touched since."""
-    from onenas import phone
+    from nasby import phone
     monkeypatch.setattr(phone, "READ_AGAIN", 64, raising=False)             # bytes: what's bigger counts as too big to read again
     a, h = _phone(cl)
     there = lambda: sorted(os.listdir(f"{NAS}/S5a/Phone"))
@@ -321,7 +321,7 @@ def test_sends_that_arrive_together_dont_take_each_others_name(cl, monkeypatch):
     that overlaps the first didn't see it, and was stored again."""
     import threading
     import time
-    from onenas import organize, phone
+    from nasby import organize, phone
     a, h = _phone(cl)
     there = lambda: sorted(os.listdir(f"{NAS}/S5a/Phone"))
 

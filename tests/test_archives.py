@@ -125,7 +125,7 @@ def make(tmp_path_factory):
 
 @pytest.fixture
 def nas(monkeypatch, tmp_path):
-    from onenas import archives, config, db, scanner
+    from nasby import archives, config, db, scanner
     reset_db()
     cl = client(())
     root = tmp_path / "nas"
@@ -229,7 +229,7 @@ def test_passwords(nas, make, kind):
 
 
 def test_the_password_is_nowhere_but_on_stdin(nas, make, monkeypatch, caplog):
-    from onenas import archives
+    from nasby import archives
     secret = "Zebra-9911-quartz"
     calls, real = [], subprocess.Popen
 
@@ -263,7 +263,7 @@ def test_where_it_goes(nas):
     nas.put("d/letter.txt", b"mine")
     j = nas.unpack(one)
     assert (j["path"], j["is_folder"]) == ("d/letter (2).txt", False) and nas.tree()["d/letter.txt"] == b"mine"
-    many = nas.put("d/Papers.tar.gz", _tar([("a.txt", b"a"), ("b.txt", b"b"), ("we?rd:.txt", b"c"), (".onenas-upload-x", b"d")], "w:gz"))
+    many = nas.put("d/Papers.tar.gz", _tar([("a.txt", b"a"), ("b.txt", b"b"), ("we?rd:.txt", b"c"), (".nasby-upload-x", b"d")], "w:gz"))
     j = nas.unpack(many)
     assert (j["state"], j["path"], j["is_folder"]) == ("done", "d/Papers", True), j
     assert sorted(os.listdir(nas.root / "d/Papers")) == ["a.txt", "b.txt", "we_rd_.txt"]
@@ -277,7 +277,7 @@ def test_where_it_goes(nas):
     empty = nas.put("d/empty.zip", _zip([(".DS_Store", b"x")]))
     j = nas.unpack(empty)
     assert (j["state"], j["error"]) == ("failed", "There's nothing in it")
-    assert not [p for p in nas.tree() if ".onenas-" in p]
+    assert not [p for p in nas.tree() if ".nasby-" in p]
 
 
 @pytest.mark.parametrize("name", ["x.zip", "x.tar", "x.tar.gz"])
@@ -307,7 +307,7 @@ def test_nothing_gets_out(nas, tmp_path, name):
     assert os.listdir(out) == ["victim"] and (out / "victim").read_bytes() == b"theirs" and os.stat(out / "victim").st_nlink == 1
     assert sorted(os.listdir(tmp_path)) == ["nas", "outside"] and os.listdir(nas.root) == ["d"]
     got = nas.tree()                                                    # (which fails on any link or other odd thing)
-    assert not [p for p in got if ".onenas-" in p or "passwd" in p or p.endswith("alone")]
+    assert not [p for p in got if ".nasby-" in p or "passwd" in p or p.endswith("alone")]
     assert all(p.startswith(("d/x/", f"d/{name}")) or p == "d/" for p in got), got
 
 
@@ -317,7 +317,7 @@ def _nothing_left(nas, j, before, said):
 
 
 def test_too_big_for_what_it_says_or_for_the_drive(nas, monkeypatch):
-    from onenas import archives
+    from nasby import archives
     iid = nas.put("x.zip", _zip([("a", b"z" * 100_000), ("b", b"z")]))
     before = nas.tree()
     real = shutil.disk_usage
@@ -337,7 +337,7 @@ def test_too_big_for_what_it_says_or_for_the_drive(nas, monkeypatch):
 
 
 def test_cancel_and_waiting(nas, monkeypatch):
-    from onenas import archives
+    from nasby import archives
     iid = nas.put("x.zip", _zip([("a", b"a")]))
     before = nas.tree()
     slots = threading.Semaphore(0)
@@ -362,7 +362,7 @@ def test_cancel_and_waiting(nas, monkeypatch):
         time.sleep(0.02)
     now = nas.api.get(f"/api/unpack/{j['id']}").json()
     assert now["state"] == "running" and now["written"] == 5, now
-    assert [p for p in os.listdir(nas.root) if p.startswith(".onenas-unpack-")]
+    assert [p for p in os.listdir(nas.root) if p.startswith(".nasby-unpack-")]
     nas.api.post(f"/api/unpack/{j['id']}/cancel")
     assert nas.wait(j["id"])["state"] == "cancelled" and nas.tree() == before
 
@@ -375,8 +375,8 @@ def test_cancel_and_waiting(nas, monkeypatch):
 
 
 def test_who_may(nas, make):
-    from onenas import auth, db, rights
-    from onenas import api
+    from nasby import auth, db, rights
+    from nasby import api
     from fastapi.testclient import TestClient
 
     def account(name, on=(), level="viewer", folders=()):
@@ -414,7 +414,7 @@ def test_who_may(nas, make):
 
 
 def test_locked_folder(nas, monkeypatch):
-    from onenas import archives, db
+    from nasby import archives, db
     iid = nas.put("Vault/x.zip", _zip([("a", b"a")]))
 
     def lock():
@@ -434,7 +434,7 @@ def test_locked_folder(nas, monkeypatch):
 
 
 def test_one_file(nas, monkeypatch):
-    from onenas import archives
+    from nasby import archives
     iid = nas.put("x.zip", _zip([("in/räk €.html", b"<script>"), ("@x", b"at"), ("*", b"star")]))
     r = nas.api.post(f"/api/items/{iid}/archive/file", json={"path": "in/räk €.html"})
     assert r.status_code == 200 and r.content == b"<script>"
@@ -451,7 +451,7 @@ def test_one_file(nas, monkeypatch):
 
 
 def test_parts_and_no_7z(nas, monkeypatch):
-    from onenas import archives
+    from nasby import archives
     first, later = nas.put("vol.part1.rar", _rar("vol.part1.rar")), nas.put("vol.part2.rar", _rar("vol.part2.rar"))
     assert nas.look(first).json()["count"] == 1
     r = nas.look(later)
@@ -480,7 +480,7 @@ def test_a_tar_that_ends_before_its_file_does(nas):
     # One that's really cut off is said to be
     whole = gzip.compress(_tar([("a.bin", os.urandom(300_000)), ("b.txt", b"x")]))
     assert nas.unpack(nas.put("Docs/Cut.tar.gz", whole[:150_000]))["state"] == "failed"
-    assert not [p for p in nas.tree() if ".onenas-" in p]
+    assert not [p for p in nas.tree() if ".nasby-" in p]
 
 
 @pytest.mark.parametrize("mode,name", [("w", "Links.tar"), ("w:gz", "Links.tar.gz")])
@@ -493,7 +493,7 @@ def test_links_are_left_out_and_told_of(nas, mode, name):
 
 def test_one_that_takes_long_to_look_into(nas, monkeypatch):
     """It says "You can still unpack it", so that has to work: without knowing its size, but with an eye on the drive."""
-    from onenas import archives
+    from nasby import archives
     iid = nas.put("Docs/Slow.zip", _zip([("a.txt", b"a"), ("b.txt", b"b")]))
 
     def slow(*a):
@@ -507,7 +507,7 @@ def test_one_that_takes_long_to_look_into(nas, monkeypatch):
 
 def test_a_password_that_takes_long_to_try(nas, make, monkeypatch):
     """Looking inside a big one shows the names without waiting for that. A wrong one is still told when it's quick."""
-    from onenas import archives
+    from nasby import archives
     iid = nas.put("Docs/Big.7z", make("7z", f"-p{PW}"))
     real = archives._check_password
 
@@ -521,7 +521,7 @@ def test_a_password_that_takes_long_to_try(nas, make, monkeypatch):
 
 def test_a_file_nobody_waits_for_any_more(nas, monkeypatch):
     """A browser that went before the first byte: the program behind it doesn't stay for good."""
-    from onenas import accounts, archives
+    from nasby import accounts, archives
     monkeypatch.setattr(archives, "SENDING_SECONDS", 0.3)
     iid = nas.put("Docs/One.zip", _zip([("big.bin", os.urandom(5 << 20))]))
     token = accounts.CURRENT.set(accounts.OWNER)
@@ -536,7 +536,7 @@ def test_a_file_nobody_waits_for_any_more(nas, monkeypatch):
 
 def test_many_files(nas):
     """A few thousand small ones: in the index at once up to a point, by a scan from there."""
-    from onenas import archives
+    from nasby import archives
     n = archives.SHOWN + 50
     iid = nas.put("Docs/Many.zip", _zip([(f"d{i % 40}/{i}.txt", b"x%d" % i) for i in range(n)]))
     d = nas.look(iid).json()
@@ -556,7 +556,7 @@ def test_one_file_out_of_it_has_its_line_and_a_locked_folders_name_stays_free(na
 
     from fastapi import HTTPException
 
-    from onenas import api, archives, db
+    from nasby import api, archives, db
     opened = []
     monkeypatch.setattr(api, "_record_open", lambda iid, request, *a: opened.append(iid))
     api._to_record(SimpleNamespace(method="POST", headers={}), "/api/items/7/archive/file")()

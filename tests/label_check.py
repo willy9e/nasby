@@ -6,7 +6,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, "/app")
-from onenas import config, intake, photo_text, shipping  # noqa: E402
+from nasby import config, intake, photo_text, shipping  # noqa: E402
 
 config.DATA_ROOT = d = tempfile.mkdtemp()
 LINES = ["JANE SAMPLE   2 LBS   1 OF 1", "12 MAPLE AVE", "SPRINGFIELD IL 62701", "", "SHIP TO:", "ACME TOOLS LLC", "48 MILL ST", "DAYTON OH 45402-1234", "", "UPS GROUND",

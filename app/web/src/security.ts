@@ -250,12 +250,12 @@ export function offsiteHTML() {
     <div class="field"><label>Send backups to</label><select data-k="offsite_kind" data-act="offKind"><option value="" ${!k ? "selected" : ""}>Nowhere (off)</option>
       <option value="s3" ${k === "s3" ? "selected" : ""}>${esc(o.kinds ? o.kinds.s3 : "S3")}</option><option value="sftp" ${k === "sftp" ? "selected" : ""}>${esc(o.kinds ? o.kinds.sftp : "SFTP")}</option></select></div>
     <div ${k === "s3" ? "" : "hidden"} id="offS3" data-by="offsite_kind"><div class="grid2">${txt("offsite_endpoint", "Endpoint", "s3.us-west-004.backblazeb2.com")}${txt("offsite_region", "Region (if it asks)", "us-west-004")}</div>
-      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-nasby-backups")}${txt("offsite_path", "Folder in the bucket", "onenas")}</div>
+      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-nasby-backups")}${txt("offsite_path", "Folder in the bucket", "nasby")}</div>
       <div class="grid2">${txt("offsite_key_id", "Key ID", "keyID / access key", 'autocomplete="off"')}${sec("offsite_secret", "Secret key", "applicationKey / secret")}</div>
       <p class="small muted">Make a bucket just for this, and a key that can only reach that bucket.</p></div>
     <div ${k === "sftp" ? "" : "hidden"} id="offSftp" data-by="offsite_kind"><div class="grid2">${txt("offsite_host", "Computer or NAS", "parents-nas.tailnet.ts.net")}${txt("offsite_port", "Port", "22")}</div>
       <div class="grid2">${txt("offsite_user", "User name", "backup")}${k === "sftp" ? sec("offsite_secret", "Password", "its SFTP password") : ""}</div>
-      ${k === "sftp" ? txt("offsite_path", "Folder there", "onenas-backups") : ""}<p class="small muted">Another NAS at a friend's or family member's house works well, reached over Tailscale.</p></div>
+      ${k === "sftp" ? txt("offsite_path", "Folder there", "nasby-backups") : ""}<p class="small muted">Another NAS at a friend's or family member's house works well, reached over Tailscale.</p></div>
     <div ${k ? "" : "hidden"} id="offCommon" data-by="offsite_kind"><div class="grid2">${sec("offsite_passphrase", "Encryption passphrase (10+ characters)", "Keep it in your password manager")}${txt("offsite_keep", "Copies to keep there", "14", 'type="number" min="1" max="365"')}</div>
       <div class="card note small">Without the passphrase, the copies can't be opened, by anyone, you included. Save it in your password manager now.</div></div>
     <div class="row wrap" style="margin-top:12px"><button class="primary sm" data-act="wzSave">Save</button>${o.configured ? `<button class="sm" data-act="offTest">Test it</button><button class="sm" data-act="offSend">Send the newest backup now</button>` : ""}</div></div>`;
@@ -264,7 +264,7 @@ export function offsiteHTML() {
 export const CFG_LABEL: Record<string, string> = { settings: "Settings", rules: "Filing rules", saved_searches: "Saved searches", properties: "Properties", playlists: "Playlists", review_views: "Review views", play_positions: "Places in audiobooks and podcasts", locked_folders: "Locked folders" };
 
 /** This browser's own choices (theme, layout…), which a settings file carries too */
-export const browserPrefs = () => { const o: Record<string, string> = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("onenas.")) o[k] = localStorage.getItem(k) ?? ""; } } catch { } return o; };
+export const browserPrefs = () => { const o: Record<string, string> = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("nasby.")) o[k] = localStorage.getItem(k) ?? ""; } } catch { } return o; };
 
 /** Goes up each time the NAS is asked what a settings file would do: for another file, for "Add" or "Replace". "Load it" loads the
  *  file picked last, the way that's ticked: only what was answered for that is shown, and nothing once it was cancelled */
@@ -286,7 +286,7 @@ export async function cfgPreview() {
     : k === "locked_folders" ? (v.add ? `${v.add} will be locked: Nasby forgets what it knows of the files inside` : "already locked")
     : v.add !== undefined ? (v.add ? `${v.add} new` : v.left_out?.length ? "none new" : "already here") : c.replace && k !== "play_positions" ? "replace what's here" : "added if missing"}${v.left_out?.length ? `; ${v.left_out.length} left out` : ""}</td></tr>` : "";
   box.innerHTML = `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.onenas ? ` by Nasby ${esc(p.onenas)}` : ""}</div>
+    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.nasby ? ` by Nasby ${esc(p.nasby)}` : ""}</div>
     <table class="small cfgtab"><tr class="muted"><td></td><td class="num">In file</td><td></td></tr>${Object.keys(CFG_LABEL).map(k => row(k, (p as unknown as Record<string, CfgCount | undefined>)[k])).join("")}
       ${p.browser ? `<tr><td>Look and feel</td><td></td><td class="muted">this browser</td></tr>` : ""}</table>
     ${p.files_found.of ? `<div class="small muted">${p.files_found.found} of ${p.files_found.of} songs in playlists and audiobooks are on this NAS; the rest are skipped.</div>` : ""}
@@ -425,7 +425,7 @@ export const actions = {
       + (c.plan?.properties.here ? " A property that isn't in the file is removed, with its units and tenants." : ""))) return;
     const pw = await askPassword("Load this settings file"); if (!pw) return;
     const r = await api<{ done: Record<string, number>; not_loaded?: Record<string, string>; rules_left_out?: CfgCount["left_out"]; browser: Record<string, string> | null }>("/api/config-backup/restore", { method: "POST", body: { file: c.text, replace: c.replace, passphrase: c.phrase || undefined, password: pw } });
-    if (r.browser) for (const [k, v] of Object.entries(r.browser)) { try { if (k.startsWith("onenas.")) localStorage.setItem(k, v); } catch { } }
+    if (r.browser) for (const [k, v] of Object.entries(r.browser)) { try { if (k.startsWith("nasby.")) localStorage.setItem(k, v); } catch { } }
     // What the file has for an add-on that isn't added here stayed out. Said in a box to close: the page loads itself anew, and a toast would go with it
     const left = Object.entries(r.not_loaded ?? {}).map(([k, addon]) => `The file's ${(CFG_LABEL[k] ?? k).toLowerCase()} weren't loaded: they need the ${addon} add-on. Add it in Manage add-ons, then load the file again.`);
     // nor did a filing rule come in for a folder that Rules wouldn't take, each with what Rules says of it

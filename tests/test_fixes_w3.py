@@ -17,7 +17,7 @@ from conftest import ROOT, client, reset_db
 def cl():
     """A signed-in client on an empty library, with a folder of its own on the NAS (W3). Nothing of it is left
     afterwards, on the NAS or in the answers Nasby keeps: the test files after this one scan the whole NAS."""
-    from onenas import config, memo
+    from nasby import config, memo
     mine = [os.path.join(config.DATA_ROOT, d) for d in ("W3", "_to_delete/W3")]
 
     def clear():
@@ -37,7 +37,7 @@ def _page(name):
 
 
 def _one(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchone()
 
@@ -45,7 +45,7 @@ def _one(sql, *a):
 # ---------------------------------------------------------------- after a restore: folders that moved in a chain
 def _restored(index, disk):
     """As a restore leaves it: the index knows `index` (path -> tag), this NAS has the files in `disk`."""
-    from onenas import changes, config, db
+    from nasby import changes, config, db
     for rel in disk:
         full = os.path.join(config.DATA_ROOT, rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -85,7 +85,7 @@ MB, GB = 1024 ** 2, 1024 ** 3
 
 def _file(rel, **cols):
     """A file on the NAS and in the index, as if it had been read. `size` is what the index says, not what's on disk."""
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(b"x")
@@ -116,7 +116,7 @@ def test_search_takes_several_endings(cl):
 
 
 def test_show_them_lists_the_installers_the_card_counts(cl):
-    from onenas import analytics
+    from nasby import analytics
     for i, ext in enumerate(analytics.INSTALLER_EXT):
         _file(f"W3/setup{i}{ext}", size=(i + 1) * MB)
     _file("W3/notes.pdf", size=50 * MB)
@@ -149,7 +149,7 @@ def test_show_them_lists_only_the_large_videos_largest_first(cl):
 
 def test_links_to_search_ask_for_an_order_it_knows():
     """An order the search doesn't know isn't refused: it lists the newest first, which is how "sort=size" went unseen."""
-    from onenas.routes.common import SORTS
+    from nasby.routes.common import SORTS
     src = os.path.join(ROOT, "app", "web", "src")
     asked = {(name, m[1]) for name in sorted(os.listdir(src)) if name.endswith(".ts")
              for m in re.finditer(r'#/search\?[^"`\s]*?\bsort=(\w+)', _page(name))}
@@ -160,7 +160,7 @@ def test_links_to_search_ask_for_an_order_it_knows():
 # ---------------------------------------------------------------- Review: "Approve all" says how many it moves
 def _waiting(n, conf=0.5, first=0, ext=".pdf"):
     """n files waiting in Review, each to go to a folder of its own."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("""WITH f AS (INSERT INTO items (path, name, ext, size, status)
                                 SELECT 'W3/in/f' || g || %s, 'f' || g || %s, %s, 1, 'done' FROM generate_series(%s::int, %s::int) g
@@ -300,7 +300,7 @@ def test_map_shows_the_nas_own_photos_as_photos():
 # ---------------------------------------------------------------- Duplicates: what becomes of a copy set aside
 def test_a_copy_set_aside_is_deleted_with_the_trash(cl, monkeypatch):
     """Why the page can't say "Nothing is deleted": a copy set aside is in the Trash, and the Trash empties itself."""
-    from onenas import config, db, files
+    from nasby import config, db, files
     keep = _file("W3/Papers/deed.pdf", hash="d" * 64)
     aside = lambda rel: cl.post("/api/duplicates/resolve", json={"keep_id": keep, "remove_ids": [_file(rel, hash="d" * 64)]}).json()
     now = time.time()
@@ -326,7 +326,7 @@ def test_a_copy_set_aside_is_deleted_with_the_trash(cl, monkeypatch):
 
 
 def test_duplicates_says_how_long_the_trash_keeps_a_copy(cl, monkeypatch):
-    from onenas import config
+    from nasby import config
     for days in (30, 7, 0):
         monkeypatch.setattr(config, "TRASH_DAYS", days)
         assert cl.get("/api/duplicates").json()["trash_days"] == days
@@ -344,7 +344,7 @@ def test_duplicates_page_says_the_copies_go_to_the_trash():
 
 # ---------------------------------------------------------------- Import: where Mail, Keep and Contacts go
 def test_import_page_names_the_folders_things_really_go_to():
-    from onenas import importer
+    from nasby import importer
     js = _page("import.ts")
     assert "Imports/Google/" not in js and "Imports/<source>/<product>" not in importer.__doc__      # no such folder
     for product in ("Mail", "Keep", "Contacts"):
@@ -368,7 +368,7 @@ def test_file_details_say_the_status_in_plain_words():
     table = re.search(r"const STATUS_WORDS: Record<string, string> = \{([^}]*)\}", js)
     assert table, "the page has no words of its own for a file's status"
     words = dict(re.findall(r'(\w+): "([^"]*)"', table.group(1)))
-    with open(os.path.join(ROOT, "app", "onenas", "schema.sql"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "schema.sql"), encoding="utf-8") as f:
         stored = re.search(r"status\s+TEXT NOT NULL DEFAULT 'new',\s*-- ([\w |]+)", f.read()).group(1).split(" | ")
     # every state a file can be in has its words, and they're the ones the iPhone app uses for it
     assert stored == ["new", "extracted", "done", "error"] and list(words) == stored

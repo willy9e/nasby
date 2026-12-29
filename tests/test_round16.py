@@ -73,7 +73,7 @@ def _storage_files(tmp_path):
 @pytest.fixture()
 def stor(tmp_path, monkeypatch):
     reset_db()
-    from onenas import config, storage
+    from nasby import config, storage
     monkeypatch.setattr(storage, "STATE_DIR", str(tmp_path))
     monkeypatch.setenv("NAS_ROOT", "/volume1/homes/me")
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", [])
@@ -86,7 +86,7 @@ def stor(tmp_path, monkeypatch):
 
 
 def test_mdstat_parsing():
-    from onenas import storage
+    from nasby import storage
     a = storage.parse_mdstat(MDSTAT)
     assert [x["name"] for x in a] == ["md0", "md1"]
     assert a[0]["level"] == "raid1" and a[0]["map"] == "UU" and a[0]["action"] is None
@@ -120,7 +120,7 @@ def test_overview(stor):
 
 
 def test_pool_alerts(stor, monkeypatch):
-    from onenas import config, db, notify
+    from nasby import config, db, notify
     monkeypatch.setattr(config, "NOTIFY_EVENTS", ["disk"])
     with db.connect() as conn:
         out = notify.alerts(conn)
@@ -150,7 +150,7 @@ def test_add_a_drive(stor):
 
 
 def test_scanner_keeps_an_unplugged_drive_and_leaves_out_folders(stor):
-    from onenas import config, db, scanner, storage
+    from nasby import config, db, scanner, storage
     c, _ = stor
     for rel in ("R16/keep.txt", "R16/skip/a.txt", "T7/photo.jpg"):
         os.makedirs(os.path.dirname(os.path.join(NAS, rel)), exist_ok=True)
@@ -177,20 +177,20 @@ def test_exclude_folders_setting(stor):
     r = c.put("/api/settings", json={"exclude_folders": ["/Downloads/", "Backups/Old laptop", "../etc", "Downloads"]})
     assert r.status_code == 200
     assert r.json()["values"]["exclude_folders"] == ["Downloads", "Backups/Old laptop"]
-    from onenas import config
+    from nasby import config
     config.EXCLUDE_FOLDERS = []
 
 
 def test_removing_a_drive_forgets_its_files(stor):
     c, _ = stor
-    from onenas import db
+    from nasby import db
     assert c.post("/api/storage/drives", json={"drives": [{"path": "/mnt/@usb/sdc1", "name": "T7"}]}).status_code == 200
     with db.connect() as conn:
         conn.execute("INSERT INTO items (path, name, size, status) VALUES ('T7/a.jpg', 'a.jpg', 1, 'done')")
     assert c.post("/api/storage/drives", json={"drives": []}).status_code == 200
     with db.connect() as conn:
         assert conn.execute("SELECT 1 FROM items WHERE path LIKE 'T7/%'").fetchone() is None
-        from onenas import storage
+        from nasby import storage
         storage.tidy_removed(conn)
     assert not os.path.exists(os.path.join(NAS, "T7"))
 
@@ -237,7 +237,7 @@ def test_google_takeout(imp):
         zf.writestr("Takeout/Drive/Taxes/2025 return.pdf", b"%PDF-1.4 tax")
         zf.writestr("Takeout/Keep/Groceries.html", b"<p>eggs</p>")
         zf.writestr("Takeout/archive_browser.html", b"<html>")
-    from onenas import db
+    from nasby import db
     with db.connect() as conn:
         conn.execute("INSERT INTO items (path, name, size, status) VALUES (%s, %s, 1, 'done')",
                      ("R16/takeout-20261201T000000Z-001.zip", "takeout-20261201T000000Z-001.zip"))
@@ -253,10 +253,10 @@ def test_google_takeout(imp):
     assert not os.path.exists(os.path.join(NAS, "Imports/Google/archive_browser.html"))
     # a second import of the same export adds nothing
     with db.connect() as conn:
-        from onenas import scanner
+        from nasby import scanner
         scanner.scan(conn)
         conn.execute("UPDATE items SET hash = %s WHERE path LIKE 'Photos/Imported/%%' OR path LIKE 'Imports/%%'", ("x",))
-    from onenas import extract
+    from nasby import extract
     with db.connect() as conn:
         for r in conn.execute("SELECT id, path, size FROM items WHERE path LIKE 'Photos/Imported/%%' OR path LIKE 'Imports/%%'").fetchall():
             conn.execute("UPDATE items SET hash = %s WHERE id = %s", (extract.file_hash(os.path.join(NAS, r["path"]), r["size"]), r["id"]))
@@ -290,7 +290,7 @@ def test_import_refuses_other_things(imp):
 
 
 def test_import_target_paths():
-    from onenas import importer
+    from nasby import importer
     assert importer.target("Takeout/Google Photos/x/IMG.jpg.json", "google", None) is None
     assert importer.target("Takeout/YouTube and YouTube Music/history/watch-history.html", "google", None) == \
         "Imports/Google YouTube and YouTube Music/history/watch-history.html"
@@ -302,7 +302,7 @@ def test_import_target_paths():
 @pytest.fixture()
 def apps_dir(tmp_path, monkeypatch):
     reset_db()
-    from onenas import apps
+    from nasby import apps
     monkeypatch.setattr(apps, "STATE_DIR", str(tmp_path))
     d = tmp_path / "apps"
     d.mkdir()

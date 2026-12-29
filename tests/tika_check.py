@@ -7,7 +7,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, "/app")
-from onenas import extract  # noqa: E402
+from nasby import extract  # noqa: E402
 
 d = tempfile.mkdtemp()
 open(f"{d}/note.txt", "w").write("Gutter cleaning invoice, 4711 Maple Street")

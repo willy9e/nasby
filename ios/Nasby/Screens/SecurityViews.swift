@@ -264,8 +264,8 @@ struct SecurityView: View {
             : "Add a second step to signing in: a 6-digit code from an authenticator app on your phone (Google Authenticator, 1Password, Authy, Microsoft Authenticator…). Someone who learns your password still can't get in."
     }
 
-    /// Whether it's this app, under its name now or the one it signed in with before (OneNAS).
-    nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") || agent.hasPrefix("OneNAS-iOS") }
+    /// Whether it's this app, under its name now or the one it signed in with before the rename.
+    nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") || agent.hasPrefix(Before.userAgent) }
 
     /// "Nasby-iOS/0.1.0" or a browser's long name, in a word or two.
     nonisolated static func device(_ agent: String?) -> String {

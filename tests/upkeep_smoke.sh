@@ -8,12 +8,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 docker info >/dev/null 2>&1 || { echo "Docker isn't running here"; exit 1; }
-T=$(mktemp -d); D="$T/onenasup"; P=onenasup
+T=$(mktemp -d); D="$T/nasbyup"; P=nasbyup
 cp -r "$ROOT" "$D"; cd "$D"
 rm -rf app/web/node_modules .env state; mkdir -p state cache postgres backups "$T/nas/Docs"
 {
-  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "ONENAS_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
-  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "ONENAS_PORT=8499"; echo "READER_IDLE=25"; echo "SCAN_INTERVAL_MIN=1"
+  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "NASBY_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
+  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "NASBY_PORT=8499"; echo "READER_IDLE=25"; echo "SCAN_INTERVAL_MIN=1"
 } > .env
 sh scripts/upgrade-env.sh .
 touch state/system-refresh-off        # not the monthly refresh in the middle of this (it runs at 4 in the morning, UTC here)
@@ -23,29 +23,29 @@ finish() {
   if [ $code -ne 0 ]; then docker compose ps -a || true; tail -30 state/update.log || true; docker compose logs --tail 40 web worker tika updater health || true; fi
   docker rm -f "${P}-stuck" >/dev/null 2>&1 || true
   docker compose down -v --remove-orphans >/dev/null 2>&1 || true
-  if [ -n "$LV" ]; then sudo umount /mnt/onenas-lvtest 2>/dev/null || true; sudo vgchange -an onenastest >/dev/null 2>&1 || true; sudo losetup -d "$LV" 2>/dev/null || true; fi
+  if [ -n "$LV" ]; then sudo umount /mnt/nasby-lvtest 2>/dev/null || true; sudo vgchange -an nasbytest >/dev/null 2>&1 || true; sudo losetup -d "$LV" 2>/dev/null || true; fi
   exit $code
 }
 trap finish EXIT
 no() { echo "FAILED: $1"; exit 1; }
 J="$T/jar"; U=http://127.0.0.1:8499
 A() { curl -sS -b "$J" -c "$J" -H "Origin: $U" -H "Content-Type: application/json" "$@"; }
-sql() { docker compose exec -T db psql -U onenas -d onenas -Atc "$1"; }
+sql() { docker compose exec -T db psql -U nasby -d nasby -Atc "$1"; }
 running() { [ "$(docker compose ps --status running -q "$1" | wc -l)" = 1 ]; }
 
 echo "== a volume on LVM, the way UGREEN, Synology and QNAP build theirs"
 if sudo -n true 2>/dev/null && command -v lvcreate >/dev/null; then
   truncate -s 200M "$T/lv.img"; LV=$(sudo losetup --find --show "$T/lv.img")
-  sudo pvcreate -q "$LV" >/dev/null; sudo vgcreate -q onenastest "$LV" >/dev/null; sudo lvcreate -q -n volume1 -l 100%FREE onenastest >/dev/null
-  sudo mkfs.ext4 -q -L LVTEST /dev/onenastest/volume1
+  sudo pvcreate -q "$LV" >/dev/null; sudo vgcreate -q nasbytest "$LV" >/dev/null; sudo lvcreate -q -n volume1 -l 100%FREE nasbytest >/dev/null
+  sudo mkfs.ext4 -q -L LVTEST /dev/nasbytest/volume1
   # The system notes a new volume's label a moment later, and now and then misses it: have it look again until
   # it's there, or Nasby has no label to find
   for _ in $(seq 1 15); do
-    [ "$(lsblk -dno LABEL /dev/onenastest/volume1)" = LVTEST ] && break
-    sudo udevadm trigger --action=change "$(readlink -f /dev/onenastest/volume1)" || true; sudo udevadm settle --timeout=10 || true; sleep 1
+    [ "$(lsblk -dno LABEL /dev/nasbytest/volume1)" = LVTEST ] && break
+    sudo udevadm trigger --action=change "$(readlink -f /dev/nasbytest/volume1)" || true; sudo udevadm settle --timeout=10 || true; sleep 1
   done
-  [ "$(lsblk -dno LABEL /dev/onenastest/volume1)" = LVTEST ] || no "this machine itself doesn't see the volume's label (nothing to do with Nasby)"
-  sudo mkdir -p /mnt/onenas-lvtest; sudo mount /dev/onenastest/volume1 /mnt/onenas-lvtest
+  [ "$(lsblk -dno LABEL /dev/nasbytest/volume1)" = LVTEST ] || no "this machine itself doesn't see the volume's label (nothing to do with Nasby)"
+  sudo mkdir -p /mnt/nasby-lvtest; sudo mount /dev/nasbytest/volume1 /mnt/nasby-lvtest
 else
   echo "(no sudo or LVM here: skipping that part)"
 fi
@@ -67,20 +67,20 @@ A $U/api/setup/password -d '{"password": "Correct-Horse-42-Battery"}' | jq -e .o
 if [ -n "$LV" ]; then
   echo "== the drive health service lists the LVM volume"
   for _ in $(seq 1 30); do [ -f state/storage/lsblk.json ] && break; sleep 2; done
-  grep -q "onenastest-volume1" state/storage/lsblk.json || no "the LVM volume isn't in the device list: $(head -c 600 state/storage/lsblk.json)"
+  grep -q "nasbytest-volume1" state/storage/lsblk.json || no "the LVM volume isn't in the device list: $(head -c 600 state/storage/lsblk.json)"
   echo "device list from: $(cat state/storage/lsblk-from)"; [ "$(cat state/storage/lsblk-from)" != here ] || no "only this container's own list was possible"
-  jq -c '[.. | objects | select(.name == "onenastest-volume1")][0] | del(.children)' state/storage/lsblk.json
-  jq -e '[.. | objects | select(.name == "onenastest-volume1" and .type == "lvm")] | length > 0' state/storage/lsblk.json >/dev/null || no "it's there, but not as an LVM volume"
+  jq -c '[.. | objects | select(.name == "nasbytest-volume1")][0] | del(.children)' state/storage/lsblk.json
+  jq -e '[.. | objects | select(.name == "nasbytest-volume1" and .type == "lvm")] | length > 0' state/storage/lsblk.json >/dev/null || no "it's there, but not as an LVM volume"
   # The label comes from a second list the health service writes just after the first one. It looks by itself
   # every five minutes, so ask it to look again (as Settings does) rather than judge by its first look alone
   for i in $(seq 1 45); do
-    A $U/api/storage | jq -c '.volumes[] | select(.path == "/mnt/onenas-lvtest") | {path, fstype, device, label}' > "$T/vol"
+    A $U/api/storage | jq -c '.volumes[] | select(.path == "/mnt/nasby-lvtest") | {path, fstype, device, label}' > "$T/vol"
     jq -e '.label == "LVTEST"' "$T/vol" >/dev/null 2>&1 && break
     [ $((i % 15)) != 5 ] || A -X POST $U/api/storage/refresh >/dev/null
     sleep 2
   done
   cat "$T/vol"
-  jq -e '.fstype == "ext4" and .label == "LVTEST"' "$T/vol" >/dev/null || echo "label as the health container saw it: $(jq -c '[.. | objects | select(.name == "onenastest-volume1")][0] | {label, fstype}' state/storage/lsblk-here.json 2>&1)"
+  jq -e '.fstype == "ext4" and .label == "LVTEST"' "$T/vol" >/dev/null || echo "label as the health container saw it: $(jq -c '[.. | objects | select(.name == "nasbytest-volume1")][0] | {label, fstype}' state/storage/lsblk-here.json 2>&1)"
   jq -e '.fstype == "ext4" and .label == "LVTEST"' "$T/vol" >/dev/null || no "the volume isn't listed: $(A $U/api/storage | jq -c '[.volumes[].path]')"
 fi
 
@@ -131,7 +131,7 @@ docker compose exec -T worker python -c "
 import onnxruntime as o, os
 print('runtime', o.__version__, o.get_available_providers(), 'OpenCL drivers:', os.listdir('/etc/OpenCL/vendors'))
 assert 'OpenVINOExecutionProvider' in o.get_available_providers()
-from onenas import pictures
+from nasby import pictures
 assert pictures.chip_wanted()
 kept = pictures._chip_kept()          # 0.23.7 kept it where this container can only read
 assert kept and os.access(kept, os.W_OK), kept

@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
-from onenas import accounts, activity, config, db, locked, organize
+from nasby import accounts, activity, config, db, locked, organize
 
 from . import tools
 

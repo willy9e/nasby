@@ -10,8 +10,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, db
-from onenas.addon_kit import day, money, number, text
+from nasby import accounts, db
+from nasby.addon_kit import day, money, number, text
 
 router = APIRouter()
 STARTERS = [("Replace the furnace / AC filter", 3), ("Test smoke and CO alarms", 6), ("Replace smoke alarm batteries", 12),

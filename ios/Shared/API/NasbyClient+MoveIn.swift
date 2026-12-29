@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a move to a new NAS stands, or a backup being put back (app/onenas/movein.py). The owner's only.
+/// How a move to a new NAS stands, or a backup being put back (app/nasby/movein.py). The owner's only.
 struct MoveState: Decodable, Sendable {
     struct Status: Decodable, Sendable, Equatable {
         /// "running", "swapped" (it's in place, and Nasby is still looking it over), "done" or "failed".

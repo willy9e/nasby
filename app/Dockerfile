@@ -53,7 +53,7 @@ RUN if [ "$PHOTO_CHIP" = openvino ] && [ "$(dpkg --print-architecture)" = amd64 
 # Checked against their known checksums; the build stops if either ever differs.
 COPY get_models.py .
 RUN python get_models.py /app/models && rm get_models.py
-COPY onenas ./onenas
-COPY --from=web /src/onenas/static/app.js /src/onenas/static/login.js /src/onenas/static/theme.js ./onenas/static/
+COPY nasby ./nasby
+COPY --from=web /src/nasby/static/app.js /src/nasby/static/login.js /src/nasby/static/theme.js ./nasby/static/
 EXPOSE 8080
-CMD ["python", "-m", "onenas.serve"]
+CMD ["python", "-m", "nasby.serve"]

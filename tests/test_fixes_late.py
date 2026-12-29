@@ -23,7 +23,7 @@ BOOK = {"Artist": "Jonah Reyes", "Album": "Small Hours at Sea", "Title": "Chapte
 def test_an_audiobook_isnt_suggested_for_the_music_folder(cl, monkeypatch):
     """A book that is read aloud has an author and a title where a song has an artist and an album. The Library
     shows it as an audiobook where it is; filing it under Music would take it out of there."""
-    from onenas import config, db, music
+    from nasby import config, db, music
     # in a folder the Library takes for audiobooks by its name, whatever the file's kind
     for path in ("Audiobooks/Jonah Reyes/Small Hours at Sea/01 Chapter 1.mp3", "Audiobooks/Small Hours at Sea.m4b",
                  "Media/audio books/Small Hours at Sea/01.mp3", "Audio-Books/x.flac"):
@@ -51,7 +51,7 @@ def test_suggestions_made_for_audiobooks_before_are_taken_out_of_review(cl, monk
     """A NAS that was in use has them waiting in Review, where "Approve all" would still move the books. The first scan
     after the update takes out those that still wait, and only those: songs' suggestions, the AI's suggestion for the
     same audiobook and everything already decided stay."""
-    from onenas import config, db, music, scanner
+    from nasby import config, db, music, scanner
     rows = [("Audiobooks/Book/01.mp3", "Music/Jonah Reyes/Book/01.mp3", music.TAGS + "artist Jonah Reyes, album Book", "pending"),
             ("Audiobooks/Loose.mp3", "Audio/Recordings/2026/Loose.mp3", music.UNTAGGED, "pending"),
             ("Downloads/Book.m4b", "Music/Jonah Reyes/Book/Book.m4b", music.TAGS + "artist Jonah Reyes, album Book", "pending"),
@@ -82,7 +82,7 @@ def test_suggestions_made_for_audiobooks_before_are_taken_out_of_review(cl, monk
 
 def test_the_library_and_the_music_organizer_agree_on_what_an_audiobook_is(cl, monkeypatch):
     """One rule: what the Library lists as an audiobook is what the organizer leaves alone."""
-    from onenas import config, db, library
+    from nasby import config, db, library
     paths = ["Audiobooks/A/01.mp3", "audio_books/b.m4a", "Stuff/Audio Books/c.ogg", "Downloads/d.m4b", "Downloads/e.mp3", "Music/f.mp3",
              "My Audiobooks/g.mp3", "Audiobooks.old/h.mp3", "Read aloud/i.mp3"]
     for chosen in ([], ["Read aloud"]):

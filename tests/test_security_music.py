@@ -13,7 +13,7 @@ GOOD = "Correct-Horse-42-Battery"
 @pytest.fixture()
 def fresh():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init()
     auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
@@ -28,24 +28,24 @@ def fresh():
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
 def _now_code(secret, ahead=0):
-    from onenas import twofa
+    from nasby import twofa
     return twofa.code_at(secret, int(time.time()) // twofa.STEP + ahead)
 
 
 def test_totp_matches_the_rfc():
-    from onenas import twofa
+    from nasby import twofa
     import base64
     secret = base64.b32encode(b"12345678901234567890").decode()
     assert twofa.code_at(secret, 59 // 30) == "287082"            # RFC 6238, T = 59 s, last 6 digits
 
 
 def test_two_step_sign_in(fresh):
-    from onenas import auth
+    from nasby import auth
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
     assert cl.get("/api/security").json()["twofa"] is False
@@ -89,7 +89,7 @@ def test_two_step_sign_in(fresh):
 
 
 def test_signed_in_browsers_and_activity(fresh):
-    from onenas import auth
+    from nasby import auth
     cl = _tc(headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15"})
     cl.post("/api/setup/password", json={"password": GOOD})
     phone = _tc(headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1"})
@@ -118,7 +118,7 @@ def test_signed_in_browsers_and_activity(fresh):
 
 
 def test_downloads_and_moves_are_logged(fresh, tmp_path):
-    from onenas import config, db
+    from nasby import config, db
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
     root = config.DATA_ROOT
@@ -134,7 +134,7 @@ def test_downloads_and_moves_are_logged(fresh, tmp_path):
 
 
 def _songs():
-    from onenas import db
+    from nasby import db
     c = db.connect()
     ids = []
     for n, (name, meta) in enumerate([("a.mp3", {"Artist": "A", "Album": "One", "Title": "Song A"}),

@@ -12,7 +12,7 @@ OTHER = "Another-Strong-Pass-88"
 
 def _sweep():
     """What these tests put under the data folder (and the home folders other tests left there)."""
-    from onenas import config
+    from nasby import config
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
         if n.startswith(("X5", "Users", "_to_delete")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
@@ -27,12 +27,12 @@ def cl():
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     open(_full(rel), "wb").write(body)
     keys = ["path", "name", "ext", "status", "size", *cols]
@@ -48,7 +48,7 @@ def _folder(rel):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -76,7 +76,7 @@ def test_browse_names_nothing_inside_a_locked_folder_until_its_opened(cl):
     assert [f["name"] for f in shut("X5/Vault/Taxes 2025")["folders"]] == ["Receipts"]
     # in another browser of the owner's it's still shut, and here again once it's closed
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     other = TestClient(api.app)
     assert other.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
@@ -88,7 +88,7 @@ def test_browse_names_nothing_inside_a_locked_folder_until_its_opened(cl):
 # ---------------------------------------------------------------- "Smart only": how many it says, and how far it looks
 def _meant(monkeypatch):
     """Search by meaning is on, and whatever is asked means the same: the first of the numbers a file is known by."""
-    from onenas import config, reading
+    from nasby import config, reading
     monkeypatch.setattr(reading, "embed", lambda text, kind="document": [1.0] + [0.0] * (config.EMBED_DIM - 1))
     monkeypatch.setattr(reading, "can_embed", lambda: True)
 
@@ -96,7 +96,7 @@ def _meant(monkeypatch):
 def _read_files(folder, n, word=""):
     """n files in a folder that were read for their meaning: f1 is the nearest to what _meant asks for, each next one
     a little further. With a word, it's in their names too."""
-    from onenas import config, db
+    from nasby import config, db
     with db.connect() as c:
         c.execute("""INSERT INTO items (path, name, ext, status, size, embedding)
                      SELECT %s || '/' || %s || 'f' || g || '.txt', %s || 'f' || g || '.txt', '.txt', 'done', 1,
@@ -107,8 +107,8 @@ def _read_files(folder, n, word=""):
 def test_smart_only_says_how_many_it_lists(cl, monkeypatch):
     """The number over a "Smart only" search was the number of files with the words in them, or of those loaded so far,
     whichever was more: "90 files" over a list that ended at 70, or "30 files" and no Load more with 40 still to come."""
-    from onenas import db
-    from onenas.routes import search
+    from nasby import db
+    from nasby.routes import search
     _meant(monkeypatch)
     _read_files("X5/Read", 70)
     with db.connect() as c:             # and 90 that only have the word, which nothing was read of
@@ -138,8 +138,8 @@ def test_search_by_meaning_looks_past_the_forty_nearest(cl, monkeypatch):
     over those 40 alone. Here the database is told to go by the index, as it does by itself with many files."""
     from contextlib import contextmanager
     import psycopg
-    from onenas import db
-    from onenas.routes import search
+    from nasby import db
+    from nasby.routes import search
     _meant(monkeypatch)
     _read_files("X5/Many", 300)
 
@@ -182,8 +182,8 @@ def test_search_by_meaning_reads_on_past_what_is_nearer_elsewhere(cl, monkeypatc
     else's. Where pgvector can read on (from its version 0.8) it's told to."""
     from contextlib import contextmanager
     import psycopg
-    from onenas import config, db
-    from onenas.routes import search
+    from nasby import config, db
+    from nasby.routes import search
     homes = config.HOMES_FOLDER
     _meant(monkeypatch)
     _accounts(cl, "Mom", "Dad")
@@ -222,7 +222,7 @@ def test_search_by_meaning_reads_on_past_what_is_nearer_elsewhere(cl, monkeypatc
 def test_smart_only_in_another_order_says_these_are_matches_by_words(cl, monkeypatch):
     """By meaning there is one order, the closest first. "Smart only" in any other (an account's usual order is sent
     with every search) listed the files with the words in them, and didn't say so."""
-    from onenas import reading
+    from nasby import reading
     _meant(monkeypatch)
     _read_files("X5/Read", 5)
     _file("X5/Words/power bill.txt", mtime="2026-03-10T12:00:00+00:00")
@@ -251,7 +251,7 @@ def test_smart_only_in_another_order_says_these_are_matches_by_words(cl, monkeyp
 def _photo(rel, look, sharp=10.0, size=1000, **cols):
     """A photo as the index has it once its fingerprint was taken. `look` is what it looks like: photos with the same
     number are alike, and each look was taken on a day of its own, so no two looks are a burst."""
-    from onenas import db
+    from nasby import db
     cols = {"path": rel, "name": os.path.basename(rel), "ext": ".jpg", "status": "done", "size": size, "phash": look,
             "sharp": sharp, "px": 12_000_000, "hash": "h-" + rel, "mtime": f"2026-05-{look % 28 + 1:02d}T10:00:00+00:00", **cols}
     with db.connect() as c:
@@ -267,7 +267,7 @@ def test_similar_photos_are_another_accounts_own_groups(cl):
     """The list was cut to its length over everybody's photos before another account's were picked out of it: with
     enough big bursts in somebody's private folder it came out empty, under "5 groups". And a group whose best photo
     is in a private folder was gone altogether, though the rest of it was this account's to see."""
-    from onenas import config
+    from nasby import config
     homes = config.HOMES_FOLDER
     _accounts(cl, "Mom", "Dad")
     for g in range(1, 4):               # Dad's own: three bursts of big photos, which come first in the list
@@ -297,7 +297,7 @@ def test_similar_photos_are_another_accounts_own_groups(cl):
 
 def _copy(rel, same, size=1000, **cols):
     """A file as the index has it: every file with the same `same` holds the same, to the last byte."""
-    from onenas import db
+    from nasby import db
     cols = {"path": rel, "name": os.path.basename(rel), "ext": os.path.splitext(rel)[1].lower(), "status": "done", "size": size, "hash": same,
             "mtime": "2026-05-01T10:00:00+00:00", **cols}
     with db.connect() as c:
@@ -307,7 +307,7 @@ def _copy(rel, same, size=1000, **cols):
 def test_duplicates_are_another_accounts_own_sets(cl):
     """The page was cut out of everybody's sets, and the copies in other people's private folders taken out after: an
     account's own sets came after pages with nothing on them, under a number of sets and of bytes that were everybody's."""
-    from onenas import config, db
+    from nasby import config, db
     homes = config.HOMES_FOLDER
     _accounts(cl, "Mom", "Dad")
     for g in range(1, 4):               # Dad's own, and big: they come first
@@ -372,7 +372,7 @@ def test_a_percent_sign_typed_into_search_is_looked_for_as_it_stands(cl):
     assert ([i["name"] for i in got["items"]], got["total"]) == (["100% done.txt"], 1)
 
     # what the search box offers while typing: it left the % out and looked for a space where a _ was typed
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("INSERT INTO people (name) VALUES ('Ann'), ('A_n'), ('Bob')")
     offered = lambda q: cl.get("/api/suggest", params={"q": q}).json()
@@ -426,7 +426,7 @@ def test_a_smart_album_keeps_the_size_limit_of_its_search(cl):
 # ---------------------------------------------------------------- People: two that turn out to be one
 def _person(name, *photos):
     """Somebody with a face in each of these photos. Gives their number."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
         for item in photos:
@@ -438,7 +438,7 @@ def _person(name, *photos):
 def test_what_named_a_merged_person_goes_by_the_one_that_stays(cl):
     """Two people merged into one left the saved searches, their bells and the smart albums that named the one who
     went (person=<the number>) as they were: they found nothing from then on."""
-    from onenas import db, notify
+    from nasby import db, notify
     a1, a2, b1, c1 = (_photo(f"X5/Ph/{n}.jpg", look) for n, look in (("anna one", 1), ("anna two", 40), ("ann beach", 80), ("carl", 120)))
     anna, ann, carl = _person("Anna", a1, a2), _person(None, b1), _person("Carl", c1)
     album = lambda name, **smart: cl.post("/api/albums", json={"name": name, "smart": smart}).json()["id"]
@@ -500,7 +500,7 @@ def test_a_word_where_file_numbers_belong_is_answered_in_a_sentence(cl):
     """The changes that take files by their numbers turned whatever came into numbers without a look: a word in
     their place was a bare "Internal Server Error". Neither app sends one; a request written by hand does."""
     from fastapi.testclient import TestClient
-    from onenas import api, db
+    from nasby import api, db
     a, b = _file("X5/N/a.txt", b"same"), _file("X5/N/b.txt", b"same")
     p1, p2 = _photo("X5/N/one.jpg", 3), _photo("X5/N/two.jpg", 3)
     with db.connect() as c:
@@ -575,7 +575,7 @@ def test_odd_search_filters_are_answered_not_a_server_error(cl):
     to isdigit(), no number to int()), a NUL character in the words or in a filter (no text in the database can hold
     one), and a time of day with an offset past 15:59 (more than the database takes)."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     anna = _person("Anna", _photo("X5/O/anna.jpg", 5))
     _file("X5/O/a.txt", mtime="2026-03-10T12:00:00+00:00")
     quiet = TestClient(api.app, raise_server_exceptions=False, cookies=cl.cookies)       # a crash comes back as the 500 it is in real use
@@ -614,7 +614,7 @@ def test_a_day_off_greenwich_by_part_of_a_second_is_refused_too(cl):
     database doesn't: search and its filters still answered a bare "Internal Server Error" for it, and a smart album
     was saved with it and then answered that at every opening."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     _file("X5/D/a.txt", mtime="2026-03-10T12:00:00+00:00")
     quiet = TestClient(api.app, raise_server_exceptions=False, cookies=cl.cookies)       # a crash comes back as the 500 it is in real use
     for part in ("date_from", "date_to"):

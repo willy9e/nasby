@@ -7,22 +7,22 @@ import re
 
 
 def may_wipe(folder: str) -> bool:
-    """Only one directly in /tmp that's called onenas-something, wherever a link or ".." in the path leads,
+    """Only one directly in /tmp that's called nasby-something, wherever a link or ".." in the path leads,
     and never one with a repository in it."""
     real = os.path.realpath(folder)
     parent, name = os.path.split(real)
-    return bool(parent == os.path.realpath("/tmp") and re.fullmatch(r"onenas-[\w.-]+", name)
+    return bool(parent == os.path.realpath("/tmp") and re.fullmatch(r"nasby-[\w.-]+", name)
                 and not os.path.lexists(os.path.join(real, ".git")))
 
 
 if __name__ == "__main__":
     import tempfile
-    for path in ("/tmp/onenas-ios", "/private/tmp/onenas-accounts", "/tmp/onenas-ios/"):
+    for path in ("/tmp/nasby-ios", "/private/tmp/nasby-accounts", "/tmp/nasby-ios/"):
         assert may_wipe(path), path
-    for path in ("", ".", "/", "/tmp", "/tmp/", "/tmp/onenas-", "/tmp/other", "/tmp/my-onenas-ios", "/tmp/onenas-ios/nas",
-                 "/tmp/onenas-ios/../other", "/tmp/onenas-ios/../../home/kim", "/home/kim/onenas-ios", "/home/kim", "tmp/onenas-ios"):
+    for path in ("", ".", "/", "/tmp", "/tmp/", "/tmp/nasby-", "/tmp/other", "/tmp/my-nasby-ios", "/tmp/nasby-ios/nas",
+                 "/tmp/nasby-ios/../other", "/tmp/nasby-ios/../../home/kim", "/home/kim/nasby-ios", "/home/kim", "tmp/nasby-ios"):
         assert not may_wipe(path), path
-    with tempfile.TemporaryDirectory(prefix="onenas-check-", dir="/tmp") as made:
+    with tempfile.TemporaryDirectory(prefix="nasby-check-", dir="/tmp") as made:
         assert may_wipe(made)
         with tempfile.TemporaryDirectory() as elsewhere:
             link = made + "-link"

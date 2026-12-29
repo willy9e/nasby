@@ -1,8 +1,8 @@
 import Foundation
 
 // Two of the web app's Settings pages that are pages of this app as well: where the code for a forgotten
-// password goes (app/onenas/reset.py), and a key for a phone that sends files in without this app
-// (app/onenas/phone.py).
+// password goes (app/nasby/reset.py), and a key for a phone that sends files in without this app
+// (app/nasby/phone.py).
 
 /// How password reset by email stands on the NAS. The owner's only. What the web app's page shows
 /// besides, the email account that sends, is a page of its own here: Settings, Security, Password

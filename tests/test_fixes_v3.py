@@ -16,7 +16,7 @@ T7 = "/mnt/@usb/sdc1"
 def nas(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with folders of its own. Its main folder is on /volume1."""
     reset_db()
-    from onenas import config, storage
+    from nasby import config, storage
     (tmp_path / "files").mkdir()
     (tmp_path / "state" / "storage").mkdir(parents=True)
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "files"))
@@ -29,7 +29,7 @@ def nas(tmp_path, monkeypatch):
 
 
 def _state(name):
-    from onenas import storage
+    from nasby import storage
     return os.path.join(storage.STATE_DIR, name)
 
 
@@ -52,14 +52,14 @@ def _on_the_list(cl):
 
 
 def _index(*paths, tags=()):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         for p in paths:
             c.execute("INSERT INTO items (path, name, size, status, tags) VALUES (%s, %s, 1, 'done', %s)", (p, os.path.basename(p), list(tags)))
 
 
 def _indexed():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["path"]: r["tags"] for r in c.execute("SELECT path, tags FROM items ORDER BY path")}
 
@@ -131,7 +131,7 @@ def test_nothing_else_the_nas_doesnt_have_gets_on_the_list(nas):
 
 def test_a_drive_pulled_out_while_it_was_mounted_can_stay_too(nas, monkeypatch):
     """What's left of it in Nasby's container is a mount that answers nothing but errors."""
-    from onenas import config
+    from nasby import config
     _mounted(T7)
     assert _choose(nas, (T7, "T7")).status_code == 200
     _mounted("/mnt/@usb/sde1")
@@ -155,7 +155,7 @@ def test_a_drive_pulled_out_while_it_was_mounted_can_stay_too(nas, monkeypatch):
     assert _on_the_list(nas) == [("/mnt/@usb/sde1", "T7")]
 
 
-def test_more_volumes_than_onenas_takes_are_refused_not_cut_off(nas):
+def test_more_volumes_than_nasby_takes_are_refused_not_cut_off(nas):
     many = [f"/mnt/more/v{n:02}" for n in range(18)]
     _mounted(*many)
     had = [(p, p[-3:]) for p in many[1:17]]                             # v01 to v16: as many as it takes
@@ -166,7 +166,7 @@ def test_more_volumes_than_onenas_takes_are_refused_not_cut_off(nas):
     assert r.status_code == 400
     assert r.json()["detail"] == "Nasby indexes up to 16 volumes besides the main folder. Untick 1 volume."
     assert _choose(nas, *[(p, p[-3:]) for p in many]).json()["detail"].endswith("Untick 2 volumes.")
-    from onenas import config
+    from nasby import config
     assert _on_the_list(nas) == had and _indexed() == {"v16/a.jpg": ["holiday"]}
     assert not os.path.exists(os.path.join(config.DATA_ROOT, "v00"))
 
@@ -190,7 +190,7 @@ def _mounts():
 
 
 def test_a_volume_the_updater_wont_mount_is_refused_with_the_reason(nas, updater):
-    from onenas import db, storage
+    from nasby import db, storage
     odd, plain = "/mnt/usb/Photos (2024)", "/mnt/usb/My films"
     _mounted(odd, plain)
     assert {odd, plain} <= {v["path"] for v in nas.get("/api/storage").json()["volumes"]}
@@ -218,7 +218,7 @@ def test_a_volume_the_updater_wont_mount_is_refused_with_the_reason(nas, updater
 
 
 def test_the_nas_and_the_updater_agree_on_what_can_be_mounted(nas, updater):
-    from onenas import storage
+    from nasby import storage
     paths = [f"/mnt/a{chr(c)}b" for c in range(32, 127)] + ["/mnt/é", "/mnt/Müller", "/mnt/写真", "/mnt/a\u00a0b", "/mnt/a\tb", "/a", "/", "mnt/a"]
     storage.request_apply([{"path": p, "name": f"n{i}"} for i, p in enumerate(paths)])
     updater()
@@ -250,7 +250,7 @@ def test_why_a_choice_of_drives_couldnt_be_applied_is_told(nas, updater):
     assert now() == (True, "Something else")                            # and not the words of the time before, still in its log
 
 
-def test_onenas_goes_back_to_the_volumes_it_had_when_docker_refuses_a_choice(nas, updater, tmp_path):
+def test_nasby_goes_back_to_the_volumes_it_had_when_docker_refuses_a_choice(nas, updater, tmp_path):
     """Its old containers are gone by the time Docker tries to start the new ones: there'd be no page to say why."""
     films = "/mnt/@usb/sde1"
     refused = f"Error response from daemon: error while creating mount source path '{films}': mkdir {films}: file exists"
@@ -287,7 +287,7 @@ def test_onenas_goes_back_to_the_volumes_it_had_when_docker_refuses_a_choice(nas
 
 
 def test_a_long_reason_is_cut_to_its_end(nas):
-    from onenas import storage
+    from nasby import storage
     _mounted(T7)
     assert _choose(nas, (T7, "T7")).status_code == 200
     os.remove(_state("drives-request"))                                 # the updater took it
@@ -322,7 +322,7 @@ class _Drive:
     taken off the list stays mounted until the updater has started Nasby again."""
 
     def __init__(self, cl, monkeypatch):
-        from onenas import config
+        from nasby import config
         self.cl, self.top = cl, os.path.join(config.DATA_ROOT, "T7")
         self.mounted, real = True, os.path.ismount
         monkeypatch.setattr(os.path, "ismount", lambda p: self.mounted if str(p) == self.top else real(p))
@@ -335,7 +335,7 @@ class _Drive:
         assert self.scan() == 4 and self.known() == ["T7/a.txt", "T7/b.txt", "T7/more/c.txt", "keep.txt"]
 
     def scan(self, sub=None):
-        from onenas import db, scanner
+        from nasby import db, scanner
         with db.connect() as c:
             return scanner.scan(c, sub)
 
@@ -350,13 +350,13 @@ class _Drive:
         self.mounted = False
 
     def web_starts(self):
-        from onenas import db, storage
+        from nasby import db, storage
         with db.connect() as c:
             storage.tidy_removed(c)
 
     def told(self):
         """What's in What changed about it: a few hundred deletions there are the alarm for ransomware."""
-        from onenas import db
+        from nasby import db
         with db.connect() as c:
             return [(r["kind"], r["path"]) for r in c.execute("SELECT kind, path FROM file_events WHERE path LIKE 'T7%' ORDER BY id")]
 
@@ -387,7 +387,7 @@ def test_a_volume_taken_off_the_list_isnt_read_in_again_while_its_still_mounted(
 def test_a_choice_made_while_a_volumes_files_are_leaving_waits_for_that(nas, drive, monkeypatch):
     """They can take minutes to leave the index, longer than an app waits for its answer: Save is pressed again, perhaps
     with another volume ticked. Nasby is started again when they're all out, and with the last choice."""
-    from onenas import storage
+    from nasby import storage
     films = "/mnt/@usb/sde1"
     _mounted(T7, films)
     left, answers, again = [], [], []
@@ -415,7 +415,7 @@ def test_a_choice_made_while_a_volumes_files_are_leaving_waits_for_that(nas, dri
 @pytest.mark.parametrize("tidied", [False, True])
 def test_a_volume_taken_off_the_list_during_a_scan_isnt_put_back(nas, drive, monkeypatch, tidied, sub):
     """Save on the page asks for a scan and takes the volume off in one go: a scan is under way then as a rule."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     real = scanner.walk
 
     def walk(*a, **k):
@@ -470,9 +470,9 @@ def test_a_folder_that_isnt_quite_empty_sets_off_no_alarm(nas, drive):
     assert sorted(os.listdir(drive.top)) == [".DS_Store", "mine.txt"]
 
 
-def test_onenas_starts_while_files_are_still_to_be_forgotten(nas, drive, monkeypatch):
+def test_nasby_starts_while_files_are_still_to_be_forgotten(nas, drive, monkeypatch):
     """When that was cut short, by a database that restarted say. With a big volume the pages would be away for minutes."""
-    from onenas import storage
+    from nasby import storage
     forget, go_on = storage.forget, threading.Event()
 
     def cut_short(c, name):
@@ -501,7 +501,7 @@ def _tidied():
 
 def test_a_volume_on_the_list_never_counts_as_taken_off(nas, drive):
     """Whatever else is written down about it: what Nasby knows about its files is at stake."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, "drives_removed", '["T7"]')
     drive.scan()
@@ -521,13 +521,13 @@ def _add(cl, name, token, **more):
 
 def _tokens():
     """The cloud drives on the list, and the token each has."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     with db.connect() as c:
         return {r["name"]: r["token"]["access_token"] for r in cloud.remotes(c)}
 
 
 def _copy():
-    from onenas import cloud, db
+    from nasby import cloud, db
     with db.connect() as c:
         cloud.sync_all(c)
 
@@ -539,7 +539,7 @@ def rclone(monkeypatch):
     import configparser
     import subprocess
     from types import SimpleNamespace
-    from onenas import cloud
+    from nasby import cloud
     said = SimpleNamespace(asked=[], during=[])
 
     def run(args, conf, timeout):
@@ -601,7 +601,7 @@ def test_two_cloud_drives_with_names_alike_are_each_copied_from_their_own_accoun
 
 def test_adding_a_onedrive_leaves_the_others_as_they_are_by_then(nas, rclone, monkeypatch):
     """Microsoft is asked about the new one first, and takes its time over it."""
-    from onenas import cloud
+    from nasby import cloud
     _add(nas, "Work", "w")
 
     def ids(tok):
@@ -626,7 +626,7 @@ def _program(folder, name, does):
 
 
 def test_a_cloud_drive_that_cant_be_tested_says_why(nas, tmp_path, monkeypatch):
-    from onenas import cloud
+    from nasby import cloud
     _add(nas, "Photos", "p")
     path = os.environ["PATH"]
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))                   # a Nasby without rclone in it
@@ -646,7 +646,7 @@ def test_a_cloud_drive_that_cant_be_tested_says_why(nas, tmp_path, monkeypatch):
 def test_a_copy_cut_off_by_a_restart_isnt_shown_as_running(nas, monkeypatch):
     """The container that copies is replaced for an update or another choice of volumes, in the middle of a copy too."""
     from types import SimpleNamespace
-    from onenas import db, intake
+    from nasby import db, intake
 
     class Waiting(Exception):
         pass
@@ -687,7 +687,7 @@ def test_a_cloud_drive_starts_without_the_last_copy_of_one_that_had_its_name(nas
 def test_a_speech_test_that_cant_make_its_sound_says_why(nas, tmp_path, monkeypatch):
     import subprocess
     from types import SimpleNamespace
-    from onenas import connections
+    from nasby import connections
     path, real, waited = os.environ["PATH"], subprocess.run, []
 
     def said():
@@ -708,7 +708,7 @@ def test_an_odd_key_or_answer_doesnt_stop_the_speech_test_or_the_worker(nas, tmp
     something else than it should. The worker marks the file and goes on, but only when it's told so."""
     import subprocess
     import requests
-    from onenas import media_text
+    from nasby import media_text
     server, clip = "http://127.0.0.1:9/v1", str(tmp_path / "clip.wav")
     subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", clip], check=True, timeout=30)
     for key in ("sk-…wxyz", "sk-abc\u200bdef"):

@@ -16,7 +16,7 @@ from test_last_look_eyes2 import _account
 
 def _nas(tmp_path, monkeypatch, addons=()):
     """Signed in as the owner, with a NAS folder of its own."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=addons)
     (tmp_path / "nas").mkdir()
@@ -27,7 +27,7 @@ def _nas(tmp_path, monkeypatch, addons=()):
 
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
-    from onenas import memo
+    from nasby import memo
     yield _nas(tmp_path, monkeypatch)
     memo.forget()
 
@@ -49,7 +49,7 @@ def _locked_with_a_road(cl, monkeypatch):
 
 def _unplug(tmp_path, monkeypatch, one):
     """The drive Usb is pulled out: its folder is empty, and so is the place in Volume1 where the NAS showed it."""
-    from onenas import storage
+    from nasby import storage
     for n, at in enumerate(("Usb", "Volume1/usb")):
         os.rename(_full(at), tmp_path / f"unplugged{n}")
         os.makedirs(_full(at))
@@ -118,7 +118,7 @@ def ai(tmp_path, monkeypatch):
     other road to the drive Usb before the drive was locked. What comes back: the owner's browser, and all that is sent to
     the AI's computer from here on, as text."""
     import requests
-    from onenas import meaning, memo
+    from nasby import meaning, memo
     cl = _nas(tmp_path, monkeypatch, addons=("ai", "rentals"))
     ollama = next(m for n, m in sys.modules.items() if n.endswith("addon_ai.ollama"))
     monkeypatch.setattr(meaning, "ready", lambda: False)
@@ -173,7 +173,7 @@ def test_the_ais_speed_test_reads_nothing_from_a_locked_drives_other_road(ai):
 def test_the_worker_gives_the_ai_nothing_from_a_locked_drives_other_road(ai):
     """A scan takes what's on a locked drive's other road out of the AI's queue. "Read documents again" put it back in, and
     until the next scan the worker could hand it to the AI."""
-    from onenas import db, reading
+    from nasby import db, reading
     cl, sent = ai
     assert cl.post("/api/reprocess", json={"scope": "documents"}).json() == {"queued": 3}
     with db.connect() as c:
@@ -191,7 +191,7 @@ def test_the_worker_gives_the_ai_nothing_from_a_locked_drives_other_road(ai):
 def test_the_ai_makes_no_numbers_for_a_short_file_on_a_locked_drives_other_road(ai, monkeypatch):
     """A file with next to nothing in it is read by the rules, and isn't in the AI's queue. But where the AI's computer makes the
     numbers for search by meaning, its name and its words went there all the same after "Read documents again"."""
-    from onenas import db, reading
+    from nasby import db, reading
     cl, sent = ai
     ollama = next(m for n, m in sys.modules.items() if n.endswith("addon_ai.ollama"))
     monkeypatch.setattr(ollama, "can_embed", lambda: True)
@@ -219,7 +219,7 @@ def test_finding_leases_gives_the_ai_nothing_from_a_locked_drives_other_road(ai)
 def _measured(monkeypatch, nas, host, drives, files):
     """The daily look at what takes the room, of the whole volume: `nas` here is `host` on the NAS. These drives are added,
     and these files are there, by their paths on the NAS."""
-    from onenas import analytics, db
+    from nasby import analytics, db
     monkeypatch.setattr(analytics, "VOLUME", str(nas)), monkeypatch.setattr(analytics, "VOLUME_HOST", host)
     for path in files:
         full = f"{nas}{path[len(host.rstrip('/')):]}"
@@ -246,7 +246,7 @@ def test_analytics_names_nothing_thats_on_a_locked_drive(cl, monkeypatch, tmp_pa
     """Analytics keeps what's in a locked folder out of its lists. It looked for that folder's path in Nasby along the path on
     the NAS, where a drive has another name. So with all of a drive locked, its folders and the backups on it were listed all
     the same, for the owner without the password and for an Admin, and an alert named a backup on it."""
-    from onenas import config, connections, db, notify
+    from nasby import config, connections, db, notify
     nas = tmp_path_factory.mktemp("nas")
     drives = [{"path": f"{at}1", "name": "Letters"}, {"path": f"{at}10", "name": "Films"}]
     macs = [f"{d['path']}/{mac}.sparsebundle" for d, mac in zip(drives, ("Ann's MacBook", "Den's MacBook"))]
@@ -274,7 +274,7 @@ def test_analytics_names_nothing_thats_on_a_locked_drive(cl, monkeypatch, tmp_pa
 
 def test_analytics_names_nothing_thats_in_a_folder_locked_on_a_drive(cl, monkeypatch, tmp_path_factory):
     """So with one folder of a drive locked: Letters/tax is /volume1/usb1/tax on the NAS."""
-    from onenas import connections, db
+    from nasby import connections, db
     nas = tmp_path_factory.mktemp("nas")
     macs = ["/volume1/usb1/tax/Old Mac.sparsebundle", "/volume1/usb1/Mac.sparsebundle"]
     _measured(monkeypatch, nas, "/volume1", [{"path": "/volume1/usb1", "name": "Letters"}],
@@ -294,7 +294,7 @@ def test_analytics_still_names_whats_in_the_main_folder_on_a_locked_drive(cl, mo
     """The main folder can lie on a drive that's added too, and so can another drive. With that drive locked as a whole they
     are as open as before, to a scan and here: only what else is on the drive is kept out of the lists. The drive is one
     line for the owner, by its path on the NAS when it's the very volume that is measured."""
-    from onenas import config
+    from nasby import config
     nas, cut = tmp_path_factory.mktemp("nas"), len(host.rstrip("/"))
     monkeypatch.setattr(config, "DATA_ROOT", f"{nas}{'/volume2/nas'[cut:]}")
     monkeypatch.setenv("NAS_ROOT", root)                    # /home/me: the NAS has another path for it, and the look at the volume met it where it is
@@ -320,7 +320,7 @@ NOT_TAKEN = "That's in a locked folder. Nothing this phone sends is taken: add i
 
 def _anon():
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app)
 
 
@@ -350,7 +350,7 @@ def test_nothing_is_saved_to_a_locked_drive_by_its_other_road_while_the_drive_is
     """With the drive there, a phone that sends to it by the other road is told that it's in a locked folder. With the drive
     unplugged it was told "Saved": the photo went into the empty folder at the drive's place, where no list shows it, and
     was out of sight for good once the drive was back. The same for an upload in Browse and for a new folder there."""
-    from onenas import storage
+    from nasby import storage
     one = _two_roads(monkeypatch)
     for at in ("Volume1/usb/Camera", "Usb/Camera", "Volume1/Inbox"):
         os.makedirs(_full(at))
@@ -453,7 +453,7 @@ def _all_of(bins, locked=None):
 
 
 def _measure():
-    from onenas import analytics, db
+    from nasby import analytics, db
     with db.connect() as c:
         analytics.scan_volume(c)
 
@@ -462,7 +462,7 @@ def _measure():
 def test_the_recycle_bin_page_doesnt_say_that_theres_one_in_a_locked_folder(cl, monkeypatch, tmp_path_factory, home):
     """A NAS keeps a recycle folder in some folders. Of one in a locked folder no file was named, but the page said where it is and what's
     in it, and so how the folders above it are called: to the owner without the password, and to an Admin, to whom a locked folder isn't there."""
-    from onenas import analytics, config
+    from nasby import analytics, config
     nas = tmp_path_factory.mktemp("nas")
     if home:                                                # the main folder is somewhere on the volume that's measured
         monkeypatch.setattr(config, "DATA_ROOT", f"{nas}/{home}")
@@ -496,7 +496,7 @@ def test_the_recycle_bin_page_doesnt_say_that_theres_one_in_a_locked_folder(cl, 
 def test_whats_locked_on_a_drive_isnt_named_where_the_nas_shows_that_drive_a_second_time(cl, monkeypatch, tmp_path_factory, lock, whole):
     """The NAS can show a drive inside another one that was added too. The daily look at what takes the room meets it there as well, and that wasn't
     known for the locked drive: its recycle folders were listed, what's in them could be opened, and Analytics named the backups on it."""
-    from onenas import analytics, db, storage
+    from nasby import analytics, db, storage
     nas, one = tmp_path_factory.mktemp("nas"), {"one": True}
     drive = (".recycle/a.pdf", "Medical/.recycle/b.pdf", "Medical/Divorce/.recycle/c.pdf", "Medical/Den.sparsebundle/bands/0")
     files = [f"{at}/{f}" for at in ("Usb", "Volume1/disk") for f in drive]

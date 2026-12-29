@@ -1,6 +1,6 @@
 import Foundation
 
-// PDFs that open only with a password (app/onenas/pdf_password.py). The NAS can't read what's in one,
+// PDFs that open only with a password (app/nasby/pdf_password.py). The NAS can't read what's in one,
 // so it files it by its name, and lists it until somebody types the password or says not to ask. A
 // password is used once, to read the words: the NAS saves it nowhere, and neither does the app.
 

@@ -14,7 +14,7 @@ from test_fixes_y12 import CARD, PICTURE, _file, _full, _known, _rows, _saved_ov
 def test_a_file_moved_while_its_being_read_keeps_what_is_known_of_it(cl, monkeypatch):
     """The reader took a file up under one name and didn't find it there: it had been moved meanwhile. Its row, with its
     tags, went with it and is read where it is now."""
-    from onenas import db, extract, organize
+    from nasby import db, extract, organize
     i = _file("Docs/new.txt", b"a letter", tags=["keep"], status="new")
     real = extract._work
 
@@ -37,7 +37,7 @@ def test_a_file_moved_while_its_being_read_keeps_what_is_known_of_it(cl, monkeyp
 def test_a_file_waiting_on_a_drive_thats_pulled_out_keeps_what_is_known_of_it(cl, tmp_path, monkeypatch, noticed):
     """A file that waits to be read isn't deleted when its drive isn't there: a scan keeps what's on such a drive, and so
     does the reader, also when it's the first to find out."""
-    from onenas import db, extract, scanner, storage
+    from nasby import db, extract, scanner, storage
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": "Usb", "path": "/mnt/Usb"}])
     monkeypatch.setattr(storage, "offline", lambda conn: [])
     monkeypatch.setattr(extract, "tika", lambda path, ocr=True: (open(path).read(), {}, None))
@@ -67,7 +67,7 @@ def test_a_file_waiting_on_a_drive_thats_pulled_out_keeps_what_is_known_of_it(cl
 
 
 def test_a_file_thats_really_gone_before_its_read_leaves_the_index_as_ever(cl, monkeypatch):
-    from onenas import db, extract
+    from nasby import db, extract
     _file("Docs/new.txt", b"a letter", status="new")
     os.remove(_full("Docs/new.txt"))                # the test's own file
     with db.connect() as c:
@@ -78,7 +78,7 @@ def test_a_file_thats_really_gone_before_its_read_leaves_the_index_as_ever(cl, m
 # ---------------------------------------------------------------- a date found in a document's words
 def _ai(monkeypatch, **said):
     """An AI that says this of every file it's given, and no more than this. What it was asked about is in `asked`."""
-    from onenas import reading
+    from nasby import reading
     base = {"summary": "A card.", "title": "Garden club card", "doc_type": None, "correspondent": None, "amount": None, "doc_date": None, "expires": None,
             "category": None, "tags": [], "suggested_folder": "", "suggested_name": "", "confidence": 0.0, "reason": ""}
     asked: list[str] = []
@@ -93,14 +93,14 @@ def _ai(monkeypatch, **said):
 
 def _no_ai(monkeypatch):
     """A NAS without an AI: the rules read everything."""
-    from onenas import config, reading
+    from nasby import config, reading
     monkeypatch.setattr(config, "OLLAMA_URL", "")
     monkeypatch.setattr(reading, "ai", lambda: None)
 
 
 def _own_words(monkeypatch):
     """The reader finds in each file the words that are in it."""
-    from onenas import extract
+    from nasby import extract
     monkeypatch.setattr(extract, "tika", lambda path, ocr=True: (open(path, encoding="utf-8").read(), {}, None))
 
 
@@ -112,7 +112,7 @@ def _card(rel="Docs/card.pdf", words=CARD):
 
 def _read_all(dates=True):
     """Everything is read that waits for it, and then the look for dates in the words comes by, as it does every half minute."""
-    from onenas import db, expiry, extract, reading
+    from nasby import db, expiry, extract, reading
     with db.connect() as c:
         while extract.process_batch(c) or reading.process_batch(c, []):
             pass
@@ -134,7 +134,7 @@ def _coming_up(cl):
 def test_a_date_found_in_a_documents_words_stays_when_the_document_is_read(cl, monkeypatch, reader, first):
     """The look for dates has a thread of its own and often comes by before a new file is read. The reading then named
     no date, took away the one that was found, and nothing looked for it again: no reminder came."""
-    from onenas import db, expiry, extract, reading
+    from nasby import db, expiry, extract, reading
     _own_words(monkeypatch)
     _ai(monkeypatch) if reader == "AI" else _no_ai(monkeypatch)
     i = _card()
@@ -197,7 +197,7 @@ def test_a_file_whose_words_changed_doesnt_keep_the_old_date(cl, monkeypatch):
 def test_documents_that_lost_their_date_before_this_version_are_looked_at_once_more(cl, monkeypatch):
     """Their date had been found and taken away again by the reading. Not one in a file whose details were changed by
     hand: there it may have been taken away on purpose."""
-    from onenas import db, expiry
+    from nasby import db, expiry
     lost = _file("Docs/card.pdf", read_by="ai", expiry_checked=True, text_content=CARD)
     by_hand = _file("Docs/taken away by hand.pdf", read_by="ai", expiry_checked=True, text_content=CARD, locked=True)
     none = _file("Docs/letter.pdf", read_by="ai", expiry_checked=True, text_content="The party is on Saturday")
@@ -212,7 +212,7 @@ def test_that_look_goes_a_few_documents_at_a_time_and_writes_only_those_that_get
     """Marking every document to be looked at again, in one statement, kept the database at it for minutes on a NAS with
     many of them, and whatever else changes a file waited that long. Their words are read where they are, a few hundred a
     turn, and only a document that gets its date back is written."""
-    from onenas import db, expiry
+    from nasby import db, expiry
     cards = [_file(f"Docs/card {n}.pdf", read_by="ai", expiry_checked=True, text_content=CARD) for n in range(3)]
     letters = [_file(f"Docs/letter {n}.pdf", read_by="ai", expiry_checked=True, text_content="The party is on Saturday") for n in range(4)]
 
@@ -256,7 +256,7 @@ def test_a_date_changed_by_hand_and_then_taken_away_stays_away_too(cl, monkeypat
 
 @pytest.mark.parametrize("edit", [{"tags": ["club"]}, {"title": "Our card"}, {"category": "Personal"}])
 def test_a_file_edited_by_hand_whose_date_nobody_touched_still_gets_one(cl, monkeypatch, edit):
-    from onenas import db, extract
+    from nasby import db, extract
     _own_words(monkeypatch)
     _no_ai(monkeypatch)
     i = _card()
@@ -377,7 +377,7 @@ def test_what_is_changed_by_hand_while_the_ai_is_at_the_file_stays(cl, monkeypat
     """The AI takes its time over a file, and several are taken up together. What somebody typed in the meantime was
     written over with the AI's answer, by what the reading knew of the file when it took it up: a date taken away was
     back, a title and tags typed were gone."""
-    from onenas import config, reading
+    from nasby import config, reading
     monkeypatch.setattr(config, "AI_PARALLEL", at_once)
     _own_words(monkeypatch)
     _ai(monkeypatch, **SAID, tags=["card"], category="Finance")
@@ -406,7 +406,7 @@ def test_what_is_changed_by_hand_while_the_ai_is_at_the_file_stays(cl, monkeypat
 def seeing(cl, monkeypatch):
     """Search by what's in a photo is on, and so are its tags, with a model that sees in each picture what this says of its
     name. For the photos' numbers to be made and their tags given: look()."""
-    from onenas import config, db, photo_tags, pictures
+    from nasby import config, db, photo_tags, pictures
     shows: dict[str, str] = {}
     things = list(photo_tags.THINGS)
 
@@ -465,7 +465,7 @@ def test_only_the_tags_the_picture_before_was_given_here_go(seeing):
 @pytest.mark.parametrize("tagging", ["on", "turned off since"])
 def test_a_photo_that_shows_the_same_as_before_keeps_its_tags_as_they_are(seeing, monkeypatch, tagging):
     """A rating written into the file, or a copy that gave it another date: the picture is the same."""
-    from onenas import config
+    from nasby import config
     shows, look = seeing
     shows["pic.jpg"] = "dog"
     i = _file("Photos/pic.jpg", PICTURE)
@@ -478,7 +478,7 @@ def test_a_photo_that_shows_the_same_as_before_keeps_its_tags_as_they_are(seeing
 
 def test_the_tags_of_the_picture_before_go_while_tags_for_photos_are_off_too(seeing, monkeypatch):
     """They're wrong all the same. No new ones come."""
-    from onenas import config
+    from nasby import config
     shows, look = seeing
     shows["pic.jpg"] = "dog"
     i = _file("Photos/pic.jpg", PICTURE, tags=["rex"])
@@ -501,7 +501,7 @@ def test_a_photo_tagged_by_hand_keeps_its_tags_when_another_picture_is_saved_ove
 
 
 def test_a_photo_that_cant_be_opened_any_more_loses_the_tags_of_the_picture_before(seeing, monkeypatch):
-    from onenas import pictures
+    from nasby import pictures
     shows, look = seeing
     shows["pic.jpg"] = "dog"
     i = _file("Photos/pic.jpg", PICTURE, tags=["holiday 2024"])
@@ -514,7 +514,7 @@ def test_a_photo_that_cant_be_opened_any_more_loses_the_tags_of_the_picture_befo
 def test_photos_saved_over_before_this_version_get_tags_of_their_own_once(seeing):
     """Their numbers are the new picture's already, and they were never looked at for tags again. Which of their tags were
     the old picture's, nobody can tell any more: those stay."""
-    from onenas import db, pictures
+    from nasby import db, pictures
     shows, look = seeing
     shows.update({"over.jpg": "dog", "same.jpg": "cat"})
     over, same = _file("Photos/over.jpg", PICTURE), _file("Photos/same.jpg", PICTURE)
@@ -533,7 +533,7 @@ class _Usb:
     """An added drive with files on it, that can be pulled out and put back in."""
 
     def __init__(self, monkeypatch):
-        from onenas import storage
+        from nasby import storage
         self.away: list[str] = []
         monkeypatch.setattr(storage, "configured", lambda conn: [{"name": "Usb", "path": "/mnt/Usb"}])
         monkeypatch.setattr(storage, "offline", lambda conn: list(self.away))
@@ -553,7 +553,7 @@ class _Usb:
 def test_photos_on_a_drive_thats_pulled_out_are_looked_at_when_its_back(cl, monkeypatch, noticed):
     """The jobs couldn't open them and wrote them down as looked at: nobody in them, no words, nothing to spare anyone, like
     no other photo. None is looked at twice, so that stayed."""
-    from onenas import config, db, faces, photo_text, reading, sensitive, similar
+    from nasby import config, db, faces, photo_text, reading, sensitive, similar
     from test_fixes_y12 import EXPLICIT
     from test_round18 import _vec
     usb = _Usb(monkeypatch)
@@ -591,7 +591,7 @@ def test_photos_on_a_drive_thats_pulled_out_are_looked_at_when_its_back(cl, monk
 def test_papers_that_wait_for_the_ai_on_a_drive_thats_pulled_out_go_on_waiting(cl, monkeypatch, noticed):
     """A scan of a paper waits for the AI's eyes. With its drive away it ended as an error, three tries later for good, and
     needed "Retry errors"."""
-    from onenas import db, extract, reading
+    from nasby import db, extract, reading
     usb = _Usb(monkeypatch)
     ids = [_file(f"Usb/scan{n}.pdf", b"%PDF-1.4 a scan", status="extracted") for n in range(3)]
     _scan()
@@ -624,7 +624,7 @@ def test_papers_that_wait_for_the_ai_on_a_drive_thats_pulled_out_go_on_waiting(c
 def test_tasks_doesnt_count_what_no_job_can_reach(cl, monkeypatch):
     """With a drive away, Tasks went on saying that its files were waiting, for as long as it was away. So did People, Photos
     and Similar photos about the photos on it."""
-    from onenas import config, db, faces, pictures, similar, tasks
+    from nasby import config, db, faces, pictures, similar, tasks
     usb = _Usb(monkeypatch)
     jobs = ("read", "ai", "faces", "similar", "photo_text", "sensitive", "transcribe", "pictures", "library")
     monkeypatch.setattr(tasks, "_counted", lambda: {k: True for k in ("faces", "photo_text", "sensitive", "transcribe", "verify", "library", "pictures", "meaning")})
@@ -748,7 +748,7 @@ def test_a_sheet_that_reads_like_a_shipping_label_gets_the_ais_answer(cl, monkey
     """The AI isn't asked about a shipping label: the rules know those for certain. Two places said what is one, and of a
     spreadsheet they said different things: given to the AI together with another file it got no answer, and ended as
     an error without a kind, a title or a place."""
-    from onenas import config, db, reading
+    from nasby import config, db, reading
     monkeypatch.setattr(config, "AI_PARALLEL", at_once)
     asked = _ai(monkeypatch, summary="A list of orders.", title="Orders")
     ids = [_file("Docs/order 4471.csv", SHEET.encode(), status="extracted", text_content=SHEET),
@@ -765,7 +765,7 @@ def test_a_sheet_that_reads_like_a_shipping_label_gets_the_ais_answer(cl, monkey
 def test_a_file_the_ai_wasnt_asked_about_is_asked_when_its_read(cl, monkeypatch):
     """However the two come to say different things: a file that was left out of the asking as a label, and is none when
     it's read, is asked about then. It ended as an error."""
-    from onenas import config, db, reading
+    from nasby import config, db, reading
     monkeypatch.setattr(config, "AI_PARALLEL", 2)
     monkeypatch.setattr(reading.shipping, "is_label", lambda item: item["name"] == "letter.txt")
     asked = _ai(monkeypatch, summary="A letter.", title="Letter")
@@ -780,7 +780,7 @@ def test_a_file_the_ai_wasnt_asked_about_is_asked_when_its_read(cl, monkeypatch)
 def test_sheets_that_ended_as_errors_for_that_are_read_after_the_update(cl, monkeypatch):
     """They had their three tries and failed each time, so they'd wait for "Retry errors" for good. The worker gives them
     back to the reading when it starts, as it does with what the document reader left unread."""
-    from onenas import db, extract, reading
+    from nasby import db, extract, reading
     _ai(monkeypatch, summary="A list of orders.", title="Orders")
     sheet = _file("Docs/order 4471.csv", SHEET.encode(), status="error", error="ai: 'result'", tries=3, text_content=SHEET)
     other = _file("Docs/letter.txt", b"x", status="error", error="ai: the model took too long", tries=3, text_content="A letter about the garden club in town.")
@@ -797,7 +797,7 @@ LABEL = ("UPS Ground\nTracking number: 1Z999AA10123456784\nShip To: Ann Lee\n12 
 
 def _sideways(monkeypatch):
     """Labels saved sideways: a file has no words until it's turned and read again, and that takes the file."""
-    from onenas import photo_text
+    from nasby import photo_text
     monkeypatch.setattr(photo_text, "read_turned", lambda path, ext: [LABEL] if os.path.isfile(path) else [])
 
 
@@ -806,7 +806,7 @@ def _sideways(monkeypatch):
 def test_a_label_on_a_drive_thats_pulled_out_is_looked_at_when_its_back(cl, monkeypatch, read_by, noticed):
     """The drive went after the label's words were taken out and before it was read. Turned, there was no file to read: it
     was written down as no package and as read, and nobody looked again when the drive was back."""
-    from onenas import config, db, reading
+    from nasby import config, db, reading
     usb = _Usb(monkeypatch)
     _sideways(monkeypatch)
     if read_by == "the quick loop":
@@ -835,7 +835,7 @@ def test_a_label_on_a_drive_thats_pulled_out_is_looked_at_when_its_back(cl, monk
 def test_the_look_for_labels_in_older_files_waits_for_a_drive_thats_away(cl, monkeypatch):
     """Files read before Nasby knew shipping labels are looked through once, a few hundred at a time. That went on past the
     files of a drive that wasn't connected just then, and a label on it was never found."""
-    from onenas import db, shipping
+    from nasby import db, shipping
     usb = _Usb(monkeypatch)
     _sideways(monkeypatch)
     first, away, after = (_file(f"{where}/UPS label {n}.pdf", b"%PDF-1.4 a label, sideways", text_content="") for n, where in enumerate(("Docs", "Usb", "Docs")))

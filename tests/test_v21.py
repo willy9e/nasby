@@ -4,7 +4,7 @@ from conftest import SOON, reset_db, client
 
 
 def test_v21_features():
-    shutil.rmtree("/tmp/nas2", ignore_errors=True); shutil.rmtree("/tmp/onenas-cache", ignore_errors=True)
+    shutil.rmtree("/tmp/nas2", ignore_errors=True); shutil.rmtree("/tmp/nasby-cache", ignore_errors=True)
     for d in ["Downloads", "Scans", "Photos/2025", "Rentals/Main St"]:
         os.makedirs(f"/tmp/nas2/{d}", exist_ok=True)
     open("/tmp/nas2/Downloads/duke_bill.txt", "w").write("Duke Energy Progress bill account 1234 amount due $1,234.50")
@@ -14,7 +14,7 @@ def test_v21_features():
     Image.new("RGB", (900, 600), (40, 120, 200)).save("/tmp/nas2/Photos/2025/IMG_2.jpg")
 
     reset_db()
-    from onenas import api, config, db, extract, reading, scanner
+    from nasby import api, config, db, extract, reading, scanner
     from fastapi.testclient import TestClient
     db.init()
     config.AUTH["hash"] = None; config.SETUP_DONE = False; config.invalidate()

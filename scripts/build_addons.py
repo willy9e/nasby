@@ -19,7 +19,7 @@ ADDONS = os.path.join(ROOT, "addons")
 
 
 def version():
-    src = open(os.path.join(ROOT, "app", "onenas", "__init__.py")).read()
+    src = open(os.path.join(ROOT, "app", "nasby", "__init__.py")).read()
     return re.search(r'__version__ = "([^"]+)"', src).group(1)
 
 

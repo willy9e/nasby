@@ -11,9 +11,9 @@ from typing import Any
 import requests
 import urllib3
 
-from onenas import config, doctypes, organize, reading
+from nasby import config, doctypes, organize, reading
 
-log = logging.getLogger("onenas.ai")
+log = logging.getLogger("nasby.ai")
 
 OllamaDown = reading.AIDown
 

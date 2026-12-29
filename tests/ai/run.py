@@ -10,7 +10,7 @@ import time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "app"), os.path.join(ROOT, "addons", "ai"), os.path.dirname(os.path.abspath(__file__))]
 import docs  # noqa: E402
-from onenas import config  # noqa: E402
+from nasby import config  # noqa: E402
 
 from addon_ai import ollama  # noqa: E402
 

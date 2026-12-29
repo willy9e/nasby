@@ -10,18 +10,18 @@ from test_accounts_admin import nas  # noqa: F401
 def home(nas, monkeypatch):  # noqa: F811
     """A NAS where the folder that's organized has Nasby's own folder in it, and its backups in another place."""
     root = nas.root
-    for d in ("docker/onenas/state", "docker/onenas/postgres", "Copies/onenas", "Documents", "Shared"):
+    for d in ("docker/nasby/state", "docker/nasby/postgres", "Copies/nasby", "Documents", "Shared"):
         (root / d).mkdir(parents=True)
-    (root / "docker/onenas/.env").write_text("DB_PASSWORD=x")
-    (root / "Copies/onenas/onenas-1.dump").write_text("everybody's sign-in details")
-    monkeypatch.setenv("STATE_DIR", str(root / "docker/onenas/state"))
-    monkeypatch.setenv("BACKUPS_MOUNT", str(root / "Copies/onenas"))
-    for k, v in (("NAS_ROOT", "/vol"), ("APPDATA", "/vol/docker"), ("BACKUP_DIR", "/vol/Copies/onenas")):
+    (root / "docker/nasby/.env").write_text("DB_PASSWORD=x")
+    (root / "Copies/nasby/nasby-1.dump").write_text("everybody's sign-in details")
+    monkeypatch.setenv("STATE_DIR", str(root / "docker/nasby/state"))
+    monkeypatch.setenv("BACKUPS_MOUNT", str(root / "Copies/nasby"))
+    for k, v in (("NAS_ROOT", "/vol"), ("APPDATA", "/vol/docker"), ("BACKUP_DIR", "/vol/Copies/nasby")):
         monkeypatch.setenv(k, v)
     return nas
 
 
-OWN = ["docker/onenas", "docker/onenas/state", "docker/onenas/postgres", "docker/onenas/new", "Copies/onenas"]
+OWN = ["docker/nasby", "docker/nasby/state", "docker/nasby/postgres", "docker/nasby/new", "Copies/nasby"]
 
 
 def _tree(nas):  # noqa: F811
@@ -29,7 +29,7 @@ def _tree(nas):  # noqa: F811
 
 
 @pytest.mark.parametrize("who", ["Kim", "Boss", "owner"])
-def test_nothing_goes_into_onenas_own_folder(home, who):
+def test_nothing_goes_into_nasby_own_folder(home, who):
     t = home.api if who == "owner" else home.signin(who)
     i = home.file("Documents/docker-compose.override.yml")
     was = _tree(home)
@@ -43,7 +43,7 @@ def test_nothing_goes_into_onenas_own_folder(home, who):
 
 
 @pytest.mark.parametrize("who", ["Kim", "Boss", "owner"])
-@pytest.mark.parametrize("folder", ["docker/onenas", "docker/onenas/state", "Copies/onenas", "docker", "Copies"])
+@pytest.mark.parametrize("folder", ["docker/nasby", "docker/nasby/state", "Copies/nasby", "docker", "Copies"])
 def test_nor_does_it_go_anywhere(home, who, folder):
     """Also not along with the folder it's in: another could be made in its place."""
     t, was = home.api if who == "owner" else home.signin(who), _tree(home)
@@ -54,20 +54,20 @@ def test_nor_does_it_go_anywhere(home, who, folder):
 
 
 def test_no_rule_or_link_from_before_puts_a_file_there(home):
-    from onenas import db, organize
+    from nasby import db, organize
     i = home.file("Documents/docker-compose.override.yml")
     with db.connect() as c, pytest.raises(organize.MoveError):
-        organize.move(c, "Documents/docker-compose.override.yml", "docker/onenas/docker-compose.override.yml", item_id=i)
+        organize.move(c, "Documents/docker-compose.override.yml", "docker/nasby/docker-compose.override.yml", item_id=i)
     with pytest.raises(OSError):
-        organize.make_dirs(str(home.root / "docker/onenas/inbox"))
+        organize.make_dirs(str(home.root / "docker/nasby/inbox"))
     with pytest.raises(OSError):                  # an inbox that's there already
-        organize.make_dirs(str(home.root / "docker/onenas/state"))
+        organize.make_dirs(str(home.root / "docker/nasby/state"))
     assert os.path.exists(home.root / "Documents/docker-compose.override.yml")
 
 
 def test_a_backup_isnt_for_reading(home):
     """Whatever is left out in Settings, which an Admin may change: nothing of Nasby's own is listed or opened."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     was = list(config.EXCLUDE)
     config.EXCLUDE[:] = [p for p in was if p != "docker"]
     try:
@@ -76,7 +76,7 @@ def test_a_backup_isnt_for_reading(home):
             scanner.scan(c)
             assert [r["path"] for r in c.execute("SELECT path FROM items ORDER BY path")] == ["Documents/a.txt"]
         for t in (home.admin, home.signin("Kim")):
-            for at in ("docker/onenas", "Copies/onenas"):
+            for at in ("docker/nasby", "Copies/nasby"):
                 r = t.get("/api/browse", params={"path": at})
                 assert r.status_code == 404 or not (r.json()["files"] or r.json()["folders"]), r.text
                 assert t.post("/api/shares", json={"path": at}).status_code in (400, 403, 404)
@@ -85,10 +85,10 @@ def test_a_backup_isnt_for_reading(home):
 
 
 def test_a_folder_of_that_name_elsewhere_is_like_any_other(home):
-    (home.root / "Work/onenas/state").mkdir(parents=True)
-    assert home.admin.post("/api/fs/upload", params={"path": "Work/onenas", "name": "a.txt"}, content=b"x").status_code == 200
+    (home.root / "Work/nasby/state").mkdir(parents=True)
+    assert home.admin.post("/api/fs/upload", params={"path": "Work/nasby", "name": "a.txt"}, content=b"x").status_code == 200
     assert home.admin.post("/api/fs/upload", params={"path": "docker", "name": "a.txt"}, content=b"x").status_code == 200
-    assert home.admin.post("/api/fs/move", json={"folders": ["Work/onenas"], "to": "Documents"}).json()["moved"] == 1
+    assert home.admin.post("/api/fs/move", json={"folders": ["Work/nasby"], "to": "Documents"}).json()["moved"] == 1
 
 
 # ---------------------------------------------------------------- upload links
@@ -151,7 +151,7 @@ def test_whatever_a_locked_folder_is_called(nas):  # noqa: F811
 
 # ---------------------------------------------------------------- back and forth between versions
 def test_a_role_given_on_an_older_version_leaves_a_limit_what_it_was(nas):  # noqa: F811
-    from onenas import accounts, db
+    from nasby import accounts, db
     with db.connect() as c:
         uid = c.execute("INSERT INTO users (name, pw_hash, role, folders) VALUES ('Lim', 'x', 'viewer', '{Shared}') RETURNING id").fetchone()["id"]
         accounts.reconcile(c)

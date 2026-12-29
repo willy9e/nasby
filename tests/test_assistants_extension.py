@@ -34,7 +34,7 @@ def test_zip_has_manifest_and_script():
     m = json.loads(z.read("manifest.json"))
     assert m["manifest_version"] == "0.3"
     assert m["name"] == "nasby" and m["display_name"] == "Nasby"
-    from onenas import __version__
+    from nasby import __version__
     assert m["version"] == __version__
     assert m["author"] == {"name": "Nasby"}
     assert m["server"]["type"] == "node" and m["server"]["entry_point"] == "server/index.js"

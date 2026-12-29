@@ -3,8 +3,8 @@
 Where the iPhone app stands and what was decided, so work can continue from here.
 
 **Where it stands** (2026-12-27, version 0.2.0): the app does what the web app does, page for page, in a look of its
-own. Nasby was called OneNAS until now, and servers up to now still say so: the app works with both, and what goes
-over the wire (headers, the cookie, option and field names) keeps the old name. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
+own. Since server 0.40.0 everything goes by Nasby's name. The app works with older servers too: the names
+they know (headers, the cookie, option and setting names) are in `Shared/Before.swift`. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
 was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open and closed) against
 `dev/test_server.py` and practice NASes with made-up files; nothing below was tried on a real iPhone since the rebuild.
 
@@ -158,11 +158,11 @@ The bundle ID, team ID and app group are in `Config/Base.xcconfig`. The bundle I
     ios/Config/            Info.plists, entitlements, .xcconfig (bundle ID, team ID, app group)
 
 The app and extensions share an app group and a Keychain group. Accent `#4f5ca7`; the mark is
-`app/onenas/static/brand/mark.svg`.
+`app/nasby/static/brand/mark.svg`.
 
 ## The API, as the app needs it
 
-Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`).
+Shapes: `app/nasby/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`).
 
 | What | Call |
 |---|---|
@@ -183,7 +183,7 @@ Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts
 
 ## Things to know
 
-- **Sessions are a cookie** (`onenas_session`, 30 days, renewed by use). Keep the token in the Keychain and send
+- **Sessions are a cookie** (`nasby_session`, 30 days, renewed by use). Keep the token in the Keychain and send
   it as a `Cookie` header. For video, pass it to `AVURLAsset` with `AVURLAssetHTTPCookiesKey`. Send no `Origin`
   header, or changes are refused as cross-site.
 - **The share extension suits a device key:** it can only add files, to one folder, doesn't expire, can be
@@ -219,16 +219,16 @@ Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts
 
     python ios/dev/test_server.py        # http://localhost:8484, password Correct-Horse-42-Battery
 
-It wipes the database it's pointed at (the name must have "test" in it) and `/tmp/onenas-ios`. Its stand-ins for
+It wipes the database it's pointed at (the name must have "test" in it) and `/tmp/nasby-ios`. Its stand-ins for
 Tika and Immich listen on ports 19998 and 12283, not the usual 9998 and 2283, so the server's own tests (`tests/`)
 can run beside it. It needs Postgres
 with pgvector, ffmpeg, poppler, and `app/requirements.txt` plus `reportlab`. On a Mac (Homebrew's
 pgvector only fits Postgres 18 and 19, and Python 3.14 takes the requirements as they are):
 
     brew install postgresql@18 pgvector ffmpeg poppler && brew services start postgresql@18
-    $(brew --prefix postgresql@18)/bin/psql postgres -c "CREATE ROLE onenas SUPERUSER LOGIN PASSWORD 'onenas'" -c "CREATE DATABASE onenas_test OWNER onenas"
-    python3 -m venv ~/.venvs/onenas && ~/.venvs/onenas/bin/pip install -r app/requirements.txt -c app/constraints.txt reportlab
-    PATH=/opt/homebrew/bin:$PATH ~/.venvs/onenas/bin/python ios/dev/test_server.py
+    $(brew --prefix postgresql@18)/bin/psql postgres -c "CREATE ROLE nasby SUPERUSER LOGIN PASSWORD 'nasby'" -c "CREATE DATABASE nasby_test OWNER nasby"
+    python3 -m venv ~/.venvs/nasby && ~/.venvs/nasby/bin/pip install -r app/requirements.txt -c app/constraints.txt reportlab
+    PATH=/opt/homebrew/bin:$PATH ~/.venvs/nasby/bin/python ios/dev/test_server.py
 
 Things the replies do that the shapes don't say: a file's `ext` has its dot (`.pdf`), and so do `thumb_exts`;
 `kind` can be `pdf`; `/api/photos/nas` includes videos; `.m4a` files come as `audio/mp4a-latm`, which AVPlayer

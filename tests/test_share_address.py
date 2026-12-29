@@ -16,7 +16,7 @@ PW = "correct horse battery"
 
 def account(name, level):
     """Another person's browser, signed in to an account made at this level."""
-    from onenas import api, auth, db, rights
+    from nasby import api, auth, db, rights
     on = rights.LEVELS[level]
     role, disabled = rights.legacy(level, on, [], None, False)
     with db.connect() as c:
@@ -39,7 +39,7 @@ class Outside:
             def log_message(self, *a): pass
 
             def do_GET(self):
-                from onenas import db
+                from nasby import db
                 code = self.path.rsplit("/", 1)[1]
                 me.asked.append(self.path)
                 with db.connect() as c:
@@ -73,13 +73,13 @@ class Outside:
 def nas(monkeypatch):
     d = tempfile.mkdtemp(prefix="ra")
     reset_db()
-    import onenas.api  # noqa: F401
+    import nasby.api  # noqa: F401
     monkeypatch.setenv("STATE_DIR", d)
     c = client(addons=("remote",))
     from addon_remote import remote
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     monkeypatch.setitem(config.AUTH, "totp", None)
-    monkeypatch.setattr(config, "ONENAS_URL", "")
+    monkeypatch.setattr(config, "NASBY_URL", "")
     monkeypatch.setattr(config, "SHARE_URL", "")
     os.makedirs(os.path.join(config.DATA_ROOT, "Pub/In"), exist_ok=True)
     with open(os.path.join(config.DATA_ROOT, "Pub/a.txt"), "w") as f:
@@ -94,7 +94,7 @@ def nas(monkeypatch):
     c.ways = ways
 
     def address():
-        from onenas import public
+        from nasby import public
         with db.connect() as conn:
             return public.address(conn)
     c.address = address
@@ -103,23 +103,23 @@ def nas(monkeypatch):
 
 @pytest.mark.parametrize("url", ["http://192.168.1.10:8484", "http://10.0.0.2", "http://172.20.0.9:8080", "http://127.0.0.1", "http://169.254.3.4",
                                  "http://100.64.0.1", "http://100.127.255.254", "http://[fd7a:115c::1]:8080", "http://[::1]", "http://[fe80::1]",
-                                 "https://onenas.tail1234.ts.net", "http://nas.local", "http://nas.lan:8080", "http://nas.home.arpa",
+                                 "https://nasby.tail1234.ts.net", "http://nas.local", "http://nas.lan:8080", "http://nas.home.arpa",
                                  "http://localhost:8080", "http://tower", "https://NAS.Tail1.TS.NET.", ""])
 def test_addresses_only_your_own_network_opens(url):
-    from onenas import public
+    from nasby import public
     assert public.reach(url) == "private", url
 
 
 @pytest.mark.parametrize("url", ["https://share.example.com", "http://8.8.8.8", "http://100.128.0.1", "https://lan.example.com", "https://[2606:4700::1111]"])
 def test_addresses_anyone_opens(url):
-    from onenas import public
+    from nasby import public
     assert public.reach(url) == "public", url
 
 
 @pytest.mark.parametrize("how, state", [("links", "links"), ("all", "all"), ("redirect", "signin"), ("401", "signin"), ("403", "signin"),
                                         ("page", "signin"), ("404", "other"), ("wrong", "other"), ("502", "away"), ("530", "away"), ("moment", "signin")])
 def test_what_answers_at_an_address(nas, how, state):
-    from onenas import db, public
+    from nasby import db, public
     out = Outside()
     out.how = how
     with db.connect() as c:
@@ -133,7 +133,7 @@ def test_what_answers_at_an_address(nas, how, state):
 
 
 def test_an_address_that_cannot_be_reached(nas):
-    from onenas import db, public
+    from nasby import db, public
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -143,7 +143,7 @@ def test_an_address_that_cannot_be_reached(nas):
 
 
 def test_typed_then_picked_then_the_one_on_then_as_before(nas):
-    from onenas import config
+    from nasby import config
     assert nas.address() == {"url": "", "by": ""}
     nas.ways({"cloudflare": {"url": "https://c.example.com", "step": "on"}, "pangolin": {"url": "https://p.example.com", "step": "on"}})
     assert nas.address() == {"url": "https://c.example.com", "by": "cloudflare"}
@@ -160,15 +160,15 @@ def test_typed_then_picked_then_the_one_on_then_as_before(nas):
     assert nas.address()["by"] == "cloudflare"
     nas.ways({"cloudflare": {"url": "https://c.example.com", "step": "route"}})
     assert nas.address()["by"] == ""
-    nas.ways({"tailscale": {"url": "https://onenas.tail1.ts.net"}}, on=("tailscale",))
+    nas.ways({"tailscale": {"url": "https://nasby.tail1.ts.net"}}, on=("tailscale",))
     assert nas.address() == {"url": "", "by": ""}
 
 
 def test_links_get_the_public_address_and_phones_do_not(nas):
-    from onenas import config
+    from nasby import config
     made = nas.post("/api/shares", json={"path": "Pub"}).json()
     assert made["url"].startswith("http://testserver/s/") and made["reach"] == "private"
-    config.SHARE_URL, config.ONENAS_URL = ADDRESS, "http://192.168.1.10:8484"
+    config.SHARE_URL, config.NASBY_URL = ADDRESS, "http://192.168.1.10:8484"
     made = nas.post("/api/shares", json={"path": "Pub"}).json()
     drop = nas.post("/api/upload-links", json={"folder": "Pub/In"}).json()
     assert made["url"].startswith(ADDRESS + "/s/") and drop["url"].startswith(ADDRESS + "/u/") and (made["reach"], drop["reach"]) == ("public", "public")
@@ -179,7 +179,7 @@ def test_links_get_the_public_address_and_phones_do_not(nas):
 
 
 def test_the_share_box_and_the_owners_test(nas):
-    from onenas import config
+    from nasby import config
     r = nas.get("/api/shares/address").json()
     assert r == {"url": "", "by": "", "reach": "private", "can_set": True, "check": None}
     assert nas.post("/api/shares/address/check").status_code == 409
@@ -201,7 +201,7 @@ def test_the_share_box_and_the_owners_test(nas):
 
 
 def test_the_address_is_a_setting(nas):
-    from onenas import config, setup
+    from nasby import config, setup
     assert setup.ADDRESSES["share_url"] == ("The address for shared links", "https://share.example.com")
     r = nas.put("/api/settings", json={"share_url": "https://share.example.com/"})
     assert r.status_code == 200 and config.SHARE_URL == ADDRESS and r.json()["values"]["share_url"] == ADDRESS
@@ -212,7 +212,7 @@ def test_the_address_is_a_setting(nas):
 def test_an_address_that_fails_is_tried_again_soon(nas, monkeypatch):
     """A new address often takes a few minutes to work: whoever is looking at the page sees it when it does."""
     from datetime import datetime, timedelta, timezone
-    from onenas import accounts, db, public
+    from nasby import accounts, db, public
     out = Outside()
     out.how = "404"
 

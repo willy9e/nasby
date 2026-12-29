@@ -106,7 +106,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
             let had = OSAllocatedUnfairLock<String?>(initialState: nil)
             let file = try await nas.client.download(nas.client.fileURL(id), expecting: item.documentSize?.int64Value,
                                                      progress: { progress.completedUnitCount = Int64($0 * 99) },
-                                                     answered: { reply in had.withLock { $0 = reply.value(forHTTPHeaderField: "X-OneNAS-State") } })
+                                                     answered: { reply in had.withLock { $0 = NasbyClient.state(in: reply) } })
             if let state = had.withLock({ $0 }) { FilesOpened().keep(state, for: id, as: item.itemVersion.contentVersion) }
             return (file, item)
         }

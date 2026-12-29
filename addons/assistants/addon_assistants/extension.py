@@ -10,7 +10,7 @@ import io
 import json
 import zipfile
 
-from onenas import __version__
+from nasby import __version__
 
 # Plain Node, no packages: runs wherever the Claude app has Node 18 or later.
 JS = r'''// Nasby's Claude extension: passes each MCP message from the Claude app on to Nasby, and each answer back.

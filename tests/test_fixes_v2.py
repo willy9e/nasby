@@ -15,7 +15,7 @@ from conftest import ROOT, add_addons, client, reset_db
 
 @pytest.fixture()
 def cl():
-    from onenas import memo, tasks
+    from nasby import memo, tasks
     reset_db()
     tasks._now.clear(); tasks._did.clear(); tasks._counts.clear(); tasks._last_detail.clear()
     memo.forget()
@@ -25,7 +25,7 @@ def cl():
 
 def _add(path, **cols):
     """A file in the index, read already. Its id."""
-    from onenas import db
+    from nasby import db
     cols = {"path": path, "name": os.path.basename(path), "ext": os.path.splitext(path)[1], "size": 10, "status": "done", **cols}
     with db.connect() as c:
         return c.execute(f"INSERT INTO items ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) RETURNING id", list(cols.values())).fetchone()["id"]
@@ -33,16 +33,16 @@ def _add(path, **cols):
 
 def _tasks(cl):
     """Tasks' rows by job, counted now (what's waiting is kept for a few seconds between two looks)."""
-    from onenas import memo
+    from nasby import memo
     memo.forget()
     return {t["key"]: t for t in cl.get("/api/tasks").json()["tasks"]}
 
 
 # ---------------------------------------------------------------- how far they've got
-def test_watching_how_far_it_got_isnt_using_onenas(cl, monkeypatch):
+def test_watching_how_far_it_got_isnt_using_nasby(cl, monkeypatch):
     """Settings asks every second or two while a model downloads, and the iPhone app while there's something
     to go. Each time counted as somebody using Nasby, and the work they were watching held off for that."""
-    from onenas import background, db
+    from nasby import background, db
 
     def held_off_by(path):
         monkeypatch.setattr(background, "_last_seen", 0.0)
@@ -55,12 +55,12 @@ def test_watching_how_far_it_got_isnt_using_onenas(cl, monkeypatch):
     assert held_off_by("/api/pictures/search?q=dog") and held_off_by("/api/browse")        # somebody searching or looking around is using it
 
 
-def test_a_page_that_asks_again_by_itself_isnt_somebody_using_onenas(cl, monkeypatch):
+def test_a_page_that_asks_again_by_itself_isnt_somebody_using_nasby(cl, monkeypatch):
     """Status left open on a wall (it can refresh every 15 seconds), or Import watched for an evening, counted as
     somebody using Nasby each time: thumbnails, faces and search by meaning did one batch a minute meanwhile."""
     from types import SimpleNamespace
 
-    from onenas import api, background, db
+    from nasby import api, background, db
 
     def held_off_by(use):
         monkeypatch.setattr(background, "_last_seen", 0.0)
@@ -81,7 +81,7 @@ BILL = "Statement for March 2026. Total amount due $131.60."
 
 def test_whats_to_go_is_counted_only_while_its_being_done(cl, monkeypatch):
     """Search by meaning was counted after it was turned off too, photo search without its model too. Neither job works then."""
-    from onenas import config, meaning, pictures
+    from nasby import config, meaning, pictures
     _add("Docs/bill.pdf", text_content=BILL)
     _add("Photos/dog.jpg")
     for part, switch, path in ((meaning, "MEANING_SEARCH", "/api/meaning"), (pictures, "PICTURE_SEARCH", "/api/pictures")):
@@ -102,7 +102,7 @@ class Net:
 
     def __init__(self, monkeypatch, folder):
         import requests
-        from onenas import meaning
+        from nasby import meaning
         self.files = {"nomic-embed-text-v1.5.onnx": b"the model " * 900, "nomic-embed-text-v1.5.txt": b"roof\n##ing\n" * 90}
         self.folder, self.asked, self.began, self.two = folder, [], threading.Event(), threading.Event()
         monkeypatch.setenv("MEANING_MODEL", str(folder))
@@ -137,7 +137,7 @@ class Net:
 def test_two_downloads_of_one_model_dont_write_into_the_same_file(monkeypatch, tmp_path):
     """The second emptied the file the first was writing, whichever was done first took it away, and the other
     ended in "No such file or directory"."""
-    from onenas import meaning
+    from nasby import meaning
     net, wrong = Net(monkeypatch, tmp_path), []
 
     def fetch():
@@ -158,7 +158,7 @@ def test_two_downloads_of_one_model_dont_write_into_the_same_file(monkeypatch, t
 def test_setting_up_the_ai_and_turn_on_share_one_download(monkeypatch, tmp_path, first):
     """Setting up the AI on this NAS downloads search by meaning's model as its last step, without a look at whether
     Settings is at it. The one that lost said "No such file or directory": the AI's set-up stopped there, or Turn on did."""
-    from onenas import config, meaning
+    from nasby import config, meaning
     reset_db()
     monkeypatch.setenv("STATE_DIR", str(tmp_path / "state"))
     for k in ("OLLAMA_URL", "OLLAMA_MODEL", "VISION_MODEL", "SENSITIVE_CHECK", "MEANING_SEARCH"):
@@ -189,7 +189,7 @@ def test_what_went_wrong_is_over_once_the_model_is_here(cl, monkeypatch, tmp_pat
     """The line dropped under Turn on, and the AI's set-up, which had waited for it, got the model after all: Settings
     said "On", and beside it "Couldn't download it", until Nasby was restarted."""
     import requests
-    from onenas import config, meaning
+    from nasby import config, meaning
     monkeypatch.setattr(config, "MEANING_SEARCH", True)
     net = Net(monkeypatch, tmp_path)
 
@@ -232,7 +232,7 @@ class Together(dict):
 
 @pytest.mark.parametrize("which", ["search by meaning", "photo search", "the graphics chip"])
 def test_pressed_twice_at_the_same_instant_one_download_starts(monkeypatch, which):
-    from onenas import meaning, pictures
+    from nasby import meaning, pictures
     enough = threading.Event()
 
     def download(*a):
@@ -260,9 +260,9 @@ def test_pressed_twice_at_the_same_instant_one_download_starts(monkeypatch, whic
 
 
 # ---------------------------------------------------------------- Tasks
-def test_tasks_says_which_jobs_wait_while_onenas_is_in_use(cl, monkeypatch):
+def test_tasks_says_which_jobs_wait_while_nasby_is_in_use(cl, monkeypatch):
     """Sorting the library and learning what's in photos wait for a quiet moment as thumbnails do, but Tasks said "Next in line"."""
-    from onenas import config, db, pictures, tasks
+    from nasby import config, db, pictures, tasks
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
     monkeypatch.setattr(pictures, "ready", lambda: True)
     _add("Photos/dog.jpg")
@@ -273,7 +273,7 @@ def test_tasks_says_which_jobs_wait_while_onenas_is_in_use(cl, monkeypatch):
         t = _tasks(cl)
         assert {k: (t[k]["state"], t[k]["why"]) for k in ("thumbs", "library", "pictures")} == dict.fromkeys(("thumbs", "library", "pictures"), ("waiting", why))
     # the jobs that come after the wait in the worker's two loops, and no others. "small" is many jobs, most of them before it
-    w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     held = set()
     for loop in ("connections_loop", "long_loop"):
         after = w.split(f"def {loop}():")[1].split("\ndef ")[0].split("background.wait_while_busy(conn)")[1]
@@ -283,7 +283,7 @@ def test_tasks_says_which_jobs_wait_while_onenas_is_in_use(cl, monkeypatch):
 
 def test_tasks_counts_the_files_search_by_meaning_has_still_to_learn(cl, monkeypatch):
     """Turned on with thousands of files read before: Tasks had the job under "Done for now", without a number or the time left."""
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     monkeypatch.setattr(config, "MEANING_SEARCH", True)
     monkeypatch.setattr(meaning, "ready", lambda: True)
     monkeypatch.setattr(meaning, "vector", lambda text, kind="document": [0.1] * config.EMBED_DIM)
@@ -307,8 +307,8 @@ def test_tasks_counts_the_files_search_by_meaning_has_still_to_learn(cl, monkeyp
 def test_tasks_follows_when_smart_features_are_turned_on_and_off(cl, monkeypatch):
     """What's waiting is kept until a file changes, and turning them on changes none: looked at just before, Tasks went
     on saying "Done for now" of both. Of search by meaning it also said that when it isn't set up at all."""
-    from onenas import config, meaning, pictures, reading
-    monkeypatch.setenv("ONENAS_MEMO", "1")                                                   # kept, as on a NAS
+    from nasby import config, meaning, pictures, reading
+    monkeypatch.setenv("NASBY_MEMO", "1")                                                   # kept, as on a NAS
     _add("Docs/bill.pdf", text_content=BILL)
     _add("Photos/dog.jpg")
     here = {"model": False}
@@ -334,9 +334,9 @@ def test_tasks_follows_when_smart_features_are_turned_on_and_off(cl, monkeypatch
 def test_tasks_says_what_isnt_set_up_when_a_model_or_the_ai_is_missing(cl, monkeypatch):
     """Turned on, but nobody can do it here. A settings file brings photo search to a new NAS without its model: "Done for now".
     Checking for sensitive photos is on from the start, and without an AI to look at them it was "Next in line" for good."""
-    from onenas import config, db, media_text, pictures, reading, sensitive
-    from onenas.connectors import immich
-    monkeypatch.setenv("ONENAS_MEMO", "1")                                                   # kept, as on a NAS
+    from nasby import config, db, media_text, pictures, reading, sensitive
+    from nasby.connectors import immich
+    monkeypatch.setenv("NASBY_MEMO", "1")                                                   # kept, as on a NAS
     monkeypatch.setattr(immich, "enabled", lambda: True)
     for switch in ("PICTURE_SEARCH", "SENSITIVE_CHECK", "PHOTO_CAPTIONS"):
         monkeypatch.setattr(config, switch, True)

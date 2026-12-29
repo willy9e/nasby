@@ -142,7 +142,12 @@ struct OptionsKept: Codable, Equatable {
     func isLockedOff(_ name: String) -> Bool { fixed?["menu.hidden"]?.words.contains(name) ?? false }
 
     static func load(from defaults: UserDefaults) -> OptionsKept? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(OptionsKept.self, from: $0) }
+        guard var kept = defaults.data(forKey: key).flatMap({ try? JSONDecoder().decode(OptionsKept.self, from: $0) }) else { return nil }
+        // Kept by an earlier version of the app
+        kept.said = Before.renaming(kept.said, Before.options)
+        kept.fixed = kept.fixed.map { Before.renaming($0, Before.options) }
+        kept.unsent = Before.renaming(kept.unsent, Before.options)
+        return kept
     }
 
     func save(to defaults: UserDefaults) { defaults.set(try? JSONEncoder().encode(self), forKey: Self.key) }
@@ -343,7 +348,7 @@ enum Options {
         "status.refresh": .number(0),
 
         "apps.hide_stopped": .flag(false),
-        "apps.hide_onenas": .flag(false),
+        "apps.hide_nasby": .flag(false),
         "apps.group": .flag(true),
         "apps.pins": .list([]),
         "apps.alerts": .flag(false),

@@ -1,4 +1,4 @@
-<p align="center"><img src="app/onenas/static/brand/mark.svg" width="96" alt=""></p>
+<p align="center"><img src="app/nasby/static/brand/mark.svg" width="96" alt=""></p>
 
 <h1 align="center">Nasby</h1>
 
@@ -48,7 +48,7 @@ Recipes, Emergency binder, Travel, Resumes, Shipping, Remote access, Assistants 
 
 | | |
 |---|---|
-| **Required** | A NAS or Linux machine with Docker and Docker Compose. Synology (DSM 7.2+), UGREEN, QNAP, Asustor, TerraMaster, Unraid, TrueNAS SCALE, OpenMediaVault and plain Linux all work, on Intel/AMD or ARM. 4 GB of RAM or more. |
+| **Required** | A NAS or Linux machine with Docker and Docker Compose 2.3 or newer. Synology (DSM 7.2+), UGREEN, QNAP, Asustor, TerraMaster, Unraid, TrueNAS SCALE, OpenMediaVault and plain Linux all work, on Intel/AMD or ARM. 4 GB of RAM or more. |
 | **Better with** | The [AI add-on](#recognizing-and-reading-with-and-without-ai): on the NAS itself with 8 GB of RAM or more, or with [Ollama](https://ollama.com) on another computer on your network (a Mac with Apple Silicon or a PC with a GPU is ideal). Everything but Ask, written summaries and reading hard scans works without it. |
 | **Optional** | [Immich](https://immich.app) for photos and videos. A speech-to-text server ([speaches](https://github.com/speaches-ai/speaches), whisper.cpp's server or LocalAI) for transcripts. |
 
@@ -75,17 +75,17 @@ kept.
 ### Option 2: paste a YAML file into your NAS's Docker app
 
 For UGREEN's Docker app, Synology's Container Manager, Portainer and others that take a Docker Compose
-file. No SSH and nothing to download first.
+file. No SSH and nothing to download first. It needs Docker Compose 2.3 or newer, as option 1 does.
 
-1. In the Docker app, create a project (Portainer calls it a stack) named `onenas-install`.
-2. Paste this in ([`onenas-install.yml`](onenas-install.yml)) and change the lines marked `<--`:
+1. In the Docker app, create a project (Portainer calls it a stack) named `nasby-install`.
+2. Paste this in ([`nasby-install.yml`](nasby-install.yml)) and change the lines marked `<--`:
 
 ```yaml
-# Installs Nasby from your NAS's Docker app: paste this in as a new project called onenas-install,
-# change the lines marked "<--" and start it. It sets everything up in APPDATA/onenas, starts Nasby's
+# Installs Nasby from your NAS's Docker app: paste this in as a new project called nasby-install,
+# change the lines marked "<--" and start it. It sets everything up in APPDATA/nasby, starts Nasby's
 # own containers and then stops, which is normal: its log ends with the address to open.
 # Start it again any time to repair Nasby or bring it up to date; your settings and index are kept.
-name: onenas-install
+name: nasby-install
 services:
   install:
     image: docker:29-cli
@@ -94,7 +94,7 @@ services:
     environment:
       NAS_ROOT: /volume1/your-folder      # <-- the folder to organize
       APPDATA: /volume1/docker            # <-- where your containers keep their data (it has to exist)
-      ONENAS_PORT: "8484"                 # <-- the port for the web page
+      NASBY_PORT: "8484"                  # <-- the port for the web page
       TZ: UTC                             # <-- your time zone, like America/New_York
       NONINTERACTIVE: "1"
     volumes:
@@ -115,9 +115,9 @@ services:
 3. Start it. The first time takes 5 to 15 minutes; the project's log shows how far it is and ends with
    the address to open, `http://your-nas:8484`.
 
-`onenas-install` then stops, and Nasby runs in containers of its own, in a project called `onenas`. You
-can delete `onenas-install`, or keep it and start it again to repair Nasby. Updates install from
-Settings → Updates.
+`nasby-install` then stops, and Nasby runs in containers of its own, in a project called `nasby`. You
+can delete `nasby-install`, or keep it and start it again to repair Nasby. Updates install from
+Settings → Updates. An install from before 0.40.0 is in a folder called `onenas`, with its containers in a project of that name, and stays so when it updates.
 
 - **On a UGREEN**, a shared folder is `/volume1/<its name>`. Your personal folder is `/home/<you>`: to
   organize that one, also add `- /home:/home` under `volumes:`.
@@ -130,11 +130,15 @@ Settings → Updates.
 ### Option 3: by hand on any Linux machine
 
 ```bash
-git clone https://github.com/willy9e/onenas.git /opt/onenas && cd /opt/onenas
+git clone https://github.com/willy9e/onenas.git /opt/nasby && cd /opt/nasby
 cp .env.example .env && nano .env          # NAS_ROOT, APPDATA=/opt, DB_PASSWORD, VOLUME_ROOT, TZ
 mkdir -p postgres cache state
+sh scripts/upgrade-env.sh .                # sizes the document reader for this machine
 docker compose up -d --build
 ```
+
+To bring it up to date by hand, run `git pull`, then the last two lines again. Don't leave out
+`upgrade-env.sh`: it writes into `.env` what a newer `docker-compose.yml` no longer takes for granted.
 
 ## Recognizing and reading, with and without AI
 
@@ -216,7 +220,7 @@ Settings → Updates won't offer 0.1.0 or later. Run `install.sh` once; your set
 Running your own fork? Set `UPDATE_REPO=you/your-fork` (and `UPDATE_BRANCH` if it isn't `main`) in
 `.env` and run `docker compose up -d`. The update source can only be set there, not in the web page,
 so a signed-in session can't point the updater at someone else's code. A private repository needs a
-GitHub token with read-only "Contents" access (Settings → Updates).
+GitHub token with read-only "Contents" access (Settings → Updates). Setting names from before 0.40.0 that start with `ONENAS_` still work.
 
 ## Backups
 
@@ -226,7 +230,7 @@ already do. The newest 14 are kept in `backups` inside Nasby's folder. Status sh
 one and has a **Back up now** button.
 
 Put them on a different disk or share so a failed drive can't take them too: set
-`BACKUP_DIR=/volume2/backups/onenas` in `.env` and run `install.sh` again. `BACKUP_HOUR` and
+`BACKUP_DIR=/volume2/backups/nasby` in `.env` and run `install.sh` again. `BACKUP_HOUR` and
 `BACKUP_KEEP` change when it runs and how many it keeps. The files hold your settings,
 including saved keys, so they're readable only by root, or by the user you run Nasby as (`PUID`).
 
@@ -237,15 +241,15 @@ know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last 
 ### Putting a backup back
 
 Settings → Backups → Move to a new NAS lists the backups on this NAS, each with **Put back**. What
-Nasby has now is kept, so you can go back to it.
+Nasby has now is kept, so you can go back to it. Backups from before 0.40.0 are called `onenas-<date>.dump` and are restored the same way.
 
 If you can't get to that page, ask the backup service for it yourself, with the name the backup has in
 `backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
 ```bash
-cd /volume1/docker/onenas
+cd /volume1/docker/nasby          # onenas on an install from before 0.40.0
 sudo docker compose up -d backup
-echo onenas-2026-12-20_0300.dump | sudo tee state/restore-request
+echo nasby-2026-12-20_0300.dump | sudo tee state/restore-request
 ```
 
 It starts within seconds. `cat state/restore-status.json` shows how it's going: `swapped` or `done` means
@@ -253,7 +257,7 @@ it's in place, `failed` says why it isn't, and nothing was changed then. Sign in
 backup and say in Settings → Backups that your files are here, and Nasby scans again. With `undo` for a
 name, it goes back to what was there before.
 
-On a new NAS, before installing: create Nasby's folder (for example `/volume1/docker/onenas`), and
+On a new NAS, before installing: create Nasby's folder (for example `/volume1/docker/nasby`), and
 copy the backup's `.env` into it as `.env` (it has the database password and names the backup
 expects). `BACKUP_DIR` in it names the backup folder of the old NAS: change it if that's to be
 somewhere else here, and copy the `.dump` into that folder, which is where the backup service looks.
@@ -264,7 +268,7 @@ Then run `install.sh`, which keeps that `.env`, and put the backup back as above
 Settings → Backups → Settings file downloads your settings, filing rules, saved searches, Review
 views, properties and playlists as one file, and loads one back in (for example into a fresh
 install). Passwords and keys go in only if you choose, encrypted with a passphrase. Each backup also
-keeps a copy without them, as `onenas-<date>.settings.json`.
+keeps a copy without them, as `nasby-<date>.settings.json`.
 
 ### Off-site backup
 
@@ -283,7 +287,7 @@ export RCLONE_CONFIG_SAFE_TYPE=crypt RCLONE_CONFIG_SAFE_REMOTE=off:<bucket>/<fol
   RCLONE_CONFIG_SAFE_FILENAME_ENCRYPTION=off RCLONE_CONFIG_SAFE_DIRECTORY_NAME_ENCRYPTION=false \
   RCLONE_CONFIG_SAFE_PASSWORD=$(rclone obscure '<your passphrase>')
 rclone ls safe:                          # the backups there
-rclone copy safe: ./restore --include 'onenas-2026-12-21_0300.*'
+rclone copy safe: ./restore --include 'nasby-2026-12-21_0300.*'
 ```
 
 Then restore the `.dump` and `.env` as described above. Without the passphrase they can't be read.
@@ -298,7 +302,7 @@ when nothing on it can be read for a day though its folders still show. `INTEGRI
 often files are re-read, 0 stops it.
 
 Nasby also keeps a copy of each version of your PDFs and Office documents (`VERSIONS_KEEP`, 10
-per file; files up to `VERSIONS_MAX_MB`, 25 MB) in `.onenas-versions` in your files folder, stored
+per file; files up to `VERSIONS_MAX_MB`, 25 MB) in `.nasby-versions` in your files folder, stored
 once per content. Open or put back a version from a file's details; a damaged file can be put back
 from one. Settings → Backups shows the space used; `VERSIONS=off` stops it. These copies are on the
 same disk, so they aren't a backup.
@@ -554,7 +558,7 @@ Docker's socket, reads all this; the web container still has none.
   elsewhere, use [Remote access](#away-from-home). Don't forward it to the internet.
 - Forgot the password? Set up Settings → Accounts → Password reset by email beforehand, then use
   "Forgot password?" on the sign-in page. Or, in the Nasby folder on the NAS, run
-  `docker compose exec web python -m onenas.reset_password`.
+  `docker compose exec web python -m nasby.reset_password`.
   To send the codes from your own domain through Cloudflare, see
   [Email from your own domain](#email-from-your-own-domain).
 - Sign-ins last 30 days. Signing out, or changing the password (which needs the current one),
@@ -608,7 +612,7 @@ there only while it's turned on, and nothing is opened on your router.
 | **Pangolin** | Anyone can open shared links | The same, through a server you rent or their cloud | |
 
 - **Tailscale**: press Connect, sign in to Tailscale once, and Nasby gets an address like
-  `https://onenas.tail1234.ts.net`. That's a real https address, so passkeys (Face ID, Touch ID, Windows
+  `https://nasby.tail1234.ts.net`. That's a real https address, so passkeys (Face ID, Touch ID, Windows
   Hello), offline files and adding Nasby to a phone's home screen work there. If your network doesn't have
   HTTPS certificates on yet, the page gives you the link to turn them on. Tailscale signs machines out
   every few months unless you choose "Disable key expiry" for Nasby there; Coming up reminds you.
@@ -621,7 +625,7 @@ there only while it's turned on, and nothing is opened on your router.
   press "Test it", and says what's in the way.
 
 **Doing it yourself.** With Tailscale already on the NAS, `tailscale serve --bg http://127.0.0.1:8484` gives
-Nasby an https address too. Behind that or any reverse proxy of your own, set `ONENAS_TRUSTED_PROXIES` in
+Nasby an https address too. Behind that or any reverse proxy of your own, set `NASBY_TRUSTED_PROXIES` in
 `.env` to the address the proxy has for Nasby (for example `172.18.0.1`, or a network like
 `172.18.0.0/16`). Nasby then tells visitors apart by what the proxy says in `X-Forwarded-For`; without it,
 five wrong passwords from anyone lock out everyone who comes in that way.
@@ -670,7 +674,7 @@ the reader reads one to four files at once by its processor and memory (`READER_
 ```bash
 pip install -r app/requirements.txt pytest httpx2 reportlab
 # needs Postgres with pgvector, plus poppler, tesseract, ghostscript, ffmpeg, librsvg, 7zip
-ONENAS_TESTS=1 DATABASE_URL=postgresql://onenas:onenas@localhost:5432/onenas pytest -q tests   # wipes that database
+NASBY_TESTS=1 DATABASE_URL=postgresql://nasby:nasby@localhost:5432/nasby pytest -q tests   # wipes that database
 ```
 
 The tests use fake Tika, Ollama, Immich, GitHub, IMAP and speech-to-text servers, so they run
@@ -680,7 +684,7 @@ TypeScript on the front end.
 ### The web code
 
 The browser code is in `app/web/src`, one module per page, written in TypeScript with strict
-checks (no `any`). esbuild bundles it into `app/onenas/static/app.js`, `login.js` and `theme.js`.
+checks (no `any`). esbuild bundles it into `app/nasby/static/app.js`, `login.js` and `theme.js`.
 Those files aren't in git: the Docker image builds them, so the NAS needs nothing extra.
 To work on it (Node 20 or newer):
 
@@ -691,23 +695,23 @@ npm run check   # type check
 npm run build   # or: npm run watch, to rebuild on save
 ```
 
-What the server sends back is declared once, in `app/onenas/schemas.py`. The browser's types
+What the server sends back is declared once, in `app/nasby/schemas.py`. The browser's types
 are made from it (`app/web/src/api-types.ts`), and while the tests run every reply is checked
 against it: a missing, extra or wrongly typed field fails the test that got it. After changing a
 reply, update `schemas.py` and run `python app/web/tools/gen_api_types.py`. Nothing is checked on
 the NAS itself.
 
 The Python is type checked too (`cd app && mypy`, also in CI). The API's routes are in
-`app/onenas/routes`, one file per feature.
+`app/nasby/routes`, one file per feature.
 
 `app/web/src/settings-types.ts` lists every setting and its type. It's made from the server's
-settings table: after adding a setting in `app/onenas/config.py`, run
+settings table: after adding a setting in `app/nasby/config.py`, run
 `python app/web/tools/gen_settings.py`. A test fails if you forget.
 
 The map uses [Leaflet](https://leafletjs.com) (BSD-2) and Leaflet.markercluster (MIT), and the video
-player [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0), bundled in `app/onenas/static/vendor`.
+player [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0), bundled in `app/nasby/static/vendor`.
 Photo search uses OpenAI's CLIP (MIT), downloaded when you turn it on; its word list is bundled. Search by meaning uses nomic-embed-text v1.5 (Apache-2.0), also downloaded when you turn it on. Map tiles © OpenStreetMap contributors. The
-[Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1) is bundled in `app/onenas/static/fonts`.
+[Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1) is bundled in `app/nasby/static/fonts`.
 
 ## License
 

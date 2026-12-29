@@ -15,7 +15,7 @@ NEW = "Lantern-Orchard-Velvet-58"
 @pytest.fixture()
 def env(monkeypatch):
     reset_db()
-    from onenas import auth, config, db, mailer
+    from nasby import auth, config, db, mailer
     db.init(); auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
     config.SETUP_DONE = False; config.invalidate()
@@ -36,7 +36,7 @@ def env(monkeypatch):
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
@@ -50,7 +50,7 @@ def _confirm(cl, sent, addr="me@example.org"):
 
 
 def test_reset_by_email(env):
-    from onenas import auth, db
+    from nasby import auth, db
     cl, sent = env
     anon = _tc()
     # not set up: says the same as when it is, and sends nothing
@@ -93,7 +93,7 @@ def test_reset_by_email(env):
 
 
 def test_codes_run_out_and_lock_out(env):
-    from onenas import auth, db, reset
+    from nasby import auth, db, reset
     cl, sent = env
     _confirm(cl, sent)
     anon = _tc()
@@ -121,7 +121,7 @@ def test_codes_run_out_and_lock_out(env):
 
 
 def test_two_step_still_needed(env):
-    from onenas import auth, twofa
+    from nasby import auth, twofa
     cl, sent = env
     _confirm(cl, sent)
     st = cl.post("/api/security/2fa/start", json={"password": GOOD}).json()
@@ -142,7 +142,7 @@ def test_other_accounts_and_turning_off(env):
     cl, sent = env
     _confirm(cl, sent)
     cl.post("/api/accounts", json={"name": "Sam", "password": "Another-Good-Pass-77", "role": "editor"})
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     sam = _tc(); sam.post("/api/login", json={"name": "Sam", "password": "Another-Good-Pass-77"})
     for path in ("/api/reset/email", "/api/reset/email/remove", "/api/reset/email/confirm"):
@@ -155,7 +155,7 @@ def test_other_accounts_and_turning_off(env):
 
 
 def test_reset_on_the_nas(env, monkeypatch):
-    from onenas import auth, config, reset_password
+    from nasby import auth, config, reset_password
     cl, _ = env
     answers = iter(["short", "short", NEW, NEW])
     monkeypatch.setattr(reset_password.getpass, "getpass", lambda prompt="": next(answers))
@@ -166,7 +166,7 @@ def test_reset_on_the_nas(env, monkeypatch):
 
 
 def test_mailer_uses_tls_and_the_import_account(monkeypatch):
-    from onenas import config, mailer
+    from nasby import config, mailer
     monkeypatch.setattr(config, "SMTP_HOST", ""); monkeypatch.setattr(config, "SMTP_USER", ""); monkeypatch.setattr(config, "SMTP_PASSWORD", "")
     monkeypatch.setattr(config, "SMTP_FROM", ""); monkeypatch.setattr(config, "SMTP_PORT", 587)
     monkeypatch.setattr(config, "MAIL_HOST", "imap.gmail.com"); monkeypatch.setattr(config, "MAIL_USER", "me@gmail.com")
@@ -193,7 +193,7 @@ CF = "smtp.mx.cloudflare.net"
 
 def test_cloudflares_values_save_and_send_over_tls(env, monkeypatch):
     """What the "Cloudflare" choice saves (its server, port 465 and the user name api_token) is an account like any other."""
-    from onenas import config, db, mailer
+    from nasby import config, db, mailer
     cl, _ = env
     monkeypatch.undo()                                                        # the fixture's fake send: here the real one runs
     for name in ("MAIL_HOST", "MAIL_USER", "MAIL_PASSWORD"):

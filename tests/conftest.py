@@ -6,15 +6,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# (the database user keeps the old name: it is the one this Mac's test database has)
 os.environ.setdefault("DATABASE_URL", "postgresql://onenas:onenas@localhost:5432/onenas")
 os.environ.update(
-    DATA_ROOT="/tmp/nas2", TIKA_URL="http://127.0.0.1:9998", CACHE_DIR="/tmp/onenas-cache",
+    DATA_ROOT="/tmp/nas2", TIKA_URL="http://127.0.0.1:9998", CACHE_DIR="/tmp/nasby-cache",
     OLLAMA_URL="http://127.0.0.1:11434", SUGGEST_MIN_CONFIDENCE="0.7",
     IMMICH_URL="http://127.0.0.1:2283", IMMICH_API_KEY="k",
-    ONENAS_CHECK_RESPONSES="1",     # check every API reply against app/onenas/schemas.py
+    NASBY_CHECK_RESPONSES="1",     # check every API reply against app/nasby/schemas.py
     NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost",
-    GITHUB_API="http://127.0.0.1:8777", STATE_DIR="/tmp/onenas-state", UPDATE_REPO="willy9e/onenas",
-    ADDONS_DIR="/tmp/onenas-addons", ONENAS_ADDONS_SRC=os.path.join(ROOT, "addons"),   # add-ons from this checkout
+    GITHUB_API="http://127.0.0.1:8777", STATE_DIR="/tmp/nasby-state", UPDATE_REPO="willy9e/onenas",
+    ADDONS_DIR="/tmp/nasby-addons", NASBY_ADDONS_SRC=os.path.join(ROOT, "addons"),   # add-ons from this checkout
 )
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
@@ -32,13 +33,14 @@ def pytest_ignore_collect(collection_path, config):
 
 
 def pytest_configure(config):
+    os.environ.pop("ONENAS_TESTS", None)       # .env's old names count too (config.env): a test that unsets the new one means it
     """The tests wipe every table in DATABASE_URL. Refuse to run unless that's clearly a test
-    database: its name has "test" in it, or ONENAS_TESTS=1 says you meant it."""
+    database: its name has "test" in it, or NASBY_TESTS=1 says you meant it."""
     from urllib.parse import urlsplit
     name = urlsplit(os.environ["DATABASE_URL"]).path.lstrip("/")
-    if "test" not in name.lower() and os.environ.get("ONENAS_TESTS") != "1":
+    if "test" not in name.lower() and os.environ.get("NASBY_TESTS") != "1":
         pytest.exit(f"The tests delete everything in the database '{name}' at {os.environ['DATABASE_URL']}. "
-                    "Point DATABASE_URL at a throwaway database and set ONENAS_TESTS=1 to confirm.", returncode=2)
+                    "Point DATABASE_URL at a throwaway database and set NASBY_TESTS=1 to confirm.", returncode=2)
 
 HOOKS = []          # requests the fake servers received (notifications, transcripts)
 PIC = "aaaaaaaa-0000-4000-8000-000000000001"
@@ -101,7 +103,7 @@ class Fake(BaseHTTPRequestHandler):
             u = urlsplit(self.path)
             ref = parse_qs(u.query).get("ref", [""])[0]
             sys.path.insert(0, os.path.join(ROOT, "app"))
-            from onenas import __version__
+            from nasby import __version__
             ok = ref == "a" * 40 or (GH_ADDONS["tag"] and ref == f"v{__version__}")
             rel = u.path.split("/contents/addons/", 1)[1]
             full = os.path.realpath(os.path.join(ROOT, "addons", rel))
@@ -117,7 +119,7 @@ class Fake(BaseHTTPRequestHandler):
             return self._send({"ref": "refs/tags/x"}) if GH_ADDONS.get("published", True) else self._send({"message": "Not Found"}, code=404)
         if self.path.startswith("/repos/willy9e/onenas/commits/main"):
             return self._send({"sha": "a" * 40})
-        if self.path.startswith("/repos/willy9e/onenas/contents/app/onenas/__init__.py"):
+        if self.path.startswith("/repos/willy9e/onenas/contents/app/nasby/__init__.py"):
             return self._send(b'__version__ = "9.9.9"\n', "text/plain")
         if self.path.startswith("/repos/willy9e/onenas/contents/CHANGELOG.md"):
             return self._send(b"# Changelog\n\n## Unreleased\n\n## 9.9.9 - 2027-01-01\n- **Big** new thing\n\n## 0.1.0 - 2026-12-20\n- old\n", "text/plain")
@@ -218,13 +220,13 @@ def reset_db():
         names = [r[0] for r in pc.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")]
         if names:
             pc.execute("DROP TABLE IF EXISTS " + ", ".join(f'"{n}"' for n in names) + " CASCADE")
-    if "onenas.addons" in sys.modules:          # the list of added add-ons lived in the tables just dropped
-        sys.modules["onenas.addons"]._cache = (0.0, {})
-    # And what Nasby counted in them is kept for a while, unless ONENAS_TESTS=1: the next test would be told of this one's files
-    if "onenas.memo" in sys.modules:
-        sys.modules["onenas.memo"].forget()
-    if "onenas.routes.search" in sys.modules:
-        sys.modules["onenas.routes.search"]._NAMES.clear()
+    if "nasby.addons" in sys.modules:          # the list of added add-ons lived in the tables just dropped
+        sys.modules["nasby.addons"]._cache = (0.0, {})
+    # And what Nasby counted in them is kept for a while, unless NASBY_TESTS=1: the next test would be told of this one's files
+    if "nasby.memo" in sys.modules:
+        sys.modules["nasby.memo"].forget()
+    if "nasby.routes.search" in sys.modules:
+        sys.modules["nasby.routes.search"]._NAMES.clear()
 
 
 TEST_PASSWORD = "Correct-Horse-42-Battery"
@@ -235,7 +237,7 @@ ALL_ADDONS = ("rentals", "taxes", "household", "ai")
 
 def add_addons(names=ALL_ADDONS):
     """Add add-ons from this checkout's addons/ (after db.init())."""
-    from onenas import db, addons
+    from nasby import db, addons
     with db.connect() as c:
         for xid in names:
             addons.install(c, xid)
@@ -246,7 +248,7 @@ def client(addons=ALL_ADDONS):
     (Nasby always needs one now), or signs in if it's already set. The add-ons named are added
     (from this checkout's addons/), the way an owner adds them on the Add-ons page."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth, config, db
+    from nasby import api, auth, config, db
     db.init()
     auth.reset_limits()
     config.AUTH["hash"] = None
@@ -267,7 +269,7 @@ def look_at_trash(monkeypatch, day=0):
     """The hourly look at the Trash, that many days from now. How many things it deleted for good."""
     import time
     from types import SimpleNamespace
-    from onenas import files
+    from nasby import files
     with monkeypatch.context() as m:
         m.setattr(files, "time", SimpleNamespace(time=lambda: time.time() + day * 86400, monotonic=time.monotonic, sleep=time.sleep))
         return files.empty_old()
@@ -277,7 +279,7 @@ def look_at_trash(monkeypatch, day=0):
 def _os_rename_can_be_stood_in_for(monkeypatch):
     """Tests put something of their own in the place of os.rename, to play a disk that's full or another drive. On Linux a
     move asks the system for a rename that never replaces anything first (organize._noreplace): not while they do."""
-    from onenas import organize
+    from nasby import organize
     real, rename = organize._noreplace, os.rename
     monkeypatch.setattr(organize, "_noreplace", lambda src, dst: os.rename is rename and real(src, dst))
 
@@ -286,14 +288,14 @@ def _os_rename_can_be_stood_in_for(monkeypatch):
 def _sleep_can_be_stood_in_for(monkeypatch):
     """Tests put something of their own in the place of time.sleep, and it's everybody's. The loop that ends films nobody watches
     any more (player._sweep) runs on after the test that played one: it would no longer pause, and be counted with the test's own."""
-    from onenas import player
+    from nasby import player
     monkeypatch.setattr(player, "time", types.SimpleNamespace(**vars(time)))
 
 
 @pytest.fixture(autouse=True)
 def _replies_match_schemas():
-    """Fails the test that got a reply whose shape differs from app/onenas/schemas.py."""
-    from onenas import responses
+    """Fails the test that got a reply whose shape differs from app/nasby/schemas.py."""
+    from nasby import responses
     before = len(responses.MISMATCHES)
     yield
     new = responses.MISMATCHES[before:]
@@ -302,7 +304,7 @@ def _replies_match_schemas():
 
 def pytest_sessionfinish(session):
     """Close the web app's pool of connections: its helpers would still be waiting for work when Python ends, which 3.14 reports as an error."""
-    used = sys.modules.get("onenas.db")
+    used = sys.modules.get("nasby.db")
     if used is not None and used._pool is not None:
         used._pool.close()
 
@@ -310,7 +312,7 @@ def pytest_sessionfinish(session):
 def pytest_terminal_summary(terminalreporter):
     """Which declared replies no test checked (worth a test; not a failure)."""
     try:
-        from onenas import responses, schemas
+        from nasby import responses, schemas
     except Exception:
         return
     unchecked = sorted(f"{m} {p}" for m, p in schemas.ROUTES if (m, p) not in responses.CHECKED)

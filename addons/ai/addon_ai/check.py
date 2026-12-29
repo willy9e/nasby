@@ -3,8 +3,8 @@ import time
 
 import requests
 
-from onenas import config, meaning, targets
-from onenas import selfcheck as sc
+from nasby import config, meaning, targets
+from nasby import selfcheck as sc
 
 from . import ollama
 from .models import NOT_OLLAMA, installed, test_embed
