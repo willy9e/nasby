@@ -634,9 +634,15 @@ struct PickedFile: Transferable {
     @Sendable private static func copy(of received: ReceivedTransferredFile) throws -> PickedFile {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let copy = dir.appendingPathComponent(received.file.lastPathComponent)
+        let copy = dir.appendingPathComponent(name(received.file.lastPathComponent))
         try FileManager.default.copyItem(at: received.file, to: copy)
         return PickedFile(url: copy)
+    }
+
+    /// What it's called in the library. While iOS's own copy of another picture with that name is still there, it
+    /// hands this one over as "IMG_1-<a long code>.HEIC". On the NAS a name that's taken gets a "(2)".
+    static func name(_ given: String) -> String {
+        given.replacingOccurrences(of: #"(?<=.)-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}(?=(\.[^.]*)?$)"#, with: "", options: .regularExpression)
     }
 }
 
