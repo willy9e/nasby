@@ -33,9 +33,16 @@ if os.path.isdir(os.path.join(HERE, "FilesExtension")):
     TARGETS.append(dict(name="FilesExtension", id=i(0x24), product=i(0x34), file="FilesExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
                         groups=["FilesExtension", "Shared"], base=0xC0, lists=0xC8, embed=(i(0xD0), i(0xD1), i(0xD2))))
 APP = TARGETS[0]
+# The Mac app: the same code for another platform, in a target of its own, so that nothing of the iPhone's changes.
+MAC = dict(name="NasbyMac", id=i(0x25), product=i(0x35), file="Nasby.app", kind="application", ptype="wrapper.application",
+           groups=["NasbyMac"], base=0xE0, lists=0xE8)
+TARGETS += [MAC, dict(name="NasbyMacTests", id=i(0x26), product=i(0x36), file="NasbyMacTests.xctest", kind="bundle.unit-test", ptype="wrapper.cfbundle",
+                      groups=["NasbyTests", "NasbyMacTests"], base=0xF0, lists=0xF8, dep=(i(0x84), i(0x85)), host=MAC)]
+# Files of a shared folder that a target leaves out, by folder and then by target
+LEFT_OUT = {"NasbyTests": {"NasbyMacTests": sorted(f for f in os.listdir(os.path.join(HERE, "NasbyTests")) if f.endswith(".swift"))}}
 EXTENSIONS = [t for t in TARGETS if t["kind"] == "app-extension"]
 GROUPS = {"Nasby": i(0x10), "Shared": i(0x11), "NasbyTests": i(0x12), "NasbyUITests": i(0x13), "Config": i(0x14),
-          "ShareExtension": i(0x16), "FilesExtension": i(0x17)}
+          "ShareExtension": i(0x16), "FilesExtension": i(0x17), "NasbyMac": i(0x18), "NasbyMacTests": i(0x19)}
 EMBED = i(0x90)
 
 
@@ -69,6 +76,8 @@ def extension(name, suffix):
     }
 
 
+ON_A_MAC = {"SDKROOT": "macosx", "SUPPORTED_PLATFORMS": "macosx", "MACOSX_DEPLOYMENT_TARGET": "15.0", "COMBINE_HIDPI_IMAGES": "YES"}
+
 BUILD = {
     "Nasby": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon", "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
@@ -83,6 +92,16 @@ BUILD = {
     "NasbyTests": {"GENERATE_INFOPLIST_FILE": "YES", "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID).tests"', "PRODUCT_NAME": '"$(TARGET_NAME)"',
                     "BUNDLE_LOADER": '"$(TEST_HOST)"', "TEST_HOST": '"$(BUILT_PRODUCTS_DIR)/Nasby.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Nasby"'},
     "NasbyUITests": {"GENERATE_INFOPLIST_FILE": "YES", "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID).uitests"', "PRODUCT_NAME": '"$(TARGET_NAME)"', "TEST_TARGET_NAME": "Nasby"},
+    "NasbyMac": {
+        **ON_A_MAC, "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon", "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+        "GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_FILE": '"Config/NasbyMac-Info.plist"', "CODE_SIGN_ENTITLEMENTS": '"Config/NasbyMac.entitlements"',
+        "INFOPLIST_KEY_CFBundleDisplayName": "Nasby", "INFOPLIST_KEY_LSApplicationCategoryType": '"public.app-category.productivity"',
+        "ENABLE_HARDENED_RUNTIME": "YES", "LD_RUNPATH_SEARCH_PATHS": '("$(inherited)", "@executable_path/../Frameworks")',
+        "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID)"', "PRODUCT_NAME": "Nasby", "PRODUCT_MODULE_NAME": "Nasby", "SWIFT_EMIT_LOC_STRINGS": "YES",
+    },
+    "NasbyMacTests": {**ON_A_MAC, "GENERATE_INFOPLIST_FILE": "YES", "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID).mactests"',
+                      "PRODUCT_NAME": '"$(TARGET_NAME)"', "BUNDLE_LOADER": '"$(TEST_HOST)"',
+                      "TEST_HOST": '"$(BUILT_PRODUCTS_DIR)/Nasby.app/Contents/MacOS/Nasby"'},
     "ShareExtension": extension("ShareExtension", "share"),
     "FilesExtension": extension("FilesExtension", "files"),
 }
@@ -146,9 +165,9 @@ PROJECT_LISTS = (i(0x70), i(0x71), i(0x72))
 proxies, deps, build_files = "", "", ""
 for t in TARGETS:
     if "dep" in t:
-        dep, proxy = t["dep"]
-        proxies += f"\t\t{proxy} = {{isa = PBXContainerItemProxy; containerPortal = {PROJ}; proxyType = 1; remoteGlobalIDString = {APP['id']}; remoteInfo = Nasby; }};\n"
-        deps += f"\t\t{dep} = {{isa = PBXTargetDependency; target = {APP['id']}; targetProxy = {proxy}; }};\n"
+        (dep, proxy), host = t["dep"], t.get("host", APP)
+        proxies += f"\t\t{proxy} = {{isa = PBXContainerItemProxy; containerPortal = {PROJ}; proxyType = 1; remoteGlobalIDString = {host['id']}; remoteInfo = {host['name']}; }};\n"
+        deps += f"\t\t{dep} = {{isa = PBXTargetDependency; target = {host['id']}; targetProxy = {proxy}; }};\n"
 for e in EXTENSIONS:
     dep, proxy, bf = e["embed"]
     proxies += f"\t\t{proxy} = {{isa = PBXContainerItemProxy; containerPortal = {PROJ}; proxyType = 1; remoteGlobalIDString = {e['id']}; remoteInfo = {e['name']}; }};\n"
@@ -168,13 +187,20 @@ embed = f"""\t\t{EMBED} /* Embed Foundation Extensions */ = {{
 \t\t}};
 """ if EXTENSIONS else ""
 
-used = ["Nasby", "Shared"] + [e["name"] for e in EXTENSIONS] + ["NasbyTests", "NasbyUITests", "Config"]
-group_refs = "".join(f"\t\t{GROUPS[g]} /* {g} */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = {g}; sourceTree = \"<group>\"; }};\n" for g in used)
+used = ["Nasby", "Shared"] + [e["name"] for e in EXTENSIONS] + ["NasbyTests", "NasbyUITests", "NasbyMac", "NasbyMacTests", "Config"]
+ids = {t["name"]: t["id"] for t in TARGETS}
+left_out = [(g, name, files, i(0x100 + n)) for n, (g, name, files) in enumerate((g, name, files) for g, by in LEFT_OUT.items() for name, files in by.items()) if files]
+exceptions = "".join(f"\t\t{id_} = {{isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = ({''.join(f'{chr(34)}{f}{chr(34)}, ' for f in files)}); target = {ids[name]}; }};\n"
+                     for g, name, files, id_ in left_out)
+def excepting(g):
+    own = "".join(f"{id_}, " for at, _, _, id_ in left_out if at == g)
+    return f"exceptions = ({own}); " if own else ""
+group_refs = "".join(f"\t\t{GROUPS[g]} /* {g} */ = {{isa = PBXFileSystemSynchronizedRootGroup; {excepting(g)}path = {g}; sourceTree = \"<group>\"; }};\n" for g in used)
 products = "".join(f"\t\t{t['product']} /* {t['file']} */ = {{isa = PBXFileReference; explicitFileType = {t['ptype']}; includeInIndex = 0; path = {t['file']}; sourceTree = BUILT_PRODUCTS_DIR; }};\n" for t in TARGETS)
 configs = config(PROJECT_LISTS[1], "Debug", debug, XC) + config(PROJECT_LISTS[2], "Release", release, XC)
 for t in TARGETS:
     configs += config(lists(t)[1], "Debug", BUILD[t["name"]]) + config(lists(t)[2], "Release", BUILD[t["name"]])
-attrs = "".join(f"\t\t\t\t\t{t['id']} = {{CreatedOnToolsVersion = 16.0; {'TestTargetID = ' + APP['id'] + '; ' if 'dep' in t else ''}}};\n" for t in TARGETS)
+attrs = "".join(f"\t\t\t\t\t{t['id']} = {{CreatedOnToolsVersion = 16.0; {'TestTargetID = ' + t.get('host', APP)['id'] + '; ' if 'dep' in t else ''}}};\n" for t in TARGETS)
 nl = "\n"
 
 out = f"""// !$*UTF8*$!
@@ -197,6 +223,9 @@ out = f"""// !$*UTF8*$!
 /* Begin PBXFileReference section */
 {products}\t\t{XC} /* Base.xcconfig */ = {{isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Config/Base.xcconfig; sourceTree = "<group>"; }};
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+{exceptions}/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 {group_refs}/* End PBXFileSystemSynchronizedRootGroup section */
