@@ -1173,7 +1173,7 @@ extension FilesExtra {
                     ShareLink(item: link) { SettingsLabel(title: "Send the link", icon: "square.and.arrow.up") }
                 }
                 Button {
-                    UIPasteboard.general.string = made.url
+                    Clipboard.copy(made.url)
                     copied = true
                 } label: {
                     SettingsLabel(title: copied ? "Copied" : "Copy the link", icon: copied ? "checkmark" : "doc.on.doc")

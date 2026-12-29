@@ -668,7 +668,7 @@ extension Watching {
             works = (height, audio)
             if let pickedSubs {
                 show(subtitles: film.info.subs.first { $0.label == pickedSubs }?.id ?? "")
-            } else if option("library.subs", unset: false) || UIAccessibility.isClosedCaptioningEnabled {
+            } else if option("library.subs", unset: false) || Spoken.wantsCaptions {
                 show(subtitles: Watching.firstSubtitles(film.info.subs, language: Watching.language)?.id ?? "")
             }
         }
@@ -1164,7 +1164,7 @@ extension Watching {
             }
             counting?.cancel()
             // Longer for those who look for "Stop here" by listening or with a switch
-            let wait = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning ? 20 : 8
+            let wait = Spoken.isVoiceOverOn || Spoken.isSwitchControlOn ? 20 : 8
             left = wait
             if let next { AccessibilityNotification.Announcement("Next in \(wait) seconds: \(next.line)").post() }
             counting = Task { [weak self] in

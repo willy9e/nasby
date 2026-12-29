@@ -888,7 +888,7 @@ struct IndexedVolumesView: View {
             guard session.client === client else { return }
             if let why { problem = why }
             guard let text else { return }
-            UIPasteboard.general.string = text
+            Clipboard.copy(text)
             tell("Copied. Paste it into an issue on GitHub if a volume is missing or looks wrong.")
         }
     }

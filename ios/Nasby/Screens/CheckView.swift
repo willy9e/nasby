@@ -251,7 +251,7 @@ struct CheckView: View {
 
     private func copy() {
         guard let checks = checks.value else { return }
-        UIPasteboard.general.string = Self.report(checks, found: run.found, from: "\(NasbyClient.userAgent), iOS \(UIDevice.current.systemVersion)")
+        Clipboard.copy(Self.report(checks, found: run.found, from: "\(NasbyClient.userAgent), iOS \(UIDevice.current.systemVersion)"))
         said = Said("Copied. It has no passwords or keys in it, but it may name other computers' addresses on your network.")
     }
 

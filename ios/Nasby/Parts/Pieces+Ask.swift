@@ -1122,7 +1122,7 @@ extension Asking {
         }
 
         private func copy(_ words: String) -> some View {
-            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = words }
+            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(words) }
         }
     }
 

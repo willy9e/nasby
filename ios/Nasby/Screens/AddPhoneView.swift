@@ -460,7 +460,7 @@ struct AddPhoneView: View {
     }
 
     private func copy(_ value: String) {
-        UIPasteboard.general.string = value
+        Clipboard.copy(value)
         if let made, value.contains(made.key.key) { kept = true }
         said = Said("Copied")
     }
