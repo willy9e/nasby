@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
+
 ## 0.37.0 - 2026-12-28
 
 ### The squid shows that something is loading

@@ -699,6 +699,26 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(HomeView.sure(SuggestionGroup(key: "", n: 3, avgConf: nil, examples: [])), "3")
     }
 
+    /// A suggestion from an assistant that's connected on the web (its Assistants add-on) says whose it is.
+    func testAnAssistantsSuggestionSaysWhoseItIs() {
+        typealias Card = Filing.SuggestionCard
+        let full = "Assistant (Claude on my Mac): A clearer name (it's a recipe)."
+        XCTAssertEqual(Card.source(full), "Assistant")
+        XCTAssertEqual(Card.words(full), "A clearer name (it's a recipe). (Claude on my Mac)")
+        XCTAssertEqual(Card.words("Assistant (Claude (work)): Bills go there."), "Bills go there. (Claude (work))")
+        // What an account that doesn't run Nasby gets
+        XCTAssertEqual(Card.source("Assistant (Claude on my Mac): "), "Assistant")
+        XCTAssertEqual(Card.words("Assistant (Claude on my Mac): "), "(Claude on my Mac)")
+        XCTAssertEqual(Card.order(full), "Assistants’ first, then the most confident")
+
+        for other in ["Rule: Bills", "Assistant manager's contract, so it goes to Work", "files like this one are in Bills", ""] {
+            XCTAssertNotEqual(Card.source(other), "Assistant", other)
+            XCTAssertEqual(Card.order(other), "Most confident first", other)
+        }
+        XCTAssertEqual(Card.order(nil), "Most confident first")
+        XCTAssertEqual(Card.words("Rule: Bills"), "Matched rule Bills")
+    }
+
     @MainActor
     func testDatesComingUp() throws {
         let day = Date(timeIntervalSince1970: 1_798_000_000)
