@@ -153,6 +153,13 @@ struct SettingsView: View {
                 SignOutRow(signingOut: signingOut)
             }
         }
+        #if os(macOS) && DEBUG
+        .modifier(TryOutPage(sheet: "nas") { NASSettingsView() })
+        .modifier(TryOutPage(sheet: "addons") { AddonsView() })
+        .modifier(TryOutPage(sheet: "appearance") { AppearanceView() })
+        .modifier(TryOutPage(sheet: "drives") { SettingGroupView(group: SettingGroup.all[0]) })
+        .modifier(TryOutPage(sheet: "updates") { SettingGroupView(group: SettingGroup.all.first { $0.id == "updates" }!) })
+        #endif
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .bareSheet(isPresented: $readdressing) { AddressEditor() }

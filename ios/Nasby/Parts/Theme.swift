@@ -300,7 +300,18 @@ private struct SideBySide<Content: View>: View {
     private func all(_ section: SectionConfiguration) -> some View {
         // Row by row: put in as a whole, they lose what the page hung on them, such as that one can be taken away, or the
         // color of a button that fills its row
-        Section { ForEach(section.content) { $0 } } header: { section.header.modifier(CloseHeading()) } footer: { section.footer }
+        Section {
+            ForEach(section.content) { $0 }
+            #if os(macOS)
+            footerRow(of: section)
+            #endif
+        } header: {
+            section.header.modifier(CloseHeading())
+        } footer: {
+            #if os(iOS)
+            section.footer
+            #endif
+        }
             .modifier(OwnGap(gap: section.containerValues.gap))
     }
 
@@ -309,6 +320,9 @@ private struct SideBySide<Content: View>: View {
         let rows = part.rows ?? 0..<section.content.count
         return Section {
             ForEach(section.content[rows]) { $0 }
+            #if os(macOS)
+            if rows.upperBound == section.content.count { footerRow(of: section) }
+            #endif
         } header: {
             if rows.lowerBound == 0 {
                 section.header.modifier(CloseHeading())
@@ -318,10 +332,23 @@ private struct SideBySide<Content: View>: View {
                 section.header.modifier(CloseHeading()).opacity(isAlone ? 0 : 1).allowsHitTesting(!isAlone).accessibilityHidden(true)
             }
         } footer: {
+            #if os(iOS)
             if rows.upperBound == section.content.count { section.footer }
+            #endif
         }
         .modifier(OwnGap(gap: section.containerValues.gap))
     }
+
+    #if os(macOS)
+    /// What's said under a section, as a row of its own: a Mac's list gives a footer one line and cuts off the rest.
+    @ViewBuilder private func footerRow(of section: SectionConfiguration) -> some View {
+        if !section.footer.isEmpty {
+            VStack(alignment: .leading) { section.footer }
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+    }
+    #endif
 
     private func styled(@ViewBuilder _ part: () -> some View) -> some View { CardRows(isForm: isForm, rows: part) }
 }
@@ -639,3 +666,16 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS) && DEBUG
+/// The same for a page that only a click leads to.
+struct TryOutPage<Page: View>: ViewModifier {
+    var sheet: String
+    @ViewBuilder var page: Page
+    @State private var isOpen = false
+
+    func body(content: Content) -> some View {
+        content.tryOut(sheet) { isOpen = true }.navigationDestination(isPresented: $isOpen) { page }
+    }
+}
+#endif
