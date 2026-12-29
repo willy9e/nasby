@@ -779,6 +779,7 @@ struct AlbumPlayer: View {
         player.play()
     }
 
+#if os(iOS)
     /// iOS's own player, with its own buttons. It stops when it's taken away for good, and not each time
     /// it goes from the screen: see `begun`.
     private struct SystemPlayer: UIViewControllerRepresentable {
@@ -805,6 +806,7 @@ struct AlbumPlayer: View {
             #endif
         }
     }
+#endif
 }
 
 /// A file on its way out of an album that somebody else shared, one at a time: another takes its

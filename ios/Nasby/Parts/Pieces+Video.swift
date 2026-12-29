@@ -295,7 +295,9 @@ extension Watching {
             guard Self.supported, controller?.playerLayer !== layer else { return }
             let made = AVPictureInPictureController(playerLayer: layer)
             made?.delegate = self
+            #if os(iOS)      // a Mac's window stays on the screen when another app is in front
             made?.canStartPictureInPictureAutomaticallyFromInline = true
+            #endif
             controller = made
             watching = made?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
                 let can = controller.isPictureInPicturePossible
@@ -362,6 +364,7 @@ extension Watching {
         }
     }
 
+#if os(iOS)
     /// The film's picture: a player's layer and nothing else, so the screen can lay its own
     /// controls over it and hand it to Picture in Picture.
     struct Picture: UIViewRepresentable {
@@ -413,6 +416,8 @@ extension Watching {
 
         func updateUIView(_ view: AVRoutePickerView, context: Context) {}
     }
+#endif
+
 }
 
 // MARK: - Over the picture

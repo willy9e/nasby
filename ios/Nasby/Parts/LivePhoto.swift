@@ -38,8 +38,13 @@ struct LivePicture<Still: View>: View {
     /// How it's played. A tap here plays it once through, for whoever can't hold the picture or doesn't see it.
     private var hint: some View {
         let isMissed = motion.state == .missed
+        #if os(iOS)
+        let how = "Live Photo: press and hold to play."
+        #else
+        let how = "Live Photo: point at LIVE, or click here, to play."
+        #endif
         return Button(action: play) {
-            Label(isMissed ? "The Live Photo couldn't be played." : "Live Photo: press and hold to play.", systemImage: "livephoto")
+            Label(isMissed ? "The Live Photo couldn't be played." : how, systemImage: "livephoto")
                 .font(.footnote)
                 .foregroundStyle(isMissed ? Theme.warn : Theme.muted)
                 .multilineTextAlignment(.leading)
@@ -133,6 +138,7 @@ final class LiveMotion {
     }
 }
 
+#if os(iOS)
 /// What the film is drawn on, over the still, and what a finger on that means.
 private struct LiveSurface: UIViewRepresentable {
     let player: AVPlayer
@@ -189,3 +195,4 @@ private struct LiveSurface: UIViewRepresentable {
         face.film.opacity = isMoving ? 1 : 0
     }
 }
+#endif
