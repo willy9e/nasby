@@ -9,6 +9,23 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 - An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
 
+## 0.40.1 - 2026-12-29
+
+### Faster
+- Movies & books opens at once, however big the library is, and lists every title: it stopped at 5,000. Back from a film or a book, you're where you left the list.
+- Home shows sooner, on the web and in the iPhone app.
+- The iPhone app no longer keeps the processor busy while it fetches a file, so big ones come faster. Pictures of documents and books come several at a time.
+- Restarting Nasby no longer measures the whole NAS again when that was done within the last day.
+- Old versions of Nasby's own files no longer pile up in your browser.
+
+### Repaired
+- Pages that update by themselves keep doing so after an answer that didn't come or a while in a hidden tab, and Analytics stays on the screen while the NAS is measured.
+- Files sent from a phone or through an upload link, and PDFs made with the PDF tools, show in What changed.
+- A shared folder with more than 2,000 files shows the rest too, page by page.
+- When the email server refuses a message, Nasby says what it answered.
+- In the iPhone app, music and audiobooks go on by themselves after a call or an alarm.
+- An address with a bare % in it opens instead of leaving the page before it standing.
+
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere

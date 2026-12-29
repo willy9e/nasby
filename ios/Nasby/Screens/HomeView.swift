@@ -427,7 +427,7 @@ struct HomeView: View {
         guard await session.isBack(), let client = session.client else { return }
         let mine = asks
         do {
-            let now = try await client.analytics().shares
+            let now = try await client.stats().shares
             guard !Task.isCancelled, mine == asks, session.client === client else { return }
             withAnimation(space.isEmpty ? .easeOut(duration: 0.2) : nil) { space = now }
         } catch APIError.notSignedIn {

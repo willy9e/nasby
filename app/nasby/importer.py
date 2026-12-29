@@ -1597,11 +1597,3 @@ def cancel():
     with db.connect() as c:
         db.set_state(c, "import_cancel", "1")
     return {"ok": True}
-
-
-def iter_entries(full: str) -> Iterator[Entry]:
-    entries, close = _open(full)
-    try:
-        yield from entries
-    finally:
-        close()

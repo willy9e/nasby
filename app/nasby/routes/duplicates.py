@@ -347,9 +347,13 @@ def folder_pairs(limit: int = Query(40, ge=1, le=200)):
             SELECT a.folder AS a, b.folder AS b, count(*) AS files, sum(a.size)::bigint AS bytes
             FROM f a JOIN f b ON a.hash = b.hash AND a.folder < b.folder
             GROUP BY 1, 2 ORDER BY 4 DESC LIMIT %s""", [hashes, *sp, limit])])
+        # the files directly in each folder, counted in one query for all of them; a folder with none counts 0
+        folders = list({r[k] for r in rows for k in ("a", "b")})
+        counts = {r["folder"]: r["n"] for r in c.execute(f"SELECT {PARENT} AS folder, count(*) AS n FROM items "
+                                                         f"WHERE {PARENT} = ANY(%s){hide} GROUP BY 1", (folders,))}
         out = []
         for r in rows:
-            n = {k: c.execute(f"SELECT count(*) AS n FROM items WHERE {PARENT} = %s{hide}", (r[k],)).fetchone()["n"] for k in ("a", "b")}
+            n = {k: counts.get(r[k], 0) for k in ("a", "b")}
             out.append({**r, "a_files": n["a"], "b_files": n["b"],
                         "a_inside_b": r["files"] >= n["a"], "b_inside_a": r["files"] >= n["b"]})
     return {"pairs": out}

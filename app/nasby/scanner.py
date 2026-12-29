@@ -41,9 +41,24 @@ _pseudo: tuple[float, frozenset[str]] = (0.0, frozenset())
 UNFINISHED = re.compile("(?:" + "|".join(map(re.escape, before.HIDDEN)) + ")" + r"(?:(upload|mail|restore|edit|binder|unpack)-[a-z0-9_]{8}|\d{4}-\d\d-\d\d .+\.(part)|moving-\d+|(?!versions)[a-z0-9_]{8})")
 
 
+_excluded_for: tuple[tuple[str, ...], re.Pattern[str] | None] = ((), None)
+
+
+def _excluded_pattern(patterns: Iterable[str]) -> re.Pattern[str] | None:
+    """The exclude list as one compiled pattern, made again only when the list changes. None for an empty list: joined
+    up, nothing at all would be a pattern that matches every name."""
+    global _excluded_for
+    key = tuple(patterns)
+    made = _excluded_for
+    if made[0] != key:
+        made = _excluded_for = (key, re.compile("|".join(fnmatch.translate(p) for p in key)) if key else None)
+    return made[1]
+
+
 def excluded(name):
     """Is it left out for its name, wherever it is? (What's Nasby's own only at the top: system_here.)"""
-    return name in SYSTEM_DIRS or name.startswith(before.HIDDEN) or any(fnmatch.fnmatch(name, p) for p in config.EXCLUDE)
+    rx = _excluded_pattern(config.EXCLUDE)
+    return name in SYSTEM_DIRS or name.startswith(before.HIDDEN) or (rx is not None and rx.match(name) is not None)
 
 
 def is_text(name: str) -> bool:

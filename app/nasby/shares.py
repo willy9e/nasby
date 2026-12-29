@@ -136,6 +136,7 @@ h1{font-size:22px;margin:0 0 4px;word-break:break-word}.sub{color:#6b6b6f;font-s
 .card{background:#fff;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 24px rgba(0,0,0,.05);overflow:hidden}
 .media{display:flex;justify-content:center;background:#111}.media img,.media video{max-width:100%;max-height:78vh;display:block}
 .media iframe{width:100%;height:78vh;border:0;background:#fff}.bar{display:flex;gap:10px;padding:14px 16px;align-items:center;flex-wrap:wrap}
+.turn a:last-child{margin-left:auto}@media(max-width:760px){.turn .grow{order:-1;flex:0 0 100%}.turn a.btn{padding:11px 16px}}
 a.btn{display:inline-block;padding:8px 16px;border-radius:9px;background:#4b4bc8;color:#fff;text-decoration:none;font-weight:500}
 a.btn.ghost{background:#fff;color:#1d1d1f;box-shadow:0 0 0 1px rgba(0,0,0,.12)}.muted{color:#6b6b6f;font-size:13px}
 ul{list-style:none;margin:0;padding:0}li a{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #eee;color:inherit;text-decoration:none}
@@ -205,7 +206,7 @@ def _media(t, row, share):
 
 
 @router.get("/s/{token}")
-def view(token: str, request: Request, p: str = Query("", max_length=4000), i: int | None = None):
+def view(token: str, request: Request, p: str = Query("", max_length=4000), i: int | None = None, page: int = Query(1, ge=1, le=9999)):
     with db.connect() as c:
         s = _live(c, token)
         if not s:
@@ -232,9 +233,14 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
         subs = c.execute(f"""SELECT * FROM (SELECT split_part(substr(path, %s), '/', 1) AS name, count(*) AS n FROM items
                              WHERE path LIKE %s AND strpos(substr(path, %s), '/') > 0{hide} GROUP BY 1) f ORDER BY lower(name)""",
                          (start, like, start)).fetchall()
-        files = c.execute(f"""SELECT id, name, kind, ext, size, path, mtime, title FROM items
-                              WHERE path LIKE %s AND strpos(substr(path, %s), '/') = 0{hide} ORDER BY lower(name) LIMIT %s""",
-                          (like, start, LIST_MAX)).fetchall()
+        # One filter for the list and for its count: a number mustn't tell of files that the list hides
+        here = f"FROM items WHERE path LIKE %s AND strpos(substr(path, %s), '/') = 0{hide}"
+        before = (page - 1) * LIST_MAX
+        files = c.execute(f"SELECT id, name, kind, ext, size, path, mtime, title {here} ORDER BY lower(name), id LIMIT %s OFFSET %s",
+                          (like, start, LIST_MAX, before)).fetchall()
+        total = len(files)
+        if page > 1 or total == LIST_MAX:
+            total = c.execute(f"SELECT count(*) AS n {here}", (like, start)).fetchone()["n"]
     rel = folder[len(s["path"]):].strip("/")
     crumbs = [f'<a href="/s/{t}">{html.escape(posixpath.basename(s["path"]))}</a>']
     acc = ""
@@ -242,13 +248,23 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
         acc = f"{acc}/{part}".strip("/")
         crumbs.append(f'<a href="/s/{t}?p={quote(acc)}">{html.escape(part)}</a>')
     icon = {"image": "🖼", "video": "🎬", "audio": "🎵", "pdf": "📄"}
-    items = [f'<li><a href="/s/{t}?p={quote((rel + "/" if rel else "") + d["name"])}"><span class="tn">📁</span><span class="grow nm">{html.escape(d["name"])}</span><span class="muted">{d["n"]} file{"s" if d["n"] != 1 else ""}</span></a></li>' for d in subs]
+    items = [f'<li><a href="/s/{t}?p={quote((rel + "/" if rel else "") + d["name"])}"><span class="tn">📁</span><span class="grow nm">{html.escape(d["name"])}</span><span class="muted">{d["n"]} file{"s" if d["n"] != 1 else ""}</span></a></li>' for d in subs if page == 1]
     for f in files:
         tn = f'<img class="tn" src="/s/{t}/t/{f["id"]}" alt="" loading="lazy">' if thumbs.can_thumb(f) else f'<span class="tn">{icon.get(f["kind"], "📎")}</span>'
         items.append(f'<li><a href="/s/{t}?i={f["id"]}">{tn}<span class="grow nm">{html.escape(f["name"])}</span><span class="muted">{_size(f["size"] or 0)}</span></a></li>')
     note = f'<div class="sub">{html.escape(s["note"])}</div>' if s["note"] else ""
+    more = ""
+    if page > 1 or total > len(files):
+        def turn(to, words):
+            href = f"/s/{t}?" + (f"p={quote(rel)}&" if rel else "") + f"page={to}"
+            return f'<a class="btn ghost" href="{html.escape(href)}">{words}</a>'
+        back = turn(page - 1 if files else 1, f"‹ Previous {LIST_MAX:,}" if files else "‹ Back to the start") if page > 1 else ""
+        after = total - before - len(files)
+        on = turn(page + 1, f"Next {min(after, LIST_MAX):,} ›") if files and after > 0 else ""
+        which = f"Files {before + 1:,} to {before + len(files):,} of {total:,}" if files else "Nothing more in here"
+        more = f'<div class="bar turn">{back}<span class="muted grow">{which}</span>{on}</div>'
     body = f"""<h1>{html.escape(posixpath.basename(folder))}</h1>{note}<div class="sub crumbs">{" / ".join(crumbs)} · {_ends(s)}</div>
-      <div class="card"><ul>{"".join(items) or '<li><a><span class="muted">Nothing in here.</span></a></li>'}</ul></div>"""
+      <div class="card"><ul>{"".join(items) or ("" if more else '<li><a><span class="muted">Nothing in here.</span></a></li>')}</ul>{more}</div>"""
     return _page(posixpath.basename(folder), body)
 
 

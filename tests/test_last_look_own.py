@@ -79,4 +79,4 @@ def test_home_says_when_it_could_not_be_loaded():
         assert re.search(rf'\.catch\(or<[^(]+>\("{card}", ', home), card
         assert re.search(rf': lost\.{card} \? missing\("{card}"\) : `<div class="hempty">[^`]*{empty}', home), card
     assert '.catch(or<DriveHealth | null>("storage", null))' in home and 'lost.storage && !side ? missing("storage")' in home
-    assert 'if (mine("review") && !lost.review) S.pending = g.total;' in home          # and the menu keeps the count it had
+    assert 'if (!hide.has("review") && mine("review") && !lost.review) S.pending = g.total;' in home          # and the menu keeps the count it had

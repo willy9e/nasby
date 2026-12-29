@@ -1,7 +1,7 @@
 import { integrityHomeRow } from "./safety";
 import { dueAct } from "./deadlines";
-import type { Due, Integrity } from "./api-types";
-import type { Actions, Analytics, Changes, DriveHealth, SearchResult, SuggestionGroups } from "./types";
+import type { Due, Integrity, Stats } from "./api-types";
+import type { Actions, Changes, DriveHealth, SearchResult, SuggestionGroups } from "./types";
 import { addonHome } from "./addons";
 import { holdRowHTML } from "./changes";
 import { $maybe, api, errText, esc, fmtBytes, guard, icon, toast } from "./dom";
@@ -44,9 +44,10 @@ const SPACE: [string, string[]][] = [["Photos", ["image"]], ["Videos", ["video"]
 /** Space by kind of file, filled in once Home is showing: it can take a moment after files were added */
 async function spaceBars() {
   if (!$maybe("#hspace")) return;
-  const a = await api<Analytics>("/api/analytics").catch(() => null), el = $maybe("#hspace"); if (!el || !a) return;
-  const size = (kinds: string[]) => a.index.kinds.filter(k => kinds.includes(k.kind ?? "")).reduce((t, k) => t + Number(k.bytes), 0);
-  const rows = SPACE.map(([label, kinds]) => ({ label, bytes: size(kinds) })), all = a.index.kinds.reduce((t, k) => t + Number(k.bytes), 0);
+  // not from Analytics, which works out far more than the bars need
+  const s = await api<Stats>("/api/stats").catch(() => null), el = $maybe("#hspace"); if (!el || !s) return;
+  const size = (kinds: string[]) => s.kinds.filter(k => kinds.includes(k.kind ?? "")).reduce((t, k) => t + Number(k.bytes), 0);
+  const rows = SPACE.map(([label, kinds]) => ({ label, bytes: size(kinds) })), all = s.kinds.reduce((t, k) => t + Number(k.bytes), 0);
   rows.push({ label: "Other", bytes: all - rows.reduce((t, x) => t + x.bytes, 0) });
   const used = rows.map((x, i) => ({ ...x, look: `s${i + 1}` })).filter(x => x.bytes > 0); if (!used.length) return;
   el.innerHTML = `<div class="segbar" role="img" aria-label="${esc(`Space by kind of file: ${used.map(x => `${x.label} ${fmtBytes(x.bytes)}`).join(", ")}`)}">${used.map(x => `<i class="${x.look}" style="flex-grow:${x.bytes}" title="${esc(`${x.label}: ${fmtBytes(x.bytes)}, ${(x.bytes / all * 100).toFixed(1)}% of your files`)}"></i>`).join("")}</div>
@@ -62,16 +63,18 @@ export async function viewHome() {
   // connection, as if the NAS were empty.
   const lost: Record<string, string> = {}, or = <T>(card: string, none: T) => (e: unknown): T => { lost[card] = errText(e); return none; };
   const missing = (c: string) => `<div class="hempty">${icon("cloudoff")}<span>${esc(lost[c] ?? "")}</span></div>`;
-  const [side, g, due, recent, addonCards, health] = await Promise.all([sidebarData(),
-    mine("review") ? api<SuggestionGroups>("/api/suggestions/groups?by=to").catch(or<Pick<SuggestionGroups, "total" | "groups">>("review", { total: 0, groups: [] })) : Promise.resolve({ total: 0, groups: [] } as Pick<SuggestionGroups, "total" | "groups">),
-    mine("due") ? api<Due[]>(`/api/deadlines?days=${dueDays}&past=0`).catch(or<Due[]>("due", [])) : Promise.resolve([] as Due[]),
+  // All in one round, and nothing for a hidden card. The locked PDFs and the hold belong to "Needs you", which no option hides.
+  const [side, g, due, recent, addonCards, health, ig, lockedPdfs, hold] = await Promise.all([!hide.has("storage") && mine("storage") ? sidebarData() : Promise.resolve(null),
+    !hide.has("review") && mine("review") ? api<SuggestionGroups>("/api/suggestions/groups?by=to").catch(or<Pick<SuggestionGroups, "total" | "groups">>("review", { total: 0, groups: [] })) : Promise.resolve({ total: 0, groups: [] } as Pick<SuggestionGroups, "total" | "groups">),
+    !hide.has("due") && mine("due") ? api<Due[]>(`/api/deadlines?days=${dueDays}&past=0`).catch(or<Due[]>("due", [])) : Promise.resolve([] as Due[]),
     nRecent && !hide.has("recent") ? api<SearchResult>(`/api/search?sort=newest&limit=${nRecent}`).catch(or<Pick<SearchResult, "results">>("recent", { results: [] })) : Promise.resolve({ results: [] } as Pick<SearchResult, "results">),
-    hide.has("addons") ? Promise.resolve("") : addonHome(pref("addons.home_hidden"), addonRole()), mine("storage") ? api<DriveHealth>("/api/drives").catch(or<DriveHealth | null>("storage", null)) : Promise.resolve(null)]);
-  const [ig, lockedPdfs] = await Promise.all([mine("storage") ? api<Integrity>("/api/integrity").catch(() => null) : Promise.resolve(null),
-    canAll("organize") ? api<{ files: { id: number; name: string; path: string }[] }>("/api/locked-pdfs").then(r => r.files).catch(() => []) : Promise.resolve([])]);
-  const hold = S.cfg.move_waiting || S.cfg.hold ? (await api<Changes>("/api/changes?days=1&limit=1").catch(() => null))?.hold ?? null : null;
+    hide.has("addons") ? Promise.resolve("") : addonHome(pref("addons.home_hidden"), addonRole()),
+    !hide.has("storage") && mine("storage") ? api<DriveHealth>("/api/drives").catch(or<DriveHealth | null>("storage", null)) : Promise.resolve(null),
+    !hide.has("storage") && mine("storage") ? api<Integrity>("/api/integrity").catch(() => null) : Promise.resolve(null),
+    canAll("organize") ? api<{ files: { id: number; name: string; path: string }[] }>("/api/locked-pdfs").then(r => r.files).catch(() => []) : Promise.resolve([]),
+    S.cfg.move_waiting || S.cfg.hold ? api<Changes>("/api/changes?days=1&limit=1").then(r => r.hold ?? null).catch(() => null) : Promise.resolve(null)]);
   if (!here()) return;
-  if (mine("review") && !lost.review) S.pending = g.total;
+  if (!hide.has("review") && mine("review") && !lost.review) S.pending = g.total;
   renderNav("home");
   const pct = side && side.disk ? side.disk.used / side.disk.total * 100 : 0;
   const drives = health && health.drives || [], badDrives = drives.filter(d => d.status !== "ok");

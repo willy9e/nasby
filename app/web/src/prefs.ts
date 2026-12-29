@@ -3,7 +3,7 @@
 import type { PrefKey, PrefValues } from "./prefs-types";
 import { PREF_DEFAULTS, PREF_RANGES } from "./prefs-types";
 import type { Actions } from "./types";
-import { $, $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast } from "./dom";
+import { $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast } from "./dom";
 import { S } from "./state";
 
 export type { PrefKey, PrefValues };
@@ -392,5 +392,3 @@ export const hiddenPart = (k: "status.hidden" | "analytics.hidden" | "home.hidde
 
 /** Prefill helper for the scan name. {date} is today's date where the person is, not the day it is in London. */
 export const scanName = () => { const p = pref("scan.name"); return p ? p.replace("{date}", localDay()) : ""; };
-
-export const prefsReady = () => !!$("#view");

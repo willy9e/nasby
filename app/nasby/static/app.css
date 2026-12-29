@@ -663,6 +663,7 @@ html[data-mode="dark"]{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:
 .vgrid>.card{margin:0}
 .viz{min-width:0}
 .viz-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.viz-head>.btn{flex:none}
 .viz-head .ghost.on{background:var(--soft)}
 .viz.hero{margin-bottom:12px}
 .hero-n{font-size:48px;font-weight:650;line-height:1.1;letter-spacing:-.01em}

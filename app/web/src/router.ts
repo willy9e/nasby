@@ -196,11 +196,14 @@ export function navAll() {
 /** Every page the menu can list (Settings → Personalize → Menu) */
 export const navListed = () => navAll().filter(n => !NOT_LISTED.includes(n[0]));
 
+/** A part of an address, decoded. One that can't be (a bare %, typed or cut short) stays as it stands: it threw, and the squid stayed for good. */
+const plain = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
 export function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
   const [path, qs] = h.split("?");
   const parts = (path || pref("menu.start") || "home").split("/");
-  return { route: parts[0] || "home", rest: decodeURIComponent(parts.slice(1).join("/")), params: Object.fromEntries(new URLSearchParams(qs || "")) };
+  return { route: parts[0] || "home", rest: parts.slice(1).map(plain).join("/"), params: Object.fromEntries(new URLSearchParams(qs || "")) };
 }
 
 export function go(route: string, params: Record<string, string | number | null | undefined> = {}, rest = "") {

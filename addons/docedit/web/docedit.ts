@@ -1,6 +1,6 @@
 // Document editor: ONLYOFFICE in a page of Nasby (its server runs on the NAS; see docedit.py)
 import type { Actions, Item, Params } from "@core/types";
-import { $maybe, api, esc, guard, icon, toast } from "@core/dom";
+import { api, esc, guard, icon, toast } from "@core/dom";
 import { canManage } from "@core/browse";
 import { meRole } from "@core/router";
 import { onPage, sameAddress, view } from "@core/state";
@@ -77,4 +77,3 @@ export const actions: Actions = {
   }),
 };
 
-export const isOpen = () => !!$maybe("#ooEditor");

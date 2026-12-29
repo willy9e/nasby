@@ -79,7 +79,6 @@ TOTALS = [re.compile(p + _GAP + MONEY, re.I) for p in (
     r"(?:total|amount) (?:charged|paid)(?: to [a-z ]{1,20})?", r"new balance", r"(?:grand|order|invoice|estimate|project|contract) total",
     r"(?:total|annual|monthly|renewal)(?: \w+){0,2} premium(?: is)?", r"(?:assessment|fee|dues|cost|price)[^.\n$]{0,30}? is")]
 TOTAL = re.compile(r"(?<!sub)(?<!sub[ -])\btotal(?: (?:amount|cost|price|fees?|charges))?" + _GAP + MONEY, re.I)
-RENT = re.compile(r"(?:monthly )?rent(?: amount)?" + _GAP + MONEY, re.I)
 NO_AMOUNT = {"bank", "tax", "manual", "lease", "contract", "warranty", "id", "report", "medical", "resume",
              "investment", "business filing", "business record", "estate", "property", "vital record", "vehicle", "shipping label"}
 
