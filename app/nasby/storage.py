@@ -1171,14 +1171,3 @@ def tidy_removed(conn) -> None:
             pass                         # gone, or not empty: someone put files there; leave it
         forget(conn, n)                  # what a scan had put back when it was stopped for the restart; none has read what's there now
     db.set_state(conn, "drives_removed", json.dumps(left))
-
-
-def is_offline(conn, name: str) -> bool:
-    return name in offline(conn)
-
-
-def updated_recently(seconds: int = 300) -> bool:
-    try:
-        return time.time() - os.path.getmtime(os.path.join(STATE_DIR, "storage", "checked")) < seconds
-    except OSError:
-        return False

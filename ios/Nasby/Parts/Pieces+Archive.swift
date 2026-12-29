@@ -77,6 +77,9 @@ enum Archives {
             if let state = all[key]?.job.state, state == "done" || state == "cancelled" { all[key] = nil }
         }
 
+        /// All of them, at a sign-out: they're known by where the client is in memory, and the next one can be at the same place.
+        func forgetAll() { all = [:] }
+
         func track(_ job: UnpackJob, paths: [String]?, item: Int, client: NasbyClient, session: Session) {
             let key = Key(nas: ObjectIdentifier(client), item: item)
             all[key] = Tracked(job: job, paths: paths)

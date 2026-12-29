@@ -1,6 +1,6 @@
 {
   "id": "docedit",
-  "version": "0.40.0",
+  "version": "0.40.1",
   "name": "Document editor",
   "icon": "pen",
   "summary": "Edit Word, Excel, PowerPoint and PDF files right in Nasby, on the computer or the phone.",
@@ -8,6 +8,6 @@
   "files": {
     "addon_docedit/__init__.py": "289e8ff1bdceb89d9b13d762d55d9a8fe764cd0ea46d517e54b07a87c2eeb5c1",
     "addon_docedit/docedit.py": "6e0ac019a7a6ea26079d2a61af2990d2d86051019a623d3f427541614c50b0e3",
-    "web.js": "2be6ec32f689db3d7f5580583dac1adfa1f178552a8401f975a97f5a085770ae"
+    "web.js": "f19e93e4ad2b44f38ff63ed9efc4c65202d9781ee7311a3dd8ced17436472c2f"
   }
 }

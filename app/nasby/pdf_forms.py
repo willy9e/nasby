@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import activity, db, organize, pdf_tools, scanner
+from . import activity, db, organize, pdf_tools
 
 log = logging.getLogger("nasby.pdf_forms")
 router = APIRouter()

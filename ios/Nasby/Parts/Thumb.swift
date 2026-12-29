@@ -9,6 +9,10 @@ final class Pictures {
     /// How often it has been emptied: a picture asked for before that isn't kept after it.
     private var emptied = 0
     private var hiding = false
+    private var lines = [Task<Void, Never>?](repeating: nil, count: 6)
+    /// How many of those lines the NAS can take.
+    private var atOnce = 1
+    private var turn = 0
 
     init() { cache.totalCostLimit = 80 << 20 }
 
@@ -21,12 +25,17 @@ final class Pictures {
         self.hiding = hiding
     }
 
-    /// `oneAtATime` is for thumbnails Nasby draws from a document. Up to 0.23.4 it draws PDFs with
-    /// a library that can't do two at once: asking for two together can stop the whole NAS's web page.
+    /// Before 0.23.9 two PDF pictures at once can stop the whole NAS's web page. From then on they needn't
+    /// wait in one line, but still in a few: over https nothing else keeps a long list from asking for all at once.
+    func drawsSideBySide(_ can: Bool) { atOnce = can ? lines.count : 1 }
+
+    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns.
     func image(_ url: URL, from client: NasbyClient, oneAtATime: Bool = false) async -> UIImage? {
         if let hit = cached(url) { return hit }
         guard oneAtATime else { return await fetch(url, from: client) }
-        let before = line
+        turn += 1
+        let lane = turn % atOnce
+        let before = lines[lane]
         // A cover scrolled past while it waited in line isn't asked for, so what's on the screen has
         // its turn. One that was asked for runs its course: the NAS draws on, whoever still listens.
         let gone = Locked(false)
@@ -34,11 +43,9 @@ final class Pictures {
             await before?.value
             return gone.value ? nil : await self.fetch(url, from: client)
         }
-        line = Task { _ = await mine.value }
+        lines[lane] = Task { _ = await mine.value }
         return await withTaskCancellationHandler { await mine.value } onCancel: { gone.value = true }
     }
-
-    private var line: Task<Void, Never>?
 
     private func fetch(_ url: URL, from client: NasbyClient) async -> UIImage? {
         if let hit = cached(url) { return hit }
@@ -54,6 +61,7 @@ final class Pictures {
     func clear() {
         cache.removeAllObjects()
         emptied += 1
+        PinPictures.shared.clear()
     }
 }
 

@@ -36,8 +36,21 @@ async function cacheFirst(req) {
   const hit = await caches.match(req, { cacheName: SHELL });
   if (hit) return hit;
   const r = await fetch(req);
-  if (r.ok) { const c = await caches.open(SHELL); c.put(req, r.clone()); }
+  if (r.ok) { const c = await caches.open(SHELL); c.put(req, r.clone()).then(() => dropOlder(c, req)).catch(() => {}); }
   return r;
+}
+
+// Once the new one is kept whole, the same file's other versions go: every update left all of them behind. Not one
+// the kept page still names: signed out after an update, the sign-in page brings the new stylesheet while the kept
+// page is still the old one, and needs the old one without a connection.
+async function dropOlder(c, req) {
+  const now = new URL(req.url);
+  if (!now.searchParams.has("v")) return;
+  const page = await c.match("/"), html = page ? await page.text() : "";
+  for (const k of await c.keys(req, { ignoreSearch: true, ignoreVary: true })) {
+    const other = new URL(k.url);
+    if (other.searchParams.has("v") && other.search !== now.search && !html.includes(other.pathname + other.search)) await c.delete(k);
+  }
 }
 
 self.addEventListener("fetch", e => {

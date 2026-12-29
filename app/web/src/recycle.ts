@@ -25,6 +25,14 @@ const folder = (b: BinFolder, open: boolean) => `<details class="card bin" data-
       : `<p class="small muted" style="margin:10px 0 0">Nasby can't open these files: it can only open what's in your main folder and the drives added in <a href="#/settings/drives">Settings → Drives & folders</a>.</p>`}
     <div class="bincols">${list("Largest files", b, b.largest)}${list("Oldest files", b, b.oldest)}</div></details>`;
 
+const later = (ms: number) => { clearTimeout(S.anPoll); S.anPoll = setTimeout(again, ms); };
+const again = () => {
+  const h = parseHash();
+  if (h.route !== "recycle" || h.params.folder) return;
+  if (document.hidden) { later(4000); return; }
+  viewRecycle().catch(() => later(15000));                // a missed answer leaves the page as it is
+};
+
 export async function viewRecycle(params: Params = {}) {
   const here = onPage("recycle");
   if (!here()) return;
@@ -44,7 +52,7 @@ export async function viewRecycle(params: Params = {}) {
       ${b.count > b.folders.length ? `<p class="small muted">Showing the ${b.folders.length} largest of ${b.count.toLocaleString()} recycle folders.</p>` : ""}`
     : r.running ? `<div class="empty">Measuring your NAS. This can take a while on a big one; the page updates by itself.</div>`
     : emptyHTML("trash", "Nothing measured yet", "Press Measure again to look through the recycle folders.")}`;
-  if (r.running) { clearTimeout(S.anPoll); S.anPoll = setTimeout(() => { const h = parseHash(); if (h.route === "recycle" && !h.params.folder) guard(() => viewRecycle()); }, 15000); }
+  if (r.running) later(15000);
 }
 
 /** One folder inside a recycle folder, as it is on the disk now */

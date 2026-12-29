@@ -96,15 +96,27 @@ extension Insight.Analytics {
         var id: String { label }
     }
 
+    var shares: [Share] { Share.bars(index.kinds.map { ($0.kind, $0.bytes?.whole ?? 0) }) }
+}
+
+extension Insight.Analytics.Share {
     /// Photos, videos, music, papers, and all the rest: the web's bars on Home. None when there's nothing yet.
-    var shares: [Share] {
+    static func bars(_ kinds: [(kind: String?, bytes: Int64)]) -> [Self] {
         let sorts: [(String, Set<String>)] = [("Photos", ["image"]), ("Videos", ["video"]), ("Music", ["audio"]),
                                               ("Papers", ["pdf", "document", "spreadsheet", "presentation", "email", "ebook"])]
-        func size(_ kinds: [KindSum]) -> Int64 { kinds.reduce(0) { $0 + ($1.bytes?.whole ?? 0) } }
-        var shares = sorts.map { sort in Share(label: sort.0, bytes: size(index.kinds.filter { sort.1.contains($0.kind ?? "") })) }
-        shares.append(Share(label: "Other", bytes: size(index.kinds) - shares.reduce(0) { $0 + $1.bytes }))
+        func size(_ kinds: [(kind: String?, bytes: Int64)]) -> Int64 { kinds.reduce(0) { $0 + $1.bytes } }
+        var shares = sorts.map { sort in Self(label: sort.0, bytes: size(kinds.filter { sort.1.contains($0.kind ?? "") })) }
+        shares.append(Self(label: "Other", bytes: size(kinds) - shares.reduce(0) { $0 + $1.bytes }))
         return shares.contains { $0.bytes > 0 } ? shares : []
     }
+}
+
+extension Stats {
+    /// The same bars from the counts, which the NAS answers far quicker than all of Analytics.
+    var shares: [Insight.Analytics.Share] { Insight.Analytics.Share.bars(kinds.map { ($0.kind, $0.bytes) }) }
+}
+
+extension Insight.Analytics {
 
     /// How many files, and how much room they take.
     struct Sum: Decodable, Sendable, Hashable {
