@@ -139,6 +139,7 @@ struct ItemView: View {
             Text(copy.words)
         }
         .quickLookPreview($preview)
+        .tryOut("play") { play() }
         .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)

@@ -55,6 +55,7 @@ enum TryOut {
         if let keys = word("keys") { await press(keys.split(separator: ",").map(String.init), in: window) }
         guard let seconds = word("picture").flatMap(Double.init) else { return }
         try? await Task.sleep(for: .seconds(seconds))
+        if let song = MusicPlayer.shared.current { say("TryOut: playing \(song.name), \(MusicPlayer.shared.isPlaying ? "going" : "paused") \(MusicPlayer.shared.problem ?? "")") }
         picture(of: window)
         Theme.shared.mode = look
         forget()

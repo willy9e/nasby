@@ -325,12 +325,14 @@ struct TabPages<Root: View>: View {
             #endif
             // iOS brings the keyboard back with a page that had it, and leaves no room for what's under it
             .onChange(of: pages.path.count) { Keyboard.away() }
+            #if os(iOS)
             // Over the pages, and each page leaves them room at its foot itself: a stack doesn't pass
             // on to its pages what's inset around it, and the last rows stayed under the strips.
             .environment(\.stripsRoom, strips)
             .overlay(alignment: .bottom) {
                 Strips(foot: foot, takes: $strips)
             }
+            #endif
             .background {
                 // Measured inside what ignores the bars: around it, it's the room they leave
                 Color.clear

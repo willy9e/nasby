@@ -14,8 +14,7 @@ struct MainView: View {
     @State private var hasLeftHome = false
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
 
-    var body: some View {
-        @Bindable var session = session
+    private var split: some View {
         NavigationSplitView {
             MacSidebar(open: open, go: go, menu: menu)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
@@ -24,6 +23,18 @@ struct MainView: View {
                 .id(open.key)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured($0) }
         }
+    }
+
+    var body: some View {
+        @Bindable var session = session
+        // The strips stand under the whole window: a Mac's sidebar and pages are views of their own, which cover what's
+        // laid over them
+        VStack(spacing: 0) {
+            split
+            Strips(foot: .infinity, takes: .constant(0))
+                .environment(routers[open.key])
+        }
+        .background(Theme.bg.ignoresSafeArea())
         .environment(row)
         // A Mac has no size classes of its own, and pages that ask have a whole window's room
         .environment(\.horizontalSizeClass, .regular)
