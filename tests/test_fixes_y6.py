@@ -2,6 +2,7 @@
 player, Photos, Duplicates, Similar photos, History and Ask. The web app (app/web/src) has no tests of its own, so what
 only a browser runs is pinned here by reading the page's source, and whatever it leans on at the NAS is run for real."""
 import os
+import pathlib
 import re
 import shutil
 
@@ -594,3 +595,15 @@ def test_a_group_approved_takes_a_file_where_it_was_typed_to_go_also_when_its_no
     # with nothing typed, as the iPhone app asks and always did
     assert nas.post("/api/suggestions/bulk", json={**group, "places": {}}).json() == {"done": [sb], "failed": []} and there("Y6/Out/b.pdf")
     assert nas.post("/api/suggestions/bulk", json={**group, "places": ["Y6/Taxes"]}).status_code == 400
+
+
+def test_the_map_says_who_asks_for_it():
+    """OpenStreetMap answers a page that doesn't say which site it is with "Access blocked" in place of the map. Nasby's pages tell
+    other sites nothing about themselves (Referrer-Policy), and that held for the map's pictures too. The policy: https://operations.osmfoundation.org/policies/tiles/"""
+    src = pathlib.Path(__file__).resolve().parents[1] / "app/web/src"
+    maps = [m for p in src.glob("*.ts") for m in re.findall(r"L\.tileLayer\((.*?)\)\.addTo", p.read_text(encoding="utf-8"), re.S)]
+    assert maps, "no map any more"
+    for m in maps:
+        # OpenStreetMap's own address, and Nasby's sent along with it but never the page. Others' maps want a key.
+        assert m.startswith('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"') and 'referrerPolicy: "strict-origin-when-cross-origin"' in m, m
+        assert "openstreetmap.org/copyright" in m

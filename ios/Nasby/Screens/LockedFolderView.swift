@@ -234,7 +234,7 @@ struct LockedFolderView: View {
         FilesExtra.forgetLockedCopies()
         Task {
             guard let failed = await session.attempt({ try await $0.closeLocked() }) else { return }
-            problem = "\(failed) Until the 10 minutes are up, locked folders can still be opened on this iPhone without a password."
+            problem = "\(failed) Until the 10 minutes are up, locked folders can still be opened on this \(ThisDevice.name) without a password."
         }
     }
 
@@ -338,7 +338,7 @@ extension FilesExtra {
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center)
-                        Text("Enter your password to open locked folders on this iPhone for 10 minutes. What's inside isn't indexed, searched or shared.")
+                        Text("Enter your password to open locked folders on this \(ThisDevice.name) for 10 minutes. What's inside isn't indexed, searched or shared.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.center)

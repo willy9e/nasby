@@ -1092,7 +1092,7 @@ def tmdb(cl, monkeypatch, tmp_path):
     from urllib.parse import parse_qs, urlparse
     from nasby import config, library
     asked: list[str] = []
-    mood = {"status": 0, "poster": None}
+    mood = {"status": 0, "poster": None, "film": {}, "none": False}
 
     class Fake(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -1104,12 +1104,15 @@ def tmdb(cl, monkeypatch, tmp_path):
             status, said = 200, {"genres": [{"id": 1, "name": "Animation"}]}
             if mood["status"]:
                 status, said = mood["status"], {"success": False}
+            elif u.path.startswith("/img/there"):
+                said = {"picture": u.path}
             elif u.path.startswith("/img/"):
                 status, said = 404 if "gone" in u.path else 503, {}
             elif parse_qs(u.query).get("api_key") != [GOOD_KEY]:
                 status, said = 401, {"status_code": 7, "status_message": "Invalid API key: You must be granted a valid key.", "success": False}
             elif "search" in u.path:
-                said = {"results": [{"id": 7, "title": "Up", "release_date": "2009-05-28", "overview": "Balloons.", "genre_ids": [1], "poster_path": mood["poster"]}]}
+                said = {"results": [] if mood["none"] else
+                        [{"id": 7, "title": "Up", "release_date": "2009-05-28", "overview": "Balloons.", "genre_ids": [1], "poster_path": mood["poster"], **mood["film"]}]}
             body = json.dumps(said).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -1211,6 +1214,82 @@ def test_a_poster_that_isnt_there_any_more_doesnt_hold_up_the_other_films(cl, tm
     assert _looked_up() == 2 and _said(cl) is None and "/img/gone.jpg" in tmdb.asked
     assert cl.get(f"/api/library/movies/one?id={up}").json()["overview"] == "Balloons."          # the rest is there all the same
     assert _rows("SELECT title FROM library WHERE looked_up IS NULL OR cover IS NOT NULL") == []
+
+
+def _months_ago(tmp_path, days, where="true"):
+    """themoviedb.org was asked that many days ago, and the posters are as old."""
+    from nasby import db
+    with db.connect() as c:
+        c.execute(f"UPDATE library SET looked_up = now() - make_interval(days => %s) WHERE {where}", (days,))
+    for p in (tmp_path / "posters").glob("*.jpg"):
+        os.utime(p, (time.time() - days * 86400 - 1,) * 2)
+
+
+def test_what_themoviedb_gave_is_asked_for_again_before_its_half_year_is_over(cl, tmdb, monkeypatch, tmp_path):
+    """Its terms let nobody keep a poster or a description for longer than six months. Both were kept for good."""
+    from nasby import config
+    film = _film()
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    tmdb.mood["poster"] = "/there-1.jpg"
+    assert _looked_up() == 1
+    poster = tmp_path / "posters" / "tmdb-movie-7.jpg"
+    assert "there-1" in poster.read_text()
+    tmdb.mood.update(poster="/there-2.jpg", film={"overview": "A house with balloons.", "vote_average": 8.0})
+    _months_ago(tmp_path, 149)
+    assert _looked_up() == 0 and "there-1" in poster.read_text()                # not yet
+    _months_ago(tmp_path, 151)
+    tmdb.mood["status"] = 503                                                   # it's down just now: what there is stays
+    assert _looked_up() == 0
+    assert _rows("SELECT overview, cover FROM library") == [{"overview": "Balloons.", "cover": poster.name}] and "there-1" in poster.read_text()
+    tmdb.mood["status"] = 0
+    monkeypatch.setattr("nasby.library._wait_until", 0.0)
+    assert _looked_up() == 1 and _looked_up() == 0
+    assert _rows("SELECT item_id, overview, rating, cover, genres FROM library WHERE looked_up > now() - interval '1 minute'") == [
+        {"item_id": film, "overview": "A house with balloons.", "rating": 8.0, "cover": poster.name, "genres": ["Animation"]}]
+    assert "there-2" in poster.read_text()
+    _months_ago(tmp_path, 151)
+    tmdb.mood["none"] = True                                                    # it doesn't know the film any more
+    assert _looked_up() == 1
+    assert _rows("SELECT overview, rating, cover, genres FROM library") == [{"overview": None, "rating": None, "cover": None, "genres": []}]
+
+
+def test_what_the_files_say_themselves_stays_when_themoviedb_is_asked_again(cl, tmdb, monkeypatch, tmp_path):
+    """The description beside the film and the poster in its folder are the person's own. On a drive that's away they can't be
+    read, so it waits: nothing is taken for gone."""
+    from nasby import config, scanner
+    _write("Movies/Up (2009)/Up (2009).nfo", b"<movie><title>Up</title><year>2009</year><plot>My own words.</plot></movie>")
+    _write("Movies/Up (2009)/poster.jpg", b"mine")
+    _film("Movies/Up (2009)/Up (2009).mp4")
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    tmdb.mood.update(poster="/there-1.jpg", film={"vote_average": 7.0})
+    now = "SELECT overview, rating, cover FROM library"
+    mine = {"overview": "My own words.", "cover": "nas:Movies/Up (2009)/poster.jpg"}
+    assert _looked_up() == 1 and _rows(now) == [{**mine, "rating": 7.0}]
+    _months_ago(tmp_path, 151)
+    tmdb.mood["film"] = {"vote_average": 8.0}
+    with monkeypatch.context() as away:
+        away.setattr(scanner, "reachable_sql", lambda conn, at="": " AND false")
+        asked = len(tmdb.asked)
+        assert _looked_up() == 0 and len(tmdb.asked) == asked and _rows(now) == [{**mine, "rating": 7.0}]
+    assert _looked_up() == 1 and _rows(now) == [{**mine, "rating": 8.0}]
+
+
+def test_a_new_episode_doesnt_put_off_the_day_for_the_whole_show(cl, tmdb, monkeypatch, tmp_path):
+    """The whole show counted as asked about today with each new episode: one that comes every week was never asked about again."""
+    from nasby import config
+    tmdb.mood.update(poster="/there-1.jpg", film={"name": "Dark", "first_air_date": "2017-12-01", "title": None})
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    _file("TV/Dark/Season 1/Dark S01E01.mkv")
+    from nasby import library
+    library._swept = 0
+    assert _looked_up() == 1 and _looked_up() == 1                                # sorted, then asked about
+    _months_ago(tmp_path, 140)
+    _file("TV/Dark/Season 1/Dark S01E02.mkv")
+    assert _looked_up() == 1 and _looked_up() == 1
+    assert [r["d"] for r in _rows("SELECT date_part('day', now() - looked_up)::int AS d FROM library ORDER BY episode")] == [140, 0]
+    assert _rows("SELECT count(DISTINCT cover) AS n FROM library WHERE cover IS NOT NULL") == [{"n": 1}]
+    poster = tmp_path / "posters" / "tmdb-tv-7.jpg"
+    assert time.time() - poster.stat().st_mtime < 60                            # the poster is new with it: five months from now it's not older than six
 
 
 def test_nothing_is_said_of_themoviedb_when_nothing_waits_for_it(cl, tmdb, monkeypatch):

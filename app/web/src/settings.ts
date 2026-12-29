@@ -392,7 +392,7 @@ export const WZ: Record<string, () => string> = {
       <p class="small muted" style="margin-top:-6px">Leave these empty to find folders by their usual names, or name one on each line. Nothing is moved.</p>
       <div class="field" style="max-width:420px"><label>TMDB key, for posters and descriptions (optional)</label><input type="password" data-k="tmdb_key" autocomplete="off" placeholder="${isSet("tmdb_key") ? "Saved. Leave blank to keep it" : "API key from themoviedb.org"}"></div>
       <div class="field" style="max-width:420px"><label>Converting videos your browser can't play</label>${yesNo("video_hw", "On the graphics chip when there is one (faster)", "Always on the processor")}</div>
-      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>`;
   },
   uploads: () => uploadsHTML(),
   phones: () => phonesHTML(),

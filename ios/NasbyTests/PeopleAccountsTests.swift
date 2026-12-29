@@ -637,11 +637,10 @@ extension AccountsTests {
         let was = isOn()
         turn(1)
         defer { turn(was) }
-        func list(_ view: UIView) -> UICollectionView? { view as? UICollectionView ?? view.subviews.lazy.compactMap(list).first }
+        // On a wide page the cards stand in two lists beside each other, so the row is looked for in both
+        func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
         window = try await page(AccountPage(form), of: session)
-        await until { list(window).map { $0.numberOfSections > 2 && $0.numberOfItems(inSection: $0.numberOfSections - 2) > 2 } == true }
-        let rows = try XCTUnwrap(list(window)), row = IndexPath(item: 2, section: rows.numberOfSections - 2)
-        rows.scrollToItem(at: row, at: .centeredVertically, animated: false)
+        await until { lists(window).contains { $0.numberOfSections > 0 } }
         try await Task.sleep(for: .milliseconds(400))
         // A list's row isn't chosen by code, so it's pressed the way VoiceOver does
         func element(_ one: NSObject) -> NSObject? {
@@ -649,7 +648,18 @@ extension AccountsTests {
             let below = (one.accessibilityElements as? [NSObject]) ?? (one as? UIView)?.subviews ?? []
             return below.lazy.compactMap(element).first
         }
-        XCTAssertEqual(rows.cellForItem(at: row).flatMap(element)?.accessibilityActivate(), true)
+        var row: NSObject?
+        for list in lists(window) {
+            for section in 0..<list.numberOfSections {
+                for item in 0..<list.numberOfItems(inSection: section) where row == nil {
+                    let at = IndexPath(item: item, section: section)
+                    list.scrollToItem(at: at, at: .centeredVertically, animated: false)
+                    try await Task.sleep(for: .milliseconds(50))
+                    row = list.cellForItem(at: at).flatMap(element)
+                }
+            }
+        }
+        XCTAssertEqual(row?.accessibilityActivate(), true)
         asks = try await question(over: window)
         XCTAssertEqual(asks.title, "Turn off their two-step sign-in?")
         XCTAssertTrue(asks.actions.contains { $0.title == "Turn it off" })

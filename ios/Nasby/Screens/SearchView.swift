@@ -181,7 +181,7 @@ struct SearchView: View {
     }
 
     /// Every state of this screen is one page that scrolls.
-    private func page(widest: CGFloat = 1180, @ViewBuilder _ content: () -> some View) -> some View {
+    private func page(widest: CGFloat = Space.widest, @ViewBuilder _ content: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: gap) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,7 +298,7 @@ struct SearchView: View {
             if let saved, !saved.isEmpty {
                 SavedSearchesCard(saved: saved, said: $said, problem: $problem) { await findSaved() }.spansColumns(Space.shared.width >= 900 ? 1 : .max)
             }
-            if !kinds.isEmpty { kindsCard(kinds).spansColumns(Space.shared.width >= 900 ? 2 : .max) }
+            if !kinds.isEmpty { kindsCard(kinds).spansColumns(Space.shared.width >= 900 ? CardColumns.rest(atLeast: 2) : .max) }
         }
         if !isBare, recent.isEmpty { PageWords(words) }
     }
@@ -748,7 +748,7 @@ struct SearchView: View {
 
     private func list(_ found: SearchResult, _ asked: Asked) -> some View {
         // Rows of two lines have the width to themselves; the roomy ones stand beside each other
-        let columns = min(Space.shared.width, 1180) - edge * 2 >= wide
+        let columns = min(Space.shared.width, Space.widest) - edge * 2 >= wide
         let inset: CGFloat = roomy ? (prefs.compact ? 64 : 74) : (prefs.compact ? 58 : 66)
         return Upkeep.Rows(items: found.results, inset: inset + (picks.isOn ? 36 : 0), least: roomy ? 320 : .greatestFiniteMagnitude,
                     more: found.results.count < found.total ? AnyView(rest(found, asked)) : nil,

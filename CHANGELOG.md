@@ -7,7 +7,17 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.41.0 - 2026-12-29
 
-- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone and iPad app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+
+## 0.40.2 - 2026-12-29
+
+- The map in the browser is back. OpenStreetMap showed "Access blocked" in place of its map, because Nasby didn't say who was asking. Now it does, with Nasby's address and nothing else.
+- The map's Dark style is the same map, darkened: the one it used before needs a key now. It's also dark when Nasby itself is, where it was turned light.
+- Satellite is gone from the map in the browser, as its maker asks for a key now. The iPhone app still has it, on Apple's map.
+- Posters and descriptions from TMDB are fetched again after five months, because TMDB lets nobody keep them longer than six. What stands in your own files stays as it is.
+- Movies & books shows TMDB's logo and its current wording, in the browser and in the iPhone app.
+- The README lists what Nasby asks the internet for by itself, and how to stop it. It said that nothing leaves your network, which wasn't true of the map and the look for updates.
+- The iPhone app is an iPad app too: full screen, held any way or in a window beside another app, with the same pages in more columns. It calls the iPad an iPad, also in the list of where you're signed in.
 
 ## 0.40.1 - 2026-12-29
 

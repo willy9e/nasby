@@ -340,7 +340,7 @@ struct PasswordSections: View {
             }
         } footer: {
             Text(owner
-                 ? "A password protects Nasby. Changing it signs out every other device and browser\(hasOthers ? ", the other accounts' too" : ""). This iPhone stays signed in."
+                 ? "A password protects Nasby. Changing it signs out every other device and browser\(hasOthers ? ", the other accounts' too" : ""). This \(ThisDevice.name) stays signed in."
                  : "Changing it signs you out everywhere else.")
         }
     }

@@ -790,7 +790,7 @@ extension PdfTools {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Toggle(isOn: $remembers) {
-                                Text("Remember it on this iPhone (never sent anywhere except onto pages you sign)")
+                                Text("Remember it on this \(ThisDevice.name) (never sent anywhere except onto pages you sign)")
                                     .font(.footnote).foregroundStyle(Theme.ink)
                             }
                             .tint(Theme.shared.track)
