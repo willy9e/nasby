@@ -1462,6 +1462,8 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
         assert there() == ["nasby_restore_check", "onenas", "onenas_before_restore"]
         (st / "down").unlink()
         _wait(lambda: there() == ["onenas", "onenas_before_restore"], f"the scratch database is still there: {there()}")
+        # Both names are cleared one after the other: the count is taken once the second was asked for too
+        _wait(lambda: (tmp_path / "databases.asked").read_text().split()[-1] == "onenas_restore_check", "the older name wasn't asked for")
         asked = (tmp_path / "databases.asked").read_text().split()
         time.sleep(4)                                                        # a turn later: it isn't asked for again and again
         assert (tmp_path / "databases.asked").read_text().split() == asked and set(asked) == {"nasby_restore_check", "onenas_restore_check"}
