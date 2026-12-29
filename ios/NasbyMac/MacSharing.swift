@@ -118,7 +118,7 @@ private struct SharingButton: View {
         .background { ViewFinder(spot: spot).accessibilityHidden(true) }
     }
 
-    @MainActor private final class Listener: NSObject, @preconcurrency NSSharingServicePickerDelegate, @preconcurrency NSSharingServiceDelegate {
+    @MainActor private final class Listener: NSObject, @preconcurrency NSSharingServicePickerDelegate, NSSharingServiceDelegate {
         var shared: @MainActor () -> Void = {}
 
         func sharingServicePicker(_ picker: NSSharingServicePicker, delegateFor service: NSSharingService) -> (any NSSharingServiceDelegate)? { self }

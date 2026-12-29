@@ -227,6 +227,8 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0A0000000000000000000018,
+				0A0000000000000000000010,
+				0A0000000000000000000011,
 			);
 			name = NasbyMac;
 			productName = NasbyMac;

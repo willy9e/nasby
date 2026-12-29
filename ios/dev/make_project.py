@@ -35,7 +35,7 @@ if os.path.isdir(os.path.join(HERE, "FilesExtension")):
 APP = TARGETS[0]
 # The Mac app: the same code for another platform, in a target of its own, so that nothing of the iPhone's changes.
 MAC = dict(name="NasbyMac", id=i(0x25), product=i(0x35), file="Nasby.app", kind="application", ptype="wrapper.application",
-           groups=["NasbyMac"], base=0xE0, lists=0xE8)
+           groups=["NasbyMac", "Nasby", "Shared"], base=0xE0, lists=0xE8)
 TARGETS += [MAC, dict(name="NasbyMacTests", id=i(0x26), product=i(0x36), file="NasbyMacTests.xctest", kind="bundle.unit-test", ptype="wrapper.cfbundle",
                       groups=["NasbyTests", "NasbyMacTests"], base=0xF0, lists=0xF8, dep=(i(0x84), i(0x85)), host=MAC)]
 # Files of a shared folder that a target leaves out, by folder and then by target
