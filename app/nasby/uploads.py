@@ -21,7 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
-from . import accounts, activity, config, db, files, livephoto, locked, organize, public, scanner, shares
+from . import accounts, activity, changes, config, db, files, livephoto, locked, organize, public, scanner, shares, tasks
 
 log = logging.getLogger("nasby.uploads")
 router = APIRouter()
@@ -204,11 +204,14 @@ async def receive(token: str, request: Request, name: str = Query(...), who: str
                         organize.match_owner(tmp, full)
                         dest = organize.place(tmp, want)
                         rel = os.path.relpath(dest, os.path.realpath(config.DATA_ROOT))
-                        if files._scans_keep(c, rel):
-                            scanner.index_one(c, rel)
+                        if files._scans_keep(c, rel) and scanner.index_one(c, rel) is not None and not changes.RANSOM.search(rel):
+                            # What changed hears of new files from scans, and no scan will meet this one as new. Not of a name
+                            # that ransomware uses: whoever has the link could put the off-site copies on hold with five of them
+                            c.execute("INSERT INTO file_events (kind, path, size) VALUES ('added', %s, %s)", (rel, size))
                         _tell(c, link, who.strip())
                         return rel
                 rel = await pool(finish)
+                await pool(tasks.wake)              # nothing else tells the background loops of a file that came this way
             except BaseException:
                 try:
                     await pool(os.unlink, tmp)

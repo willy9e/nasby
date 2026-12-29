@@ -97,15 +97,23 @@ function card(w: Way, s: State): string {
 }
 
 let timer = 0;
-let drawn = "";
-export async function viewRemote() {
+let drawn = "", every = 30000;
+const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(again, ms); };
+function again() {
+  if (!$maybe("#remote") || !location.hash.startsWith("#/remote")) return;
+  if (document.hidden) { later(4000); return; }
+  draw(true).catch(() => later(every));                   // a missed answer leaves the page as it is
+}
+export const viewRemote = () => draw(false);
+async function draw(poll: boolean) {
   clearTimeout(timer);
   const s = await api<State>("/api/remote");
   if (!location.hash.startsWith("#/remote")) return;
   LINKS = s.links;
   ALERTS = s.ways.some(w => w.shares) ? "alerts" : "alerts and links";
   const text = JSON.stringify(s), box = $maybe("#remote");
-  if (!box || text !== drawn) {                // redrawn only when something changed, so a half-filled form or a QR code stays put
+  // redrawn only when something changed, so a half-filled form or a QR code stays put, and by itself never while somebody is in a box
+  if (!box || (text !== drawn && !(poll && document.activeElement?.matches("#remote input")))) {
     const open = box?.querySelector<HTMLElement>("details[data-way][open]")?.dataset.way;
     const typed = [...(box?.querySelectorAll<HTMLInputElement>("details[data-way] input") ?? [])].filter(i => i.value).map(i => [i.closest<HTMLElement>("[data-way]")?.dataset.way, i.id, i.value]);
     const on = s.ways.filter(w => w.on), off = s.ways.filter(w => !w.on), part = (title: string, sub: string, ws: Way[]) => ws.length ? `<h3 style="margin:18px 0 4px">${title}</h3><p class="small muted" style="margin:0 0 10px">${sub}</p>${ws.map(w => card(w, s)).join("")}` : "";
@@ -119,7 +127,7 @@ export async function viewRemote() {
     for (const [way, id, v] of typed) { const i = view().querySelector<HTMLInputElement>(`details[data-way="${way}"] #${id}`); if (i) { i.value = v!; i.closest("details")?.setAttribute("open", ""); } }
   }
   const busy = s.ways.some(w => w.on && (w.step !== "on" || w.cert === "getting" || (w.kind === "tailscale" && !w.https)));
-  timer = window.setTimeout(() => { if ($maybe("#remote") && location.hash.startsWith("#/remote")) viewRemote().catch(() => {}); }, busy ? 4000 : 30000);
+  later(every = busy ? 4000 : 30000);
 }
 
 export const actions: Actions = {

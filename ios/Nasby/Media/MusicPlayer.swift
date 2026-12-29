@@ -63,6 +63,9 @@ final class MusicPlayer {
     @ObservationIgnored private var seeking: UUID?
     /// Since when it has been paused, while it is.
     @ObservationIgnored private var paused: Date?
+    /// Paused by somebody here, not by iOS. And a call or an alarm has cut into what was playing.
+    @ObservationIgnored private var held = false
+    @ObservationIgnored private var cutOff = false
     /// When the place was last kept, and the last word to the NAS about it.
     @ObservationIgnored private var kept = Date.now
     @ObservationIgnored private var telling: Task<Void, Never>?
@@ -141,12 +144,14 @@ final class MusicPlayer {
     }
 
     func pause() {
+        held = true
         player.pause()
         follow()
     }
 
     func resume() {
         guard current != nil else { return }
+        (held, cutOff) = (false, false)
         // A song that failed never plays again as it is: it's asked for afresh, from where it had got to
         if problem != nil { return load(index, at: position) }
         catchUp()
@@ -384,6 +389,12 @@ final class MusicPlayer {
                 if let item { self?.failed(item, words) }
             }
         }
+        // A call or an alarm stops the player, and nothing but this starts it again
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            MainActor.assumeIsolated { self?.interrupted(type, options) }
+        }
         let remote = MPRemoteCommandCenter.shared()
         remote.playCommand.addTarget { [weak self] _ in Self.answer(self) { $0.resume() } }
         remote.pauseCommand.addTarget { [weak self] _ in Self.answer(self) { $0.pause() } }
@@ -401,6 +412,19 @@ final class MusicPlayer {
         remote.changePlaybackPositionCommand.addTarget { [weak self] event in
             let to = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime ?? 0
             return Self.answer(self) { $0.seek(to: to) }
+        }
+    }
+
+    /// iOS may have paused the player before it says why, so a pause of its own just now counts as playing.
+    private func interrupted(_ type: UInt?, _ options: UInt) {
+        switch type.flatMap(AVAudioSession.InterruptionType.init) {
+        case .began:
+            cutOff = !held && (isPlaying || paused.map { Date.now.timeIntervalSince($0) < 2 } == true)
+        case .ended:
+            if cutOff, !held, AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) { resume() }
+            cutOff = false
+        default:
+            break
         }
     }
 

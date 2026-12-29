@@ -1,4 +1,5 @@
 """Background loop: scan -> extract -> AI tag/suggest. Run with `python -m nasby.worker`."""
+import json
 import logging
 import threading
 import time
@@ -43,16 +44,29 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname
 log = logging.getLogger("nasby.worker")
 
 
+def last_measured(raw: str | None, now: float) -> float:
+    """When the volume's last finished measure was made (seconds since 1970, from the state's "at"). 0 when there
+    is none, or the state can't be read, or it says a time still to come: the first walk after a start then isn't put off."""
+    try:
+        when = datetime.fromisoformat(json.loads(raw or "null")["at"]).timestamp()
+    except (TypeError, KeyError, ValueError):
+        return 0.0
+    return when if when <= now else 0.0
+
+
 def analytics_loop():
     """Measures the whole volume once a day (and when asked from the Analytics page), in its own
     thread so a long walk never holds up reading and filing new files."""
     time.sleep(90)
     conn = db.reconnect()
-    last = 0.0
+    last = None                                        # read from the state once, so a restart doesn't measure what was measured
     while True:
         try:
             db.set_state(conn, "analytics_running", "0")   # one that was under way when the database was restarted isn't any more
             config.refresh(conn)
+            if last is None:
+                same = db.get_state(conn, "analytics_places") == analytics.places(conn)
+                last = last_measured(db.get_state(conn, "analytics_volume"), time.time()) if same else 0.0
             asked = db.get_state(conn, "analytics_requested") == "1"
             if asked or (config.VOLUME_SCAN and time.time() - last > 24 * 3600 and not tasks.why_not("measure")):
                 db.set_state(conn, "analytics_requested", "0")

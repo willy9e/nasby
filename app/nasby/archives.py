@@ -24,7 +24,6 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
-from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -32,7 +31,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import accounts, activity, appfiles, before, config, db, files, memo, organize, scanner, tasks
+from . import accounts, activity, appfiles, before, db, files, memo, organize, scanner, tasks
 from .routes.items import _nas_file
 
 log = logging.getLogger("nasby.archives")

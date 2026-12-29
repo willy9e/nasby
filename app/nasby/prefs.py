@@ -17,7 +17,6 @@ from . import accounts, before, clients, db, organize
 
 router = APIRouter()
 
-ROUTE = r"^[a-z][a-z0-9_-]{0,30}$"
 # key: (kind, default, details). kinds: bool, int (lo, hi), enum (choices), str (max length),
 # list (max items, of str), dict (str → int, max items)
 SPEC: dict[str, tuple[str, Any, Any]] = {

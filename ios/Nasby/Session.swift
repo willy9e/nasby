@@ -24,6 +24,7 @@ final class Session {
             Formats.shared.follow(config)
             Prefs.shared.follow(config)
             Pictures.shared.follow(hiding: config?.sensitiveMode == .hide)
+            Pictures.shared.drawsSideBySide(config?.isAtLeast("0.23.9") == true)
             Offline.shared.belong(to: config?.me, by: client?.token)
             MusicPlayer.shared.picksUp = config?.option("music.resume")?.flag ?? true
             MusicPlayer.shared.sensitives = config?.sensitiveMode ?? .blur
@@ -880,6 +881,7 @@ final class Session {
         Uploads.shared.stop()
         PhotoBackup.shared.belong(to: nil, by: nil)
         Pictures.shared.clear()
+        Archives.Jobs.shared.forgetAll()
         Tidy.Shrunk.shared.clear()
         Tidy.Underway.shared.forget()
         FilesExtra.forgetLockedCopies()
