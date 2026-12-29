@@ -512,8 +512,9 @@ final class FilesMoreTests: XCTestCase {
             let session = await kept(rights)
             let window = try show(UIHostingController(rootView: FolderPicker(title: "Move to") { _ in }.environment(session)))
             window.makeKey()
-            func list(_ view: UIView) -> UICollectionView? { view as? UICollectionView ?? view.subviews.lazy.compactMap(list).first }
-            func rows() -> Int { list(window).map { list in (0..<list.numberOfSections).map(list.numberOfItems).reduce(0, +) } ?? 0 }
+            // On a wide page the rows stand in two lists beside each other
+            func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
+            func rows() -> Int { lists(window).flatMap { list in (0..<list.numberOfSections).map(list.numberOfItems) }.reduce(0, +) }
             await until { rows() == 3 && !self.fields(window).isEmpty }
             let field = try XCTUnwrap(fields(window).first)
             XCTAssertTrue(field.becomeFirstResponder())
@@ -596,7 +597,11 @@ final class FilesMoreTests: XCTestCase {
         let page = TabPages(router: Router()) { BrowseView(path: path) }.environment(TabRowState()).environment(session)
         let window = try show(UIHostingController(rootView: page))
         window.makeKey()
-        func list(_ view: UIView) -> UICollectionView? { view as? UICollectionView ?? view.subviews.lazy.compactMap(list).first }
+        // A wide page isn't a List: what Browse shows scrolls all the same
+        func list(_ view: UIView) -> UIScrollView? {
+            if let one = view as? UIScrollView, one.bounds.height > 200 { return one }
+            return view.subviews.lazy.compactMap(list).first
+        }
         func tiles(_ view: UIView) -> [UIButton] { (view as? UIButton).map { $0.menu == nil ? [] : [$0] } ?? view.subviews.flatMap(tiles) }
         await until { list(window).map { !tiles($0).isEmpty } == true }
         try await Task.sleep(for: .milliseconds(300))

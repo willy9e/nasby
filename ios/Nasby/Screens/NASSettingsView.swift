@@ -1643,7 +1643,7 @@ struct SettingsForm: View {
         case .calendar:
             link(around?.calendarUrl, send: "Send or copy the link").id(what.anchor)
             if let subscribe = Self.subscription(around?.calendarUrl) {
-                Link(destination: subscribe) { SettingsLabel(title: "Add to this iPhone's calendar", icon: "calendar.badge.plus") }
+                Link(destination: subscribe) { SettingsLabel(title: "Add to this \(ThisDevice.name)'s calendar", icon: "calendar.badge.plus") }
             }
             newLink(.calendar)
         case .homeAssistant:

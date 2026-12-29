@@ -730,7 +730,7 @@ struct AlbumPlayer: View {
                                 .background(.black)
                                 .onAppear { start(player) }
                         } else {
-                            EmptyNote(icon: "play.slash", title: "Couldn't play this", text: "This iPhone can't play this file.")
+                            EmptyNote(icon: "play.slash", title: "Couldn't play this", text: "This \(ThisDevice.name) can't play this file.")
                                 .padding(.horizontal, 16)
                                 .frame(maxHeight: .infinity)
                         }

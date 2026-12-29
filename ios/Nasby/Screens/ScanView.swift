@@ -139,7 +139,7 @@ struct ScanView: View {
                         dismiss()
                     }
                 } message: {
-                    Text("What you keep stays on this iPhone, and you can go on with it later.")
+                    Text("What you keep stays on this \(ThisDevice.name), and you can go on with it later.")
                 }
         }
         ToolbarItem(placement: .confirmationAction) {

@@ -437,6 +437,9 @@ struct CardColumns: Layout {
         static let defaultValue = 1
     }
 
+    /// For `spansColumns`: the columns that the other cards leave beside them, and never fewer than so many.
+    nonisolated static func rest(atLeast columns: Int) -> Int { -columns }
+
     nonisolated static func count(in width: CGFloat, least: CGFloat, spacing: CGFloat) -> Int {
         // A width with no end (inside something that scrolls sideways) has no count: one column
         guard width.isFinite, least + spacing > 0 else { return 1 }
@@ -484,7 +487,10 @@ struct CardColumns: Layout {
     /// Where each card goes, by how many columns it runs over and how high it is at the width it gets there.
     nonisolated static func frames(_ spans: [Int], lanes: [ClosedRange<CGFloat>], spacing: CGFloat, height: (_ card: Int, _ width: CGFloat) -> CGFloat) -> [CGRect] {
         var tops = [CGFloat](repeating: 0, count: lanes.count), next = 0
-        return spans.enumerated().map { card, span in
+        // A card that asks for the rest counts what stands beside it. One as wide as the page stands beside nothing
+        let others = spans.filter { $0 > 0 && $0 < lanes.count }.reduce(0, +)
+        return spans.enumerated().map { card, asked in
+            let span = asked < 0 ? max(-asked, lanes.count - others) : asked
             let over: Range<Int>
             if span > 1 || lanes.count == 1 {
                 over = stretch(over: min(span, lanes.count), tops: tops)

@@ -70,9 +70,9 @@ struct SettingsView: View {
                 PageLink { ShortcutsView() } label: { SettingsLabel(title: "Shortcuts", icon: "bolt") }
                     .accessibilityIdentifier("customizeShortcuts")
             } header: {
-                Text("This iPhone")
+                Text("This \(ThisDevice.name)")
             } footer: {
-                Text("Kept on this iPhone only.")
+                Text("Kept on this \(ThisDevice.name) only.")
             }
 
             Section {
@@ -135,7 +135,7 @@ struct SettingsView: View {
             }
 
             Section("About") {
-                SettingsValue(title: "App", icon: "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                SettingsValue(title: "App", icon: ThisDevice.isPad ? "ipad" : "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 // Whoever runs Nasby can see what's new and install it from there
                 if runsIt {
                     NavigationLink(value: Route.setting("updates")) { version }

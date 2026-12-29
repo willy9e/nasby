@@ -302,7 +302,7 @@ struct LibraryOneView: View {
         default:
             if let file = Self.next(in: one), !Reading.reads(file) {
                 CardEmpty(icon: "square.and.arrow.up",
-                          text: "Nasby on iPhone doesn't read this kind of book (\(file.type.uppercased())) itself. Open it, then share it to an app that does, like Books.")
+                          text: "Nasby on \(ThisDevice.name) doesn't read this kind of book (\(file.type.uppercased())) itself. Open it, then share it to an app that does, like Books.")
                     .card()
             }
         }

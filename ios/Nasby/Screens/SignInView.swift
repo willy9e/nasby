@@ -133,7 +133,7 @@ private struct SignInDoor: View {
         .animation(.snappy(duration: 0.25), value: asksName)
         .animation(.snappy(duration: 0.25), value: wantsCode)
         .animation(.snappy(duration: 0.25), value: problem ?? news)
-        .alert("Sign in to Nasby on this iPhone?", isPresented: Binding(get: { guest != nil }, set: { if !$0 { guest = nil } }), presenting: guest) { guest in
+        .alert("Sign in to Nasby on this \(ThisDevice.name)?", isPresented: Binding(get: { guest != nil }, set: { if !$0 { guest = nil } }), presenting: guest) { guest in
             Button("Sign in anyway", role: .destructive) { Task { await session.goIn(guest) } }
             Button("Cancel", role: .cancel) {
                 session.turnAway(guest)

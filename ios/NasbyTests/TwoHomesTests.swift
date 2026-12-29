@@ -46,8 +46,8 @@ final class TwoHomesTests: XCTestCase {
         let asks = await doubt { try await signIn(to: session) }
         XCTAssertEqual(asks?.about, .sameNAS)
         XCTAssertEqual(asks?.title, "Is this the same Nasby as before?")
-        XCTAssertEqual(asks?.words, "This one doesn't know this iPhone. If it's the same one, the app carries on with photo backup and what hasn't been sent yet. "
-                       + "If it's another one, nothing is taken along, and all of that waits on this iPhone for the first one.")
+        XCTAssertEqual(asks?.words, "This one doesn't know this \(ThisDevice.name). If it's the same one, the app carries on with photo backup and what hasn't been sent yet. "
+                       + "If it's another one, nothing is taken along, and all of that waits on this \(ThisDevice.name) for the first one.")
         XCTAssertEqual(session.phase, .signIn, "Nobody has gone in")
         XCTAssertNotEqual(PhotoBackup.shared.who, who, "Nothing goes on for the account at home")
         XCTAssertFalse(FakeNAS.asked.value.contains { $0.hasPrefix("POST http://home.lan/api/login") }, "The password hasn't gone anywhere")

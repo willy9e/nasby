@@ -495,8 +495,8 @@ struct OfflineView: View {
         CardList {
             if list.isEmpty {
                 Section {
-                    EmptyNote(icon: "arrow.down.circle", title: "Nothing kept on this iPhone",
-                              text: "Open a file and turn on Keep on this iPhone to have it with no connection.") {
+                    EmptyNote(icon: "arrow.down.circle", title: "Nothing kept on this \(ThisDevice.name)",
+                              text: "Open a file and turn on Keep on this \(ThisDevice.name) to have it with no connection.") {
                         Button("Look through your files") { router?.push(Page.files.route) }.buttonStyle(.quiet)
                     }
                 }
@@ -518,7 +518,7 @@ struct OfflineView: View {
             }
             if !offline.others.isEmpty { others }
         }
-        .navigationTitle("On this iPhone")
+        .navigationTitle("On this \(ThisDevice.name)")
         .pulledDown { await offline.refresh(for: session).value }
     }
 
@@ -526,14 +526,14 @@ struct OfflineView: View {
         let some = offline.others, size = Words.size(some.reduce(0) { $0 + ($1.size ?? 0) }) ?? ""
         return Section {
             AskingButton(question: "Remove the files other accounts keep here?",
-                         detail: "They stay on the NAS. Whoever kept them has to turn on Keep on this iPhone again to have them here.",
+                         detail: "They stay on the NAS. Whoever kept them has to turn on Keep on this \(ThisDevice.name) again to have them here.",
                          yes: "Remove", role: .destructive) { offline.removeOthers() } label: {
                 SettingsLabel(title: "Remove their files", icon: "trash")
             }
         } header: {
             Text("Other accounts")
         } footer: {
-            Text("Other accounts keep \(some.count == 1 ? "1 file" : "\(some.count.formatted()) files") (\(size)) on this iPhone, for when they sign in here again.")
+            Text("Other accounts keep \(some.count == 1 ? "1 file" : "\(some.count.formatted()) files") (\(size)) on this \(ThisDevice.name), for when they sign in here again.")
         }
     }
 
@@ -545,7 +545,7 @@ struct OfflineView: View {
             }
         }
         .contextMenu {
-            Button("Remove from this iPhone", systemImage: "trash", role: .destructive) {
+            Button("Remove from this \(ThisDevice.name)", systemImage: "trash", role: .destructive) {
                 if one.gone { removing = one } else { offline.remove(one.item) }
             }
             .tint(.red)
@@ -564,7 +564,7 @@ struct CopyNote: View {
     /// It's being fetched again just now.
     var fetching: Bool
 
-    static let question = "Remove the copy on this iPhone?"
+    static let question = "Remove the copy on this \(ThisDevice.name)?"
     static let last = "The file is no longer found on the NAS, so this may be the last copy of it."
 
     var body: some View {

@@ -638,7 +638,7 @@ final class BackupTests: XCTestCase {
 
     /// It stopped at the first, and no photo older than that was ever sent.
     func testAVideoThatDoesntFitOnTheIPhoneGoesLast() throws {
-        let noRoom = "This iPhone has no room left for the copy that's sent."
+        let noRoom = "This \(ThisDevice.name) has no room left for the copy that's sent."
         var setbacks = PhotoBackup.Setbacks(in: try emptyDefaults())
         XCTAssertEqual(setbacks.lookAgain(["A", "B", "C", "D", "E", "F"]), ["A", "B", "C", "D", "E", "F"])
         XCTAssertFalse(setbacks.noRoom(for: "A", beside: 0))

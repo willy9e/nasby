@@ -1281,7 +1281,7 @@ struct PhotoDetails: View {
             if let file = goesTo, let onFile {
                 if canMark || shot.link != nil { CardDivider(inset: 48) }
                 Button { onFile(file) } label: {
-                    action("Go to the file", icon: "doc", detail: "Open it, share it, keep it on this iPhone, add it to an album.")
+                    action("Go to the file", icon: "doc", detail: "Open it, share it, keep it on this \(ThisDevice.name), add it to an album.")
                         .cardRow(chevron: true)
                 }
             }

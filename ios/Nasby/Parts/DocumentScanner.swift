@@ -70,7 +70,7 @@ struct DocumentScanner: UIViewControllerRepresentable {
         }
 
         private struct CutShort: LocalizedError {
-            var errorDescription: String? { "The PDF couldn't be written to its end. There may be no room left on this iPhone." }
+            var errorDescription: String? { "The PDF couldn't be written to its end. There may be no room left on this \(ThisDevice.name)." }
         }
 
         /// How many dots of a page this wide go to the inch: the NAS takes a page to be about as wide as a letter.

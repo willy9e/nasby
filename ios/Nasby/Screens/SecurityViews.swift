@@ -179,7 +179,7 @@ struct SecurityView: View {
                     let sessions = Self.latest(s.sessions)
                     ForEach(allSessions ? sessions : Array(sessions.prefix(Self.few))) { row in
                         GlanceRow(icon: Self.icon(row.agent), title: Self.device(row.agent), detail: Self.detail(row)) {
-                            if row.current { Chip(text: "this iPhone") }
+                            if row.current { Chip(text: "this \(ThisDevice.name)") }
                         }
                         // Not the destructive role: the list would take the row away before the answer, and
                         // one that couldn't be signed out would look as if it were
@@ -267,10 +267,13 @@ struct SecurityView: View {
     /// Whether it's this app, under its name now or the one it signed in with before the rename.
     nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") || agent.hasPrefix(Before.userAgent) }
 
+    /// The app says what it runs on behind its name, on an iPad only.
+    private nonisolated static func isOnAnIPad(_ agent: String) -> Bool { agent.hasSuffix(" (iPad)") }
+
     /// "Nasby-iOS/0.1.0" or a browser's long name, in a word or two.
     nonisolated static func device(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "A device" }
-        if isThisApp(agent) { return "Nasby on an iPhone" }
+        if isThisApp(agent) { return isOnAnIPad(agent) ? "Nasby on an iPad" : "Nasby on an iPhone" }
         for (mark, name) in [("iPhone", "A browser on an iPhone"), ("iPad", "A browser on an iPad"), ("Android", "A browser on Android"),
                              ("Macintosh", "A browser on a Mac"), ("Windows", "A browser on Windows"), ("Linux", "A browser on Linux")] where agent.contains(mark) {
             return name
@@ -281,7 +284,8 @@ struct SecurityView: View {
     /// A picture for the kind of device that is signed in.
     nonisolated static func icon(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "globe" }
-        if isThisApp(agent) || agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
+        if isThisApp(agent) { return isOnAnIPad(agent) ? "ipad" : "iphone" }
+        if agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
         if agent.contains("iPad") { return "ipad" }
         if agent.contains("Mac") || agent.contains("Windows") || agent.contains("Linux") { return "laptopcomputer" }
         return "globe"
@@ -403,7 +407,7 @@ struct TwoStepSetupView: View {
                 Section {
                     if let url = URL(string: setup.uri) {
                         Button { openURL(url) } label: {
-                            SettingsLabel(title: "Add to an authenticator app on this iPhone", icon: "plus.app")
+                            SettingsLabel(title: "Add to an authenticator app on this \(ThisDevice.name)", icon: "plus.app")
                         }
                     }
                     if let image = Self.qr(setup.uri) {
@@ -981,7 +985,7 @@ struct PhonesView: View {
                     Section {
                         ForEach(keys.devices) { phone in
                             GlanceRow(icon: "iphone", title: phone.name, detail: Self.detail(phone)) {
-                                if phone.id == mine { Chip(text: "this iPhone") }
+                                if phone.id == mine { Chip(text: "this \(ThisDevice.name)") }
                             }
                             .swipeActions {
                                 // This iPhone's own key is the app's to look after: signing out here turns it off.
@@ -1001,7 +1005,7 @@ struct PhonesView: View {
                             }
                         }
                     } footer: {
-                        Text("Swipe another phone to turn off sending from it. Signing out of the app turns off this iPhone's.")
+                        Text("Swipe another phone to turn off sending from it. Signing out of the app turns off this \(ThisDevice.name)'s.")
                     }
                 }
                 Section {
