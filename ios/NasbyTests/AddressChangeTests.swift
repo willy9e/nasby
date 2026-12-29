@@ -436,7 +436,7 @@ final class AddressChangeTests: XCTestCase {
         for _ in 0..<500 where !uploads.waits { try await Task.sleep(for: .milliseconds(20)) }
         // It could be the same NAS, with the session over. What goes when it's another one is said along with that
         let words = "It doesn't know your sign-in. If it's the same one, sign in there again, and the app carries on with what hasn't been sent yet. "
-            + "If it's another one, nothing is taken along, and this iPhone is signed out. If you sign out, Lease.pdf won't be sent."
+            + "If it's another one, nothing is taken along, and this \(ThisDevice.name) is signed out. If you sign out, Lease.pdf won't be sent."
         var asks = await doubt { try await session.changeAddress(to: "other.lan") }
         XCTAssertEqual(asks?.words, words)
         XCTAssertTrue(uploads.waits, "Nothing has changed")
@@ -478,7 +478,7 @@ final class AddressChangeTests: XCTestCase {
         app.files.somethingWaits = true
         let asks = await doubt { try await session.changeAddress(to: "other.lan") }
         XCTAssertEqual(asks?.about, .signingOut)
-        XCTAssertEqual(asks?.words, "The Nasby there doesn't know your sign-in, so this iPhone would be signed out. \(FilesApp.goesWithSigningOut)")
+        XCTAssertEqual(asks?.words, "The Nasby there doesn't know your sign-in, so this \(ThisDevice.name) would be signed out. \(FilesApp.goesWithSigningOut)")
     }
 
     func testNothingIsAskedWhenNothingWaitsInFiles() async throws {

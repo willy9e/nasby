@@ -15,7 +15,7 @@ struct DueCalendarView: View {
                 SettingsIntro(text: "Your calendar app checks Nasby for new dates by itself, every few hours. The link has a private key in it, so share it only with people who may see these dates.", isFirst: true)
                 Section {
                     if let subscribe = SettingsForm.subscription(link) {
-                        Link(destination: subscribe) { SettingsLabel(title: "Add to this iPhone's calendar", icon: "calendar.badge.plus") }
+                        Link(destination: subscribe) { SettingsLabel(title: "Add to this \(ThisDevice.name)'s calendar", icon: "calendar.badge.plus") }
                             .accessibilityIdentifier("dueCalendarAdd")
                     }
                     if let url = URL(string: link) {
@@ -32,7 +32,7 @@ struct DueCalendarView: View {
                         .accessibilityIdentifier("dueCalendarGoogle")
                     }
                     if DuePieces.isPrivate(link) {
-                        SettingsWarning(text: "Google and Outlook.com fetch the calendar from their own servers, so they can only use it if Nasby is reachable from the internet. On your home network or Tailscale, use this iPhone's calendar or a desktop app instead.")
+                        SettingsWarning(text: "Google and Outlook.com fetch the calendar from their own servers, so they can only use it if Nasby is reachable from the internet. On your home network or Tailscale, use this \(ThisDevice.name)'s calendar or a desktop app instead.")
                     }
                 }
                 Section {

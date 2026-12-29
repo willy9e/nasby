@@ -102,7 +102,7 @@ enum Page: String, Hashable, CaseIterable, Identifiable, Sendable {
         case .review: "Review"
         case .due: "Coming up"
         case .albums: "Albums"
-        case .offline: "On this iPhone"
+        case .offline: "On this \(ThisDevice.name)"
         case .trash: "Trash"
         case .tasks: "Tasks"
         case .status: "Status"

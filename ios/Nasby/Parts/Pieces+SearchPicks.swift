@@ -181,7 +181,7 @@ struct SearchPicking: ViewModifier {
             }
             FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") { ask(.album) }
                 .accessibilityIdentifier("searchBulkAlbum")
-            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this iPhone") {
+            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") {
                 FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
                 picks.stop()
             }

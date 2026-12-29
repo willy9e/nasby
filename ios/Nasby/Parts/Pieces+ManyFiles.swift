@@ -510,7 +510,7 @@ extension FilesExtra {
                     why = words
                     break fetching
                 } catch let full as CocoaError where full.code == .fileWriteOutOfSpace {
-                    why = "There's no room left on this iPhone."
+                    why = "There's no room left on this \(ThisDevice.name)."
                     break fetching
                 } catch {
                     guard !Task.isCancelled else { return }

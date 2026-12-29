@@ -337,7 +337,7 @@ final class Session {
 
         static let inTheClear = Doubt(about: .inTheClear, words: "It isn't on your home network and doesn't use https, so your sign-in could be read on the way. Tailscale or https keeps it private.")
         static func signingOut(losing what: [String]) -> Doubt {
-            Doubt(about: .signingOut, words: (["The Nasby there doesn't know your sign-in, so this iPhone would be signed out."] + what).joined(separator: " "))
+            Doubt(about: .signingOut, words: (["The Nasby there doesn't know your sign-in, so this \(ThisDevice.name) would be signed out."] + what).joined(separator: " "))
         }
 
         /// `lost` is what a no lets go of, for somebody who is still signed in. So there's no second question about that.
@@ -345,7 +345,7 @@ final class Session {
             let kept = kept.formatted(.list(type: .and))
             let words = lost.map {
                 ["It doesn't know your sign-in. If it's the same one, sign in there again, and the app carries on with \(kept). "
-                    + "If it's another one, nothing is taken along, and this iPhone is signed out."] + $0
+                    + "If it's another one, nothing is taken along, and this \(ThisDevice.name) is signed out."] + $0
             } ?? ["If it is, the app carries on with \(kept). If it's another one, nothing is taken along."]
             return Doubt(about: .sameNAS, title: "Is this the same Nasby as at \(address)?", words: words.joined(separator: " "))
         }
@@ -360,8 +360,8 @@ final class Session {
         /// At an address the app knows, of a Nasby that doesn't know the key this iPhone has from the one it knows there.
         static func sameNAS(with kept: [String]) -> Doubt {
             Doubt(about: .sameNAS, title: "Is this the same Nasby as before?",
-                  words: "This one doesn't know this iPhone. If it's the same one, the app carries on with \(kept.formatted(.list(type: .and))). "
-                    + "If it's another one, nothing is taken along, and all of that waits on this iPhone for the first one.")
+                  words: "This one doesn't know this \(ThisDevice.name). If it's the same one, the app carries on with \(kept.formatted(.list(type: .and))). "
+                    + "If it's another one, nothing is taken along, and all of that waits on this \(ThisDevice.name) for the first one.")
         }
     }
 
@@ -471,7 +471,7 @@ final class Session {
     /// What this iPhone has for a NAS, whoever's it is.
     private func kept(for nas: String) -> [String] {
         [PhotoBackup.Choices().isOn(on: nas) ? "photo backup" : nil,
-         Offline.shared.hasFiles(on: nas) ? "the files kept on this iPhone" : nil,
+         Offline.shared.hasFiles(on: nas) ? "the files kept on this \(ThisDevice.name)" : nil,
          scans.wait(on: nas) || Uploads.shared.hasNotes(on: nas) ? Self.unsent : nil].compactMap(\.self)
     }
     private static let unsent = "what hasn't been sent yet"
