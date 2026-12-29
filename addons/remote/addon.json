@@ -9,6 +9,6 @@
     "addon_remote/__init__.py": "95d6d00cb812e5ce67dc4a62272c4ad4fda7ff2b5c98dca61e2c458750d37a57",
     "addon_remote/remote.py": "37e3e0b13e50ac0698d207c7578371f4c7c4b7613b03a559bd8f79d02d35785c",
     "addon_remote/tailscale.py": "b640198858e7c359c18c4e3cba14071f57ee354be57f19c884e4ef085b405c9f",
-    "web.js": "daceb8437c1096dc3a1eee5d7e344df5b5238877cd4a76ef164a76cf5a21eb62"
+    "web.js": "75b5a09b79e7bc45258a252c4736f37a012bf62e58a0a68d1ab7cb786cd2848a"
   }
 }

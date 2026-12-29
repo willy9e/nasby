@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The Cloudflare choice for sending email has a step-by-step guide: with small drawings on the settings page, and in words in the README.
+
 ## 0.38.0 - 2026-12-28
 
 - The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
