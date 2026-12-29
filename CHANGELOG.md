@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.37.0 - 2026-12-28
+
 ### The squid shows that something is loading
 - While a page loads, Nasby's squid swims back and forth instead of a spinning circle or nothing at all. A quick page opens without it, and one that takes long says so and offers to try again.
 - A page that can't be opened says why, on the page itself. When the NAS isn't answering, it opens by itself as soon as the NAS is back.
