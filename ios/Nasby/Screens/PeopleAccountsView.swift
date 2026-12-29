@@ -1273,6 +1273,7 @@ struct LastDayView: View {
     }
 }
 
+#if os(iOS)
 /// A calendar with the one day that's picked in it, or none: SwiftUI's own always has one.
 private struct DayCalendar: UIViewRepresentable {
     @Binding var day: String?
@@ -1313,6 +1314,7 @@ private struct DayCalendar: UIViewRepresentable {
                                               verticalFittingPriority: .fittingSizeLevel)
     }
 }
+#endif
 
 // MARK: - On an older NAS
 
