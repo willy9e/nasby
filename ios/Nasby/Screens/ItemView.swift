@@ -1166,6 +1166,7 @@ actor Opened {
     }
 }
 
+#if os(iOS)
 /// The system's share sheet for a file, or for several: AirDrop, Save to Files, other apps.
 struct ShareSheet: UIViewControllerRepresentable {
     var files: [URL]
@@ -1190,3 +1191,4 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+#endif

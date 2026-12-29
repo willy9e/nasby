@@ -466,6 +466,7 @@ struct AddPhoneView: View {
     }
 }
 
+#if os(iOS)
 /// iOS's share sheet for the steps as plain words: Messages, Mail, AirDrop, Notes. It says whether they
 /// went anywhere, which a ShareLink doesn't.
 private struct StepsSheet: UIViewControllerRepresentable {
@@ -484,3 +485,4 @@ private struct StepsSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
 }
+#endif

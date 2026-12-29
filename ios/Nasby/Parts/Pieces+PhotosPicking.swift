@@ -651,6 +651,7 @@ final class Handover: Identifiable {
     }
 }
 
+#if os(iOS)
 /// The system's share sheet for several files at once: AirDrop, Save to Files, other apps.
 private struct ShareFiles: UIViewControllerRepresentable {
     var copies: [ShotCopy]
@@ -684,6 +685,7 @@ final class VeiledCopy: NSObject, UIActivityItemSource {
         return about
     }
 }
+#endif
 
 // MARK: - The bar, the menu and what they ask
 
