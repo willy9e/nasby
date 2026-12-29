@@ -205,8 +205,11 @@ struct LibraryView: View {
         if lib.waiting > 0 { note(Self.waiting(lib.waiting)) }
         if let trouble = front.trouble, !trouble.isEmpty { note(trouble) }
         if front.showsTMDB, !lib.counts.isEmpty {
-            // TMDB's own words, which it asks to have wherever its pictures are shown
-            note("Some posters and descriptions come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            // TMDB's logo and its own words, which it asks to have wherever its pictures are shown
+            VStack(alignment: .leading, spacing: 4) {
+                Image("TMDB").resizable().scaledToFit().frame(height: 10).accessibilityHidden(true)
+                note("Some posters and descriptions come from TMDB. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.")
+            }
         }
     }
 

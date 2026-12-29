@@ -90,7 +90,7 @@ SPEC: dict[str, tuple[str, Any, Any]] = {
     "photos.exclude": ("list", [], 50),
     "photos.sensitive": ("enum", "blur", ("show", "blur", "hide")),
     # ---- Map
-    "map.layer": ("enum", "street", ("street", "satellite", "dark")),
+    "map.layer": ("enum", "street", ("street", "satellite", "dark")),      # satellite: the iPhone app only, on Apple's map
     "map.cluster": ("bool", True, None),
     "map.show": ("enum", "all", ("all", "media", "files")),
     # ---- Music
