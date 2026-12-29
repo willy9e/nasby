@@ -516,6 +516,8 @@ def chip_ask(body: dict = Body(...)):
             raise HTTPException(409, "The updater isn't running, so Nasby can't rebuild its worker from here. On the NAS: add PHOTO_CHIP=openvino to .env in Nasby's folder, then run install.sh.")
         if (st["status"] or {}).get("state") in ("queued", "running") or st["system"]["state"] in ("queued", "running"):
             raise HTTPException(409, "An update or a refresh is running. Try again when it's done.")
+        if updates.renaming():
+            raise HTTPException(409, updates.BUSY)
         if on and not _chip_there():
             raise HTTPException(400, "Nasby doesn't see an Intel graphics chip on this NAS.")
         db.set_state(c, "chip_test", None)

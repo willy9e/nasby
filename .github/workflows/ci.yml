@@ -81,7 +81,7 @@ jobs:
         run: |
           python -m compileall -q app
           for f in install.sh scripts/*.sh; do bash -n "$f"; done
-          sh -n updater/updater.sh
+          for f in updater/*.sh; do sh -n "$f"; done
           sh -n backup/backup.sh
           sh -n health/health.sh
       - name: The add-ons' lists (addon.json, index.json) match their files
@@ -167,6 +167,13 @@ jobs:
           REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
 
+  rename:
+    # An install from before 0.40.0 gets its new name (Settings → Updates), goes back when that can't start, and when it's cut short
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - run: timeout 2400 bash tests/rename_smoke.sh
+
   upkeep:
     # Health checks, the document reader's rest, restarts of what hangs, and volumes on LVM, with real Docker
     runs-on: ubuntu-latest
@@ -187,7 +194,7 @@ jobs:
   tag:
     # Each version gets its tag on main, so a NAS downloads add-ons from exactly its own version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [web, test, docker, remote, upkeep, install-yaml]
+    needs: [web, test, docker, remote, rename, upkeep, install-yaml]
     runs-on: ubuntu-latest
     permissions:
       contents: write

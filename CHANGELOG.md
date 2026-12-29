@@ -5,7 +5,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.40.3 - 2026-12-29
+## 0.41.1 - 2026-12-29
 
 ### Repaired
 - Small business: a client can be corrected or removed on its page. Removing one keeps its invoices.
@@ -13,6 +13,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Status keeps a card on the screen when it can't be refreshed, and says from when it is.
 - When an email is refused, Nasby no longer repeats the mailbox or the person's name from the addresses it was about.
 - Movies & books offers every genre to filter by, not only the 30 most common.
+
+## 0.41.0 - 2026-12-29
+
+- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone and iPad app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
 
 ## 0.40.2 - 2026-12-29
 
