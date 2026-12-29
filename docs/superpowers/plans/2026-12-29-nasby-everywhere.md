@@ -160,23 +160,28 @@ Never more than three at once. Server tests go through the queue.
 
 ### Task 7: Moving an install that's there (Opus)
 
-**Files:** create `updater/rename.sh`; modify `updater/updater.sh`, `app/nasby/updates.py`, the Updates page on web and iPhone; test `tests/rename_smoke.sh` with real Docker, as a CI job of its own.
+**Files:** create `updater/rename.sh` (does it) and `updater/start_up.sh` (how Nasby is started, shared with `updater.sh`); modify `updater/updater.sh`, `install.sh`, `app/nasby/{updates,backups,movein,pictures,rights,activity}.py`, the Updates page on web and iPhone; tests `tests/test_rename.py` (the script itself, with a stand-in Docker and a real Postgres), `tests/test_rename_page.py`, `tests/rename_smoke.sh` with real Docker, as a CI job of its own.
 
-**What the person sees:** one row in Settings → Updates, in the pattern of "Restart Nasby": *Nasby's folder on your NAS is still called onenas. Rename it. Nasby is away for about a minute.* Only for the owner, and only as long as it's true. A button and not automatic, because backup jobs or proxies that somebody set up themselves may point at the old folder; the row names those it can see.
+**What the person sees:** one row in Settings → Updates, in the pattern of "Restart Nasby": *Nasby's folder on your NAS is still called onenas. Nasby is away for about a minute.* Only for the owner, and only as long as it's true. A button and not automatic, because backup jobs or proxies that somebody set up themselves may point at the old folder; the row names those it can see.
 
-**How it goes:** a container of its own, which has `APPDATA` and Docker's socket and starts again by itself after a power cut, works through a list and notes each step before and after it:
+**How it goes:** a container of its own (`nasby-rename`), which has `APPDATA` and Docker's socket and starts again by itself after a power cut, writes each step into a journal beside the folder (`APPDATA/.nasby-rename`) before it begins it. The order is not the one first planned: a database can only be renamed once nobody else is connected, so everything but the database stops before that.
 
-1. Check: healthy, enough room, no `APPDATA/nasby`, no update or restore under way. Otherwise say why, and change nothing.
-2. Make a backup and wait until it's whole.
-3. Rename database and user in one transaction, as a temporary superuser that's removed afterwards.
-4. Stop and remove the containers. The data is in folders, not in them.
-5. Rename the folder: one step, on the same disk.
-6. Adjust `.env` and the lists of drives and add-ons; give the images their new names, so nothing has to be built.
-7. Start as project `nasby` and wait for the page.
-8. If any step fails: undo what's noted, in reverse, and start the old one.
+1. Check, while Nasby runs: healthy, enough room, no `APPDATA/nasby`, nothing else under way, and the new settings, written beside the old ones, come to the same thing for Docker. Otherwise say why, and change nothing.
+2. Make a backup, wait until it's whole, and have it read back.
+3. `stop`: every container but the database.
+4. `names`: database, what a restore kept of the one before, and user, in one transaction, as a temporary superuser that's removed afterwards.
+5. `remove`: the containers, the database's too. They're seen to be gone.
+6. `folder`: one step on the same disk, or none.
+7. `files`: `.env`, `docker-compose.override.yml` and the lists of drives and add-ons change places with the prepared ones. The old ones stay beside them until the end.
+8. `images`: they get their new names as well, so nothing has to be built.
+9. `start` as project `nasby`; wait for the page, and see that it's the same database.
+10. `moved`. From here on it only finishes: the old names of the images and the old files go, and a new backup is asked for.
 
-- [ ] Tests first, each with real Docker: all goes well (files, accounts, tags, add-ons, backups and extra drives are there); step 7 fails and the old one runs again; the container is killed after each of steps 2 to 7 and it ends well either way; `APPDATA/nasby` exists; a `docker-compose.override.yml` names the old folder; the database is called `hub`.
-- [ ] Implement, commit, review by Task 8, release 0.41.0.
+If a step before `moved` fails, or it's cut short there, it goes back: what's called `nasby` is removed and seen to be gone, the old files, folder and database names come back, and the old one starts. Going back goes by what's there, not by how far a step came, so it can be cut short as well.
+
+- [x] Tests: `test_rename.py` cuts it short before, in and after every single command, on the way there and on the way back, and has every step fail.
+- [ ] `rename_smoke.sh` with real Docker, in CI: a start that fails, killed at `remove`, `files` and `start`, and then it works.
+- [ ] Review by Task 8, release 0.41.0.
 - [ ] The owner presses the button on their own NAS, or says that we may.
 
 ## Part 3: the computer it's developed on (main session)

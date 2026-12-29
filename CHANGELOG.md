@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere

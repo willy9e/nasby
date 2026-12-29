@@ -140,7 +140,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(updates/(apply|check|restart|system)|weekly/send)", _ADMIN),
     # the owner alone
     ("GET", r"/api/(security|locked(/file|/list)?|move(/file)?|reset/setup)", _OWNER),
-    ("POST", r"/api/(security/.+|settings/password|setup/(password|complete)|locked(/close|/open|/remove)?|move/(folder|ready|restore|ticket))", _OWNER),
+    ("POST", r"/api/(security/.+|settings/password|setup/(password|complete)|locked(/close|/open|/remove)?|move/(folder|ready|restore|ticket)|updates/rename)", _OWNER),
     ("POST", r"/api/(config-backup/(preview|restore)|offsite/(test|files/(follow|restore))|reset/email(/confirm|/remove)?)", _OWNER),
     ("PUT", r"/api/move/upload", _OWNER),
     ("POST", r"/api/shares/address/check", _ADMIN),

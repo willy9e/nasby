@@ -58,6 +58,20 @@ bold "Nasby installer ($PLATFORM)"
 
 ask APPDATA "Folder for app data (Nasby's database and settings go in a nasby folder inside it)" "$DEF_APP"
 
+# Its folder is just being given its new name (Settings → Updates; updater/rename.sh), and half of it could be in each place.
+# That goes on by itself, also after a restart, as long as its container is there: it's started, or made again.
+if [ -s "$APPDATA/.nasby-rename/journal" ] && ! grep -q ' end$' "$APPDATA/.nasby-rename/journal"; then
+  if ! docker start nasby-rename >/dev/null 2>&1 && [ -s "$APPDATA/.nasby-rename/names" ]; then
+    { read -r at; read -r was; read -r now; } < "$APPDATA/.nasby-rename/names"
+    for i in "$now-updater" "$was-updater"; do
+      docker image inspect "$i" >/dev/null 2>&1 || continue
+      docker run -d --pull never --name nasby-rename --restart always --network none --label com.docker.compose.project= --label com.docker.compose.service= \
+        -e RENAME_IN="$at" -e RENAME_AGAIN=again -v /var/run/docker.sock:/var/run/docker.sock -v "$at:$at" "$i" sh /rename.sh >/dev/null && break
+    done
+  fi
+  die "Nasby's folder is just being renamed. Open Nasby again in a few minutes: by then that's finished, or undone. Nothing was changed by this."
+fi
+
 # An install from before 0.40.0 is in a folder called onenas. It's updated there, keeping its folder, Docker
 # project and database. With a nasby folder beside it, the one with a database (or else the code) is taken.
 there() { [ -f "$1/.env" ] || [ -f "$1/postgres/PG_VERSION" ]; }

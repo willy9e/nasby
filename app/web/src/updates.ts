@@ -2,6 +2,7 @@ import type { UpdateState } from "./state";
 import type { Actions } from "./types";
 import { $, $maybe, api, esc, fmtDateTime, guard, toast } from "./dom";
 import { V, drawPart } from "./settings";
+import { askAnyway } from "./prefs";
 import { S } from "./state";
 import { mayOpen } from "./router";
 
@@ -34,12 +35,46 @@ export function updatesHTML() {
     <h3>Restart</h3>
     <p class="small">Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.</p>
     <div class="row wrap"><button data-act="updRestart" ${u.updater_online ? "" : "disabled"}>Restart Nasby</button>${u.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>
+    <div id="renbox">${renameHTML()}</div>
     <h3>Update source</h3>
     <p class="small">Updates come from <code>${esc(u.repo || "")}</code>, branch <code>${esc(u.branch || "main")}</code>. For safety this can only be changed in <code>.env</code> on the NAS (<code>UPDATE_REPO</code>, <code>UPDATE_BRANCH</code>), not here.</p>
     <div class="field"><label>GitHub token (needed for a private repo)</label><input type="password" data-k="github_token" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : "Paste a read-only token"}">
       <div class="small muted" style="margin-top:4px">On GitHub: Settings → Developer settings → Fine-grained tokens → Generate. Repository access: only this repo. Permissions: Contents → Read-only.</div></div>
     <div class="field"><label>Check for updates automatically</label><select data-k="update_check">${[["daily", "Once a day"], ["weekly", "Once a week"], ["monthly", "Once a month"], ["off", "Never (only when I click Check now)"]].map(([v, l]) => `<option value="${v}" ${V("update_check") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="small muted" style="margin-top:4px">Nasby only tells you about a new version; nothing installs until you click Update.</div></div>`;
+}
+
+/** An install from before 0.40.0: its folder on the NAS gets the name nasby */
+export function renameHTML() {
+  const r = S.upd?.rename; if (!r) return "";
+  const busy = r.state === "queued" || r.state === "running";
+  return `<h3>Rename Nasby's folder</h3>
+    <p class="small">Nasby's folder on your NAS is still called ${esc(r.folder)}. Nasby is away for about a minute.</p>
+    ${r.override ? `<p class="small muted">Your docker-compose.override.yml names that folder, and is changed along.</p>` : ""}
+    ${r.apps.length ? `<p class="small muted">These use the old name too. Change it there yourself afterwards: ${esc(r.apps.join(", "))}.</p>` : ""}
+    <p class="small muted">If Nasby is a project in your NAS's own Docker app, delete that project afterwards: it keeps the old folder.</p>
+    ${r.state === "failed" ? `<p class="small err">${esc(r.message)}</p>` : ""}
+    <div class="row wrap"><button data-act="updRename" ${busy || !S.upd?.updater_online ? "disabled" : ""}>${busy ? "Renaming…" : r.state === "failed" ? "Try again" : "Rename"}</button>${
+      busy ? `<span class="small" id="renSaid">${esc(r.message)}…</span>` : S.upd?.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>`;
+}
+let renPoll: ReturnType<typeof setTimeout> | undefined, renAway = 0;
+/** While it's under way: what it's at, then that Nasby is away, and the page anew once the folder has its new name. */
+export function watchRename() {
+  clearTimeout(renPoll);
+  if (!["queued", "running"].includes(S.upd?.rename?.state ?? "")) { renAway = 0; return; }
+  renPoll = setTimeout(async () => {
+    if (!$maybe("#renbox")) return;
+    const u = await api<UpdateState>("/api/updates").catch(() => null);
+    if (u && !u.rename) { toast("Nasby's folder has its new name", 4000); setTimeout(() => location.reload(), 1500); return; }
+    if (u) { renAway = 0; S.upd = u; const b = $maybe("#renbox"); if (b) b.innerHTML = renameHTML(); }
+    else {
+      renAway = renAway || Date.now();
+      const said = $maybe("#renSaid");
+      if (said) said.textContent = Date.now() - renAway < 600000 ? "Nasby is away. This page goes on by itself when it's back."
+        : "Nasby isn't back yet. Restart your NAS: the renaming is finished then, or undone. If Nasby still doesn't come back, run install.sh on the NAS.";
+    }
+    watchRename();
+  }, 2000);
 }
 
 /** The monthly refresh of ffmpeg, LibreOffice and the rest inside Nasby's images */
@@ -142,7 +177,7 @@ export async function pollUpdate() {
 }
 
 /** The Updates part as things are now, if it's the one that's open. The box for the system tools in it is new too, and has to be watched again. */
-const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); };
+const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); watchRename(); };
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {
@@ -163,6 +198,11 @@ export const actions = {
       setTimeout(() => void look(), 2000);
     };
     setTimeout(() => void look(), 3000);
+  }),
+  updRename: () => guard(async () => {
+    if (!askAnyway("Rename Nasby's folder now? A backup is made first, then Nasby is away for about a minute. If anything goes wrong, it all goes back to how it was.")) return;
+    await api("/api/updates/rename", { method: "POST" });
+    S.upd = await api<UpdateState>("/api/updates"); redraw();
   }),
   sysNow: () => guard(async () => { const y = await api<UpdateState["system"]>("/api/updates/system", { method: "POST", body: { now: true } }); if (S.upd) S.upd.system = y; const b = $maybe("#sysbox"); if (b) b.innerHTML = systemHTML(); watchSystem(); }),
   updApply: () => guard(async () => {

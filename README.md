@@ -118,6 +118,9 @@ services:
 `nasby-install` then stops, and Nasby runs in containers of its own, in a project called `nasby`. You
 can delete `nasby-install`, or keep it and start it again to repair Nasby. Updates install from
 Settings → Updates. An install from before 0.40.0 is in a folder called `onenas`, with its containers in a project of that name, and stays so when it updates.
+To give it the new name, go to Settings → Updates → Rename Nasby's folder: a backup is made first, and if anything goes wrong it all goes back
+to how it was. Afterwards change the folder in scripts, proxies and backup jobs of your own, and if Nasby is a project in your NAS's own Docker
+app, delete that project: it keeps the old folder.
 
 - **On a UGREEN**, a shared folder is `/volume1/<its name>`. Your personal folder is `/home/<you>`: to
   organize that one, also add `- /home:/home` under `volumes:`.
@@ -247,7 +250,7 @@ If you can't get to that page, ask the backup service for it yourself, with the 
 `backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
 ```bash
-cd /volume1/docker/nasby          # onenas on an install from before 0.40.0
+cd /volume1/docker/nasby          # onenas on an install from before 0.40.0 that wasn't renamed
 sudo docker compose up -d backup
 echo nasby-2026-12-20_0300.dump | sudo tee state/restore-request
 ```

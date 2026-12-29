@@ -98,6 +98,9 @@ def get_backups():
 def _ask(name):
     """Leave the backup service a request (backup.sh). It goes by the file being there, and that much can be done on a full disk
     too; the time in it is only for somebody who looks."""
+    from . import updates
+    if updates.renaming():                  # it has a backup of its own made and checked, and stops this service then
+        raise HTTPException(409, "Nasby is busy with something else. Try again when it's done.")
     path = os.path.join(STATE_DIR, name)
     os.makedirs(STATE_DIR, exist_ok=True)
     try:
