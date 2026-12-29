@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.40.0 - 2026-12-29
+
 ### Nasby's own name, everywhere
 - What Nasby makes on your NAS now carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`. Backups and settings from before are still found, cleaned up and restored.
 - You don't have to do anything when you update. You stay signed in, and each browser keeps its colors, recent searches and offline files.
