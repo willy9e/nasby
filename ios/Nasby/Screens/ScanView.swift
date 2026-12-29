@@ -28,7 +28,12 @@ struct ScanView: View {
 
     init(desk: ScanDesk) {
         _desk = Bindable(desk)
+        #if os(iOS)
         _isTaking = State(initialValue: desk.start == .camera)
+        #else
+        // A Mac has no camera to begin with: the page opens on what there is
+        _isTaking = State(initialValue: false)
+        #endif
     }
 
     /// This account wants its scans saved without looking them over. One that was kept for later is there to
@@ -38,7 +43,9 @@ struct ScanView: View {
     var body: some View {
         Group {
             if isTaking {
+                #if os(iOS)
                 DocumentScanner(done: taken).ignoresSafeArea()
+                #endif
             } else {
                 NavigationStack {
                     content
@@ -87,6 +94,7 @@ struct ScanView: View {
 
     // ---------------------------------------------------------------- pages coming in
 
+    #if os(iOS)
     private func taken(_ scan: Result<VNDocumentCameraScan, Error>?) {
         switch scan {
         case .success(let scan):
@@ -99,6 +107,7 @@ struct ScanView: View {
             if desk.pages.isEmpty { close() } else { isTaking = false }
         }
     }
+    #endif
 
     private func take(_ work: @escaping @MainActor () async throws -> Void) {
         Task {

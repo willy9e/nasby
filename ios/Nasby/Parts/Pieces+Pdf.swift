@@ -25,6 +25,7 @@ extension PdfTools {
         return made
     }
 
+    #if os(iOS)
     /// How every stamp is drawn: on nothing, in plain 8-bit color, which is what the NAS reads.
     @MainActor private static func clear(scale: CGFloat) -> UIGraphicsImageRendererFormat {
         let format = UIGraphicsImageRendererFormat.preferred()
@@ -33,11 +34,13 @@ extension PdfTools {
         format.preferredRange = .standard
         return format
     }
+    #endif
 
-    private static func stamp(_ picture: UIImage) -> String? {
+    static func stamp(_ picture: UIImage) -> String? {
         picture.pngData().map { "data:image/png;base64," + $0.base64EncodedString() }
     }
 
+    #if os(iOS)
     /// Words as a picture with a clear background, the way the web app draws them: Helvetica,
     /// `points` tall, four dots to the point. Its size is in points.
     @MainActor static func words(_ text: String, points: Double) -> (image: String, w: Double, h: Double)? {
@@ -53,6 +56,7 @@ extension PdfTools {
         }
         return stamp(picture).map { ($0, w, h) }
     }
+    #endif
 
     /// The parts of these strokes that lie on a pad of this size. A finger that runs off it is still
     /// followed, and ink nobody saw would go on the page and make the rest of the name small.
@@ -91,6 +95,7 @@ extension PdfTools {
         return all
     }
 
+    #if os(iOS)
     /// A signature as a picture with a clear background, cut to what was drawn with a little room
     /// around it. `ratio` is its width over its height.
     @MainActor static func signature(_ strokes: [[CGPoint]], line: CGFloat) -> (image: String, ratio: Double)? {
@@ -118,6 +123,7 @@ extension PdfTools {
         }
         return stamp(picture).map { ($0, box.width / box.height) }
     }
+    #endif
 
     /// This account on this NAS: what a person's own things are kept under on this iPhone, so
     /// whoever signs in next isn't shown somebody else's.

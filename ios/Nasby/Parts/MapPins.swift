@@ -978,12 +978,7 @@ final class PinPictures {
         guard let whole = await Pictures.shared.image(url, from: client), !Task.isCancelled else { return nil }
         let small = await Task.detached(priority: .utility) { Self.cut(whole) }.value
         if round == emptied {
-            #if os(iOS)
-            let dots = small.scale
-            #else
-            let dots: CGFloat = 3       // what `cut` draws them at
-            #endif
-            kept.setObject(small, forKey: url as NSURL, cost: Int(small.size.width * small.size.height * dots * dots * 4))
+            kept.setObject(small, forKey: url as NSURL, cost: Int(small.size.width * small.size.height * small.scale * small.scale * 4))
         }
         return small
     }

@@ -20,8 +20,11 @@ typealias UITextContentType = NSTextContentType
 extension NSImage {
     convenience init(cgImage: CGImage) { self.init(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)) }
     var cgImage: CGImage? { cgImage(forProposedRect: nil, context: nil, hints: nil) }
-    /// Its size is counted in dots here, never in points.
-    var scale: CGFloat { 1 }
+    /// Dots to the point: a picture file can say it's meant smaller than it is.
+    var scale: CGFloat {
+        let dots = representations.map(\.pixelsWide).max() ?? 0
+        return dots > 0 && size.width > 0 ? CGFloat(dots) / size.width : 1
+    }
     func jpegData(compressionQuality: CGFloat) -> Data? { data(.jpeg, [.compressionFactor: compressionQuality]) }
     func pngData() -> Data? { data(.png, [:]) }
     func byPreparingForDisplay() async -> NSImage? { self }
