@@ -232,7 +232,7 @@ struct BrowseView: View {
         .pageBar(search: nil, isOff: selecting || isCovered) { FolderHead(path: path) }
         #else
         // The window shows the folder's name already. Only the way down to a folder that lies deeper says more
-        .pageBar(search: nil, isOff: selecting || isCovered || !path.contains("/")) { FolderHead(path: path) }
+        .folderBar(isOff: selecting || isCovered || !path.contains("/"), buttonsFollow: isSplit) { FolderHead(path: path) }
         #endif
         // While files are being selected the way back is Done, as in the system's own lists. Over the list, a file has a Back of its own
         .hidesBack(selecting || isCovered)
@@ -308,8 +308,8 @@ struct BrowseView: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         #if os(macOS)
-        // In a folder under another the bar says where one is in place of the window's name: see `pushApart`
-        if path.contains("/") { pushApart() }
+        // In a folder under another the path stands in the window's name's place, and nothing keeps the buttons at the end
+        if path.contains("/"), !isSplit, !selecting, !isCovered { pushApart() }
         #endif
         if selecting {
             ToolbarItem(placement: .topBarLeading) {

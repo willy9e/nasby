@@ -298,6 +298,14 @@ extension View {
         under(PageBar(search: search, isOff: isOff, roomy: roomy, namesItself: true, head: head))
     }
 
+    #if os(macOS)
+    /// A folder's on a Mac. With a file beside the list its buttons follow the path, so that they stand over the list.
+    /// Otherwise they stand at the bar's end, and the page makes the room before them itself.
+    func folderBar(isOff: Bool, buttonsFollow: Bool, @ViewBuilder head: () -> some View) -> some View {
+        under(PageBar(search: nil, isOff: isOff, roomy: PageBarRoom.forTheField, namesItself: true, buttonsFollow: buttonsFollow, head: head))
+    }
+    #endif
+
     /// A page's bar with its name, and a field to search the page.
     func pageBar(_ name: String, search: BarSearch?, isOff: Bool = false) -> some View {
         #if os(iOS)

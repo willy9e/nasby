@@ -9,6 +9,8 @@ struct PageBar<Head: View>: ViewModifier {
     var roomy: CGFloat
     /// The head says what page it is: the window's own name would say it twice.
     var namesItself = false
+    /// What comes after the head is followed by the room that's free, not led by it.
+    var buttonsFollow = true
     @ViewBuilder var head: Head
     @Environment(Session.self) private var session: Session?
     @Environment(Router.self) private var router: Router?
@@ -22,7 +24,7 @@ struct PageBar<Head: View>: ViewModifier {
                     ToolbarItem(placement: namesItself ? .navigation : .automatic) { head.environment(session).environment(router) }.bare()
                 }
                 // Without the window's own name nothing keeps the buttons at the right of the bar
-                if namesItself, !isOff { pushApart() }
+                if namesItself, !isOff, buttonsFollow { pushApart() }
             }
             .toolbar(removing: namesItself && !isOff ? .title : nil)
             .modifier(BarSearchField(search: isOff ? nil : search))

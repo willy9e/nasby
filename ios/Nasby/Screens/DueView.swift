@@ -140,6 +140,7 @@ struct DueView: View {
                 ForEach(Showing.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .frame(width: 210)
             .accessibilityIdentifier("dueView")
         }
