@@ -44,6 +44,7 @@ struct MacSidebar: View {
     var menu: SideMenu
     @Environment(Session.self) private var session
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
+    @Environment(\.openSettings) private var openSettings
     /// The pages this account hid are shown as well.
     @State private var showsHidden = false
 
@@ -72,9 +73,14 @@ struct MacSidebar: View {
             if hidden > 0 {
                 Button(showsHidden ? "Hide them again" : "Show \(Upkeep.count(hidden, "hidden page", "hidden pages"))") { showsHidden.toggle() }
             }
-            Button("Arrange the sidebar…") { go(.page(.settings)) }
+            Button("Arrange the sidebar…") { settings(.options) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+    }
+
+    private func settings(_ tab: MacSettingsWindow.Page) {
+        MacSettingsWindow.shared.tab = tab
+        openSettings()
     }
 
     private func row(_ place: SidePlace, _ title: String, _ icon: String, count: Int = 0) -> some View {
@@ -110,7 +116,7 @@ struct MacSidebar: View {
 
     /// Who's signed in, and on which NAS. It opens Settings.
     private var foot: some View {
-        Button { go(.page(.settings)) } label: {
+        Button { settings(.account) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "gearshape").foregroundStyle(Theme.muted)
                 VStack(alignment: .leading, spacing: 1) {

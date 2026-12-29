@@ -521,7 +521,11 @@ struct RouteView: View {
         case .versions(let item): VersionsView(item: item)
         case .search(let q): SearchView(start: q)
         case .asking(let search, let name): SearchView(asking: search, named: name)
+        #if os(macOS)
+        case .settings: MacSettingsLink()
+        #else
         case .settings: SettingsView()
+        #endif
         case .photoBackup: SettingsView(atBackup: true)
         case .setting(let name): SettingPageView(name: name)
         case .options(let name): if let section = Options.section(name) { OptionsPage(section: section) }

@@ -13,6 +13,10 @@ struct SettingsView: View {
     @State private var signingOut = SigningOut()
     /// Whether it comes up at the photo backup: Home says that this needs somebody.
     var atBackup = false
+    /// A Mac's Settings window has the page in tabs, and this is the one. Nil is all of it.
+    var part: Part?
+    enum Part { case general, account, options, signedOut }
+    private func shows(_ one: Part) -> Bool { part == nil || part == one || (part == .signedOut && one == .general) }
     /// It does so once, not again on the way back from a page it opened.
     @State private var cameUp = false
     private static let backupID = "backup"
@@ -36,6 +40,7 @@ struct SettingsView: View {
     @ViewBuilder private var form: some View {
         @Bindable var backup = backup
         CardForm {
+            if shows(.account) {
             Section {
                 if hasSwitches {
                     PageLink { MyAccountView() } label: { profile }.accessibilityIdentifier("yourAccount")
@@ -53,18 +58,22 @@ struct SettingsView: View {
                     SettingsWarning(text: "This address isn't encrypted and isn't on your home network. Use Tailscale or https away from home.")
                 }
                 // For whoever runs Nasby it's the web app's Settings; anyone else's is its "Your account".
-                if Self.hasNASRow(for: me) {
+                if Self.hasNASRow(for: me), part == nil || !runsIt {     // the window has a tab for the NAS
                     PageLink { NASSettingsView() } label: {
                         SettingsLabel(title: runsIt ? "NAS settings" : "Your account", icon: runsIt ? "server.rack" : "person.crop.circle")
                     }
                 }
             }
+            }
 
+            if shows(.general) {
             Section {
                 PageLink { AppearanceView() } label: { SettingsLabel(title: "Appearance", icon: "paintpalette") }
                     .accessibilityIdentifier("appearance")
-                PageLink { HomeCardsView() } label: { SettingsLabel(title: "Home", icon: "house") }
-                    .accessibilityIdentifier("customizeHome")
+                if part != .signedOut {
+                    PageLink { HomeCardsView() } label: { SettingsLabel(title: "Home", icon: "house") }
+                        .accessibilityIdentifier("customizeHome")
+                }
                 #if os(iOS)      // on a Mac the sidebar stands where both of these are
                 PageLink { TabsView() } label: { SettingsLabel(title: "Tabs", icon: "dock.rectangle") }
                     .accessibilityIdentifier("customizeTabs")
@@ -76,7 +85,9 @@ struct SettingsView: View {
             } footer: {
                 Text("Kept on this \(ThisDevice.name) only.")
             }
+            }
 
+            if shows(.options) {
             Section {
                 NavigationLink(value: Route.options("menu")) { SettingsLabel(title: "Menu", icon: Page.menu.icon) }
                     .accessibilityIdentifier("menuOptions")
@@ -88,6 +99,7 @@ struct SettingsView: View {
                 Text("Your options")
             } footer: {
                 Text("Kept with your account, so the web app follows them.")
+            }
             }
 
             #if os(iOS)     // photo backup and the share menu are the iPhone's
@@ -138,19 +150,24 @@ struct SettingsView: View {
             }
             #endif
 
+            if shows(.general) {
             Section("About") {
                 SettingsValue(title: "App", icon: ThisDevice.isMac ? "desktopcomputer" : ThisDevice.isPad ? "ipad" : "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 // Whoever runs Nasby can see what's new and install it from there
                 if runsIt {
                     NavigationLink(value: Route.setting("updates")) { version }
-                } else {
+                } else if part != .signedOut {
                     version
                 }
             }
 
+            }
+
             // Last, on its own: it isn't something to hit on the way to anything else
+            if shows(.account) {
             Section {
                 SignOutRow(signingOut: signingOut)
+            }
             }
         }
         #if os(macOS) && DEBUG

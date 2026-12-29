@@ -12,6 +12,7 @@ import SwiftUI
 ///     -keys down,trash       keys sent to the window (up, down, left, right, space, return, escape, trash) a question's buttons
 ///                            "cmd+r" goes to the menu bar, "do:Refresh" chooses that item, "text:abc" is typed, "menus" prints the menus
 ///     -sheet filters         that sheet of the page opened
+///     -settings account      the Settings window at that tab, and its picture
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
 ///     -size 1180x760         the window's size
@@ -23,6 +24,7 @@ enum TryOut {
     static var place: SidePlace? { name == nil ? nil : word("page").flatMap(SidePlace.init(named:)) }
     static var folder: String? { word("folder") }
     static var sheet: String? { name == nil ? nil : word("sheet") }
+    static var settings: MacSettingsWindow.Page? { name == nil ? nil : word("settings").flatMap(MacSettingsWindow.Page.init(rawValue:)) }
     static var file: String? { name == nil ? nil : word("file") }
     static var comesBack: Bool { name != nil && word("comeback") != nil }
     /// The sign-in's own places: settings, and Keychain entries. Never the app's.
@@ -179,7 +181,8 @@ enum TryOut {
     /// The app draws its own window: what's behind glass, and video, stay blank in it.
     private static func picture(of window: NSWindow?) {
         // A sheet is a window of its own, and is what there is to look at while it's up
-        let window = window?.attachedSheet ?? window
+        let settings = word("settings") == nil ? nil : NSApplication.shared.windows.first { $0.isVisible && $0.identifier?.rawValue.contains("Settings") == true }
+        let window = settings?.attachedSheet ?? settings ?? window?.attachedSheet ?? window
         guard let view = window?.contentView?.superview ?? window?.contentView,
               let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return say("TryOut: no window") }
         view.cacheDisplay(in: view.bounds, to: drawn)

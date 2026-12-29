@@ -950,7 +950,7 @@ struct NASSettingsView: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("How the menu, the pages and this app look is one step back, in Settings.")
+                Text(ThisDevice.isMac ? "How the menu, the pages and this app look is in the other tabs." : "How the menu, the pages and this app look is one step back, in Settings.")
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }

@@ -13,6 +13,7 @@ struct MainView: View {
     /// Another page than Home has been open since the app came in: something may be picked or typed there.
     @State private var hasLeftHome = false
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
+    @Environment(\.openSettings) private var openSettings
 
     private var split: some View {
         NavigationSplitView {
@@ -58,7 +59,10 @@ struct MainView: View {
         }
         .onAppear {
             #if DEBUG
-            if let place = TryOut.place {
+            if let tab = TryOut.settings {
+                MacSettingsWindow.shared.tab = tab
+                openSettings()
+            } else if let place = TryOut.place {
                 go(place)
                 if let folder = TryOut.folder { routers[open.key].push(.folder(folder)) }
                 if TryOut.comesBack {
@@ -90,6 +94,11 @@ struct MainView: View {
     }
 
     private func go(_ place: SidePlace) {
+        // Settings are a window of their own
+        if place == .page(.settings) {
+            MacSettingsWindow.shared.tab = .account
+            return openSettings()
+        }
         // The open page, clicked once more, goes back to its first
         if place == open {
             let pages = routers[place.key]
