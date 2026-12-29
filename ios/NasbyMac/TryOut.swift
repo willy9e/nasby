@@ -59,7 +59,8 @@ enum TryOut {
         picture(of: window)
         Theme.shared.mode = look
         forget()
-        NSApplication.shared.terminate(nil)
+        // Not asked to quit: with a sheet up a Mac app says no, and stays behind
+        exit(0)
     }
 
     /// Keys as if they were pressed, and buttons of a question by their words. The app sends them to itself.
