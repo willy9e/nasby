@@ -537,7 +537,7 @@ extension SettingPart {
                 SettingField("book_folders", "Books and comics (PDFs count only in here)", .list("Any folder named Books or Comics", lines: 2)),
                 SettingField("audiobook_folders", "Audiobooks", .list("Any folder named Audiobooks", lines: 2)),
             ]),
-            SettingBlock(note: "Posters: the key is free from themoviedb.org. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and .nfo files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.", fields: [
+            SettingBlock(note: "Posters: the key is free from themoviedb.org. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and .nfo files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.", fields: [
                 SettingField("tmdb_key", "TMDB key, for posters and descriptions (optional)", .secret),
                 SettingField("video_hw", "Converting videos that can't be played as they are",
                              .either(on: "On the graphics chip when there is one (faster)", off: "Always on the processor"), more: true),

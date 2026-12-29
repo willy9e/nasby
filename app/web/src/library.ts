@@ -40,6 +40,9 @@ function goingHTML(list: LibGoing[]) {
 const tabsHTML = (on: string, counts?: Library["counts"]) => `<div class="rvtabs" role="tablist"><a href="#/library/all" class="${on === "all" ? "on" : ""}">All</a>${TABS.map(([k, l]) =>
   `<a href="#/library/${k}" class="${on === k ? "on" : ""}">${l}${counts?.[k] ? ` <span class="muted small">${counts[k].toLocaleString()}</span>` : ""}</a>`).join("")}</div>`;
 
+/** TMDB's own words. It asks for them, and for its logo, wherever its posters and descriptions are shown. */
+const TMDB_SAYS = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.";
+
 export async function viewLibrary(params: Params, rest?: string) {
   const [t0, id] = (rest || "").split("/"), t = t0 || (pref("library.tab") === "home" ? "all" : pref("library.tab"));
   const tab = TABS.find(x => x[0] === t)?.[0];
@@ -56,7 +59,7 @@ export async function viewLibrary(params: Params, rest?: string) {
       ${any ? "" : libEmpty()}
       ${d.waiting ? `<p class="muted small">${d.waiting.toLocaleString()} more file${d.waiting === 1 ? " is" : "s are"} being sorted. They show up here as they're done.</p>` : ""}
       ${d.tmdb_said ? `<p class="muted small">${esc(d.tmdb_said)}</p>` : ""}
-      ${d.tmdb ? `<p class="muted small">Some posters and descriptions come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>` : ""}`;
+      ${d.tmdb ? `<p class="muted small tmdb"><img src="/static/vendor/tmdb/tmdb.svg" alt="TMDB" width="77" height="10"> Some posters and descriptions come from TMDB. ${TMDB_SAYS}</p>` : ""}`;
     return;
   }
   const q = params.q || "", sort = params.sort || pref("library.sort"), genre = params.genre || "";

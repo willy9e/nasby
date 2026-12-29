@@ -5,6 +5,13 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The map in the browser is back. OpenStreetMap showed "Access blocked" in place of its map, because Nasby didn't say who was asking. Now it does, with Nasby's address and nothing else.
+- The map's Dark style is the same map, darkened: the one it used before needs a key now. It's also dark when Nasby itself is, where it was turned light.
+- Satellite is gone from the map in the browser, as its maker asks for a key now. The iPhone app still has it, on Apple's map.
+- Posters and descriptions from TMDB are fetched again after five months, because TMDB lets nobody keep them longer than six. What stands in your own files stays as it is.
+- Movies & books shows TMDB's logo and its current wording, in the browser and in the iPhone app.
+- The README lists what Nasby asks the internet for by itself, and how to stop it. It said that nothing leaves your network, which wasn't true of the map and the look for updates.
+
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere

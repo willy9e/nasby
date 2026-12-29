@@ -397,17 +397,48 @@ def said(conn) -> str | None:
     return str(was.get("said") or "") or None
 
 
+# Its terms let nobody keep what it gave for longer than six months. So after five it's asked again, which leaves a month for a
+# drive that's away or an internet that's down.
+KEEP_DAYS = 150
 _genres: dict[str, dict[int, str]] = {}
 _wait_until = 0.0
 _wait_key = ""                  # the key that has to wait: another one, just saved in Settings, is tried at once
+
+
+def _own_again(conn, ids: list[int]) -> None:
+    """Back to what these files and the folders they're in say themselves, before themoviedb.org's new answer is put with it. Which of
+    the old details were its own isn't written down, so they're read from the files once more."""
+    f, p = _todo_sql()
+    for r in conn.execute(f"SELECT i.* {f} WHERE i.id = ANY(%s) AND i.want IS NOT NULL", [*p, ids]).fetchall():
+        try:
+            d = {"year": None, "overview": None, "genres": [], "rating": None, "cover": None, **describe(r)}
+        except Exception as e:                      # as in next_batch: one odd file doesn't hold up the others
+            log.info("library: %s: %s", r["path"], e)
+            continue
+        conn.execute("""UPDATE library SET year = %(year)s, overview = %(overview)s, genres = %(genres)s, rating = %(rating)s, cover = %(cover)s
+                        WHERE item_id = %(id)s""", {**d, "id": r["id"]})
+
+
+def _stale(poster: str) -> bool:
+    """To be fetched, or fetched again. One of last month's will do for a new episode: with the five months until it's asked about again, that's six."""
+    try:
+        return os.path.getmtime(poster) < time.time() - 30 * 86400
+    except OSError:
+        return True                 # it isn't there
 
 
 def look_up(conn, n: int = 5) -> int:
     global _wait_until, _wait_key
     if not config.TMDB_KEY or (time.time() < _wait_until and _wait_key == config.TMDB_KEY):
         return 0
-    rows = conn.execute("""SELECT kind, grp, min(coalesce(series, title)) AS title, min(title) AS movie, max(year) AS year FROM library
-                           WHERE kind IN ('movie', 'episode') AND grp <> '' AND looked_up IS NULL GROUP BY kind, grp ORDER BY max(added_at) DESC LIMIT %s""", (n,)).fetchall()
+    from . import scanner
+    # New ones first, then those it was asked about longest ago. (Not on a drive that's away: what the files say themselves is needed too)
+    rows = conn.execute(f"""SELECT l.kind, l.grp, min(coalesce(l.series, l.title)) AS title, min(l.title) AS movie, max(l.year) AS year,
+                                   array_agg(l.item_id) AS ids, coalesce(array_agg(l.item_id) FILTER (WHERE l.looked_up IS NOT NULL), '{{}}') AS again
+                            FROM library l JOIN items i ON i.id = l.item_id
+                            WHERE l.kind IN ('movie', 'episode') AND l.grp <> '' AND (l.looked_up IS NULL
+                              OR (l.looked_up < now() - make_interval(days => {KEEP_DAYS}){scanner.reachable_sql(conn, 'i.')}))
+                            GROUP BY l.kind, l.grp ORDER BY bool_or(l.looked_up IS NULL) DESC, min(l.looked_up), max(l.added_at) DESC LIMIT %s""", (n,)).fetchall()
     key = config.TMDB_KEY
     for r in rows:
         tv = r["kind"] == "episode"
@@ -428,7 +459,7 @@ def look_up(conn, n: int = 5) -> int:
             cover = None
             if hit and hit.get("poster_path"):
                 cover = f"tmdb-{what}-{int(hit['id'])}.jpg"
-                if not os.path.exists(os.path.join(CACHE, cover)):
+                if _stale(os.path.join(CACHE, cover)):
                     os.makedirs(CACHE, exist_ok=True)
                     img = requests.get(IMG + str(hit["poster_path"]), timeout=30)
                     if img.status_code in (404, 410):
@@ -438,17 +469,22 @@ def look_up(conn, n: int = 5) -> int:
                         with open(os.path.join(CACHE, cover + ".tmp"), "wb") as f:
                             f.write(img.content)
                         os.replace(os.path.join(CACHE, cover + ".tmp"), os.path.join(CACHE, cover))
-            if hit:
-                gs = [_genres[what][g] for g in hit.get("genre_ids") or [] if g in _genres[what]]
-                y = str(hit.get("release_date") or hit.get("first_air_date") or "")[:4]
-                conn.execute("""UPDATE library SET looked_up = now(), cover = coalesce(cover, %s), genres = CASE WHEN genres = '{}' THEN %s ELSE genres END,
-                                  year = coalesce(year, %s), rating = CASE WHEN kind = 'movie' THEN coalesce(rating, %s) ELSE rating END,
-                                  overview = CASE WHEN kind = 'movie' THEN coalesce(overview, %s) ELSE overview END WHERE kind = %s AND grp = %s""",
-                             (cover, gs, int(y) if y.isdigit() else None, hit.get("vote_average") or None, hit.get("overview") or None, r["kind"], r["grp"]))
-                if tv and hit.get("overview"):
-                    db.set_state(conn, f"show:{r['grp']}"[:300], json.dumps({"overview": hit["overview"], "rating": hit.get("vote_average")}))
-            else:
-                conn.execute("UPDATE library SET looked_up = now() WHERE kind = %s AND grp = %s", (r["kind"], r["grp"]))
+            # Only the files it was asked about for: an episode that's new here would otherwise put off the day for the whole show, week after week
+            with conn.transaction():
+                if r["again"]:
+                    _own_again(conn, r["again"])
+                if hit:
+                    gs = [_genres[what][g] for g in hit.get("genre_ids") or [] if g in _genres[what]]
+                    y = str(hit.get("release_date") or hit.get("first_air_date") or "")[:4]
+                    conn.execute("""UPDATE library SET looked_up = now(), cover = coalesce(cover, %s), genres = CASE WHEN genres = '{}' THEN %s ELSE genres END,
+                                      year = coalesce(year, %s), rating = CASE WHEN kind = 'movie' THEN coalesce(rating, %s) ELSE rating END,
+                                      overview = CASE WHEN kind = 'movie' THEN coalesce(overview, %s) ELSE overview END WHERE item_id = ANY(%s)""",
+                                 (cover, gs, int(y) if y.isdigit() else None, hit.get("vote_average") or None, hit.get("overview") or None, r["ids"]))
+                else:
+                    conn.execute("UPDATE library SET looked_up = now() WHERE item_id = ANY(%s)", (r["ids"],))
+                if tv and (hit or r["again"]):
+                    db.set_state(conn, f"show:{r['grp']}"[:300], json.dumps({"overview": hit["overview"], "rating": hit.get("vote_average")})
+                                 if hit and hit.get("overview") else None)
         except (requests.RequestException, UnicodeError) as e:    # UnicodeError: a long key goes in a header, which takes plain letters only
             log.info("themoviedb.org: %s", type(e).__name__)      # its message can hold the address, with the key in it
             _wait_until, _wait_key = time.time() + 1800, key
