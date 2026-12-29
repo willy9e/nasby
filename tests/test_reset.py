@@ -1,11 +1,12 @@
 """Resetting a forgotten password with a code emailed to a confirmed recovery address."""
 import base64
 import json
+import os
 import re
 import time
 
 import pytest
-from conftest import reset_db
+from conftest import ROOT, reset_db
 
 GOOD = "Correct-Horse-42-Battery"
 NEW = "Lantern-Orchard-Velvet-58"
@@ -183,3 +184,98 @@ def test_mailer_uses_tls_and_the_import_account(monkeypatch):
     monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
     mailer.send("x@example.org", "Hi", "body")
     assert seen == [("connect", "smtp.gmail.com", 587), "starttls", ("login", "me@gmail.com"), ("send", "x@example.org", "Hi")]
+
+
+# ---------------- Sending from your own domain through Cloudflare
+
+CF = "smtp.mx.cloudflare.net"
+
+
+def test_cloudflares_values_save_and_send_over_tls(env, monkeypatch):
+    """What the "Cloudflare" choice saves (its server, port 465 and the user name api_token) is an account like any other."""
+    from onenas import config, db, mailer
+    cl, _ = env
+    monkeypatch.undo()                                                        # the fixture's fake send: here the real one runs
+    for name in ("MAIL_HOST", "MAIL_USER", "MAIL_PASSWORD"):
+        monkeypatch.setattr(config, name, "")
+
+    def save(sender):
+        r = cl.put("/api/settings", json={"smtp_host": CF, "smtp_port": "465", "smtp_user": "api_token",
+                                          "smtp_password": "made-up-token", "smtp_from": sender})
+        assert r.status_code == 200, r.text
+        config.invalidate()
+        with db.connect() as c:
+            config.refresh(c, max_age=0)
+
+    save("")
+    assert not mailer.ready()                                                 # api_token is no address to send from
+    save("nasby@example.com")
+    assert mailer.account() == (CF, 465, "api_token", "made-up-token", "nasby@example.com") and mailer.ready()
+    seen = []
+
+    class FakeSSL:
+        esmtp_features = {"auth": " PLAIN LOGIN"}
+
+        def __init__(self, host, port, context=None, timeout=0): seen.append(("connect", host, port))
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def ehlo_or_helo_if_needed(self): pass
+        def login(self, u, p): seen.append(("login", u, p))
+        def send_message(self, m): seen.append(("send", m["From"], m["To"]))
+    monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", FakeSSL)
+    mailer.send("x@example.org", "Hi", "body")
+    assert seen == [("connect", CF, 465), ("login", "api_token", "made-up-token"), ("send", "Nasby <nasby@example.com>", "x@example.org")]
+
+
+def _web(name):
+    with open(os.path.join(ROOT, "app", "web", "src", name)) as f:
+        return f.read()
+
+
+def _card():
+    src = _web("security.ts")
+    return src[src.index("export function resetHTML() {"):src.index("export async function rsReload()")]
+
+
+def test_the_card_offers_cloudflare():
+    card, sec = _card(), _web("security.ts")
+    assert f'const CF_HOST = "{CF}";' in sec
+    assert '<label>Send with</label><select id="rsVia" data-act="rsVia">' in card
+    assert ">Any email account</option>" in card and ">Cloudflare, from your own domain</option>" in card
+    # it starts on what is saved
+    assert 'V("smtp_host") === CF_HOST' in sec
+    # server, port and user name aren't shown, but Save sends Cloudflare's
+    for hidden in ('<input type="hidden" data-k="smtp_host" value="${CF_HOST}">', '<input type="hidden" data-k="smtp_port" value="465">',
+                   '<input type="hidden" data-k="smtp_user" value="api_token">'):
+        assert hidden in card, hidden
+    for text in ("API token", "Send from (an address at your domain)", "nasby@yourdomain.com", "<b>Email Sending: Edit</b>",
+                 "leave Email Routing off.", 'href="https://developers.cloudflare.com/email-service/api/send-emails/smtp/" target="_blank" rel="noopener">'):
+        assert text in card, text
+    assert 'saved && savedCF ? "Saved. Leave blank to keep it" : "Paste it here"' in card
+
+
+def test_every_save_is_checked_and_nothing_typed_crosses_over():
+    st, sec, ev = _web("settings.ts"), _web("security.ts"), _web("events.ts")
+    save = st[st.index("export async function saveSettings("):st.index("export async function doneChecks()")]
+    assert save.index("readySending(vals);") < save.index('api<SettingsState>("/api/settings"')
+    assert "Type the address to send from, like nasby@yourdomain.com" in sec and "Paste the API token from Cloudflare" in sec
+    line = next(l for l in ev.split("\n") if 'act === "rsVia"' in l)
+    assert "rsChoose(el.value)" in line
+    choose = sec[sec.index("export function rsChoose("):sec.index("export function resetHTML() {")]
+    assert choose.index("""settle('[data-k^="smtp_"]');""") < choose.index('drawPart("reset", resetHTML);')
+
+
+def test_a_saved_cloudflare_token_goes_to_no_other_server():
+    """"Any email account" with Cloudflare saved: a blank password would keep the token, and send it to the server typed there."""
+    card, sec = _card(), _web("security.ts")
+    ready = sec[sec.index("export function readySending("):sec.index("export function resetHTML() {")]
+    assert 'if (V("smtp_host") === CF_HOST && !vals.smtp_password) vals.smtp_password = "__clear__";' in ready
+    assert 'savedCF ? (V("mail_user") ? "Using the email-import password" : "Paste it here") : saved ? "Saved. Leave blank to keep it"' in card
+    assert 'value="${esc(was(V("smtp_from")) || "")}" placeholder="${esc(was(sm.from) || "same as the user name")}"' in card
+
+
+def test_the_iphone_says_cloudflares_values():
+    with open(os.path.join(ROOT, "ios", "Nasby", "Screens", "NASSettingsView.swift")) as f:
+        src = f.read()
+    assert ("when there is one. To send from your own domain with Cloudflare, use server smtp.mx.cloudflare.net, port 465, "
+            "user name api_token, an API token as the password, and fill in Send as.\"") in src

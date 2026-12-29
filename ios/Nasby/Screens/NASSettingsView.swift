@@ -548,7 +548,7 @@ extension SettingPart {
 
     static let reset = SettingPart(id: "reset", title: "Password reset by email", icon: "envelope",
         note: "If you forget your password, “Forgot password?” on the sign-in page emails a one-time code to your recovery address. Every browser is signed out after a reset, and you're told by email.", blocks: [
-            SettingBlock("Sending email", note: "Any email account can send the codes. Gmail, iCloud and Outlook need an app password, not your normal one. Blank fields use your email-import account, when there is one.", fields: [
+            SettingBlock("Sending email", note: "Any email account can send the codes. Gmail, iCloud and Outlook need an app password, not your normal one. Blank fields use your email-import account, when there is one. To send from your own domain with Cloudflare, use server smtp.mx.cloudflare.net, port 465, user name api_token, an API token as the password, and fill in Send as.", fields: [
                 SettingField("smtp_host", "Server", .text("smtp.gmail.com")),
                 SettingField("smtp_port", "Port", .number(1...65535)),
                 SettingField("smtp_user", "User name", .text("you@gmail.com")),

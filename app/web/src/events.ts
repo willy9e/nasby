@@ -60,7 +60,7 @@ import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
 import { scanUpload } from "./scan";
 import { closeFacets, closeSuggest, megabytes, usualMode, usualSort } from "./search";
-import { actReload, cfgPreview, offsiteHTML } from "./security";
+import { actReload, cfgPreview, offsiteHTML, rsChoose } from "./security";
 import { S } from "./state";
 import { pref } from "./prefs";
 
@@ -120,6 +120,7 @@ document.addEventListener("change", e => {
   if (el.id === "scanColor" && S.scan) S.scan.look = el.value;
   // Another place for the backups has its own boxes. The passphrase and the rest that's typed stays; the key for the one place isn't the other's password
   if (act === "offKind" && S.st) { S.st.values.offsite_kind = el.value; settle('[data-k="offsite_secret"]'); drawPart("offsite", offsiteHTML); }
+  if (act === "rsVia" && S.st) rsChoose(el.value);
   if (el.id === "cfgSecrets") { $("#cfgPhrase").hidden = !el.checked; if (el.checked) $("#cfgP1").focus(); }
   const file = el.id === "cfgFile" ? el.files?.[0] : undefined;
   if (file) {

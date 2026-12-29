@@ -104,18 +104,53 @@ export function passkeysHTML() {
 
 export async function pkReload() { S.pk = await api<PasskeyState>("/api/passkeys"); const b = $("#pkbox"); if (b) b.outerHTML = passkeysHTML(); }
 
+// "Send with" on the card for sending email: Cloudflare's server, port and user name are always these, so they aren't asked for.
+// It isn't a setting. What was chosen counts until the settings are loaded again; then it's by the server that is saved.
+const CF_HOST = "smtp.mx.cloudflare.net";
+let rsVia: { st: typeof S.st; cf: boolean } | null = null;
+const viaCloudflare = () => rsVia?.st === S.st ? !!rsVia?.cf : V("smtp_host") === CF_HOST;
+
+/** Another choice draws the card again. What's typed for the one account isn't carried into the other's boxes */
+export function rsChoose(via: string) {
+  rsVia = { st: S.st, cf: via === "cloudflare" };
+  settle('[data-k^="smtp_"]');
+  drawPart("reset", resetHTML);
+}
+
+/** Before a save of the card for sending email. On Cloudflare there has to be an address to send from, and a token unless its own is
+ *  saved already. Leaving Cloudflare with no password typed takes the token away: kept, it would be sent to the other server */
+export function readySending(vals: ReturnType<typeof wzCollect>) {
+  const via = $maybe<HTMLSelectElement>("#wz #rsVia")?.value;
+  if (via === undefined) return;
+  if (via !== "cloudflare") {
+    if (V("smtp_host") === CF_HOST && !vals.smtp_password) vals.smtp_password = "__clear__";
+    return;
+  }
+  const refuse = (k: string, why: string) => { $(`#wz [data-k="${k}"]`).focus(); throw new Error(why); };
+  if (!/\S@\S/.test(String(vals.smtp_from ?? ""))) refuse("smtp_from", "Type the address to send from, like nasby@yourdomain.com");
+  if (V("smtp_host") !== CF_HOST && !String(vals.smtp_password ?? "").trim()) refuse("smtp_password", "Paste the API token from Cloudflare");
+}
+
 export function resetHTML() {
   const r: Partial<ResetSetup> = S.rs || {}, sm: Partial<ResetSetup["smtp"]> = r.smtp || {};
-  const saved = V("smtp_password").set;
+  const saved = V("smtp_password").set, cf = viaCloudflare(), savedCF = V("smtp_host") === CF_HOST;
+  // With Cloudflare saved, the boxes for any other account start empty: its values aren't theirs
+  const was = <T>(v: T) => savedCF ? undefined : v;
   // While no address is set, the box begins with the owner's own, the one they gave as theirs "for resetting your password"
   return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
     <div class="card" style="padding:14px 16px;margin-bottom:12px"><b class="small">Sending email</b>
-      <p class="small muted" style="margin:4px 0 10px">Any email account can send the codes. Gmail, iCloud and Outlook need an <i>app password</i>, not your normal one.${V("mail_user") ? " Blank fields use your email-import account." : ""}</p>
-      <div class="grid2"><div class="field"><label>Server</label><input data-k="smtp_host" value="${esc(V("smtp_host") || "")}" placeholder="${esc(sm.host || "smtp.gmail.com")}"></div>
-        <div class="field"><label>Port</label><input data-k="smtp_port" value="${esc(V("smtp_port") || 587)}" placeholder="587"></div></div>
-      <div class="grid2"><div class="field"><label>User name</label><input data-k="smtp_user" value="${esc(V("smtp_user") || "")}" placeholder="${esc(sm.user || "you@gmail.com")}" autocomplete="off"></div>
-        <div class="field"><label>App password</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : r.can_send ? "Using the email-import password" : "Paste it here"}"></div></div>
-      <div class="field"><label>Send as (optional)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="${esc(sm.from || "same as the user name")}"></div>
+      <div class="field" style="margin-top:8px"><label>Send with</label><select id="rsVia" data-act="rsVia"><option value="" ${cf ? "" : "selected"}>Any email account</option>
+        <option value="cloudflare" ${cf ? "selected" : ""}>Cloudflare, from your own domain</option></select></div>
+      ${cf ? `<p class="small muted" style="margin:4px 0 10px">Sends from your own domain. At Cloudflare, add the domain under <b>Email Sending</b>, add the address your emails go to as a <b>destination address</b> and confirm it, then make an API token with the permission <b>Email Sending: Edit</b>. On Cloudflare's free plan, it only sends to addresses you've confirmed there. If your domain already gets email, leave Email Routing off. <a href="https://developers.cloudflare.com/email-service/api/send-emails/smtp/" target="_blank" rel="noopener">Cloudflare's guide</a></p>
+      <input type="hidden" data-k="smtp_host" value="${CF_HOST}"><input type="hidden" data-k="smtp_port" value="465"><input type="hidden" data-k="smtp_user" value="api_token">
+      <div class="field"><label>API token</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${saved && savedCF ? "Saved. Leave blank to keep it" : "Paste it here"}"></div>
+      <div class="field"><label>Send from (an address at your domain)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="nasby@yourdomain.com"></div>`
+      : `<p class="small muted" style="margin:4px 0 10px">Any email account can send the codes. Gmail, iCloud and Outlook need an <i>app password</i>, not your normal one.${V("mail_user") ? " Blank fields use your email-import account." : ""}</p>
+      <div class="grid2"><div class="field"><label>Server</label><input data-k="smtp_host" value="${esc(was(V("smtp_host")) || "")}" placeholder="${esc(was(sm.host) || "smtp.gmail.com")}"></div>
+        <div class="field"><label>Port</label><input data-k="smtp_port" value="${esc(was(V("smtp_port")) || 587)}" placeholder="587"></div></div>
+      <div class="grid2"><div class="field"><label>User name</label><input data-k="smtp_user" value="${esc(was(V("smtp_user")) || "")}" placeholder="${esc(was(sm.user) || "you@gmail.com")}" autocomplete="off"></div>
+        <div class="field"><label>App password</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${savedCF ? (V("mail_user") ? "Using the email-import password" : "Paste it here") : saved ? "Saved. Leave blank to keep it" : r.can_send ? "Using the email-import password" : "Paste it here"}"></div></div>
+      <div class="field"><label>Send as (optional)</label><input data-k="smtp_from" value="${esc(was(V("smtp_from")) || "")}" placeholder="${esc(was(sm.from) || "same as the user name")}"></div>`}
       <button class="sm" data-act="wzSave">Save</button></div>
     ${r.email ? `<p><span class="chip">On</span> Reset codes go to <b>${esc(r.email)}</b>. <a href="javascript:void 0" data-act="rsRemove">Turn off</a></p>` : ""}
     <div class="field"><label>${r.email ? "Use a different address" : "Recovery email address"}</label><div class="row"><input id="rsEmail" type="email" placeholder="you@example.com" value="${esc(r.pending || (r.email ? "" : S.cfg.me?.email ?? ""))}" autocomplete="email">
