@@ -64,12 +64,14 @@ private struct PageBar<Head: View>: ViewModifier {
                         ToolbarItem(placement: .principal) {
                             HStack(spacing: 14) {
                                 if !leads, isRoomy || !showsField { head.layoutPriority(1) }
+                                #if os(iOS)
                                 if showsField, let search {
                                     let bar = row?.place.bar
                                     BarField(search: search, isAsked: isWanted || goesOn, hasRoom: isRoomy, tell: { told($0, by: bar) },
                                              close: isRoomy || leads ? nil : { isOpen = false })
                                         .frame(maxWidth: leads ? 640 : 420)
                                 }
+                                #endif
                             }
                             // It takes what's free in the bar and stands at the left of it. It asks for little: the bar leaves
                             // out altogether what asks for more than there is.
@@ -109,11 +111,16 @@ enum PageBarRoom {
     /// Whether a whole name has room there beside Back and a button. A page that opens with a cover and its name leaves the
     /// name to the bar then, which would be empty: the page has that line for something else.
     @MainActor static func fits(_ name: String) -> Bool {
+        #if os(iOS)
         guard Space.shared.isTight, !UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory else { return false }
         return (name as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .headline)]).width <= Space.shared.bar - 150
+        #else
+        return false        // the window's bar always shows the name
+        #endif
     }
 }
 
+#if os(iOS)
 /// The field itself. In a bar SwiftUI neither tells who has the keyboard nor gives it to anyone, so iOS's own field is asked.
 private struct BarField: View {
     var search: BarSearch
@@ -185,6 +192,7 @@ private struct BarField: View {
         }
     }
 }
+#endif
 
 /// A page's parts side by side in its bar, as one piece with the open one marked. They say what page it is, so its name
 /// doesn't stand beside them.

@@ -64,7 +64,7 @@ final class NasbyClient: Sendable {
 
     static let userAgent: String = {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return "Nasby-iOS/\(v)" + (ThisDevice.isPad ? " (iPad)" : "")
+        return "Nasby-iOS/\(v)" + (ThisDevice.isPad ? " (iPad)" : ThisDevice.isMac ? " (Mac)" : "")
     }()
 
     /// Turns what a person types ("192.168.1.10:8484", "nas.local", "https://nas.example.com/") into

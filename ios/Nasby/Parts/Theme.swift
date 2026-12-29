@@ -134,6 +134,7 @@ private struct FilledSwitch: ToggleStyle {
 /// SwiftUI's sheets and covers, without scroll bars: what's on one doesn't take that on from the page it opens over. The app
 /// opens all of them with these.
 extension View {
+#if os(iOS)
     func bareSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
         sheet(isPresented: isPresented, onDismiss: onDismiss) { content().scrollIndicators(.never) }
     }
@@ -151,8 +152,28 @@ extension View {
                                                       @ViewBuilder content: @escaping (Item) -> Content) -> some View {
         fullScreenCover(item: item, onDismiss: onDismiss) { content($0).scrollIndicators(.never) }
     }
+#else
+    func bareSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { MacSheet { content() } }
+    }
+
+    func bareSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { one in MacSheet { content(one) } }
+    }
+
+    func bareCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { MacCover { content() } }
+    }
+
+    func bareCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { one in MacCover { content(one) } }
+    }
+#endif
 }
 
+#if os(iOS)
 extension UIScrollView {
     /// What `themed` does for the rest of the app, for what UIKit scrolls by itself: books, comics, web pages and logs.
     func hidesScrollBars() {
@@ -160,6 +181,7 @@ extension UIScrollView {
         showsHorizontalScrollIndicator = false
     }
 }
+#endif
 
 private struct Themed: ViewModifier {
     @State private var theme = Theme.shared
@@ -179,6 +201,7 @@ private struct Themed: ViewModifier {
     /// preference has left apps in the old look until they were opened again.
     private func paintWindows() {
         theme.tellExtensions()
+        #if os(iOS)
         let accent = UIColor(theme.accent), style = theme.mode.style
         for scene in UIApplication.shared.connectedScenes {
             guard let scene = scene as? UIWindowScene else { continue }
@@ -187,6 +210,9 @@ private struct Themed: ViewModifier {
                 window.overrideUserInterfaceStyle = style
             }
         }
+        #else
+        NSApplication.shared.appearance = theme.mode.appearance
+        #endif
     }
 }
 
@@ -403,7 +429,7 @@ private extension View {
     /// Where room counts, rows as high as a finger needs, and no higher. They stay the same rows when an iPhone is turned:
     /// made anew, the one that's typed in would lose the keyboard.
     @ViewBuilder func closeRows() -> some View {
-        if #available(iOS 26.0, *) { listRowInsets(Space.shared.isTight ? .vertical : [], 7) } else { self }
+        if #available(iOS 26.0, macOS 26.0, *) { listRowInsets(Space.shared.isTight ? .vertical : [], 7) } else { self }
     }
 }
 

@@ -137,9 +137,13 @@ extension View {
     /// For what shows sensitive pictures that were tapped to show, a film that's marked, or a key or codes to sign in with, while it
     /// does. iOS takes a picture of the app for the app switcher as it's put away: Nasby's mark is over them in that.
     func coveredWhenPutAway(_ shows: Bool) -> some View {
+        #if os(iOS)
         onReceive(NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification)) { note in
             if shows, let scene = note.object as? UIWindowScene { FilesExtra.Curtain.shared.draw(over: scene) }
         }
+        #else
+        self        // a Mac takes no picture of an app as it's left
+        #endif
     }
 }
 

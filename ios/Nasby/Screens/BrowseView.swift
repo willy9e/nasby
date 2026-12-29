@@ -1246,7 +1246,7 @@ private struct FolderHead: View {
 /// What iOS puts its own bar buttons on: glass where it has it, else the ground of the bar's field.
 private struct BarGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: Capsule())
         } else {
             content.background(Theme.field, in: Capsule()).overlay { Capsule().stroke(Theme.line, lineWidth: 0.5) }

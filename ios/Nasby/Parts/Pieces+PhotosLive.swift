@@ -88,7 +88,9 @@ final class LivePlayer {
         // Over another app's music, not in place of it, and silent when the iPhone is. The app's own song
         // needs the sound the way it has it while it plays, to go on when the iPhone is locked. One that's
         // paused takes it again when it goes on: another app's may be playing by now.
+        #if os(iOS)
         if !MusicPlayer.shared.isPlaying { try? AVAudioSession.sharedInstance().setCategory(.ambient) }
+        #endif
         player.isMuted = !aloud
         player.play()
     }

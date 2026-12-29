@@ -270,10 +270,13 @@ struct SecurityView: View {
     /// The app says what it runs on behind its name, on an iPad only.
     private nonisolated static func isOnAnIPad(_ agent: String) -> Bool { agent.hasSuffix(" (iPad)") }
 
+    /// The Mac app says so too.
+    private nonisolated static func isOnAMac(_ agent: String) -> Bool { agent.hasSuffix(" (Mac)") }
+
     /// "Nasby-iOS/0.1.0" or a browser's long name, in a word or two.
     nonisolated static func device(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "A device" }
-        if isThisApp(agent) { return isOnAnIPad(agent) ? "Nasby on an iPad" : "Nasby on an iPhone" }
+        if isThisApp(agent) { return isOnAMac(agent) ? "Nasby on a Mac" : isOnAnIPad(agent) ? "Nasby on an iPad" : "Nasby on an iPhone" }
         for (mark, name) in [("iPhone", "A browser on an iPhone"), ("iPad", "A browser on an iPad"), ("Android", "A browser on Android"),
                              ("Macintosh", "A browser on a Mac"), ("Windows", "A browser on Windows"), ("Linux", "A browser on Linux")] where agent.contains(mark) {
             return name
@@ -284,7 +287,7 @@ struct SecurityView: View {
     /// A picture for the kind of device that is signed in.
     nonisolated static func icon(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "globe" }
-        if isThisApp(agent) { return isOnAnIPad(agent) ? "ipad" : "iphone" }
+        if isThisApp(agent) { return isOnAMac(agent) ? "desktopcomputer" : isOnAnIPad(agent) ? "ipad" : "iphone" }
         if agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
         if agent.contains("iPad") { return "ipad" }
         if agent.contains("Mac") || agent.contains("Windows") || agent.contains("Linux") { return "laptopcomputer" }

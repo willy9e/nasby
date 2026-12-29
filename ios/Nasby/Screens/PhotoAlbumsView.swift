@@ -773,7 +773,9 @@ struct AlbumPlayer: View {
         guard !begun else { return }
         begun = true
         MusicPlayer.shared.standAside(true)
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #endif
         player.play()
     }
 
@@ -798,7 +800,9 @@ struct AlbumPlayer: View {
             // Another app's podcast, which this made stop, hears that it may go on. Not while there's
             // music in this app, which waits to be played on.
             guard MusicPlayer.shared.current == nil else { return }
+            #if os(iOS)
             Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            #endif
         }
     }
 }

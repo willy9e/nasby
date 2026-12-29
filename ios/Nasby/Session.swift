@@ -793,7 +793,12 @@ final class Session {
         // The NAS lets an account turn off its own keys, and the owner any. A key made on another
         // NAS is left alone: here its number would be some other phone's.
         if let had, had.address == client.base { try? await client.removeDeviceKey(had.keyID) }
-        guard let made = try? await client.makeDeviceKey(name: UIDevice.current.name) else { return }
+        #if os(iOS)
+        let device = UIDevice.current.name
+        #else
+        let device = Host.current().localizedName ?? "Mac"
+        #endif
+        guard let made = try? await client.makeDeviceKey(name: device) else { return }
         // Signed out, or gone to another NAS, while it was being made
         guard self.client === client, self.account == account else {
             try? await client.removeDeviceKey(made.id)

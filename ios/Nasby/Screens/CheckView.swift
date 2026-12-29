@@ -251,7 +251,12 @@ struct CheckView: View {
 
     private func copy() {
         guard let checks = checks.value else { return }
-        Clipboard.copy(Self.report(checks, found: run.found, from: "\(NasbyClient.userAgent), iOS \(UIDevice.current.systemVersion)"))
+        #if os(iOS)
+        let system = "iOS \(UIDevice.current.systemVersion)"
+        #else
+        let system = "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        #endif
+        Clipboard.copy(Self.report(checks, found: run.found, from: "\(NasbyClient.userAgent), \(system)"))
         said = Said("Copied. It has no passwords or keys in it, but it may name other computers' addresses on your network.")
     }
 

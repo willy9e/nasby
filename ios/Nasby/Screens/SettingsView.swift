@@ -88,6 +88,7 @@ struct SettingsView: View {
                 Text("Kept with your account, so the web app follows them.")
             }
 
+            #if os(iOS)     // photo backup and the share menu are the iPhone's
             // Backing up adds files, which not every account may. One that had it on when that was
             // taken from it keeps the section, so there is somewhere to turn it off.
             if session.placeToAdd(session.config?.inbox ?? "Inbox") != nil || backup.isOn {
@@ -133,9 +134,10 @@ struct SettingsView: View {
             } footer: {
                 Text("Send to your NAS with Share in any app.")
             }
+            #endif
 
             Section("About") {
-                SettingsValue(title: "App", icon: ThisDevice.isPad ? "ipad" : "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                SettingsValue(title: "App", icon: ThisDevice.isMac ? "desktopcomputer" : ThisDevice.isPad ? "ipad" : "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 // Whoever runs Nasby can see what's new and install it from there
                 if runsIt {
                     NavigationLink(value: Route.setting("updates")) { version }
@@ -263,7 +265,9 @@ struct SettingsView: View {
         Task { problem = await asked.value }
     }
 
-    private func settingsApp(_ title: String) -> some View {
+    @ViewBuilder private func settingsApp(_ title: String) -> some View {
+        #if os(iOS)
         Button { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } } label: { SettingsLabel(title: title, icon: "gear") }
+        #endif
     }
 }

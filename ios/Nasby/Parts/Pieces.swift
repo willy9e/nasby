@@ -603,8 +603,12 @@ extension GeometryProxy {
     var foldAcross: ClosedRange<CGFloat>? { division.flatMap { Fold.across($0, in: size) } }
 
     private var division: CGRect? {
+        #if os(iOS)
         guard #available(iOS 27.1, *) else { return nil }
         return reservedRegions(kind: .division).first(where: \.isActive)?.frame
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -657,6 +661,7 @@ extension AskingButton where Label == Text {
     }
 }
 
+#if os(iOS)
 /// Where something of SwiftUI's is among iOS's own views, for what only those can say. A `ViewFinder` with it goes in its
 /// background.
 @MainActor final class ViewSpot {
@@ -707,6 +712,7 @@ struct ViewFinder: UIViewRepresentable {
     /// Puts it away, whoever types where.
     static func away() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
+#endif
 
 /// See `keepsChanges`.
 private struct KeepsChanges: ViewModifier {

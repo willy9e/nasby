@@ -94,7 +94,9 @@ final class LiveMotion {
         }
         // Another app's music plays on, and an iPhone that's set to silent stays silent. The app's own
         // music, when it's on, has said for itself how the two go together
+        #if os(iOS)
         if !MusicPlayer.shared.isPlaying { try? AVAudioSession.sharedInstance().setCategory(.ambient) }
+        #endif
         state = .coming
         going = Task {
             if player.currentTime() > .zero { await player.seek(to: .zero) }

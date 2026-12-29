@@ -166,9 +166,11 @@ extension Asking {
 
         init(_ exchanges: [Exchange] = []) {
             self.exchanges = exchanges
+            #if os(iOS)      // a Mac app isn't put to sleep when it's left
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.leaves += 1 }
             }
+            #endif
         }
 
         var isAsking: Bool { exchanges.last?.waiting == true }
@@ -325,7 +327,9 @@ extension Asking {
         /// False when the question was called off meanwhile.
         private func isOpenAgain() async -> Bool {
             do {
+                #if os(iOS)
                 while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .milliseconds(500)) }
+                #endif
                 try await Task.sleep(for: .seconds(1))
                 return true
             } catch {
