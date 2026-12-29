@@ -351,6 +351,7 @@ struct PhotosView: View {
         // time there's nothing here yet, and the end of it asks (above).
         .task { if first.value != nil { await renew() } }
         .catchesUp { await catchUp() }
+        .tryOut("viewer") { if let first = shots.first { viewing = Viewing(id: first.id, searching: false) } }
         .bareCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
             PhotoViewer(shots: v.searching ? found ?? [] : shots, start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
                         onNearEnd: { if !v.searching { Task { await more() } } },
@@ -990,6 +991,9 @@ struct PhotoViewer: View {
         .shotAsks(deeds, heard)
         .problem($live.problem)
         .statusBarHidden(!chrome)
+        #if os(macOS)
+        .modifier(MacViewerKeys(step: step, close: { dismiss() }))
+        #endif
         .onAppear {
             if at == nil {
                 at = start
@@ -1011,6 +1015,14 @@ struct PhotoViewer: View {
         .bareCover(item: $clip) { AlbumPlayer(file: $0) }
     }
 
+    #if os(macOS)
+    private func step(_ by: Int) {
+        guard let i = shots.firstIndex(where: { $0.id == at }), shots.indices.contains(i + by) else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { at = shots[i + by].id }
+        settled = shots[i + by].id
+    }
+    #endif
+
     /// One of the round marks over the picture.
     private static func mark(_ icon: String) -> some View {
         Image(systemName: icon).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
@@ -1023,6 +1035,7 @@ struct PhotoViewer: View {
         } label: {
             Self.mark("ellipsis")
         }
+        .wholeLabel()
         .accessibilityLabel("More")
         .accessibilityIdentifier("photoMore")
         .asksToTrash(shot, deeds, session, heard)

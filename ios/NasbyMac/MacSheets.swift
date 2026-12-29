@@ -16,7 +16,14 @@ struct MacSheet<Content: View>: View {
 struct MacCover<Content: View>: View {
     @ViewBuilder var content: Content
     /// As it was when this opened.
-    @State private var size = NSApplication.shared.mainWindow?.contentLayoutRect.size ?? CGSize(width: 1180, height: 760)
+    @State private var size = Self.room
+
+    /// The main window's, which a Mac doesn't call that while another app is in front.
+    private static var room: CGSize {
+        let app = NSApplication.shared
+        let window = app.mainWindow ?? app.windows.first { $0.isVisible && $0.sheetParent == nil && $0.canBecomeMain }
+        return window?.contentLayoutRect.size ?? CGSize(width: 1180, height: 760)
+    }
 
     var body: some View {
         content.looksOfAMac().scrollIndicators(.never)

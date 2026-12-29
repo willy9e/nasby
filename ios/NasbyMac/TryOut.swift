@@ -9,7 +9,7 @@ import SwiftUI
 ///     -page browse           a page's name, "home" or "search"
 ///     -folder House          and that folder opened over it
 ///     -file "Roof.jpg"       and that file of it chosen
-///     -keys down,trash       keys sent to the window (up, down, space, return, escape, trash) a question's buttons
+///     -keys down,trash       keys sent to the window (up, down, left, right, space, return, escape, trash) a question's buttons
 ///     -sheet filters         that sheet of the page opened
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
@@ -64,7 +64,8 @@ enum TryOut {
     /// Keys as if they were pressed, and buttons of a question by their words. The app sends them to itself.
     private static func press(_ keys: [String], in window: NSWindow?) async {
         let codes: [String: (UInt16, String, NSEvent.ModifierFlags)] = [
-            "up": (126, "\u{F700}", [.numericPad, .function]), "down": (125, "\u{F701}", [.numericPad, .function]), "space": (49, " ", []),
+            "up": (126, "\u{F700}", [.numericPad, .function]), "left": (123, "\u{F702}", [.numericPad, .function]),
+            "right": (124, "\u{F703}", [.numericPad, .function]), "down": (125, "\u{F701}", [.numericPad, .function]), "space": (49, " ", []),
             "return": (36, "\r", []), "escape": (53, "\u{1B}", []), "trash": (51, "\u{7F}", .command),
         ]
         try? await Task.sleep(for: .seconds(3))
