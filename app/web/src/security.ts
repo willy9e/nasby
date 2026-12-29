@@ -5,6 +5,7 @@ import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
 import { can, go, isOwner, mayOpen, parseHash, renderNav, runsIt } from "./router";
+import { mailSteps } from "./mail-guide";
 import { followOffsite } from "./offfiles";
 import { V, WZ, drawPart, settle, saveSettings, typedSince, viewSettings, wzCollect } from "./settings";
 import { signedOut, toSignIn } from "./signed-out";
@@ -136,12 +137,15 @@ export function resetHTML() {
   const saved = V("smtp_password").set, cf = viaCloudflare(), savedCF = V("smtp_host") === CF_HOST;
   // With Cloudflare saved, the boxes for any other account start empty: its values aren't theirs
   const was = <T>(v: T) => savedCF ? undefined : v;
+  // The guide is open until Cloudflare is the saved account. Drawn again while somebody's here, it stays as they left it
+  const drawn = $maybe<HTMLDetailsElement>("#mailGuide"), guideOpen = drawn?.dataset.saved === String(savedCF) ? drawn.open : !savedCF;
   // While no address is set, the box begins with the owner's own, the one they gave as theirs "for resetting your password"
   return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
     <div class="card" style="padding:14px 16px;margin-bottom:12px"><b class="small">Sending email</b>
       <div class="field" style="margin-top:8px"><label>Send with</label><select id="rsVia" data-act="rsVia"><option value="" ${cf ? "" : "selected"}>Any email account</option>
         <option value="cloudflare" ${cf ? "selected" : ""}>Cloudflare, from your own domain</option></select></div>
-      ${cf ? `<p class="small muted" style="margin:4px 0 10px">Sends from your own domain. At Cloudflare, add the domain under <b>Email Sending</b>, add the address your emails go to as a <b>destination address</b> and confirm it, then make an API token with the permission <b>Email Sending: Edit</b>. On Cloudflare's free plan, it only sends to addresses you've confirmed there. If your domain already gets email, leave Email Routing off. <a href="https://developers.cloudflare.com/email-service/api/send-emails/smtp/" target="_blank" rel="noopener">Cloudflare's guide</a></p>
+      ${cf ? `<p class="small muted" style="margin:4px 0 10px">Sends from your own domain. On Cloudflare's free plan, it only sends to addresses you've confirmed there.</p>
+      <details id="mailGuide" data-saved="${savedCF}" style="margin-bottom:10px"${guideOpen ? " open" : ""}><summary class="small">How to set it up at Cloudflare</summary>${mailSteps()}</details>
       <input type="hidden" data-k="smtp_host" value="${CF_HOST}"><input type="hidden" data-k="smtp_port" value="465"><input type="hidden" data-k="smtp_user" value="api_token">
       <div class="field"><label>API token</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${saved && savedCF ? "Saved. Leave blank to keep it" : "Paste it here"}"></div>
       <div class="field"><label>Send from (an address at your domain)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="nasby@yourdomain.com"></div>`

@@ -248,10 +248,54 @@ def test_the_card_offers_cloudflare():
     for hidden in ('<input type="hidden" data-k="smtp_host" value="${CF_HOST}">', '<input type="hidden" data-k="smtp_port" value="465">',
                    '<input type="hidden" data-k="smtp_user" value="api_token">'):
         assert hidden in card, hidden
-    for text in ("API token", "Send from (an address at your domain)", "nasby@yourdomain.com", "<b>Email Sending: Edit</b>",
-                 "leave Email Routing off.", 'href="https://developers.cloudflare.com/email-service/api/send-emails/smtp/" target="_blank" rel="noopener">'):
+    for text in ("API token", "Send from (an address at your domain)", "nasby@yourdomain.com",
+                 "Sends from your own domain. On Cloudflare's free plan, it only sends to addresses you've confirmed there."):
         assert text in card, text
     assert 'saved && savedCF ? "Saved. Leave blank to keep it" : "Paste it here"' in card
+
+
+def test_the_card_folds_the_guide_away_once_cloudflare_is_saved():
+    card = _card()
+    assert "How to set it up at Cloudflare</summary>${mailSteps()}</details>" in card
+    # open until Cloudflare is the saved account; a redraw keeps what was opened or closed, unless that has changed
+    assert 'drawn?.dataset.saved === String(savedCF) ? drawn.open : !savedCF' in card
+    # the guide stands above the boxes it speaks of
+    assert card.index("mailSteps()") < card.index('data-k="smtp_password"')
+
+
+def _names(guide):
+    block = guide[guide.index("export const CF = {"):guide.index("};", guide.index("export const CF = {"))]
+    return dict(re.findall(r'(\w+): "([^"]+)"', block))
+
+
+def test_the_guide_has_the_four_steps_with_a_drawing_each():
+    guide = _web("mail-guide.ts")
+    steps = guide[guide.index("export const mailSteps"):]
+    assert steps.count("<li>") == 4 and steps.count("picture(") == 4
+    names = _names(guide)
+    assert names == {"compute": "Compute", "service": "Email Service", "sending": "Email Sending", "onboard": "Onboard Domain", "done": "Done",
+                     "domain": "Domain", "routing": "Email Routing", "destinations": "Destination Addresses", "verified": "Verified",
+                     "connect": "Connect to Email Service", "workers": "Workers", "rest": "REST API", "smtp": "SMTP",
+                     "createSending": "Create Email Sending token", "tokens": "Account API Tokens", "edit": "Edit",
+                     "home": "https://dash.cloudflare.com/", "tokenPage": "https://dash.cloudflare.com/?to=/:account/api-tokens"}
+    said = " ".join(guide.replace("\n *", " ").split())
+    assert "Connect to Email Service page and its button were seen on 28 Dec 2026" in said
+    assert "The others are from Cloudflare's documentation, December 2026, and not yet compared with its pages" in said
+    # every one of Cloudflare's names comes from the constant, so a renamed button is one change
+    for name in names.values():
+        assert not re.search(rf"(?<![\w.]){re.escape(name)}(?![\w:])", steps), name
+    # Cloudflare's own button makes the token; the custom one is only what's left if it isn't there
+    assert ("On Cloudflare's <b>${CF.connect}</b> page, open the <b>${CF.rest}</b> tab, press <b>${CF.createSending}</b> and copy the token. "
+            "Cloudflare shows it only once.") in steps
+    # the tab marked in the drawing is the one the button was seen on
+    assert "${box(CF.rest, true)}" in steps and "${plain(CF.smtp)}" in steps
+    assert ("No such button? Make a custom token with the permission <b>${CF.sending}: ${CF.edit}</b> "
+            "under <b>${open(CF.tokenPage, CF.tokens)}</b>.") in steps
+    for text in ('href="#/settings/alerts"', "that one is for receiving email", "don't activate it",
+                 'open("https://developers.cloudflare.com/email-service/api/send-emails/smtp/", "Cloudflare\'s guide")'):
+        assert text in steps, text
+    # nobody's real domain or address
+    assert set(re.findall(r"[\w.+-]+@[\w.-]+\.\w+", steps)) <= {"you@example.com", "nasby@example.com", "nasby@yourdomain.com"}
 
 
 def test_every_save_is_checked_and_nothing_typed_crosses_over():

@@ -5,8 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-- A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
 - With iOS's Button Shapes on, the iPhone app's buttons and menus fit the rows and pages they stand on, and "Save" and "Done" in the bar have room round the word.
+
+## 0.39.0 - 2026-12-28
+
+- The Cloudflare choice for sending email has a step-by-step guide: with small drawings on the settings page, and in words in the README.
+- A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
 
 ## 0.38.0 - 2026-12-28
 

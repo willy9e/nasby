@@ -25,3 +25,12 @@ def test_links_are_not_judged_by_the_address_of_the_page():
     text = _page("app", "web", "src", "security.ts") + _page("app", "web", "src", "phone.ts")
     assert "location.hostname" not in text and "r.url)}/.test" not in text
     assert text.count("madeReach(") == 3 and text.count("void sayReach(") == 2
+
+
+def test_both_guides_draw_with_the_same_pieces():
+    tunnel, mail = _page("addons", "remote", "web", "guide.ts"), _page("app", "web", "src", "mail-guide.ts")
+    assert 'from "@core/sketch"' in tunnel and 'from "./sketch"' in mail
+    for piece in ("press", "plain", "box", "entry", "picture", "open"):
+        assert f"export const {piece} = " in _page("app", "web", "src", "sketch.ts"), piece
+        assert f"const {piece} = " not in tunnel + mail, piece
+    assert " sketch, " in _page("app", "web", "src", "main.ts")          # what the add-on imports it from
