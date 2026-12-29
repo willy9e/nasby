@@ -30,20 +30,21 @@ TAB=$(printf '\t')
 . "$(dirname "$0")/start_up.sh"           # start_up, webup and down, for Nasby's folder in $APP and its state in $ST
 
 # ---------------------------------------------------------------- where it is, and what it says
-# The folder with everything in it. (One that a copy was begun into, or that Docker made for another app, isn't.)
-whole() { [ -d "$1" ] && [ ! -L "$1" ] && [ -s "$1/postgres/PG_VERSION" ] && [ -s "$1/docker-compose.yml" ]; }
+# The folder with everything in it. (One that a copy was begun into, or that Docker made for another app, isn't. Nor is one with a new
+# and empty Nasby in it, which the NAS's own Docker app makes when somebody starts the old project there: only in this one was it asked for.)
+whole() { [ -d "$1" ] && [ ! -L "$1" ] && [ -s "$1/postgres/PG_VERSION" ] && [ -s "$1/docker-compose.yml" ] && [ -e "$1/state/rename-status.json" ]; }
 here() { if whole "$NEW"; then APP=$NEW; else APP=$OLD; fi; ST=$APP/state; }
 log() {
   echo "$(date -u +%FT%TZ) $*"
   here; [ ! -d "$ST" ] || echo "$(date -u +%FT%TZ) $*" >> "$ST/rename.log"
 }
 said_by() { tail -n 3 "$1" | tr '\n\t' '  ' | cut -c1-300; }
+flush() { sync "$@" 2>/dev/null || sync; }                 # on the disk, and not only on its way there
 say() {  # say STATE MESSAGE: what the page shows, and what the updater goes by
   here; [ -d "$ST" ] || return 0
   jq -n --arg s "$1" --arg m "$2" --arg at "$(date -u +%FT%TZ)" '{state:$s, message:$m, at:$at}' > "$ST/rename-status.json.tmp" \
-    && mv -f "$ST/rename-status.json.tmp" "$ST/rename-status.json"
+    && flush "$ST/rename-status.json.tmp" && mv -f "$ST/rename-status.json.tmp" "$ST/rename-status.json" && flush "$ST"
 }
-flush() { sync "$@" 2>/dev/null || sync; }                 # on the disk, and not only on its way there
 note() { echo "$(date -u +%FT%TZ) $*" >> "$J/journal" && flush "$J/journal" "$J"; }
 begun() { grep -q "^[^ ]* $1\$" "$J/journal" 2>/dev/null; }
 nap() { sleep "${1:-3}"; }
@@ -53,7 +54,8 @@ must() { until "$@"; do log "It didn't work: $*. Trying again"; nap 10; done; } 
 # all there's left to do then.
 bye() {
   rm -rf "$TRY"
-  [ ! -d "$J" ] || { note end; rm -rf "$J"; }
+  # (The journal before the rest: when "end" couldn't be written, on a full disk, it would begin again from what's left of it)
+  [ ! -d "$J" ] || { note end; rm -f "$J/journal"; flush "$J"; rm -rf "$J"; }
   docker rm -f "$ME" > /dev/null 2>&1 && exit 0
   nap 10; exit 1
 }
@@ -78,14 +80,15 @@ take_down() {  # take_down PROJECT: its containers are stopped and removed, and 
 }
 # No running container but those of this project has the database's folder. When Docker doesn't say, that isn't "none"
 free_for() {  # free_for PROJECT
-  run=$(docker ps -q --no-trunc) || return 1
-  [ -n "$run" ] || return 0
-  # shellcheck disable=SC2086
-  docker inspect $run > "$J/running.json" 2>/dev/null; got=$?
-  jq -e --arg p "$1" --arg a "$OLD/postgres" --arg b "$NEW/postgres" 'any(.[] | select((.Config.Labels["com.docker.compose.project"] // "") != $p) | .Mounts[]?;
-    .Source == $a or .Source == $b) | not' "$J/running.json" > /dev/null || got=1
-  rm -f "$J/running.json"
-  return $got
+  for _ in 1 2 3; do                                        # one of them may end in that very moment
+    run=$(docker ps -q --no-trunc) || return 1
+    [ -n "$run" ] || return 0
+    # shellcheck disable=SC2086
+    run=$(docker inspect $run 2>/dev/null) && break; run=null
+  done
+  # (Kept in mind and not in a file: on a full disk it couldn't be written, and there would be no going back)
+  printf '%s' "$run" | jq -e --arg p "$1" --arg a "$OLD/postgres" --arg b "$NEW/postgres" 'arrays | any(.[] | select((.Config.Labels["com.docker.compose.project"] // "") != $p) | .Mounts[]?;
+    .Source == $a or .Source == $b) | not' > /dev/null
 }
 
 # ---------------------------------------------------------------- .env and the compose files
@@ -93,11 +96,12 @@ free_for() {  # free_for PROJECT
 # .env (kind=env) the lines with old names go, once each has its new one. Prints it.
 changed() {  # changed FILE env|compose
   FILE=$1 KIND=$2 OLD=$OLD NEW=$NEW NP=$NP NU=$NU ND=$ND LC_ALL=C awk '
-    function moved(s, a, b,   out, i, c, rest) {              # b for a, where that ends as a folder does: onenas/, not onenas-2
+    function first(s) { sub(/\/+$/, "", s); return s == "" || index(" \t:=,;<>|&([{\"" "\047", substr(s, length(s))) }        # a path begins after this
+    function moved(s, a, b,   out, i, c, rest) {              # b for a, where that begins and ends as a folder does: not /usb/…/onenas, nor onenas-2
       out = ""
       while (a != "" && (i = index(s, a)) > 0) {
-        rest = substr(s, i + length(a)); c = substr(rest, 1, 1)
-        out = out substr(s, 1, i - 1) (c == "" || index("/:,]}\"" "\047", c) || rest ~ /^[ \t\r]*(#.*)?$/ ? b : a)
+        rest = substr(s, i + length(a)); c = substr(rest, 1, 1); out = out substr(s, 1, i - 1)
+        out = out (first(out) && (c == "" || index("/:,]}\"" "\047", c) || rest ~ /^[ \t\r]*(#.*)?$/) ? b : a)
         s = rest
       }
       return out s
@@ -150,7 +154,7 @@ write_new() {
     [ -f "$OLD/$f" ] || continue
     split "$OLD" "$f"; kind=compose; [ "$f" != .env ] || kind=env
     cp -p "$OLD/$f" "$d/.nasby-new-$b" && changed "$OLD/$f" $kind > "$d/.nasby-new-$b" || return 1
-    if cmp -s "$OLD/$f" "$d/.nasby-new-$b"; then rm -f "$d/.nasby-new-$b"; else echo "$(cksum < "$OLD/$f") $f" >> "$J/files"; fi
+    if cmp -s "$OLD/$f" "$d/.nasby-new-$b"; then rm -f "$d/.nasby-new-$b"; else flush "$d/.nasby-new-$b"; echo "$(cksum < "$OLD/$f") $f" >> "$J/files"; fi
   done < "$J/named"
   flush "$J/files"
 }
@@ -195,7 +199,8 @@ read_settings() {
 # settings each container is given. Prints where they don't, without saying what's in there.
 differ() {  # differ NOW THEN
   { printf '%s\n' "$1"; printf '%s\n' "$2"; } | jq -rs --arg in "$IN" --arg old "$OLD" --arg new "$NEW" --arg try "$TRY" --arg p "$NP" --arg u "$NU" --arg d "$ND" '
-    def swap($a; $b): split($a + "/") | join($b + "/") | split($a + ":") | join($b + ":") | if endswith($a) then .[0:length - ($a | length)] + $b else . end;
+    def first: sub("/+$"; "") | . == "" or test("[\\s:=,;<>|&(\\[{\"\u0027]$");
+    def swap($a; $b): split($a) | reduce .[1:][] as $x (.[0] // ""; . + (if first and ($x | . == "" or startswith("/") or startswith(":")) then $b else $a end) + $x);
     def moved($a; $b): walk(if type == "string" then swap($a; $b) else . end);
     def env: (. // {}) as $e | $e | with_entries(select(.key | test("^(COMPOSE_(PROJECT_NAME|FILE)|DB_(USER|NAME)|(NASBY|ONENAS)_(FOLDER|PORT|BIND)|POSTGRES_(USER|DB)|PG(USER|DATABASE)|DATABASE_URL)$") | not))
       | with_entries(.key as $k | ($k | sub("^ONENAS_"; "NASBY_")) as $n | select($k == $n or ($e | has($n) | not)) | .key = $n);
@@ -239,7 +244,7 @@ SELECT format('ALTER ROLE %I RENAME TO %I', :'u', :'nu') WHERE :'u' <> :'nu' AND
 SELECT format('ALTER ROLE %I PASSWORD %L', :'nu', :'pw') \gexec
 COMMIT;
 SQL
-  echo 'DROP ROLE IF EXISTS nasby_rename;' | sql "$4" 2>/dev/null
+  echo 'DROP ROLE IF EXISTS nasby_rename;' | sql "$4" || return 1
   [ -n "$(number "$4" "$3")" ]
 }
 
@@ -266,7 +271,7 @@ GB=1048576                                # in kilobytes, as df counts
 
 look() {
   say running "Checking that it can be done"
-  whole "$OLD" || no "Nasby's folder isn't a plain folder at $OLD, so it can't be renamed from here."
+  whole "$OLD" || no "Nasby's folder isn't a plain folder at $OLD with its database in it, so it can't be renamed from here."
   if [ -e "$NEW" ] || [ -L "$NEW" ]; then no "There's something called nasby in $IN already. Move it away or give it another name, then try again."; fi
   at=$(in_it "$OLD"); [ -z "$at" ] || no "A drive or a folder is mounted at $(printf %s "$at" | sed 's/\\040/ /g'), and would lose its place."
   at=$(doing); [ -z "$at" ] || no "$at is under way. Try again when that's done."
@@ -328,12 +333,12 @@ SQL
   # Room for the backup, and for the whole database once more: that's how it's seen whether the backup can be read back
   size=$(printf '%s\n' "SELECT pg_database_size(:'d') / 1024;" | sql "$U" -v d="$D")
   data=$(docker exec "$DB" df -Pk /var/lib/postgresql/data | tail -n 1); backups=$(docker exec "$BK" df -Pk /backups | tail -n 1)
-  at=$(printf '%s\n%s\n' "$data" "$backups" | awk -v size="$size" -v gb=$GB '{ disk[NR] = $1; free[NR] = $4 }
+  at=$(printf '%s\n%s\n' "$data" "$backups" | awk -v size="$size" -v gb=$GB '{ disk[NR] = $1; free[NR] = $(NF - 2) }
     END { need = size * 1.1 + gb / 4; if (disk[1] == disk[2]) need = 2 * need
           low = free[1] < free[2] ? free[1] : free[2]; if (size == "" || low < need) printf "%.1f GB, and there are %.1f", need / gb, low / gb }')
   [ -z "$at" ] || no "There isn't enough room for the backup that's made first: it takes $at."
   # ($IN is for install.sh, which can have this container made again)
-  printf '%s\n' "$IN" "$P" "$NP" "$U" "$NU" "$D" "$ND" "$SAME" > "$J/names" && flush "$J/names" "$J" || no "Nasby can't write into $IN."
+  printf '%s\n' "$IN" "$P" "$NP" "$U" "$NU" "$D" "$ND" "$SAME" > "$J/names" && flush "$J/names" "$J/images" "$J" || no "Nasby can't write into $IN."
 }
 known() { { read -r _; read -r P; read -r NP; read -r U; read -r NU; read -r D; read -r ND; read -r SAME; } < "$J/names"; }
 
@@ -443,7 +448,9 @@ finish() {
 folder_back() {
   whole "$OLD" || {
     [ ! -d "$NEW/onenas" ] || ! whole "$NEW/onenas" || { mv "$NEW/onenas" "$OLD"; flush "$IN"; whole "$OLD"; return; }       # something made a nasby folder in that very moment
+    [ -e "$NEW" ] || ! whole "$OLD/nasby" || { mv "$OLD/nasby" "$NEW"; flush "$IN"; }      # or, on the way back, one called onenas
     whole "$NEW" || return 1                               # the disk isn't there yet
+    here; take_down "$P" || return 1                       # somebody has started the old project meanwhile, on a new and empty database
     if [ -e "$OLD" ] || [ -L "$OLD" ]; then
       # Made since, by an app that has a folder in there (Docker makes what it's to mount). Empty folders go, anything else is only put aside
       find "$OLD" -depth -type d -exec rmdir {} \; 2>/dev/null
@@ -466,7 +473,7 @@ database_back() {
   DB=$(the "$P" db); [ -n "$DB" ] && answers || return 1
   # (Where it has its name still, or again, it's left alone)
   [ "$(number "$U" "$D")" = "$SAME" ] || names "$ND" "$NU" "$D" "$U" 2>> "$ST/rename.log" || return 1
-  echo 'DROP ROLE IF EXISTS nasby_rename;' | sql "$U" 2>/dev/null
+  echo 'DROP ROLE IF EXISTS nasby_rename;' | sql "$U" 2>> "$ST/rename.log" || return 1
   [ "$(number "$U" "$D")" = "$SAME" ]
 }
 nasby_back() {
@@ -504,8 +511,9 @@ back() {  # back WHY
 
 # ---------------------------------------------------------------- from the top
 # With neither folder there, the disk they're on isn't (yet): it's locked with a password, say, and the NAS has just been
-# turned on. Docker looks for it again when it starts this container the next time.
-whole "$OLD" || whole "$NEW" || whole "$NEW/onenas" || { echo "Nasby's folder isn't in $IN. Waiting for its disk"; nap 30; exit 1; }
+# turned on. Docker looks for it again when it starts this container the next time. (One that's there and isn't whole, as it's a
+# link, or its database is, isn't waited for: look says so.)
+[ -e "$OLD/state/rename-status.json" ] || whole "$NEW" || whole "$NEW/onenas" || whole "$OLD/nasby" || { echo "Nasby's folder isn't in $IN. Waiting for its disk"; nap 30; exit 1; }
 again=${RENAME_AGAIN:-}; [ ! -e "$MARK" ] || again=1
 : > "$MARK"; flush "$MARK"
 if [ -s "$J/journal" ]; then
@@ -520,7 +528,7 @@ elif [ -n "$again" ]; then
   bye
 fi
 here; : > "$ST/rename.log"
-rm -rf "$J"; mkdir -m 700 "$J" && note asked || no "Nasby can't write into $IN."
+rm -rf "$J"; mkdir -m 700 "$J" && flush "$IN" && note asked || no "Nasby can't write into $IN."
 look
 backup
 change

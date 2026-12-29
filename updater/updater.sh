@@ -334,6 +334,7 @@ rename_apply() {
   ! renaming || return 0                                                              # asked for twice
   [ -z "$late" ] || { rename_says failed "The updater wasn't running when you asked for this, so nothing was changed."; return 0; }
   rename_says running "Starting"
+  sync "$ST/rename-status.json" "$ST" 2>/dev/null || sync        # rename.sh knows Nasby's folder by this file, and Docker starts it again after a power cut
   said=$(mover) && return 0
   docker rm -f "$MOVER" > /dev/null 2>&1
   rename_says failed "It couldn't be started, so nothing was changed: $(printf '%s' "$said" | tr '\n' ' ' | cut -c1-300)"
