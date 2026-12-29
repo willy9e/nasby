@@ -128,7 +128,7 @@ struct ScanView: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { if desk.pages.isEmpty { close() } else { isLeaving = true } }
+            BarButton("Cancel") { if desk.pages.isEmpty { close() } else { isLeaving = true } }
                 // What the camera found is on its way to being kept, or all of it to the NAS
                 .disabled(desk.isTaking || desk.isSaving)
                 .accessibilityIdentifier("scanCancel")
@@ -143,7 +143,7 @@ struct ScanView: View {
                 }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(desk.isSaving ? "Saving…" : "Save PDF") {
+            BarButton(desk.isSaving ? "Saving…" : "Save PDF") {
                 Task {
                     do { try await save() } catch { problem = error.localizedDescription }
                 }
@@ -467,14 +467,14 @@ private struct ScanCorners: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if corners == start { dismiss() } else { asksCancel = true } }
+                    BarButton("Cancel") { if corners == start { dismiss() } else { asksCancel = true } }
                         .accessibilityIdentifier("scanEdgesCancel")
                         .confirmationDialog("Leave the page as it was?", isPresented: $asksCancel, titleVisibility: .visible) {
                             Button("Leave it as it was", role: .destructive) { dismiss() }
                         }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    BarButton("Done") {
                         desk.cut(page, corners.map { ScanPicture.turning($0, by: (360 - page.turned) % 360) })
                         dismiss()
                     }

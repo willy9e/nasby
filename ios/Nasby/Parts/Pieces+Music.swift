@@ -561,7 +561,7 @@ struct PlaylistChooser: View {
             LoadedView(state: playlists, retry: load, onItsOwn: true) { list($0) }
             .navigationTitle("Add to a playlist")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
             .problem($problem)
             .task { await load() }
         }

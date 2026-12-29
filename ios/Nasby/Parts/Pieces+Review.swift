@@ -581,12 +581,12 @@ extension Upkeep {
                 .toolbar {
                     if picks.isOn {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button(picks.hasAll(all) ? "Deselect all" : "Select all") { picks.tapAll(all) }
+                            BarButton(picks.hasAll(all) ? "Deselect all" : "Select all") { picks.tapAll(all) }
                                 .disabled(all.isEmpty)
                                 .accessibilityIdentifier(id + "SelectAll")
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { picks.stop() }
+                            BarButton("Done") { picks.stop() }
                                 .fontWeight(.semibold)
                                 .accessibilityIdentifier(id + "SelectDone")
                         }

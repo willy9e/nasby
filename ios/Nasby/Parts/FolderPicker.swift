@@ -88,10 +88,10 @@ private struct FolderLevel: View {
             .toolbar {
                 // Beside Back and what the page is for, a short bar has room for the folder's name or for this
                 if path.isEmpty || PageBarRoom.holds(PageBarRoom.forAHeading) {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancel() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { cancel() } }
                 }
                 if !path.isEmpty {
-                    ToolbarItem(placement: .confirmationAction) { Button(action) { pick(path) }.disabled(!isFit) }
+                    ToolbarItem(placement: .confirmationAction) { BarButton(action) { pick(path) }.disabled(!isFit) }
                     if may(.add) {
                         ToolbarItem(placement: .bottomBar) {
                             Button("New folder", systemImage: "folder.badge.plus") { newName = ""; naming = true }

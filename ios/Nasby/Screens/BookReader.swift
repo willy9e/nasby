@@ -242,7 +242,7 @@ struct EpubReader: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done", action: leave).disabled(leaving)
+                    BarButton("Done", action: leave).disabled(leaving)
                 }
             }
         }
@@ -296,7 +296,7 @@ struct EpubReader: View {
                         .disabled(!pages.turns(-1))
                     Spacer()
                     if pages.aside {
-                        Button("Back to the text", action: pages.comeBack).disabled(!pages.settled)
+                        BarButton("Back to the text", action: pages.comeBack).disabled(!pages.settled)
                     } else {
                         Text("\(Int((pages.share * 100).rounded()))%")
                             .font(.footnote.monospacedDigit())
@@ -373,7 +373,7 @@ private struct BookContents: View {
             .themedList()
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Done") { dismiss() } } }
         }
         .sheetAcross(isWhole: false)
         .presentationDetents([.medium, .large])
@@ -779,7 +779,7 @@ struct PageReader: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done", action: leave).disabled(leaving) }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Done", action: leave).disabled(leaving) }
             }
         }
         .barsAcross()

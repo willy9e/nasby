@@ -738,7 +738,7 @@ struct AlbumPlayer: View {
                     .navigationTitle(file.item.displayName)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .barsAcross()

@@ -123,7 +123,7 @@ struct TrashView: View {
         if runsIt, hasRoomToEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 Upkeep.MayAskButton(asks: asks, question: emptyQuestion(trash), yes: "Empty the Trash", role: .destructive) { empty(trash) } label: {
-                    Text("Empty Trash")
+                    BarWord("Empty Trash")
                 }
                 .disabled(isBusy)
                 .accessibilityIdentifier("emptyTrash")

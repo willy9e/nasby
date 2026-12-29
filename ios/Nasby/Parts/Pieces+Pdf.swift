@@ -388,7 +388,7 @@ extension PdfTools {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { if leaf == start { dismiss() } else { asksCancel = true } }
+                        BarButton("Cancel") { if leaf == start { dismiss() } else { asksCancel = true } }
                             .accessibilityIdentifier("pdfPageCancel")
                             .confirmationDialog("Leave the page as it was?", isPresented: $asksCancel, titleVisibility: .visible) {
                                 Button("Leave it as it was", role: .destructive) { dismiss() }
@@ -397,7 +397,7 @@ extension PdfTools {
                             }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
+                        BarButton("Done") {
                             done(leaf)
                             dismiss()
                         }
@@ -740,9 +740,9 @@ extension PdfTools {
                 .navigationTitle("Type on the page")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Add it") {
+                        BarButton("Add it") {
                             add(text.trimmingCharacters(in: .whitespaces), points)
                             dismiss()
                         }
@@ -815,10 +815,10 @@ extension PdfTools {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }.accessibilityIdentifier("pdfSignCancel")
+                        BarButton("Cancel") { dismiss() }.accessibilityIdentifier("pdfSignCancel")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Use it", action: use).disabled(strokes.isEmpty).accessibilityIdentifier("pdfSignUse")
+                        BarButton("Use it", action: use).disabled(strokes.isEmpty).accessibilityIdentifier("pdfSignUse")
                     }
                 }
             }
@@ -969,9 +969,9 @@ extension PdfTools {
                 .navigationTitle("Your details")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save).disabled(working).accessibilityIdentifier("pdfFormDetailsSave")
+                        BarButton("Save", action: save).disabled(working).accessibilityIdentifier("pdfFormDetailsSave")
                     }
                 }
                 .problem($problem)

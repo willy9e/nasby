@@ -171,11 +171,11 @@ struct AddressEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { work?.cancel(); dismiss() }
+                    BarButton("Cancel") { work?.cancel(); dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if checking { ProgressView() } else {
-                        Button("Save") { save() }
+                        BarButton("Save") { save() }
                             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }

@@ -451,7 +451,7 @@ struct TwoStepSetupView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Two-step sign-in")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(working) } }
             .problem($problem)
         }
         .sheetAcross()
@@ -602,7 +602,7 @@ struct TwoStepSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(ask.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(working) } }
             .onAppear { typing = true }
             .problem($problem)
         }
@@ -669,7 +669,7 @@ struct RecoveryCodesView: View {
             }
             .navigationTitle("Recovery codes")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("I've saved them") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { BarButton("I've saved them") { dismiss() } } }
         }
         .sheetAcross()
         .coveredWhenPutAway(true)

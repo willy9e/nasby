@@ -6,6 +6,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 - A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
+- With iOS's Button Shapes on, the iPhone app's buttons and menus on settings pages fit their rows, and "Save" and "Done" in the bar have room round the word.
 
 ## 0.38.0 - 2026-12-28
 

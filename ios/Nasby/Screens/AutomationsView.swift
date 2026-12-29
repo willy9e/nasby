@@ -374,7 +374,7 @@ private struct AutomationEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: changed) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    BarButton("Save") { save() }
                         .disabled(working || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("automationsSave")
                 }

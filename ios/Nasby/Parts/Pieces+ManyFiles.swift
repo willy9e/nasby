@@ -328,7 +328,7 @@ extension FilesExtra {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: !all.isEmpty) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        BarButton("Save") {
                             save(all)
                             dismiss()
                         }
@@ -440,7 +440,7 @@ extension FilesExtra {
                         .background(Theme.bg.ignoresSafeArea())
                         .navigationTitle("Share or save copies")
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
                     }
                     .sheetAcross(isWhole: false)
                     .task(id: again) { await bring() }

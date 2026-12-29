@@ -74,9 +74,9 @@ struct SearchFiltersSheet: View {
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    BarButton("Done") {
                         guard let asked else { return }
                         apply(asked)
                         dismiss()
@@ -86,14 +86,14 @@ struct SearchFiltersSheet: View {
                 }
                 if isNarrowed {
                     ToolbarItem(placement: .bottomBar) {
-                        Button("Clear all") { clear() }
+                        BarButton("Clear all") { clear() }
                             .accessibilityIdentifier("searchFiltersClear")
                     }
                 }
                 // The number pad has no key that says it's done
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { typing = nil }
+                    BarButton("Done") { typing = nil }
                 }
             }
             .bareSheet(isPresented: $choosingFolder) { FolderPicker(title: "Folder") { draft.folder = $0 } }

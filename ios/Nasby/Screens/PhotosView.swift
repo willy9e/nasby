@@ -1206,7 +1206,7 @@ struct PhotoDetails: View {
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
             }
         }
         .sheetAcross(isWhole: false)
