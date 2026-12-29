@@ -16,7 +16,7 @@ import { followMove, loadMove, moveHTML } from "./movein";
 import { loadPhones, loadUploads, phonesHTML, uploadsHTML } from "./phone";
 import { followOffsite, offFilesHTML } from "./offfiles";
 import { backupCard, drivesCard } from "./status";
-import { pollUpdate, updatesHTML, watchSystem } from "./updates";
+import { pollUpdate, updatesHTML, watchRename, watchSystem } from "./updates";
 import { drivesHTML, drivesTyped, loadStorage } from "./storage";
 import { loadTarget, lockSensitiveHTML, menuHTML, pagesWrapHTML, wireDrag } from "./menu-settings";
 import { askAnyway, pagesHTML, sectionHTML } from "./prefs";
@@ -235,7 +235,7 @@ export async function viewSettings(params: Params, rest?: string, since?: () => 
   if (S.step === "done") doneChecks();
   if (S.step === "updates") { const lp = $(".upd-log pre"); if (lp) lp.scrollTop = lp.scrollHeight; }
   if (S.step === "updates" && S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate();
-  if (S.step === "updates") watchSystem();
+  if (S.step === "updates") { watchSystem(); watchRename(); }
 }
 
 let shown = "";          // the address the page of Settings that's on the screen was opened for
@@ -313,7 +313,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   else if (part && part !== parts[0]) { const sec = $maybe(`#ws-${part}`); if (sec) setTimeout(() => sec.scrollIntoView({ block: "start" }), 30); }
   if (parts.includes("ai")) smartDraw();
   if (parts.includes("updates")) { const lp = $(".upd-log pre"); if (lp) lp.scrollTop = lp.scrollHeight;
-    if (S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate(); watchSystem(); }
+    if (S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate(); watchSystem(); watchRename(); }
   if (parts.includes("offfiles")) followOffsite();
   if (parts.includes("move")) followMove();
 }

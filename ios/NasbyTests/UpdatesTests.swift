@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Nasby
 
@@ -159,6 +160,99 @@ final class UpdatesTests: XCTestCase {
         let refused = await u.restart(s)
         XCTAssertEqual(refused, "Not found")
         XCTAssertNil(u.restart)
+    }
+
+    private func renaming(_ state: String?, _ message: String = "") -> String {
+        let its = state.map { #"{"folder": "onenas", "apps": ["proxy"], "override": true, "state": "\#($0)", "message": "\#(message)"}"# } ?? "null"
+        return String(answer("0.23.4").dropLast()) + #", "rename": \#(its)}"#
+    }
+
+    /// The folder of an install from before gets its new name: Nasby goes away over it, and is back by itself.
+    func testTheFolderGetsItsNewName() async throws {
+        let s = session(["GET /api/updates": [renaming(""), renaming("running", "Making a backup first"), nil, nil, renaming(nil)],
+                         "POST /api/updates/rename": [#"{"ok": true}"#]])
+        let u = Updating(pace: 0.01)
+        await u.follow(s)
+        XCTAssertEqual(u.now?.rename?.folder, "onenas")
+        XCTAssertEqual(u.now?.rename?.apps, ["proxy"])
+        XCTAssertFalse(u.isBusy)
+
+        let round = u.round
+        let problem = await u.rename(s)
+        XCTAssertNil(problem)
+        XCTAssertEqual(u.now?.rename?.state, "queued")
+        XCTAssertTrue(u.isBusy, "no update and no restart meanwhile")
+        XCTAssertGreaterThan(u.round, round, "the page looks again")
+        XCTAssertFalse(u.renamed)
+
+        await u.follow(s)
+        XCTAssertEqual(Scripted.asked.value.filter { $0 == "GET /api/updates" }.count, 5, "it waited while Nasby was away")
+        XCTAssertNil(u.now?.rename)
+        XCTAssertTrue(u.renamed)
+        XCTAssertNil(u.away)
+        XCTAssertFalse(u.isBusy)
+    }
+
+    /// It went back: the reason, and another try. And a NAS that refuses says why, with nothing to wait for.
+    func testTheFolderKeepsItsNameWhenThatDoesntWork() async throws {
+        let s = session(["GET /api/updates": [renaming("running", "Stopping Nasby"), nil, renaming("failed", "There isn't enough room.")]])
+        let u = Updating(pace: 0.01)
+        await u.follow(s)
+        XCTAssertEqual(u.now?.rename?.state, "failed")
+        XCTAssertEqual(u.now?.rename?.message, "There isn't enough room.")
+        XCTAssertFalse(u.renamed)
+        XCTAssertFalse(u.isBusy)
+        let refused = await u.rename(s)
+        XCTAssertEqual(refused, "Not found")
+        XCTAssertEqual(u.now?.rename?.state, "failed")
+        XCTAssertFalse(u.isBusy)
+    }
+
+    /// Older servers and everybody but the owner have no word of it, and then the page hasn't either.
+    func testTheFolderIsntSpokenOfWithoutTheServer() async throws {
+        let s = session(["GET /api/updates": [answer("0.23.4")]])
+        let u = Updating(pace: 0.01)
+        await u.follow(s)
+        XCTAssertNotNil(u.now)
+        XCTAssertNil(u.now?.rename)
+        XCTAssertFalse(u.renamed)
+        XCTAssertFalse(SettingHit.all.contains { $0.words.contains("rename nasby") })
+    }
+
+    private struct Card: View {
+        var updating: Updating
+        var body: some View { CardForm { Section { UpdatePieces.Rename(updating: updating, problem: .constant(nil)) } } }
+    }
+
+    /// The card as it's drawn: what it says and its button, one row more with the reason or with how it's going, and none at all without a word of it.
+    func testTheCardOfTheFolder() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func cells(_ view: UIView) -> [UICollectionViewCell] { (view as? UICollectionViewCell).map { [$0] } ?? view.subviews.flatMap(cells) }
+        for (name, its, rows, look) in [("offered", renaming(""), 2, UIUserInterfaceStyle.light), ("back", renaming("failed", "There isn't enough room."), 3, .dark),
+                                        ("going", renaming("running", "Making a backup first"), 3, .dark), ("nothing", answer("0.23.4"), 0, .light)] {
+            let s = session(["GET /api/updates": [its]])
+            let u = Updating(pace: 0.01)
+            let looking = Task { await u.follow(s) }
+            defer { looking.cancel() }
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 440, height: 480)
+            window.overrideUserInterfaceStyle = look
+            window.rootViewController = UIHostingController(rootView: Card(updating: u).environment(s))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            try await Task.sleep(for: .seconds(1))
+            let picture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+            (picture.name, picture.lifetime) = (name, .keepAlways)
+            add(picture)
+            XCTAssertEqual(cells(window).filter { $0.bounds.height > 1 }.count, rows, name)
+        }
+    }
+
+    func testWhatsSaidWhileTheFolderIsRenamed() {
+        XCTAssertEqual(UpdatePieces.Rename.going("Making a backup first", away: nil), "Making a backup first…")
+        XCTAssertEqual(UpdatePieces.Rename.going(nil, away: nil), "Waiting for the updater…")
+        XCTAssertEqual(UpdatePieces.Rename.going("Stopping Nasby", away: 30), "Nasby is away. This page goes on by itself when it's back.")
+        XCTAssertTrue(UpdatePieces.Rename.going("Stopping Nasby", away: 601).contains("Restart your NAS"))
     }
 
     func testTheProgramsAreRefreshed() async throws {

@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.41.0 - 2026-12-29
+
+- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone and iPad app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+
 ## 0.40.2 - 2026-12-29
 
 - The map in the browser is back. OpenStreetMap showed "Access blocked" in place of its map, because Nasby didn't say who was asking. Now it does, with Nasby's address and nothing else.

@@ -6,8 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# (the database user keeps the old name: it is the one this Mac's test database has)
-os.environ.setdefault("DATABASE_URL", "postgresql://onenas:onenas@localhost:5432/onenas")
+os.environ.setdefault("DATABASE_URL", "postgresql://nasby:nasby@localhost:5432/nasby_test")
 os.environ.update(
     DATA_ROOT="/tmp/nas2", TIKA_URL="http://127.0.0.1:9998", CACHE_DIR="/tmp/nasby-cache",
     OLLAMA_URL="http://127.0.0.1:11434", SUGGEST_MIN_CONFIDENCE="0.7",

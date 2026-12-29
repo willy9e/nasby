@@ -18,46 +18,8 @@ git config --global --add safe.directory "$APP"
 status() { jq -n --arg s "$1" --arg t "${TAG:-}" --arg m "$2" --arg at "$(date -u +%FT%TZ)" \
   '{state:$s, tag:$t, message:$m, at:$at}' > "$ST/update-status.json.tmp" && mv "$ST/update-status.json.tmp" "$ST/update-status.json"; }
 log() { echo "$(date -u +%FT%TZ) $*" >> "$ST/update.log"; }
-long() { { wc -c < "$1"; } 2>/dev/null || echo 0; }                   # how long a log is, and what was written to it since it was that long
-since() { tail -c "+$(($2 + 1))" "$1"; }
+. "$(dirname "$0")/start_up.sh"       # long, since, down, taken, start_up, webup: how Nasby is started
 
-# Starts Nasby: start_up "last" (or "") <the log> <the command>. Docker refuses a container with a volume that went away
-# and left its mount there, dead (a drive that was pulled out, a share whose server is off), and by then it has stopped
-# the one that was running: Nasby would stay down, with no page left to say why. So the volumes that Docker names are
-# left out, and it's tried again. With "last", when there's no other way left, that's all of them if it names none and
-# Nasby is down. They count as unplugged then: they stay on the list, and the scanner keeps their files in the index.
-# If that doesn't help either, it wasn't about them, and what did start gets them back. What Docker says of the port (another
-# app has it, or the NAS's firewall was set up anew and Docker's own rules went with the old one) is never about them: the
-# scanner and the inbox run then, and each try without the volumes would cut them off.
-# Settings → Drives & folders shows what Docker said, and its button asks for them again.
-down() { [ "$(cd "$APP" && docker compose ps -q --status running web worker intake 2>/dev/null | grep -c .)" -lt 3 ]; }
-taken() { printf '%s' "$1" | grep -qE 'port is already allocated|address already in use|cannot assign requested address|programming external connectivity'; }
-start_up() {
-  last=$1; into=$2; shift 2
-  vols=$(cat "$ST/drives.compose.yml" 2>/dev/null); why=""; listed=""
-  while true; do
-    size=$(long "$into")
-    (cd "$APP" && "$@") >> "$into" 2>&1 && break
-    said=$(since "$into" "$size" | tail -c 8000)
-    gone=$(jq -c --arg said "$said" '[.services[]?.volumes[]?.source] | unique | map(select(. as $path | $said
-        | test("(^|[^A-Za-z0-9/._@-])" + ($path | gsub("[.]"; "[.]")) + "([^A-Za-z0-9/ ._@-]|$)")))' "$ST/drives.compose.yml" 2>/dev/null)
-    if [ "$gone" = "[]" ] && [ -n "$last" ] && ! taken "$said" && down; then
-      gone=$(jq -c '[.services[]?.volumes[]?.source] | unique' "$ST/drives.compose.yml")
-      [ "$gone" = "[]" ] || { listed=$(cat "$ST/drives.compose.yml"); named=$why; }
-    fi
-    case "$gone" in ''|'[]')                                         # it's about something else, so they stay as they were
-      [ -z "$listed" ] || { printf '%s\n' "$listed" > "$ST/drives.compose.yml"; (cd "$APP" && "$@") >> "$into" 2>&1 && why=$named && break; }   # this time it works
-      [ -z "$why" ] || printf '%s\n' "$vols" > "$ST/drives.compose.yml"
-      return 1 ;;
-    esac
-    log "Docker refuses it. Starting Nasby without $(printf '%s' "$gone" | jq -r 'join(", ")')"
-    why="$why$(printf '%s\n' "$said" | tail -5)
-"
-    jq --argjson gone "$gone" '(.services[].volumes) |= map(select(.source | IN($gone[]) | not))' "$ST/drives.compose.yml" > "$ST/drives.compose.yml.tmp" \
-      && mv "$ST/drives.compose.yml.tmp" "$ST/drives.compose.yml" || return 1
-  done
-  [ -z "$why" ] || { rm -f "$ST/drives-applied"; printf '%s' "$why" > "$ST/drives-error"; }
-}
 # upgrade-env.sh also refreshes the database, Tika, backup, health and this updater if they changed
 rebuild() { cd "$APP" && { [ ! -f scripts/upgrade-env.sh ] || sh scripts/upgrade-env.sh "$APP" >> "$ST/update.log" 2>&1; } && start_up "$1" "$ST/update.log" docker compose up -d --build --no-deps web worker intake backup health; }
 
@@ -288,7 +250,6 @@ refresh_due() {
 }
 # In place, not a new file: the backup container has this very file mounted
 setdate() { { grep -v '^SYSTEM_DATE=' "$APP/.env"; [ -z "$1" ] || echo "SYSTEM_DATE=$1"; } > /tmp/env.new && cat /tmp/env.new > "$APP/.env"; rm -f /tmp/env.new; }
-webup() { i=0; while [ $i -lt "${WEB_TRIES:-60}" ]; do docker compose exec -T web python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health', timeout=5)" >/dev/null 2>&1 && return 0; i=$((i + 1)); sleep 3; done; return 1; }
 system_refresh() {
   rm -f "$ST/system-refresh-now"; date -u +%s > "$ST/system-refresh-tried"
   cd "$APP" || return 0
@@ -325,6 +286,66 @@ system_refresh() {
     sysstatus failed "Nasby didn't start with the new tools, so it went back to the previous ones."; log "system refresh: went back"
   fi
   return 0
+}
+
+# Settings → Updates → Rename Nasby's folder: only on an install from before 0.40.0, whose folder, Docker project and database
+# are called onenas. rename.sh does it, in a container of its own, as this one is stopped and taken away on the way. For as
+# long as that's at it, this script does nothing else (hold), and neither does the one that's started under the new name:
+# an update or a restart in between would start what has just been stopped, or write into .env.
+MOVER=nasby-rename
+renaming() { [ "$(jq -r '.state // ""' "$ST/rename-status.json" 2>/dev/null)" = running ]; }
+rename_says() { jq -n --arg s "$1" --arg m "$2" --arg at "$(date -u +%FT%TZ)" '{state:$s, message:$m, at:$at}' > "$ST/rename-status.json.tmp" \
+  && mv "$ST/rename-status.json.tmp" "$ST/rename-status.json"; }
+# This container ($me), and Nasby's folder as the NAS calls it ($at): what's mounted at /app here
+on_the_nas() {
+  me=$(cd "$APP" && docker compose ps -q updater 2>/dev/null | head -1); [ -n "$me" ] || return 1
+  at=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Source}}{{end}}{{end}}' "$me" 2>/dev/null)
+}
+# What the page tells before anybody presses it: which other containers use that folder or Nasby's network (a backup of it,
+# a proxy: whoever set them up has to change them), and whether docker-compose.override.yml names the folder (rename.sh
+# changes that along). Without this file there's nothing to rename, or an updater that can't.
+rename_offer() {
+  on_the_nas || return 0
+  case "$at" in /*/onenas) ;; *) rm -f "$ST/rename-offer.json"; return 0 ;; esac
+  own=""; ! grep -qE '/onenas|ONENAS_' "$APP/docker-compose.override.yml" 2>/dev/null || own=1
+  docker ps -aq | xargs -r docker inspect 2>/dev/null | jq --arg at "$at" --arg p "$(project)" --arg own "$own" '{folder: "onenas", override: ($own != ""), apps: ([.[]
+      | select((.Config.Labels["com.docker.compose.project"] // "") != $p)
+      | select(any(.Mounts[]?.Source // ""; . == $at or startswith($at + "/")) or any(.NetworkSettings.Networks // {} | keys[]; . == $p + "_default"))
+      | .Name | ltrimstr("/")] | unique)}' > "$ST/rename-offer.json.tmp" 2>/dev/null \
+    && [ -s "$ST/rename-offer.json.tmp" ] && mv "$ST/rename-offer.json.tmp" "$ST/rename-offer.json"
+}
+# APPDATA is mounted at its own path, so that what a compose file says of a path means the same in there. The image has
+# labels by which this would count as one of Nasby's containers and be stopped with them, so they're emptied. And the image
+# is never pulled: at Docker Hub that name could be anybody's.
+mover() {  # mover [again]
+  on_the_nas || { echo "Docker doesn't say where Nasby's folder is."; return 1; }
+  data=${at%/*}
+  case "$at" in /*/onenas|/*/nasby) ;; *) echo "Nasby's folder isn't called onenas."; return 1 ;; esac
+  case "$data/" in /usr/|/usr/local/|/usr/local/bin/*|/usr/local/libexec/*|/usr/bin/*|/usr/lib/*|/usr/libexec/*|/bin/*|/sbin/*|/lib/*|/etc/*|/dev/*|/proc/*|/sys/*|/var/|/var/run/*|/run/*)
+    echo "Nasby's folder is in $data, which belongs to the NAS's system."; return 1 ;; esac
+  sock=${DOCKER_SOCK:-/var/run/docker.sock}
+  docker rm -f "$MOVER" > /dev/null 2>&1
+  docker run -d --pull never --name "$MOVER" --restart always --network none --label com.docker.compose.project= --label com.docker.compose.service= \
+    -e RENAME_IN="$data" -e RENAME_AGAIN="${1:-}" -v "$sock:/var/run/docker.sock" -v "$data:$data" \
+    "$(docker inspect --format '{{.Image}}' "$me")" sh /rename.sh 2>&1 > /dev/null
+}
+rename_apply() {
+  late=$(jq -r 'select(now - . > 600)' "$ST/rename-request" 2>/dev/null); rm -f "$ST/rename-request"
+  ! renaming || return 0                                                              # asked for twice
+  [ -z "$late" ] || { rename_says failed "The updater wasn't running when you asked for this, so nothing was changed."; return 0; }
+  rename_says running "Starting"
+  sync "$ST/rename-status.json" "$ST" 2>/dev/null || sync        # rename.sh knows Nasby's folder by this file, and Docker starts it again after a power cut
+  said=$(mover) && return 0
+  docker rm -f "$MOVER" > /dev/null 2>&1
+  rename_says failed "It couldn't be started, so nothing was changed: $(printf '%s' "$said" | tr '\n' ' ' | cut -c1-300)"
+}
+# The container that does it was stopped, or never got to start before the power went: it's started (running, that does
+# nothing). Or it's gone and never said how it ended, so somebody removed it: another one finds what that one wrote down,
+# and goes back. (Looked for first and asked afterwards: it says how it ended before it takes itself away.)
+hold() {
+  there=$(docker ps -aq --filter "name=^/$MOVER\$" 2>/dev/null) || return 0
+  renaming || return 0
+  if [ -n "$there" ]; then docker start "$MOVER" > /dev/null 2>&1; else mover again >> "$ST/rename.log"; fi
 }
 
 # When this script starts, no update and no refresh is under way. A "running" left behind is one that was cut short
@@ -368,6 +389,12 @@ if [ -z "$ONCE" ]; then
 fi
 while true; do
   now=$(date -u +%s)
+  [ ! -f "$ST/rename-request" ] || rename_apply
+  if renaming; then
+    hold; alive
+    [ -z "$ONCE" ] || exit 0
+    sleep 5; continue
+  fi
   if [ -S "${DOCKER_SOCK:-/var/run/docker.sock}" ]; then
     [ -f "$ST/apps-request.json" ] && app_request
     [ -f "$ST/drives-request" ] && drives_apply
@@ -376,7 +403,7 @@ while true; do
     [ -f "$ST/restart-request" ] && restart_apply
     [ -f "$ST/chip-request" ] && chip_apply
     if [ $((now - heal_at)) -ge 60 ]; then heal_at=$now; heal; fi
-    if [ $((now - apps_at)) -ge 600 ] || { [ $((now - apps_at)) -ge 60 ] && wanted; } || [ -f "$ST/apps-refresh" ]; then rm -f "$ST/apps-refresh"; apps; apps_at=$now; fi
+    if [ $((now - apps_at)) -ge 600 ] || { [ $((now - apps_at)) -ge 60 ] && wanted; } || [ -f "$ST/apps-refresh" ]; then rm -f "$ST/apps-refresh"; apps; rename_offer; apps_at=$now; fi
     if [ $((now - images_at)) -ge 86400 ]; then newest; images_at=$now; fi
     [ -f "$ST/update-request.json" ] || { refresh_due && system_refresh; }
   fi

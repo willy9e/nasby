@@ -788,7 +788,7 @@ def test_a_part_of_settings_is_drawn_again_only_where_it_is():
         assert f'drawPart("{part}", ' in _part(acts, f"  {act}: ", "\n"), act
     assert 'if (conn) drawPart("cloud", cloudHTML);' in _part(acts, "  cloudAdd: ", "\n  cloudRemove: ")
     # Updates: the select in it that says when the NAS's tools are refreshed only saves once it's watched again
-    assert 'const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); };' in up
+    assert 'const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); watchRename(); };' in up
     for start, end in (("  updCheck: ", "\n"), ("  updApply: ", "\n  }),"), ("export async function pollUpdate()", "\n}")):
         assert "redraw();" in _part(up, start, end), start
     assert "sel.onchange = " in _part(up, "export function watchSystem()", "\n}")

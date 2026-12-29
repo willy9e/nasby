@@ -28,6 +28,7 @@ ALLOWED = {
     "addons/remote/compose.tailscale.json": "the same",
     "install.sh": "the same",
     "updater/updater.sh": "the same",
+    "updater/rename.sh": "gives such an install the new name",
     "scripts/upgrade-env.sh": "the same",
     "backup/backup.sh": "backups from before are cleaned up and restored too",
     "scripts/setup-ollama.sh": "takes away the file it made under the old name",
