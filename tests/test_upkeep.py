@@ -120,6 +120,13 @@ def test_system_check_waits_for_a_reader_that_is_starting(cl, tmp_path, monkeypa
         c.execute("DELETE FROM state WHERE key LIKE 'reader_%'")
 
 
+def test_the_players_loop_isnt_counted_among_a_tests_own_pauses(monkeypatch):
+    """It wakes every ten seconds, also in the middle of a test that counts: that one saw 224,614 pauses in place of 6."""
+    from onenas import player, selfcheck
+    monkeypatch.setattr(selfcheck.time, "sleep", lambda s: None)
+    assert player.time.sleep is not selfcheck.time.sleep and player.time.time is time.time
+
+
 def test_loops_go_quiet_and_wake(cl, monkeypatch):
     from onenas import db, tasks
     slept = []

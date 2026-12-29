@@ -1,5 +1,5 @@
 """Shared test setup: environment, fake Tika/Ollama/Immich servers, clean database."""
-import json, os, sys, threading, zlib
+import json, os, sys, threading, time, types, zlib
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -280,6 +280,14 @@ def _os_rename_can_be_stood_in_for(monkeypatch):
     from onenas import organize
     real, rename = organize._noreplace, os.rename
     monkeypatch.setattr(organize, "_noreplace", lambda src, dst: os.rename is rename and real(src, dst))
+
+
+@pytest.fixture(autouse=True)
+def _sleep_can_be_stood_in_for(monkeypatch):
+    """Tests put something of their own in the place of time.sleep, and it's everybody's. The loop that ends films nobody watches
+    any more (player._sweep) runs on after the test that played one: it would no longer pause, and be counted with the test's own."""
+    from onenas import player
+    monkeypatch.setattr(player, "time", types.SimpleNamespace(**vars(time)))
 
 
 @pytest.fixture(autouse=True)
