@@ -451,7 +451,7 @@ enum Archives {
                 .background(Theme.bg)
                 .navigationTitle("Inside")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { if mayAdd, look.inside?.count ?? 0 > 0 { foot(running: tracked?.job.running == true) } }
                 .quickLookPreview($look.preview)
                 .bareSheet(item: Binding(get: { look.sharing.map(ItemView.Shared.init) }, set: { look.sharing = $0?.url })) { ShareSheet(file: $0.url) }
@@ -516,6 +516,7 @@ enum Archives {
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Rectangle())
                     }
+                    .ownShape()
                     .accessibilityLabel("Actions for \(file.name)")
                 }
             }

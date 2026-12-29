@@ -59,7 +59,7 @@ struct RenameView: View {
         .toolbar {
             if result == nil, session.may(.organize, at: items.map(\.path)) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(changes > 0 ? "Rename \(changes.formatted())" : "Rename", action: rename)
+                    BarButton(changes > 0 ? "Rename \(changes.formatted())" : "Rename", action: rename)
                         // The names on the page are what it does: not while others are being worked out
                         .disabled(changes == 0 || planned != pattern || working)
                         .accessibilityIdentifier("renameGo")

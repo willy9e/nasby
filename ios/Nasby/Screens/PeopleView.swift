@@ -572,7 +572,7 @@ private struct PersonChooser: View {
             .navigationTitle("Same person as…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
             }
         }
         .sheetAcross()

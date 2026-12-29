@@ -141,10 +141,10 @@ struct AlbumShareSheet: View {
             .navigationTitle("Share “\(album.name)”")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                 if let now = sharing.now.value, !now.accounts.isEmpty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save)
+                        BarButton("Save", action: save)
                             .disabled(sharing.isBusy || !sharing.isChanged)
                             .accessibilityIdentifier("albumShareSave")
                     }
@@ -255,7 +255,7 @@ struct SmartAlbumForm: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: changed) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(album == nil ? "Create" : "Save") { save() }
+                        BarButton(album == nil ? "Create" : "Save") { save() }
                             .disabled(working || name.isEmpty || !draft.rule.isFit || (album != nil && !changed))
                             .accessibilityIdentifier("albumRuleSave")
                     }
@@ -552,7 +552,7 @@ private struct AlbumRulePage: View {
                         HStack(spacing: 12) {
                             Text(choice.words).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
-                            if let count = choice.count { Text(count.formatted()).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted) }
+                            if let count = choice.count { Text(count.formatted()).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted).underline(false) }
                             PickMark(picked: picked ? .yes : .no)
                         }
                         .contentShape(Rectangle())

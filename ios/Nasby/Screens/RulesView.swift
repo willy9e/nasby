@@ -281,7 +281,7 @@ private struct RuleEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: changed) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    BarButton("Save") { save() }
                         .disabled(working || !named || !looksForSomething)
                         .accessibilityIdentifier("rulesSave")
                 }

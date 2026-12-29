@@ -651,6 +651,7 @@ struct SearchView: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+        .ownShape(isWords: true)
         // As tall to the finger as a button should be, and no taller on the page than its words
         .padding(.vertical, -4)
         .accessibilityLabel("Sort by")
@@ -723,6 +724,7 @@ struct SearchView: View {
         } label: {
             SearchChip(text: SearchWords.mode(now), opens: true)
         }
+        .ownShape()
         .accessibilityLabel("Search mode")
         .accessibilityValue(SearchWords.mode(now))
         .accessibilityIdentifier("searchMode")

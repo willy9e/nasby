@@ -680,6 +680,7 @@ extension Upkeep {
                     .contentShape(Rectangle())
                 }
             }
+            .ownShape(isWords: bare)
             .padding(.vertical, bare ? -12 : -7)
             .accessibilityLabel(name)
             .accessibilityValue(chosen)

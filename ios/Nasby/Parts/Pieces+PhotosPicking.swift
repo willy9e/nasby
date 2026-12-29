@@ -84,12 +84,12 @@ struct PicksTools: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             let whole = !all.isEmpty && picks.mark(all) == .yes
-            Button(whole ? "Deselect all" : "Select all") { picks.tap(all) }
+            BarButton(whole ? "Deselect all" : "Select all") { picks.tap(all) }
                 .disabled(all.isEmpty)
                 .accessibilityIdentifier("photosSelectAll")
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Done") { picks.stop() }
+            BarButton("Done") { picks.stop() }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("photosSelectDone")
         }

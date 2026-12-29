@@ -88,7 +88,7 @@ extension View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { typing.wrappedValue = nil }
+                    BarButton("Done") { typing.wrappedValue = nil }
                 }
             }
     }

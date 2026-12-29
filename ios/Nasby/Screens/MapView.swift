@@ -678,7 +678,7 @@ struct PlaceView: View {
                 PicksTools(picks: $picks, all: pins.map(\.id))
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Select") { picks.start() }.disabled(pins.isEmpty).accessibilityIdentifier("placeSelect")
+                    BarButton("Select") { picks.start() }.disabled(pins.isEmpty).accessibilityIdentifier("placeSelect")
                 }
             }
         }

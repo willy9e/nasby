@@ -749,13 +749,31 @@ extension Filing {
         var options: [(value: Value, label: String)]
         /// The menu's accessibilityIdentifier.
         var id = ""
+        @Environment(\.accessibilityShowButtonShapes) private var isShaped
 
         var body: some View {
             let chosen = options.first { $0.value == value }?.label ?? ""
-            Menu {
-                Picker(label, selection: $value) {
-                    ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            if isShaped {
+                // As a ChoiceMenu has it: iOS would draw its capsule round the name and the choice together
+                VStack(alignment: .leading, spacing: 4) {
+                    FieldName(text: label)
+                    ChoiceMenu(name: label, now: chosen) { picker }.accessibilityIdentifier(id)
                 }
+                .padding(.vertical, 2)
+            } else {
+                menu(chosen)
+            }
+        }
+
+        private var picker: some View {
+            Picker(label, selection: $value) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+        }
+
+        private func menu(_ chosen: String) -> some View {
+            Menu {
+                picker
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     FieldName(text: label)
@@ -835,7 +853,7 @@ extension Filing {
         @State private var discarding = false
 
         var body: some View {
-            Button("Cancel") { if changed { discarding = true } else { close() } }
+            BarButton("Cancel") { if changed { discarding = true } else { close() } }
                 // On the button itself: iOS draws the question beside what it's attached to
                 .confirmationDialog("Discard your changes?", isPresented: $discarding, titleVisibility: .visible) {
                     Button("Discard changes", role: .destructive, action: close)
@@ -908,7 +926,7 @@ extension Filing {
                 }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }.accessibilityIdentifier("remindersDone")
+                        BarButton("Done") { dismiss() }.accessibilityIdentifier("remindersDone")
                     }
                 }
                 .said($said)
@@ -1011,7 +1029,7 @@ extension Filing {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    BarButton("Save") { save() }
                         .disabled(working || (counted && item.expires != nil && days == nil))
                         .accessibilityIdentifier("remindersSave")
                 }

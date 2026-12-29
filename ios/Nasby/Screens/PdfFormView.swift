@@ -82,7 +82,7 @@ struct PdfFormView: View {
         .toolbar {
             if let form = form.value, !form.fields.isEmpty, mayFill(form) || mayCopy(form) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") {
+                    BarButton("Save") {
                         focus = nil
                         saves = true
                     }
@@ -321,7 +321,7 @@ struct PdfFormView: View {
                     .frame(width: 56, height: 72)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Page \(part.page + 1)").font(.body).foregroundStyle(Theme.ink)
-                    Text(Upkeep.count(part.fields.count, "box", "boxes")).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(Upkeep.count(part.fields.count, "box", "boxes")).font(.footnote).foregroundStyle(Theme.muted).underline(false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Chevron()
@@ -782,6 +782,7 @@ extension PdfTools {
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.shared.accent)
                             .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
+                    .ownShape()
                     .padding(.trailing, -12)
                     .accessibilityLabel("Choices for \(field.label)")
                 }
@@ -819,6 +820,7 @@ extension PdfTools {
                 .padding(.vertical, 10)
                 .typingWell(on: false)
             }
+            .ownShape()
             .accessibilityLabel(spoken)
             .accessibilityValue(value.isEmpty ? "Empty" : field.shown(value))
             .accessibilityIdentifier("pdfBox-\(field.name)")
@@ -877,7 +879,7 @@ extension PdfTools {
                 .navigationTitle(fields.indices.contains(at) ? "Page \((fields[at].boxes.first?.page ?? 0) + 1)" : "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("pdfBoxDone") }
+                    ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() }.accessibilityIdentifier("pdfBoxDone") }
                 }
                 .onAppear { go(at) }
             }
@@ -1246,9 +1248,9 @@ extension PdfTools {
                 .navigationTitle("Save the form")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        BarButton("Save") {
                             save(copies ? trimmed : nil, locked)
                             dismiss()
                         }

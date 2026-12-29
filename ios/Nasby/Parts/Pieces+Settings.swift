@@ -59,6 +59,7 @@ struct SettingsLabel: View {
                 Text(title).foregroundStyle(Theme.ink)
                 if let detail, !detail.isEmpty {
                     Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .underline(false)                   // in a button under Button Shapes only the name is underlined
                 }
             }
             .multilineTextAlignment(.leading)               // in a button's label they'd stand in the middle
@@ -95,7 +96,7 @@ struct SettingsValue: View {
 
     private var itsValue: some View {
         HStack(spacing: 8) {
-            Text(value).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+            Text(value).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing).underline(false)
             if leads { Chevron() }
         }
     }

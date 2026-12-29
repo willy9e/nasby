@@ -415,7 +415,7 @@ struct DueLeadsView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if saving { ProgressView() } else {
-                    Button(saved && !changed ? "Saved" : "Save") { save() }
+                    BarButton(saved && !changed ? "Saved" : "Save") { save() }
                         .disabled(!changed)
                         .accessibilityIdentifier("dueLeadsSave")
                 }

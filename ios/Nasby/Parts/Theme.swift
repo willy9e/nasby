@@ -231,7 +231,8 @@ private struct SideBySide<Content: View>: View {
     @ScaledMetric(relativeTo: .body) private var least = ListColumns.least
 
     var body: some View {
-        Group(sections: content) { sections in
+        // The rows' own style has to be put on them where they're written: taken apart and put on a list, they don't get the list's
+        Group(sections: content.modifier(RowShapes())) { sections in
             // What a page is for is said under what it's for
             let main = sections.filter { !$0.containerValues.isAside }
             let last = sections.filter(\.containerValues.isAside)
@@ -342,7 +343,7 @@ private struct CardRows<Rows: View>: View {
     @Environment(\.defaultMinListRowHeight) private var usualRow
 
     var body: some View {
-        list(Group { rows }.listRowBackground(Theme.card).listRowSeparatorTint(Theme.line).closeRows())
+        list(Group { rows }.listRowBackground(Theme.card).listRowSeparatorTint(Theme.line).closeRows().modifier(RowShapes()))
             .listLook()
             .contentMargins(.top, Space.shared.isTight ? 4 : 10, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, Space.shared.isTight ? 44 : usualRow)

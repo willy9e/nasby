@@ -84,7 +84,7 @@ struct ReviewHistoryView: View {
         .toolbar {
             if !picks.isOn, !free.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Select") { picks.start() }
+                    BarButton("Select") { picks.start() }
                         .disabled(underway.isBusy)
                         .accessibilityIdentifier("reviewHistorySelect")
                 }

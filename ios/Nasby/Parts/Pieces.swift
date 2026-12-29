@@ -714,7 +714,7 @@ private struct KeepsChanges: ViewModifier {
             .toolbar {
                 if changed {
                     ToolbarItem(placement: .cancellationAction) {
-                        AskingButton("Cancel", question: "Discard your changes?", yes: "Discard changes", role: .destructive) { dismiss() }
+                        AskingButton(question: "Discard your changes?", yes: "Discard changes", role: .destructive, action: { dismiss() }) { BarWord("Cancel") }
                             .disabled(isBusy)
                     }
                 }
@@ -906,21 +906,43 @@ struct ChoiceMenu<Choices: View>: View {
         (self.name, self.now, self.fixed, self.choices) = (name, now, fixed, choices())
     }
 
+    @Environment(\.accessibilityShowButtonShapes) private var isShaped
+
     var body: some View {
-        Menu { choices } label: {
-            HStack(spacing: 8) {
-                Text(now).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Image(systemName: fixed ? "lock" : "chevron.up.chevron.down").font(.footnote.weight(.semibold))
-                    .foregroundStyle(fixed ? Theme.muted : Theme.shared.accent)
-                    .accessibilityHidden(true)
+        Group {
+            if isShaped {
+                // iOS would draw its capsule round all of the finger's room, over the name above: a box like the app's fields instead
+                Menu { choices } label: {
+                    words
+                        .underline(false)                           // the box says it's a button
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .frame(minHeight: 44)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Menu { choices } label: {
+                    words
+                        .padding(.vertical, Self.reach)
+                        .contentShape(Rectangle())
+                }
+                .padding(.vertical, -Self.reach)
             }
-            .padding(.vertical, Self.reach)
-            .contentShape(Rectangle())
         }
-        .padding(.vertical, -Self.reach)
         .accessibilityLabel(name)
         .accessibilityValue(now)
+    }
+
+    private var words: some View {
+        HStack(spacing: 8) {
+            Text(now).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Image(systemName: fixed ? "lock" : "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                .foregroundStyle(fixed ? Theme.muted : Theme.shared.accent)
+                .accessibilityHidden(true)
+        }
     }
 
     /// How far above and below the words a tap counts: together 44 points, for a finger. With small

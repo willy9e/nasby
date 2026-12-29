@@ -50,7 +50,7 @@ struct LockedFolderView: View {
         .toolbar {
             if isOpen {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Lock now") { lockNow() }
+                    BarButton("Lock now") { lockNow() }
                         .accessibilityIdentifier("lockedLockNow")
                 }
             }

@@ -495,6 +495,7 @@ struct TrackList: View {
     private func more(_ track: Item, at i: Int) -> some View {
         if session.mayEverywhere(.organize) {
             Menu { actions(track, at: i) } label: { end("More", icon: "ellipsis") }
+                .ownShape()
                 .accessibilityLabel("More for \(track.songName)")
         } else {
             Button { detail = track } label: { end("Details", icon: "info.circle") }
@@ -561,7 +562,7 @@ struct PlaylistChooser: View {
             LoadedView(state: playlists, retry: load, onItsOwn: true) { list($0) }
             .navigationTitle("Add to a playlist")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
             .problem($problem)
             .task { await load() }
         }

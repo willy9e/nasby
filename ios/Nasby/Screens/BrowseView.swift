@@ -298,11 +298,11 @@ struct BrowseView: View {
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         if selecting {
             ToolbarItem(placement: .topBarLeading) {
-                Button(allPicked ? "Deselect all" : "Select all") { picked = allPicked ? [] : Set(free.map(\.id)) }
+                BarButton(allPicked ? "Deselect all" : "Select all") { picked = allPicked ? [] : Set(free.map(\.id)) }
                     .accessibilityIdentifier("browseSelectAll")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { stopSelecting() }
+                BarButton("Done") { stopSelecting() }
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("browseSelectDone")
             }

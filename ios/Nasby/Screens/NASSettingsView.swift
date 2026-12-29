@@ -1321,7 +1321,7 @@ struct SettingsForm: View {
             if !lacks {
                 ToolbarItem(placement: .confirmationAction) {
                     if saving { ProgressView() } else {
-                        Button(saved && !changed ? "Saved" : "Save") { save() }.disabled(!changed || halfTyped)
+                        BarButton(saved && !changed ? "Saved" : "Save") { save() }.disabled(!changed || halfTyped)
                     }
                 }
             }

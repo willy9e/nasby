@@ -623,7 +623,7 @@ struct AccountPage: View {
         .toolbar {
             if isOpen, !isNew {
                 ToolbarItem(placement: .confirmationAction) {
-                    if form.isBusy { ProgressView() } else { SaveButton(form: form) { Text("Save") }.disabled(!form.isChanged).accessibilityIdentifier("saveAbove") }
+                    if form.isBusy { ProgressView() } else { SaveButton(form: form) { BarWord("Save") }.disabled(!form.isChanged).accessibilityIdentifier("saveAbove") }
                 }
             }
         }
@@ -677,7 +677,7 @@ private struct Named: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).foregroundStyle(Theme.ink)
-            if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.muted) }
+            if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.muted).underline(false) }      // see `RowShapes`
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -1143,7 +1143,7 @@ struct AccountNamesView: View {
         .keepsChanges(isChanged, isBusy: form.isBusy)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if form.isBusy { ProgressView() } else { Button("Save", action: save).disabled(!isChanged).accessibilityIdentifier("saveNames") }
+                if form.isBusy { ProgressView() } else { BarButton("Save", action: save).disabled(!isChanged).accessibilityIdentifier("saveNames") }
             }
         }
         .problem($problem)
@@ -1474,9 +1474,9 @@ struct AccountEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .keepsChanges(isEdited, isBusy: working)
         .toolbar {
-            if account == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            if account == nil { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(account == nil ? "Add" : "Save") { save() }
+                BarButton(account == nil ? "Add" : "Save") { save() }
                     .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || (account == nil && password.isEmpty))
             }
         }

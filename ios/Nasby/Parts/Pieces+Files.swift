@@ -701,10 +701,10 @@ extension FilesExtra {
                 .navigationTitle("Share “\(FilesExtra.name(path))”")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     if page.value?.users.isEmpty == false {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") { save() }
+                            BarButton("Save") { save() }
                                 .disabled(chosen.isEmpty || busy)
                                 .accessibilityIdentifier("sharedFolderSave")
                         }
@@ -821,15 +821,15 @@ extension FilesExtra {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if made == nil {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                        ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(busy) }
                         ToolbarItem(placement: .confirmationAction) {
                             if busy { ProgressView() } else {
-                                Button("Make link") { make() }
+                                BarButton("Make link") { make() }
                                     .accessibilityIdentifier("sharedLinkMake")
                             }
                         }
                     } else {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .problem($problem)
@@ -926,16 +926,16 @@ extension FilesExtra {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if made == nil {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                        ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(busy) }
                         ToolbarItem(placement: .confirmationAction) {
                             if busy { ProgressView() } else {
-                                Button("Make link") { make() }
+                                BarButton("Make link") { make() }
                                     .disabled(title.isEmpty)
                                     .accessibilityIdentifier("sharedDropMake")
                             }
                         }
                     } else {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .problem($problem)

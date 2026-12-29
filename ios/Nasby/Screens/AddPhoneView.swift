@@ -178,9 +178,9 @@ struct AddPhoneView: View {
     /// The web's "Done". With the key neither copied nor sent on, it asks first: there's no way back to it.
     @ViewBuilder private func done(_ made: Made) -> some View {
         if kept {
-            Button("Done") { dismiss() }.accessibilityIdentifier("phoneDone")
+            BarButton("Done") { dismiss() }.accessibilityIdentifier("phoneDone")
         } else {
-            AskingButton("Done", question: "Close without the key?", detail: Self.unkept(made.name), yes: "Close without it") { dismiss() }
+            AskingButton(question: "Close without the key?", detail: Self.unkept(made.name), yes: "Close without it", action: { dismiss() }) { BarWord("Done") }
                 .accessibilityIdentifier("phoneDone")
         }
     }

@@ -328,7 +328,7 @@ extension FilesExtra {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: !all.isEmpty) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        BarButton("Save") {
                             save(all)
                             dismiss()
                         }
@@ -391,6 +391,7 @@ extension FilesExtra {
                 .foregroundStyle(Theme.ink)
                 .contentShape(Rectangle())
             }
+            .ownShape(isWords: true)
             if case .on(let date) = day.wrappedValue {
                 DatePicker(name, selection: Binding(get: { date }, set: { day.wrappedValue = .on($0) }), in: Self.days, displayedComponents: .date)
                     .labelsHidden()
@@ -440,7 +441,7 @@ extension FilesExtra {
                         .background(Theme.bg.ignoresSafeArea())
                         .navigationTitle("Share or save copies")
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
                     }
                     .sheetAcross(isWhole: false)
                     .task(id: again) { await bring() }

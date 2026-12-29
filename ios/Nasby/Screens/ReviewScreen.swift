@@ -295,7 +295,7 @@ struct ReviewScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             PageLink { ReviewHistoryView() } label: {
-                if PageBarRoom.holds() || !Space.shared.isTight { Text("History") } else { Label("History", systemImage: "clock.arrow.circlepath") }
+                if PageBarRoom.holds() || !Space.shared.isTight { BarWord("History") } else { Label("History", systemImage: "clock.arrow.circlepath") }
             }
                 .accessibilityIdentifier("reviewHistory")
         }

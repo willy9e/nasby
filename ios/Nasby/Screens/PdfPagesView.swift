@@ -278,9 +278,11 @@ struct PdfPagesView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Group {
                     if mayReplace {
-                        Menu("Save") {
+                        Menu {
                             if mayAdd { Button("Save as a new file", systemImage: "doc.badge.plus") { naming = .all } }
                             Button("Replace the original", systemImage: "arrow.triangle.2.circlepath") { asksReplace = true }
+                        } label: {
+                            BarWord("Save")
                         }
                         .confirmationDialog("Replace \(stack.files.first?.name ?? "")?", isPresented: $asksReplace, titleVisibility: .visible) {
                             Button("Replace the original", role: .destructive, action: replace)
@@ -289,7 +291,7 @@ struct PdfPagesView: View {
                                  + (PdfTools.blacksOut(stack.pages) ? " That earlier version still has what you blacked out." : ""))
                         }
                     } else {
-                        Button("Save") { naming = .all }
+                        BarButton("Save") { naming = .all }
                     }
                 }
                 .disabled(!stack.changed || working != nil || opened.value == nil)
@@ -732,9 +734,9 @@ extension PdfTools {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: finish).disabled(!ready).accessibilityIdentifier("pdfNameSave")
+                        BarButton("Save", action: finish).disabled(!ready).accessibilityIdentifier("pdfNameSave")
                     }
                 }
                 .bareSheet(isPresented: $choosing) { FolderPicker(title: "Save it in", needs: .add) { place = $0 } }
@@ -792,7 +794,7 @@ extension PdfTools {
                 .navigationTitle("Add a PDF or a picture")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                 }
                 .whenBack { if found.value == nil { retry() } }
                 .task(id: "\(again) \(text)") {

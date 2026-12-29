@@ -241,7 +241,7 @@ struct DetailsView: View {
         .keepsChanges(changed, isBusy: saving)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if saving { ProgressView() } else { Button("Save", action: save).disabled(!changed).accessibilityIdentifier("saveDetails") }
+                if saving { ProgressView() } else { BarButton("Save", action: save).disabled(!changed).accessibilityIdentifier("saveDetails") }
             }
         }
         .problem($problem)

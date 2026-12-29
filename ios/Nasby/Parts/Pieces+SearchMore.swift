@@ -339,6 +339,7 @@ struct SavedSearchesCard: View {
                 .frame(minWidth: 44, minHeight: 48)
                 .contentShape(Rectangle())
         }
+        .ownShape()
         .accessibilityLabel("More for \(one.name)")
         .confirmationDialog("Delete this saved search?", isPresented: $deleting.isAbout(one), titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await delete(one) } }
