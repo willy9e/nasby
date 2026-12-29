@@ -555,10 +555,8 @@ Docker's socket, reads all this; the web container still has none.
 - Forgot the password? Set up Settings → Accounts → Password reset by email beforehand, then use
   "Forgot password?" on the sign-in page. Or, in the Nasby folder on the NAS, run
   `docker compose exec web python -m onenas.reset_password`.
-  To send the codes through Cloudflare from your own domain, choose "Cloudflare, from your own
-  domain" under "Send with" and paste a token from Cloudflare with the Email Sending: Edit permission.
-  By hand, use smtp.mx.cloudflare.net, port 465, user name api_token, the token as the password,
-  and your address at that domain under "Send as".
+  To send the codes from your own domain through Cloudflare, see
+  [Email from your own domain](#email-from-your-own-domain).
 - Sign-ins last 30 days. Signing out, or changing the password (which needs the current one),
   ends them on the server. After 5 wrong passwords, that address waits 15 minutes.
 - Two-step sign-in (Settings → Accounts) adds a code from an authenticator app, with recovery
@@ -571,6 +569,32 @@ Docker's socket, reads all this; the web container still has none.
   one leaks.
 - Passwords, API keys and tokens are stored in Nasby's database and never shown again in the
   page. Bank exports keep only the last 4 digits of account numbers.
+
+### Email from your own domain
+
+Nasby can send its emails (password reset codes, alerts and the weekly email) from your own
+domain, through Cloudflare.
+
+1. At Cloudflare, open Compute → Email Service → Email Sending, press Onboard Domain, choose your
+   domain (for example example.com) and press Done. Cloudflare adds the DNS records itself. This is
+   not Email Routing, which is for receiving email. If your domain already gets email somewhere
+   else, don't activate that.
+2. Under Email Service → Email Routing → Destination Addresses, add the address your emails go to
+   (for example you@example.com), and press the link in the email Cloudflare sends you. You only
+   need the address there, no routing rules. On Cloudflare's free plan, Nasby can only send to
+   addresses confirmed there.
+3. On Cloudflare's page "Connect to Email Service", open the REST API tab, press Create Email
+   Sending token and copy the token: Cloudflare shows it only once. No such button? Make a custom
+   token with the permission Email Sending: Edit under Account API Tokens. Anyone who has the token
+   can send email from your domain, so keep it to yourself.
+4. In Nasby, open Settings → Accounts → Password reset by email, set "Send with" to "Cloudflare,
+   from your own domain", paste the token, type the address to send from (for example
+   nasby@example.com) and save.
+5. Under Settings → Connections → Alerts, enter your address under "Also send the same alerts to",
+   save, and press "Send a test".
+
+For the iPhone app, type these by hand: server smtp.mx.cloudflare.net, port 465, user name
+api_token, the token as the password, and "Send as" filled in with your address at your domain.
 
 ## Away from home
 

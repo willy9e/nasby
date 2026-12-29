@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.39.0 - 2026-12-28
+
+- The Cloudflare choice for sending email has a step-by-step guide: with small drawings on the settings page, and in words in the README.
 - A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
 
 ## 0.38.0 - 2026-12-28
