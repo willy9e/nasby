@@ -644,12 +644,12 @@ final class OffsiteTests: XCTestCase {
 
     func testWhatIsSaidOfAFileThatWasFetched() {
         XCTAssertEqual(SettingsFileView.note(handed: false), "Not saved yet. It goes when you leave this page.")
-        XCTAssertEqual(SettingsFileView.note(handed: true), "Shared. The copy on this iPhone goes when you leave this page.")
+        XCTAssertEqual(SettingsFileView.note(handed: true), "Shared. The copy on this \(ThisDevice.name) goes when you leave this page.")
         XCTAssertEqual(SettingsFileView.kept("Saved", hasSecrets: false), "Saved")
         XCTAssertEqual(SettingsFileView.kept("Saved", hasSecrets: true), "Saved. Keep the passphrase with it, somewhere else.")
         XCTAssertEqual(SettingsFileView.kept("Shared", hasSecrets: true), "Shared. Keep the passphrase with it, somewhere else.")
         // One that's nowhere else yet isn't let go of without a question
-        XCTAssertEqual(SettingsFileView.unkept("a.json").question, "Remove a.json from this iPhone?")
+        XCTAssertEqual(SettingsFileView.unkept("a.json").question, "Remove a.json from this \(ThisDevice.name)?")
         XCTAssertEqual(SettingsFileView.unkept("a.json").detail, "It hasn't been saved anywhere yet.")
     }
 

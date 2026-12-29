@@ -460,7 +460,7 @@ final class PhotoBackup {
                     break
                 }
             } catch {
-                setbacks.skip(next, "This iPhone couldn't read it from the library, or fetch it from iCloud.")
+                setbacks.skip(next, "This \(ThisDevice.name) couldn't read it from the library, or fetch it from iCloud.")
             }
             guard stands(mine) else { return }
             guard !setbacks.areEnough else { return status = .stopped(setbacks.why) }
@@ -860,7 +860,7 @@ extension PhotoBackup {
         /// a copy here until it has arrived. Answers whether it's to wait for that.
         mutating func noRoom(for id: String, beside flying: Int) -> Bool {
             guard flying == 0 else { return true }
-            skip(id, "This iPhone has no room left for the copy that's sent.")
+            skip(id, "This \(ThisDevice.name) has no room left for the copy that's sent.")
             unfit += 1
             goesLast(id)
             return false

@@ -791,7 +791,7 @@ extension WebPages.Shown: WKNavigationDelegate, WKUIDelegate {
     /// that's been said. Nothing opens over what the person has gone on to meanwhile.
     private func leave(for url: URL) {
         guard isOnScreen else { return }
-        Task { if await !UIApplication.shared.open(url) { problem = "Nothing on this iPhone opens that link." } }
+        Task { if await !UIApplication.shared.open(url) { problem = "Nothing on this \(ThisDevice.name) opens that link." } }
     }
 
     /// Before anything has been shown, it isn't a link that was tapped: the NAS answers from another

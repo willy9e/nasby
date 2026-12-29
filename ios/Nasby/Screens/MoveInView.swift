@@ -396,7 +396,7 @@ struct MoveInView: View {
                     arrived = true
                 }
             case false?: why = "That isn't a Nasby backup. Pick the .dump file from the old NAS"
-            case nil: why = "This iPhone couldn't read that file. If it's in iCloud, that needs an internet connection."
+            case nil: why = "This \(ThisDevice.name) couldn't read that file. If it's in iCloud, that needs an internet connection."
             }
             sent = nil
             await load()

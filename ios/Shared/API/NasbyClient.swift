@@ -64,7 +64,7 @@ final class NasbyClient: Sendable {
 
     static let userAgent: String = {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return "Nasby-iOS/\(v)"
+        return "Nasby-iOS/\(v)" + (ThisDevice.isPad ? " (iPad)" : "")
     }()
 
     /// Turns what a person types ("192.168.1.10:8484", "nas.local", "https://nas.example.com/") into
@@ -808,8 +808,8 @@ final class NasbyClient: Sendable {
     /// iOS finds no way to the NAS. It says the same when Nasby may not use the network at home: it asks about that
     /// once, and after a no it just lets nothing through.
     var noNetwork: String {
-        "This iPhone isn't connected to a network."
-            + (isAtHome ? " If it is, allow Nasby in this iPhone's Settings → Apps → Nasby → Local Network." : "")
+        "This \(ThisDevice.name) isn't connected to a network."
+            + (isAtHome ? " If it is, allow Nasby in this \(ThisDevice.name)'s Settings → Apps → Nasby → Local Network." : "")
     }
 
     private func words(for e: URLError) -> String {

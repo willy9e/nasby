@@ -141,7 +141,7 @@ extension FilesExtra {
 
     /// What the web says once copies are on the device: all of them, or how many of how many.
     static func kept(_ kept: Int, of all: Int) -> String {
-        kept == all ? "Kept \(kept.formatted()) on this iPhone" : "Kept \(kept.formatted()) of \(all.formatted()) on this iPhone"
+        kept == all ? "Kept \(kept.formatted()) on this \(ThisDevice.name)" : "Kept \(kept.formatted()) of \(all.formatted()) on this \(ThisDevice.name)"
     }
 
     /// Where Nasby is told its public address, which links are made with: in the settings, which are for whoever runs it.
@@ -539,7 +539,7 @@ extension FilesExtra {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 } catch let full as CocoaError where full.code == .fileWriteOutOfSpace {
-                    why = "There's no room left on this iPhone."
+                    why = "There's no room left on this \(ThisDevice.name)."
                     break
                 } catch {
                     why = "\(file.name): \(error.localizedDescription)"
@@ -585,10 +585,10 @@ extension FilesExtra {
                 strip(tall: false) {
                     ProgressView(value: min(Double(keeper.done) + keeper.part, Double(keeper.total)), total: Double(max(keeper.total, 1)))
                         .tint(Theme.shared.fill).frame(width: 60)
-                    words(keeper.total == 1 ? "Keeping 1 file on this iPhone…"
-                                            : "Keeping \(min(keeper.done + 1, keeper.total).formatted()) of \(keeper.total.formatted()) on this iPhone…")
+                    words(keeper.total == 1 ? "Keeping 1 file on this \(ThisDevice.name)…"
+                                            : "Keeping \(min(keeper.done + 1, keeper.total).formatted()) of \(keeper.total.formatted()) on this \(ThisDevice.name)…")
                     button("Stop") { keeper.stop() }
-                        .accessibilityLabel("Stop keeping files on this iPhone")
+                        .accessibilityLabel("Stop keeping files on this \(ThisDevice.name)")
                         .accessibilityIdentifier("browseKeepStop")
                 }
             } else if let outcome = keeper.outcome, keeper.client === session.client {

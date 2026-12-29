@@ -13,6 +13,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Posters and descriptions from TMDB are fetched again after five months, because TMDB lets nobody keep them longer than six. What stands in your own files stays as it is.
 - Movies & books shows TMDB's logo and its current wording, in the browser and in the iPhone app.
 - The README lists what Nasby asks the internet for by itself, and how to stop it. It said that nothing leaves your network, which wasn't true of the map and the look for updates.
+- The iPhone app is an iPad app too: full screen, held any way or in a window beside another app, with the same pages in more columns. It calls the iPad an iPad, also in the list of where you're signed in.
 
 ## 0.40.1 - 2026-12-29
 

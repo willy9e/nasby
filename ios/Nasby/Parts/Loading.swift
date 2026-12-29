@@ -320,7 +320,7 @@ private struct Unloaded: View {
                 Text(what)
                     .font(.headline)
                     .foregroundStyle(Theme.ink)
-                Text(session.away ? "It may be off, or this iPhone may be away from home without Tailscale. This loads by itself when it's back." : words)
+                Text(session.away ? "It may be off, or this \(ThisDevice.name) may be away from home without Tailscale. This loads by itself when it's back." : words)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
@@ -332,7 +332,7 @@ private struct Unloaded: View {
                 .padding(.top, 4)
             VStack(spacing: 0) {
                 if lost, showsFiles, !Offline.shared.items.isEmpty {
-                    NavigationLink("Files on this iPhone", value: Route.offline)
+                    NavigationLink("Files on this \(ThisDevice.name)", value: Route.offline)
                 }
                 if lost, showsWayOut {
                     NavigationLink("Change the address or sign out", value: Route.settings)

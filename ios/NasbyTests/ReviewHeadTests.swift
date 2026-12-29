@@ -121,7 +121,10 @@ final class ReviewHeadTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         let words = try XCTUnwrap(fields(window).max { $0.convert($0.bounds, to: window).minX < $1.convert($1.bounds, to: window).minX })
         words.becomeFirstResponder()
+        // The field has to have heard that it's being typed in, or leaving it says nothing: an iPad takes a moment
+        try await Task.sleep(for: .milliseconds(500))
         words.insertText("bill")
+        try await Task.sleep(for: .milliseconds(200))
         words.resignFirstResponder()
         try await until { Slow.looked.value > 0 }
         try await Task.sleep(for: .milliseconds(500))

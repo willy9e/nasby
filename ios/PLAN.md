@@ -1,6 +1,6 @@
-# Nasby for iPhone: plan and notes
+# Nasby for iPhone and iPad: plan and notes
 
-Where the iPhone app stands and what was decided, so work can continue from here.
+Where the app stands and what was decided, so work can continue from here.
 
 **Where it stands** (2026-12-27, version 0.2.0): the app does what the web app does, page for page, in a look of its
 own. Since server 0.40.0 everything goes by Nasby's name. The app works with older servers too: the names
@@ -40,6 +40,12 @@ measures (`Space` in `Parts/Theme.swift` says which it is).
 - Lists and settings stand in two or three columns (`CardList`, `CardForm`, `CardPair`), cards beside each other
   (`CardColumns`), and the rest of a page beside its picture (`TwoParts`); rows of a long list too (`Upkeep.Rows`).
   Folding or turning the iPhone lays it all out anew, on the page that's open.
+
+**The iPad.** The same app, not one of its own: full screen, held any way, and in a window beside another app. An iPad
+has the open iPhone Duo's layout with more columns, as the layout goes by how wide a page is (`Space.widest` at the
+most) and not by which device it is. There's one window, of any size: the app keeps its width once. The device in the
+hand is called by its name (`Shared/ThisDevice.swift`), and the NAS is told when the app is on an iPad. It's looked at
+and tested on the largest and the smallest, the 13-inch Pro and the mini.
 
 **What's in it**
 - Sign-in with a name, password and two-step code; "Forgot password?"; a new NAS's first password and its owner's
