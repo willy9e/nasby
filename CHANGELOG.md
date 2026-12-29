@@ -5,8 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
 - A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
+
+## 0.38.0 - 2026-12-28
+
+- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
 
 ### Email from your own domain
 - In Settings, under Accounts, the Sending email card has a "Send with" choice: any email account, or Cloudflare with your own domain. With Cloudflare, Nasby fills in the server, port and user name itself; you paste a token from Cloudflare and type the address to send from, which must be at your domain. Password reset codes, alerts and the weekly email go out that way.
