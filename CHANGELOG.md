@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone app is an iPad app too: full screen, held any way or in a window beside another app, with the same pages in more columns. It calls the iPad an iPad, also in the list of where you're signed in.
+
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere
