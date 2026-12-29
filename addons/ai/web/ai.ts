@@ -38,10 +38,22 @@ function ownHTML(v: Values): string {
 }
 
 let timer = 0;
-export async function viewAI() {
+const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(again, ms); };
+function again() {
+  if (!$maybe("#aipage") || !location.hash.startsWith("#/ai")) return;
+  if (document.hidden) { later(3000); return; }
+  draw(true).catch(() => later(3000));                    // a missed answer leaves the page as it is
+}
+export const viewAI = () => draw(false);
+async function draw(poll: boolean) {
   clearTimeout(timer);
   const s = S0 = await api<State>("/api/ai");
   if (!location.hash.startsWith("#/ai")) return;
+  if (poll && document.activeElement?.matches("#aipage input, #aipage select")) { later(3000); return; }
+  // Drawn again by itself, the page keeps what was typed and not saved yet. (The choice about scans is saved as it's made.)
+  const typed = poll ? [...document.querySelectorAll<HTMLInputElement>("#aipage input, #aiMany")]
+    .filter(x => x.matches("select") || x.value !== x.defaultValue).map(x => [x.id, x.value] as const) : [];
+  const models = poll && !!$maybe<HTMLDetailsElement>("#aipage details")?.open;
   const l = s.local, own = !!s.values.ollama_url && !(l.on && l.step === "ready"), v = own || !l.on ? s.values : { ...s.values, ollama_url: "" };
   view().innerHTML = `<div id="aipage" style="max-width:820px"><div class="toolbar"><h2 style="margin:0">AI</h2><span class="muted small">${!s.values.ollama_url ? "Not set up yet" : !s.answering ? '<span class="err">Not answering</span> <button class="sm" data-act="aiCheck">Check now</button>' : `${s.read ? `${s.read.toLocaleString()} files read` : "Nothing read yet"}${s.waiting ? `, ${s.waiting.toLocaleString()} to go` : ""}`}</span></div>
     <p class="muted">Summaries, better details and filing, hard scans, and <a href="#/ask">Ask</a>. Nothing leaves your network.</p>
@@ -49,13 +61,17 @@ export async function viewAI() {
     <div class="card" style="padding:16px 18px;margin-bottom:12px"><div class="row"><b class="grow">On another computer (Ollama)</b>${own ? `<span class="chip">${s.answering ? "On" : "Not answering"}</span>` : ""}</div><div style="margin-top:8px">${ownHTML(v)}</div></div>
     <div class="field"><label for="aiScans">Read scans and photos of documents with the AI</label><select id="aiScans" data-act="aiScans"><option value="scans" ${s.values.vision_mode === "scans" ? "selected" : ""}>When normal text reading finds little</option><option value="off" ${s.values.vision_mode === "off" ? "selected" : ""}>Never</option></select></div>
     <p class="small muted">More for the AI: <a href="#/settings/welcome">what Nasby should know about you</a>, <a href="#/settings/ai">checking photos for nudity</a>, and photo descriptions in <a href="#/settings/connections">Connections</a>.</p></div>`;
-  if (l.on && l.step !== "ready" && l.step !== "error") timer = window.setTimeout(() => { if ($maybe("#aipage")) viewAI().catch(() => {}); }, 3000);
+  for (const [id, v] of typed) { const x = $maybe<HTMLInputElement>(`#${id}`); if (x) x.value = v; }
+  if (models) $<HTMLDetailsElement>("#aipage details").open = true;
+  if (l.on && l.step !== "ready" && l.step !== "error") later(3000);
 }
 
+let pullTimer = 0;
 async function pulls() {
-  const st = await api<Record<string, Pull>>("/api/ai/pull").catch((): Record<string, Pull> => ({})), el = $maybe("#aiPulls"); if (!el) return;
-  el.innerHTML = Object.entries(st).map(([m, p]) => `<div class="small">${esc(m)}: ${p.error ? `<span class="err">${esc(p.error)}</span>` : p.done ? "✓ downloaded" : `${esc(p.status)} ${p.pct}%`}</div>`).join("");
-  if (Object.values(st).some(p => !p.done)) setTimeout(pulls, 2000);
+  clearTimeout(pullTimer);
+  const st = document.hidden ? null : await api<Record<string, Pull>>("/api/ai/pull").catch(() => null), el = $maybe("#aiPulls"); if (!el) return;
+  if (st) el.innerHTML = Object.entries(st).map(([m, p]) => `<div class="small">${esc(m)}: ${p.error ? `<span class="err">${esc(p.error)}</span>` : p.done ? "✓ downloaded" : `${esc(p.status)} ${p.pct}%`}</div>`).join("");
+  if (!st || Object.values(st).some(p => !p.done)) { clearTimeout(pullTimer); pullTimer = window.setTimeout(pulls, 2000); }
 }
 const val = (id: string) => $<HTMLInputElement>(`#${id}`).value.trim();
 

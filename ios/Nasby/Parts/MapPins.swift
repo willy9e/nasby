@@ -705,20 +705,33 @@ private final class PinView: MKAnnotationView {
 /// The pins' pictures, cut down to the size of a pin: as they come from the NAS a screenful of them
 /// would take a hundred times the room.
 @MainActor
-private final class PinPictures {
+final class PinPictures {
     static let shared = PinPictures()
-    private let kept = NSCache<NSURL, UIImage>()
+    let kept = NSCache<NSURL, UIImage>()
+    private var emptied = 0
 
-    init() { kept.countLimit = 1500 }
+    init() {
+        kept.countLimit = 1500
+        kept.totalCostLimit = 40 << 20
+    }
 
     func ready(_ url: URL) -> UIImage? { kept.object(forKey: url as NSURL) }
 
     func picture(_ url: URL, from client: NasbyClient) async -> UIImage? {
         if let ready = ready(url) { return ready }
+        let round = emptied
         guard let whole = await Pictures.shared.image(url, from: client), !Task.isCancelled else { return nil }
         let small = await Task.detached(priority: .utility) { Self.cut(whole) }.value
-        kept.setObject(small, forKey: url as NSURL)
+        if round == emptied {
+            kept.setObject(small, forKey: url as NSURL, cost: Int(small.size.width * small.size.height * small.scale * small.scale * 4))
+        }
         return small
+    }
+
+    /// With all the other pictures: these are of the same files, and whoever signs in next gets none of them.
+    func clear() {
+        kept.removeAllObjects()
+        emptied += 1
     }
 
     nonisolated private static func cut(_ image: UIImage) -> UIImage {

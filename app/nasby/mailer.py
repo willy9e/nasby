@@ -4,6 +4,7 @@ Any SMTP account works. Left blank, the user name and password are the email-imp
 (Settings → Connections), and the server is guessed from its IMAP server (imap.gmail.com →
 smtp.gmail.com). Gmail, iCloud and Outlook need an app password, not your normal one."""
 import base64
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -48,6 +49,32 @@ def _login(s, user, pw):
         raise smtplib.SMTPAuthenticationError(code, said)
 
 
+def _said(e) -> str:
+    """The server's own words for why it refused, to go after ours: one line of 160 characters at most, with no address
+    (the activity log keeps this, and masks them on purpose), not this account's user name or password, nor anything as
+    long as a key. "" when the server said nothing."""
+    words: bytes | str
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        code, words = next(iter(e.recipients.values()), (0, b""))
+    elif isinstance(e, smtplib.SMTPResponseException):
+        code, words = e.smtp_code, e.smtp_error
+    else:
+        return ""
+    text = words.decode("utf-8", "replace") if isinstance(words, bytes) else str(words)
+    text = "".join(ch for ch in " ".join(text.split()) if ch.isprintable())
+    _, _, user, pw, _ = account()
+    # Some servers quote the sign-in back as it was sent, which is the password in other letters
+    secret = [user, pw, "".join(pw.split()), *(base64.b64encode(x.encode()).decode() for x in (user, pw, f"\0{user}\0{pw}"))]
+    for x in sorted({" ".join(x.split()) for x in secret} - {""}, key=len, reverse=True):
+        text = re.sub(re.escape(x), "…", text, flags=re.I)
+    if name := user.split("@")[0]:
+        text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "…", text, flags=re.I)
+    text = re.sub(r'(?:"[^"]*")?[^\s<>"]*(?:@|%40)[^\s<>]*', "…", text)
+    text = re.sub(r"[A-Za-z0-9+/=_-]{24,}", "…", text)
+    text = f"{code} {text}" if code > 0 and text else text
+    return f". The server said: {text[:160].rstrip()}" if text else ""
+
+
 def _connected(then):
     """Sign in to the server and call then(connection), with errors in plain words."""
     host, port, user, pw, _ = account()
@@ -62,10 +89,10 @@ def _connected(then):
                 s.starttls(context=ctx)               # never send the password unencrypted
                 _login(s, user, pw)
                 then(s)
-    except smtplib.SMTPAuthenticationError:
-        raise SendError("The email server didn't accept the user name or password (Gmail and iCloud need an app password)")
+    except smtplib.SMTPAuthenticationError as e:
+        raise SendError("The email server didn't accept the user name or password (Gmail and iCloud need an app password)" + _said(e))
     except (smtplib.SMTPException, OSError, UnicodeError) as e:
-        raise SendError(f"Couldn't send email through {host}:{port} ({type(e).__name__})")
+        raise SendError(f"Couldn't send email through {host}:{port} ({type(e).__name__}){_said(e)}")
 
 
 def _takes(s, sender, *others):

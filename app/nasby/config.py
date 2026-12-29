@@ -110,7 +110,6 @@ LIBRARY_DIR_NAMES = {".git", ".svn", ".hg", "node_modules", ".venv", "venv", "__
                      ".TemporaryItems", "Backups.backupdb", "Lightroom Catalog Previews.lrdata", "Capture One Catalog"}
 LIBRARY_FILE_EXT = {".lrcat", ".lrcat-wal", ".lrcat-shm", ".lrcat-journal", ".lrcat.lock", ".cocatalogdb",
                     ".photoslibrary", ".dtbase2", ".aplib"}
-_LIB_RE = None
 
 
 def library_dir(name):

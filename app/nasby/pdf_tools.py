@@ -426,7 +426,11 @@ def listed(c, rel: str, replaced: bool = False) -> int | None:
     """Takes a PDF that was just written into the index, as far as scans keep one there: not when its folder has been locked
     while it was made. None then. One that was `replaced` is there already, among a program's files too, where scans pass it
     by: nobody else would have it read again."""
-    return scanner.index_one(c, rel) if files._scans_keep(c, rel, yours=replaced) else None
+    iid = scanner.index_one(c, rel) if files._scans_keep(c, rel, yours=replaced) else None
+    if iid is not None and not replaced:
+        # What changed hears of new files from scans, and no scan will meet this one as new
+        c.execute("INSERT INTO file_events (kind, path, size) SELECT 'added', path, size FROM items WHERE id = %s", (iid,))
+    return iid
 
 
 def save_new(c, folder: str, name: str, data: bytes) -> str:

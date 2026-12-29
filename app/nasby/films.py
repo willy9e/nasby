@@ -17,7 +17,7 @@ import time
 from collections import Counter
 from typing import Any, Iterable
 
-from . import accounts, config, db, dvd, extract, formats, library, organize, storage
+from . import accounts, config, dvd, extract, formats, library, organize, storage
 
 log = logging.getLogger("nasby.films")
 EVERY = 600                                  # seconds between two looks at all videos that aren't in the Library

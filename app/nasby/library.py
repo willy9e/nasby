@@ -35,7 +35,6 @@ log = logging.getLogger("nasby.library")
 router = APIRouter()
 BATCH = 40
 CACHE = os.path.join(config.env("CACHE_DIR", "/cache"), "posters")
-BOOK_EXT = {".epub", ".mobi", ".azw3", ".azw", ".cbz", ".cbr", ".fb2", ".pdf"}
 BOOK_ANYWHERE = {".epub", ".mobi", ".azw3", ".azw", ".cbz", ".cbr", ".fb2"}
 KINDS = ("movie", "episode", "book", "audiobook")
 
@@ -357,16 +356,6 @@ def _tmdb(path: str, **q: Any) -> dict[str, Any]:
     return r.json()
 
 
-def test_key() -> str | None:
-    try:
-        _tmdb("/configuration")
-        return None
-    except requests.HTTPError as e:
-        return "themoviedb.org didn't accept that key" if isinstance(e, Refused) else "themoviedb.org didn't answer as expected"
-    except requests.RequestException:
-        return "Couldn't reach themoviedb.org"
-
-
 # Why nothing came at the last try, for the Library's first page: in the log alone, a key that themoviedb.org refuses was
 # a Library whose posters and descriptions never come, and nobody told why.
 SAID = "tmdb_said"
@@ -529,7 +518,7 @@ CARD = """l.grp, min(l.item_id) FILTER (WHERE l.cover IS NOT NULL) AS with_cover
           count(*) FILTER (WHERE p.done)::int AS seen, sum(l.duration) AS duration"""
 
 
-def _cards(c, kind: str, q: str = "", genre: str = "", sort: str = "title", limit: int = 5000, grp: str | None = None) -> list[dict[str, Any]]:
+def _cards(c, kind: str, q: str = "", genre: str = "", sort: str = "title", limit: int | None = None, grp: str | None = None) -> list[dict[str, Any]]:
     sc, sp = _scope()
     name = "min(l.title)" if kind in ("movie", "book") else "min(l.series)"
     w, args = "", []

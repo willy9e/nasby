@@ -482,16 +482,34 @@ export async function doneChecks() {
 
 /** The parts of Nasby that recognize things by themselves, each turned on by a one-time download (meaning.py, pictures.py) */
 interface Smart { on: boolean; ready: boolean; downloading: boolean; percent: number | null; error: string | null; left: number | null; bytes: number }
+// One timer each, and only while the box is on the screen. A tab that's out of sight asks when it's shown again
+let smartTimer: ReturnType<typeof setTimeout> | undefined, chipTimer: ReturnType<typeof setTimeout> | undefined;
+const smartLater = (ms: number) => {
+  clearTimeout(smartTimer);
+  smartTimer = setTimeout(() => {
+    if (!$maybe("#smart")) return;
+    if (document.hidden) smartLater(ms); else void smartDraw();
+  }, ms);
+};
+const chipLater = () => {
+  clearTimeout(chipTimer);
+  chipTimer = setTimeout(() => {
+    if (!$maybe("#smart")) return;
+    if (document.hidden) chipLater(); else void chipDraw();
+  }, 5000);
+};
 async function smartDraw() {
   const [m, p] = await Promise.all([api<Smart>("/api/meaning").catch(() => null), api<Smart>("/api/pictures").catch(() => null)]), box = $maybe("#smart");
   if (!box) return;
+  // A missed answer takes nothing away that's on the screen
+  if (!m || !p) { smartLater(5000); if (!(m || p) || box.querySelector(".it")) return; }
   // The NAS keeps what went wrong at the last Turn on until the next one: beside a part that's on and working it's old news
   const row = (d: Smart | null, name: string, what: string, act: string, key: string) => !d ? "" : `<div class="it"><div class="grow"><div class="name">${name}</div><div class="small muted">${what}${d.error && !(d.ready && d.on) ? ` <span class="err">${esc(d.error)}</span>` : ""}</div></div>
     ${d.downloading ? `<span class="small muted"><span class="spin"></span> ${d.percent ?? 0}%</span>` : d.ready && d.on ? `<span class="chip">On${d.left ? `, ${d.left.toLocaleString()} to go` : ""}</span><button class="sm" data-act="smartOff" data-key="${key}">Turn off</button>`
       : `<button class="sm primary" data-act="smartOn" data-w="${act}">Turn on${d.ready ? "" : ` (${fmtBytes(d.bytes)})`}</button>`}</div>`;
   box.innerHTML = row(m, "Search by meaning", "Finds “what I paid the roofer” even if the file never says roofer, and suggests folders from where files like it already are.", "meaning", "meaning_search")
     + row(p, "Photo search and tags", "Search photos by what's in them, like “dog on the beach”, and tag the clear ones: beach, dog, birthday, food.", "pictures", "picture_search");
-  if (m?.downloading || p?.downloading) setTimeout(smartDraw, 1500);
+  if (m?.downloading || p?.downloading) smartLater(1500);
   if (p?.ready && p.on) void chipDraw();
 }
 
@@ -499,7 +517,9 @@ async function smartDraw() {
 interface Chip { there: boolean; on: boolean; building: boolean; failed: boolean; test: { use: boolean; cpu_ms: number | null; chip_ms: number | null; why: string; waiting?: boolean } | null }
 async function chipDraw() {
   const c = await api<Chip>("/api/pictures/chip").catch(() => null), box = $maybe("#smart");
-  if (!box || !c || !(c.there || c.on || c.building)) return;
+  if (!box) return;
+  if (!c) return chipLater();
+  if (!(c.there || c.on || c.building)) return;
   const t = c.test, times = t?.cpu_ms != null && t.chip_ms != null ? ` (8 photos: ${t.cpu_ms} ms on the processor, ${t.chip_ms} ms on the chip)` : "";
   const said = c.building ? `<span class="spin"></span> Rebuilding the worker for it. This takes a few minutes; photo search carries on afterwards.`
     : c.failed ? `<span class="err">The worker couldn't be built for it, so nothing changed.</span> The end of the update log (Settings → Updates) says why.`
@@ -511,7 +531,7 @@ async function chipDraw() {
   $maybe("#chiprow")?.remove();
   box.insertAdjacentHTML("beforeend", `<div class="it" id="chiprow"><div class="grow"><div class="name">Photo search on the graphics chip <span class="small muted">Intel, optional</span></div><div class="small muted">${said}</div></div>
     ${c.on && t?.use && !c.building && !c.failed ? `<span class="chip">On</span>` : ""}${c.building ? "" : `<button class="sm ${c.on ? "" : "primary"}" data-act="chipSet" data-on="${c.on ? "" : "1"}">${c.on ? "Turn off" : "Try it"}</button>`}</div>`);
-  if (c.building || (c.on && (!t || t.waiting))) setTimeout(() => { if ($maybe("#chiprow")) void chipDraw(); }, 5000);
+  if (c.building || (c.on && (!t || t.waiting))) chipLater();
 }
 
 export const yesNo = (k: SettingKey, yes: string, no: string) => `<select data-k="${k}" data-bool="1"><option value="true" ${V(k) ? "selected" : ""}>${yes}</option><option value="false" ${V(k) ? "" : "selected"}>${no}</option></select>`;

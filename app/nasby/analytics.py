@@ -348,10 +348,21 @@ def disk_usage(path):
     return {"total": total, "free": free, "used": total - st.f_bfree * st.f_frsize}
 
 
-def scan_volume(conn):
-    """Measure the whole volume (falls back to the indexed folder if the volume isn't mounted)."""
+def measured_from() -> str:
+    """The whole volume, or the indexed folder if the volume isn't mounted."""
+    return VOLUME if os.path.isdir(VOLUME) and os.listdir(VOLUME) else config.DATA_ROOT
+
+
+def places(conn) -> str:
+    """What a measurement takes in, as it's set up now. With another main folder or drive than last time, that one says little."""
     from . import storage
-    root = VOLUME if os.path.isdir(VOLUME) and os.listdir(VOLUME) else config.DATA_ROOT
+    return json.dumps([measured_from(), VOLUME_HOST, storage.host_root(), sorted(d["path"] for d in storage.configured(conn))])
+
+
+def scan_volume(conn):
+    """Measure the whole volume (measured_from)."""
+    from . import storage
+    root, taken_in = measured_from(), places(conn)
     try:
         hs = os.stat(config.DATA_ROOT)
         home_id = (hs.st_dev, hs.st_ino)
@@ -388,6 +399,7 @@ def scan_volume(conn):
         "home": w.home, "host": VOLUME_HOST.rstrip("/"), "tops": tops, "main": storage.host_root(),
     }
     db.set_state(conn, "analytics_volume", json.dumps(result))
+    db.set_state(conn, "analytics_places", taken_in)
     # Apart from the rest: file names, for the owner only
     bins = sorted(w.bins, key=lambda b: -b["bytes"])
     db.set_state(conn, "analytics_recycle", json.dumps({
