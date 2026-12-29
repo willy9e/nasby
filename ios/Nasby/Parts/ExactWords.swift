@@ -33,4 +33,24 @@ final class ExactWords: NSObject {
         field.reloadInputViews()
     }
 }
+#else
+import AppKit
+
+/// Leaves what's typed in this app as it's typed, as on the iPhone: a Mac, too, can make a curly quote of
+/// a straight one and a long dash of two short ones, and to the NAS those are other letters.
+@MainActor
+final class ExactWords: NSObject {
+    static let shared = ExactWords()
+
+    func begin() {
+        // Every field is typed in through a text view, and a text view's cursor is placed as typing begins there
+        NotificationCenter.default.addObserver(self, selector: #selector(typing), name: NSTextView.didChangeSelectionNotification, object: nil)
+    }
+
+    @objc private func typing(_ note: Notification) {
+        guard let field = note.object as? NSTextView else { return }
+        if field.isAutomaticQuoteSubstitutionEnabled { field.isAutomaticQuoteSubstitutionEnabled = false }
+        if field.isAutomaticDashSubstitutionEnabled { field.isAutomaticDashSubstitutionEnabled = false }
+    }
+}
 #endif
