@@ -80,6 +80,20 @@ final class ButtonShapesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(on[2].height, off[2].height + 12, "the menu's row makes room for its box")
     }
 
+    /// A menu on a page, beside other things: a chip and a few words take the room they have otherwise, and nothing is drawn round them.
+    func testAMenuOnAPageGetsNoCapsule() async throws {
+        func size(shapes: Bool, isWords: Bool) -> CGSize {
+            UIHostingController(rootView: Menu { Button("Any time") {} } label: { Text("At night").padding(.vertical, 12) }
+                .ownShape(isWords: isWords).environment(\._accessibilityShowButtonShapes, shapes))
+                .sizeThatFits(in: CGSize(width: 400, height: 200))
+        }
+        for isWords in [false, true] {
+            let off = size(shapes: false, isWords: isWords), on = size(shapes: true, isWords: isWords)
+            XCTAssertEqual(on.width, off.width, accuracy: 1, "words: \(isWords)")
+            XCTAssertEqual(on.height, off.height, accuracy: 1, "words: \(isWords)")
+        }
+    }
+
     func testAWordInTheBarGetsRoomRoundIt() {
         func width(shapes: Bool) -> CGFloat {
             UIHostingController(rootView: BarWord("Save").environment(\._accessibilityShowButtonShapes, shapes))

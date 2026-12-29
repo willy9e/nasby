@@ -782,6 +782,7 @@ extension PdfTools {
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.shared.accent)
                             .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
+                    .ownShape()
                     .padding(.trailing, -12)
                     .accessibilityLabel("Choices for \(field.label)")
                 }
@@ -819,6 +820,7 @@ extension PdfTools {
                 .padding(.vertical, 10)
                 .typingWell(on: false)
             }
+            .ownShape()
             .accessibilityLabel(spoken)
             .accessibilityValue(value.isEmpty ? "Empty" : field.shown(value))
             .accessibilityIdentifier("pdfBox-\(field.name)")

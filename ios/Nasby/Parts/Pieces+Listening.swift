@@ -156,6 +156,7 @@ struct BookButtons: View {
         } label: {
             button("speedometer", on: music.speed != 1) { Text(Watching.speedWords(music.speed)) }
         }
+        .ownShape()
         .accessibilityLabel("Speed")
         .accessibilityValue(Watching.speedWords(music.speed))
     }
@@ -179,6 +180,7 @@ struct BookButtons: View {
                 }
             }
         }
+        .ownShape()
         .accessibilityLabel("Sleep timer")
         .accessibilityValue(music.stopsAt.map { "Stops at \($0.asTime)" } ?? "Off")
     }

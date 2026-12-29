@@ -366,6 +366,7 @@ private struct TaskLine: View {
                 .padding(.vertical, 13)
                 .contentShape(Rectangle())
             }
+            .ownShape(isWords: true)
             .fixedSize()
             .padding(.vertical, -13)
             .accessibilityLabel("When \(task.name) runs")

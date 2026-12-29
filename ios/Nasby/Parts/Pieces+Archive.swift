@@ -516,6 +516,7 @@ enum Archives {
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Rectangle())
                     }
+                    .ownShape()
                     .accessibilityLabel("Actions for \(file.name)")
                 }
             }

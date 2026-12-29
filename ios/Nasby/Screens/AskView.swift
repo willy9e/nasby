@@ -211,6 +211,7 @@ struct AskView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
+            .ownShape()
             .padding(.vertical, -1)
             .accessibilityLabel("Only in \(scope)")
             .accessibilityIdentifier("askFolder")

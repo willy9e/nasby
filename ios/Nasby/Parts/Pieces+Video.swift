@@ -611,6 +611,7 @@ extension Watching {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
+            .ownShape()
             // At the foot of the screen it opens upwards, which would turn the order around
             .menuOrder(.fixed)
             .buttonStyle(.plain)

@@ -31,6 +31,21 @@ private struct RowButton: PrimitiveButtonStyle {
     private static let high: CGFloat = 11
 }
 
+extension View {
+    /// For a menu on a page, whose label is a chip, a mark or a few words. iOS would draw its capsule round all of the finger's room,
+    /// over what stands beside it. A chip has a shape of its own; bare words (`isWords`) are underlined instead.
+    func ownShape(isWords: Bool = false) -> some View { modifier(OwnShape(isWords: isWords)) }
+}
+
+private struct OwnShape: ViewModifier {
+    var isWords: Bool
+    @Environment(\.accessibilityShowButtonShapes) private var isShaped
+
+    func body(content: Content) -> some View {
+        if !isShaped { content } else if isWords { content.buttonStyle(.borderless) } else { content.buttonStyle(.plain) }
+    }
+}
+
 /// A word to tap in the bar at the top. Under Button Shapes iOS squeezes its pill into a small circle round an underlined word:
 /// this gives it the room it has otherwise.
 struct BarWord: View {

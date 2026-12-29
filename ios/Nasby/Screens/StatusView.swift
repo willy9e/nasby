@@ -88,7 +88,7 @@ struct StatusView: View {
                 Button {
                     slow("scan", "Scan queued; the worker picks it up within a minute.", after: 30) { try await $0.scanNow() }
                 } label: {
-                    if PageBarRoom.holds() || !Space.shared.isTight { Text("Scan now") } else { Label("Scan now", systemImage: "arrow.clockwise") }
+                    if PageBarRoom.holds() || !Space.shared.isTight { BarWord("Scan now") } else { Label("Scan now", systemImage: "arrow.clockwise") }
                 }
                 .disabled(asking.contains("scan") || said["scan"] != nil)
                 .accessibilityIdentifier("statusScan")

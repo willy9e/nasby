@@ -357,6 +357,7 @@ struct LibraryOneView: View {
                         .frame(minWidth: 48, minHeight: 48)
                         .contentShape(Rectangle())
                 }
+                .ownShape()
                 .accessibilityLabel("More for this season")
             }
             if open {

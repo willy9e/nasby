@@ -495,6 +495,7 @@ struct TrackList: View {
     private func more(_ track: Item, at i: Int) -> some View {
         if session.mayEverywhere(.organize) {
             Menu { actions(track, at: i) } label: { end("More", icon: "ellipsis") }
+                .ownShape()
                 .accessibilityLabel("More for \(track.songName)")
         } else {
             Button { detail = track } label: { end("Details", icon: "info.circle") }

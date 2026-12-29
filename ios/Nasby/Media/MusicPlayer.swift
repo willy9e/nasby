@@ -636,6 +636,7 @@ struct NowPlaying: View {
                 } label: {
                     glyph("ellipsis")
                 }
+                .ownShape()
                 .accessibilityLabel("More")
             }
             .padding(.horizontal, 10)
