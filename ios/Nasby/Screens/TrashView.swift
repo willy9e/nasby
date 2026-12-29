@@ -106,6 +106,7 @@ struct TrashView: View {
         .picking($picks, from: free.map(\.path.onDisk), title: "Trash", id: "trash") { bar }
         .sharesTidying(page, problem: $problem, load: load)
         .task { await load() }
+        .tryOut("putback") { if let first = trash.value?.items.first { putBack(first) } }
     }
 
     // ---------------------------------------------------------------- the bars

@@ -140,6 +140,8 @@ struct ItemView: View {
         }
         .quickLookPreview($preview)
         .tryOut("play") { play() }
+        .tryOut("keep") { keep(true) }
+        .tryOut("pages") { router?.push(.pdfPages([it])) }
         .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)
