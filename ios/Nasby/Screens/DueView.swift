@@ -234,7 +234,7 @@ struct DueView: View {
                 }
                 .id(Self.dayID)
             } else if DuePieces.count(rows, in: month, calendar: calendar) > 0 {
-                Text("Tap a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("\(ThisDevice.Tap) a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .card()

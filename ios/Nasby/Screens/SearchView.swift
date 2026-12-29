@@ -835,7 +835,7 @@ struct SearchView: View {
             // The rest couldn't be had. Said, with a way to ask again: a list that just
             // stopped here would read as all there is.
             Button { stalled = false } label: {
-                Label("Couldn't load more. Tap to try again.", systemImage: "arrow.clockwise")
+                Label("Couldn't load more. \(ThisDevice.Tap) to try again.", systemImage: "arrow.clockwise")
                     .font(.subheadline)
                     .foregroundStyle(Theme.shared.accent)
                     .frame(maxWidth: .infinity, minHeight: 48)

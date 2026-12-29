@@ -361,7 +361,7 @@ extension FilesExtra {
                 } header: {
                     Text("Their tags")
                 } footer: {
-                    Text("Tap one to take it off all of them.")
+                    Text("\(ThisDevice.Tap) one to take it off all of them.")
                 }
             }
         }

@@ -686,7 +686,7 @@ extension WebPages {
         /// another is told to wait.
         private func take(_ new: WKDownload, toKeep: Bool) {
             if let download {
-                if new.originalRequest?.url != download.originalRequest?.url { problem = "One file at a time. Tap it again once the first one is here." }
+                if new.originalRequest?.url != download.originalRequest?.url { problem = "One file at a time. \(ThisDevice.Tap) it again once the first one is here." }
                 new.cancel()
                 return
             }

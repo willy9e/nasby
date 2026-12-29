@@ -22,7 +22,7 @@ struct PhotoAlbumsView: View {
     @State private var round = 0
     @State private var asking = Round()
 
-    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). Hold an album to share it with the other accounts on this NAS."
+    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). \(ThisDevice.Hold) an album to share it with the other accounts on this NAS."
 
     /// Room for a name's first words, whatever size the type is.
     @ScaledMetric(relativeTo: .subheadline) private var nameWidth: CGFloat = 98

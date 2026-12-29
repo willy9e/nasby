@@ -1436,7 +1436,7 @@ struct ZoomablePhoto: View {
         .onAppear { onZoom(scale > 1.01) }
         .overlay {
             if veiled {
-                Label("Sensitive · tap to show", systemImage: "eye.slash.fill")
+                Label("Sensitive · \(ThisDevice.tap) to show", systemImage: "eye.slash.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)

@@ -623,7 +623,7 @@ struct Cover: View {
             .overlay(alignment: .bottom) {
                 if veiled, reveal != nil {
                     // As Photos says it, white on a dark strip
-                    Text("Sensitive · tap to show")
+                    Text("Sensitive · \(ThisDevice.tap) to show")
                         .font(.footnote).foregroundStyle(.white)
                         .padding(8)
                         .frame(maxWidth: .infinity)

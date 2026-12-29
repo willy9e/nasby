@@ -131,7 +131,7 @@ struct IndexedVolumesView: View {
     /// What the notice says while a choice waits for Nasby to restart with it.
     nonisolated static func applying(updater: Bool, looking: Bool) -> String {
         "Nasby restarts once to mount them. " + (!updater ? "This needs Nasby's updater service, which isn't running: run install.sh on the NAS once."
-            : looking ? "This page looks again by itself." : "It's taking longer than it should. Pull down to look again, or ask once more with the button under the list.")
+            : looking ? "This page looks again by itself." : "It's taking longer than it should. \(ThisDevice.PullDown) to look again, or ask once more with the button under the list.")
     }
 
     /// The volumes on the NAS's list that it can't see right now: unplugged, or not mounted. They
@@ -757,7 +757,7 @@ struct IndexedVolumesView: View {
                 Insight.Note("\(Self.leavingOutWords) To skip names wherever they are (like node_modules), use Scanning, in Drives & folders.")
                 if !s.excludeFolders.isEmpty { Insight.Note("Left out now: \(s.excludeFolders.joined(separator: ", ")).") }
                 if !offered.isEmpty {
-                    Insight.Note("Tap a folder to leave it out:")
+                    Insight.Note("\(ThisDevice.Tap) a folder to leave it out:")
                     // Far enough apart that a finger meant for one doesn't land on its neighbor
                     Flow(spacing: 14, lineSpacing: 14) {
                         ForEach(allFolders ? offered : Array(offered.prefix(Self.fewFolders)), id: \.self) { leaveOutButton("+ \($0)", $0) }

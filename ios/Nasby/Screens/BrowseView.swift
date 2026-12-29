@@ -658,7 +658,7 @@ struct BrowseView: View {
                       text: "It may have been moved, renamed or deleted.")
         } else {
             EmptyNote(icon: "folder", title: "Nothing here yet",
-                      text: powersHere.adds ? "Tap + to add photos, files or a scan." : "Files show here once Nasby has indexed them.")
+                      text: powersHere.adds ? "\(ThisDevice.Tap) + to add photos, files or a scan." : "Files show here once Nasby has indexed them.")
         }
     }
 

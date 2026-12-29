@@ -362,7 +362,7 @@ struct CloudDrivesView: View {
 
     /// The drive is there and answers, and the NAS couldn't be asked to copy it for the first time.
     nonisolated static func added(butNotCopied why: String) -> String {
-        "Added, but the first copy didn't start: \(why) Tap Copy now to start it."
+        "Added, but the first copy didn't start: \(why) \(ThisDevice.Tap) Copy now to start it."
     }
 
     @ViewBuilder private var form: some View {

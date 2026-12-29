@@ -152,7 +152,7 @@ private struct FolderLevel: View {
                 Section {
                     EmptyNote(icon: "folder", title: "No folders in here",
                               text: path.isEmpty ? "Folders you make in Browse show up here."
-                                  : isFit ? "Tap \(action) to use \(name)\(may(.add) ? ", or make a new folder inside it" : "")." : unfit)
+                                  : isFit ? "\(ThisDevice.Tap) \(action) to use \(name)\(may(.add) ? ", or make a new folder inside it" : "")." : unfit)
                 }
             } else {
                 Section {
@@ -160,7 +160,7 @@ private struct FolderLevel: View {
                         NavigationLink(value: child(folder.name)) { row(folder.name, isTop: path.isEmpty, detail: Self.detail(folder)) }
                     }
                 } footer: {
-                    Text(path.isEmpty ? "Open the folder you want, then tap \(action)." : !isFit ? unfit : "Tap \(action) to use \(name), or open a folder inside it.")
+                    Text(path.isEmpty ? "Open the folder you want, then \(ThisDevice.tap) \(action)." : !isFit ? unfit : "\(ThisDevice.Tap) \(action) to use \(name), or open a folder inside it.")
                 }
             }
         }

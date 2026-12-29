@@ -254,7 +254,7 @@ struct ScanView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if page.isLost {
                     Button { cutting = page } label: {
-                        SoftNote(icon: "exclamationmark.triangle", warn: true, leads: true) { Text("Couldn't find the page's edges. Tap to drag the corners onto them.") }
+                        SoftNote(icon: "exclamationmark.triangle", warn: true, leads: true) { Text("Couldn't find the page's edges. \(ThisDevice.Tap) to drag the corners onto them.") }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("scanLost")

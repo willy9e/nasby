@@ -127,7 +127,7 @@ struct ShortcutsView: View {
             } header: {
                 Text("On Home")
             } footer: {
-                Text("Drag to change the order. Tap a page's + to add it.")
+                Text("Drag to change the order. \(ThisDevice.Tap) a page's + to add it.")
             }
         } others: {
             PagesToAdd(chosen: prefs.chosen, hint: "Adds it to Home") { page in
@@ -193,7 +193,7 @@ struct TabsView: View {
                 Text("In the tab bar")
             } footer: {
                 Text(prefs.tabsAreFull ? "Home and Search are always there. The bar is full: take one out to make room for another."
-                     : "Home and Search are always there, and \(Prefs.mostTabs) more fit between them. Tap a page's + to add it.")
+                     : "Home and Search are always there, and \(Prefs.mostTabs) more fit between them. \(ThisDevice.Tap) a page's + to add it.")
             }
 
             Section {

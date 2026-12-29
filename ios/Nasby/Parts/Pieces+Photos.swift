@@ -84,8 +84,8 @@ struct PhotoTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if tapShows {
                 ViewThatFits(in: .horizontal) {
-                    Text("Sensitive · tap to show")
-                    Text("Tap to show")
+                    Text("Sensitive · \(ThisDevice.tap) to show")
+                    Text("\(ThisDevice.Tap) to show")
                     Text("Show")
                 }
                 .font(.caption2)

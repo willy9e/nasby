@@ -581,9 +581,9 @@ extension SettingPart {
         note: "New versions of Nasby, and how often to look for them.", blocks: [
             SettingBlock(extra: .version),
             SettingBlock(extra: .newVersion),
-            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you tap Update now.", fields: [
+            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you \(ThisDevice.tap) Update now.", fields: [
                 SettingField("update_check", "Check for updates automatically",
-                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I tap Check now)")])),
+                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I \(ThisDevice.tap) Check now)")])),
             ]),
             SettingBlock("System tools", note: "The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.", extra: .tools),
             SettingBlock("Restart", note: "Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.", extra: .restart),

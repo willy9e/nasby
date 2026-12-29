@@ -88,7 +88,7 @@ struct TrashView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if Space.shared.isTight { rule(trash) }
                         if !picks.isOn, trash.items.contains(where: mayPutBack) {
-                            Text(runsIt ? "Hold something to put it back or to delete it for good." : "Hold something to put it back.")
+                            Text(runsIt ? "\(ThisDevice.Hold) something to put it back or to delete it for good." : "\(ThisDevice.Hold) something to put it back.")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }

@@ -9,6 +9,15 @@ enum ThisDevice {
     static let name = name(of: model)
     #endif
     static var isPad: Bool { name == "iPad" }
+    /// What a finger does is a click here: to open, to bring up what else can be done, and what a swipe shows.
+    static var tap: String { isMac ? "click" : "tap" }
+    static var Tap: String { isMac ? "Click" : "Tap" }
+    static var Hold: String { isMac ? "Right-click" : "Hold" }
+    static var swipe: String { isMac ? "right-click" : "swipe" }
+    static var Swipe: String { isMac ? "Right-click" : "Swipe" }
+    static var pullDown: String { isMac ? "press ⌘R" : "pull down" }
+    static var PullDown: String { isMac ? "Press ⌘R" : "Pull down" }
+    static var tapped: String { isMac ? "clicked" : "tapped" }
     static var isMac: Bool { name == "Mac" }
 
     /// By the model's name, as in "iPad16,3".

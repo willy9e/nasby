@@ -530,7 +530,7 @@ struct ItemView: View {
                         unread = false
                         Task { await load(again: true) }
                     } label: {
-                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. Tap to try again.") }
+                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. \(ThisDevice.Tap) to try again.") }
                     }
                     .buttonStyle(.plain)
                 }

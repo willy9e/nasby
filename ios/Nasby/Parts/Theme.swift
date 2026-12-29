@@ -601,3 +601,15 @@ struct Chip: View {
             .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : Theme.field))
     }
 }
+
+extension View {
+    /// What a swipe on a row shows. A Mac has it in the row's right-click menu too.
+    func rowActions(@ViewBuilder _ actions: () -> some View) -> some View {
+        let actions = actions()
+        #if os(macOS)
+        return swipeActions { actions }.contextMenu { actions }
+        #else
+        return swipeActions { actions }
+        #endif
+    }
+}

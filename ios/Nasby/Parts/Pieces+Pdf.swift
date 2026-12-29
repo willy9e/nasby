@@ -435,8 +435,8 @@ extension PdfTools {
 
         private var hint: String {
             blacking
-                ? "Drag over what should go. Tap a box to change it. When you save, this page becomes a picture, so what's underneath is really gone (and its text can't be searched)."
-                : "Drag what you add to move it, or its corner to resize it. Tap × to take it off."
+                ? "Drag over what should go. \(ThisDevice.Tap) a box to change it. When you save, this page becomes a picture, so what's underneath is really gone (and its text can't be searched)."
+                : "Drag what you add to move it, or its corner to resize it. \(ThisDevice.Tap) × to take it off."
         }
 
         @ViewBuilder private var buttons: some View {
