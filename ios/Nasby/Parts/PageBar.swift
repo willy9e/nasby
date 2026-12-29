@@ -264,6 +264,7 @@ struct BarTabs<Tab: Hashable>: View {
             .frame(minHeight: 38)
             .contentShape(Rectangle())
         }
+        .wholeLabel()
         .accessibilityLabel("Show")
         .accessibilityValue(title(tab))
     }

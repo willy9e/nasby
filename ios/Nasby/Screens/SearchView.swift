@@ -125,6 +125,8 @@ struct SearchView: View {
                     }
                 }
             }
+            .tryOut("filters") { filterFirst() }
+            .tryOut("results") { search(for: "bill") }
             .bareSheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
             .opens($made) { $0 }
             .autocorrectionDisabled()
@@ -651,6 +653,7 @@ struct SearchView: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+        .wholeLabel()
         .ownShape(isWords: true)
         // As tall to the finger as a button should be, and no taller on the page than its words
         .padding(.vertical, -4)

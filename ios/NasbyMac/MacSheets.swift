@@ -6,7 +6,7 @@ struct MacSheet<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        content.scrollIndicators(.never)
+        content.looksOfAMac().scrollIndicators(.never)
             .frame(minWidth: 460, minHeight: 360)
             .presentationSizing(.form)
     }
@@ -19,7 +19,7 @@ struct MacCover<Content: View>: View {
     @State private var size = NSApplication.shared.mainWindow?.contentLayoutRect.size ?? CGSize(width: 1180, height: 760)
 
     var body: some View {
-        content.scrollIndicators(.never)
+        content.looksOfAMac().scrollIndicators(.never)
             .frame(width: size.width, height: size.height)
             .presentationSizing(.fitted)
     }

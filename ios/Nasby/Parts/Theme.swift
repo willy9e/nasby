@@ -613,3 +613,29 @@ extension View {
         #endif
     }
 }
+
+extension View {
+    /// For looking at a Debug build on a Mac: does what a click would, when the app was started asking for this sheet.
+    func tryOut(_ sheet: String, _ act: @escaping @MainActor () -> Void) -> some View {
+        #if os(macOS) && DEBUG
+        task {
+            guard TryOut.sheet == sheet else { return }
+            try? await Task.sleep(for: .seconds(2))
+            act()
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// For a menu whose label is more than a word: a Mac cuts it down to one, unless the menu is a plain button.
+    func wholeLabel() -> some View {
+        #if os(macOS)
+        buttonStyle(.plain)
+        #else
+        self
+        #endif
+    }
+}

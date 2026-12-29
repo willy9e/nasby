@@ -391,6 +391,7 @@ extension FilesExtra {
                 .foregroundStyle(Theme.ink)
                 .contentShape(Rectangle())
             }
+            .wholeLabel()
             .ownShape(isWords: true)
             if case .on(let date) = day.wrappedValue {
                 DatePicker(name, selection: Binding(get: { date }, set: { day.wrappedValue = .on($0) }), in: Self.days, displayedComponents: .date)

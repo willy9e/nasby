@@ -9,7 +9,8 @@ import SwiftUI
 ///     -page browse           a page's name, "home" or "search"
 ///     -folder House          and that folder opened over it
 ///     -file "Roof.jpg"       and that file of it chosen
-///     -keys down,trash       keys sent to the window (up, down, space, return, escape, trash) and a question's buttons
+///     -keys down,trash       keys sent to the window (up, down, space, return, escape, trash) a question's buttons
+///     -sheet filters         that sheet of the page opened
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
 ///     -size 1180x760         the window's size
@@ -20,6 +21,7 @@ enum TryOut {
     private static let name = word("try")
     static var place: SidePlace? { name == nil ? nil : word("page").flatMap(SidePlace.init(named:)) }
     static var folder: String? { word("folder") }
+    static var sheet: String? { name == nil ? nil : word("sheet") }
     static var file: String? { name == nil ? nil : word("file") }
     static var comesBack: Bool { name != nil && word("comeback") != nil }
     /// The sign-in's own places: settings, and Keychain entries. Never the app's.
@@ -110,6 +112,8 @@ enum TryOut {
 
     /// The app draws its own window: what's behind glass, and video, stay blank in it.
     private static func picture(of window: NSWindow?) {
+        // A sheet is a window of its own, and is what there is to look at while it's up
+        let window = window?.attachedSheet ?? window
         guard let view = window?.contentView?.superview ?? window?.contentView,
               let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return say("TryOut: no window") }
         view.cacheDisplay(in: view.bounds, to: drawn)

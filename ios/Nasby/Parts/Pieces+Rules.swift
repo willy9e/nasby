@@ -786,6 +786,7 @@ extension Filing {
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())
             }
+            .wholeLabel()
             .accessibilityLabel(label)
             .accessibilityValue(chosen)
             .accessibilityIdentifier(id)

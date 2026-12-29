@@ -940,6 +940,7 @@ struct ChoiceMenu<Choices: View>: View {
                         .padding(.vertical, Self.reach)
                         .contentShape(Rectangle())
                 }
+                .wholeLabel()
                 .padding(.vertical, -Self.reach)
             }
         }
