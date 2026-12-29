@@ -1,3 +1,4 @@
+#if os(iOS)
 import UIKit
 
 /// Leaves what's typed in this app as it's typed. It's looked for on the NAS, or becomes a name or a
@@ -32,3 +33,4 @@ final class ExactWords: NSObject {
         field.reloadInputViews()
     }
 }
+#endif
