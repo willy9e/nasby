@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
+
 ### Email from your own domain
 - In Settings, under Accounts, the Sending email card has a "Send with" choice: any email account, or Cloudflare with your own domain. With Cloudflare, Nasby fills in the server, port and user name itself; you paste a token from Cloudflare and type the address to send from, which must be at your domain. Password reset codes, alerts and the weekly email go out that way.
 - On Cloudflare's free plan, mail only reaches the addresses you have confirmed there as destinations. The iPhone app doesn't have this choice; its settings page names the values to type.

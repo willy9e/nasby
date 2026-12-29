@@ -245,7 +245,7 @@ struct ReviewScreen: View {
             VStack(alignment: .leading, spacing: Space.gap) {
                 // Over a single card "Most confident first" says nothing
                 if !review.rows.isEmpty, review.rows.count > 1 || !isWhole {
-                    SectionHeading("Most confident first" + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
+                    SectionHeading(Filing.SuggestionCard.order(review.rows.first?.reason) + (isWhole ? "" : " (top \(review.rows.count.formatted()))"))
                 }
                 // One card to a suggestion, side by side where there's room: each is its own decision.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: Space.gap, alignment: .top)], spacing: Space.gap) {
