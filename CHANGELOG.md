@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.38.0 - 2026-12-28
+
 - The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
 
 ### Email from your own domain
