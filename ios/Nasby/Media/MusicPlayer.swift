@@ -487,12 +487,12 @@ final class MusicPlayer {
     /// Why a song isn't playing. A NAS that didn't answer is no fault of the file's, and Play may well
     /// work the next time it's pressed.
     nonisolated static func words(for error: Error?) -> String {
-        guard let error else { return "This iPhone can't play this file." }
+        guard let error else { return "This \(ThisDevice.name) can't play this file." }
         switch (error as? URLError)?.code {
         case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet, .timedOut, .cannotFindHost, .dnsLookupFailed:
             return "Your Nasby isn't answering."
         default:
-            return "This iPhone can't play this file. (\(error.localizedDescription))"
+            return "This \(ThisDevice.name) can't play this file. (\(error.localizedDescription))"
         }
     }
 

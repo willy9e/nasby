@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone app is an iPad app too: full screen, held any way or in a window beside another app, with the same pages in more columns. It calls the iPad an iPad, also in the list of where you're signed in.
+
 ### Repaired
 - Small business: a client can be corrected or removed on its page. Removing one keeps its invoices.
 - The AI page keeps what Test and Measure speed found while the AI is being set up.

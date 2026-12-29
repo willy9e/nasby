@@ -14,6 +14,9 @@ final class Space {
     /// How far a page's bar runs at the top, before the clock.
     var bar: CGFloat = 0
 
+    /// The most a page is wide: all of an iPad on its side but for a little. What's there to be read keeps narrower than that.
+    nonisolated static let widest: CGFloat = 1400
+
     /// How wide each of the lists is that a page has beside each other.
     func column(least: CGFloat = ListColumns.least) -> CGFloat { width / CGFloat(max(1, min(2, ListColumns.count(in: width, least: least)))) }
 
@@ -51,7 +54,7 @@ extension View {
     /// What a page shows, in the middle of a wide screen. It stands at the top of that room: how high a long grid is, SwiftUI
     /// only guesses until all of it was seen, and in the middle of a height that was guessed too great the page would begin
     /// further down, or with its first row half out of sight where the guess was too small.
-    func pageWidth(_ most: CGFloat = 1180) -> some View {
+    func pageWidth(_ most: CGFloat = Space.widest) -> some View {
         frame(maxWidth: most, alignment: .top).frame(maxWidth: .infinity, alignment: .top)
     }
 

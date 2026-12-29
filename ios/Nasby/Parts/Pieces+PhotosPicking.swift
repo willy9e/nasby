@@ -513,7 +513,7 @@ final class OneByOne {
                     try? await Task.sleep(for: .seconds(1))
                     continue loop
                 } catch let full as CocoaError where full.code == .fileWriteOutOfSpace {
-                    out.why = "There's no room left on this iPhone."
+                    out.why = "There's no room left on this \(ThisDevice.name)."
                     break loop
                 } catch {
                     out.why = error.localizedDescription
@@ -823,7 +823,7 @@ private struct ShotBar: View {
             .accessibilityIdentifier("photosBulkShare")
             // With five on the bar already, it's in the menu
             if page.files, !(page.takesOut && hasMore) {
-                FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this iPhone") { keep(chosen) }
+                FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") { keep(chosen) }
                     .disabled(!can.files)
                     .accessibilityIdentifier("photosBulkKeep")
             }
@@ -862,7 +862,7 @@ private struct ShotBar: View {
         let files = chosen.compactMap(\.file)
         return Menu {
             if page.takesOut, can.files {
-                Button("Keep on this iPhone", systemImage: "arrow.down.circle") { keep(chosen) }
+                Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") { keep(chosen) }
             }
             if can.marks {
                 Section {
@@ -941,10 +941,10 @@ struct ShotMenu: View {
             if can.files, let file = shot.file {
                 Button("Add to album", systemImage: "rectangle.stack.badge.plus") { deeds.asking = .init(what: .album, shots: [shot]) }
                 if !Offline.shared.has(file.id) {
-                    Button("Keep on this iPhone", systemImage: "arrow.down.circle") {
+                    Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") {
                         deeds.keep([shot], with: session)
                         // The strip that says how it goes is on the page under the viewer
-                        if select == nil { deeds.said = Said("Keeping a copy on this iPhone…") }
+                        if select == nil { deeds.said = Said("Keeping a copy on this \(ThisDevice.name)…") }
                     }
                 }
                 if can.links { Button("Share a link…", systemImage: "link") { deeds.asking = .init(what: .link, shots: [shot]) } }

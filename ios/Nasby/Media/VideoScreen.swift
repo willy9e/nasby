@@ -641,7 +641,7 @@ extension Watching {
             default: return false
             }
             copy = here
-            standsIn = one.note ?? "Playing the copy on this iPhone"
+            standsIn = one.note ?? "Playing the copy on this \(ThisDevice.name)"
             isOlder = one.isOlder
             // What's in it, only the NAS could say: there's nothing to choose from
             (film, length) = (nil, nil)
@@ -1086,9 +1086,9 @@ extension Watching {
                 session?.wentQuiet()
                 giveUp(why.localizedDescription)
             } else if film == nil, copy != nil {
-                giveUp("This iPhone can't play this video without your Nasby.")
+                giveUp("This \(ThisDevice.name) can't play this video without your Nasby.")
             } else {
-                giveUp("This iPhone can't play this video." + (why.map { " (\($0.localizedDescription))" } ?? ""))
+                giveUp("This \(ThisDevice.name) can't play this video." + (why.map { " (\($0.localizedDescription))" } ?? ""))
             }
         }
 

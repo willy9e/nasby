@@ -480,7 +480,7 @@ struct ItemView: View {
             Toggle(isOn: Binding(get: { copy != nil || coming }, set: { keep($0) })) {
                 HStack(spacing: 10) {
                     Label {
-                        Text("Keep on this iPhone").foregroundStyle(Theme.ink)
+                        Text("Keep on this \(ThisDevice.name)").foregroundStyle(Theme.ink)
                     } icon: {
                         Image(systemName: "arrow.down.circle").foregroundStyle(Theme.shared.accent)
                     }

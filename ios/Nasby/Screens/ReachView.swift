@@ -44,7 +44,7 @@ struct ReachView: View {
                     signingOut.callOff()
                     readdressing = true
                 }
-                Button(Offline.shared.items.isEmpty ? "Open the app anyway" : "Open the files kept on this iPhone") { session.carryOn() }
+                Button(Offline.shared.items.isEmpty ? "Open the app anyway" : "Open the files kept on this \(ThisDevice.name)") { session.carryOn() }
                 SignOutButton(signingOut: signingOut) { isLooking in
                     // The wheel beside the words, however large the type is, and those stay where they are
                     Text("Sign out").overlay(alignment: .trailing) {
@@ -84,8 +84,8 @@ struct ReachView: View {
 
     /// What may be the matter. At home it can also be iOS that keeps Nasby off the network: see `NasbyClient.noNetwork`.
     nonisolated static func causes(atHome: Bool) -> String {
-        "It may be off, or this iPhone may be away from home without Tailscale, or the NAS's address may have changed"
-            + (atHome ? ", or Local Network may be off for Nasby in this iPhone's Settings." : ".")
+        "It may be off, or this \(ThisDevice.name) may be away from home without Tailscale, or the NAS's address may have changed"
+            + (atHome ? ", or Local Network may be off for Nasby in this \(ThisDevice.name)'s Settings." : ".")
     }
 
     private var answer: some View {
@@ -131,7 +131,7 @@ struct AddressEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     DoorField(label: "Your Nasby's address",
-                              hint: "If it's the same Nasby at a new address, you stay signed in and the files kept on this iPhone come along. A different Nasby asks for its password.",
+                              hint: "If it's the same Nasby at a new address, you stay signed in and the files kept on this \(ThisDevice.name) come along. A different Nasby asks for its password.",
                               focused: typing, focus: { typing = true }) {
                         TextField("Address", text: $address, prompt: .standIn("192.168.1.10:8484"))
                             .keyboardType(.URL)

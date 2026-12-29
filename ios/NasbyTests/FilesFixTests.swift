@@ -257,7 +257,7 @@ final class FilesFixTests: XCTestCase {
         XCTAssertTrue(opened(by: "nas account Sam").lost.isEmpty, "nobody else's business")
         let next = opened(), words = "The app didn't finish sending b.pdf and c.pdf. If they aren't on your NAS, upload them again."
         XCTAssertEqual(next.lost.map(\.words), [words])
-        XCTAssertEqual(next.staying(of: "nas owner", by: "nas owner"), "A scan that isn't on the NAS yet stays on this iPhone until you sign in again. " + words)
+        XCTAssertEqual(next.staying(of: "nas owner", by: "nas owner"), "A scan that isn't on the NAS yet stays on this \(ThisDevice.name) until you sign in again. " + words)
         XCTAssertFalse(opened().lost.isEmpty, "nobody has seen it yet")
         next.sawLost()
         XCTAssertTrue(next.lost.isEmpty)
