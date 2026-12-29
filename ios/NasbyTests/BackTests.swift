@@ -160,8 +160,8 @@ final class BackTests: XCTestCase {
         for isFar in [false, true] {
             let (session, _) = await somebody(), form = AccountForm(of: nil, among: OtherPeople())
             try await tab(Pushed { AccountPage(form) }, of: session) { pages, window in
-                // A big iPhone has room for all of this page: lower, so that there's something to scroll
-                if isFar { window.frame.size.height = min(window.bounds.height, 640) }
+                // A big screen has room for all of this page: lower, so that there's something to scroll
+                if isFar { window.frame.size.height = min(window.bounds.height, window.bounds.width > 700 ? 360 : 640) }
                 try await until("two fields are there") { all(UITextField.self, in: window).count == 2 }
                 let field = all(UITextField.self, in: window)[1]
                 XCTAssertTrue(field.becomeFirstResponder())

@@ -1970,13 +1970,15 @@ final class AccountsTests: XCTestCase {
             await until { self.fields(window).count == 1 }
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertEqual(fields(window).first?.text, starts)
-            XCTAssertEqual(rows(window).count, cards)
+            // A wide page has its cards in two lists beside each other
+            XCTAssertEqual(lists(in: window).reduce(0) { $0 + $1.numberOfSections }, cards)
         }
     }
 
+    private func lists(in view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap { lists(in: $0) } }
+
     /// Where the page has two columns, an address and the button for its code are in the same one. The way to the account that sends stands under all else.
     func testAnAddressAndItsButtonStandTogether() async throws {
-        func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
         let space = Space.shared, before = (space.isTight, space.isAcross)
         defer { (space.isTight, space.isAcross) = before }
         (space.isTight, space.isAcross) = (true, true)
@@ -1987,8 +1989,8 @@ final class AccountsTests: XCTestCase {
             let window = try show(UIViewController())
             window.frame.size = size
             window.rootViewController = UIHostingController(rootView: NavigationStack { RecoveryEmailView() }.environment(session))
-            await until { lists(window).count == 2 && self.fields(window).count == 1 }
-            let sides = lists(window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }, address = try XCTUnwrap(fields(window).first)
+            await until { lists(in: window).count == 2 && self.fields(window).count == 1 }
+            let sides = lists(in: window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }, address = try XCTUnwrap(fields(window).first)
             XCTAssertEqual(sides.map(\.numberOfSections), [1, 4], "That it's on, and beside it the address, its button, what it's for and the way on. \(size.width) wide")
             XCTAssertEqual(sides.map(address.isDescendant), [false, true], "\(size.width) wide")
         }
