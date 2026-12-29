@@ -274,45 +274,131 @@ final class NasbyClient: Sendable {
         do {
             var req = asking ?? authorized(url)
             if sparing { (req.allowsExpensiveNetworkAccess, req.allowsConstrainedNetworkAccess) = (false, false) }
-            let (bytes, http) = try await bytes(for: req)
-            if !(200..<300).contains(http.statusCode) {
-                // Not the file but why there isn't one, in a few words
-                var why = Data()
-                for try await byte in bytes.prefix(1 << 12) { why.append(byte) }
-                try Self.check(http, why)
-            }
-            answered?(http)
-            let total = size ?? (http.expectedContentLength > 0 ? http.expectedContentLength : nil)
-            let tmp = (folder ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
-            FileManager.default.createFile(atPath: tmp.path, contents: nil)
-            let out = try FileHandle(forWritingTo: tmp)
-            defer { try? out.close() }
-            do {
-                var buffer = Data(capacity: 1 << 16)
-                var done: Int64 = 0
-                var told = 0.0
-                for try await byte in bytes {
-                    buffer.append(byte)
-                    if buffer.count >= 1 << 16 {
-                        try out.write(contentsOf: buffer)
-                        done += Int64(buffer.count)
-                        buffer.removeAll(keepingCapacity: true)
-                        if let total, total > 0, let progress, Double(done) / Double(total) - told >= 0.02 {
-                            told = Double(done) / Double(total)
-                            await progress(min(told, 1))
-                        }
-                    }
-                }
-                try out.write(contentsOf: buffer)
-            } catch {
-                try? FileManager.default.removeItem(at: tmp)
-                throw error
-            }
-            return tmp
+            return try await receive(req, expecting: size, into: folder, progress: progress, answered: answered)
         } catch let e as URLError {
             if e.code == .cancelled { throw CancellationError() }
             if sparing, e.networkUnavailableReason != nil { throw WaitsForWiFi() }
             throw APIError.unreachable(words(for: e))
+        }
+    }
+
+    /// `download`'s transfer. The answer is looked at first, and only then is what follows let through.
+    private func receive(_ req: URLRequest, expecting size: Int64?, into folder: URL?, progress: (@MainActor @Sendable (Double) -> Void)?,
+                         answered: (@Sendable (HTTPURLResponse) -> Void)?) async throws -> URL {
+        let line = Receiver()
+        let task = session.dataTask(with: req)
+        task.delegate = line
+        // Also when this is called off: there are no more events then, and the transfer is to stop at once
+        defer { task.cancel() }
+        var tmp: URL?, whole = false
+        defer { if let tmp, !whole { try? FileManager.default.removeItem(at: tmp) } }
+        var refused: HTTPURLResponse?, again: URLRequest?
+        var events = line.events.makeAsyncIterator()
+        task.resume()
+        receiving: while let event = await events.next() {
+            switch event {
+            case .answer(let reply, let go):
+                // Said on every way out: unanswered, the transfer would hang on to what it holds
+                var verdict = URLSession.ResponseDisposition.cancel
+                defer { go(verdict) }
+                guard let http = reply as? HTTPURLResponse else { throw APIError.notNasby }
+                if http.statusCode == 401 {
+                    again = try await renewed(req)
+                    if again != nil { break receiving }
+                }
+                if (200..<300).contains(http.statusCode) {
+                    answered?(http)
+                    let file = (folder ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+                    FileManager.default.createFile(atPath: file.path, contents: nil)
+                    tmp = file
+                    line.write(to: try FileHandle(forWritingTo: file), of: size ?? (http.expectedContentLength > 0 ? http.expectedContentLength : nil))
+                } else {
+                    refused = http
+                }
+                verdict = .allow
+            case .progress(let part):
+                await progress?(part)
+            case .ended(let error):
+                // Not the file but why there isn't one, in a few words. Once there's enough of them the rest is cut off.
+                if let error, refused == nil || line.why.count < Receiver.mostWhy { throw error }
+                if let refused { try Self.check(refused, line.why) }
+                guard let tmp else { throw APIError.notNasby }
+                whole = true
+                return tmp
+            }
+        }
+        guard let again else { throw CancellationError() }
+        task.cancel()
+        return try await receive(again, expecting: size, into: folder, progress: progress, answered: answered)
+    }
+
+    /// Writes what a download brings into its file, a piece at a time as it comes. The write is done before the next
+    /// piece is taken, so a slow disk holds the transfer back.
+    private final class Receiver: NSObject, URLSessionDataDelegate {
+        enum Event: Sendable {
+            case answer(URLResponse, @Sendable (URLSession.ResponseDisposition) -> Void)
+            case progress(Double)
+            case ended(Error?)
+        }
+
+        private struct State: Sendable {
+            var file: FileHandle?
+            var total: Int64?
+            var done: Int64 = 0
+            var told = 0.0
+            var why = Data()
+            var failed: Error?
+        }
+
+        static let mostWhy = 1 << 12
+
+        let events: AsyncStream<Event>
+        private let tell: AsyncStream<Event>.Continuation
+        private let state = Locked(State())
+
+        override init() {
+            (events, tell) = AsyncStream.makeStream()
+        }
+
+        /// The first of what was said instead of the file.
+        var why: Data { state.value.why }
+
+        func write(to file: FileHandle, of total: Int64?) {
+            (state.value.file, state.value.total) = (file, total)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+            tell.yield(.answer(response, completionHandler))
+        }
+
+        // The session calls these one after another, so nothing changes the state in between
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            var now = state.value
+            defer { state.value = now }
+            guard let file = now.file else {
+                now.why.append(data.prefix(Self.mostWhy - now.why.count))
+                if now.why.count >= Self.mostWhy { dataTask.cancel() }
+                return
+            }
+            guard now.failed == nil else { return }
+            do {
+                try file.write(contentsOf: data)
+            } catch {
+                now.failed = error
+                return dataTask.cancel()
+            }
+            now.done += Int64(data.count)
+            if let total = now.total, total > 0, Double(now.done) / Double(total) - now.told >= 0.02 {
+                now.told = Double(now.done) / Double(total)
+                tell.yield(.progress(min(now.told, 1)))
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            try? state.value.file?.close()
+            tell.yield(.ended(state.value.failed ?? error))
+            tell.finish()
         }
     }
 

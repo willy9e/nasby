@@ -26,7 +26,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from . import accounts, activity, auth, config, db
+from . import accounts, activity, auth, db
 
 router = APIRouter()
 TTL = 300

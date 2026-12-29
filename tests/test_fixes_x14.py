@@ -212,7 +212,7 @@ def test_home_has_a_card_only_for_whoever_can_open_its_page(cl):
         assert f'mine("{card}") ? {asked}' in home, asked
     assert home.count('api<') == home.count('.catch(')                         # and each still has its answer for when the NAS says no
     assert ".filter(c => mine(c) && !hide.has(c) && " in home
-    assert 'if (mine("review") && !lost.review) S.pending = g.total;' in home                  # the menu's count of what waits in Review is theirs who have it
+    assert 'if (!hide.has("review") && mine("review") && !lost.review) S.pending = g.total;' in home                  # the menu's count of what waits in Review is theirs who have it
 
     # Options: the boxes that hide a card are the cards that account has, whoever's form it is (its own, or the owner's for it)
     assert "choices: () => HOME_CARDS.filter(([c]) => !HOME_LEADS[c] || formOpens(HOME_LEADS[c]))" in prefs

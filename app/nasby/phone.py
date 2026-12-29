@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, files, livephoto, organize, scanner, shares
+from . import accounts, activity, config, db, files, livephoto, organize, scanner, shares, tasks
 
 router = APIRouter()
 MAX_BYTES = 20 << 30
@@ -366,12 +366,15 @@ async def send(request: Request, name: str = ""):
                     rel = os.path.relpath(dest, os.path.realpath(config.DATA_ROOT))
                     # The earlier try's file as well: it may have been cut off before this
                     if files._scans_keep(c, rel) and (item := scanner.index_one(c, rel)) and not again:
+                        # What changed hears of new files from scans, and no scan will meet this one as new
+                        c.execute("INSERT INTO file_events (kind, path, size) VALUES ('added', %s, %s)", (rel, size))
                         c.execute("DELETE FROM device_sent WHERE at < now() - %s::interval", (A_DAY,))
                         c.execute("INSERT INTO device_sent (device, want, size, hash, mtime, item_id) VALUES (%s, %s, %s, %s, %s, %s)",
                                   (d["id"], *sent, mtime, item))
                     c.execute("UPDATE device_keys SET last_used = now(), files = files + %s WHERE id = %s", (0 if again else 1, d["id"]))
                 return rel, again
             rel, again = await pool(finish)
+            await pool(tasks.wake)                  # the wake every change gives came before the file had arrived
         finally:
             if not placed:                          # refused, cut off, or here already: the temporary file goes
                 try:

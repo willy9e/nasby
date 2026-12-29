@@ -75,10 +75,14 @@ let statusTimer: ReturnType<typeof setTimeout> | undefined;
 export async function viewStatus() {
   clearTimeout(statusTimer);
   const here = onPage("status"), every = pref("status.refresh");
-  if (every) statusTimer = setTimeout(() => { if (parseHash().route === "status" && !document.hidden) guard(viewStatus); }, Math.max(15, every) * 1000);
-  const [s, ib, bk, hl, ig] = await Promise.all([api<Stats>("/api/stats"), api<Intake>("/api/intake").catch(() => null), api<Backups>("/api/backups").catch(() => null), api<DriveHealth>("/api/drives").catch(() => null),
-    api<Integrity>("/api/integrity").catch(() => null)]);
-  const stor = await api<Storage>("/api/storage").catch(() => null);
+  const again = () => {
+    if (parseHash().route !== "status") return;
+    if (document.hidden) { statusTimer = setTimeout(again, 4000); return; }      // nothing is asked until the tab is shown
+    viewStatus().catch(() => {});                    // the next one is set already, and the page stays as it is meanwhile
+  };
+  if (every) statusTimer = setTimeout(again, Math.max(15, every) * 1000);
+  const [s, ib, bk, hl, ig, stor] = await Promise.all([api<Stats>("/api/stats"), api<Intake>("/api/intake").catch(() => null), api<Backups>("/api/backups").catch(() => null), api<DriveHealth>("/api/drives").catch(() => null),
+    api<Integrity>("/api/integrity").catch(() => null), api<Storage>("/api/storage").catch(() => null)]);
   if (!here()) return;
   const by = Object.fromEntries(s.status.map(x => [x.status, x.n]));
   const total = s.status.reduce((t: number, x) => t + x.n, 0), bytes = Number(s.totals.bytes);

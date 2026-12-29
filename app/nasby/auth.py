@@ -133,10 +133,6 @@ def session_user(conn, token):
     return accounts.by_key(conn, f"user:{row['user_id']}")
 
 
-def valid_session(conn, token):
-    return session_user(conn, token) is not None
-
-
 def end_session(conn, token):
     if token:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_digest(token),))

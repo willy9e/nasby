@@ -106,30 +106,36 @@ export function itemHTML(it: Item) {
 // scrolls near the end (a marker at the bottom is watched). A folder of 3,000 files opens as fast
 // as one of 150. Selecting "All on page" still works from S.results, not from what's drawn.
 const CHUNK = 150;
-const LATER = new Map<string, Item[]>();
+const LATER = new Map<string, () => [string, boolean]>();       // the next screenful, and whether more is left
 let laterN = 0;
 const growMore = new IntersectionObserver(entries => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
-    const mark = e.target as HTMLElement, key = mark.dataset.k ?? "", rest = LATER.get(key);
+    const mark = e.target as HTMLElement, key = mark.dataset.k ?? "", next = LATER.get(key);
     growMore.unobserve(mark);
-    if (!rest) { mark.remove(); continue; }
-    const now = rest.splice(0, CHUNK);
-    mark.insertAdjacentHTML("beforebegin", now.map(itemHTML).join(""));
-    if (rest.length) growMore.observe(mark); else { LATER.delete(key); mark.remove(); }
+    if (!next) { mark.remove(); continue; }
+    const [now, more] = next();
+    mark.insertAdjacentHTML("beforebegin", now);
+    if (more) growMore.observe(mark); else { LATER.delete(key); mark.remove(); }
   }
 }, { rootMargin: "1200px 0px" });
 new MutationObserver(() => document.querySelectorAll<HTMLElement>(".growmark:not([data-w])").forEach(m => { m.dataset.w = "1"; growMore.observe(m); }))
   .observe(document.documentElement, { childList: true, subtree: true });
 
+/** A long list's HTML: a screenful now, or as many as were `shown` before, and the rest as the reader gets there */
+export function growingHTML<T>(all: T[], one: (x: T) => string, shown = 0) {
+  const first = Math.max(CHUNK, shown);
+  if (all.length <= first + CHUNK / 2) return all.map(x => one(x)).join("");
+  if (LATER.size > 20) LATER.clear();                   // lists already replaced
+  const key = String(++laterN), rest = all.slice(first);
+  LATER.set(key, () => [rest.splice(0, CHUNK).map(x => one(x)).join(""), rest.length > 0]);
+  return `${all.slice(0, first).map(x => one(x)).join("")}<div class="growmark" data-k="${key}" aria-hidden="true"></div>`;
+}
+
 export function itemsHTML(items: Item[]) {
   const cls = dense() ? `list rows${S.selecting ? " picking" : ""}` : S.layout;
   const head = dense() ? `<div class="rowhd"><span></span><span>Name</span><span class="c-due">Needs you by</span><span class="c-size">Size</span><span class="c-date">Changed</span></div>` : "";
-  if (items.length <= CHUNK * 1.5) return `<div class="${cls}">${head}${items.map(itemHTML).join("")}</div>`;
-  if (LATER.size > 20) LATER.clear();                   // lists already replaced
-  const key = String(++laterN);
-  LATER.set(key, items.slice(CHUNK));
-  return `<div class="${cls}">${head}${items.slice(0, CHUNK).map(itemHTML).join("")}<div class="growmark" data-k="${key}" aria-hidden="true"></div></div>`;
+  return `<div class="${cls}">${head}${growingHTML(items, itemHTML)}</div>`;
 }
 
 export function layoutButtons() {
