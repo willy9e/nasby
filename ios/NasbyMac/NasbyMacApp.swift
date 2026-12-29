@@ -24,6 +24,10 @@ struct NasbyMacApp: App {
                 .buttonStyle(.borderless)
                 // The same for a field: the pages draw their own wells
                 .textFieldStyle(.plain)
+                // The pages' own menus show what they are; a Mac would add an arrow of its own beside that
+                .menuIndicator(.hidden)
+                // And a form in groups, as everywhere else in the app: a Mac would set it out in two columns of words
+                .formStyle(.grouped)
                 .environment(session)
                 .themed()
                 .writesItsWay()

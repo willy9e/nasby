@@ -215,6 +215,11 @@ struct BrowseView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        #if os(macOS)
+        .modifier(MacBrowse(files: files, folder: path, beside: $beside, selecting: $selecting, picked: $picked,
+                            rename: { newName = $0.name; naming = .file($0) }, trash: { trashing = .file($0) },
+                            trashPicked: { trashingPicked = true }))
+        #endif
         .padding(.trailing, isSplit ? whole - SideFile.listWidth(in: whole) : 0)
         .accessibilityHidden(isCovered)
         .overlay(alignment: .trailing) { filePane }
@@ -537,6 +542,7 @@ struct BrowseView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
         } else if canSplit {
+            #if os(iOS)
             Button { beside = item } label: {
                 HStack(spacing: 0) {
                     rowFace(item)
@@ -546,6 +552,9 @@ struct BrowseView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(beside?.id == item.id ? .isSelected : [])
+            #else
+            MacFileRow(item: item, isOpen: beside?.id == item.id) { rowFace(item) }
+            #endif
         } else {
             NavigationLink(value: Route.item(item)) { rowFace(item) }
         }

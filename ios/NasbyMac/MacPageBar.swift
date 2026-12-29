@@ -18,7 +18,8 @@ struct PageBar<Head: View>: ViewModifier {
             .toolbar {
                 if !isOff, Head.self != EmptyView.self {
                     // A window's bar stands outside the page, and doesn't hand on what the page was told
-                    ToolbarItem(placement: .navigation) { head.environment(session).environment(router) }.bare()
+                    // What says which page it is stands where the name would; what's chosen about a page stands with its buttons
+                    ToolbarItem(placement: namesItself ? .navigation : .automatic) { head.environment(session).environment(router) }.bare()
                 }
                 // Without the window's own name nothing keeps the buttons at the right of the bar
                 if namesItself, !isOff { pushApart() }

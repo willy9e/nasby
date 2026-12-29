@@ -8,6 +8,8 @@ import SwiftUI
 ///     -address http://…      connects and signs in, with NASBY_TRY_PASSWORD and NASBY_TRY_NAME from the environment
 ///     -page browse           a page's name, "home" or "search"
 ///     -folder House          and that folder opened over it
+///     -file "Roof.jpg"       and that file of it chosen
+///     -keys down,trash       keys sent to the window (up, down, space, return, escape, trash) and a question's buttons
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
 ///     -size 1180x760         the window's size
@@ -18,6 +20,7 @@ enum TryOut {
     private static let name = word("try")
     static var place: SidePlace? { name == nil ? nil : word("page").flatMap(SidePlace.init(named:)) }
     static var folder: String? { word("folder") }
+    static var file: String? { name == nil ? nil : word("file") }
     static var comesBack: Bool { name != nil && word("comeback") != nil }
     /// The sign-in's own places: settings, and Keychain entries. Never the app's.
     private static var service: String { "app.nasby.try.\(name == "1" ? String(getpid()) : name ?? "")" }
@@ -47,12 +50,57 @@ enum TryOut {
             }
         }
         say("TryOut: \(session.phase), \(session.config?.me.owner == true ? "owner" : "not the owner")")
+        if let keys = word("keys") { await press(keys.split(separator: ",").map(String.init), in: window) }
         guard let seconds = word("picture").flatMap(Double.init) else { return }
         try? await Task.sleep(for: .seconds(seconds))
         picture(of: window)
         Theme.shared.mode = look
         forget()
         NSApplication.shared.terminate(nil)
+    }
+
+    /// Keys as if they were pressed, and buttons of a question by their words. The app sends them to itself.
+    private static func press(_ keys: [String], in window: NSWindow?) async {
+        let codes: [String: (UInt16, String, NSEvent.ModifierFlags)] = [
+            "up": (126, "\u{F700}", [.numericPad, .function]), "down": (125, "\u{F701}", [.numericPad, .function]), "space": (49, " ", []),
+            "return": (36, "\r", []), "escape": (53, "\u{1B}", []), "trash": (51, "\u{7F}", .command),
+        ]
+        try? await Task.sleep(for: .seconds(3))
+        NSApplication.shared.activate()
+        window?.makeKey()
+        for key in keys {
+            guard let window else { return }
+            let sheet = window.attachedSheet
+            if let (code, text, held) = codes[key] {
+                for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let event = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: (sheet ?? window).windowNumber, context: nil, characters: text,
+                                                    charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
+                        // To the window itself: it needn't be the one in front
+                        (sheet ?? window).sendEvent(event)
+                    }
+                }
+            } else if let button = sheet?.contentView.flatMap({ button(key, in: $0) }) {
+                button.performClick(nil)
+            } else {
+                say("TryOut: no button \(key)")
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+            var words: [String] = []
+            if let view = window.attachedSheet?.contentView { read(view, into: &words) }
+            say("TryOut: after \(key): \(words.isEmpty ? "no sheet" : words.joined(separator: " | "))")
+        }
+    }
+
+    private static func button(_ title: String, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.title == title { return button }
+        return view.subviews.lazy.compactMap { button(title, in: $0) }.first
+    }
+
+    private static func read(_ view: NSView, into words: inout [String]) {
+        if let button = view as? NSButton, !button.title.isEmpty { words.append("[\(button.title)]") }
+        else if let field = view as? NSTextField, !field.stringValue.isEmpty { words.append(field.stringValue) }
+        for one in view.subviews { read(one, into: &words) }
     }
 
     private static func say(_ words: String) {
