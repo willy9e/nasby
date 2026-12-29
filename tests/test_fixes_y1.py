@@ -20,14 +20,14 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top, its Trash and its private folders are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     return t
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -37,7 +37,7 @@ def _folder(rel):
 
 def _file(rel, body=b"x", **cols):
     """A file on the NAS and in the index, read already. Its number."""
-    from onenas import db
+    from nasby import db
     _folder(os.path.dirname(rel))
     with open(_full(rel), "wb") as f:
         f.write(body)
@@ -47,7 +47,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, args)]
 
@@ -58,7 +58,7 @@ def _path(item_id):
 
 def _on_disk(word):
     """Where the files with this word in their names are, on the disk itself."""
-    from onenas import config
+    from nasby import config
     return sorted(os.path.relpath(os.path.join(d, f), config.DATA_ROOT) for d, _, fs in os.walk(config.DATA_ROOT) for f in fs if word in f)
 
 
@@ -69,7 +69,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -99,10 +99,10 @@ def _a_trash(cl):
     assert os.path.isdir(_full("_to_delete"))
 
 
-OWN = ("_to_delete", "_to_delete/flyers", "_originals", "_originals/flyers", "Bills/.onenas-work")
+OWN = ("_to_delete", "_to_delete/flyers", "_originals", "_originals/flyers", "Bills/.nasby-work")
 
 
-def test_a_rule_cant_file_into_the_trash_or_another_folder_of_onenas_own(cl):
+def test_a_rule_cant_file_into_the_trash_or_another_folder_of_nasby_own(cl):
     """It took typing the name. With filing by itself on, what came into the inbox then went into the Trash without
     anybody deleting it, and was emptied with it a month later."""
     _a_trash(cl)
@@ -128,7 +128,7 @@ def test_a_rule_cant_file_into_the_trash_or_another_folder_of_onenas_own(cl):
 
 def _old_rule(folder):
     """A rule as one could be saved before: it names one of Nasby's own folders."""
-    from onenas import rules
+    from nasby import rules
     rid = _rows("INSERT INTO rules (name, field, match_type, pattern, target_folder) VALUES ('Flyers', 'name', 'contains', 'flyer', %s) RETURNING id", folder)[0]["id"]
     rules.invalidate()
     return rid
@@ -136,7 +136,7 @@ def _old_rule(folder):
 
 @pytest.mark.parametrize("folder", ["_to_delete/flyers", "_originals/flyers"])
 def test_a_rule_saved_before_files_nothing_into_the_trash_any_more(cl, monkeypatch, folder):
-    from onenas import config, db, files, intake, scanner
+    from nasby import config, db, files, intake, scanner
     monkeypatch.setattr(config, "AUTO_FILE", True)
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     _a_trash(cl)
@@ -186,7 +186,7 @@ def test_a_rule_saved_before_with_such_a_folder_is_still_listed_and_can_be_chang
 def test_an_automation_moves_nothing_into_the_trash_either(cl):
     """One that moves files by itself goes where it's told, also into a locked folder. Not into the Trash: what it
     put there was emptied with it."""
-    from onenas import automations, db
+    from nasby import automations, db
     _a_trash(cl)
     _folder("Bills")
     auto = lambda folder, **more: {"name": "A", "match": {"field": "name", "pattern": "flyer"}, "actions": {"folder": folder}, **more}
@@ -243,7 +243,7 @@ def test_nor_into_the_nass_own_recycle_bin_or_an_apps_library(cl):
 
 @pytest.mark.parametrize("folder", NAS_OWN)
 def test_a_rule_and_an_automation_saved_before_put_nothing_into_the_nass_own_folders(cl, monkeypatch, folder):
-    from onenas import automations, config, db, intake, scanner
+    from nasby import automations, config, db, intake, scanner
     monkeypatch.setattr(config, "AUTO_FILE", True)
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     _nas_folders()
@@ -551,7 +551,7 @@ def test_a_video_that_two_photos_share_stays_marked_while_one_of_them_is(cl):
 
 def test_the_ai_marks_a_live_photos_video_with_its_photo(cl, monkeypatch):
     """Each half is looked at by itself, the video by one frame of it: the two answers needn't be the same."""
-    from onenas import config, db, reading, sensitive
+    from nasby import config, db, reading, sensitive
     monkeypatch.setattr(config, "SENSITIVE_CHECK", True)
     monkeypatch.setattr(reading, "ai", lambda: object())
     monkeypatch.setattr(sensitive, "_jpeg", lambda path, ext: open(path, "rb").read())
@@ -580,7 +580,7 @@ def test_the_ai_marks_a_live_photos_video_with_its_photo(cl, monkeypatch):
 def test_a_live_photo_whose_mark_goes_has_its_video_asked_about_too(cl, monkeypatch):
     """A marked photo was cropped, or another saved over it, and the AI takes its mark back. Its video was marked for the
     photo's sake alone: it stayed marked for good, out of the sight of the accounts that hide such pictures."""
-    from onenas import config, db, reading, sensitive
+    from nasby import config, db, reading, sensitive
     monkeypatch.setattr(config, "IMMICH_URL", "")
     monkeypatch.setattr(config, "SENSITIVE_CHECK", True)
     monkeypatch.setattr(reading, "ai", lambda: object())
@@ -615,7 +615,7 @@ def test_a_live_photo_whose_mark_goes_has_its_video_asked_about_too(cl, monkeypa
 
 
 def test_live_photos_marked_before_get_their_video_marked_once(cl):
-    from onenas import db
+    from nasby import db
     by_hand, by_ai, said_no, not_marked, both, said_yes = (_live(f"IMG_007{n}") for n in range(6))
     poster, film = _file("Y1/Trip/Wedding.jpg", b"its poster"), _file("Y1/Trip/Wedding.mp4", b"the film", meta=Jsonb({"Length": "1:12:00"}))
     with db.connect() as c:
@@ -641,7 +641,7 @@ def test_live_photos_marked_before_get_their_video_marked_once(cl):
 # ---------------------------------------------------------------- the list of rules
 def _a_disk_that_tells_capitals_apart(monkeypatch):
     """As a NAS's own disk does: users/dad isn't Users/Dad there. (A Mac's takes them for one.)"""
-    from onenas import accounts
+    from nasby import accounts
     monkeypatch.setattr(accounts.os.path, "samefile", lambda a, b: os.path.normpath(a) == os.path.normpath(b))
 
 
@@ -813,7 +813,7 @@ def ad(tmp_path, monkeypatch):
     Hid is made to hide sensitive pictures."""
     reset_db()
     t = client(addons=("rentals", "taxes", "household", "vehicles", "travel"))
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     _account(t, "Mom")
     _account(t, "Ed")
@@ -1041,7 +1041,7 @@ def rs(tmp_path, monkeypatch):
     """The owner, with the Resumes add-on."""
     reset_db()
     t = client(addons=("resumes",))
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     return t
 

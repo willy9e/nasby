@@ -135,7 +135,7 @@ extension Insight {
         let shown = listing.apps.filter { one in
             let stopped = hideStopped && one.app.state != "running" && !listing.problems.contains(one.app.name)
             let names = (one.project + one.app.name).lowercased()
-            let own = hideNasby && one.builtHere && (names.contains("nasby") || names.contains("onenas"))    // its name before
+            let own = hideNasby && one.builtHere && (names.contains("nasby") || names.contains(Before.containers))
             return !stopped && !own
         }
         var groups: [AppGroup] = []

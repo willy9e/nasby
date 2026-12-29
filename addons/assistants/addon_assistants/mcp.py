@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from onenas import __version__, db
+from nasby import __version__, db
 
 from . import assistants, tools
 

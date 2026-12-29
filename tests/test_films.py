@@ -18,7 +18,7 @@ SAUL, KELLY = "Better Call Saul - Season 4 (2018) [720p]", "Surviving.R.Kelly.S0
 @pytest.fixture
 def c(monkeypatch):
     reset_db()
-    from onenas import config, db, films, storage
+    from nasby import config, db, films, storage
     db.init()
     config.invalidate()
     for d in (VOL, "Films", "Movies", "TV Shows", "Downloads", "Users"):
@@ -58,7 +58,7 @@ def drive(c):
 
 
 def find(c):
-    from onenas import films
+    from nasby import films
     films._next = 0.0
     return films.next_batch(c)
 
@@ -91,7 +91,7 @@ def test_all_at_once_in_review_and_back(c):
         assert not os.path.exists(f"{NAS}/{VOL}/{m}")
     assert os.path.isdir(f"{NAS}/{VOL}/{SAUL}")                              # the shows wait still
     assert c.execute("SELECT count(*) AS n FROM items WHERE path LIKE %s", (f"{VOL}/Movies/%",)).fetchone()["n"] == 3 * len(MOVIES)
-    from onenas import library
+    from nasby import library
     while library.next_batch(c):
         pass
     assert {x["title"] for x in cl.get("/api/library/movies/list").json()["items"]} >= {"Ant-Man", "WALL-E", "The Avengers"}
@@ -176,7 +176,7 @@ def test_a_folder_can_go_elsewhere_and_no_rule_is_made_of_it(c):
 
 
 def test_a_locked_folder_inside_keeps_it_where_it_is(c):
-    from onenas import db
+    from nasby import db
     a = f"{VOL}/Alien (1979) [1080p]"
     put(c, f"{a}/Alien.mkv")
     os.makedirs(f"{NAS}/{a}/private")
@@ -188,7 +188,7 @@ def test_a_locked_folder_inside_keeps_it_where_it_is(c):
 
 
 def test_a_move_cut_short_is_recorded_at_the_next_start(c, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     a = f"{VOL}/Alien (1979) [1080p]"
     i = put(c, f"{a}/Alien.mkv")
     find(c)
@@ -207,6 +207,6 @@ def test_a_move_cut_short_is_recorded_at_the_next_start(c, monkeypatch):
 def test_it_can_be_turned_off(c):
     drive(c)
     assert client().put("/api/settings", json={"movies_organize": False}).status_code == 200
-    from onenas import config
+    from nasby import config
     config.refresh(c, max_age=0)
     assert find(c) == 0

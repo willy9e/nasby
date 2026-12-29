@@ -1,6 +1,6 @@
 import Foundation
 
-// Nasby's own updates, its restart, and the programs it works with (app/onenas/updates.py). A small
+// Nasby's own updates, its restart, and the programs it works with (app/nasby/updates.py). A small
 // updater on the NAS does the work: the app asks for it, and reads how it's going.
 
 extension NasbyClient {
@@ -100,7 +100,7 @@ extension Updates {
         }
     }
 
-    /// What the build's own lines tell: "#12 [web 4/9] RUN …", "#12 DONE 3.1s", "Container onenas-web-1  Started".
+    /// What the build's own lines tell: "#12 [web 4/9] RUN …", "#12 DONE 3.1s", "Container nasby-web-1  Started".
     private struct Build {
         /// The highest step it has named so far.
         var steps = 0

@@ -1,4 +1,4 @@
-// Made by web/tools/gen_prefs.py from app/onenas/prefs.py. Don't edit by hand.
+// Made by web/tools/gen_prefs.py from app/nasby/prefs.py. Don't edit by hand.
 
 export interface PrefValues {
   "menu.order": string[];
@@ -90,7 +90,7 @@ export interface PrefValues {
   "status.hidden": string[];
   "status.refresh": number;
   "apps.hide_stopped": boolean;
-  "apps.hide_onenas": boolean;
+  "apps.hide_nasby": boolean;
   "apps.group": boolean;
   "apps.pins": string[];
   "apps.alerts": boolean;
@@ -221,7 +221,7 @@ export const PREF_DEFAULTS: PrefValues = {
   "status.hidden": [],
   "status.refresh": 0,
   "apps.hide_stopped": false,
-  "apps.hide_onenas": false,
+  "apps.hide_nasby": false,
   "apps.group": true,
   "apps.pins": [],
   "apps.alerts": false,

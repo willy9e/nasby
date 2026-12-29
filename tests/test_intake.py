@@ -39,7 +39,7 @@ def nas():
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(f"{ROOT}/Inbox"); os.makedirs(f"{ROOT}/Rentals")
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     db.init()
     config.invalidate()
     config.INBOX_FOLDER, config.OCR_INBOX, config.AUTO_FILE, config.AUTO_FILE_MIN = "Inbox", True, False, 0.9
@@ -51,7 +51,7 @@ def nas():
 
 @pytest.mark.skipif(not HAS_OCR, reason="OCRmyPDF/Tesseract/Ghostscript not installed")
 def test_inbox_makes_scans_searchable_and_restores(nas):
-    from onenas import intake
+    from nasby import intake
     _scan_image(f"{ROOT}/Inbox/bill.pdf", "DUKE ENERGY INVOICE 142.17")
     _scan_image(f"{ROOT}/Inbox/receipt.jpg", "HOME DEPOT RECEIPT 54.20")
     _text_pdf(f"{ROOT}/Inbox/letter.pdf", "This letter already has a text layer with plenty of words.")
@@ -66,7 +66,7 @@ def test_inbox_makes_scans_searchable_and_restores(nas):
     assert not os.path.exists(f"{ROOT}/Inbox/receipt.jpg")
     assert os.path.isfile(f"{ROOT}/_originals/Inbox/bill.pdf") and os.path.isfile(f"{ROOT}/_originals/Inbox/receipt.jpg")
     assert not os.path.exists(f"{ROOT}/_originals/Inbox/letter.pdf")      # already had text
-    assert not [d for d in os.listdir(f"{ROOT}/Inbox") if d.startswith(".onenas-")]
+    assert not [d for d in os.listdir(f"{ROOT}/Inbox") if d.startswith(".nasby-")]
     # indexed right away, without waiting for the hourly scan; originals and new files ignored
     paths = {r["path"]: r for r in nas.execute("SELECT path, ocr_state FROM items")}
     assert set(paths) == {"Inbox/bill.pdf", "Inbox/receipt.pdf", "Inbox/letter.pdf", "Inbox/notes.txt", "Inbox/copying.pdf"}
@@ -88,7 +88,7 @@ def test_inbox_makes_scans_searchable_and_restores(nas):
 @pytest.mark.skipif(not HAS_OCR, reason="OCRmyPDF/Tesseract/Ghostscript not installed")
 def test_queue_from_web_and_api(nas):
     from fastapi.testclient import TestClient
-    from onenas import api, intake, scanner
+    from nasby import api, intake, scanner
     os.makedirs(f"{ROOT}/Taxes")
     _scan_image(f"{ROOT}/Taxes/w2.pdf", "FORM W-2 WAGE AND TAX STATEMENT")
     _text_pdf(f"{ROOT}/Taxes/1099.pdf", "Form 1099 with a real text layer, lots of letters here.")
@@ -113,7 +113,7 @@ def test_queue_from_web_and_api(nas):
 
 
 def test_auto_file_only_when_sure(nas):
-    from onenas import config, intake, scanner
+    from nasby import config, intake, scanner
     for n in ("a.txt", "b.txt"):
         open(f"{ROOT}/Inbox/{n}", "w").write(n)
     scanner.scan(nas)
@@ -173,7 +173,7 @@ def _mail(frm, subject, attach=(), mid=None, auth=None):
 
 
 def _mail_config(**kw):
-    from onenas import config
+    from nasby import config
     config.MAIL_ENABLED, config.MAIL_HOST, config.MAIL_USER, config.MAIL_PASSWORD = True, "imap.test", "u", "p"
     config.MAIL_FOLDER, config.MAIL_ONLY_UNREAD, config.MAIL_FROM, config.MAIL_AFTER = "INBOX", True, [], "read"
     for k, v in kw.items():
@@ -181,7 +181,7 @@ def _mail_config(**kw):
 
 
 def test_email_import(nas):
-    from onenas import db, mail
+    from nasby import db, mail
     _mail_config()
     pdf = b"%PDF-1.4 bill " + b"x" * 500
     logo = b"\x89PNG" + b"0" * 2000
@@ -219,7 +219,7 @@ def test_email_import(nas):
 
 def test_settings_and_mail_test_endpoint(nas):
     from fastapi.testclient import TestClient
-    from onenas import api, config
+    from nasby import api, config
     cl = client()
     v = cl.get("/api/settings").json()["values"]
     assert v["inbox_folder"] == "Inbox" and v["mail_password"] == {"set": False} and v["mail_after"] == "read"
@@ -237,7 +237,7 @@ def test_settings_and_mail_test_endpoint(nas):
 
 def test_sender_filter_cant_be_fooled():
     """A look-alike name or a forged From line doesn't pass the sender list."""
-    from onenas import mail
+    from nasby import mail
     _mail_config(MAIL_FROM=["duke-energy.com", "statements@", "alerts@bank.com", "homedepot"])
     ok = "mx.google.com; dkim=pass header.d=duke-energy.com; spf=pass smtp.mailfrom=duke-energy.com; dmarc=pass"
     good = lambda frm, auth=ok: mail.wanted(_mail(frm, "x", auth=auth))

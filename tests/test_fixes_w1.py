@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 @pytest.fixture()
 def cl():
     reset_db()
-    from onenas import config
+    from nasby import config
     for n in os.listdir(NAS) if os.path.isdir(NAS) else []:
         if n.startswith(("W1", "Users")):
             shutil.rmtree(os.path.join(NAS, n), ignore_errors=True)
@@ -27,7 +27,7 @@ def cl():
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -81,7 +81,7 @@ def test_the_web_names_only_the_lock_it_changes():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -96,7 +96,7 @@ def _file(rel, body=b"x", **cols):
 def test_ask_moves_to_a_folder_as_its_own_tip_says(cl):
     """"move all 2024 bills to Taxes" was answered as a question: only into, in and under were known."""
     import re
-    from onenas import ask_actions
+    from nasby import ask_actions
     assert ask_actions.parse("move all 2024 bills to Taxes") == {"kind": "move", "what": "2024 bills", "target": "Taxes"}
     assert ask_actions.parse("Please move my tax returns to the Documents/Taxes folder.") == {"kind": "move", "what": "tax returns", "target": "Documents/Taxes"}
     # the folder is what comes after the last "to": the files can have one of their own
@@ -122,7 +122,7 @@ def test_ask_moves_to_a_folder_as_its_own_tip_says(cl):
 
 def test_putting_something_together_is_a_question(cl):
     """Once "to" named a folder, "put together a list of everything I paid to Duke" was a move into one called Duke."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     for s in ("Put together a list of everything I paid to Duke", "can you put together a summary of my trip to Paris",
               "please put together a list of my bills in 2024", "put together everything in the category Home"):
         assert ask_actions.parse(s) is None, s
@@ -156,7 +156,7 @@ def test_ask_takes_the_years_between_two_as_well(cl):
 
 def test_ask_puts_files_in_a_category_when_asked_that_way(cl):
     """"Put the Home Depot receipts in the category Home" was taken for a move into a folder called "category Home"."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     assert ask_actions.parse("Put the Home Depot receipts in the category Home") == {"kind": "category", "what": "Home Depot receipts", "target": "Home"}
     assert ask_actions.parse("file everything from Duke under the category Receipts") == {"kind": "category", "what": "everything from Duke", "target": "Receipts"}
     assert ask_actions.parse("put all the manuals in category Manuals.") == {"kind": "category", "what": "manuals", "target": "Manuals"}
@@ -174,14 +174,14 @@ def test_ask_puts_files_in_a_category_when_asked_that_way(cl):
     p = r.json()["action"]
     assert p["kind"] == "category" and p["target"] == "Insurance" and p["ids"] == [sf]
     assert cl.post("/api/ask/apply", json={"text": text, "ids": p["ids"]}).json()["done"] == 1
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert c.execute("SELECT category FROM items WHERE id = %s", (sf,)).fetchone()["category"] == "Insurance"
     assert os.path.exists(os.path.join(NAS, "W1/In/policy.pdf"))            # and nothing moved
 
 
 def _tags(*ids):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["id"]: r["tags"] for r in c.execute("SELECT id, tags FROM items WHERE id = ANY(%s)", (list(ids),))}
 
@@ -234,7 +234,7 @@ def test_the_ask_page_sends_its_folder_with_a_change():
 def test_asking_again_gets_the_rest(cl, monkeypatch):
     """Past the most Ask changes in one go it said "ask again for the rest", and asking again found
     the same first files, saw they were done and said no files match."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     monkeypatch.setattr(ask_actions, "LIMIT", 2)
     os.makedirs(os.path.join(NAS, "W1/Bills"), exist_ok=True)
 
@@ -265,7 +265,7 @@ def test_asking_again_gets_the_rest(cl, monkeypatch):
 
 def test_undoing_an_ask_move_says_what_could_not_go_back(cl):
     """A file whose old place was taken meanwhile stayed where it was, and the card said "Undone." all the same."""
-    from onenas import db
+    from nasby import db
     jan = _file("W1/In/duke-jan.pdf", b"a", correspondent="Duke Energy", doc_type="bill", doc_date="2024-01-05", text_content="Duke Energy bill")
     feb = _file("W1/In/duke-feb.pdf", b"b", correspondent="Duke Energy", doc_type="bill", doc_date="2024-02-05", text_content="Duke Energy bill")
     os.makedirs(os.path.join(NAS, "W1/Bills"), exist_ok=True)
@@ -325,7 +325,7 @@ def test_ask_counts_every_file_it_could_not_change(cl):
 def test_undoing_an_ask_change_keeps_what_was_done_by_hand_since(cl):
     """Undo wrote each file's whole tag list (or category) back as it was before, and its mark with it:
     tags added or taken off by hand since were lost, and the AI was free to overwrite a hand-edited file."""
-    from onenas import db
+    from nasby import db
 
     def now(*ids):
         with db.connect() as c:
@@ -391,7 +391,7 @@ def test_undoing_an_ask_change_keeps_what_was_done_by_hand_since(cl):
 def test_two_ask_changes_undone_leave_no_mark(cl):
     """A tag, then a category, then both undone: the files stayed marked as edited by hand for good, so the AI and
     the rules passed them over from then on. The second change counted as something done since the first."""
-    from onenas import db
+    from nasby import db
 
     def now(*ids):
         with db.connect() as c:
@@ -434,7 +434,7 @@ def test_ask_changes_can_be_undone_in_any_order(cl):
     """Every card on the Ask page keeps its Undo, and the upper one is as near as the lower: with the earlier change
     undone first, files kept its mark for good, and of two categories the first one came back."""
     from itertools import permutations
-    from onenas import db
+    from nasby import db
 
     def now(*ids):
         with db.connect() as c:
@@ -476,7 +476,7 @@ def _ask(c, q="When is the Duke Energy bill due?"):
 
 def _ai_at(monkeypatch, url):
     """The AI's address for the rest of a test: also when a request reads the settings again."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "OLLAMA_URL", url)
     monkeypatch.setitem(config.SETTINGS, "ollama_url", ("OLLAMA_URL", lambda v: url, False))
 

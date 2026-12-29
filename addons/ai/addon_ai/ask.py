@@ -10,13 +10,13 @@ import requests
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import StreamingResponse
 
-from onenas import accounts, config, db, faces, organize, pictures, reading, scanner, sensitive, times
-from onenas.routes.common import _live_pairs, _taken_sql
-from onenas.routes.search import _reads_on
+from nasby import accounts, config, db, faces, organize, pictures, reading, scanner, sensitive, times
+from nasby.routes.common import _live_pairs, _taken_sql
+from nasby.routes.search import _reads_on
 
 from . import ollama
 
-log = logging.getLogger("onenas.ai")
+log = logging.getLogger("nasby.ai")
 router = APIRouter()
 
 CHAT_SYSTEM = """You answer questions about the user's own files on their NAS.

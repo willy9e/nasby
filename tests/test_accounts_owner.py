@@ -11,7 +11,7 @@ MAY = ["add", "organize", "delete", "share", "ask", "addons"]
 
 def _browser():
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     return TestClient(api.app)
 
@@ -19,7 +19,7 @@ def _browser():
 @pytest.fixture
 def new():
     """Nasby before anybody has made a password. The settings have to be read again, or it goes by the last test's."""
-    from onenas import config, db
+    from nasby import config, db
     reset_db()
     db.init()
     with db.connect() as c:
@@ -33,7 +33,7 @@ def new():
 
 @pytest.fixture
 def owner():
-    from onenas import config, db
+    from nasby import config, db
     reset_db()
     db.init()
     with db.connect() as c:
@@ -66,7 +66,7 @@ def test_name_and_password_are_made_together(new):
 
 @pytest.mark.parametrize("wrong", [{"name": ""}, {"login": ""}, {"login": "a/b"}, {"login": "x" * 41}, {"name": "x" * 61}, {"email": "maria"}, {"password": "short", "confirm": "short"}])
 def test_or_neither_is(new, wrong):
-    from onenas import auth, db
+    from nasby import auth, db
     r = new.post("/api/setup/password", json={"password": OWN, "confirm": OWN, "name": "Maria", "login": "maria", "email": "", **wrong})
     assert r.status_code == 400 and not auth.has_password()
     with db.connect() as c:
@@ -82,7 +82,7 @@ def test_an_older_app_makes_the_password_alone(new):
 
 # ---------------------------------------------------------------- signing in
 def test_every_way_the_owner_signs_in(owner):
-    from onenas import config, twofa
+    from nasby import config, twofa
     assert owner.put("/api/me", json={"name": "Maria", "login": "Maria", "email": ""}).status_code == 200
     for name in ("Maria", "maria", " MARIA ", "owner", "Owner", ""):
         assert signin(name, OWN).get("/api/me").json()["owner"], name
@@ -108,7 +108,7 @@ def test_one_name_is_one_persons(owner):
 
 
 def test_a_clash_from_a_backup_leaves_both_a_way_in(owner):
-    from onenas import db
+    from nasby import db
     make(owner, "Ann")
     with db.connect() as c:
         db.set_state(c, "owner_name", "Anna")
@@ -120,7 +120,7 @@ def test_a_clash_from_a_backup_leaves_both_a_way_in(owner):
 
 # ---------------------------------------------------------------- one's own details
 def test_saving_them_leaves_everything_else(owner):
-    from onenas import config, db, reset
+    from nasby import config, db, reset
     other = signin("", OWN)
     with db.connect() as c:
         c.execute("INSERT INTO passkeys (user_id, cred_id, public_key, sign_count, rp_id, name) VALUES (NULL, 'a', 'b', 0, 'x', 'Mine')")
@@ -217,7 +217,7 @@ def test_an_older_apps_form(owner):
 
 
 def test_what_was_shared_and_by_whom_has_the_persons_name(owner, monkeypatch, tmp_path):
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     (tmp_path / "Trip").mkdir()
     owner.put("/api/me", json={"name": "Maria", "login": "maria"})
@@ -232,7 +232,7 @@ def test_your_account_is_a_round_button_at_the_top_and_home_greets_by_name():
 
     from conftest import ROOT
     src = lambda n: open(f"{ROOT}/app/web/src/{n}", encoding="utf-8").read()
-    page = open(f"{ROOT}/app/onenas/static/index.html", encoding="utf-8").read()
+    page = open(f"{ROOT}/app/nasby/static/index.html", encoding="utf-8").read()
     bar = page[page.index('class="top-actions"'):page.index('id="mergetabs"')]
     assert re.findall(r'id="(\w+)"', bar) == ["updPill", "meBtn"]
     router, own = src("router.ts"), src("accounts-page.ts")

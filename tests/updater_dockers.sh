@@ -2,7 +2,7 @@
 # With real Docker (CI): the updater's own Docker tools against the Docker versions found on NASes
 # (Synology and older systems lag years behind). For each one it does what updater.sh does: list and
 # measure containers, build with an argument, start, rebuild and replace, then clean up.
-# Usage: bash tests/updater_dockers.sh onenas-updater:ci 20.10 24 29
+# Usage: bash tests/updater_dockers.sh nasby-updater:ci 20.10 24 29
 set -euo pipefail
 IMG=$1; shift
 T=$(mktemp -d); trap 'docker rm -f $(docker ps -aq --filter name=dind-) >/dev/null 2>&1 || true; rm -rf "$T"' EXIT

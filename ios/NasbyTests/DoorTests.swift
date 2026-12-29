@@ -49,7 +49,7 @@ final class DoorTests: XCTestCase {
         XCTAssertNil(Answering.asked.value.first?.value(forHTTPHeaderField: "Cookie"))
         // What's asked of a Nasby after that does
         _ = await problem { _ = try await c.config() }
-        XCTAssertEqual(Answering.asked.value.last?.value(forHTTPHeaderField: "Cookie"), "onenas_session=abc")
+        XCTAssertEqual(Answering.asked.value.last?.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc; \(Before.cookieName)=abc")
         // A router's own page, a missing one, one that wants a password
         for (status, body) in [(200, "<html></html>"), (404, ""), (401, "")] {
             let other = client(status, body)

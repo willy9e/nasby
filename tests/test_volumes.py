@@ -12,7 +12,7 @@ G = 1024 ** 3
 
 
 def _nas(tmp_path, monkeypatch, name, main, usage, lsblk=None):
-    from onenas import config, storage
+    from nasby import config, storage
     st = tmp_path / "storage"
     st.mkdir(parents=True, exist_ok=True)
     (st / "mountinfo").write_text(open(os.path.join(HERE, f"{name}.mountinfo")).read())
@@ -57,7 +57,7 @@ def test_ugreen_lists_every_volume_and_sets_the_system_apart(ugreen):
 
 def test_adding_the_volume_the_main_folder_is_in(ugreen, monkeypatch):
     cl, tmp = ugreen
-    from onenas import config, storage
+    from nasby import config, storage
     monkeypatch.setattr(storage, "request_apply", lambda want: None)
     r = cl.post("/api/storage/drives", json={"drives": [{"path": "/volume2", "name": "Volume2"}, {"path": "/volume4", "name": "NVMe"}]})
     assert r.status_code == 200, r.text
@@ -84,7 +84,7 @@ def test_volumes_show_even_when_their_devices_arent_known(tmp_path, monkeypatch)
     paths = [x["path"] for x in d["volumes"] if not x["system"]]
     assert {"/volume1", "/volume2", "/volume3", "/volume4"} <= set(paths)
     assert d["unknown"] == ["/volume1", "/volume2", "/volume3", "/volume4"]          # and System check says so
-    from onenas import health, selfcheck
+    from nasby import health, selfcheck
     monkeypatch.setattr(health, "info", lambda: {"drives": [{"name": "sda", "status": "ok"}]})
     r = selfcheck.drives()
     assert r["state"] == "warn" and "/volume1" in r["said"] and "Copy details" in r["fix"]
@@ -116,7 +116,7 @@ def test_volumes_show_even_when_their_devices_arent_known(tmp_path, monkeypatch)
 ])
 def test_other_systems_volumes(mp, fs, src, label, total, removable, system):
     """From how these systems lay out their disks (not yet from a real one of each: tests/nas is for those)."""
-    from onenas import storage
+    from nasby import storage
     why = storage.system_volume({"path": mp, "fstype": fs, "device": src, "label": label, "total": int(total * G), "removable": removable})
     assert bool(why) == system, (mp, why)
 
@@ -143,7 +143,7 @@ def test_labels_come_from_whichever_list_has_them(tmp_path, monkeypatch):
 def test_a_volume_twice_or_inside_another_is_refused(ugreen, monkeypatch):
     """Both would show the same files under two names, each of them a "copy" of the other."""
     cl, _ = ugreen
-    from onenas import config, storage
+    from nasby import config, storage
     asked = []
     monkeypatch.setattr(storage, "request_apply", asked.append)
 
@@ -165,7 +165,7 @@ def test_a_volume_and_one_inside_it_that_are_on_the_list_already_can_stay(ugreen
     """Such a pair could be added once. The pages send the whole list for every change: refusing the pair would refuse
     each of those, until one of the two is unticked, and that forgets its files."""
     cl, _ = ugreen
-    from onenas import config, db, storage
+    from nasby import config, db, storage
     asked = []
     monkeypatch.setattr(storage, "request_apply", asked.append)
     root, base, films = ({"path": p, "name": n} for p, n in (("/rootfs", "Root"), ("/rootfs/base", "Base"), ("/volume1", "Films")))

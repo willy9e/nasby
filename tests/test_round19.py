@@ -11,28 +11,28 @@ OTHER = "Another-Strong-Pass-88"
 
 @pytest.fixture()
 def cl():
-    from onenas import tasks
+    from nasby import tasks
     reset_db()
     tasks._now.clear(); tasks._did.clear(); tasks._counts.clear(); tasks._last_detail.clear()
     return client(addons=())
 
 
 def _add(name, **cols):
-    from onenas import db
+    from nasby import db
     cols = {"path": f"R19/{name}", "name": name, "ext": "." + name.rsplit(".", 1)[1], "size": 10, **cols}
     with db.connect() as c:
         c.execute(f"INSERT INTO items ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})", list(cols.values()))
 
 
 def _report(process, **over):
-    from onenas import db, tasks
+    from nasby import db, tasks
     with db.connect() as c:
         db.set_state(c, f"tasks:{process}", json.dumps({**tasks.snapshot(), "cpu": 50.0, "mem": 300_000_000, **over}))
         tasks.flush(c)
 
 
 def test_a_job_shows_while_it_runs_and_is_counted(cl):
-    from onenas import tasks
+    from nasby import tasks
     seen = {}
 
     def job():
@@ -57,7 +57,7 @@ def test_a_job_shows_while_it_runs_and_is_counted(cl):
 
 
 def test_waiting_says_why_and_how_long(cl, monkeypatch):
-    from onenas import db, tasks
+    from nasby import db, tasks
     for i in range(40):
         _add(f"x{i}.pdf", status="extracted")
     _add("bad.pdf", status="error")
@@ -74,7 +74,7 @@ def test_waiting_says_why_and_how_long(cl, monkeypatch):
 
 def test_counts_match_what_the_jobs_pick(cl, monkeypatch):
     """Each job, run until it says there's nothing left, leaves its count at zero."""
-    from onenas import background, db, faces, photo_text, similar, tasks
+    from nasby import background, db, faces, photo_text, similar, tasks
     monkeypatch.setattr(faces, "available", lambda: True)
     monkeypatch.setattr(background, "_make", lambda rows: 0)
     monkeypatch.setattr(background.os, "access", lambda *a: True)
@@ -93,7 +93,7 @@ def test_counts_match_what_the_jobs_pick(cl, monkeypatch):
 
 def test_owner_only_and_watching_doesnt_pause_work(cl):
     from fastapi.testclient import TestClient
-    from onenas import api, auth, background
+    from nasby import api, auth, background
     cl.post("/api/accounts", json={"name": "Kid", "password": OTHER, "role": "viewer"})
     auth.reset_limits(); kid = TestClient(api.app); kid.post("/api/login", json={"name": "Kid", "password": OTHER})
     assert kid.get("/api/tasks").status_code == 403 and kid.get("/api/tasks/now").status_code == 403
@@ -103,7 +103,7 @@ def test_owner_only_and_watching_doesnt_pause_work(cl):
 
 
 def test_container_numbers(monkeypatch):
-    from onenas import tasks
+    from nasby import tasks
     files = {"/sys/fs/cgroup/cpu.stat": "usage_usec 2500000\nuser_usec 1\n", "/sys/fs/cgroup/memory.current": "1000",
              "/sys/fs/cgroup/memory.stat": "anon 5\ninactive_file 400\n"}
 

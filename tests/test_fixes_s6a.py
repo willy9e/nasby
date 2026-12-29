@@ -20,7 +20,7 @@ NAS = "/tmp/nas2"
 @pytest.fixture()
 def fresh():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init()
     auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
@@ -35,12 +35,12 @@ def fresh():
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
 def _signin(name, pw=OTHER):
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     cl = _tc()
     r = cl.post("/api/login", json={"name": name, "password": pw})
@@ -51,7 +51,7 @@ def _signin(name, pw=OTHER):
 # ---------------------------------------------------------------- signed-in browsers
 def test_sign_out_everywhere_else(fresh):
     """It was taken for "sign out the browser called others", and refused as a bad session."""
-    from onenas import auth
+    from nasby import auth
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
     others = []
@@ -80,7 +80,7 @@ def test_sign_out_everywhere_else(fresh):
 def test_signing_the_others_out_counts_the_ones_on_the_list(fresh):
     """A sign-in that has run out stays in the database until somebody signs in again. It isn't on the list
     of signed-in browsers, but it was counted: "Signed out 3" with one other browser there."""
-    from onenas import auth, db
+    from nasby import auth, db
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
     auth.reset_limits()
@@ -187,7 +187,7 @@ def test_import_never_writes_outside_its_folders(imp):
     finally:
         shutil.rmtree(outside, ignore_errors=True)
     # and the place a file would go is checked as well, whatever its name was
-    from onenas import importer
+    from nasby import importer
     assert importer._stays("Takeout/Drive/a.txt", "Imports/Google Drive/a.txt")
     assert importer._stays("Takeout/Google Photos/a.jpg", "Photos/Imported/Google/2019/07/a.jpg")
     assert not importer._stays("Takeout/Drive/a.txt", "Users/Mom/a.txt")
@@ -231,7 +231,7 @@ def test_import_takes_every_export_ticked(imp):
 def test_an_import_cut_short_by_a_restart_says_so_and_can_go_again(imp):
     """The import is a thread of the web app and writes "running" in the database. After a restart in the
     middle nothing ever changed that: the page said Importing for ever, Stop did nothing, the exports stayed hidden."""
-    from onenas import db, importer
+    from nasby import db, importer
     c = imp
     with zipfile.ZipFile(os.path.join(NAS, "S6a", "takeout-20261201T000000Z-001.zip"), "w") as zf:
         zf.writestr("Takeout/Google Photos/Album A/IMG_0001.jpg", _jpeg())
@@ -265,7 +265,7 @@ def test_an_import_cut_short_by_a_restart_says_so_and_can_go_again(imp):
 def test_an_import_that_ends_while_its_state_is_read_stays_done(imp, monkeypatch):
     """The state was read first and looked at after. An import that ended between the two had written
     "done", and "Stopped when Nasby restarted" was written over it for good."""
-    from onenas import importer
+    from nasby import importer
     c = imp
     with zipfile.ZipFile(os.path.join(NAS, "S6a", "takeout-20261201T000000Z-001.zip"), "w") as zf:
         zf.writestr("Takeout/Drive/a.txt", b"a")
@@ -295,7 +295,7 @@ def test_an_import_is_on_the_page_once_its_started_and_can_be_stopped_at_once(im
     """The page asks how it's going as soon as the start is answered. "Running" was written by the job
     itself, some time after that; until then the page was told how the last import had ended, showed that
     and didn't look again. And a Stop pressed before the job had got going was forgotten."""
-    from onenas import importer
+    from nasby import importer
     c, real, go = imp, importer.run, threading.Event()
     assert _run(c, [_pack("takeout-1.zip", {"Takeout/Drive/1.txt": b"1"})])["state"] == "done"
 
@@ -483,7 +483,7 @@ def test_a_live_photo_and_its_clip_stay_together(imp):
     """A Live Photo is a photo and a short clip of the same name, and Nasby plays it when the two are in
     one folder. Only the photo has a record, or a date in it: it went to the month it was taken, and the
     clip to the export's month, where it was a video of its own."""
-    from onenas import db, extract
+    from nasby import db, extract
     c, year = imp, "Takeout/Google Photos/Photos from 2019"
     july, november = datetime(2019, 7, 4, 12), datetime(2019, 11, 20, 12)
     google = [
@@ -587,7 +587,7 @@ def test_two_iphone_photos_of_one_name_each_go_by_their_own_date(imp):
 
 def _unpacked(files):
     """Files of an export that was unpacked onto the NAS, and read into the index since."""
-    from onenas import db
+    from nasby import db
     for path, body in files.items():
         os.makedirs(os.path.dirname(os.path.join(NAS, path)), exist_ok=True)
         with open(os.path.join(NAS, path), "wb") as f:
@@ -657,7 +657,7 @@ def test_the_folder_the_archives_are_in_can_be_chosen_too(imp):
 def test_a_folder_with_only_archives_needs_no_room_of_its_own(imp, monkeypatch):
     """Once they're imported there's nothing left in it to import, and that fits on a full disk too."""
     from collections import namedtuple
-    from onenas import importer
+    from nasby import importer
     c, usage, free = imp, namedtuple("usage", "total used free"), [5 << 30, 1 << 20]
     os.makedirs(os.path.join(NAS, "S6a", "exports"))
     archive = _pack("exports/takeout-20261201T000000Z-001.zip", {"Takeout/Drive/a.txt": b"a"})
@@ -671,7 +671,7 @@ def test_a_folder_with_only_archives_needs_no_room_of_its_own(imp, monkeypatch):
 def test_every_unpacked_part_is_offered_and_every_failure_counted(imp):
     """What wasn't imported has to be said, in two more places. Of the parts of an export that had been
     unpacked only 20 were on the page, any 20; and with more than 50 files that failed, the page said 50 had."""
-    from onenas import db
+    from nasby import db
     c = imp
     folders = [*(f"S6a/takeout-20261201T000000Z-{n:03d}/Takeout" for n in range(1, 52)), "Takeout"]        # and one at the very top of the NAS
     with db.connect() as conn:
@@ -688,7 +688,7 @@ def test_every_unpacked_part_is_offered_and_every_failure_counted(imp):
 @pytest.fixture()
 def apps_dir(tmp_path, monkeypatch):
     reset_db()
-    from onenas import apps
+    from nasby import apps
     monkeypatch.setattr(apps, "STATE_DIR", str(tmp_path))
     (tmp_path / "apps").mkdir()
     (tmp_path / "updater-alive").write_text(str(int(time.time())))
@@ -702,7 +702,7 @@ def apps_dir(tmp_path, monkeypatch):
 def test_a_second_request_waits_for_the_first_to_be_taken(apps_dir, monkeypatch):
     """The updater takes one request file in each turn of its loop. A restart, then another restart or a log
     asked for before that, replaced the first: it was never done, though the page had said Restarting."""
-    from onenas import apps
+    from nasby import apps
     c, tmp = apps_dir
     req = tmp / "apps-request.json"
     asked = lambda: {k: v for k, v in json.loads(req.read_text()).items() if k != "at"}
@@ -765,7 +765,7 @@ def cl():
 def test_a_refused_settings_page_saves_nothing(cl, monkeypatch):
     """A page's fields go in one request, in the page's order. One wrong field was answered with an error,
     but the fields above it were saved already and the ones below it weren't."""
-    from onenas import config
+    from nasby import config
     for attr in ("ABOUT", "TRASH_DAYS", "BACKUP_WARN_DAYS", "SMTP_PASSWORD"):       # as they were, for the tests after this one
         monkeypatch.setattr(config, attr, getattr(config, attr))
     before = cl.get("/api/settings").json()["values"]

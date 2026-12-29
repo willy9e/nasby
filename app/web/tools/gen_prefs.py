@@ -1,4 +1,4 @@
-"""Write app/web/src/prefs-types.ts from the server's list of interface options (app/onenas/prefs.py).
+"""Write app/web/src/prefs-types.ts from the server's list of interface options (app/nasby/prefs.py).
 
 tests/test_prefs.py fails when the file is out of date: run
     python app/web/tools/gen_prefs.py
@@ -14,8 +14,8 @@ OUT = os.path.join(APP, "web", "src", "prefs-types.ts")
 
 def render() -> str:
     sys.path.insert(0, APP)
-    from onenas import prefs
-    lines = ["// Made by web/tools/gen_prefs.py from app/onenas/prefs.py. Don't edit by hand.", "", "export interface PrefValues {"]
+    from nasby import prefs
+    lines = ["// Made by web/tools/gen_prefs.py from app/nasby/prefs.py. Don't edit by hand.", "", "export interface PrefValues {"]
     for key, (kind, _, d) in prefs.SPEC.items():
         ts = {"bool": "boolean", "int": "number", "str": "string", "list": "string[]", "dictstr": "Record<string, string>",
               "dictint": "Record<string, number>"}.get(kind) or " | ".join(json.dumps(x) for x in d)

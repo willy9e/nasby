@@ -21,7 +21,7 @@ WIDE, ARABIC, PERSIAN, HINDI = "\uff10", "\u0660", "\u06f0", "\u0966"        # t
 def env(monkeypatch):
     """The owner, signed in, on a NAS with an email account to send with; and the emails it sent."""
     reset_db()
-    from onenas import auth, config, db, mailer
+    from nasby import auth, config, db, mailer
     db.init()
     auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
@@ -42,12 +42,12 @@ def env(monkeypatch):
 def _tc(**kw):
     """A browser that isn't signed in. What goes wrong on the NAS reaches it as it would a real one: as a 500."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, raise_server_exceptions=False, **kw)
 
 
 def _state(key, value=""):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, key, value)
 
@@ -65,7 +65,7 @@ def _typed(code, zero):
 def test_an_emailed_code_typed_with_other_digits_is_the_code_it_is(env):
     """A Japanese or Chinese keyboard writes wide digits, an Arabic, Persian or Hindi one its own. A code typed
     with those was called wrong and counted as a wrong try, and five of them lock the address out."""
-    from onenas import auth
+    from nasby import auth
     cl, sent = env
     assert cl.post("/api/reset/email", json={"email": "me@example.org", "password": GOOD}).status_code == 200
     code = _emailed(sent)
@@ -91,7 +91,7 @@ def test_an_emailed_code_typed_with_other_digits_is_the_code_it_is(env):
 def _two_step(cl):
     """Turns two-step sign-in on. Answers the code for now (typed with the digits that begin at `zero`), one that's
     wrong whenever it's tried, and the recovery codes."""
-    from onenas import twofa
+    from nasby import twofa
     secret = cl.post("/api/security/2fa/start", json={"password": GOOD}).json()["secret"]
     step = lambda: int(time.time()) // twofa.STEP
 
@@ -108,7 +108,7 @@ def _two_step(cl):
 def test_a_two_step_code_typed_with_other_digits_is_the_code_it_is(env):
     """The authenticator app's code typed with those digits passed for six digits, and comparing it then failed: a
     server error, for the right code and for a wrong one."""
-    from onenas import auth
+    from nasby import auth
     cl, sent = env
     code, wrong, _ = _two_step(cl)
     pictures = "\u2776\u2777\u2778\u2779\u277a\u277b"      # 1 to 6 in black circles: they count as digits, and no keyboard's
@@ -139,7 +139,7 @@ def test_a_two_step_code_typed_with_other_digits_is_the_code_it_is(env):
 
 
 def test_two_step_sign_in_is_turned_on_with_a_code_typed_with_other_digits(env):
-    from onenas import twofa
+    from nasby import twofa
     cl, _ = env
     secret = cl.post("/api/security/2fa/start", json={"password": GOOD}).json()["secret"]
     now = lambda: twofa.code_at(secret, int(time.time()) // twofa.STEP)
@@ -152,7 +152,7 @@ def test_two_step_sign_in_is_turned_on_with_a_code_typed_with_other_digits(env):
 
 def test_a_recovery_code_typed_on_another_keyboard_is_the_code_it_is(env):
     """It goes into the same box, and was called wrong the same way: a wrong try, though it was right."""
-    from onenas import auth
+    from nasby import auth
     cl, _ = env
     _, _, recovery = _two_step(cl)
     enter = lambda typed: _tc().post("/api/login", json={"password": GOOD, "code": typed})
@@ -199,7 +199,7 @@ def _keys(who):
 
 
 def _signin(name):
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     t = _tc()
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -298,7 +298,7 @@ def test_a_file_sent_under_a_name_the_nas_doesnt_take_arrives(cl):
     assert r.status_code == 200 and re.fullmatch(r"From Kit- -old- phone- [\d. -]+\.pdf", r.json()["name"]), r.text
     # a name with nothing wrong is kept to the letter, and what can't be put right is refused as before
     assert body("Übersicht (2) & more, 100% #1.pdf").json()["name"] == "Übersicht (2) & more, 100% #1.pdf"
-    assert body(".onenas-upload-x.pdf").status_code == 400
+    assert body(".nasby-upload-x.pdf").status_code == 400
     assert len(there()) == 4
 
 

@@ -14,7 +14,7 @@ import docs  # noqa: E402
 
 
 def _marks(part):
-    from onenas import facts
+    from nasby import facts
     right = asked = wrong = 0
     for d in part:
         r = {k: v for k, v in facts.read(d).items() if k != "suggested_folder"}
@@ -28,7 +28,7 @@ def test_rules_read_common_papers_and_dont_guess():
     assert right >= asked - 1 and wrong == 0, (right, asked, wrong)
     right, asked, wrong = _marks(docs.D[docs.UNSEEN:])         # written after the rules: mostly blanks, never a wrong amount
     assert wrong <= 1 and right >= asked * 0.5, (right, asked, wrong)
-    from onenas import facts
+    from nasby import facts
     for d in docs.D:
         a = facts.read(d)["amount"]
         assert a is None or a == d["want"].get("amount"), d["name"]
@@ -40,7 +40,7 @@ def test_rules_read_common_papers_and_dont_guess():
 @pytest.fixture()
 def nas0(monkeypatch, tmp_path):
     """A NAS without any AI, with a stand-in for the meaning model (one number per word it knows)."""
-    from onenas import config, meaning, reading
+    from nasby import config, meaning, reading
     reset_db()
     monkeypatch.setattr(config, "OLLAMA_URL", "")
     monkeypatch.setitem(config.SETTINGS, "ollama_url", ("OLLAMA_URL", lambda v: "", False))
@@ -67,8 +67,8 @@ BILL = "PIEDMONT POWER & LIGHT\nStatement date March {m}, 2026\nEnergy charge 1,
 
 
 def test_files_are_read_and_filed_without_an_ai(nas0):
-    from onenas import db, reading
-    from onenas import config
+    from nasby import db, reading
+    from nasby import config
     os.makedirs(os.path.join(config.DATA_ROOT, "Documents"), exist_ok=True)      # a move only goes into a folder that's there
     with db.connect() as c:
         for m in range(1, 5):
@@ -90,7 +90,7 @@ def test_files_are_read_and_filed_without_an_ai(nas0):
 
 
 def test_files_read_before_meaning_was_on_follow(nas0, monkeypatch):
-    from onenas import db, meaning, reading
+    from nasby import db, meaning, reading
     with db.connect() as c:
         monkeypatch.setattr(meaning, "ready", lambda: False)
         i = _add(c, "a/bill.pdf", BILL.format(m=3))
@@ -103,7 +103,7 @@ def test_files_read_before_meaning_was_on_follow(nas0, monkeypatch):
 
 
 def test_the_ai_comes_first_and_rules_fill_its_blanks(monkeypatch):
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     reset_db()
     c0 = client()
     monkeypatch.setattr(meaning, "ready", lambda: False)
@@ -131,7 +131,7 @@ def test_the_ai_comes_first_and_rules_fill_its_blanks(monkeypatch):
 
 
 def test_a_nas_that_used_ollama_gets_the_add_on(monkeypatch):
-    from onenas import addons, config, db, reading
+    from nasby import addons, config, db, reading
     reset_db()
     client(addons=())
     with db.connect() as c:
@@ -147,9 +147,9 @@ def test_a_nas_that_used_ollama_gets_the_add_on(monkeypatch):
 
 
 def test_running_the_ai_on_the_nas(monkeypatch, tmp_path):
-    from onenas import config, db, meaning
+    from nasby import config, db, meaning
     reset_db()
-    import onenas.api  # noqa: F401
+    import nasby.api  # noqa: F401
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     for k in ("OLLAMA_URL", "OLLAMA_MODEL", "VISION_MODEL", "SENSITIVE_CHECK"):
         monkeypatch.setattr(config, k, getattr(config, k))        # put back afterwards
@@ -187,7 +187,7 @@ def test_running_the_ai_on_the_nas(monkeypatch, tmp_path):
 
 
 def test_photo_tags(nas0, monkeypatch):
-    from onenas import config, db, photo_tags, pictures
+    from nasby import config, db, photo_tags, pictures
     monkeypatch.setattr(config, "PICTURE_SEARCH", True); monkeypatch.setattr(pictures, "ready", lambda: True)
     keys = list(photo_tags.THINGS)
 
@@ -207,7 +207,7 @@ def test_photo_tags(nas0, monkeypatch):
 
 
 def test_words_become_the_right_tokens(tmp_path, monkeypatch):
-    from onenas import meaning
+    from nasby import meaning
     vocab = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "roof", "##ing", "##er", "cafe", ",", "paid", "the"]
     (tmp_path / meaning.FILES["words"][1]).write_text("\n".join(vocab)); monkeypatch.setenv("MEANING_MODEL", str(tmp_path)); meaning._vocab.cache_clear()
     assert meaning.tokens("Paid the ROOFER, Café xyz") == [2, 9, 10, 4, 6, 8, 7, 1, 3] and len(meaning.tokens("roof " * 2000)) == meaning.LONGEST
@@ -232,7 +232,7 @@ Python, SQL, Spark
 
 
 def test_a_resume_is_a_resume():
-    from onenas import config, facts
+    from nasby import config, facts
     r = facts.read({"name": "Jordan_Resume_DE.pdf", "kind": "pdf", "text_content": RESUME}, ["Northwind Insurance Company"])
     assert "resume" in config.DOC_TYPES
     assert (r["doc_type"], r["correspondent"], r["title"], r["category"]) == ("resume", "Jordan Avery", "Resume - Jordan Avery", "Work")

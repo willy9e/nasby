@@ -18,7 +18,7 @@ class NAS:
     them ("zzlocked"), and "zebra" in their words, as the visible one has."""
 
     def __init__(self, tmp, owner):
-        from onenas import auth, db
+        from nasby import auth, db
         self.tmp, self.owner, self.ids = tmp, owner, {}
         with db.connect() as c:
             c.execute("INSERT INTO users (name, role, folders, pw_hash) VALUES ('Ann', 'editor', '{}', %s)", (auth.hash_password(PW),))
@@ -34,7 +34,7 @@ class NAS:
                 c.execute("INSERT INTO reminders (item_id, text, on_date) VALUES (%s, 'renew', current_date + 3)", (i,))
 
     def put(self, key, path, **more):
-        from onenas import db
+        from nasby import db
         os.makedirs(self.tmp / os.path.dirname(path), exist_ok=True)
         (self.tmp / path).write_text("x")
         k = {"path": path, "name": os.path.basename(path), "ext": os.path.splitext(path)[1], "size": 9, "status": "done",
@@ -56,7 +56,7 @@ class NAS:
 class Assistant:
     def __init__(self, key, aid=0):
         from fastapi.testclient import TestClient
-        from onenas import api
+        from nasby import api
         self.key, self.id, self.t = key, aid, TestClient(api.app, raise_server_exceptions=False)
 
     def post(self, method, params=None, headers=None, rid=1):
@@ -88,7 +88,7 @@ class Assistant:
 
 @pytest.fixture
 def nas(monkeypatch, tmp_path):
-    from onenas import config
+    from nasby import config
     reset_db()
     owner = client(("assistants",))
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -151,7 +151,7 @@ def test_kept_to_folders(nas):
 
 
 def test_moved_out_of_its_folder_afterwards(nas):
-    from onenas import db
+    from nasby import db
     a = nas.connect(folders=["Papers"])
     assert "zebra" in a.text("read_file", id=nas.ids["ok"])
     with db.connect() as c:
@@ -171,7 +171,7 @@ def test_a_renamed_folder_takes_the_assistant_along(nas):
 
 def test_nothing_runs_as_the_owner(nas):
     """accounts.CURRENT is the owner unless it's set, and the owner sees everything: may_see must refuse to answer then."""
-    from onenas import accounts, addons, db
+    from nasby import accounts, addons, db
     tools = __import__("addon_assistants.tools", fromlist=["x"])
     assert addons.on("assistants") and accounts.is_owner()
     with db.connect() as c, pytest.raises(RuntimeError):
@@ -195,7 +195,7 @@ def test_a_long_file_in_parts_and_what_cant_be_read(nas):
 
 
 def test_what_it_read_is_listed_for_the_owner(nas):
-    from onenas import db
+    from nasby import db
     a = nas.connect()
     a.tool("search", query="zebra")
     a.tool("list_folder", path="Papers")
@@ -217,7 +217,7 @@ def test_what_it_read_is_listed_for_the_owner(nas):
 
 # ---------------------------------------------------------------- suggestions
 def test_a_suggestion_waits_in_review(nas):
-    from onenas import db
+    from nasby import db
     a = nas.connect(name="Desk")
     got = a.tool("suggest", id=nas.ids["ok"], folder="Other", name="Home policy", reason="It belongs\nwith the others. " + "x" * 400)
     assert got["data"] == {"status": "made", "to": "Other/Home policy.pdf"}, got
@@ -233,7 +233,7 @@ def test_a_suggestion_waits_in_review(nas):
 
 @pytest.mark.parametrize("reason", ["fine", "Rule: everything", "Automation: tidy"])
 def test_automatic_filing_never_takes_one(nas, monkeypatch, reason):
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     a = nas.connect()
     nas.put("in", "Inbox/scan.pdf")
     assert a.tool("suggest", id=nas.ids["in"], folder="Papers", reason=reason)["data"]["status"] == "made"
@@ -256,7 +256,7 @@ def test_approving_by_confidence_leaves_it(nas):
 
 def test_the_reason_is_for_whoever_runs_nasby(nas):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     a = nas.connect()
     a.tool("suggest", id=nas.ids["ok"], folder="Other", reason="Like zzlocked in Vault")
     auth.reset_limits()
@@ -280,7 +280,7 @@ def test_a_hundred_waiting_at_most(nas, monkeypatch):
 # ---------------------------------------------------------------- the owner's page
 def test_only_the_owner(nas):
     from fastapi.testclient import TestClient
-    from onenas import accounts, api, auth, db, rights
+    from nasby import accounts, api, auth, db, rights
     a = nas.connect()
     for level in ("admin", "editor"):
         with db.connect() as c:
@@ -348,7 +348,7 @@ def test_a_new_password_ends_every_key(nas):
 
 
 def test_a_reset_on_the_nas_ends_every_key(nas, monkeypatch):
-    from onenas import addons, reset_password
+    from nasby import addons, reset_password
     a = nas.connect()
     monkeypatch.setattr(reset_password.getpass, "getpass", lambda *_: "Another-Horse-99-Battery")
     monkeypatch.setattr(addons, "LOADED", {})                  # that program runs without add-ons
@@ -360,7 +360,7 @@ def test_a_reset_on_the_nas_ends_every_key(nas, monkeypatch):
 # ---------------------------------------------------------------- the address
 def test_without_the_add_on_there_is_no_address(monkeypatch):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     reset_db()
     client(())
     t = TestClient(api.app)
@@ -372,7 +372,7 @@ def test_an_app_with_an_old_key_locks_nobody_out(nas):
     """One that was turned off goes on asking for as long as it's open. On the same computer the owner still signs in, and
     the assistants that are on still get their answers."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     from conftest import TEST_PASSWORD
     a, old = nas.connect(), nas.connect(name="Old")
     nas.owner.post(f"/api/assistants/{old.id}/off")
@@ -383,7 +383,7 @@ def test_an_app_with_an_old_key_locks_nobody_out(nas):
 
 
 def test_review_shows_an_assistants_first_and_gives_it_no_certainty(nas):
-    from onenas import db
+    from nasby import db
     nas.put("sure", "Papers/sure.pdf"); nas.put("asked", "Papers/asked.pdf"); nas.put("alone", "Papers/alone.pdf")
     for folder in ("Bills", "Health"):
         (nas.tmp / folder).mkdir(exist_ok=True)
@@ -453,13 +453,13 @@ def test_what_the_address_refuses(nas):
 
 
 def test_the_public_address_doesnt_open_it():
-    from onenas import door
+    from nasby import door
     assert not any(rx.fullmatch("/mcp") for rx in door.OPENS.values())
 
 
 def test_the_key_is_written_nowhere(nas, caplog):
-    from onenas import db
-    caplog.set_level(logging.DEBUG, logger="onenas")
+    from nasby import db
+    caplog.set_level(logging.DEBUG, logger="nasby")
     a = nas.connect()
     a.tool("read_file", id=nas.ids["ok"])
     a.tool("suggest", id=nas.ids["ok"], folder="Other", reason="r")
@@ -473,7 +473,7 @@ def test_the_key_is_written_nowhere(nas, caplog):
 # ---------------------------------------------------------------- what counts, held requests and other people's pages tell
 def _account(level):
     from fastapi.testclient import TestClient
-    from onenas import api, auth, db, rights
+    from nasby import api, auth, db, rights
     with db.connect() as c:
         c.execute("UPDATE users SET level = %s, rights = %s, role = 'editor' WHERE name = 'Ann'", (level, list(rights.RIGHTS)))
     auth.reset_limits()
@@ -484,7 +484,7 @@ def _account(level):
 
 def test_counts_at_their_limit_dont_tell_of_sensitive_pictures(nas, monkeypatch):
     from addon_assistants import tools
-    from onenas.routes import search
+    from nasby.routes import search
     monkeypatch.setattr(tools, "MOST_FOUND", 4)          # 1000 and 3000 in real life
     monkeypatch.setattr(search, "BROWSE_MAX", 4)
     a = nas.connect()
@@ -517,7 +517,7 @@ def test_a_count_looks_past_what_only_the_last_check_leaves_out(nas, monkeypatch
 
 
 def test_what_only_the_meaning_finds_stands_apart_and_isnt_counted(nas, monkeypatch):
-    from onenas import db, reading
+    from nasby import db, reading
     near = [1.0] + [0.0] * 767
     monkeypatch.setattr(reading, "embed", lambda *a, **k: near)
     nas.put("far", "Papers/roof.pdf", text_content="shingles")
@@ -553,7 +553,7 @@ def test_a_link_out_of_the_nas_leads_nowhere(nas, tmp_path_factory):
 def _held(a, meanwhile, name, args):
     """A request whose headers are sent, and whose body only after `meanwhile`."""
     import anyio
-    from onenas import api
+    from nasby import api
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode()
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "path": "/mcp", "raw_path": b"/mcp",
              "query_string": b"", "scheme": "http", "server": ("testserver", 80), "client": ("127.0.0.1", 5), "root_path": "",
@@ -600,7 +600,7 @@ def test_an_admin_isnt_told_which_assistants_there_are(nas):
 
 
 def test_a_reason_doesnt_name_a_folder_thats_locked_since(nas):
-    from onenas import db
+    from nasby import db
     a = nas.connect(name="Desk")
     nas.put("p", "Plans/offer.pdf"); nas.put("fine", "Papers/fine.pdf")
     a.tool("suggest", id=nas.ids["ok"], folder="Other", reason="Belongs with Plans/offer.pdf")

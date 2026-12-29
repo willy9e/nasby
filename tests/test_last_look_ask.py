@@ -65,7 +65,7 @@ def test_a_month_is_of_the_year_the_question_is_about(ai):  # noqa: F811
 
 def test_a_year_that_isnt_that_of_the_month_leaves_the_month_alone():
     """A car's year, a tax year, and one that something is compared with: "the 2019 Honda in May" was paid for this May."""
-    from onenas import times
+    from nasby import times
     for said, year in (("the 2019 Honda in May", 2019), ("my 2024 taxes in May", 2024), ("gas in May compared to 2024", 2024), ("gas in 2024 except in May", 2024), ("gas in May vs 2024", 2024)):
         years, days, _rest = times.read(None, said, date(2026, 6, 15))
         assert (years, days) == ({year}, [(date(2026, 5, 1), date(2026, 5, 31))]), said
@@ -114,7 +114,7 @@ def test_a_paper_called_today_and_a_street_called_may_are_no_times(ai):  # noqa:
         t = next((x["totals"] for x in _ask(ai, q) if "totals" in x), {})
         assert (t.get("sum"), t.get("days")) == (amount, []), q
     # and a day is still one with a capital, too
-    from onenas import times
+    from nasby import times
     for q in ("Today I paid how much for gas?", "How much did I spend Today on gas?", "How much did I Today spend on gas?", "how much did I spend on gas at Shell today"):
         assert times.read(None, q, date(2026, 6, 15))[1] == [(date(2026, 6, 15), date(2026, 6, 15))], q
 
@@ -158,7 +158,7 @@ def test_january_to_june_needs_no_from_before_it(ai):  # noqa: F811
 @pytest.fixture()
 def new_york(ai, monkeypatch):  # noqa: F811
     """The NAS's own clock is New York's, and its database's is Greenwich's, as it is on every NAS."""
-    from onenas import db
+    from nasby import db
     with monkeypatch.context() as m:
         m.setenv("TZ", "America/New_York")
         m.setenv("PGTZ", "UTC")
@@ -206,7 +206,7 @@ def test_a_name_too_short_to_look_for_doesnt_mean_every_file(ai):  # noqa: F811
 def _one_turn(monkeypatch):
     """One turn of the worker's quick loop, as it really goes, with the jobs that take a while only written down: which of them had
     their turn, and what the loop broke off over."""
-    from onenas import tasks, worker
+    from nasby import tasks, worker
     seen, broke, naps = [], [], []
 
     class Enough(BaseException):
@@ -247,7 +247,7 @@ def _one_turn(monkeypatch):
 def test_the_other_jobs_go_on_while_the_ai_is_away(ai, monkeypatch):  # noqa: F811
     """With search by meaning by the AI's own model, a snapshot or an empty document that waited for its computer broke off the
     worker's quick loop at every turn. Nothing after it was done until the computer was on again: no small pictures, no faces, no photo search."""
-    from onenas import config, db, meaning
+    from nasby import config, db, meaning
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(config, "OLLAMA_URL", "http://127.0.0.1:9")        # nobody's there
     empty = _file("Docs/empty.docx", status="extracted")
@@ -268,7 +268,7 @@ def test_the_other_jobs_go_on_while_the_ai_is_away(ai, monkeypatch):  # noqa: F8
 def test_files_wait_while_the_ais_address_sends_in_circles(ai, monkeypatch, at):  # noqa: F811
     """A router's sign-in page that sends whoever has no cookie of its own back to itself: the files failed one after another,
     "ai: Exceeded 30 redirects.", though something else than Ollama was at the address."""
-    from onenas import config, meaning
+    from nasby import config, meaning
     monkeypatch.setattr(meaning, "ready", lambda: False)
     url = at(lambda h, sent: _sends(b"", 302, Location=h.path)(h, sent))
     monkeypatch.setattr(config, "OLLAMA_URL", url)

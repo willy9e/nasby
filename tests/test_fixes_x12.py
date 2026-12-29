@@ -41,7 +41,7 @@ def _holds(drive, files):
 
 def _alarm(monkeypatch, files=2):
     """What the alarm for a lot of changes at once says after a scan, and whether the copies are on hold then."""
-    from onenas import changes, config, db
+    from nasby import changes, config, db
     monkeypatch.setattr(config, "MASS_CHANGE", files)
     with db.connect() as c:
         return changes.watch(c), changes.held(c)
@@ -75,7 +75,7 @@ def test_another_disk_under_a_volumes_name_sets_off_no_alarm(nas, updater, drive
 def test_the_old_disk_is_watched_for_as_long_as_its_the_one_thats_there(nas, updater, drive, monkeypatch, why):
     """Another disk was chosen, and Nasby still runs with the one before: what's deleted from that is news as ever. It can
     stay that way for weeks, when nobody looks at Drives & folders again."""
-    from onenas import changes, db
+    from nasby import changes, db
     updater()
     _mounted(T7, SDD)
     assert _choose(nas, (SDD, "T7")).status_code == 200
@@ -125,7 +125,7 @@ def test_a_volume_docker_refuses_doesnt_keep_the_watch_off_another_new_one(nas, 
 @pytest.mark.parametrize("sub", [None, "T7"])
 def test_a_drive_pulled_out_during_a_scan_keeps_its_files(nas, updater, drive, monkeypatch, sub):
     """The scan had met some of them by then. The others left the index with their tags, and counted as deleted."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     updater()
     with db.connect() as c:
         c.execute("UPDATE items SET tags = '{holiday}' WHERE path LIKE 'T7/%'")
@@ -152,7 +152,7 @@ def test_a_drive_pulled_out_during_a_scan_keeps_its_files(nas, updater, drive, m
 
 
 def test_two_volumes_that_trade_names_set_off_no_alarm(nas, updater, drive, monkeypatch):
-    from onenas import config, db
+    from nasby import config, db
     mounted, real = [drive.top, os.path.join(config.DATA_ROOT, "Films")], os.path.ismount
     monkeypatch.setattr(os.path, "ismount", lambda p: str(p) in mounted or real(p))
     _mounted(T7, SDD)
@@ -172,8 +172,8 @@ def test_two_volumes_that_trade_names_set_off_no_alarm(nas, updater, drive, monk
     assert _alarm(monkeypatch) == (None, None)
 
 
-def test_the_same_stick_mounted_somewhere_else_keeps_what_onenas_knows(nas, updater, drive):
-    from onenas import db
+def test_the_same_stick_mounted_somewhere_else_keeps_what_nasby_knows(nas, updater, drive):
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET tags = '{holiday}' WHERE path = 'T7/a.txt'")
     _mounted(SDD)
@@ -225,7 +225,7 @@ def test_the_volume_the_main_folder_is_a_part_of_can_go_back_on_too(tmp_path, mo
     """Unticked by mistake, the volume that the main folder is a part of couldn't go back on under its name until Nasby had
     started again. os.path.ismount goes by the filesystem's number, which is the same for both, so its folder with your
     files in it looked like a folder of somebody's. The container's own list of mounts tells them apart."""
-    from onenas import config, storage
+    from nasby import config, storage
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     full = str(tmp_path / "Pool")
     os.makedirs(full)
@@ -322,14 +322,14 @@ def box(tmp_path):
 
 
 FILMS = T7 + "2"
-# Nasby is running while $HOME/onenas is there: with the version it was started with, and the volumes it has mounted.
+# Nasby is running while $HOME/nasby is there: with the version it was started with, and the volumes it has mounted.
 # $DEAD is in the line of a drive that was pulled out: Docker says $SAYS, and by then it has stopped what was running.
 # $HOME/stopped is there once it's down: with what Docker said, or empty when somebody stopped it.
-ONENAS = """
+NASBY = """
 start() {
-  rm -f "$HOME/onenas" "$HOME/stopped"
+  rm -f "$HOME/nasby" "$HOME/stopped"
   if [ -n "$DEAD" ] && grep -q "$DEAD" "$ST/drives.compose.yml"; then echo "$SAYS" >&2; echo "$SAYS" > "$HOME/stopped"; exit 1; fi
-  { cat VERSION; echo; jq -r '.services.web.volumes[]?.source' "$ST/drives.compose.yml"; } > "$HOME/onenas"
+  { cat VERSION; echo; jq -r '.services.web.volumes[]?.source' "$ST/drives.compose.yml"; } > "$HOME/nasby"
 }
 case "$*" in
   *--build*|"compose build "*) [ "$(cat BUILDS)" = yes ] || { echo "ERROR: failed to solve: exit code 1" >&2; exit 1; } ;;
@@ -337,8 +337,8 @@ esac
 case "$*" in
   "compose up "*w*|"compose restart "*|"restart c1"|"restart onenas-web-1") cd "$APP"; start ;;
   "compose run "*) [ -z "$DEAD" ] || ! grep -q "$DEAD" "$ST/drives.compose.yml" || { echo "$SAYS" >&2; exit 1; } ;;
-  "compose exec "*) [ ! -f "$HOME/tools-broken" ] || { rm "$HOME/tools-broken"; exit 1; }; [ -f "$HOME/onenas" ] ;;
-  "compose ps -q --status running "*) [ ! -f "$HOME/onenas" ] || printf 'c1\\nc2\\nc3\\n' ;;
+  "compose exec "*) [ ! -f "$HOME/tools-broken" ] || { rm "$HOME/tools-broken"; exit 1; }; [ -f "$HOME/nasby" ] ;;
+  "compose ps -q --status running "*) [ ! -f "$HOME/nasby" ] || printf 'c1\\nc2\\nc3\\n' ;;
   "compose ps -q "*) echo c1 ;;
   "ps -a --format "*Names*) echo onenas-web-1 ;;
   "compose config "*) echo '{"name": "onenas"}' ;;
@@ -355,10 +355,10 @@ esac
 @pytest.fixture()
 def volumes(box, nas, monkeypatch):
     """That NAS with two volumes on the list, both mounted in Nasby: T7 and Films, two USB drives."""
-    from onenas import storage
+    from nasby import storage
     (box.st / "storage").mkdir()
     monkeypatch.setattr(storage, "STATE_DIR", str(box.st))
-    box.docker(ONENAS)
+    box.docker(NASBY)
     _mounted(T7, FILMS)
     assert _choose(nas, (T7, "T7"), (FILMS, "Films")).status_code == 200
     box.turn()
@@ -368,7 +368,7 @@ def volumes(box, nas, monkeypatch):
 
 def _runs(box):
     """The version of Nasby that's running, and the volumes it has; None when it's down."""
-    f = box.at / "onenas"
+    f = box.at / "nasby"
     return f.read_text().split("\n")[:-1] if f.exists() else None
 
 
@@ -382,7 +382,7 @@ REFUSED = f"Error response from daemon: error while creating mount source path '
 
 
 @pytest.mark.parametrize("does", ["an update", "an update that doesn't build", "the refresh", "a refresh that goes back", "a restart", "a restart on the Apps page", "a restart because it hangs", "the graphics chip"])
-def test_a_drive_that_docker_refuses_doesnt_keep_onenas_down(volumes, nas, does):
+def test_a_drive_that_docker_refuses_doesnt_keep_nasby_down(volumes, nas, does):
     """T7 was pulled out, or is a network share that went away: its mount is still there and dead. Docker refuses to start
     a container with it, and by then has stopped the one that was running. Nasby stayed down, with nothing to say why."""
     version = "v1"
@@ -429,7 +429,7 @@ def test_only_the_volume_that_docker_names_is_left_out(volumes, nas):
     assert _runs(volumes) == ["v1"] and pending and error == REFUSED
 
 
-def test_onenas_starts_without_volumes_when_nothing_else_helps(volumes, nas):
+def test_nasby_starts_without_volumes_when_nothing_else_helps(volumes, nas):
     """Docker doesn't say which one it is."""
     volumes.update_to("v2")
     volumes.turn(DEAD="@usb", SAYS="Error response from daemon: invalid argument")
@@ -453,10 +453,10 @@ def test_a_dead_volume_doesnt_keep_the_others_out_of_a_new_choice(volumes, nas):
     assert _runs(volumes) == ["v1", T7, FILMS, SDD] and (st["pending"], st["error"]) == (False, None)
 
 
-def test_when_the_nas_comes_on_onenas_starts_too(volumes, nas):
+def test_when_the_nas_comes_on_nasby_starts_too(volumes, nas):
     """Docker tries that once. When it refused a volume then, Nasby stayed down until somebody started it by hand."""
     def comes_on(said=REFUSED):
-        (volumes.at / "onenas").unlink()
+        (volumes.at / "nasby").unlink()
         (volumes.at / "stopped").write_text(said)
     comes_on()
     volumes.turn()                                                      # the drive was only late
@@ -488,9 +488,9 @@ def test_when_another_app_has_the_port_what_does_start_keeps_its_volumes(volumes
     """Docker started the scanner and the inbox, and refused the pages: their port was taken. It names no volume then, so Nasby
     was tried without any. That was refused as well, and the two that were running were left without their volumes, which
     then counted as unplugged, while the list still had them and nothing said why."""
-    volumes.docker(ONENAS.replace("start() {\n", """start() {
+    volumes.docker(NASBY.replace("start() {\n", """start() {
   { [ -n "$DEAD" ] && grep -q "$DEAD" "$ST/drives.compose.yml"; } || [ -z "$TAKEN" ] || {
-    rm -f "$HOME/onenas"; jq -r '.services.worker.volumes[]?.source' "$ST/drives.compose.yml" > "$HOME/worker"
+    rm -f "$HOME/nasby"; jq -r '.services.worker.volumes[]?.source' "$ST/drives.compose.yml" > "$HOME/worker"
     echo "$TAKEN" >&2; echo "$TAKEN" > "$HOME/stopped"; exit 1; }
 """, 1))
     before = (volumes.st / "drives.compose.yml").read_text()
@@ -531,7 +531,7 @@ def test_the_updater_says_its_there_all_through_an_update(box):
 
 def test_an_update_cut_short_says_so_and_can_be_started_again(box, nas, monkeypatch):
     """The NAS was turned off in the middle of it. "Running" stayed for good then, on a page without its Update button."""
-    from onenas import db, updates
+    from nasby import db, updates
     monkeypatch.setattr(updates, "STATE_DIR", str(box.st))
     box.leave("update-status.json", {"state": "running", "tag": "v2", "message": "Rebuilding Nasby v2 (a few minutes)", "at": "2026-12-01T03:00:00Z"})
     with db.connect() as c:
@@ -553,7 +553,7 @@ def test_an_update_cut_short_says_so_and_can_be_started_again(box, nas, monkeypa
 
 def test_so_does_a_build_for_the_graphics_chip_and_an_add_ons_download(box, nas, monkeypatch):
     """"Rebuilding the worker" stayed for good as well, without the button to try it again."""
-    from onenas import addon_services, pictures
+    from nasby import addon_services, pictures
     monkeypatch.setattr(pictures, "STATE_DIR", str(box.st))
     monkeypatch.setenv("STATE_DIR", str(box.st))
     (box.app / ".env").write_text("ONENAS_PORT=8484\nPHOTO_CHIP=openvino\n")
@@ -570,9 +570,9 @@ def test_so_does_a_build_for_the_graphics_chip_and_an_add_ons_download(box, nas,
     assert nas.get("/api/pictures/chip").json()["on"] is True
 
 
-def test_while_onenas_is_updated_no_app_is_restarted(apps_dir, monkeypatch):
+def test_while_nasby_is_updated_no_app_is_restarted(apps_dir, monkeypatch):
     """It would be, once the update is through: many minutes after somebody pressed Restart."""
-    from onenas import updates
+    from nasby import updates
     c, tmp = apps_dir
     monkeypatch.setattr(updates, "STATE_DIR", str(tmp))
     ask = lambda what: c.post(f"/api/apps/tailscale/{what}")
@@ -592,7 +592,7 @@ def test_while_onenas_is_updated_no_app_is_restarted(apps_dir, monkeypatch):
 
 @pytest.mark.parametrize("name, what", [("chip-status", "building"), ("addons-pulling", "docedit")])
 def test_nor_while_the_updater_builds_or_downloads_something(apps_dir, monkeypatch, name, what):
-    from onenas import updates
+    from nasby import updates
     c, tmp = apps_dir
     monkeypatch.setattr(updates, "STATE_DIR", str(tmp))
     (tmp / name).write_text(what + "\n")
@@ -641,7 +641,7 @@ def test_a_restart_asked_for_long_ago_isnt_carried_out(box):
 
 def test_an_add_ons_error_is_what_docker_said_this_time(box, monkeypatch):
     """Docker says one line; the four above it in the log were about something else that had gone wrong before."""
-    from onenas import addon_services
+    from nasby import addon_services
     monkeypatch.setenv("STATE_DIR", str(box.st))
     said = "Error response from daemon: Get https://registry-1.docker.io/v2/: net/http: request canceled"
     (box.app / "addons" / "docedit").mkdir(parents=True, exist_ok=True)
@@ -682,7 +682,7 @@ def restarting(monkeypatch):
     whoever is asking it something, and can't be reached the next three times. Nothing here waits for real."""
     from types import SimpleNamespace
     import psycopg
-    from onenas import db, integrity, intake, tasks, worker
+    from nasby import db, integrity, intake, tasks, worker
     reset_db()
     db.init()
     away = [0]
@@ -712,7 +712,7 @@ def test_a_database_thats_away_for_a_moment_ends_no_loop(restarting, monkeypatch
     """These run in threads of Nasby's worker and inbox, and nothing starts one again that has ended: no notifications, no
     transcripts, no copies of the cloud drives until Nasby itself was restarted."""
     import importlib
-    from onenas import background, config, tasks
+    from nasby import background, config, tasks
     mod, name = loop.split(".")
     began = []
 
@@ -723,15 +723,15 @@ def test_a_database_thats_away_for_a_moment_ends_no_loop(restarting, monkeypatch
         assert conn.execute("SELECT 1 AS n").fetchone()["n"] == 1       # with a connection that works
         raise _Enough
     monkeypatch.setattr(*((background, "wait_while_busy") if name == "long_loop" else (config, "refresh")), next_round)
-    for started in ("threading.Thread.start", "onenas.tasks.start", "onenas.keeplog.start", "onenas.background.lower_priority"):
+    for started in ("threading.Thread.start", "nasby.tasks.start", "nasby.keeplog.start", "nasby.background.lower_priority"):
         monkeypatch.setattr(started, lambda *a: None)                   # (the two mains start the others)
     with pytest.raises(_Enough):
-        getattr(importlib.import_module(f"onenas.{mod}"), name)()
+        getattr(importlib.import_module(f"nasby.{mod}"), name)()
     assert len(began) == 2 and began[0].closed
 
 
 def _cut_everybody_off():
-    from onenas import db
+    from nasby import db
     with db._open() as c:
         c.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database()")
 
@@ -749,7 +749,7 @@ def _until_the_second_wait(monkeypatch, mod, seconds):
 def test_a_cloud_copy_the_database_cut_short_isnt_shown_as_running(restarting, nas, monkeypatch):
     """A first copy takes hours, and Nasby's database can be restarted in the middle of it. The page said "Copying…" until
     the next copy was through, with Copy now dimmed all that time."""
-    from onenas import cloud, intake
+    from nasby import cloud, intake
     _add(nas, "Photos", "p")
     shown = lambda: nas.get("/api/connections").json()["cloud_running"]
 
@@ -766,7 +766,7 @@ def test_a_cloud_copy_the_database_cut_short_isnt_shown_as_running(restarting, n
 
 def test_nor_a_measurement_of_the_whole_volume(restarting, nas, monkeypatch):
     """One that was asked for on the Analytics page: the next one by itself can be a day away."""
-    from onenas import analytics, config, db, worker
+    from nasby import analytics, config, db, worker
     shown = lambda: nas.get("/api/analytics").json()["running"]
 
     def walk(self, in_home):
@@ -786,7 +786,7 @@ def test_a_backup_in_its_place_doesnt_say_the_ai_is_away(restarting, nas, monkey
     """One that was made at night, while the AI's computer slept. Put back by day, the pages said that the AI doesn't answer
     and photos waited for their captions until Nasby was restarted: the loop had written down that it does, before."""
     from types import SimpleNamespace
-    from onenas import db, reading, tasks, worker
+    from nasby import db, reading, tasks, worker
     shown = lambda: nas.get("/api/sidebar").json()["ai_ok"]
     rounds = []
 
@@ -811,7 +811,7 @@ def test_a_backup_in_its_place_doesnt_say_the_ai_is_away(restarting, nas, monkey
 @pytest.mark.parametrize("name", ["connections_loop", "long_loop", "ai_loop"])
 def test_nor_one_that_has_nothing_to_do(restarting, monkeypatch, name):
     """As they are most of the day: then they ask the database every ten seconds whether there's something new."""
-    from onenas import addons, background, db, health, notify, reading, tasks, worker
+    from nasby import addons, background, db, health, notify, reading, tasks, worker
     for mod, what in ((addons, "load_installed"), (background, "wait_while_busy"), (health, "record"), (notify, "run"), (notify, "weekly"), (reading, "ai")):
         monkeypatch.setattr(mod, what, lambda *a: None)
     for run in ("run", "run_for", "run_rested"):
@@ -880,7 +880,7 @@ class _Mailbox(socketserver.StreamRequestHandler):
 
 def _put_back(monkeypatch, *names):
     """Settings the test is going to save: they stay in this process, so they're set as they were when it's over."""
-    from onenas import config
+    from nasby import config
     for name in names:
         monkeypatch.setattr(config, name, getattr(config, name))
 
@@ -888,7 +888,7 @@ def _put_back(monkeypatch, *names):
 @pytest.fixture()
 def mailbox(monkeypatch):
     """jörg@example.com's, with a bill in the folder Belege/Büro."""
-    from onenas import mail
+    from nasby import mail
     _put_back(monkeypatch, "INBOX_FOLDER", "MAIL_ENABLED", "MAIL_HOST", "MAIL_USER", "MAIL_PASSWORD", "MAIL_FOLDER", "MAIL_AFTER", "MAIL_MOVE_TO")
     srv = _served(_Mailbox, user="jörg@example.com", password="Käse & Brot", offers="AUTH=PLAIN",
                   folders={"Belege/B&APw-ro": [_mail("strom@example.com", "Rechnung", [("Rechnung.pdf", b"%PDF-1.4 x", "application/pdf")]).as_bytes()]})
@@ -901,7 +901,7 @@ def mailbox(monkeypatch):
 
 def _checked(cl, **settings):
     """One check for new mail with these settings saved: how many files it brought, and what the Status page says of it."""
-    from onenas import config, db, mail
+    from nasby import config, db, mail
     r = cl.put("/api/settings", json={"inbox_folder": "Inbox", "mail_enabled": True, "mail_host": "127.0.0.1", **settings})
     assert r.status_code == 200, r.text
     with db.connect() as c:
@@ -959,7 +959,7 @@ def test_an_address_that_cant_be_one_doesnt_end_the_look_for_new_mail(nas, mailb
     ("Belege/B&APw-ro", "Belege/B&APw-ro"), ("Bills &- Receipts", "Bills &- Receipts"),     # typed as the server has it, which was the only way
 ])
 def test_a_mail_folders_name_is_sent_the_way_imap_writes_it(typed, sent):
-    from onenas import mail
+    from nasby import mail
     assert mail._q(typed) == f'"{sent}"'
 
 
@@ -992,7 +992,7 @@ class _Outbox(socketserver.StreamRequestHandler):
 @pytest.fixture()
 def outbox(monkeypatch):
     """Left blank, the account for sending is the one for email import, with the same password."""
-    from onenas import config, mailer
+    from nasby import config, mailer
     srv = _served(_Outbox, user="jörg@example.com", password="Käse & Brot", offers="LOGIN PLAIN", utf8=False, taken=[])
     for k, v in {"SMTP_HOST": "smtp.example.com", "SMTP_PORT": 465, "SMTP_USER": "", "SMTP_PASSWORD": "", "SMTP_FROM": "joerg@example.com", "MAIL_USER": srv.user, "MAIL_PASSWORD": srv.password}.items():
         monkeypatch.setattr(config, k, v)
@@ -1004,7 +1004,7 @@ def outbox(monkeypatch):
 
 
 def test_email_goes_out_with_an_umlaut_in_the_password(outbox):
-    from onenas import mailer
+    from nasby import mailer
     mailer.sign_in()
     mailer.send("me@example.com", "Dein Code für Nasby", "1234")
     assert len(outbox.taken) == 1 and "From: Nasby <joerg@example.com>" in outbox.taken[0]
@@ -1019,7 +1019,7 @@ def test_email_goes_out_with_an_umlaut_in_the_password(outbox):
 def test_and_from_an_address_with_an_umlaut(outbox, monkeypatch):
     """The user name is what it's sent from, unless there's another address under Send as. The sign-in worked, and sending
     was an Internal Server Error."""
-    from onenas import config, mailer
+    from nasby import config, mailer
     monkeypatch.setattr(config, "SMTP_FROM", "")
     outbox.utf8 = True
     mailer.sign_in()
@@ -1061,7 +1061,7 @@ def _then(*pdfs):
 
 def test_a_form_that_long_has_a_page_for_each_of_its_boxes(pdfs, monkeypatch):
     """Only the first 3,000 pages were listed: the boxes on the others could be filled in from the list, but not seen."""
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     monkeypatch.setattr(pdf_tools, "MAX_PAGES", 1)
     i = _put("X12/long.pdf", _then(_pdf("one", "two"), _form()))
     d = pdfs.get(f"/api/pdf/{i}/form").json()
@@ -1070,7 +1070,7 @@ def test_a_form_that_long_has_a_page_for_each_of_its_boxes(pdfs, monkeypatch):
 
 
 def test_a_form_with_more_boxes_than_are_listed_says_so(pdfs, monkeypatch):
-    from onenas import pdf_forms
+    from nasby import pdf_forms
     i = _put("X12/form.pdf", _form())
     assert pdfs.get(f"/api/pdf/{i}/form").json()["more"] is False       # as many as there are
     monkeypatch.setattr(pdf_forms, "MAX_FIELDS", 6)
@@ -1087,7 +1087,7 @@ def test_a_form_with_more_boxes_than_are_listed_says_so(pdfs, monkeypatch):
 def test_a_pdf_request_that_makes_no_sense_is_refused_and_changes_nothing(pdfs):
     """True is 1 in Python, so "replace: true" was file number 1. A number where a list or a picture belongs was a server
     error, and so was one that's too big to be one."""
-    from onenas import db
+    from nasby import db
     first = _put("X12/first.pdf", _pdf("the", "first"))
     with db.connect() as c:                                             # the file true would stand for
         c.execute("UPDATE items SET id = 1 WHERE id = %s", (first,))
@@ -1143,7 +1143,7 @@ def test_a_copy_without_rclone_says_so_for_each_drive(nas, tmp_path, monkeypatch
 
 
 def test_a_cloud_drive_whose_folder_cant_be_made_doesnt_stop_the_others(nas, rclone):
-    from onenas import config
+    from nasby import config
     _add(nas, "Photos", "p")
     _add(nas, "Work", "w")
     os.makedirs(os.path.join(config.DATA_ROOT, "Cloud"))
@@ -1178,7 +1178,7 @@ RUN_OUT = '''Failed to create file system for "r_Photos:": couldn't fetch token:
     ids=["no internet", "no answer", "no rclone", "run out"])
 def test_the_system_check_tells_why_a_cloud_drive_doesnt_answer(nas, tmp_path, monkeypatch, says, advice, never):
     """It said to remove the drive and connect it again whatever was the matter: with the internet gone that can't even be done."""
-    from onenas import cloud
+    from nasby import cloud
     _add(nas, "Photos", "p")
     here, real = os.environ["PATH"], cloud._rclone
     monkeypatch.setattr(cloud, "_rclone", lambda args, conf, timeout: real(args, conf, 1))
@@ -1203,7 +1203,7 @@ def test_a_key_that_cant_be_one_is_said_in_plain_words(nas, key):
 
 @pytest.mark.parametrize("key", ODD_KEYS)
 def test_the_system_check_says_the_same_of_a_saved_one(monkeypatch, key):
-    from onenas import config, selfcheck
+    from nasby import config, selfcheck
     monkeypatch.setattr(config, "IMMICH_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(config, "IMMICH_API_KEY", key)
     r = selfcheck.immich()
@@ -1230,13 +1230,13 @@ def test_a_bad_token_for_one_place_doesnt_keep_an_alert_from_the_others(nas, mon
     assert nas.post("/api/notify/test").json()["ok"] is True and len(HOOKS) == 1
 
 
-@pytest.mark.parametrize("bad", [{"notify_url": "http://192.168.1..5/alerts"}, {"notify_url": "http://127.0.0.1:9/alerts", "onenas_url": "http://nas\u200b.local"}],
+@pytest.mark.parametrize("bad", [{"notify_url": "http://192.168.1..5/alerts"}, {"notify_url": "http://127.0.0.1:9/alerts", "nasby_url": "http://nas\u200b.local"}],
                          ids=["two dots", "Nasby's own address"])
 def test_nor_does_a_mistake_in_an_address(nas, monkeypatch, bad):
     """Two dots in a row ended the round as well. So did something invisible in the address that Nasby is opened at: it goes
     along with an alert as its link, in a header like the token."""
-    from onenas import db, setup
-    _put_back(monkeypatch, "NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "ONENAS_URL")
+    from nasby import db, setup
+    _put_back(monkeypatch, "NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "NASBY_URL")
     HOOKS.clear()
     nas.put("/api/settings", json={"notify_provider": "ntfy", "notify_token": "", "ntfy_url": "http://127.0.0.1:8777/ntfy/alerts"})
     with db.connect() as c:                             # Settings refuses two dots in a row now: one saved before that, or set in .env
@@ -1249,7 +1249,7 @@ def test_nor_does_a_mistake_in_an_address(nas, monkeypatch, bad):
 @pytest.mark.parametrize("url", ["http://192.168.1..5:2283", "http://192.168.1.5:228e", "http://[192.168.1.5:2283"])
 def test_a_mistake_in_an_address_is_said_in_plain_words(nas, monkeypatch, url):
     """The same tests were an Internal Server Error over an address that can't be one."""
-    from onenas import config, targets
+    from nasby import config, targets
     for r in (nas.post("/api/setup/test", json={"service": "immich", "url": url, "token": "abc"}), nas.post("/api/transcribe/test", json={"url": url})):
         assert r.status_code == 200 and r.json()["ok"] is False and "isn't an address Nasby can use" in r.json()["message"], r.text
     monkeypatch.setattr(targets, "check", lambda *a: None)                    # the transcripts themselves have no such check
@@ -1270,7 +1270,7 @@ def test_a_bad_github_token_is_said_in_plain_words(nas, monkeypatch):
 
 def test_a_speech_server_that_never_answers_is_said_after_a_minute(nas, monkeypatch):
     """The test had the transcripts' own limit, an hour, and kept you waiting as long."""
-    from onenas import media_text
+    from nasby import media_text
     arrived, over = threading.Event(), threading.Event()
 
     class Silent(socketserver.BaseRequestHandler):
@@ -1293,7 +1293,7 @@ def test_a_speech_server_that_never_answers_is_said_after_a_minute(nas, monkeypa
 
 def test_a_bad_movie_key_doesnt_hold_up_the_jobs_after_it(nas, monkeypatch):
     """Faces and photo search have their turn after it in the same loop, whose round ended there each time."""
-    from onenas import config, db, library, scanner
+    from nasby import config, db, library, scanner
     os.makedirs(os.path.join(config.DATA_ROOT, "Movies"))
     with open(os.path.join(config.DATA_ROOT, "Movies", "Up (2009).mp4"), "w") as f:
         f.write("x")
@@ -1308,8 +1308,8 @@ def test_a_bad_movie_key_doesnt_hold_up_the_jobs_after_it(nas, monkeypatch):
 
 
 def test_adding_an_add_on_says_that_the_github_token_is_bad(nas, monkeypatch):
-    from onenas import addons, config
-    monkeypatch.delenv("ONENAS_ADDONS_SRC")                                   # from the (fake) GitHub, like a NAS
+    from nasby import addons, config
+    monkeypatch.delenv("NASBY_ADDONS_SRC")                                   # from the (fake) GitHub, like a NAS
     monkeypatch.setattr(config, "GITHUB_TOKEN", "ghp_abc…")
     # as on a NAS that never had it and hasn't listed the add-ons yet: a test file before this one may have done both
     monkeypatch.setattr(addons, "LOADED", {k: v for k, v in addons.LOADED.items() if k != "household"})

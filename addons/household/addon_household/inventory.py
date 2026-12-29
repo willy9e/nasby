@@ -18,8 +18,8 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
-from onenas import accounts, activity, config, db, sensitive
-from onenas.addon_kit import money
+from nasby import accounts, activity, config, db, sensitive
+from nasby.addon_kit import money
 
 router = APIRouter()
 TEXT = ("name", "category", "room", "brand", "model", "serial", "notes")
@@ -140,7 +140,7 @@ def from_receipt(item_id: int):
     text = r["text_content"] or ""
     serial = re.search(r"(?:serial(?: number| no\.?)?|s/n)[:#\s]+([A-Z0-9-]{5,30})", text, re.I)
     model = re.search(r"(?:model(?: number| no\.?)?)[:#\s]+([A-Z0-9-]{3,30})", text, re.I)
-    from onenas import expiry
+    from nasby import expiry
     warranty = r["expires"] if r["expires"] and expiry.kind_of({"title": title, "name": r["name"]})[0] == "warranty" else None
     return {"name": name[:200], "brand": (r["correspondent"] or "")[:200], "price": r["amount"], "purchased": r["doc_date"],
             "serial": serial.group(1) if serial else "", "model": model.group(1) if model else "", "warranty_until": warranty, "files": [r["id"]]}

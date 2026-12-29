@@ -10,7 +10,7 @@ ROOT = "/tmp/nas2"
 
 def _real_file(rel, body, kind_ext=None):
     """A file on disk and in the index as the scanner and reader would leave it."""
-    from onenas import db, extract
+    from nasby import db, extract
     full = os.path.join(ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -36,9 +36,9 @@ def _rot(rel, body):
 
 def test_versions_and_bitrot():
     reset_db()
-    shutil.rmtree(os.path.join(ROOT, ".onenas-versions"), ignore_errors=True)
+    shutil.rmtree(os.path.join(ROOT, ".nasby-versions"), ignore_errors=True)
     cl = client()
-    from onenas import config, db, integrity, versions
+    from nasby import config, db, integrity, versions
     lease = _real_file("Safe/lease.pdf", b"%PDF version one ....")
     photo = _real_file("Safe/beach.jpg", b"\xff\xd8 not a document")
     with db.connect() as c:
@@ -115,7 +115,7 @@ def test_versions_and_bitrot():
     finally:
         config.INTEGRITY_DAYS = 30
     # the alert
-    from onenas import notify
+    from nasby import notify
     with db.connect() as c:
         # (the restored file is read again first, as the worker would)
         c.execute("UPDATE items SET verified_at = now() - interval '40 days', status = 'done' WHERE id = %s", (lease,))

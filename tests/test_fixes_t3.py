@@ -22,19 +22,19 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     return t
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _file(rel, body=None, **cols):
     """A file on disk and in the index, read already, with its own path in it unless told otherwise. Its id."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     body = rel.encode() if body is None else body
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
@@ -53,7 +53,7 @@ def _said(rel):
 
 
 def _path(i):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT path FROM items WHERE id = %s", (i,)).fetchone()["path"]
 
@@ -158,7 +158,7 @@ def test_names_at_the_top_and_names_with_a_backslash(cl):
 # ---------------------------------------------------------------- the other pages that take a path from a list
 def test_links_locks_and_shared_folders_are_for_the_folder_that_was_meant(cl):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     mine, b = _file("T3/Old /a.txt"), _file("T3/Old/b.txt")
     _file("T3/Old /In /deep.txt")
     _file("T3/Old /In/near.txt")
@@ -215,7 +215,7 @@ def test_copies_are_set_aside_in_the_folder_that_was_meant(cl):
 
 def test_a_folder_with_another_name_after_a_restore_is_the_one_that_was_picked(cl):
     """The page for moving to another NAS lists the folders the backup knew and the ones that are here."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         for p, tag in (("Fotos /a.jpg", "mine"), ("Fotos/b.jpg", "other")):
             c.execute("INSERT INTO items (path, name, tags, status) VALUES (%s, %s, %s, 'done')", (p, os.path.basename(p), [tag]))
@@ -288,7 +288,7 @@ def test_an_export_to_import_is_the_one_picked_or_else_as_typed(cl):
         raise AssertionError("the import didn't finish")
     _file("Exports/Old /a.txt")
     _file("Exports/Old/b.txt")
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("DELETE FROM items")                  # not read yet: what's on the NAS already isn't brought again
     assert imported("Exports/Old ") == (["Exports/Old "], ["a.txt"])
@@ -300,7 +300,7 @@ TYPED = ("T3/Docs ", " T3/Docs", "/T3/Docs/ ", "T3/Docs /", "T3\\Docs")
 
 
 def _suggest(i, frm, to):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("INSERT INTO suggestions (item_id, from_path, to_path, confidence) VALUES (%s, %s, %s, 0.9) RETURNING id", (i, frm, to)).fetchone()["id"]
 
@@ -314,7 +314,7 @@ def _auto(folder, word="letter"):
 
 
 def test_a_rule_and_an_automation_file_into_the_folder_picked_or_else_as_typed(cl):
-    from onenas import automations, db
+    from nasby import automations, db
     for d in ("T3/Old ", "T3/Old", "T3/Docs", " Lead", "..two"):
         os.makedirs(_full(d))
     bill = _file("In/invoice.txt")
@@ -402,7 +402,7 @@ def test_review_puts_a_file_where_its_card_says(cl):
 
 
 def test_a_place_that_is_typed_is_still_tidied(cl):
-    from onenas import organize
+    from nasby import organize
     _file("T3/Docs/there.txt")
     x = _file("T3/In/x.txt")
     sid = _suggest(x, "T3/In/x.txt", "T3/Else/x.txt")
@@ -473,13 +473,13 @@ def nas(tmp_path):
                  CREATE SEQUENCE items_changes; SELECT nextval('items_changes')""")
         assert n.add("a", "b", "c") == [1, 2, 3]
         n.script()                      # the night's backup
-        n.dump = next(n.out.glob("onenas-*.dump")).name
+        n.dump = next(n.out.glob("nasby-*.dump")).name
         yield n
     finally:
         n.drop()
 
 
-def test_the_first_backup_waits_until_onenas_has_started_once(nas):
+def test_the_first_backup_waits_until_nasby_has_started_once(nas):
     """On a new installation the database is there a little before Nasby has made its tables. The backup was made in between: with
     nothing in it, so its check failed, and System check and an alert said so until the next night."""
     nas.env["BACKUP_VERIFY_DAYS"] = "30"
@@ -491,7 +491,7 @@ def test_the_first_backup_waits_until_onenas_has_started_once(nas):
     nas.sql("ALTER TABLE not_yet RENAME TO items")
     nas.script()
     checked = json.loads((nas.st / "backup-verify.json").read_text())
-    assert len(list(nas.out.glob("onenas-*.dump"))) == 1 and (checked["ok"], checked["items"]) == (True, 3)
+    assert len(list(nas.out.glob("nasby-*.dump"))) == 1 and (checked["ok"], checked["items"]) == (True, 3)
 
 
 def test_a_number_a_file_had_isnt_given_to_another_after_a_restore(nas):
@@ -533,6 +533,6 @@ def test_one_counter_that_cant_be_raised_doesnt_hold_up_the_others(nas):
     (nas.st / "backup-request").write_text("1")
     nas.script()
     nas.add("d", "e")
-    said, logged = nas.script(sorted(p.name for p in nas.out.glob("onenas-*.dump"))[-1])
+    said, logged = nas.script(sorted(p.name for p in nas.out.glob("nasby-*.dump"))[-1])
     assert said["state"] == "swapped" and "a_small_one" in logged and "z_small_one" in logged
     assert nas.add("f")[0] > 5

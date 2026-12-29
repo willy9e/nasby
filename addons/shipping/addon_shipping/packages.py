@@ -13,8 +13,8 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import Response
 
-from onenas import db, prefs, shipping
-from onenas.addon_kit import day, text
+from nasby import db, prefs, shipping
+from nasby.addon_kit import day, text
 
 router = APIRouter()
 WAYS = ("sent", "received")

@@ -1,4 +1,4 @@
-"""Write app/web/src/api-types.ts from the server's response shapes (app/onenas/schemas.py).
+"""Write app/web/src/api-types.ts from the server's response shapes (app/nasby/schemas.py).
 
 The browser code imports these types, so a change to what the server sends shows up as a type error
 in every place that reads it. tests/test_schemas.py fails when the file is out of date: run
@@ -53,10 +53,10 @@ def ts(t) -> str:
 USED: set[type] = set()      # TypedDicts the rendered types name (an add-on's may be the core's)
 
 
-def render(schemas=None, source="app/onenas/schemas.py") -> str:
+def render(schemas=None, source="app/nasby/schemas.py") -> str:
     sys.path.insert(0, APP)
     if schemas is None:
-        from onenas import schemas
+        from nasby import schemas
     USED.clear()
     out = [f"// Made by app/web/tools/gen_api_types.py from {source}. Don't edit by hand:",
            "// change schemas.py and run the script. The tests check real replies against the same shapes.", ""]

@@ -31,14 +31,14 @@ def test_volume_breakdown_backups_and_stats(monkeypatch):
     _file(f"{home}/Samsung T9 Backup/Master Picture Folder/a.jpg", 2 * MB, age_days=40)
     _file(f"{V}/Shares/FileHistory/Alex/DESKTOP-1/Data/c.txt", MB, age_days=30)
     _file(f"{V}/docker/immich/library/upload/p.jpg", 3 * MB)
-    _file(f"{V}/docker/onenas/postgres/base", MB)
+    _file(f"{V}/docker/nasby/postgres/base", MB)
     _file(f"{V}/@docker/overlay2/layer", MB)
     _file(f"{V}/#recycle/old.zip", MB)
     _file(f"{home}/Docs/@eaDir/lease.pdf/SYNOPHOTO_THUMB.jpg", 50_000)
     _file(f"{V}/.snapshots/1/copy.bin", 5 * MB)                 # snapshots are never counted
 
     reset_db()
-    from onenas import analytics, api, config, db, scanner
+    from nasby import analytics, api, config, db, scanner
     from fastapi.testclient import TestClient
     monkeypatch.setattr(config, "DATA_ROOT", home)
     monkeypatch.setattr(analytics, "VOLUME", V)
@@ -52,7 +52,7 @@ def test_volume_breakdown_backups_and_stats(monkeypatch):
     g = {x["name"]: x["bytes"] for x in r["groups"]}
     assert r["whole_volume"] and not r["truncated"]
     assert 3 * MB <= g["Photo library"] < 3.2 * MB
-    assert 2 * MB <= g["Apps (Docker)"] < 2.2 * MB                       # docker/onenas + @docker
+    assert 2 * MB <= g["Apps (Docker)"] < 2.2 * MB                       # docker/nasby + @docker
     assert MB <= g["Recycle bin"] < 1.1 * MB and r["recycle"] == g["Recycle bin"]
     assert 3 * MB <= g["Your files"] < 3.3 * MB                          # Docs + Downloads (+ thumb cache)
     assert 7 * MB <= g["Backups"] < 7.5 * MB
@@ -85,7 +85,7 @@ def test_volume_breakdown_backups_and_stats(monkeypatch):
 
 def test_falls_back_to_indexed_folder_without_volume(monkeypatch):
     reset_db()
-    from onenas import analytics, db
+    from nasby import analytics, db
     monkeypatch.setattr(analytics, "VOLUME", "/tmp/does-not-exist")
     db.init(); c = db.connect()
     r = analytics.scan_volume(c)
@@ -106,7 +106,7 @@ def test_recycle_page_lists_largest_and_oldest_for_the_owner(monkeypatch):
     os.makedirs(f"{V}/Empty/#recycle")
 
     reset_db()
-    from onenas import accounts, analytics, config, db
+    from nasby import accounts, analytics, config, db
     monkeypatch.setattr(config, "DATA_ROOT", home)
     monkeypatch.setattr(analytics, "VOLUME", V)
     monkeypatch.setattr(analytics, "VOLUME_HOST", "/volume1")
@@ -142,7 +142,7 @@ def test_recycle_page_lists_largest_and_oldest_for_the_owner(monkeypatch):
 
 
 def test_recycle_names_that_are_not_text_and_locked_drives():
-    from onenas import analytics
+    from nasby import analytics
     k = analytics.BinFiles("/v/#recycle")
     k.add(os.fsdecode(b"/v/#recycle/caf\xe9.txt"), 5, 100.0)
     assert k.lists()["largest"][0]["path"].encode() == "caf\ufffd.txt".encode()
@@ -166,7 +166,7 @@ def test_recycle_folders_can_be_looked_through_and_opened_but_nothing_else(monke
 
     reset_db()
     import json
-    from onenas import accounts, config, db
+    from nasby import accounts, config, db
     monkeypatch.setattr(config, "DATA_ROOT", data)
     monkeypatch.setenv("NAS_ROOT", f"{host}/homes/alex")
     cl = client()

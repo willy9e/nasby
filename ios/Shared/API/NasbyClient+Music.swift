@@ -2,7 +2,7 @@ import Foundation
 
 /// The rest of the web app's Music page: its search, artists, every song, playlists and filing.
 /// Any account that isn't kept to a folder may read these; changing a playlist is for who may
-/// organize, and filing for whoever runs Nasby (app/onenas/rights.py).
+/// organize, and filing for whoever runs Nasby (app/nasby/rights.py).
 extension NasbyClient {
     /// Albums that match what was typed into Music's search ("" is every album), or one artist's.
     func albums(matching q: String, artist: String = "") async throws -> Albums {

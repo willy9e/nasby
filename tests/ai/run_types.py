@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "app"), os.path.join(ROOT, "addons", "ai"), os.path.dirname(os.path.abspath(__file__))]
 import papers  # noqa: E402
-from onenas import config, facts, reading  # noqa: E402
+from nasby import config, facts, reading  # noqa: E402
 
 from addon_ai import ollama  # noqa: E402
 

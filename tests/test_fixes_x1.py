@@ -372,7 +372,7 @@ def test_restoring_by_hand_as_the_readme_says_gives_no_number_out_twice(nas, tmp
     """Its own commands, typed on the NAS: they put the numbers back to the backup's day, so new files got those that
     others had, with their thumbnails."""
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
-        (by_hand,) = [block for block in re.findall(r"```bash\n(.*?)```", f.read(), re.S) if "onenas-2026-12-20_0300.dump" in block]
+        (by_hand,) = [block for block in re.findall(r"```bash\n(.*?)```", f.read(), re.S) if "nasby-2026-12-20_0300.dump" in block]
     there, bin_ = tmp_path / "onenas", tmp_path / "typed"
     there.mkdir()
     bin_.mkdir()
@@ -384,7 +384,7 @@ def test_restoring_by_hand_as_the_readme_says_gives_no_number_out_twice(nas, tmp
     for name in ("sudo", "docker"):
         (bin_ / name).chmod(0o755)
     given = nas.add("d", "e")
-    subprocess.run(["sh", "-ec", by_hand.replace("/volume1/docker/onenas", str(there)).replace("onenas-2026-12-20_0300.dump", nas.dump)],
+    subprocess.run(["sh", "-ec", by_hand.replace("/volume1/docker/nasby", str(there)).replace("nasby-2026-12-20_0300.dump", nas.dump)],
                    env={**nas.env, "PATH": f"{bin_}:{os.environ['PATH']}"}, check=True, capture_output=True, timeout=120)
     said, _ = nas.script()                      # what the backup service does within seconds
     assert _rows(nas, nas.db) == "abc"
@@ -393,7 +393,7 @@ def test_restoring_by_hand_as_the_readme_says_gives_no_number_out_twice(nas, tmp
 
 
 # ---------------------------------------------------------------- the backups themselves (backup/backup.sh)
-def test_with_puid_the_backups_belong_to_the_user_that_onenas_runs_as(tmp_path):
+def test_with_puid_the_backups_belong_to_the_user_that_nasby_runs_as(tmp_path):
     """The service runs as root and the pages as PUID: they listed the backups, but couldn't open one to send it
     off-site or to hand it out for a new NAS."""
     given, out = tmp_path / "given", tmp_path / "out"
@@ -408,11 +408,11 @@ def test_with_puid_the_backups_belong_to_the_user_that_onenas_runs_as(tmp_path):
     assert {oct(p.stat().st_mode & 0o777) for p in out.iterdir()} == {"0o600"}                      # still nobody else's
     # and the ones from before this, or from before PUID was set, as soon as the service starts
     given.unlink()
-    (out / "onenas-2026-01-01_0300.dump").write_text("x")
+    (out / "nasby-2026-01-01_0300.dump").write_text("x")
     (out / "somebody's own.txt").write_text("x")
     _run(env)
     asked = given.read_text().splitlines()
-    assert f"{out}/onenas-2026-01-01_0300.dump" in asked and "1026:100" in asked and not [a for a in asked if "own.txt" in a], asked
+    assert f"{out}/nasby-2026-01-01_0300.dump" in asked and "1026:100" in asked and not [a for a in asked if "own.txt" in a], asked
     # without PUID they stay root's, as the pages are
     given.unlink()
     (tmp_path / "st" / "backup-request").write_text("now")
@@ -444,7 +444,7 @@ def test_with_puid_what_an_older_version_said_can_be_read_after_an_update(tmp_pa
 def test_why_it_failed_can_be_read_whatever_postgres_said(tmp_path, monkeypatch):
     """There was a tab in it, or its end began in the middle of a letter. The pages couldn't read the file then, and
     said nothing of a backup, a check (which sends an alert) or a restore that had failed."""
-    from onenas import backups, movein
+    from nasby import backups, movein
     st, out, says = tmp_path / "st", tmp_path / "out", tmp_path / "says"
     monkeypatch.setattr(backups, "STATE_DIR", str(st))
     env = _env(tmp_path, PGDATABASE="onenas_x1")
@@ -453,14 +453,14 @@ def test_why_it_failed_can_be_read_whatever_postgres_said(tmp_path, monkeypatch)
         (tmp_path / "bin" / tool).chmod(0o755)
     for d in (st, out):
         d.mkdir()
-    (out / "onenas-2026-01-01_0300.dump").write_text("x")
+    (out / "nasby-2026-01-01_0300.dump").write_text("x")
     tab = 'error: connection to server at "db" (172.20.0.2), port 5432 failed: Connection refused\n\tIs the server running on that host?\n'
     half = 'ERROR:  could not create unique index "items_path_key"\nDETAIL:  Key (path)=(Fotos/%s/a.jpg) is duplicated.\n' % ("ö" * 95)
     assert half.encode()[-200] & 0xC0 == 0x80                   # the last 200 of it are told, and there they begin with half an ö
     for text, told in ((tab, "Connection refused  Is the server running on that host?"), (half, "öö/a.jpg) is duplicated.")):
         says.write_text(text, encoding="utf-8")
         for ask in ("backup-request", "verify-request", "restore-request"):
-            (st / ask).write_text("onenas-2026-01-01_0300.dump")
+            (st / ask).write_text("nasby-2026-01-01_0300.dump")
         subprocess.run(["sh", SCRIPT], env=env, check=True, capture_output=True, timeout=30)
         now = backups.info()
         for said, key, how in ((now["status"], "state", "failed"), (now["verify"], "ok", False), (movein.status(), "state", "failed")):
@@ -475,12 +475,12 @@ def test_a_backup_cut_short_leaves_nothing_in_the_backup_folder(tmp_path):
     (tmp_path / "bin" / "pg_dump").write_text('#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = -f ] && echo half > "$2"; shift; done\nexec sleep 60\n')
     p = subprocess.Popen(["sh", SCRIPT], env=env, start_new_session=True)
     end = time.time() + 20
-    while not list(out.glob(".onenas-*.part")) or not list(out.glob(".onenas-*.part"))[0].stat().st_size:
+    while not list(out.glob(".nasby-*.part")) or not list(out.glob(".nasby-*.part"))[0].stat().st_size:
         assert p.poll() is None and time.time() < end
         time.sleep(0.05)
     os.killpg(p.pid, signal.SIGKILL)
     p.wait()
-    mine = {"notes.dump.part", ".onenas-mine.dump.part", "photos"}            # a person's own, in the same folder
+    mine = {"notes.dump.part", ".nasby-mine.dump.part", "photos"}            # a person's own, in the same folder
     for name in mine:
         (out / name).write_text("x")
     (tmp_path / "st" / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))
@@ -506,7 +506,7 @@ def _on_disk(rel, size, at=LATER):
 
 def _known(rel, size, at, tag):
     """A file as the backup knew it."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, "move_waiting", "1")
         return c.execute("INSERT INTO items (path, name, ext, size, mtime, tags, status) VALUES (%s, %s, 'jpg', %s, %s, %s, 'done') RETURNING id",
@@ -514,14 +514,14 @@ def _known(rel, size, at, tag):
 
 
 def _index():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["path"]: (r["id"], r["tags"]) for r in c.execute("SELECT id, path, tags FROM items").fetchall()}
 
 
 def test_of_two_files_with_one_name_the_one_thats_here_keeps_its_tags(cl):
     """Photos is now Pictures, and the old NAS had a file of the same name in both."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     names = {   # Photos had, Pictures had, on this NAS there's, whose it is
         "photos size": ((3, THEN), (5, LATER), (3, LATER), "Photos"),
         "pictures size": ((3, THEN), (5, LATER), (5, THEN), "Pictures"),
@@ -555,7 +555,7 @@ def test_of_two_files_with_one_name_the_one_thats_here_keeps_its_tags(cl):
 
 
 def test_of_two_folders_that_are_now_one_each_file_keeps_its_tags(cl):
-    from onenas import db
+    from nasby import db
     _on_disk("X1/All/a.jpg", 3)
     _on_disk("X1/All/b.jpg", 5)
     for order in (("One", "Two"), ("Two", "One")):
@@ -570,7 +570,7 @@ def test_of_two_folders_that_are_now_one_each_file_keeps_its_tags(cl):
 @pytest.fixture()
 def passed_by(cl, monkeypatch):
     """Folders on this NAS that scans never go into, each with the file a.jpg in it."""
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["X1 left out"])
     with db.connect() as c:
         db.set_state(c, "locked_folders", json.dumps(["X1 locked"]))
@@ -590,7 +590,7 @@ def passed_by(cl, monkeypatch):
 
 def test_a_folder_that_scans_pass_by_isnt_where_the_files_are_now(cl, passed_by):
     """The Trash and the like were in the list to choose from, and the next scan forgot the files that were said to be there."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     ids = {"X1/Photos/a.jpg": (_known("X1/Photos/a.jpg", 3, THEN, "mine"), ["mine"])}
     with db.connect() as c:
         known = {os.path.relpath(full, NAS) for full, _ in scanner.walk(NAS, {"X1 left out", "X1 locked", "X1 volume"})}
@@ -623,7 +623,7 @@ def test_the_way_back_is_there_for_as_long_as_the_copy_is(cl, tmp_path, monkeypa
     """A restore worked and the next one didn't: what the first had kept was still there, and the link to it was gone."""
     import psycopg
 
-    from onenas import backups, config
+    from nasby import backups, config
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     said = lambda state, message: (tmp_path / "restore-status.json").write_text(json.dumps({"state": state, "message": message, "items": 0, "at": "2026-12-01T03:00:00Z"}))
     said("failed", "The backup file isn't there.")
@@ -675,7 +675,7 @@ def test_one_backup_file_is_picked_at_a_time():
 
 def test_folders_that_arent_here_come_first_after_a_restore(cl):
     """The pages show the first forty. A small folder with another name here was past those, so nobody could say so."""
-    from onenas import db
+    from nasby import db
     for n in range(120):
         for f in "ab":
             _known(f"X1/{n:03}/{f}.jpg", 3, THEN, "mine")
@@ -704,7 +704,7 @@ def test_folders_that_arent_here_come_first_after_a_restore(cl):
 def test_a_second_restore_asked_for_at_once_lets_the_first_be_finished(cl, tmp_path, monkeypatch):
     """A backup that's just in place is brought up to this version within seconds. Go back, pressed on another device
     before that, was told "done" while it ran, or the first one was never brought up to date when the second failed."""
-    from onenas import backups, db, movein
+    from nasby import backups, db, movein
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     (tmp_path / "backup-alive").write_text(str(int(time.time())))
     swapped = lambda: (tmp_path / "restore-status.json").write_text(json.dumps({"state": "swapped", "message": "Restored", "items": 2}))

@@ -21,7 +21,7 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     os.makedirs(tmp_path / "In")
@@ -29,7 +29,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -52,7 +52,7 @@ def _names(rel):
 def _anon():
     """Somebody who isn't signed in."""
     from fastapi.testclient import TestClient
-    from onenas.api import app
+    from nasby.api import app
     return TestClient(app)
 
 
@@ -76,7 +76,7 @@ WAYS = ["Browse", "an upload link", "a phone", "a phone's form"]
 
 def _sending(cl, way):
     """How a file goes that way: the method, the path, what's asked with it, and the headers."""
-    from onenas import auth
+    from nasby import auth
     if way == "Browse":
         return "POST", "/api/fs/upload", {"path": "In"}, {"Cookie": f"{auth.COOKIE}={cl.cookies[auth.COOKIE]}"}
     if way == "an upload link":
@@ -88,7 +88,7 @@ def _sending(cl, way):
 async def _send(how, name, pieces, every=0.0, silent=False):
     """A file that comes in piece by piece, one `every` so many seconds. With `silent` nothing comes after the last of
     them, and nobody says goodbye either: the phone has left the Wi-Fi. What it's answered: status, headers, words."""
-    from onenas import api
+    from nasby import api
     method, path, query, headers = how
     said, left = [], list(pieces)
 
@@ -124,7 +124,7 @@ def _form(*pieces):
 def test_an_upload_thats_gone_silent_is_ended(cl, monkeypatch, way):
     """A phone that leaves the Wi-Fi in the middle of a film doesn't say goodbye. Nasby waited for the rest for ever, with
     the half of it that it had, hidden, in the folder."""
-    from onenas import files
+    from nasby import files
     monkeypatch.setattr(files, "SILENCE", .3, raising=False)
     how, half = _sending(cl, way), [b"half ", b"of it"]
     status, headers, words = _wait(_send(how, "film.mov", _form(*half) if way == "a phone's form" else half, silent=True))
@@ -142,7 +142,7 @@ def test_an_upload_thats_gone_silent_is_ended(cl, monkeypatch, way):
 def test_eight_guests_who_vanished_dont_keep_the_others_out(cl, monkeypatch):
     """Nasby takes eight files at a time through its upload links. Eight guests whose phone lost the Wi-Fi held every one of
     those places until Nasby was restarted: "Too many files at once" was all that anybody else heard, on any link."""
-    from onenas import files
+    from nasby import files
     monkeypatch.setattr(files, "SILENCE", 4, raising=False)        # long enough for all eight, and the ninth, on a busy computer
     how, other = _sending(cl, "an upload link"), _sending(cl, "an upload link")
 
@@ -185,7 +185,7 @@ def _clip(tmp_path, clock=None, utc=None, seconds=1, more=b""):
 
 def _file(rel, body=b"x"):
     """A file on disk and in the index, read already. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -194,7 +194,7 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, args).fetchall()
 
@@ -241,7 +241,7 @@ def test_a_live_photos_clip_gets_the_number_of_its_photo(cl, way):
     assert _names("In")[3:] == ["IMG_8.HEIC", "IMG_8.MOV", "IMG_9.HEIC", "IMG_9.MOV"]
     # sent a second time from a phone, since the answer got lost, it's stored once
     if way == "a phone":
-        from onenas import phone
+        from nasby import phone
         before = _names("In")
         for _ in range(2):
             r = send("IMG_7.MOV", b"a half of bob")
@@ -316,7 +316,7 @@ def test_both_halves_of_a_live_photo_are_moved_to_one_name(cl, order):
 @pytest.mark.parametrize("way", ["filed from Review", "asked for in Ask"])
 def test_a_live_photo_that_is_filed_keeps_its_clip(cl, tmp_path_factory, way):
     """The same where each half is filed by itself: a rule, an automation or Review's yes, and Ask's "move ... to"."""
-    from onenas import db, organize
+    from nasby import db, organize
     tmp = tmp_path_factory.mktemp("clips")
     _file("In/IMG_7.JPG", _photo(ANN, b" ann"))
     ids = [_file("Cam/IMG_7.MOV", _clip(tmp, BOB, more=b" bob")), _file("Cam/IMG_7.JPG", _photo(BOB, b" bob"))]
@@ -439,7 +439,7 @@ def _pdf(words="A page"):
 def test_a_full_nas_says_so_whoever_sends(cl, monkeypatch, tmp_path_factory, way):
     """Browse's upload says "The NAS is full"; the other ways in were a server error without a word. None of what they say
     is a 403, which the phone's photo backup takes to mean that this account may not add files."""
-    from onenas import files, organize
+    from nasby import files, organize
     os.makedirs(_full("Docs"))
     if way in ("an upload link", "a phone"):
         send = _arrives(cl, way)
@@ -489,14 +489,14 @@ def test_a_full_nas_says_so_whoever_sends(cl, monkeypatch, tmp_path_factory, way
 
 # ---------------------------------------------------------------- what Nasby was still writing when it was stopped
 def _scan():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         scanner.scan(c)
 
 
 def _hourly(monkeypatch, later=0.0):
     """What the web container does every hour (files.start), `later` days from now."""
-    from onenas import files
+    from nasby import files
 
     class Over(Exception):
         pass
@@ -525,11 +525,11 @@ def _under(rel="."):
 def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
     """An upload, a mail's attachment and a copy from another drive have a hidden name until all of them is there. When Nasby was
     stopped in the middle of one, it kept that name: no list shows it and no scan counts it, so it took up room for good."""
-    half = {"Docs/.onenas-upload-k3j_9abc": b"half a film", ".onenas-upload-00000000": b"half at the top", "Docs/.onenas-mail-abcdefgh": b"half a bill",
-            "Docs/.onenas-moving-7/Film/film.mkv": b"half of another film", "Scans/.onenas-qwertyui/page.png": b"a page",
-            "Scans/.onenas-unpack-abcd_123/out/a.txt": b"half unpacked"}
-    own = {"Docs/letter.txt": b"mine", "Docs/.onenas-upload-notes.txt": b"mine", "Docs/.onenas-upload-A3J_9ABC": b"mine", "Docs/.onenas-uploads": b"mine",
-           "Docs/.onenas-moving-house/list.txt": b"mine", "Docs/.onenas-notebook/page.txt": b"mine", ".onenas-versions/ab/abcdef": b"an earlier version"}
+    half = {"Docs/.nasby-upload-k3j_9abc": b"half a film", ".nasby-upload-00000000": b"half at the top", "Docs/.nasby-mail-abcdefgh": b"half a bill",
+            "Docs/.nasby-moving-7/Film/film.mkv": b"half of another film", "Scans/.nasby-qwertyui/page.png": b"a page",
+            "Scans/.nasby-unpack-abcd_123/out/a.txt": b"half unpacked"}
+    own = {"Docs/letter.txt": b"mine", "Docs/.nasby-upload-notes.txt": b"mine", "Docs/.nasby-upload-A3J_9ABC": b"mine", "Docs/.nasby-uploads": b"mine",
+           "Docs/.nasby-moving-house/list.txt": b"mine", "Docs/.nasby-notebook/page.txt": b"mine", ".nasby-versions/ab/abcdef": b"an earlier version"}
     for rel, body in (half | own).items():
         _write(rel, body)
     _scan()
@@ -558,9 +558,9 @@ def test_what_was_never_finished_goes_into_the_trash(cl, monkeypatch):
 
 def test_and_so_does_what_an_earlier_version_never_finished(cl, monkeypatch):
     """Up to 0.23.20 the copy of a file had no folder around it, and an attachment was called what it was going to be called."""
-    half = {"Docs/.onenas-moving-7": b"half a film", "In/.onenas-2026-12-01 Bank - bill for May.pdf.part": b"half a bill"}
-    own = {"Docs/.onenas-moving-7.txt": b"mine", "In/.onenas-bill.pdf.part": b"mine", "In/2026-12-01 Bank - bill.pdf.part": b"mine",
-           "In/.onenas-2026-12-01 Bank - bills.part/May.pdf": b"mine"}
+    half = {"Docs/.nasby-moving-7": b"half a film", "In/.nasby-2026-12-01 Bank - bill for May.pdf.part": b"half a bill"}
+    own = {"Docs/.nasby-moving-7.txt": b"mine", "In/.nasby-bill.pdf.part": b"mine", "In/2026-12-01 Bank - bill.pdf.part": b"mine",
+           "In/.nasby-2026-12-01 Bank - bills.part/May.pdf": b"mine"}
     for rel, body in (half | own).items():
         _write(rel, body)
     _scan()
@@ -576,9 +576,9 @@ def test_and_so_does_what_an_earlier_version_never_finished(cl, monkeypatch):
 def test_what_isnt_finished_yet_is_left_alone(cl, monkeypatch):
     """What's still being written, a copy whose move waits for its drive, what's in a folder locked since the scan, and all of it
     while Nasby is on hold."""
-    from onenas import changes, db, storage
-    left = ["Docs/.onenas-upload-aaaaaaaa", "Docs/.onenas-moving-7/film.mkv", "Docs/.onenas-moving-8/Box/new.mkv", "Safe/.onenas-upload-bbbbbbbb",
-            "Scans/.onenas-upload-cccccccc", "Moved/Sub/.onenas-upload-dddddddd"]
+    from nasby import changes, db, storage
+    left = ["Docs/.nasby-upload-aaaaaaaa", "Docs/.nasby-moving-7/film.mkv", "Docs/.nasby-moving-8/Box/new.mkv", "Safe/.nasby-upload-bbbbbbbb",
+            "Scans/.nasby-upload-cccccccc", "Moved/Sub/.nasby-upload-dddddddd"]
     for rel in left:
         _write(rel, rel.encode())
     now = time.time() + 5 * 86400                       # both are days old, and there has just been more of them
@@ -607,7 +607,7 @@ PICTURE = b"\xff\xd8\xff" + b"a picture" * 40
 def _sends(cl, monkeypatch):
     """Sends into In with one phone's key, each a second after the last. The words and the name it's answered with."""
     from datetime import datetime, timedelta
-    from onenas import phone
+    from nasby import phone
     key, clock = _phone(cl), [datetime(2026, 12, 25, 10, 30)]
     monkeypatch.setattr(phone, "datetime", SimpleNamespace(now=lambda: clock[0]))
 
@@ -628,7 +628,7 @@ def _move(cl, item, to):
 def test_a_second_try_from_a_phone_finds_the_first_wherever_it_is(cl, monkeypatch, since):
     """The NAS had stored it, only the answer got lost. When each try is named after its own second, the first one had another name or
     place by then, or it's too big to be read again and Nasby was restarted, it was stored once more."""
-    from onenas import db, intake, phone
+    from nasby import db, intake, phone
     send = _sends(cl, monkeypatch)
     sent = {"without a name": (PICTURE,), "made searchable": (b"%PDF-1.4 a scan", "scan.pdf", "application/pdf")}.get(since, (PICTURE, "IMG_1.jpg"))
     first = send(*sent)
@@ -680,7 +680,7 @@ def test_what_isnt_a_second_try_is_stored(cl, monkeypatch, since):
 
 def test_a_second_try_isnt_told_of_a_place_its_account_cant_see(cl, monkeypatch):
     """The first has been put where whoever has that phone may not look: it isn't said where, and what came is stored."""
-    from onenas import auth
+    from nasby import auth
     word, send = "Pa55-word-of-hers", _sends(cl, monkeypatch)
     os.makedirs(_full("Shared"))
     assert cl.post("/api/accounts", json={"name": "Kit", "password": word, "role": "editor", "folders": ["Shared"]}).status_code == 200
@@ -728,7 +728,7 @@ def _suggested():
 def test_what_files_into_a_folder_thats_away_leaves_its_neighbour_alone(cl, away, monkeypatch, way):
     """The folder was saved by the very name it has, space and all. While it was away, its name was tidied like something somebody
     typed, and the files went into the folder beside it."""
-    from onenas import automations, config, db, reading
+    from nasby import automations, config, db, reading
     monkeypatch.setattr(config, "OLLAMA_URL", "")
     if way == "an automation":
         made = cl.post("/api/automations", json={"name": "Bills", "match": {"field": "name", "pattern": "bill"}, "actions": {"folder": "Docs/Old "}})
@@ -780,7 +780,7 @@ def test_a_scan_for_a_folder_thats_away_waits_for_another_one(cl, away, monkeypa
 
 def test_nor_is_its_neighbour_suggested(cl, away):
     """By the files like it, whose folder is known while the drive is away. Nor does Review make a rule for the neighbour."""
-    from onenas import db, organize
+    from nasby import db, organize
     i = _file("In/bill.txt")
     with db.connect() as c:
         it = c.execute("SELECT * FROM items WHERE id = %s", (i,)).fetchone()
@@ -799,7 +799,7 @@ def test_nor_is_its_neighbour_suggested(cl, away):
 @pytest.mark.parametrize("typed", ["Docs\\New", "\\Docs\\New", "Docs\\{year}"])
 def test_an_automation_from_an_earlier_version_goes_on_filing(cl, typed):
     """Up to v0.23.20 an automation's folder was kept the way it was typed, and tidied each time it was used."""
-    from onenas import automations, db
+    from nasby import automations, db
     os.makedirs(_full("Docs"))
     _rows("INSERT INTO automations (name, enabled, match, actions) VALUES ('Bills', true, %s, %s) RETURNING 1",
           json.dumps({"field": "name", "match_type": "contains", "pattern": "bill", "folder": "", "category": ""}), json.dumps({"folder": typed, "review": False}))
@@ -814,7 +814,7 @@ def test_an_automation_from_an_earlier_version_goes_on_filing(cl, typed):
 @pytest.mark.parametrize("says", ["Docs/New", "Docs\\New", "/Docs/New/"])
 def test_what_the_ai_writes_is_tidied_as_before(cl, monkeypatch, says):
     """It's shown the folders, but writes the name of one itself, as somebody would who types it."""
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     client(addons=("ai",))
     from addon_ai import ollama
     os.makedirs(_full("Docs/New"))
@@ -838,7 +838,7 @@ OLD_NAME = "Nobody can use it: no account is called “Kit” any more. Turn it 
 @pytest.fixture()
 def kits(cl):
     """Kit's links into a folder: one to send files with, one to see them. And who signed in as Kit."""
-    from onenas import auth
+    from nasby import auth
     _file("Trip/a.txt")
     word = "Pa55-word-of-hers"
     assert cl.post("/api/accounts", json={"name": "Kit", "password": word, "role": "editor"}).status_code == 200
@@ -906,7 +906,7 @@ def test_and_when_its_maker_cant_open_what_it_points_to_any_more(cl, kits):
 def test_links_left_under_a_name_arent_whose_it_is_next(cl, kits, renamed):
     """They're somebody else's. They would have worked again, for whatever is in the next one's folders by those names.
     So nobody gets that name while they're listed under it."""
-    from onenas import auth
+    from nasby import auth
     word = "An0ther-word-of-his"
     _rows("UPDATE users SET name = 'Kitty' RETURNING 1")
     assert _work(kits) == [404] * 3

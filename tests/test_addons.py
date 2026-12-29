@@ -14,7 +14,7 @@ from conftest import GH_ADDONS, client, reset_db
 @pytest.fixture()
 def bare():
     reset_db()
-    from onenas import config
+    from nasby import config
     shutil.rmtree(config.env("ADDONS_DIR"), ignore_errors=True)
     return client(addons=())
 
@@ -31,16 +31,16 @@ def test_core_without_addons(bare):
     assert {"rentals", "taxes", "household", "vehicles", "recipes"} <= {e["id"] for e in x["addons"]} and not any(e["installed"] for e in x["addons"])
     assert x["error"] == "" and x["pending"] == []
     # the settings file still works with no properties table
-    from onenas import configbackup, db
+    from nasby import configbackup, db
     with db.connect() as c:
         assert configbackup.gather(c)[0]["properties"] == []
 
 
 def test_add_use_remove(bare, monkeypatch):
     cl = bare
-    monkeypatch.delenv("ONENAS_ADDONS_SRC")                  # from the (fake) GitHub, like a NAS
+    monkeypatch.delenv("NASBY_ADDONS_SRC")                  # from the (fake) GitHub, like a NAS
     GH_ADDONS.update(tag=True, tamper="")
-    from onenas import config, addons
+    from nasby import config, addons
     addons._catalog = (0.0, [], "")
     x = cl.post("/api/addons/household").json()
     inv = next(e for e in x["addons"] if e["id"] == "household")
@@ -61,7 +61,7 @@ def test_add_use_remove(bare, monkeypatch):
     assert [i["name"] for i in cl.get("/api/inventory").json()["items"]] == ["Dishwasher"]
     # removed with its data: the table goes
     cl.request("DELETE", "/api/addons/household", json={"delete_data": True})
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert c.execute("SELECT to_regclass('inventory') AS t").fetchone()["t"] is None
     assert cl.post("/api/addons/nope").status_code == 404
@@ -70,8 +70,8 @@ def test_add_use_remove(bare, monkeypatch):
 
 def test_downloads_are_checked(bare, monkeypatch):
     cl = bare
-    monkeypatch.delenv("ONENAS_ADDONS_SRC")
-    from onenas import config, addons
+    monkeypatch.delenv("NASBY_ADDONS_SRC")
+    from nasby import config, addons
     # a file that doesn't match its checksum: nothing is added
     GH_ADDONS.update(tag=True, tamper="web.js")
     r = cl.post("/api/addons/taxes")
@@ -93,7 +93,7 @@ def test_downloads_are_checked(bare, monkeypatch):
 
 def test_update_fetches_matching_files_and_old_ones_dont_load(bare):
     cl = bare
-    from onenas import config, db, addons
+    from nasby import config, db, addons
     cl.post("/api/addons/taxes")
     man = os.path.join(config.env("ADDONS_DIR"), "taxes", "addon.json")
     m = json.load(open(man)); m["version"] = "0.0.1"; json.dump(m, open(man, "w"))
@@ -105,7 +105,7 @@ def test_update_fetches_matching_files_and_old_ones_dont_load(bare):
 
 def test_existing_data_brings_its_addons(bare):
     cl = bare
-    from onenas import db, addons
+    from nasby import db, addons
     with db.connect() as c:
         # a NAS from before add-ons: the tables are there with data
         c.execute("CREATE TABLE IF NOT EXISTS properties (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', "
@@ -122,7 +122,7 @@ def test_existing_data_brings_its_addons(bare):
 
 
 def test_viewers_see_addons_owner_adds(bare):
-    from onenas import accounts
+    from nasby import accounts
     viewer = {"id": 1, "name": "v", "role": "viewer", "rights": frozenset(["addons"]), "folders": []}
     assert not accounts.allowed(viewer, "POST", "/api/addons/rentals")
     assert accounts.allowed(viewer, "GET", "/api/addons")

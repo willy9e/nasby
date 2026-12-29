@@ -28,7 +28,7 @@ def test_without_a_key_all_is_as_it_was(nas):  # noqa: F811
 
 
 def test_after_a_day_or_once_its_gone_its_stored_again(nas):  # noqa: F811
-    from onenas import db
+    from nasby import db
     _send(nas.api)
     (nas.root / "Shared/p.jpg").rename(nas.root / "elsewhere.jpg")
     assert "already" not in _send(nas.api).json()
@@ -45,7 +45,7 @@ def test_one_moved_since_is_said_where_it_is(nas):  # noqa: F811
 
 
 def test_two_on_the_way_at_once_are_stored_once(nas, monkeypatch):  # noqa: F811
-    from onenas import organize
+    from nasby import organize
     place, answers = organize.match_owner, []
 
     def meanwhile(path, ref):

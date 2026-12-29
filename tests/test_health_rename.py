@@ -7,7 +7,7 @@ NAS = "/tmp/nas2"
 
 
 def test_drive_health(tmp_path, monkeypatch):
-    from onenas import health
+    from nasby import health
     monkeypatch.setattr(health, "STATE_DIR", str(tmp_path))
     assert "isn't running" in health.info()["note"]
     smart = tmp_path / "smart"; smart.mkdir()
@@ -46,7 +46,7 @@ def test_backup_restore_check(tmp_path):
     if not shutil.which("pg_restore"):
         pytest.skip("no Postgres client tools")
     reset_db()
-    from onenas import db
+    from nasby import db
     db.init()
     c = db.connect()
     c.execute("INSERT INTO items (path, name, status) VALUES ('a', 'a', 'new'), ('b', 'b', 'new')")
@@ -62,13 +62,13 @@ def test_backup_restore_check(tmp_path):
     tools = _re.search(r"(\d+)", subprocess.run(["pg_restore", "--version"], capture_output=True, text=True).stdout).group(1)
     if tools != server:
         pytest.skip(f"Postgres tools {tools} don't match the server ({server})")
-    subprocess.run(["pg_dump", "-Fc", "-f", str(out / "onenas-2026-12-21_0300.dump")], env=env, check=True)
+    subprocess.run(["pg_dump", "-Fc", "-f", str(out / "nasby-2026-12-21_0300.dump")], env=env, check=True)
     (st / "verify-request").write_text("1")
     subprocess.run(["sh", "backup/backup.sh"], env=env, check=True, timeout=120)
     v = json.loads((st / "backup-verify.json").read_text())
-    assert v["ok"] is True and v["items"] == 2 and v["file"] == "onenas-2026-12-21_0300.dump", v
+    assert v["ok"] is True and v["items"] == 2 and v["file"] == "nasby-2026-12-21_0300.dump", v
     # a broken dump is reported, not trusted
-    (out / "onenas-2026-12-22_0300.dump").write_text("not a dump")
+    (out / "nasby-2026-12-22_0300.dump").write_text("not a dump")
     (st / "verify-request").write_text("1")
     subprocess.run(["sh", "backup/backup.sh"], env=env, check=True, timeout=120)
     v = json.loads((st / "backup-verify.json").read_text())
@@ -77,7 +77,7 @@ def test_backup_restore_check(tmp_path):
 
 def test_bulk_rename_and_undo():
     reset_db()
-    from onenas import config, db, rename
+    from nasby import config, db, rename
     db.init(); config.invalidate()
     shutil.rmtree(f"{NAS}/Rn", ignore_errors=True); os.makedirs(f"{NAS}/Rn")
     c = db.connect()

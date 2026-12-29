@@ -112,7 +112,7 @@ def test_all_formats():
     make_samples()
     reset_db()
     from fastapi.testclient import TestClient
-    from onenas import api, config, db, extract, scanner
+    from nasby import api, config, db, extract, scanner
     db.init(); config.invalidate()
     c = db.connect(); scanner.scan(c)
     while extract.process_batch(c):
@@ -190,7 +190,7 @@ def test_all_formats():
 
 
 def test_iso6709_and_xmp_parsing():
-    from onenas import formats
+    from nasby import formats
     assert formats._iso6709("+35.0527-078.8784+050.000/") == (35.0527, -78.8784)
     assert formats._iso6709("") is None and formats._iso6709("+0+0/") is None
     x = formats.parse_xmp(XMP.format(rating=-1).encode())
@@ -203,7 +203,7 @@ def test_zip_bombs_inside_other_formats_are_not_unpacked(tmp_path):
     """3MF, KMZ, EPUB and Office previews read one file out of a zip: a tiny file that unpacks to
     hundreds of MB must be refused, not read into memory."""
     import resource
-    from onenas import formats
+    from nasby import formats
     big = 200 * 1024 * 1024                       # 200 MB of zeros, ~200 KB zipped
     def bomb(name, member, extra=()):
         p = tmp_path / name
@@ -245,7 +245,7 @@ def test_video_thumbnail_skips_the_black_start(tmp_path):
     import pytest
     if not HAS_FFMPEG:
         pytest.skip("needs ffmpeg")
-    from onenas import formats
+    from nasby import formats
     v = tmp_path / "clip.mp4"
     subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "color=c=black:s=320x240:d=3", "-f", "lavfi",
                     "-i", "testsrc=s=320x240:d=9", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]",
@@ -263,8 +263,8 @@ def test_every_video_format_is_a_video():
     """The schema's 'video' kind and formats.VIDEO_EXT list the same formats (thumbnails, length,
     hover playback all rely on both)."""
     import re
-    from onenas import formats
-    sql = open(os.path.join(os.path.dirname(__file__), "..", "app", "onenas", "schema.sql")).read()
+    from nasby import formats
+    sql = open(os.path.join(os.path.dirname(__file__), "..", "app", "nasby", "schema.sql")).read()
     m = re.search(r"WHEN ext IN \(([^)]*)\) THEN 'video'", sql)
     assert set(re.findall(r"'([^']+)'", m.group(1))) == formats.VIDEO_EXT
     assert {".mpg", ".flv", ".vob", ".ogv", ".mxf", ".insv", ".lrv", ".mod", ".rmvb"} <= formats.VIDEO_EXT
@@ -274,7 +274,7 @@ def test_older_formats_get_thumbnails(tmp_path):
     import pytest
     if not HAS_FFMPEG:
         pytest.skip("needs ffmpeg")
-    from onenas import formats
+    from nasby import formats
     for ext, args in ((".mpg", ["-c:v", "mpeg2video"]), (".flv", ["-c:v", "flv"]), (".ogv", ["-c:v", "libtheora"])):
         f = tmp_path / f"clip{ext}"
         r = subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "testsrc=s=320x240:d=4", *args, "-y", str(f)], timeout=120)

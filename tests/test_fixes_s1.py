@@ -20,14 +20,14 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     return t
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
@@ -41,7 +41,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x", **cols):
     """A file on disk and in the index, read already. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -52,7 +52,7 @@ def _file(rel, body=b"x", **cols):
 
 def _doc(rel, body):
     """A document as a scan and the reader leave it: in the index with its checksum. Its id."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     full = _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -74,7 +74,7 @@ def _events(c):
 
 def _meanwhile(monkeypatch, *things):
     """The next scans' walk looks at every file, and before the scan is over `things` happen."""
-    from onenas import scanner
+    from nasby import scanner
     real = scanner.walk
 
     def walk(*a, **k):
@@ -89,7 +89,7 @@ def _meanwhile(monkeypatch, *things):
 def test_a_scan_keeps_what_was_renamed_moved_or_added_while_it_ran(cl, monkeypatch):
     """A scan forgot every file that wasn't where its walk had looked: one renamed or moved after the walk had
     passed its folder, or added there. It came back at the next scan as a new file, without what was linked to it."""
-    from onenas import db, intake, scanner
+    from nasby import db, intake, scanner
     for rel in ("A/early.txt", "A/scan.jpg", "B/late.txt", "C/inside.txt", "Users/Ann/hers.txt"):
         _write(rel)
     ann = cl.post("/api/accounts", json={"name": "Ann", "password": PW, "role": "editor"}).json()["id"]
@@ -154,7 +154,7 @@ def test_a_scan_keeps_what_was_renamed_moved_or_added_while_it_ran(cl, monkeypat
 def test_an_upload_is_in_its_folder_at_once_and_says_which_file_it_became(cl, monkeypatch):
     """An upload only asked for a scan of the whole NAS: until that was over the file wasn't in its folder,
     and the answer didn't say which file it had become, so an app couldn't rename, move, share or delete it."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     _file("Up/seed.txt")
     with db.connect() as c:
         scanner.scan(c)                                             # What changed starts counting after a first scan
@@ -201,7 +201,7 @@ def _pdf(pages=2):
 def test_the_top_of_the_nas_takes_folders_uploads_and_pdfs(cl):
     """Nothing could be written at the top: New folder, Upload, and saving or splitting a PDF that sits there
     all answered "That isn't a place inside Nasby", though the web offers every one of them."""
-    from onenas import db
+    from nasby import db
     assert cl.post("/api/fs/folder", json={"path": "", "name": "Top"}).json() == {"path": "Top"}
     assert cl.post("/api/fs/folder", json={"path": "/", "name": "Also"}).json() == {"path": "Also"}
     assert os.path.isdir(os.path.join(_root(), "Top")) and os.path.isdir(os.path.join(_root(), "Also"))
@@ -234,9 +234,9 @@ def test_the_top_of_the_nas_takes_folders_uploads_and_pdfs(cl):
     assert cl.post("/api/fs/folder", json={"path": "Top", "name": "_to_delete"}).status_code == 200      # only the top is the Trash's
 
     # an editor may, like everywhere else; somebody who can only look may not
-    from onenas import auth
+    from nasby import auth
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     for name, role in (("Ed", "editor"), ("Vi", "viewer")):
         cl.post("/api/accounts", json={"name": name, "password": PW, "role": role})
     auth.reset_limits()
@@ -273,22 +273,22 @@ def test_files_and_folders_can_be_moved_to_the_top(cl):
 
     # a thing keeps its name when it moves, so Nasby's own names are looked for where it would land
     own = _file("In/_originals")                                 # a file that happens to be called that
-    for d in ("In/_to_delete", "In/.onenas-versions/objects"):
+    for d in ("In/_to_delete", "In/.nasby-versions/objects"):
         os.makedirs(os.path.join(_root(), d))
-    r = cl.post("/api/fs/move", json={"item_ids": [own], "folders": ["In/_to_delete", "In/.onenas-versions"], "to": ""}).json()
+    r = cl.post("/api/fs/move", json={"item_ids": [own], "folders": ["In/_to_delete", "In/.nasby-versions"], "to": ""}).json()
     assert r["moved"] == 0 and len(r["errors"]) == 3 and all("Nasby keeps that name for itself" in e for e in r["errors"])
-    assert sorted(os.listdir(os.path.join(_root(), "In"))) == [".onenas-versions", "_originals", "_to_delete", "b.txt"]
+    assert sorted(os.listdir(os.path.join(_root(), "In"))) == [".nasby-versions", "_originals", "_to_delete", "b.txt"]
     assert not os.path.exists(os.path.join(_root(), "_to_delete")) and not os.path.exists(os.path.join(_root(), "_originals"))
     # and what Nasby names its own working files can't be carried anywhere else either
     os.makedirs(os.path.join(_root(), "Else"))
-    assert cl.post("/api/fs/move", json={"folders": ["In/.onenas-versions"], "to": "Else"}).json()["errors"]
+    assert cl.post("/api/fs/move", json={"folders": ["In/.nasby-versions"], "to": "Else"}).json()["errors"]
 
 
 # ---------------------------------------------------------------- whose a new file is
 def test_uploads_and_versions_put_back_get_the_rights_of_where_they_are(cl, monkeypatch):
     """Both were left as their temporary file was made: for the user Nasby runs as and nobody else, so the
     NAS's own file sharing and other apps could be refused them."""
-    from onenas import db, intake, versions
+    from nasby import db, intake, versions
     for folder, rights, want in (("Private", 0o750, 0o640), ("Shared", 0o775, 0o664), ("Usual", 0o755, 0o644)):
         os.makedirs(os.path.join(_root(), folder))
         os.chmod(os.path.join(_root(), folder), rights)
@@ -327,7 +327,7 @@ def _trash(cl, *ids, folders=()):
 def test_putting_several_back_goes_on_past_one_that_cant_be(cl):
     """Put back stopped at the first one that was gone from the Trash: those before it were back without a word,
     the rest stayed in the Trash, and the only answer was "It's not in the Trash any more"."""
-    from onenas import db
+    from nasby import db
     ids = [_file(f"R/{n}.txt") for n in "abcd"]
     _trash(cl, *ids)
     os.unlink(os.path.join(_root(), "_to_delete/R/b.txt"))             # deleted for good meanwhile, on another screen
@@ -375,7 +375,7 @@ def test_a_name_too_long_for_the_disk_is_refused_with_words(cl, monkeypatch):
     """Names were measured in characters, 200 at most. A disk measures in bytes, 255 at most, and a letter
     outside the Latin alphabet is 2 to 4 of them: such a name passed the check and then failed as a server
     error, an upload only after all of it had been sent."""
-    from onenas import files, organize, rename
+    from nasby import files, organize, rename
     emoji, cjk, fits = "\U0001F600" * 200, "\u9577" * 100, "\u9577" * 80           # 800 bytes, 300 and 240
     doc = _file("L/a.txt")
     os.makedirs(os.path.join(_root(), "L/Sub"))
@@ -449,7 +449,7 @@ def _said(r):
 def test_an_upload_whose_folder_is_renamed_meanwhile_is_told_so(cl, monkeypatch):
     """The folder got another name while a file was on its way into it: a server error without a word, and what had
     arrived, up to 20 GB, stayed in the renamed folder as a hidden file nobody would ever find."""
-    from onenas import db, files
+    from nasby import db, files
     keep = _file("U/keep.txt")
 
     def renamed(then):
@@ -484,7 +484,7 @@ def test_what_the_disk_refuses_is_said_in_words(cl, monkeypatch):
     """A full disk, a drive that can only be read, a folder that Nasby may not write to: each was a server error
     without a word. None of them is a 403: the phone's photo backup takes that to mean that this account may
     not add files, and stops."""
-    from onenas import db, files, organize
+    from nasby import db, files, organize
     doc = _file("W/a.txt")
     os.makedirs(os.path.join(_root(), "W/Sub"))
 
@@ -539,7 +539,7 @@ def test_what_the_disk_refuses_is_said_in_words(cl, monkeypatch):
 def test_the_trash_lists_the_newest_and_counts_everything(cl, monkeypatch):
     """The Trash page listed some 5,000 things, not the newest ones, and didn't say that more were there: its
     count and size were of what it listed, while Empty Trash asked about that number and deleted everything."""
-    from onenas import files
+    from nasby import files
     for i in range(12):
         _write(f"_to_delete/T/d{i % 4}/f{i:02d}.txt", b"x" * (i + 1))             # twelve things in four folders, 78 bytes
     _trash(cl, folders=[os.path.dirname(os.path.dirname(os.path.relpath(_write("W/in/a.txt", b"12345"), _root())))])
@@ -578,7 +578,7 @@ def _here(rel):
 def _in_the_trash(monkeypatch, days):
     """The dates the disk has for what's in the Trash, in days ago: its own can't be set. What isn't named is a file last
     touched three years ago, or a folder that has just changed."""
-    from onenas import files
+    from nasby import files
     now = time.time()
 
     def when(full):
@@ -631,7 +631,7 @@ def test_a_file_from_a_folder_that_was_in_the_trash_before_is_there_as_itself(cl
 def test_what_else_goes_to_the_trash_has_a_place_of_its_own(cl):
     """The searchable copy of a scan that is made the original again went inside such a folder too. And while a file
     called like a folder was in the Trash, nothing from that folder could go there at all: "File exists"."""
-    from onenas import db, intake
+    from nasby import db, intake
     i = _file("P/F/scan.pdf", b"%PDF searchable")
     _write("_originals/P/F/scan.jpg")
     with db.connect() as c:
@@ -670,7 +670,7 @@ def test_what_else_goes_to_the_trash_has_a_place_of_its_own(cl):
 def test_the_hourly_emptying_never_takes_a_folder_for_its_files(cl, monkeypatch):
     """A folder that goes into the Trash whole has the day it went in; the files in it keep dates of long before.
     Taken for single files they'd be deleted for good at the next hour, not after Trash days."""
-    from onenas import organize
+    from nasby import organize
     _in_the_trash(monkeypatch, {})
 
     def goes(name="F"):                 # a folder with old files in it, to the Trash whole. Where it is there
@@ -716,7 +716,7 @@ def test_a_folder_is_safe_from_the_first_moment_it_is_in_the_trash(cl, monkeypat
     """The emptying read the moves first and then looked at the disk, and a folder's move was written down after it
     was done: one that went in during the emptying, or that the server stopped at, was single files with old
     dates to it, and deleted for good within the hour."""
-    from onenas import db, files, organize
+    from nasby import db, files, organize
     _trash(cl, _file("E/early.txt"))
     _in_the_trash(monkeypatch, {"_to_delete/E/early.txt": 1})
     real, did = os.walk, []
@@ -770,7 +770,7 @@ def test_a_folder_put_into_the_trash_by_hand_keeps_its_days_whatever_was_there_b
     """A folder that somebody moves into _to_delete over the network waits out its days from then on, old files and all.
     One of its files that had been in the Trash by itself once was taken for that one still, by the move of long
     ago, and deleted for good at the next hour. So was a folder in it that had been there whole."""
-    from onenas import db
+    from nasby import db
     names = ("back.txt", "undone.txt", "emptied.txt", "never.txt")
     ids = {n: _file(f"N/{n}") for n in names}
     _file("N/sub/deep.txt")
@@ -794,7 +794,7 @@ def test_a_folder_put_into_the_trash_by_hand_keeps_its_days_whatever_was_there_b
 def test_a_name_that_is_not_text_does_not_stop_the_emptying(cl, monkeypatch):
     """A file from an old system can have bytes in its name that aren't UTF-8. The database takes no such name, and
     asking it about one is an error: the rest is emptied all the same."""
-    from onenas import files
+    from nasby import files
     _trash(cl, _file("E/a.txt"))
     entries = files._entries
 
@@ -809,7 +809,7 @@ def test_a_name_that_is_not_text_does_not_stop_the_emptying(cl, monkeypatch):
 def test_what_was_put_in_such_a_folder_before_is_listed_as_itself_too(cl, monkeypatch):
     """What an older Nasby left: files from a folder of that name, inside the place the folder had in the Trash. Each goes
     by its own day there, not by the folder's."""
-    from onenas import db, files
+    from nasby import db, files
 
     def as_before(rel, body=b"x"):      # to the Trash the way it was done until 0.23.13
         i, to = _file(rel, body), "_to_delete/" + rel
@@ -888,7 +888,7 @@ def test_a_folder_moved_to_where_it_is_keeps_its_name(cl):
 def test_a_file_renamed_to_another_ending_becomes_that_kind_of_file(cl):
     """Rename gave a file its new path and name and left its ending in the index as it was: report.txt renamed
     to report.html stayed a document for good, in filters and previews and in what was kept of it."""
-    from onenas import db, versions
+    from nasby import db, versions
 
     def row(i):
         with db.connect() as c:

@@ -30,7 +30,7 @@ NVME = {"device": {"name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe"}, "m
 @pytest.fixture()
 def drives(tmp_path, monkeypatch):
     reset_db()
-    from onenas import health
+    from nasby import health
     monkeypatch.setattr(health, "STATE_DIR", str(tmp_path))
     smart = tmp_path / "smart"
     (smart / "prev").mkdir(parents=True)
@@ -63,7 +63,7 @@ def test_drive_report(drives):
 
 def test_usb_drives_are_told_apart(drives, monkeypatch):
     cl, st = drives
-    from onenas import health, storage
+    from nasby import health, storage
     monkeypatch.setattr(storage, "STATE_DIR", str(st))
     # no list of the NAS's devices yet: nothing is claimed about a drive that could be either
     assert [d["usb"] for d in cl.get("/api/drives").json()["drives"]] == [None, False]
@@ -85,7 +85,7 @@ def test_usb_drives_are_told_apart(drives, monkeypatch):
 
 def test_history_and_self_test(drives):
     cl, st = drives
-    from onenas import db, health
+    from nasby import db, health
     with db.connect() as c:
         c.execute("INSERT INTO drive_history (key, day, temp, reallocated) VALUES ('Z5ABC167T', %s, 33, 40)", (date.today() - timedelta(days=20),))
         assert health.record(c) == 2

@@ -8,14 +8,14 @@ import pytest
 
 from conftest import ROOT, client, reset_db
 from test_fixes_v3 import T7, nas  # noqa: F401  (a fixture)
-from test_fixes_x12 import FILMS, ONENAS, REFUSED, _drives_page, _runs, box, volumes  # noqa: F401  (the last two are fixtures)
+from test_fixes_x12 import FILMS, NASBY, REFUSED, _drives_page, _runs, box, volumes  # noqa: F401  (the last two are fixtures)
 from test_fixes_x4 import _anon, _link, _phone
 
 
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with folders of its own, set as Nasby comes."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "files"))
@@ -30,7 +30,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -42,7 +42,7 @@ def _write(*rels, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
@@ -52,7 +52,7 @@ def _listed():
 
 
 def _scan(sub=None):
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c, sub)
 
@@ -81,11 +81,11 @@ def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(vo
     """Another app has Nasby's port, or the address that Nasby is to answer at isn't the NAS's. Every half hour the updater tried
     without the volumes, which has nothing to do with it, and then with them again. The scanner and the inbox, which do run
     then, were made anew each time, and whatever they were doing was cut off."""
-    volumes.docker(ONENAS.replace("start() {\n", "start() {" + SCANNER + """
-  [ -z "$TAKEN" ] || { rm -f "$HOME/onenas"; echo "$TAKEN" >&2; echo "$TAKEN" > "$HOME/stopped"; exit 1; }
+    volumes.docker(NASBY.replace("start() {\n", "start() {" + SCANNER + """
+  [ -z "$TAKEN" ] || { rm -f "$HOME/nasby"; echo "$TAKEN" >&2; echo "$TAKEN" > "$HOME/stopped"; exit 1; }
 """, 1))
     (volumes.at / "scanner").write_text(f"{T7}\n{FILMS}\n")
-    (volumes.at / "onenas").unlink()                                    # the NAS has just come on, and Docker started all but the pages
+    (volumes.at / "nasby").unlink()                                    # the NAS has just come on, and Docker started all but the pages
     (volumes.at / "stopped").write_text(says)
     before = (volumes.st / "drives.compose.yml").read_text()
     volumes.turn(LATE="0", TAKEN=says)
@@ -99,11 +99,11 @@ def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(vo
 def test_a_start_that_works_in_the_end_isnt_called_a_failure(volumes, nas, dead):
     """Docker refused twice, with and without the volumes, and said nothing about any. Then they were put back, that worked, and
     the log said that Nasby couldn't be started."""
-    volumes.docker(ONENAS.replace("start() {\n", """start() {
+    volumes.docker(NASBY.replace("start() {\n", """start() {
   { [ -n "$DEAD" ] && grep -q "$DEAD" "$ST/drives.compose.yml"; } || [ ! -s "$HOME/refuses" ] || {
-    sed -i.bak 1d "$HOME/refuses"; rm -f "$HOME/onenas"; echo "Error response from daemon: context deadline exceeded" | tee "$HOME/stopped" >&2; exit 1; }
+    sed -i.bak 1d "$HOME/refuses"; rm -f "$HOME/nasby"; echo "Error response from daemon: context deadline exceeded" | tee "$HOME/stopped" >&2; exit 1; }
 """, 1))
-    (volumes.at / "onenas").unlink()
+    (volumes.at / "nasby").unlink()
     (volumes.at / "stopped").write_text("Error response from daemon: context deadline exceeded")
     (volumes.at / "refuses").write_text("once\ntwice\n")
     volumes.turn(LATE="0", DEAD=dead and f'"{dead}"', SAYS=REFUSED)
@@ -135,7 +135,7 @@ def _sends(cl, how, folder, name):
 def test_a_programs_file_that_somebody_sends_isnt_listed_for_an_hour(cl, how, monkeypatch):
     """Scans leave programs' own files out. One that came by an upload was put into the index all the same: it was in search
     and in What changed, and the next scan took it out again, though it was on the disk."""
-    from onenas import config
+    from nasby import config
     _write("app/docker-compose.yml")
     sent = [("In", n) for n in PROGRAMS] + [("app", "notes.txt"), ("app", "export.zip")]
     got = {f"{f}/{n}": _sends(cl, how, f, n) for f, n in [*sent, ("In", "letter.txt"), ("app", "photo.jpg")]}
@@ -169,7 +169,7 @@ def test_what_is_answered_for_a_programs_file_is_true(cl):
 @pytest.mark.parametrize("how", ["the Trash page", "Undo"])
 def test_a_programs_file_comes_back_from_the_trash_as_scans_have_it(cl, how, monkeypatch):
     """Put back, it was listed until the next scan. But those that somebody did something with stay, and with all that's known of them."""
-    from onenas import config, db, organize
+    from nasby import config, db, organize
     names = ["old.dump", "edited.dump", "album.dump", "played.dump", "letter.txt"]
     monkeypatch.setattr(config, "APP_FILES", False)                     # Nasby listed them all, before it knew of programs' files
     _write(*(f"In/{n}" for n in names))
@@ -199,8 +199,8 @@ def test_a_programs_file_comes_back_from_the_trash_as_scans_have_it(cl, how, mon
         _scan()
 
 
-def test_one_that_onenas_knew_nothing_of_isnt_listed_by_undo_either(cl):
-    from onenas import db, organize
+def test_one_that_nasby_knew_nothing_of_isnt_listed_by_undo_either(cl):
+    from nasby import db, organize
     _write("In/letter.txt", "In/backup.dump")
     with db.connect() as c:
         for n in ("letter.txt", "backup.dump"):
@@ -217,7 +217,7 @@ def test_one_that_onenas_knew_nothing_of_isnt_listed_by_undo_either(cl):
 def test_a_link_that_had_ended_by_itself_isnt_said_to_be_turned_off(cl, which, made, page):
     """When an account was deleted, all of its links were turned off, also those that had ended long ago: the list said that
     they were turned off on that day. So it did when somebody pressed Turn off in a page that was open since before the end."""
-    from onenas import db
+    from nasby import db
     table = {"/api/upload-links": "upload_links", "/api/shares": "shares"}[which]
     password = "Correct-Horse-Staple-9"
     uid = cl.post("/api/accounts", json={"name": "Ann", "password": password, "role": "editor"}).json()["id"]
@@ -262,7 +262,7 @@ def _holds(css, width):
 def test_homes_search_box_takes_the_bar_on_a_tablet_too():
     """With the greeting in the middle of the bar the box was 164 px wide on a tablet held upright, 118 beside "Update v0.28.0",
     also while somebody typed in it, and so was the list of what it finds. On a phone it had the whole bar then."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         css = f.read()
     typing = ".top.greets:has(.q:focus-within,.q input:not(:placeholder-shown))"
     for width in (375, 768, 834, 900, 1000, 1032):                      # phones, tablets held upright, half a screen
@@ -334,7 +334,7 @@ def test_a_folder_that_the_ai_ends_with_a_space_and_a_slash_is_the_one_thats_the
     without a word. White space at the ends was taken off, but not when a slash came after it, or before it."""
     monkeypatch.syspath_prepend(os.path.join(ROOT, "addons", "ai"))
     from addon_ai import ollama
-    from onenas import organize
+    from nasby import organize
     _write("Taxes/2024/a.pdf")
     idea = ollama.parse_result(json.dumps({"suggested_folder": said, "suggested_name": "Return", "confidence": 0.9}))
     assert organize.missing(idea["suggested_folder"]) == ""
@@ -345,7 +345,7 @@ def test_a_folder_that_the_ai_ends_with_a_space_and_a_slash_is_the_one_thats_the
 def test_skipping_a_name_says_what_is_gone_for_good(cl, monkeypatch):
     """As "Folders to leave out" does. Files under such a name leave the index with all that people gave them, also those that
     somebody edited or put in an album. The note under the box only said where to leave out one particular folder."""
-    from onenas import config
+    from nasby import config
     _write("Old papers/letter.txt", "In/bill.txt")
     _scan()
     letter = _rows("SELECT id FROM items WHERE name = 'letter.txt'")[0]["id"]
@@ -368,7 +368,7 @@ def test_the_room_that_a_disk_keeps_back_isnt_called_not_measured(monkeypatch):
     """An ext4 disk keeps 5% of itself for the system. That's neither free nor used, and Analytics listed it as "Not measured",
     200 GB of it on a 4 TB disk where everything had been measured, as if files were in it that Nasby couldn't see."""
     from types import SimpleNamespace
-    from onenas import analytics
+    from nasby import analytics
     block, all_, left = 4096, 1_000_000_000, 250_000_000
     monkeypatch.setattr(analytics.os, "statvfs", lambda p: SimpleNamespace(f_frsize=block, f_blocks=all_, f_bfree=left, f_bavail=left - all_ // 20))
     disk = analytics.disk_usage("/")
@@ -387,7 +387,7 @@ def test_the_option_for_backup_alerts_says_all_it_turns_off():
         assert word in label, word
     asks = {}
     for name in ("notify.py", "offsite.py", "offsite_files.py"):
-        with open(os.path.join(ROOT, "app", "onenas", name), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "app", "nasby", name), encoding="utf-8") as f:
             asks[name] = len(re.findall(r'"backup" in (?:ev|config\.NOTIFY_EVENTS)\b', f.read()))
     assert asks == {"notify.py": 2, "offsite.py": 1, "offsite_files.py": 1}
 
@@ -487,7 +487,7 @@ UNSEEN = {
 def test_what_is_answered_yes_without_being_shown_is_known():
     """ "Ask are you sure?" goes by the words of a question (prefs.ts, applyUi): one that says nothing of deleting is answered yes. Three
     that needed asking weren't shown that way. Words that are only in a question at times (in ${…}) don't count here."""
-    from onenas import prefs
+    from nasby import prefs
     assert prefs.SPEC["ui.confirm"][1] == "deletes"
     words = re.compile(re.search(r'how === "deletes" && !/([^/]+)/i\.test', _src("prefs.ts"))[1], re.I)
     asks = _asks()

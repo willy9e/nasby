@@ -14,7 +14,7 @@ OTHER = "Another-Good-Pass-77"
 @pytest.fixture()
 def owner():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init(); add_addons(); auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
     config.SETUP_DONE = False; config.invalidate()
@@ -28,12 +28,12 @@ def owner():
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -45,7 +45,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _signin(name, pw=OTHER):
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     cl = _tc()
     r = cl.post("/api/login", json={"name": name, "password": pw})
@@ -65,7 +65,7 @@ def test_accounts_and_what_each_can_do(owner):
     assert owner.post("/api/accounts", json={"name": "Kid", "password": OTHER, "folders": "R8/Family"}).status_code == 200
     assert owner.post("/api/accounts", json={"name": "Evil", "password": OTHER, "folders": ["../etc"]}).status_code == 400
 
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     assert _tc().post("/api/login", json={"name": "Mom", "password": GOOD}).status_code == 401      # the owner's password isn't hers
     assert _tc().post("/api/login", json={"name": "Nobody", "password": OTHER}).status_code == 401
@@ -118,7 +118,7 @@ def test_accounts_and_what_each_can_do(owner):
 
 def test_every_route_is_listed_for_other_accounts():
     """A route nobody listed is closed to other accounts (owner-only) rather than open by accident."""
-    from onenas import accounts, api, rights
+    from nasby import accounts, api, rights
     viewer = {"id": 1, "name": "v", "role": "viewer", "rights": frozenset(), "folders": []}
     limited = {**viewer, "folders": ["A"]}
     paths = api.app.openapi()["paths"]              # app.routes has only the app's own: a router's are nested in it
@@ -142,7 +142,7 @@ def test_every_route_is_listed_for_other_accounts():
 
 # ---------------------------------------------------------------- share links
 def test_share_links(owner):
-    from onenas import db
+    from nasby import db
     one = _file("R8s/Docs/lease.txt", b"the lease")
     two = _file("R8s/Docs/Sub/notes.txt", b"notes")
     out = _file("R8s/Private/key.txt", b"private")
@@ -182,14 +182,14 @@ def test_passkeys_only_on_https(owner):
     r = owner.post("/api/passkeys/register/start", json={"password": GOOD})
     assert r.status_code == 400 and "https" in r.json()["detail"]
     assert owner.get("/api/passkeys").json()["usable"] is False
-    sec = _tc(base_url="https://onenas.tail1234.ts.net", cookies={"onenas_session": owner.cookies.get("onenas_session")})
+    sec = _tc(base_url="https://nasby.tail1234.ts.net", cookies={"nasby_session": owner.cookies.get("nasby_session")})
     assert sec.post("/api/passkeys/register/start", json={"password": "wrong"}).status_code == 403
     st = sec.post("/api/passkeys/register/start", json={"password": GOOD}).json()
-    assert st["options"]["rp"]["id"] == "onenas.tail1234.ts.net" and st["options"]["authenticatorSelection"]["residentKey"] == "required"
+    assert st["options"]["rp"]["id"] == "nasby.tail1234.ts.net" and st["options"]["authenticatorSelection"]["residentKey"] == "required"
     bad = sec.post("/api/passkeys/register/finish", json={"handle": st["handle"], "credential": {"id": "x"}})
     assert bad.status_code == 400
     assert sec.post("/api/passkeys/register/finish", json={"handle": st["handle"], "credential": {}}).status_code == 400   # used up
-    anon = _tc(base_url="https://onenas.tail1234.ts.net")
+    anon = _tc(base_url="https://nasby.tail1234.ts.net")
     ls = anon.post("/api/passkeys/login/start").json()
     r = anon.post("/api/passkeys/login/finish", json={"handle": ls["handle"], "credential": {"id": "unknown"}})
     assert r.status_code == 401
@@ -216,7 +216,7 @@ def _photo():
 
 def test_scan_finds_the_page_and_saves_a_pdf(owner, tmp_path, monkeypatch):
     monkeypatch.setenv("CACHE_DIR", str(tmp_path))
-    from onenas import config
+    from nasby import config
     body, want = _photo()
     r = owner.post("/api/capture/page", content=body, headers={"Content-Type": "image/jpeg"}).json()
     assert r["found"] is True
@@ -240,7 +240,7 @@ def test_scan_finds_the_page_and_saves_a_pdf(owner, tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- rental report
 def test_rental_report(owner):
-    from onenas import db
+    from nasby import db
     rows = [("rent receipt", "Unit B rent March", 1200), ("receipt", "Gravel driveway repair", 3150), ("insurance", "Landlord policy", 980.5),
             ("tax bill", "Gaston County property tax", 2140.33), ("bill", "Duke Energy common area", 84.2), ("letter", "Hello", None),
             ("invoice", "Plumbing repair", None), ("statement", "Mortgage statement Dec", 1100)]
@@ -258,7 +258,7 @@ def test_rental_report(owner):
 
 # ---------------------------------------------------------------- alerts
 def test_signin_alerts_and_watched_searches(owner):
-    from onenas import auth, db, notify
+    from nasby import auth, db, notify
     with db.connect() as c:
         assert notify.signin_alerts(c) == []                    # first look starts from now
     auth.reset_limits()
@@ -292,12 +292,12 @@ def test_signin_alerts_and_watched_searches(owner):
 
 # ---------------------------------------------------------------- off-site
 def test_offsite_send_and_keep(owner, tmp_path, monkeypatch):
-    from onenas import config, db, offsite
+    from nasby import config, db, offsite
     calls = []
     monkeypatch.setattr(offsite, "BACKUP_DIR", str(tmp_path))
     for d in ("2026-12-19_0300", "2026-12-20_0300"):
-        (tmp_path / f"onenas-{d}.dump").write_bytes(b"x" * 10)
-        (tmp_path / f"onenas-{d}.env").write_text("x")
+        (tmp_path / f"nasby-{d}.dump").write_bytes(b"x" * 10)
+        (tmp_path / f"nasby-{d}.env").write_text("x")
     assert offsite.configured() is False
     owner.put("/api/settings", json={"offsite_kind": "s3", "offsite_bucket": "b", "offsite_key_id": "K", "offsite_secret": "S3CRET",
                                      "offsite_passphrase": "short", "offsite_endpoint": "https://s3.example.com/"})
@@ -311,7 +311,7 @@ def test_offsite_send_and_keep(owner, tmp_path, monkeypatch):
         config.refresh(c, max_age=0)
     assert offsite.configured() is True
     assert owner.put("/api/settings", json={"offsite_bucket": "bad bucket/../"}).status_code == 400
-    there = ["onenas-2026-12-10_0300.dump.bin", "onenas-2026-12-10_0300.env.bin", "onenas-2026-12-20_0300.dump.bin"]
+    there = ["nasby-2026-12-10_0300.dump.bin", "nasby-2026-12-10_0300.env.bin", "nasby-2026-12-20_0300.dump.bin"]
 
     def fake(args, timeout=0):
         calls.append(args)
@@ -321,10 +321,10 @@ def test_offsite_send_and_keep(owner, tmp_path, monkeypatch):
     with db.connect() as c:
         assert offsite.send(c) is True and offsite.send(c) is None            # once per backup
         st = offsite.status(c)
-    assert st["state"] == "done" and st["file"] == "onenas-2026-12-20_0300.dump"
+    assert st["state"] == "done" and st["file"] == "nasby-2026-12-20_0300.dump"
     assert calls[0][:3] == ["copy", str(tmp_path), "safe:"]
-    assert ["deletefile", "safe:onenas-2026-12-10_0300.dump"] in calls
+    assert ["deletefile", "safe:nasby-2026-12-10_0300.dump"] in calls
     assert offsite._plain("ERROR : SignatureDoesNotMatch S3CRET K") .count("S3CRET") == 0
     view = owner.get("/api/offsite").json()
-    assert view["configured"] and view["last"] == "onenas-2026-12-20_0300.dump"
+    assert view["configured"] and view["last"] == "nasby-2026-12-20_0300.dump"
     assert "S3CRET" not in json.dumps(owner.get("/api/settings").json())

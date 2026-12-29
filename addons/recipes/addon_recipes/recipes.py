@@ -13,8 +13,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from onenas import accounts, db
-from onenas.addon_kit import number, seen_sql, text, words
+from nasby import accounts, db
+from nasby.addon_kit import number, seen_sql, text, words
 
 router = APIRouter()
 HEAD_ING = re.compile(r"^[ \t#*•-]*(ingredients?|what you(?:'ll| will)? need|you will need)\b[^\n]{0,30}$", re.I | re.M)

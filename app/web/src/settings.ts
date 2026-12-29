@@ -537,7 +537,7 @@ export function inboxHTML() {
     <div class="field"><label>Only from these senders (optional, comma separated: addresses, domains, or a word in the address)</label><input data-k="mail_from" value="${esc((V("mail_from") || []).join(", "))}" placeholder="power-company.com, statements@bank.com, duke"><div class="muted small">Matched against the sender\'s address, not their name, and only when your mail provider has verified the sender, so a fake look-alike can\'t get attachments in.</div></div>
     <div class="grid2"><div class="field"><label>After importing an email</label><select data-k="mail_after">
         ${[["read", "Mark it as read"], ["move", "Move it to a folder"], ["none", "Leave it alone"]].map(([v, l]) => `<option value="${v}" ${V("mail_after") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div class="field"><label>Folder to move it to</label><input data-k="mail_move_to" value="${esc(V("mail_move_to") || "OneNAS")}"></div>
+      <div class="field"><label>Folder to move it to</label><input data-k="mail_move_to" value="${esc(V("mail_move_to") || "Nasby")}"></div>
       <div class="field"><label>Check every (minutes)</label><input type="number" min="2" data-k="mail_interval_min" data-num="1" value="${V("mail_interval_min") || 10}"></div></div>
     <div class="row wrap"><button data-act="testMail">Test connection</button><span id="mailMsg" class="small"></span></div>${isOwner() ? "" : "</div>"}`;
 }

@@ -14,7 +14,7 @@ def test_addons_from_0_21_are_carried_over(tmp_path, monkeypatch):
     state/extras, are no longer cleaned up since 0.23.2: fetched again under state/addons, they're just unused.)"""
     reset_db()
     client(addons=())
-    from onenas import addons, config, db
+    from nasby import addons, config, db
     was = json.dumps({"taxes": {"version": "0.21.0", "at": "2026-12-22T00:00:00+00:00"}})
     with db.connect() as c:
         c.execute("DELETE FROM state WHERE key LIKE 'addons%' OR key LIKE 'extras%'")
@@ -33,7 +33,7 @@ def test_addons_from_0_21_are_carried_over(tmp_path, monkeypatch):
 
 
 def test_state_is_written_only_when_it_changes(cl):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, "t", "1")
         a = c.execute("SELECT xmin::text || '/' || xmax::text AS x FROM state WHERE key = 't'").fetchone()["x"]
@@ -46,7 +46,7 @@ def test_state_is_written_only_when_it_changes(cl):
 
 
 def test_a_job_with_nothing_to_do_rests(monkeypatch):
-    from onenas import tasks
+    from nasby import tasks
     calls, left = [], [3, 0, 5]
 
     def job():
@@ -60,7 +60,7 @@ def test_a_job_with_nothing_to_do_rests(monkeypatch):
 
 
 def test_expiry_dates_are_saved_in_one_go(cl):
-    from onenas import db, expiry
+    from nasby import db, expiry
     a, b = _put("R20/w.txt", b"x"), _put("R20/n.txt", b"y")
     with db.connect() as c:
         c.execute("UPDATE items SET expires = NULL, expiry_checked = false, doc_date = '2026-01-01', text_content = 'Warranty until March 3, 2031' WHERE id = %s", (a,))
@@ -76,7 +76,7 @@ def test_every_reply_has_the_security_headers(cl):
         r = cl.get(path)
         assert r.headers["x-frame-options"] == frame and r.headers["x-content-type-options"] == "nosniff" and "frame-ancestors" in r.headers["content-security-policy"], path
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     out = TestClient(api.app)
     r = out.get("/api/config")
     assert r.status_code == 401 and r.headers["x-frame-options"] == "DENY"
@@ -85,7 +85,7 @@ def test_every_reply_has_the_security_headers(cl):
 
 
 def test_opening_a_file_is_logged_once_and_ranges_work(cl):
-    from onenas import db
+    from nasby import db
     i = _put("R20/clip.bin", bytes(range(256)) * 9000)                  # over two of the 1 MB pieces
     assert cl.get(f"/api/file/{i}").content == bytes(range(256)) * 9000
     r = cl.get(f"/api/file/{i}", headers={"Range": "bytes=1048570-1048585"})
@@ -95,7 +95,7 @@ def test_opening_a_file_is_logged_once_and_ranges_work(cl):
 
 
 def test_sensitive_thumbnails_stay_hidden(cl, monkeypatch):
-    from onenas import db, sensitive
+    from nasby import db, sensitive
     from test_round20 import _png
     import base64
     i = _put("R20/s.png", base64.b64decode(_png((200, 30, 30, 255)).split(",")[-1]))
@@ -192,7 +192,7 @@ def test_refresh_switches_only_to_an_image_that_works(nas):
         (nas.d / f).unlink()
 
 
-def test_refresh_goes_back_when_onenas_doesnt_start(nas):
+def test_refresh_goes_back_when_nasby_doesnt_start(nas):
     (nas.d / "nostart").write_text("")
     state, calls, env = nas()
     assert state == "failed" and calls.count("up -d --no-deps web worker intake health") == 2 and "SYSTEM_DATE=2026-11-01T0400" in env
@@ -218,7 +218,7 @@ def test_refresh_waits(nas, why):
 
 
 def test_refresh_settings(cl, tmp_path, monkeypatch):
-    from onenas import selfcheck, updates
+    from nasby import selfcheck, updates
     monkeypatch.setattr(updates, "STATE_DIR", str(tmp_path))
     y = cl.get("/api/updates").json()["system"]
     assert y["auto"] and y["done"] is None and y["state"] is None and "tonight" in selfcheck.system()["said"]

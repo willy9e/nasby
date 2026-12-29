@@ -29,14 +29,14 @@ final class ModelTests: XCTestCase {
     func testTheSessionGoesAsACookieAndNothingElse() {
         let c = NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc")
         let req = c.authorized(c.fileURL(1))
-        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "onenas_session=abc")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc; \(Before.cookieName)=abc")
         XCTAssertNil(req.value(forHTTPHeaderField: "Origin"))
-        XCTAssertEqual(c.sessionCookie?.value, "abc")
+        XCTAssertEqual(c.sessionCookies.first?.value, "abc")
     }
 
     func testReadsTheTokenFromSignIn() {
         let http = HTTPURLResponse(url: URL(string: "http://nas:8484/api/login")!, statusCode: 200, httpVersion: nil,
-                                   headerFields: ["Set-Cookie": "onenas_session=tok123; HttpOnly; Max-Age=2592000; Path=/; SameSite=strict"])!
+                                   headerFields: ["Set-Cookie": "nasby_session=tok123; HttpOnly; Max-Age=2592000; Path=/; SameSite=strict"])!
         XCTAssertEqual(NasbyClient.sessionToken(in: http), "tok123")
     }
 

@@ -18,8 +18,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, db
-from onenas.addon_kit import day, text
+from nasby import accounts, db
+from nasby.addon_kit import day, text
 
 router = APIRouter()
 CADENCE = [("weekly", 6, 8, 7, 52), ("monthly", 26, 35, 30.4, 12), ("quarterly", 85, 97, 91, 4), ("yearly", 350, 380, 365, 1)]

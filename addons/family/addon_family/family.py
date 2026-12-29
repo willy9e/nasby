@@ -13,8 +13,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from onenas import accounts, activity, db, sensitive
-from onenas.addon_kit import day, mentioning, text, words
+from nasby import accounts, activity, db, sensitive
+from nasby.addon_kit import day, mentioning, text, words
 
 router = APIRouter()
 PET_KINDS = [

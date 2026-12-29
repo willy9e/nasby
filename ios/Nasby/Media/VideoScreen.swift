@@ -1415,7 +1415,7 @@ extension NasbyClient {
     /// having no ending, and Nasby names some that iOS doesn't know (audio/mp4a-latm for .m4a).
     func asset(_ url: URL, type: String? = nil) -> AVURLAsset {
         var options: [String: Any] = [:]
-        if let c = sessionCookie { options[AVURLAssetHTTPCookiesKey] = [c] }
+        if !sessionCookies.isEmpty { options[AVURLAssetHTTPCookiesKey] = sessionCookies }
         if let type, let mime = Self.mime(type) { options[AVURLAssetOverrideMIMETypeKey] = mime }
         return AVURLAsset(url: url, options: options)
     }

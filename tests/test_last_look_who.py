@@ -15,7 +15,7 @@ SECRET = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -26,7 +26,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -38,7 +38,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x"):
     """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -47,13 +47,13 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c)
 
@@ -65,7 +65,7 @@ def _listed():
 def _account(cl, name, role="editor", **more):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": SECRET, "role": role, **more}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -77,7 +77,7 @@ def _account(cl, name, role="editor", **more):
 def test_a_folder_thats_locked_inside_another_keeps_its_own_lock(cl):
     """Locking the one around it took it off the list. When that one wasn't to be locked any more, the passports in the
     folder that had been locked long before were read in with all the rest, for every account's search."""
-    from onenas import db, locked
+    from nasby import db, locked
     ed = _account(cl, "Ed")
     _file("Papers/IDs/passport.txt"), _file("Papers/may.txt")
     assert cl.post("/api/locked", json={"path": "Papers/IDs"}).json() == {"folders": ["Papers/IDs"], "forgot": 1}
@@ -104,7 +104,7 @@ def test_a_folder_thats_locked_inside_another_keeps_its_own_lock(cl):
 def test_a_phones_key_ends_where_its_accounts_own_right_does(cl):
     """An account that may look only, or is kept to some folders, puts files into its own folder and nowhere else, and can't
     make a key for another. One it had made before, as an editor, went on filling that other folder."""
-    from onenas import api
+    from nasby import api
     from fastapi.testclient import TestClient
     os.makedirs(_full("Letters"))
     ann = _account(cl, "Ann")
@@ -146,7 +146,7 @@ def test_what_the_owner_shared_stays_the_owners_when_somebody_shares_the_same(cl
 def test_private_files_dont_become_everybodys_when_another_folder_is_picked_for_them(cl, monkeypatch):
     """The owner wrote Homes in Settings for the folder with everybody's private ones. The files stayed in Users, which was a
     folder like the others from then on: Bob found Ann's diary, and could open it."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)        # the next test finds it where it was
     ann, bob = _account(cl, "Ann"), _account(cl, "Bob", "viewer")
     diary, old = _file("Users/Ann/diary.txt"), _file("Users/Ann/old.txt")
@@ -177,7 +177,7 @@ def test_private_files_dont_become_everybodys_when_another_folder_is_picked_for_
 
 def test_a_settings_file_doesnt_open_private_files_to_everybody(cl, monkeypatch):
     """The same by loading a settings file from when the private folders were somewhere else."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)
     _account(cl, "Ann")
     bob, diary = _account(cl, "Bob", "viewer"), _file("Users/Ann/diary.txt")
@@ -193,7 +193,7 @@ def test_a_settings_file_doesnt_open_private_files_to_everybody(cl, monkeypatch)
 def test_private_folders_on_a_volume_stay_private_when_its_folder_gets_another_name(cl, tmp_path_factory, monkeypatch, way, first):
     """The owner had put the folder with everybody's private ones on a second volume. When that volume's folder had got another
     name in Drives & folders, they were folders like any other: Bob found Ann's diary, and could open it."""
-    from onenas import accounts, config, db, storage
+    from nasby import accounts, config, db, storage
     state, disks = tmp_path_factory.mktemp("state"), tmp_path_factory.mktemp("disks")
     monkeypatch.setattr(config, "HOMES_FOLDER", "Users"), monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     monkeypatch.setattr(storage, "STATE_DIR", str(state))
@@ -278,7 +278,7 @@ def test_an_add_ons_page_offers_only_what_the_nas_lets_the_account_do(page, who,
 
 def test_what_the_nas_lets_an_account_do_on_an_add_ons_page():
     """The other side of it: what those buttons go by."""
-    from onenas import accounts, rights
+    from nasby import accounts, rights
     reset_db()
     client(addons=("recipes", "household", "travel", "vehicles", "rentals"))
     may = lambda role, method, path: accounts.allowed({"id": 1, "name": "v", "role": role, "rights": frozenset(rights.adopt(role, ())[1]), "folders": []}, method, path)

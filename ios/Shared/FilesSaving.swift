@@ -30,7 +30,7 @@ extension NasbyClient {
         return yes
     }
 
-    /// Saves a changed file over the original, of which `state` is what the app had (the X-OneNAS-State of the
+    /// Saves a changed file over the original, of which `state` is what the app had (the X-Nasby-State of the
     /// download; nil where there's no telling). When that one has changed since, or can't be kept, the changed file
     /// goes beside it instead, so both are there. `key` is for that one (`UploadKey`). Any other no is thrown.
     func saveOver(item id: Int, state: String?, with file: URL, named name: String, in folder: String, key: String,

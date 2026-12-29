@@ -34,7 +34,7 @@ def ad(tmp_path, monkeypatch):
 def _account(cl, name, role="editor"):
     """An account of that name, signed in: a browser of its own."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     if name not in [a["name"] for a in _ok(cl.get("/api/accounts"))]:
         _ok(cl.post("/api/accounts", json={"name": name, "role": role, "folders": [], "password": TEST_PASSWORD}))
     auth.reset_limits()
@@ -44,7 +44,7 @@ def _account(cl, name, role="editor"):
 
 
 def _do(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, args)
 
@@ -79,7 +79,7 @@ ALL = ["Admission to the Berlin clinic", "Diet for ulcers"]
 @pytest.mark.parametrize("how", ["trash", "folder", "network"])
 def test_what_was_made_of_a_private_document_stays_private_when_that_goes(ad, how):
     """Dad's booking, with its notes, and a recipe from his papers were shown to everybody once he had deleted them."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     dad, kid = _account(ad, "Dad"), _account(ad, "Kid")
     doc, rec, trip = _made_of(dad, "Users/Dad/Health")
     assert (_shown(dad, trip), _shown(ad, trip), _shown(kid, trip)) == (ALL, ALL, [])
@@ -146,7 +146,7 @@ def test_what_was_made_of_a_private_document_follows_its_folders_new_name(ad):
 
 def test_what_was_made_of_a_private_document_stays_private_when_folders_changed_names_in_a_restore(ad):
     """On the new NAS B is C and A is B. B's files leave for a stand-in place first, and those that C has too are forgotten there."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     dad, kid = _account(ad, "Dad"), _account(ad, "Kid")
     doc, rec, trip = _made_of(dad, "Users/Dad/B")
     for r in _rows("SELECT name FROM items WHERE id = ANY(%s)", [doc, rec]):
@@ -165,7 +165,7 @@ def test_what_was_made_of_a_private_document_stays_private_when_folders_changed_
 
 def test_what_was_made_of_files_in_a_locked_folder_stays_the_owners_when_that_is_elsewhere_after_a_restore(ad):
     """It goes by where the files were and by what's locked now: the two have to go on naming the same folder."""
-    from onenas import db
+    from nasby import db
     kid = _account(ad, "Kid")
     doc, rec, trip = _made_of(ad, "Family/Secret")
     _file("Family/else.txt")
@@ -180,7 +180,7 @@ def test_what_was_made_of_files_in_a_locked_folder_stays_the_owners_when_that_is
 
 def test_documents_that_went_before_the_update_are_known_as_far_as_the_trash_knows_them(ad):
     """What's in the Trash says where it was, and so does the line in History of what went through it."""
-    from onenas import addons, db
+    from nasby import addons, db
     kid = _account(ad, "Kid")
     doc, rec, trip = _made_of(ad, "Users/Dad")
     with db.connect() as c:             # an older Nasby, that kept nothing about them
@@ -216,7 +216,7 @@ READ_AS = {"12,50": "12.50", "0,99": "0.99", "1.234,50": "1234.50", "1.234.567,8
 
 @pytest.mark.parametrize("typed, meant", READ_AS.items())
 def test_a_number_is_read_as_it_was_typed(typed, meant):
-    from onenas import addon_kit, reading
+    from nasby import addon_kit, reading
     if meant is None:
         with pytest.raises(ValueError):
             addon_kit.typed_number(typed)
@@ -227,12 +227,12 @@ def test_a_number_is_read_as_it_was_typed(typed, meant):
 
 def test_the_add_ons_kit_can_be_the_first_thing_that_is_loaded():
     """Reading takes it for its amounts, and it takes reading along: which of the two came first decided whether an add-on loaded."""
-    r = subprocess.run([sys.executable, "-c", "from onenas.addon_kit import money; print(money('12,50'))"], cwd=f"{ROOT}/app", capture_output=True, text=True, timeout=120)
+    r = subprocess.run([sys.executable, "-c", "from nasby.addon_kit import money; print(money('12,50'))"], cwd=f"{ROOT}/app", capture_output=True, text=True, timeout=120)
     assert (r.stdout.strip(), r.returncode) == ("12.50", 0), r.stderr
 
 
 def test_numbers_that_arent_typed_stay_what_they_are():
-    from onenas import addon_kit, reading
+    from nasby import addon_kit, reading
     assert [reading.as_amount(v) for v in (12.5, 1234, 0, 1e-05, 1234.567, float("nan"), 1e12, None, "", True)] == [12.5, 1234.0, 0.0, 0.0, 1234.57, None, None, None, None, None]
     assert [addon_kit.number(v, whole=False) for v in (12.5, 7, "12,5", "1,234")] == [12.5, 7, 12.5, 1234] and addon_kit.number("45,000") == 45000
 
@@ -360,7 +360,7 @@ def _said(bd):
 
 def test_what_somebody_wrote_into_the_binders_page_is_kept(bd):
     """The next "Save to the NAS" wrote over it: it was in no file, no earlier version and not in the Trash."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     _entry(bd, "places", "The safe")
     _saved(bd)
     with db.connect() as c:
@@ -403,7 +403,7 @@ def test_a_changed_page_in_a_locked_folder_stays_beside_the_new_one(bd):
 def test_a_changed_page_that_cant_be_kept_isnt_written_over(bd, monkeypatch):
     """Not in the versions, not in the Trash and not beside it (the disk is full): then it stays, and nothing half done with it."""
     from fastapi.testclient import TestClient
-    from onenas import api, organize
+    from nasby import api, organize
     _entry(bd, "places", "The safe")
     _saved(bd)
     note = _by_hand()
@@ -434,7 +434,7 @@ def test_a_page_from_before_this_was_noted_is_kept_once_without_a_word(bd):
 def test_a_copy_the_editor_made_but_cant_hand_over_is_said_in_words(tmp_path, monkeypatch, how):
     import requests
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     cl = _nas(tmp_path, monkeypatch, "docedit")
     from addon_docedit import docedit
 
@@ -458,8 +458,8 @@ def test_a_copy_the_editor_made_but_cant_hand_over_is_said_in_words(tmp_path, mo
 
 def test_every_kind_of_line_in_activity_can_be_asked_for():
     """What the document editor changed was written down, and none of the choices on the page found it."""
-    from onenas import activity
-    code = [open(f, encoding="utf-8").read() for d in ("app/onenas", "addons") for f in glob.glob(f"{ROOT}/{d}/**/*.py", recursive=True)]
+    from nasby import activity
+    code = [open(f, encoding="utf-8").read() for d in ("app/nasby", "addons") for f in glob.glob(f"{ROOT}/{d}/**/*.py", recursive=True)]
     written = {k for t in code for k in re.findall(r"activity\.log\(\s*[\"'](\w+)[\"']", t)}
     page = open(f"{ROOT}/app/web/src/security.ts", encoding="utf-8").read()
     choices = {k for ks in re.findall(r'\["([\w,]*)", "', re.search(r"ACT_KINDS.*?;\n", page, re.S)[0]) for k in ks.split(",") if k}

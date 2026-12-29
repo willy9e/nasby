@@ -20,7 +20,7 @@ ADDONS = ("rentals", "taxes", "household", "ai", "vehicles", "subscriptions", "b
 def two(monkeypatch, tmp_path):
     """Ann's private files, in every table that could give them away, and Bob, who may change shared files."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth, config, db
+    from nasby import api, auth, config, db
     reset_db()
     client(ADDONS)
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -95,7 +95,7 @@ ASK = {"/api/search": ["?q=zzsecret", "?sort=newest"], "/api/suggest": ["?q=zzs"
 
 
 def test_no_page_shows_anothers_files(two):
-    from onenas import accounts, api
+    from nasby import accounts, api
     ids, signin, _ = two
     ann, bob = signin("Ann"), signin("Bob")
     tried, shown, leaks = 0, set(), {}
@@ -124,7 +124,7 @@ def test_no_page_shows_anothers_files(two):
 
 
 def test_no_change_reaches_anothers_files(two):
-    from onenas import accounts, db
+    from nasby import accounts, db
     ids, signin, root = two
     bob = signin("Bob")
     a, wait, done, move = ids["a"], ids["wait"], ids["done"], ids["move"]
@@ -176,7 +176,7 @@ def test_no_change_reaches_anothers_files(two):
 def test_an_addon_wont_point_at_anothers_file(two):
     """A service, a job or a booking can carry a file's number; its page then says where that file is."""
     ids, signin, _ = two
-    from onenas import db
+    from nasby import db
     bob = signin("Bob")
     car, job = ids["car"], ids["job"]
     with db.connect() as c:
@@ -197,7 +197,7 @@ def test_an_addon_wont_point_at_anothers_file(two):
 
 
 def test_filing_leaves_private_files_private(two, monkeypatch):
-    from onenas import db, organize, reading
+    from nasby import db, organize, reading
     ids, _, root = two
     os.makedirs(root / "Taxes")
     os.makedirs(root / "Users/Ann/Bills")
@@ -217,7 +217,7 @@ def test_filing_leaves_private_files_private(two, monkeypatch):
 
 def test_taking_access_back_takes_all_of_it(two):
     from fastapi.testclient import TestClient
-    from onenas import api, db
+    from nasby import api, db
     ids, signin, _ = two
     out = TestClient(api.app)
     ann, bob, owner = signin("Ann"), signin("Bob"), client()
@@ -273,8 +273,8 @@ def test_a_locked_folder_stays_locked_when_the_one_around_it_moves(two):
     assert (root / "Papers/IDs").is_dir()
 
 
-def test_files_that_could_run_as_onenas_download(two):
-    from onenas import db, delivery
+def test_files_that_could_run_as_nasby_download(two):
+    from nasby import db, delivery
     _, _, root = two
     for name in ("a.html", "a.HTM", "a.xhtml", "a.xht", "a.svg", "a.svgz", "a.xml", "a.xsl", "a.xslt", "a.rdf", "a.atom", "a.wsdl", "a.xpdl", "a.js", "a.mjs"):
         assert delivery.shown(name) == "attachment", name
@@ -286,7 +286,7 @@ def test_files_that_could_run_as_onenas_download(two):
     page = b"<script>alert(1)</script>"
     (root / "Shared/note.html").write_bytes(page)
     with db.connect() as c:
-        from onenas import extract, versions
+        from nasby import extract, versions
         got = c.execute("SELECT id FROM items WHERE name = 'evil.xsl'").fetchone()["id"]
         h = extract.file_hash(str(root / "Shared/note.html"), len(page))
         n = c.execute("INSERT INTO items (path, name, ext, size, mtime, hash) VALUES ('Shared/note.html', 'note.html', '.html', %s, now(), %s) RETURNING *", (len(page), h)).fetchone()
@@ -302,7 +302,7 @@ def test_wrong_passwords_sent_at_once_all_count(two):
     from concurrent.futures import ThreadPoolExecutor
 
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     with ThreadPoolExecutor(20) as ex:
         said = list(ex.map(lambda i: TestClient(api.app).post("/api/login", json={"password": f"wrong {i}"}).status_code, range(40)))

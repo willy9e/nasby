@@ -1,7 +1,7 @@
 """Shipping: packages sent and received, tracking, and an address book from the labels."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import packages
 

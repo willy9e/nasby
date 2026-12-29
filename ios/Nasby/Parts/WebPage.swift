@@ -151,18 +151,20 @@ extension WebPages {
         question.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix("password:")
     }
 
-    /// The session as the NAS sets it in a browser (set_cookie in app/onenas/auth.py): for that one
+    /// The session as the NAS sets it in a browser (set_cookie in app/nasby/auth.py): for that one
     /// host and no other, out of reach of the page's scripts, not sent along with what another site
-    /// asks for, and only over https where that's how the NAS is reached. Nil for anything that
+    /// asks for, and only over https where that's how the NAS is reached. Under both its names. None for anything that
     /// isn't a token the NAS makes, so nothing else can be written into the cookie's line.
-    nonisolated static func cookie(token: String, for base: URL) -> HTTPCookie? {
+    nonisolated static func cookies(token: String, for base: URL) -> [HTTPCookie] {
         guard !token.isEmpty, token.utf8.allSatisfy({ byte in
             (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
                 || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
-        }) else { return nil }
+        }) else { return [] }
         let secure = base.scheme?.lowercased() == "https"
-        let line = "\(NasbyClient.cookieName)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
-        return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base).first
+        return NasbyClient.cookieNames.flatMap { name in
+            let line = "\(name)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
+            return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base)
+        }
     }
 
     /// Whether the web app sent the account away from the page it asked for: it shows Home, or
@@ -218,10 +220,8 @@ extension WebPages {
               var root = document.documentElement, mode = "\(name)";
               var accent = { light: \(colors(paints.light)), dark: \(colors(paints.dark)) };
               try {
-                localStorage.setItem("onenas.mode", mode);
-                localStorage.setItem("onenas.accent", "\(Theme.hex(pick))");
-                localStorage.setItem("onenas.accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
-                sessionStorage.setItem("onenas.profileLater", "1");
+                \(kept(under: "nasby"))
+                \(kept(under: Before.storage))
               } catch (e) {}
               if (mode === "auto") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
               root.dataset.mode = mode;
@@ -235,6 +235,16 @@ extension WebPages {
               if (!sheet.parentNode) root.appendChild(sheet);
               \(growing)
             })();
+            """
+        }
+
+        /// The lines that put the look in the web app's storage, under the names it goes by: a NAS from before the rename has the old ones.
+        private nonisolated func kept(under name: String) -> String {
+            """
+            localStorage.setItem("\(name).mode", mode);
+            localStorage.setItem("\(name).accent", "\(Theme.hex(pick))");
+            localStorage.setItem("\(name).accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
+            sessionStorage.setItem("\(name).profileLater", "1");
             """
         }
 
@@ -282,7 +292,7 @@ extension WebPages {
                 .map { "--\($0.0):\(Theme.hex(dark ? $0.1.dark : $0.1.light))!important" }.joined(separator: ";")
         }
 
-        /// The web app's own names for its frame, from app/onenas/static/index.html and app.css. What
+        /// The web app's own names for its frame, from app/nasby/static/index.html and app.css. What
         /// it leaves room for (its top bar, its tabs) isn't there, so what kept clear of them moves up
         /// or down. Its page is the color of this app's, and its cards lie on it as this app's do. A
         /// field with letters under 16 points makes iOS zoom the page in when it's tapped, and leave
@@ -484,13 +494,13 @@ extension WebPages {
                 let isThere = await session.isBack()
                 guard !Task.isCancelled else { return }
                 guard isThere else { self?.failed("Your Nasby isn't answering."); return }
-                guard let client = session.client, client.base == base, let token = client.token,
-                      let cookie = WebPages.cookie(token: token, for: base) else {
+                let client = session.client, cookies = WebPages.cookies(token: client?.token ?? "", for: base)
+                guard client?.base == base, !cookies.isEmpty else {
                     self?.failed("This page couldn't be signed in.")
                     return
                 }
                 // The session first and the page after it: the page is only ever asked for signed in
-                await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+                for cookie in cookies { await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) }
                 guard !Task.isCancelled else { return }
                 web.load(URLRequest(url: address, timeoutInterval: 20))
             }

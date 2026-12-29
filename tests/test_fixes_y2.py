@@ -82,7 +82,7 @@ def _record(at=AT):
 
 def _read():
     """What the worker does in the hours after files arrive: found by a scan, and known by their contents."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     with db.connect() as conn:
         scanner.scan(conn)
         for r in conn.execute("SELECT id, path, size FROM items WHERE hash IS NULL").fetchall():
@@ -93,7 +93,7 @@ def _read():
 def test_another_big_file_of_the_same_size_is_imported(imp):
     """Over 64 MB a file is known by its size and three pieces of it. Another one with those in common (an image of the
     same memory card, a year later) was "already on the NAS", and who deleted the export after that had lost it."""
-    from onenas import extract
+    from nasby import extract
     c, size = imp, extract.FULL_HASH_LIMIT + (1 << 20)      # 65 MB
     block = os.urandom(1 << 20)
     one = os.path.join(NAS, "Y2/Disks/card-2023.img")
@@ -122,7 +122,7 @@ def test_another_big_file_of_the_same_size_is_imported(imp):
 
 def test_big_files_that_only_look_alike_are_each_imported_once(imp, monkeypatch):
     """The same with the limit lowered, to try more of it: several in one export, the same name on the NAS, and again."""
-    from onenas import extract
+    from nasby import extract
     monkeypatch.setattr(extract, "FULL_HASH_LIMIT", 1 << 20)
     monkeypatch.setattr(extract, "CHUNK", 1 << 16)
     c, base = imp, os.urandom(2 << 20)
@@ -154,7 +154,7 @@ def test_big_files_that_only_look_alike_are_each_imported_once(imp, monkeypatch)
 # ---------------------------------------------------------------- a file that the bit-rot check found damaged
 def _damage(rel):
     """The disk loses a piece of a file: the same size and date, other contents. And the bit-rot check finds it."""
-    from onenas import db, integrity
+    from nasby import db, integrity
     full = os.path.join(NAS, rel)
     was = os.stat(full)
     with open(full, "r+b") as f:
@@ -447,15 +447,15 @@ def test_a_macs_dot_underscore_files_stay_out(imp):
 
 # ---------------------------------------------------------------- what an import that was cut off left behind
 def test_the_unfinished_file_of_an_import_that_was_cut_off_is_cleared_away(imp):
-    """An import unpacks each file under the name .onenas-import in the folder it's bound for. When the power went in
+    """An import unpacks each file under the name .nasby-import in the folder it's bound for. When the power went in
     the middle that one stayed: scans leave the name out, so it was on no list, and only an import that happened to
     unpack into the very same folder took it away."""
-    left = [_put("Photos/Imported/Google/2018/03/.onenas-import", b"half a video " * 1000),       # the power went in March 2018's folder
-            _put("Photos/Imported/iCloud/.onenas-import", b"a photo with no date yet"), _put("Imports/Google Drive/Taxes/.onenas-import", b"half a scan")]
+    left = [_put("Photos/Imported/Google/2018/03/.nasby-import", b"half a video " * 1000),       # the power went in March 2018's folder
+            _put("Photos/Imported/iCloud/.nasby-import", b"a photo with no date yet"), _put("Imports/Google Drive/Taxes/.nasby-import", b"half a scan")]
     # never anything of another name, nor one of that name anywhere else
-    kept = [_put("Imports/Google Drive/Taxes/.onenas-import.txt", "mine"), _put("Imports/Google Drive/Taxes/.onenas-imports", "mine"),
-            _put("Imports/Google Drive/.onenas-import/notes.txt", "a folder of that name"), _put("Imports/Google Drive/Taxes/2023.txt", "t"),
-            _put("Y2/Backup/.onenas-import", "not in a folder that an import fills"), _put("Photos/2018/.onenas-import", "nor is this")]
+    kept = [_put("Imports/Google Drive/Taxes/.nasby-import.txt", "mine"), _put("Imports/Google Drive/Taxes/.nasby-imports", "mine"),
+            _put("Imports/Google Drive/.nasby-import/notes.txt", "a folder of that name"), _put("Imports/Google Drive/Taxes/2023.txt", "t"),
+            _put("Y2/Backup/.nasby-import", "not in a folder that an import fills"), _put("Photos/2018/.nasby-import", "nor is this")]
     st = _run(imp, [_pack("takeout-20261201T000000Z-001.zip", {f"{YEAR}/IMG_1.jpg": _jpeg(), f"{YEAR}/IMG_1.jpg.supplemental-metadata.json": _record()})])
     assert st["state"] == "done" and st["imported"] == 1, st
     _read()
@@ -536,7 +536,7 @@ def test_a_photo_whose_record_was_in_a_part_that_couldnt_be_read_goes_to_its_mon
                              "folder (History shows each move); 7 of Google's own records (of the photos, the albums and the export) were left out")
     assert "Photos/Imported" in st["folders"]
     # the list knows where they are, and History shows the moves, as one that can be undone
-    from onenas import db
+    from nasby import db
     with db.connect() as conn:
         listed = sorted(r["path"] for r in conn.execute("SELECT path FROM items WHERE path ~ '^Photos/Imported/Google/201'"))
     assert listed == [f"{g}/2018/03/IMG_1.jpg", f"{g}/2019/07/IMG_1.jpg", f"{g}/2019/07/IMG_5.jpg"]
@@ -603,7 +603,7 @@ def test_both_halves_of_a_live_photo_go_to_the_month_that_another_part_of_icloud
 def test_the_part_can_be_got_again_and_imported_before_the_worker_has_read_the_photos(imp):
     """After a big import that takes it hours. Until then the photos were imported a second time, into their own months, and
     the ones in the month of the download stayed there."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     c, g = imp, "Photos/Imported/Google"
     now, album = f"{g}/{datetime.now():%Y/%m}", "Takeout/Google Photos/Trip"
     parts = [_pack("takeout-20261201T000000Z-001.zip", {f"{YEAR}/IMG_1.jpg": _jpeg(), f"{album}/IMG_1.jpg": _jpeg((1, 2, 3)), f"{album}/IMG_2.jpg": _jpeg((4, 5, 6))}),
@@ -659,7 +659,7 @@ def test_a_photo_that_was_damaged_since_is_left_where_it_is_and_the_good_one_imp
 def test_a_photo_that_went_to_its_month_isnt_read_all_over_again(imp):
     """The list kept the date it had in the month of the download. So the next scan took it for a file that had changed, and
     the worker had all of them to read, and the AI to describe, a second time."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     c, g, lately = imp, "Photos/Imported/Google", datetime.now().replace(day=1, hour=12, minute=0, second=0, microsecond=0)
     parts = [_pack("takeout-20261201T000000Z-001.zip", {f"{YEAR}/IMG_1.jpg": _jpeg(), f"{YEAR}/IMG_2.jpg": _jpeg((1, 2, 3))}),
              _pack("takeout-20261201T000000Z-002.zip", {f"{YEAR}/IMG_1.jpg.json": _record(), f"{YEAR}/IMG_2.jpg.json": _record(lately)})]      # and one of this month
@@ -677,7 +677,7 @@ def test_a_photo_that_went_to_its_month_isnt_read_all_over_again(imp):
 
 
 def test_a_photo_that_cant_be_put_in_its_month_stays_as_it_was_and_goes_there_next_time(imp, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     c, g, real = imp, "Photos/Imported/Google", organize._transfer
     now = f"{g}/{datetime.now():%Y/%m}"
     parts = [_pack("takeout-20261201T000000Z-001.zip", {f"{YEAR}/IMG_1.jpg": _jpeg()}), _pack("takeout-20261201T000000Z-002.zip", {f"{YEAR}/IMG_1.jpg.json": _record()})]

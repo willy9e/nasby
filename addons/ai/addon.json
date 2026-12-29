@@ -1,17 +1,17 @@
 {
   "id": "ai",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "name": "AI",
   "icon": "ask",
   "summary": "Summaries, better details and filing, hard scans read, and Ask: questions answered from your own files. Runs on this NAS or another computer; nothing leaves your network.",
   "description": "Nasby already sorts files by rules, finds faces and searches photos and files by meaning without this. The AI reads better: it writes a summary of each file, copes with odd layouts and messy scans, picks a folder and a name, describes Immich photos, checks photos for nudity if you want them blurred, and answers questions in Ask with links to the files. Two ways to run it: on this NAS, with one click (a small model; about 8 GB to download and 13 GB on disk, for a NAS with 8 GB of memory or more; it reads a file in roughly 15 to 30 seconds, in the background), or with Ollama on another computer on your network, like a Mac or a PC with a graphics card, which is faster and can use a bigger model.",
   "files": {
-    "addon_ai/__init__.py": "2bdc9bb51a3cfd35cf46bffda6b1b1a0a6ab77163ea245c106b1ff19cc90b2dc",
-    "addon_ai/ask.py": "129f05a4bef5049cfac4568767e15bbe6e46804cc9f2ecd53510edba170d8874",
-    "addon_ai/check.py": "8ddd96ecb47b6aaaa09c476d073a23cd9ffd31905325e2735a0d17ae5200f5e2",
-    "addon_ai/local.py": "3308a46920966b378bbc7518fd4e2aa6043db096434ce6943cda03b25e4600f6",
-    "addon_ai/models.py": "3d3971c50b40c187e8cfe25bc59dd5f7fc3eeb47b53ae91301099b389023ff1d",
-    "addon_ai/ollama.py": "d0cad17cf7217eacbb193ba08b9ab7bfb804712e8734eaaa4f2de433ddf2b822",
-    "web.js": "4355b13e87a9f0fabc7b9e81d8c52b24585b721439183dc159ea176daeb45477"
+    "addon_ai/__init__.py": "e29046f177f522223fb5adca7f9fe2cc2b57a0a20ea4af0fca0db6398ccf201e",
+    "addon_ai/ask.py": "e1d8a32d345c365bf75331f01ecaaed0760199476566a6eb689ce519d84cbedd",
+    "addon_ai/check.py": "d63a96148ce92faa5ca071cd4a8566f905bbbc61eb1e914e98690655db50c6b6",
+    "addon_ai/local.py": "12d0ada7f893075f5fb0631f3afb00655ee2545bb07ff9ff540528673d433dc3",
+    "addon_ai/models.py": "ed23ba4f86a4f79e467d3f87390d0411054970b24cad7c325b665ad97e30c55b",
+    "addon_ai/ollama.py": "1438ddeb14675f37c052477628f2be066867f4f8a6dc3f2ffc683a74222bcc33",
+    "web.js": "34657b32706202da5a14eb664eb1ea93cc05e647afc087872fe0e042b0ea97e7"
   }
 }

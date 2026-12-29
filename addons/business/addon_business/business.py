@@ -17,8 +17,8 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from onenas import accounts, activity, db, prefs, sensitive, shipping
-from onenas.addon_kit import day, money, number, text
+from nasby import accounts, activity, db, prefs, sensitive, shipping
+from nasby.addon_kit import day, money, number, text
 
 router = APIRouter()
 # Schedule C lines, and words that put a document on one (first match wins; anything else is "Other expenses")
@@ -51,7 +51,7 @@ def settings(c) -> dict[str, Any]:
 
 @router.put("/api/business/settings")
 def save_settings(body: dict = Body(...)):
-    from onenas import organize
+    from nasby import organize
     with db.connect() as c:
         kept = settings(c)["folders"]
         folders = [f for f in (organize.picked(str(x), kept) for x in (body.get("folders") or [])[:20]) if f]

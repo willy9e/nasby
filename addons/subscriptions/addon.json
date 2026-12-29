@@ -1,14 +1,14 @@
 {
   "id": "subscriptions",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "name": "Subscriptions",
   "icon": "repeat",
   "summary": "Recurring charges found in your bills and bank exports, with what they cost a year.",
   "description": "Finds what charges you again and again (streaming, software, memberships, insurance) from receipts and bills Nasby has read, and from bank exports if you have the Rentals add-on. Shows each one's cost per month and per year, when the next charge is due, and when a price went up. Free trials that end soon and yearly renewals show in Coming up.",
   "files": {
-    "addon_subscriptions/__init__.py": "1abcb29c3471e3389bbf842f9220a80d996b13436bff1dee42a72b309f40f110",
+    "addon_subscriptions/__init__.py": "a02bc26ebfffc2ac5d2a483d83515d02be77d55d54fff01c6dd8241a5d613f4e",
     "addon_subscriptions/schema.sql": "326bb7deffae040cb4e523e1ef554ac97feca43f1f2bfccaa048e4133e098568",
-    "addon_subscriptions/subscriptions.py": "78f89257c4d6bae85785dead52288d62eed4ce9d77aed2415b5365ad22f79b39",
-    "web.js": "cad12deb0424e83df7ab3b7f8beaad8bcee857cad95ea570be3b7ee3d2dca3cd"
+    "addon_subscriptions/subscriptions.py": "f678f9cb7489e7c04934e16db5858244d69aed7ffb8747336b054fdeefbb7642",
+    "web.js": "a4593dd75179f6c5402795af6b03334a1edd10b856a7ecbccb88a3ac0c1540f6"
   }
 }

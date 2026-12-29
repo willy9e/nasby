@@ -257,7 +257,7 @@ final class AccountsUITests: XCTestCase {
     func testTheAccountThatSendsIsFound() async throws {
         try mayChange()
         try await needs(named: true)
-        let browser = Browser("The walk", at: try nas()), mail = "onenas@example.com"
+        let browser = Browser("The walk", at: try nas()), mail = "nasby@example.com"
         try await browser.ask("api/login", ["password": password])
         try await browser.ask("api/settings", ["smtp_host": "127.0.0.1", "smtp_user": mail, "smtp_password": "made up", "smtp_from": mail], by: "PUT")
         for look in [Look.dark, .largest, .sideways] {

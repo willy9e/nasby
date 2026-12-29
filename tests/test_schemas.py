@@ -6,8 +6,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_routes_exist():
-    from onenas import api, responses
-    assert responses.ON, "conftest sets ONENAS_CHECK_RESPONSES=1"
+    from nasby import api, responses
+    assert responses.ON, "conftest sets NASBY_CHECK_RESPONSES=1"
     assert responses.routes_missing(api.app) == []
 
 

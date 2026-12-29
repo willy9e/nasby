@@ -1,7 +1,7 @@
-"""The Rentals add-on's replies (see app/onenas/schemas.py for how these are used)."""
+"""The Rentals add-on's replies (see app/nasby/schemas.py for how these are used)."""
 from typing import Any, Literal, NotRequired, TypedDict
 
-from onenas.schemas import ISODate, ISOTime, Item
+from nasby.schemas import ISODate, ISOTime, Item
 
 
 # ---------------------------------------------------------------- properties

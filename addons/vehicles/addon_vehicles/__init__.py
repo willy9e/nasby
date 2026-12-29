@@ -1,7 +1,7 @@
 """Vehicles: registration, insurance and inspection dates, a service log, mileage and reminders."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import vehicles
 

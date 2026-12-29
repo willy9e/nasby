@@ -33,7 +33,7 @@
 **Files:**
 - Modify: `app/web/src/changes.ts` (add `holdRowHTML`, sharing words and buttons with `holdHTML`)
 - Modify: `app/web/src/home.ts` (`needsHTML` replaces `heroHTML` and `lockedHTML`)
-- Modify: `app/onenas/static/app.css` (`.hneed*` in, `.hhero*` out)
+- Modify: `app/nasby/static/app.css` (`.hneed*` in, `.hhero*` out)
 - Test: `tests/test_home_needs_you.py`
 
 **Interfaces:**

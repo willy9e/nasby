@@ -16,7 +16,7 @@ DAY = 86400
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its Trash is nobody else's. The hourly look has been there before."""
-    from onenas import config, files, memo
+    from nasby import config, files, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -29,25 +29,25 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _run(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(sql, a)
 
 
 def _file(rel, body=b"x"):
     """A file on the disk and in the index, last written long ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
         f.write(body)
@@ -83,7 +83,7 @@ class Days:
     date from the disk, and every move there's a row of, counts from the day it was made on."""
 
     def __init__(self, monkeypatch):
-        from onenas import files
+        from nasby import files
         self.began, self.real, self.rows = [(0.0, 0)], files._when, 0
         monkeypatch.setattr(files, "_when", lambda full: self.when(self.real(full)))
         monkeypatch.setattr(files, "time", SimpleNamespace(time=self.now, monotonic=time.monotonic, sleep=time.sleep))
@@ -108,7 +108,7 @@ class Days:
 
     def look(self, day):
         """The hourly look, on that day. How many things it deleted for good."""
-        from onenas import files
+        from nasby import files
         self.on(day)
         return files.empty_old()
 
@@ -121,7 +121,7 @@ def days(cl, monkeypatch):
 def _no_change_dates(monkeypatch):
     """A disk with FAT or exFAT, which writes down when a file was last written and not when it was moved: once the NAS has been
     started again that's all there is to see. Folders have the date of all the others here too."""
-    from onenas import files
+    from nasby import files
     monkeypatch.setattr(files, "_when", lambda full: 1.6e9)
 
 
@@ -173,7 +173,7 @@ def test_what_was_out_of_the_trash_for_a_while_begins_its_days_again(cl, days):
 @pytest.mark.parametrize("why", ["on hold", "Trash days 0"])
 def test_what_leaves_the_trash_while_nothing_is_deleted_there_is_known_too(cl, days, monkeypatch, why):
     """The same when Nasby was on hold just then, or kept everything in the Trash: it deletes nothing, but it still looks."""
-    from onenas import changes, config, db
+    from nasby import changes, config, db
     _trash(cl, _file("G/sub.txt"))
     assert days.look(0) == 0
     with db.connect() as c:
@@ -191,7 +191,7 @@ def test_what_leaves_the_trash_while_nothing_is_deleted_there_is_known_too(cl, d
 def test_what_comes_in_by_hand_while_the_trash_is_being_emptied_stays(cl, days, monkeypatch):
     """Deleting a big folder for good takes a while. By the time the next thing's turn has come, somebody may have put something
     else at its place over the network."""
-    from onenas import files
+    from nasby import files
     _trash(cl, _file("one.txt", b"the first one"), _file("two.txt", b"the first one"))
     assert days.look(0) == 0
     delete, first = files._delete, []
@@ -254,7 +254,7 @@ def test_a_disk_that_keeps_no_change_date_doesnt_empty_the_trash_at_once(cl, day
     assert days.look(32) == 3 and os.listdir(_full("_to_delete")) == []
 
 
-def test_what_onenas_didnt_put_into_the_trash_goes_when_its_days_are_over(cl, days):
+def test_what_nasby_didnt_put_into_the_trash_goes_when_its_days_are_over(cl, days):
     """A file in a folder that somebody moved into the Trash by hand counted from the last time anything went into that folder or
     out of it. While that went on, it was never deleted."""
     _file("Box/old.txt")
@@ -274,7 +274,7 @@ def test_what_onenas_didnt_put_into_the_trash_goes_when_its_days_are_over(cl, da
 def test_the_whole_trash_taken_away_for_a_while_begins_its_days_again(cl, days, monkeypatch):
     """The same when it's the Trash's own folder that somebody gives another name for some weeks. But not when nothing is there
     of what Nasby knows: then the main folder is encrypted, and nobody has opened it yet."""
-    from onenas import scanner
+    from nasby import scanner
     monkeypatch.setattr(scanner, "MAIN_FEW", 1)
     _trash(cl, _file("one.txt"), _file("G/two.txt"))
     _file("stays.txt")
@@ -298,7 +298,7 @@ def test_the_whole_trash_taken_away_for_a_while_begins_its_days_again(cl, days, 
 def test_after_a_restore_the_days_in_the_trash_begin_again(cl, days):
     """A backup that's put in place says of what's in the Trash since when it's there, as it was on the day of the backup. It may
     have been out of there since."""
-    from onenas import changes, db
+    from nasby import changes, db
     _trash(cl, _file("G/sub.txt"))
     assert days.look(0) == 0
     _by_hand("_to_delete/G", "G")                               # after the backup
@@ -317,7 +317,7 @@ def test_the_trash_as_it_was_before_the_update_keeps_its_days(cl, days, monkeypa
     has that day as well. What no move tells of begins when it's first found, whatever its date, and so does what has a later
     date than the move had: that's something else with its name. And what has an older one: a disk with FAT or exFAT can't
     tell, and then this can be something else too."""
-    from onenas import files
+    from nasby import files
     _trash(cl, _file("one.txt"))
     _file("Box/two.txt")
     _trash(cl, folders=["Box"])
@@ -361,7 +361,7 @@ def test_what_lies_where_a_move_had_taken_something_else_before_the_update(cl, d
 
 def test_one_thing_with_a_date_out_of_this_world_doesnt_keep_the_rest_in_the_trash(cl, days, monkeypatch):
     """A disk that has something wrong with it can say that a file was changed in the year 20,000."""
-    from onenas import files
+    from nasby import files
     _trash(cl, _file("one.txt"), _file("odd.txt"))
     real = files._when
     monkeypatch.setattr(files, "_when", lambda full: 6e11 if full.endswith("odd.txt") else real(full))
@@ -372,7 +372,7 @@ def test_one_thing_with_a_date_out_of_this_world_doesnt_keep_the_rest_in_the_tra
 def test_what_came_out_while_the_database_was_away_is_out(cl, days, monkeypatch):
     """Its move is recorded as soon as the database is back, over another connection. That it isn't in the Trash any more was still
     to be written down over the old one: an error, for something that was where it belongs and recorded there."""
-    from onenas import db, organize
+    from nasby import db, organize
     _trash(cl, _file("Docs/a.txt"))
     assert days.look(0) == 0 and len(_rows("SELECT 1 FROM trash_seen")) == 1
     transfer, wait = organize._transfer, time.sleep
@@ -428,7 +428,7 @@ def test_nobody_gets_further_into_the_trash_than_into_the_folder_it_was_in(cl):
 def test_the_trashs_folders_from_before_are_shut_as_well(cl, monkeypatch):
     """What older ones left open is shut at the next look, and so is a folder whose own one was shut since. Not a folder that isn't
     Nasby's: one that went in whole keeps its rights, since it comes back with them, and so does somebody else's."""
-    from onenas import files
+    from nasby import files
     _trash(cl, *_shut_folders(), folders=["Users/Ann/Box"])
     for folder in SHUT:
         os.chmod(_full(folder), 0o755)
@@ -467,7 +467,7 @@ def test_a_group_may_look_into_the_trash_where_it_may_look_into_the_folder(cl, m
 def test_what_was_shut_in_the_trash_isnt_opened_for_another_folder_of_that_name(cl):
     """What's in there came from the folder that had the name then. With a new one, which lets more of them in, the next look (or the
     next file from there) let them into what had been for its owner alone."""
-    from onenas import files
+    from nasby import files
     f = _file("Docs/mine.txt")
     os.chmod(_full("Docs"), 0o700)
     _trash(cl, f)
@@ -487,7 +487,7 @@ def test_what_was_shut_in_the_trash_isnt_opened_for_another_folder_of_that_name(
 
 
 def test_what_one_group_may_look_into_in_the_trash_isnt_given_to_another(cl):
-    from onenas import files
+    from nasby import files
     groups = [g for g in os.getgroups() if g != os.stat(_full("")).st_gid]
     if len(groups) < 2:
         pytest.skip("this user isn't in two groups")
@@ -507,7 +507,7 @@ def test_what_one_group_may_look_into_in_the_trash_isnt_given_to_another(cl):
 
 def test_the_original_of_a_searchable_copy_is_no_more_open_than_it_was(cl):
     """The same with the originals that Nasby keeps when it makes a scan searchable: their folders were as open as the main one."""
-    from onenas import db, organize
+    from nasby import db, organize
     os.chmod(_full(""), 0o775)
     _shut_folders()
     _file("Users/Ann/scan.pdf")
@@ -521,7 +521,7 @@ def test_the_original_of_a_searchable_copy_is_no_more_open_than_it_was(cl):
 # ---------------------------------------------------------------- deleting for good
 def _stuck(monkeypatch, *names):
     """The disk says no when one of these is to be deleted."""
-    from onenas import files
+    from nasby import files
     delete = files._delete
 
     def _delete(*a, **k):
@@ -556,7 +556,7 @@ def test_one_thing_that_cant_be_deleted_doesnt_keep_the_rest_in_the_trash(cl, mo
 
 def test_what_is_busy_in_the_trash_is_said_to_be(cl, monkeypatch):
     """Something in the Trash that's just being put back, to another drive say, isn't deleted meanwhile. Nothing told of that."""
-    from onenas import organize
+    from nasby import organize
     monkeypatch.setattr(organize, "TURN", 0.2)
     _trash(cl, _file("busy.txt"), _file("a.txt"))
     with organize.on_its_way("_to_delete/busy.txt", "busy.txt"):
@@ -706,7 +706,7 @@ def test_a_link_goes_on_the_day_the_page_says(cl, days):
 def test_a_name_that_is_not_text_does_not_keep_the_trash_from_opening(cl, monkeypatch):
     """An old computer wrote "café" in letters of its own, and a file can still be called that. It's no text, so no answer can hold
     it: with one such file in there, moved in by hand, the Trash didn't open at all."""
-    from onenas import files
+    from nasby import files
     _trash(cl, _file("E/a.txt"))
     entries = files._entries
 
@@ -721,7 +721,7 @@ def test_a_name_that_is_not_text_does_not_keep_the_trash_from_opening(cl, monkey
 def _of_an_old_computer(monkeypatch, *names):
     """Files right in the Trash whose names aren't text. Where the disk takes no such name (a Mac's doesn't), they are ordinary
     ones that are only listed like that."""
-    from onenas import files
+    from nasby import files
     for n in names:
         try:
             with open(os.fsencode(_full("_to_delete")) + b"/" + n, "wb") as f:
@@ -735,7 +735,7 @@ def test_what_has_such_a_name_can_be_deleted_for_good(cl, monkeypatch):
     """It goes by the name it's listed with, and that tells it from the one beside it. It can't be put back from here: a move is
     written down first, and that name can't be."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     _of_an_old_computer(monkeypatch, b"caf\xe8.txt", b"caf\xe9.txt")
     assert [e[0] for e in _listed(cl)] == [r"_to_delete/caf\xe8.txt", r"_to_delete/caf\xe9.txt"]
     _trash(cl, _file("a.txt"))
@@ -761,7 +761,7 @@ def test_what_has_such_a_name_can_be_deleted_for_good(cl, monkeypatch):
 def test_all_such_names_are_looked_up_in_one_go(cl, monkeypatch):
     """The iPhone app empties the Trash by sending all that's listed. For each of these names all of the Trash was gone through, and
     twice: a folder of an old computer with some thousand of them was hours of work."""
-    from onenas import files
+    from nasby import files
     _of_an_old_computer(monkeypatch, *(f"caf\xe9 {k}.txt".encode("latin-1") for k in range(30)))
     _file(r"_to_delete/caf\xe9 7.txt", b"with that very name")
     _file("_to_delete/plain.txt")
@@ -780,7 +780,7 @@ def test_all_such_names_are_looked_up_in_one_go(cl, monkeypatch):
 def test_a_copy_on_its_way_into_the_trash_isnt_in_there_yet(cl, monkeypatch):
     """A folder from another drive is copied into the Trash, and that can take hours. The files of the half-made copy aren't
     listed. Asked for by their path they were put back or deleted for good all the same, out of a copy that then wasn't whole."""
-    from onenas import organize
+    from nasby import organize
     rename, copy, said = organize._rename, organize._copy_data, []
 
     def _rename(src, dst):
@@ -791,7 +791,7 @@ def test_a_copy_on_its_way_into_the_trash_isnt_in_there_yet(cl, monkeypatch):
     def _copy_data(src, dst):
         copy(src, dst)
         at = os.path.relpath(dst, _full(""))
-        assert at.startswith("_to_delete/Drive/.onenas-moving-")
+        assert at.startswith("_to_delete/Drive/.nasby-moving-")
         said.append((_listed(cl), cl.post("/api/trash/restore", json={"paths": [at]}).json(), cl.post("/api/trash/delete", json={"paths": [at]}).json()["deleted"], _here(at)))
     monkeypatch.setattr(organize, "_rename", _rename)
     monkeypatch.setattr(organize, "_copy_data", _copy_data)
@@ -828,7 +828,7 @@ def test_a_move_that_the_disk_refuses_leaves_no_empty_folders(cl, monkeypatch):
     """The folders on the way to where something goes are made before it goes. When the disk said no then, to a file in a folder
     that Nasby may only read, they stayed: empty ones in the Trash, which only file sharing shows, among the originals, and
     where people file things."""
-    from onenas import db, organize
+    from nasby import db, organize
     rename, shut, meanwhile = organize._rename, _full("Docs/Shut/"), []
 
     def _rename(src, dst):

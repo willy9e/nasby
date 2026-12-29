@@ -115,7 +115,7 @@ def test_only_the_exports_own_records_are_left_out(imp):
 
 
 def test_a_json_of_somebodys_own_comes_along_from_icloud_too(imp):
-    from onenas import importer
+    from nasby import importer
     c, part = imp, "iCloud Drive Part 1 of 1"
     st = _run(c, [_pack(f"{part}.zip", {f"{part}/iCloud Drive/Projects/config.json": "{}", f"{part}/Shared Albums/AlbumInfo.json": "[2]"}),
                   _unpack("My things", {"notes/metadata.json": "[3]"})])                   # and from a folder that's neither
@@ -176,7 +176,7 @@ def test_a_hidden_folder_in_somebodys_unpacked_drive_comes_along(imp):
 
 def _read():
     """What the worker does in the hours after files arrive: found by a scan, and known by their contents."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     with db.connect() as conn:
         scanner.scan(conn)
         for r in conn.execute("SELECT id, path, size FROM items WHERE hash IS NULL").fetchall():
@@ -435,8 +435,8 @@ def test_a_live_photo_with_no_date_stays_together_too(imp):
 
 def test_a_live_photos_two_halves_find_each_other_again(imp):
     """An import that stopped between the two, or parts of an export that are imported one day and the next."""
-    from onenas import db
-    from onenas.routes import common
+    from nasby import db
+    from nasby.routes import common
     c, both = imp, ["IMG_7.JPG", "IMG_7.MOV"]
     exports, want = [_phone(1, both[:1], FIRST), _phone(2, both, SECOND)], {"IMG_7.JPG": 1, "IMG_7 (2).JPG": 2, "IMG_7 (2).MOV": 2}
     _run(c, exports)
@@ -465,7 +465,7 @@ def test_what_was_imported_before_a_stop_or_a_failure_is_found_at_once_too(imp, 
     """Only an import that ended well asked for a scan. After Stop, or on a full NAS, what had been imported was on
     the disk, and in Nasby up to an hour later."""
     from types import SimpleNamespace
-    from onenas import db, importer
+    from nasby import db, importer
     c, save = imp, importer._save
 
     def looks():
@@ -618,7 +618,7 @@ def test_what_has_no_date_isnt_put_beside_somebody_elses(imp, one, two, want):
         assert _run(c, exports)["imported"] == 0 and _whose(month) == want, _whose(month)
         os.unlink(os.path.join(NAS, month, list(want)[-1]))
         if read:
-            from onenas import db
+            from nasby import db
             with db.connect() as conn:
                 conn.execute("DELETE FROM items WHERE name = %s", (list(want)[-1],))
         assert _run(c, exports)["imported"] == 1 and _whose(month) == want, (read, _whose(month))
@@ -661,7 +661,7 @@ def test_unpacked_icloud_exports_are_offered_too(imp):
 def test_the_page_counts_every_file_that_failed(imp):
     """Fifty of them are listed, and the line above the list counted those: "50 files couldn't be imported", right under
     a message that said sixty."""
-    from onenas import db, importer
+    from nasby import db, importer
     c = imp
     st = _run(c, [_pack("takeout-20261201T000000Z-001.zip", {f"Takeout/Drive/../no {n}.txt": str(n) for n in range(60)})])
     assert (st["failed"], len(st["errors"])) == (60, 50) and "60 couldn't be imported (the first 50 are listed)" in st["message"], st
@@ -681,7 +681,7 @@ def test_the_page_counts_every_file_that_failed(imp):
 def test_a_second_drives_self_test_waits_for_the_first_to_be_taken(drives, monkeypatch):  # noqa: F811
     """The health container takes one request file now and then, an older one every thirty seconds. A test asked for on
     a second drive before that replaced the first: it was never started, though both were answered as started."""
-    from onenas import health
+    from nasby import health
     c, tmp = drives
     req, ask = tmp / "health-test", lambda key: c.post(f"/api/drives/{key}/test")
     monkeypatch.setattr(health, "WAIT", 0.3, raising=False)
@@ -715,7 +715,7 @@ def test_a_second_drives_self_test_waits_for_the_first_to_be_taken(drives, monke
 def test_health_sh_starts_both_drives_self_tests(drives, tmp_path, monkeypatch):  # noqa: F811
     """health.sh itself, ten times as fast, with a smartctl that only writes down what it's asked. It looked for a request
     every thirty seconds, three times as long as Nasby lets the second drive wait for its turn."""
-    from onenas import health
+    from nasby import health
     c, tmp = drives
     asked, bin_, now = tmp / "asked", tmp / "bin", str(int(time.time()))
     bin_.mkdir()

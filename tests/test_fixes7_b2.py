@@ -15,7 +15,7 @@ OTHER = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: nothing of what other tests left is in it."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -30,7 +30,7 @@ def _src(name):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -42,7 +42,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x"):
     """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -51,13 +51,13 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c)
 
@@ -69,7 +69,7 @@ def _listed():
 def _account(cl, name, **more):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, **more}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -79,7 +79,7 @@ def _account(cl, name, **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -99,7 +99,7 @@ def _locked(cl):
 
 def _made(**parts):
     """A settings file with these parts only, as if written by hand."""
-    return {"format": "onenas-settings", "version": 1, **parts}
+    return {"format": "nasby-settings", "version": 1, **parts}
 
 
 def _export(cl, **body):
@@ -201,19 +201,19 @@ def test_loading_a_settings_file_never_ends_a_lock(cl):
 
 def test_an_admins_settings_file_has_no_list_of_locked_folders(cl, tmp_path_factory, monkeypatch):
     """An Admin isn't told that there are locked folders. The copy that's kept beside each backup is the owner's."""
-    from onenas import configbackup
+    from nasby import configbackup
     _write("Mine/id.pdf")
     _lock(cl, "Mine")
     f = _account(cl, "Boss", level="admin", everything=True).post("/api/config-backup/export", json={}).json()
     assert f["made_by"] == "admin" and "locked_folders" not in f and "Mine" not in str(f)
     assert _preview(cl, f)["locked_folders"] is None
-    kept = tmp_path_factory.mktemp("state") / "onenas-settings.json"
+    kept = tmp_path_factory.mktemp("state") / "nasby-settings.json"
     monkeypatch.setattr(configbackup, "SNAPSHOT", str(kept))
     configbackup.write_snapshot()
     assert json.loads(kept.read_text())["locked_folders"] == ["Mine"]
 
 
-def test_only_a_folder_of_this_onenas_is_locked_by_a_file(cl):
+def test_only_a_folder_of_this_nasby_is_locked_by_a_file(cl):
     """A file written by hand can name anything. A place outside Nasby, a file, or what isn't a name is passed over."""
     _write("Notes.txt")
     _write("Papers/x.pdf")
@@ -251,7 +251,7 @@ def _car(name, **dates):
 
 def _due():
     """One look, as the worker takes every five minutes: what's told of things that end soon, by what they are."""
-    from onenas import db, expiry
+    from nasby import db, expiry
     with db.connect() as c:
         return sorted(m[1].rsplit(": ", 1)[0] for m in expiry.alerts(c))
 
@@ -309,7 +309,7 @@ def test_a_settings_file_brings_no_rule_that_rules_wouldnt_take(cl):
     _write("N8/Vault/id.pdf")
     _write("Bills/x.pdf")
     _lock(cl, "N8/Vault")
-    bad, why = {"Trash": ".onenas-trash/2026", "Vault": "N8/Vault", "Outside": "../outside"}, {}
+    bad, why = {"Trash": ".nasby-trash/2026", "Vault": "N8/Vault", "Outside": "../outside"}, {}
     for name, folder in bad.items():
         r = cl.post("/api/rules", json=_rule(name, folder))
         assert r.status_code == 400, (name, r.text)
@@ -355,7 +355,7 @@ def test_a_rule_from_a_settings_file_keeps_its_folder_to_the_letter(cl):
     assert [r["target_folder"] for r in cl.get("/api/rules").json()] == ["Taxes ", "Bills/2026"]
 
 
-def test_a_rule_that_has_a_folder_outside_onenas_can_be_switched_off(cl):
+def test_a_rule_that_has_a_folder_outside_nasby_can_be_switched_off(cl):
     """An older Nasby took such a rule from a settings file written by hand. It files nothing, and it couldn't be switched
     off or changed: every Save was refused for the folder it has. It can be switched off as it is now. Switched on, or
     given another such folder, it's still refused."""
@@ -372,7 +372,7 @@ def test_a_rule_that_has_a_folder_outside_onenas_can_be_switched_off(cl):
 
 # ---------------------------------------------------------------- the password that's asked again
 HTTPS = {"x-forwarded-proto": "https", "x-forwarded-host": "nas.example.ts.net"}         # passkeys need such an address
-AGAIN = {"loading a settings file": ("/api/config-backup/restore", {"file": {"format": "onenas-settings", "version": 1}}),
+AGAIN = {"loading a settings file": ("/api/config-backup/restore", {"file": {"format": "nasby-settings", "version": 1}}),
          "passwords in the settings file": ("/api/config-backup/export", {"passphrase": "eight or more"}),
          "changing the password": ("/api/settings/password", {"password": "short"}),
          "two-step sign-in": ("/api/security/2fa/start", {}),
@@ -404,7 +404,7 @@ def test_each_wrong_password_counts_where_its_asked_again(cl, monkeypatch, where
     """Five wrong ones in a quarter of an hour, and that's it for a while. Everywhere Nasby asks for the password again, a
     try counts from when it starts, as it does at the sign-in."""
     import time
-    from onenas import auth
+    from nasby import auth
     looked = []
     monkeypatch.setattr(auth, "check_password", lambda pw, stored: (looked.append(pw), time.sleep(0.2))[1])         # as long as a real one takes on a small NAS, and it's wrong
     said = _at_once(cl, 16, *_asked(where, "not this one"))
@@ -416,7 +416,7 @@ def test_each_wrong_password_counts_where_its_asked_again(cl, monkeypatch, where
 @pytest.mark.parametrize("where", AGAIN)
 def test_the_right_password_sent_twice_in_one_moment_is_right_both_times(cl, monkeypatch, where):
     import threading
-    from onenas import auth
+    from nasby import auth
     both, real = threading.Barrier(2, timeout=20), auth.check_password
     monkeypatch.setattr(auth, "check_password", lambda pw, stored: both.wait() is not None and real(pw, stored))    # each while the other is looked at
     said = _at_once(cl, 2, *_asked(where, TEST_PASSWORD))
@@ -428,7 +428,7 @@ def test_each_wrong_code_counts_where_the_recovery_email_is_confirmed(cl, monkey
     moment each counted as the first, and once the address had to wait, codes were still looked at."""
     import re
     import time
-    from onenas import auth, mailer, reset
+    from nasby import auth, mailer, reset
     sent, looked, real = [], [], reset._check
     monkeypatch.setattr(mailer, "ready", lambda: True)
     monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append(body))
@@ -451,7 +451,7 @@ def test_how_long_to_wait_is_said_in_words(cl):
     from types import SimpleNamespace
 
     from fastapi import HTTPException
-    from onenas import auth, configbackup, setup
+    from nasby import auth, configbackup, setup
     asker = SimpleNamespace(client=SimpleNamespace(host="testclient"))
     # auth.one_try comes before most of these on their routes, and says it first: so each is asked by itself
     places = {"at the sign-in": lambda: setup.login(asker, None, {}), "for a new password": lambda: setup.change_password(asker, None, {}),
@@ -473,7 +473,7 @@ def test_how_long_to_wait_is_said_in_words(cl):
 @pytest.mark.parametrize("n, said", [(1, "1 photo still to learn."), (2, "2 photos still to learn."), (1234, "1,234 photos still to learn."), (0, "")])
 def test_the_system_check_calls_one_photo_one_photo(cl, monkeypatch, n, said):
     """With one photo left for photo search it said "1 photos still to learn."."""
-    from onenas import config, pictures
+    from nasby import config, pictures
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
     monkeypatch.setattr(config, "FACES", False)
     for name, value in (("ready", lambda: True), ("text_vector", lambda words: None), ("state", lambda conn: {"left": n})):       # its model isn't here
@@ -512,7 +512,7 @@ def _round(minutes=0, conn=None):
     """One round of the alerts, as the worker makes one every few minutes, at a time of its own (15:00 and so many minutes).
     What went wrong, if something did: the worker writes that in its log, and makes the next round five minutes later."""
     from datetime import datetime, timedelta
-    from onenas import db, notify
+    from nasby import db, notify
     try:
         with db.connect() as c:
             notify.run(conn or c, now=datetime(2026, 12, 21, 15, 0) + timedelta(minutes=minutes))
@@ -525,7 +525,7 @@ def _round(minutes=0, conn=None):
 def came(cl, monkeypatch):
     """A place for alerts, and three things worth one: the NAS is 95% full, a lease ends in 3 days, and somebody is to be
     reminded of something today. Hands back what arrives there, by title."""
-    from onenas import config, db, notify
+    from nasby import config, db, notify
     for name, value in (("NOTIFY_PROVIDER", "webhook"), ("NOTIFY_URL", "http://127.0.0.1:9/hook"), ("NTFY_URL", ""), ("NOTIFY_EMAIL", ""),
                         ("NOTIFY_EVENTS", ["due", "backup", "disk", "review", "update", "signin"]), ("NOTIFY_DIGEST_HOUR", 3)):
         monkeypatch.setattr(config, name, value)
@@ -545,7 +545,7 @@ THREE = ["Call the landlord", "Lease ends in 3 days", "NAS almost full"]
 
 def _cut(conn):
     """The database ends this connection, as it does with all of them when it's restarted."""
-    from onenas import db
+    from nasby import db
     with db.connect() as other:
         assert other.execute("SELECT pg_terminate_backend(%s) AS done", (conn.info.backend_pid,)).fetchone()["done"]
 
@@ -556,7 +556,7 @@ def test_a_kind_of_alert_that_fails_doesnt_take_the_others_with_it(came, monkeyp
     """Each alert is written down as told while they're gathered. When one kind couldn't be looked for, the round was over:
     those gathered before it counted as told and were never sent, and those after it had to wait."""
     from importlib import import_module
-    from onenas import config, prefs
+    from nasby import config, prefs
 
     def fails(*a, **kw):
         raise RuntimeError("this can't be looked at just now")
@@ -564,7 +564,7 @@ def test_a_kind_of_alert_that_fails_doesnt_take_the_others_with_it(came, monkeyp
     monkeypatch.setattr(prefs, "owner_prefs", lambda c: {**usual(c), "apps.alerts": True})
     assert {"due", "disk", "backup"} <= set(config.NOTIFY_EVENTS)
     with monkeypatch.context() as m:
-        m.setattr(import_module(f"onenas.{module}"), name, fails)
+        m.setattr(import_module(f"nasby.{module}"), name, fails)
         went_wrong = _round()
         now = sorted(came)
     _round(5)
@@ -576,7 +576,7 @@ def test_a_kind_of_alert_that_fails_doesnt_take_the_others_with_it(came, monkeyp
 
 def test_what_a_kind_that_fails_halfway_had_found_comes_with_the_next_round(came, monkeypatch):
     """It isn't written down as told when it couldn't be told: the reminder was marked as sent, and never came."""
-    from onenas import automations
+    from nasby import automations
     real = automations.alerts
 
     def halfway(conn):
@@ -592,7 +592,7 @@ def test_what_a_kind_that_fails_halfway_had_found_comes_with_the_next_round(came
 def test_alerts_gathered_when_the_database_goes_away_come_with_the_next_round(came, monkeypatch):
     """The database is restarted in the very second the alerts are gathered: the ones found by then counted as told, and
     were never sent."""
-    from onenas import notify
+    from nasby import notify
     real = notify.watch_alerts
 
     def away(conn):
@@ -610,7 +610,7 @@ def test_alerts_gathered_when_the_database_goes_away_come_with_the_next_round(ca
 def test_nothing_comes_twice_when_the_database_goes_away_while_theyre_sent(came, monkeypatch, after):
     """Those that had waited for a place to take them were still on the list when the database went away, though they'd gone
     out: they came once more. The ones that hadn't gone out yet come with the next round."""
-    from onenas import db, notify
+    from nasby import db, notify
 
     def nowhere(*a):
         raise notify.NotifyError("Couldn't reach the notification service")
@@ -631,7 +631,7 @@ def test_nothing_comes_twice_when_the_database_goes_away_while_theyre_sent(came,
 
 def test_the_daily_summary_doesnt_take_the_others_with_it(came, monkeypatch):
     """It's made last. When that failed, all the others were lost, and so was the day's summary."""
-    from onenas import config, notify
+    from nasby import config, notify
     monkeypatch.setattr(config, "NOTIFY_DIGEST_HOUR", 15)
 
     def fails(conn):
@@ -650,7 +650,7 @@ def test_the_alert_about_an_empty_main_folder_waits_until_a_place_takes_it(came,
     """A scan sends it by itself, when a drive or an encrypted folder isn't there yet after a restart. The internet may not be
     either: the alert was written down as told, no place took it, and it never came."""
     from datetime import datetime, timezone
-    from onenas import db, notify, scanner
+    from nasby import db, notify, scanner
 
     def nowhere(*a):
         raise notify.NotifyError("Couldn't reach the notification service")
@@ -664,7 +664,7 @@ def test_the_alert_about_an_empty_main_folder_waits_until_a_place_takes_it(came,
 def test_an_add_on_that_cant_be_asked_doesnt_hold_back_the_others_alerts(things, monkeypatch):
     """A question of an add-on's that the database refuses is passed over by itself: a car's papers, and a document's end,
     are told all the same, in the round as well as by themselves."""
-    from onenas import addons, db, expiry
+    from nasby import addons, db, expiry
     day = _in_days(20)
     _car("Family car", reg_expires=day)
     _person("Anna", "Passport", day=day)
@@ -681,7 +681,7 @@ def test_an_add_on_that_cant_be_asked_doesnt_hold_back_the_others_alerts(things,
 def _sent(cl, url, body):
     """What the NAS says to a body that's written by hand, as a browser gets it: a mistake of Nasby's own is a bare 500."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     q = TestClient(api.app, raise_server_exceptions=False)
     q.cookies.update(cl.cookies)
     r = q.put(url, content=body.encode(), headers={"Content-Type": "application/json"})
@@ -788,7 +788,7 @@ def test_the_pages_boxes_for_folders_show_a_line_for_each():
 def test_with_the_inbox_off_a_phone_adds_into_a_folder_that_takes_it(cl, monkeypatch):
     from PIL import Image
 
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "INBOX_FOLDER", "")
     _account(cl, "Ed", role="editor")
     for who, folder in ((cl, "Phone uploads"), (_signin("Ed"), f"{config.HOMES_FOLDER}/Ed")):
@@ -813,7 +813,7 @@ def test_with_the_inbox_off_a_phone_adds_into_a_folder_that_takes_it(cl, monkeyp
 
 
 def test_with_the_inbox_on_nothing_changes_for_a_phone(cl):
-    from onenas import config
+    from nasby import config
     cfg = cl.get("/api/config").json()
     assert cfg["inbox"] == config.INBOX_FOLDER and cfg["inbox_off"] is False
     assert cl.get("/api/phone").json()["folder"] == config.INBOX_FOLDER
@@ -821,7 +821,7 @@ def test_with_the_inbox_on_nothing_changes_for_a_phone(cl):
 
 # ---------------------------------------------------------------- sending keys that were never used
 def test_twenty_keys_make_room_by_dropping_the_oldest_never_used(cl):
-    from onenas import db
+    from nasby import db
 
     def add(who=cl):
         return who.post("/api/phone", json={"name": "iPhone"})

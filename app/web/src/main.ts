@@ -69,7 +69,7 @@ function closeBoxes() {
 window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; closeBoxes(); if (S.cleanup) { S.cleanup(); S.cleanup = null; } closePreview(); render(); });
 
 // What add-ons' web.js may use (their "@core/<name>" imports; see app/web/build.mjs)
-(window as unknown as { OneNAS: unknown }).OneNAS = { mods: { browse, deadlines, dom, events, addons, sketch, home, items, prefs, preview, router, search, state }, register: addons.register };
+(window as unknown as { Nasby: unknown }).Nasby = { mods: { browse, deadlines, dom, events, addons, sketch, home, items, prefs, preview, router, search, state }, register: addons.register };
 
 (async () => {
   applyTheme();   // also moves an older saved theme to the new accent colors

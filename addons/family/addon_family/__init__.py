@@ -1,7 +1,7 @@
 """Family & pets: each person's IDs, medical, vaccine, school and insurance documents, and each pet's vet records, with a printable summary."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import family
 

@@ -1,6 +1,7 @@
 // What a browser forgets once nobody is signed in on it: after Sign out here, after being signed out from
-// somewhere else, and after a sign-in that ran out. This file uses nothing else of the app, so the sign-in
+// somewhere else, and after a sign-in that ran out. This file uses nothing else of the app but before.ts, so the sign-in
 // page (a small bundle of its own) can use it too.
+import { FORGET, dropOld, oldSignedOut, tellOld } from "./before";
 
 // What someone left in this browser for themselves, and the next person to sign in here shouldn't find: the
 // recent searches, the saved signature and the last name typed in Rename. (How the app looks here, its colours,
@@ -11,21 +12,41 @@ const THEIRS = ["recentSearches", "sign", "renamePattern"];
  *  the page is left, and Ask would keep the conversation once more (ask.ts). */
 export let forgotten = false;
 
-/** When this browser last forgot, for the pages that were opened before (leaveNothing, below). Not by a name with
- *  "onenas." in front: those are choices, which a settings file carries (browserPrefs in security.ts). */
-const lastOut = () => { try { return localStorage.getItem("onenas-signed-out"); } catch { return null; } };
-const opened = lastOut();
+/** What this browser keeps for whoever is signed in: the Ask conversation, the recent searches and the signature, the
+ *  files kept offline, and the last copies of the binder and the settings (static/sw.js would go on serving them when
+ *  there's no connection). */
+async function forget() {
+  try { sessionStorage.removeItem("nasby.chat"); for (const k of THEIRS) localStorage.removeItem("nasby." + k);
+    const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); tellOld(now); } catch { /* storage is blocked: nothing was kept */ }
+  await dropOld(THEIRS);             // by their old names too: a page from before may have kept more since
+  try { await caches.delete("nasby-offline"); await caches.delete("nasby-pages-v1"); } catch { /* none, or not over HTTPS */ }
+}
 
-/** Forget what this browser kept for whoever was signed in: the Ask conversation, the recent searches and the
- *  signature, the files kept offline, and the last copies of the binder and the settings (static/sw.js would go
- *  on serving them when there's no connection). */
+/** Forget it all, once nobody is signed in any more. */
 export async function signedOut() {
   forgotten = true;
-  // by both names: ls() in dom.ts still reads the ones from before 0.1.0 ("hub."), so an old one would come back
-  try { sessionStorage.removeItem("onenas.chat"); for (const k of THEIRS) { localStorage.removeItem("onenas." + k); localStorage.removeItem("hub." + k); }
-    localStorage.setItem("onenas-signed-out", String(Date.now())); } catch { /* storage is blocked: nothing was kept */ }
-  try { await caches.delete("onenas-offline"); await caches.delete("onenas-pages-v1"); } catch { /* none, or not over HTTPS */ }
+  await forget();
   navigator.serviceWorker?.controller?.postMessage("signed-out");
+}
+
+/** Somebody signed out on a page from before the update: this browser forgets now what that page didn't know of. */
+export const forgetting: Promise<void> = (async () => {
+  try {
+    if (!localStorage.getItem(FORGET)) return;
+    await forget();
+    localStorage.removeItem(FORGET);
+  } catch { /* storage is blocked */ }
+})();
+
+/** When this browser last forgot, for the pages that were opened before (leaveNothing, below). Not by a name with
+ *  "nasby." in front: those are choices, which a settings file carries (browserPrefs in security.ts). */
+const lastOut = () => { try { return `${localStorage.getItem("nasby-signed-out")} ${oldSignedOut()}`; } catch { return null; } };
+const opened = lastOut();
+
+/** From now on: has anybody signed out since? */
+export function sinceNow(): () => boolean {
+  const at = lastOut();
+  return () => forgotten || lastOut() !== at;
 }
 
 // Back, after signing out. The NAS asks browsers not to keep the app's page (NOT_KEPT in api.py), but Safari does all the

@@ -438,7 +438,7 @@ extension SettingPart {
                 SettingField("mail_from", "Only from these senders (optional)", .list("power-company.com\nstatements@bank.com\nduke"),
                              note: "Addresses, domains, or a word in the address. Matched against the sender's address, not their name, and only when your mail provider has verified the sender, so a fake look-alike can't get attachments in.", more: true),
                 SettingField("mail_after", "After importing an email", .choice([("read", "Mark it as read"), ("move", "Move it to a folder"), ("none", "Leave it alone")]), more: true),
-                SettingField("mail_move_to", "Folder to move it to", .text("OneNAS"), when: ("mail_after", ["move"]), more: true),
+                SettingField("mail_move_to", "Folder to move it to", .text("Nasby"), when: ("mail_after", ["move"]), more: true),
                 SettingField("mail_interval_min", "Check every (minutes)", .number(2...SettingField.anyMore), more: true),
             ]),
         ])
@@ -478,7 +478,7 @@ extension SettingPart {
             SettingBlock(extra: .alertTest, fields: [
                 SettingField("notify_digest_hour", "Daily summary at (hour, 0–23, NAS time)", .number(0...23)),
                 SettingField("notify_due_days", "“Coming due” means within (days)", .number(1...90)),
-                SettingField("onenas_url", "Address you open Nasby at (for tap-to-open links)", .text("{address}")),
+                SettingField("nasby_url", "Address you open Nasby at (for tap-to-open links)", .text("{address}")),
             ]),
             SettingBlock("Weekly email", note: "Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Security, Password reset by email.", extra: .weekly, fields: [
                 SettingField("weekly_email", "Send me the weekly email", .toggle),
@@ -1366,7 +1366,7 @@ struct SettingsForm: View {
     private func shows(_ extra: SettingBlock.Extra) -> Bool {
         switch extra {
         case .newVersion: updating.hasNews
-        case .versionsRoom: versionsRoom?.words != nil
+        case .versionsRoom: (versionsRoom?.versions ?? 0) > 0
         default: true
         }
     }
@@ -1674,7 +1674,7 @@ struct SettingsForm: View {
             .accessibilityIdentifier("findImmich")
             tester(what)
         case .versionsRoom:
-            if let words = versionsRoom?.words {
+            if let words = versionsRoom?.words(in: Before.versionsFolder(on: session.config?.version)) {
                 Text(words).font(.footnote).foregroundStyle(Theme.muted)
             }
         }

@@ -73,7 +73,7 @@ final class UpdatesTests: XCTestCase {
         // Twenty steps named, ten of them over
         let more = half + "\n#20 [web 9/9] COPY\n#20 DONE 0.1s\n#20 DONE 0.1s"
         XCTAssertEqual(try update("running", "Rebuilding", log: more).progress().percent, 47)
-        let starting = try update("running", "Rebuilding", log: half + "\n Container onenas-web-1  Recreate").progress()
+        let starting = try update("running", "Rebuilding", log: half + "\n Container nasby-web-1  Recreate").progress()
         XCTAssertEqual(starting, .init(percent: 88, stage: .restart, words: "Restarting Nasby…"))
         XCTAssertEqual(try update("running", "", log: " Container a  Started\n Container b  Started").progress().percent, 94)
         XCTAssertEqual(try update("running", "", log: half).progress(offline: true).percent, 95)

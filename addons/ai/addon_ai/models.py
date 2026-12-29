@@ -8,12 +8,12 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, config, db, meaning, scanner, setup, targets
+from nasby import accounts, config, db, meaning, scanner, setup, targets
 
 from . import local
 from .ollama import within
 
-log = logging.getLogger("onenas.ai")
+log = logging.getLogger("nasby.ai")
 router = APIRouter()
 FIELDS = ("ollama_url", "ollama_model", "embed_model", "vision_model", "vision_mode", "filing_model", "ai_parallel")
 
@@ -35,7 +35,7 @@ def _value(key: str, v: Any) -> Any:
 def state():
     _owner()
     with db.connect() as c:
-        from onenas import reading
+        from nasby import reading
         w, args = reading.waiting_sql()
         n = c.execute(f"SELECT count(*) FILTER (WHERE read_by = 'ai') AS ai, count(*) FILTER (WHERE {w}) AS waiting FROM items", args).fetchone()
         return {"values": {k: config.current(k) for k in FIELDS}, "local": local.look(c), "answering": db.get_state(c, "ai_ok") != "0", "meaning": meaning.ready() and config.MEANING_SEARCH, "read": n["ai"], "waiting": n["waiting"]}
@@ -161,7 +161,7 @@ def speed(body: dict = Body(...)):
 def check_now():
     """Is the AI there right now? If it is, the worker is told to pick reading up at once."""
     _owner()
-    from onenas import tasks
+    from nasby import tasks
 
     from . import ollama
     there = ollama.there()

@@ -9,7 +9,7 @@ import requests
 from PIL import Image
 
 sys.path.insert(0, "/app")
-from onenas import photo_tags, pictures  # noqa: E402
+from nasby import photo_tags, pictures  # noqa: E402
 
 SRC = "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/"
 WANT = {"chelsea.png": ["cat", "a sleepy orange cat"], "coffee.png": ["cup of coffee", "espresso on a table"],

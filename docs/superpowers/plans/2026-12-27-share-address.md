@@ -16,7 +16,7 @@ module decides which address links get and tests it from outside. The Remote acc
 - The port is `8090`; what a tunnel is pointed at is `http://web:8090`. It is never published in a compose file.
 - Everything on 8080 stays exactly as it is. No new packages. Nothing is installed on this Mac.
 - What people read is plain, short US English in Nasby's own voice, no jargon; code comments say why, as those around them do.
-- Tests: `DATABASE_URL=postgresql://localhost:5432/onenas_share_test ONENAS_TESTS=1 nice ~/.venvs/onenas/bin/pytest -q <files>`;
+- Tests: `DATABASE_URL=postgresql://localhost:5432/nasby_share_test NASBY_TESTS=1 nice ~/.venvs/nasby/bin/pytest -q <files>`;
   only the files a task touches. Never the whole suite in a task.
 - Web, from `app/web`: `ELECTRON_RUN_AS_NODE=1 "/Applications/Visual Studio Code.app/Contents/MacOS/Code" build.mjs`, then
   `python3 scripts/build_addons.py` from the top.
@@ -34,7 +34,7 @@ module decides which address links get and tests it from outside. The Remote acc
 
 ### Task 1: The door on 8090 (strongest model: it decides what the internet can reach)
 
-**Files:** Create `app/onenas/door.py`, `app/onenas/serve.py`, `tests/test_share_door.py`. Modify `app/onenas/api.py` (`Guard.__call__`),
+**Files:** Create `app/nasby/door.py`, `app/nasby/serve.py`, `tests/test_share_door.py`. Modify `app/nasby/api.py` (`Guard.__call__`),
 `app/Dockerfile` (`CMD`).
 
 **Interfaces, produces:** `door.LINKS_PORT = 8090`; `door.links_only(scope) -> bool`; `door.may(method: str, path: str) -> bool`;
@@ -48,12 +48,12 @@ module decides which address links get and tests it from outside. The Remote acc
 
 ### Task 2: Which address, and does it work (Sonnet)
 
-**Files:** Create `app/onenas/public.py`, `tests/test_share_address.py`. Modify `app/onenas/shares.py`, `uploads.py`, `config.py`,
+**Files:** Create `app/nasby/public.py`, `tests/test_share_address.py`. Modify `app/nasby/shares.py`, `uploads.py`, `config.py`,
 `setup.py` (`ADDRESSES`), `api.py` (router), `accounts.py` (who may ask), `addons/remote/addon_remote/{__init__,remote}.py`,
 `tests/test_remote.py`, `tests/test_accounts_admin.py` (its list of settings).
 
 **Interfaces, consumes:** Task 1's `GET /s/check/{code}`, `door.LINKS_PORT`. **Produces:**
-- setting `share_url` / `SHARE_URL` (as `onenas_url`), in `ADDRESSES` as `("The address for shared links", "https://share.example.com")`
+- setting `share_url` / `SHARE_URL` (as `nasby_url`), in `ADDRESSES` as `("The address for shared links", "https://share.example.com")`
 - `public.reach(url: str) -> str`: `"private"` for an IP in a private, loopback, link-local or 100.64.0.0/10 range, `*.ts.net`,
   `*.local`, `*.lan`, `*.home.arpa`, `localhost` or a name without a dot; else `"public"`
 - `public.address(conn) -> dict` `{"url": str, "by": "typed" | "cloudflare" | "pangolin" | ""}`; `public.base(request) -> str`:
@@ -70,7 +70,7 @@ module decides which address links get and tests it from outside. The Remote acc
 - [ ] Tests for each line above, with a stand-in web server for the five check states; the order typed > picked > the one that's on
   > as before; a way turned off falls back; `seen` keeps the address while the tunnel is briefly away.
 - [ ] Cloudflare's ingress is accepted with `http://web:8080` and `http://web:8090`; when both exist, shared links take 8090's.
-- [ ] A public way whose `opens` becomes `links` while `ONENAS_URL` is its address: `ONENAS_URL` goes back to `before`, else
+- [ ] A public way whose `opens` becomes `links` while `NASBY_URL` is its address: `NASBY_URL` goes back to `before`, else
   Tailscale's address, else empty. `POST /api/remote/links` for a links-only way answers 409.
 - [ ] The add-on's worker checks a public way when its address is new, and once a day. The System check says `all` as a warning,
   `signin`, `other` and `away` as failures, with what to do.
@@ -89,7 +89,7 @@ Create `addons/remote/web/guide.ts` (steps and pictures). Build. Test: `tests/te
 - [ ] Settings → Sharing: "Address for shared links", what it is now and why, a field for one's own, "Test it" with the answer.
 - [ ] Remote access: the guide in two stages, so only what's needed now shows. Pictures are inline HTML in the page's own colors,
   light and dark, with alt text, no text under 11 px, fine at 375 px wide. Words for Cloudflare:
-  1. "Open **Networking → Tunnels** at Cloudflare" (link `https://dash.cloudflare.com/?to=/:account/tunnels`), "press **Create a tunnel** and name it `onenas`."
+  1. "Open **Networking → Tunnels** at Cloudflare" (link `https://dash.cloudflare.com/?to=/:account/tunnels`), "press **Create a tunnel** and name it `nasby`."
   2. "Choose **Docker** and copy the command. Don't run it: paste it here and Nasby does the rest."
   then, once connected: 3. "Open the tunnel, then **Routes → Add route → Published application**." 4. "Type a name such as
   `share`, choose your domain, and set **Service URL** to `http://web:8090`" (Copy). "Press **Add route**." "Nasby notices by itself and tests it."

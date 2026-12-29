@@ -503,7 +503,7 @@ final class SettingsFixTests: XCTestCase {
         XCTAssertEqual(FoundService.words(hit), "Found on port 2283. Save to use it.")
         // The address for links is this NAS's own with Immich's port, however the NAS is reached
         XCTAssertEqual(hit?.forLinks(reaching: URL(string: "http://nas.local:8484")), "http://nas.local:2283")
-        XCTAssertEqual(hit?.forLinks(reaching: URL(string: "https://nas.tailnet.ts.net/onenas/")), "https://nas.tailnet.ts.net:2283")
+        XCTAssertEqual(hit?.forLinks(reaching: URL(string: "https://nas.tailnet.ts.net/nasby/")), "https://nas.tailnet.ts.net:2283")
         XCTAssertEqual(hit?.forLinks(reaching: URL(string: "http://[fd7a::1]:8484")), "http://[fd7a::1]:2283")
         XCTAssertNil(hit?.forLinks(reaching: nil))
         XCTAssertEqual(Told.asked.value, ["/api/setup/detect"])
@@ -518,9 +518,9 @@ final class SettingsFixTests: XCTestCase {
     func testTheRoomKeptVersionsTakeIsSaidAsOnTheWeb() async throws {
         let client = nas { $0 == "/api/versions" ? (200, #"{"versions": 1204, "files": 310, "bytes": 52428800, "on": true, "keep": 10, "max_mb": 25}"#) : nil }
         let room = try await client.versionsRoom()
-        XCTAssertEqual(room.words, "\(1204.formatted()) versions of 310 files take \(Words.size(52_428_800)!), in .onenas-versions in your NAS folder.")
-        XCTAssertEqual(VersionsRoom(versions: 1, files: 1, bytes: 2048).words, "1 version of 1 file take \(Words.size(2048)!), in .onenas-versions in your NAS folder.")
-        XCTAssertNil(VersionsRoom(versions: 0, files: 0, bytes: 0).words)
+        XCTAssertEqual(room.words(in: ".nasby-versions"), "\(1204.formatted()) versions of 310 files take \(Words.size(52_428_800)!), in .nasby-versions in your NAS folder.")
+        XCTAssertEqual(VersionsRoom(versions: 1, files: 1, bytes: 2048).words(in: ".nasby-versions"), "1 version of 1 file take \(Words.size(2048)!), in .nasby-versions in your NAS folder.")
+        XCTAssertNil(VersionsRoom(versions: 0, files: 0, bytes: 0).words(in: ".nasby-versions"))
         XCTAssertEqual(Words.size(52_428_800)?.replacingOccurrences(of: "\u{00A0}", with: " "), "50.0 MB")
     }
 }

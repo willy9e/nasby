@@ -13,7 +13,7 @@ import pytest
 
 from conftest import ROOT, client, reset_db
 
-HOST = "onenas.tail1234.ts.net"
+HOST = "nasby.tail1234.ts.net"
 
 
 class FakeTailscaled:
@@ -81,13 +81,13 @@ def ra(monkeypatch):
     # A short path: a unix socket's can't be longer than about 100 characters
     d = tempfile.mkdtemp(prefix="ra")
     reset_db()
-    import onenas.api  # noqa: F401  (its modules read STATE_DIR once, when first loaded)
+    import nasby.api  # noqa: F401  (its modules read STATE_DIR once, when first loaded)
     monkeypatch.setenv("STATE_DIR", d)
     c = client(addons=("remote",))
     from addon_remote import remote, tailscale
-    from onenas import config
+    from nasby import config
     tailscale._asked.clear(); tailscale._cert.clear()
-    from onenas import public
+    from nasby import public
     c.opens = {}                # what a test of each address from outside would find
     c.checked = []
 
@@ -106,11 +106,11 @@ def ra(monkeypatch):
     c.started, c.remote = started, remote
     c.way = lambda k: next(w for w in c.get("/api/remote").json()["ways"] if w["kind"] == k)
     yield c
-    config.ONENAS_URL = ""
+    config.NASBY_URL = ""
 
 
 def test_tailscale_from_nothing_to_working(ra):
-    from onenas import config
+    from nasby import config
     assert not any(w["on"] for w in ra.get("/api/remote").json()["ways"])
     assert not os.path.exists(f"{ra.dir}/addons-request")                         # added, but nothing to run until one is chosen
     assert ra.post("/api/remote/tailscale/on", json={}).status_code == 200
@@ -122,7 +122,7 @@ def test_tailscale_from_nothing_to_working(ra):
     w = ra.way("tailscale")
     assert w["step"] == "signin" and w["link"].startswith("https://login.tailscale.com/a/") and "<svg" in w["qr"]
     p = next(b["UpdatePrefs"] for m, path, b in ts.calls if path == "start")
-    assert p["Hostname"] == "onenas" and p["WantRunning"] and p["CorpDNS"] is False and p["RouteAll"] is False and "Config" not in p
+    assert p["Hostname"] == "nasby" and p["WantRunning"] and p["CorpDNS"] is False and p["RouteAll"] is False and "Config" not in p
     n = len([1 for c in ts.calls if c[1] == "login-interactive"])
     ra.way("tailscale")
     assert len([1 for c in ts.calls if c[1] == "login-interactive"]) == n        # the link stays the same while it's shown
@@ -140,15 +140,15 @@ def test_tailscale_from_nothing_to_working(ra):
     ra.way("tailscale")
     assert len([1 for c in ts.calls if c[:2] == ("POST", "serve-config")]) == sets
     # its address in links, and back to the old one when it's turned off
-    config.ONENAS_URL = "http://192.168.1.20:8484"
-    assert ra.post("/api/remote/links", json={"kind": "tailscale"}).status_code == 200 and config.ONENAS_URL == f"https://{HOST}"
+    config.NASBY_URL = "http://192.168.1.20:8484"
+    assert ra.post("/api/remote/links", json={"kind": "tailscale"}).status_code == 200 and config.NASBY_URL == f"https://{HOST}"
     assert ra.post("/api/remote/tailscale/name", json={"name": "Files"}).status_code == 200 and ts.prefs["Hostname"] == "files"
     assert ra.post("/api/remote/tailscale/name", json={"name": "a b"}).status_code == 400
     r = ra.post("/api/selfcheck/remote").json()
     assert r["state"] == "ok" and HOST in r["said"]
     assert ra.post("/api/remote/tailscale/on", json={}).status_code == 409
     assert ra.post("/api/remote/tailscale/off").status_code == 200
-    assert ("POST", "logout", None) in ts.calls and config.ONENAS_URL == "http://192.168.1.20:8484"
+    assert ("POST", "logout", None) in ts.calls and config.NASBY_URL == "http://192.168.1.20:8484"
     assert not os.path.exists(f"{ra.dir}/remote/tailscale") and json.load(open(f"{ra.dir}/addons-services.json"))["ids"] == []
     assert ra.post("/api/remote/tailscale/on", json={}).status_code == 409        # its old container hasn't gone yet
     ra.started()
@@ -157,7 +157,7 @@ def test_tailscale_from_nothing_to_working(ra):
 
 def test_tailscale_sign_in_ending_shows_in_coming_up(ra, monkeypatch):
     from datetime import date, timedelta
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         soon = (date.today() + timedelta(days=5)).isoformat()
         ra.remote._write(c, {"on": {"tailscale": {}}, "before": None, "seen": {"tailscale": {"url": "https://x", "expires": f"{soon}T00:00:00Z"}}})
@@ -170,7 +170,7 @@ TOKEN = base64.b64encode(json.dumps({"a": "acc" * 10, "t": "tunnel", "s": "c2Vjc
 
 
 def test_public_ways_need_two_step_sign_in(ra, monkeypatch):
-    from onenas import config
+    from nasby import config
     body = {"token": f"docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token {TOKEN}"}
     for k in ("cloudflare", "pangolin"):
         r = ra.post(f"/api/remote/{k}/on", json=body)
@@ -195,7 +195,7 @@ def test_public_ways_need_two_step_sign_in(ra, monkeypatch):
     said["ready"] = {"readyConnections": 0}
     assert ra.way("cloudflare")["step"] == "error"
     # nothing secret in the database or the page
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert TOKEN not in (db.get_state(c, "remote") or "")
     assert TOKEN not in ra.get("/api/remote").text
@@ -220,7 +220,7 @@ class Cloudflared:
 
 
 def cloudflare(ra, monkeypatch, **hosts):
-    from onenas import config
+    from nasby import config
     monkeypatch.setitem(config.AUTH, "totp", "JBSWY3DPEHPK3PXP")
     assert ra.post("/api/remote/cloudflare/on", json={"token": TOKEN}).status_code == 200
     ra.started("cloudflare")
@@ -233,39 +233,39 @@ OLD, NEW = "http://web:8080", "http://web:8090"
 
 def work(ra):
     """One round of the background worker."""
-    from onenas import db
+    from nasby import db
     ra.remote._last = 0.0
     with db.connect() as c:
         ra.remote.worker(c)
 
 
 def test_a_tunnel_to_8090_is_for_shared_links_only(ra, monkeypatch):
-    from onenas import config, db, public
+    from nasby import config, db, public
     cf = cloudflare(ra, monkeypatch, files=OLD)
     ra.opens[FILES] = "all"
     w = ra.way("cloudflare")
     assert (w["step"], w["url"], w["opens"], w["shares"], w["check"]["state"]) == ("on", FILES, "all", True, "all")
-    assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 200 and config.ONENAS_URL == FILES
+    assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 200 and config.NASBY_URL == FILES
     cf.hosts = {"files": OLD, "share": NEW}                      # both: links take 8090's, alerts stay
     w = ra.way("cloudflare")
-    assert (w["url"], w["opens"], config.ONENAS_URL) == (SHARE, "links", FILES)
+    assert (w["url"], w["opens"], config.NASBY_URL) == (SHARE, "links", FILES)
     with db.connect() as c:
         assert public.address(c) == {"url": SHARE, "by": "cloudflare"}
-    assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 200 and config.ONENAS_URL == FILES
+    assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 200 and config.NASBY_URL == FILES
     cf.hosts = {"share": NEW}
     work(ra)
-    assert config.ONENAS_URL == ""                               # it doesn't open Nasby any more
+    assert config.NASBY_URL == ""                               # it doesn't open Nasby any more
     assert ra.post("/api/remote/links", json={"kind": "cloudflare"}).status_code == 409
 
 
 @pytest.mark.parametrize("before, tailnet, want", [("http://192.168.1.20:8484", True, "http://192.168.1.20:8484"),
                                                    ("", True, f"https://{HOST}"), ("", False, "")])
 def test_alerts_leave_an_address_narrowed_to_links(ra, monkeypatch, before, tailnet, want):
-    from onenas import config, db
+    from nasby import config, db
     cf = cloudflare(ra, monkeypatch, files=OLD)
     ra.opens[FILES] = "all"
     ra.way("cloudflare")
-    config.ONENAS_URL = before
+    config.NASBY_URL = before
     ra.post("/api/remote/links", json={"kind": "cloudflare"})
     if tailnet:
         with db.connect() as c:
@@ -276,11 +276,11 @@ def test_alerts_leave_an_address_narrowed_to_links(ra, monkeypatch, before, tail
         monkeypatch.setitem(ra.remote.LOOK, "tailscale", lambda v: {"step": "on", "url": f"https://{HOST}"})
     cf.hosts = {"files": NEW}                                    # the one field changed at Cloudflare
     work(ra)
-    assert config.ONENAS_URL == want
+    assert config.NASBY_URL == want
 
 
 def test_the_address_is_kept_while_the_tunnel_is_away_and_dropped_when_off(ra, monkeypatch):
-    from onenas import db, public
+    from nasby import db, public
     cloudflare(ra, monkeypatch, share=NEW)
     work(ra)
     monkeypatch.setitem(ra.remote.LOOK, "cloudflare", lambda v: {"step": "error", "said": "away"})
@@ -295,7 +295,7 @@ def test_the_address_is_kept_while_the_tunnel_is_away_and_dropped_when_off(ra, m
 def test_the_worker_tries_a_public_address_when_new_and_daily(ra, monkeypatch):
     import json
 
-    from onenas import db
+    from nasby import db
     cf = cloudflare(ra, monkeypatch, share=NEW)
     work(ra)
     work(ra)
@@ -314,7 +314,7 @@ def test_the_worker_tries_a_public_address_when_new_and_daily(ra, monkeypatch):
 
 @pytest.mark.parametrize("found, state", [("links", "ok"), ("all", "warn"), ("signin", "fail"), ("other", "fail"), ("away", "fail")])
 def test_system_check_tries_a_public_address(ra, monkeypatch, found, state):
-    from onenas import public
+    from nasby import public
     cloudflare(ra, monkeypatch, share=NEW)
     ra.opens[SHARE] = found
     r = ra.post("/api/selfcheck/remote").json()
@@ -323,7 +323,7 @@ def test_system_check_tries_a_public_address(ra, monkeypatch, found, state):
 
 
 def test_the_owner_picks_between_two_and_pangolin_is_told_by_the_test(ra, monkeypatch):
-    from onenas import config, db, public
+    from nasby import config, db, public
     cloudflare(ra, monkeypatch, share=NEW)
     assert ra.post("/api/remote/share", json={"kind": "pangolin"}).status_code == 409
     assert ra.post("/api/remote/share", json={"kind": "tailscale"}).status_code == 409
@@ -334,19 +334,19 @@ def test_the_owner_picks_between_two_and_pangolin_is_told_by_the_test(ra, monkey
     ra.opens[p] = "all"
     w = ra.way("pangolin")
     assert (w["opens"], w["shares"]) == ("all", False)
-    assert ra.post("/api/remote/links", json={"kind": "pangolin"}).status_code == 200 and config.ONENAS_URL == p
+    assert ra.post("/api/remote/links", json={"kind": "pangolin"}).status_code == 200 and config.NASBY_URL == p
     assert ra.post("/api/remote/share", json={"kind": "pangolin"}).status_code == 200
     assert ra.way("pangolin")["shares"] and not ra.way("cloudflare")["shares"]
     with db.connect() as c:
         assert public.address(c) == {"url": p, "by": "pangolin"}
         public.keep(c, p, "links")                               # its target was changed to 8090
     w = ra.way("pangolin")
-    assert w["opens"] == "links" and config.ONENAS_URL == ""
+    assert w["opens"] == "links" and config.NASBY_URL == ""
     assert ra.post("/api/remote/links", json={"kind": "pangolin"}).status_code == 409
 
 
 def test_pangolin_takes_its_whole_command(ra, monkeypatch):
-    from onenas import config
+    from nasby import config
     monkeypatch.setitem(config.AUTH, "totp", "JBSWY3DPEHPK3PXP")
     cmd = "docker run -dit fosrl/newt --id 2ix2t8xk22ubpfy --secret nnisrfsdfc7prqsp9ewo1dvtvci50j5uiqotez00dgap0ii2 --endpoint https://app.pangolin.net"
     env = "docker run -e PANGOLIN_ENDPOINT=https://app.pangolin.net -e NEWT_ID=2ix2t8xk22ubpfy -e NEWT_SECRET=nnisrfsdfc7prqsp9ewo1dvtvci50j5uiqotez00dgap0ii2 fosrl/newt"
@@ -367,7 +367,7 @@ def test_pangolin_takes_its_whole_command(ra, monkeypatch):
 
 
 def test_only_the_owner_sees_it(ra):
-    from onenas import accounts
+    from nasby import accounts
     for role in ("viewer", "editor"):
         u = {"id": 5, "role": role, "folders": []}
         assert not accounts.allowed(u, "GET", "/api/remote") and not accounts.allowed(u, "POST", "/api/remote/tailscale/on")
@@ -376,7 +376,7 @@ def test_only_the_owner_sees_it(ra):
 def test_five_wrong_passwords_lock_out_one_person_not_everyone(monkeypatch):
     """Everyone behind a proxy shares its address: Nasby goes by the one the proxy passes on, and only from a proxy it knows."""
     import ipaddress
-    from onenas import addons, clients
+    from nasby import addons, clients
     ip = ipaddress.ip_address
     monkeypatch.setattr(clients, "_found", (time.time(), frozenset({ip("172.20.0.9")})))
     monkeypatch.setattr(clients, "NETWORKS", clients.networks("10.9.0.0/24, nonsense"))
@@ -401,14 +401,14 @@ def test_its_containers_are_kept_small_and_private():
         assert list(s) == [f"remote-{k}"]
         s = s[f"remote-{k}"]
         assert "ports" not in s and "network_mode" not in s and "privileged" not in s and s["cap_drop"] == ["ALL"] and s["read_only"]
-        assert s["volumes"] == [f"${{APPDATA}}/${{ONENAS_FOLDER:-onenas}}/state/remote/{k}:/remote"] and "env_file" not in s    # no other secrets
+        assert s["volumes"] == [f"${{APPDATA}}/${{NASBY_FOLDER:-${{ONENAS_FOLDER:-nasby}}}}/state/remote/{k}:/remote"] and "env_file" not in s    # no other secrets
         assert not s["image"].endswith("latest") and s["user"] == "${PUID:-0}:${PGID:-0}"
 
 
 def test_an_admin_is_told_that_the_owners_two_step_sign_in_is_what_counts(ra):
     """Turning on their own changes nothing here, so neither the page nor the refusal sends an Admin to do that."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     pw = "teal-otter-lamp-ninety-four"
     r = ra.post("/api/accounts", json={"name": "Ada", "password": pw, "level": "admin"})
     assert r.status_code == 200, r.text

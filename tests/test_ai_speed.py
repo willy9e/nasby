@@ -6,7 +6,7 @@ import pytest
 from conftest import ROOT, client, reset_db
 from test_lighter import _add
 
-pytestmark = pytest.mark.skipif(not os.environ.get("ONENAS_TESTS"), reason="needs the test database")
+pytestmark = pytest.mark.skipif(not os.environ.get("NASBY_TESTS"), reason="needs the test database")
 
 
 def test_what_is_the_same_for_every_file_comes_first():
@@ -23,7 +23,7 @@ def test_snapshots_are_not_looked_at_by_the_ai(monkeypatch):
     reset_db()
     client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, photo_tags, pictures, reading
+    from nasby import config, db, meaning, photo_tags, pictures, reading
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(ollama, "can_embed", lambda: False)
     monkeypatch.setattr(ollama, "before_reading", lambda conn: None)
@@ -55,7 +55,7 @@ def test_snapshots_are_not_looked_at_by_the_ai(monkeypatch):
         assert reading.process_batch(c, [], 10) == 1 and looked == []
         assert c.execute("SELECT read_by FROM items WHERE name = 'beach.jpg'").fetchone()["read_by"] == "ai"
     photo_tags._papers.cache_clear()
-    w = open(os.path.join(ROOT, "app", "onenas", "worker.py")).read()
+    w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     assert w.index("photo_tags.papers, conn") < w.index("reading.process_plain, conn")
 
 
@@ -64,7 +64,7 @@ def test_threads_are_timed_once_and_kept_only_if_clearly_quicker(monkeypatch):
     reset_db()
     client(addons=("ai",))
     from addon_ai import local, ollama
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "OLLAMA_URL", local.URL)
     monkeypatch.setattr(config, "OLLAMA_MODEL", "gemma4:e2b")
     monkeypatch.setattr(local, "_cores", lambda: 12)
@@ -115,7 +115,7 @@ def test_a_model_that_never_stops_costs_one_file_not_the_queue(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(ollama, "can_embed", lambda: False)
     monkeypatch.setattr(config, "OLLAMA_URL", "http://192.0.2.7:11434")
@@ -180,7 +180,7 @@ def test_no_second_question_when_there_is_nothing_to_ask_about(monkeypatch, tmp_
     reset_db()
     client(addons=("ai",))
     from addon_ai import ollama
-    from onenas import config, db, meaning, reading
+    from nasby import config, db, meaning, reading
     monkeypatch.setattr(meaning, "ready", lambda: False)
     monkeypatch.setattr(ollama, "can_embed", lambda: False)
     monkeypatch.setattr(ollama, "before_reading", lambda conn: None)
@@ -227,5 +227,5 @@ def test_no_second_question_when_there_is_nothing_to_ask_about(monkeypatch, tmp_
         assert c.execute(f"SELECT count(*) AS n FROM items WHERE {w}", args).fetchone()["n"] == 0       # none comes round again
         # the ones an older version gave up on are done again
         c.execute("UPDATE items SET error = 'ai: Command ''[''pdftoppm'', ''-jpeg'']'' returned non-zero exit status 1.', tries = 3 WHERE name = 'broken.pdf'")
-        c.execute(next(x for x in open(os.path.join(ROOT, "app", "onenas", "schema.sql")).read().split("\n") if x.startswith("UPDATE items SET status = 'extracted', error = NULL, tries = 0")))
+        c.execute(next(x for x in open(os.path.join(ROOT, "app", "nasby", "schema.sql")).read().split("\n") if x.startswith("UPDATE items SET status = 'extracted', error = NULL, tries = 0")))
         assert c.execute("SELECT status FROM items WHERE name = 'broken.pdf'").fetchone()["status"] == "extracted"

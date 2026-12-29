@@ -38,13 +38,13 @@ for line in sys.stdin:
 
 
 def warm():
-    from onenas import api, files, intake, organize, scanner  # noqa: F401
+    from nasby import api, files, intake, organize, scanner  # noqa: F401
 
 
 def act(root, cookies, at, do):
     """In that other process: what `do` says, until it's at the step `at`."""
     from fastapi.testclient import TestClient
-    from onenas import api, config, db, intake, organize
+    from nasby import api, config, db, intake, organize
     os.environ["PGAPPNAME"] = "elsewhere"
     db._pool_wanted, config.DATA_ROOT, config.TRASH_DAYS = False, root, 30
     two_drives(lambda k, v: setattr(organize, k, v))
@@ -55,7 +55,7 @@ def act(root, cookies, at, do):
 
 
 def carry_out(do, cl):
-    from onenas import db, files, intake, organize
+    from nasby import db, files, intake, organize
     with db.connect() as c:
         exec(do, {"cl": cl, "c": c, "files": files, "intake": intake, "organize": organize})
 
@@ -73,7 +73,7 @@ def reader(put):
 
 
 def two_drives(put):
-    from onenas import organize
+    from nasby import organize
     real, top = organize._rename, _full(DISK) + os.sep
 
     def rename(src, dst):
@@ -85,14 +85,14 @@ def two_drives(put):
 
 def stop_at(step):
     """"_record 2": when that function is called for the second time. "_begin+": right after it."""
-    from onenas import organize
+    from nasby import organize
     name, _, n = step.partition(" ")
     name, after = name.rstrip("+"), name.endswith("+")
     where, left = os if name in ("unlink", "rmdir") else organize, [int(n or 1)]
     real = getattr(where, name)
 
     def dead(*a, **k):
-        if where is os and (k or "/.onenas-" in a[0]):          # not what's cleared away of its own
+        if where is os and (k or "/.nasby-" in a[0]):          # not what's cleared away of its own
             return real(*a, **k)
         left[0] -= 1
         if left[0]:
@@ -113,7 +113,7 @@ def other():
 
 @pytest.fixture()
 def nas(cl, monkeypatch):  # noqa: F811
-    from onenas import files, intake, organize
+    from nasby import files, intake, organize
     two_drives(lambda k, v: monkeypatch.setattr(organize, k, v))
     reader(lambda k, v: monkeypatch.setattr(intake, k, v))
     monkeypatch.setattr(files, "_finish_soon", files._finish)            # when this process does something, all of it is done by the answer
@@ -125,7 +125,7 @@ def nas(cl, monkeypatch):  # noqa: F811
 def elsewhere(other, cl, do, at=""):
     """In the other process. What it ended with: 9 when it stopped dead. Its locks are gone once Postgres has seen that too, which takes
     a busy computer a moment. Until then a move of it counts as one that's still running."""
-    from onenas import config
+    from nasby import config
     print(json.dumps({"root": config.DATA_ROOT, "cookies": dict(cl.cookies), "at": at, "do": do}), file=other.stdin, flush=True)
     code, until = int(other.stdout.readline()), time.monotonic() + 30
     while _rows("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'elsewhere'") and time.monotonic() < until:
@@ -140,7 +140,7 @@ def stops(other, cl, at, do):
 def _hour(monkeypatch, folders=False):
     """The hourly emptying of the Trash, twice. What's in a folder that went in whole is as old as ever by its own date: a disk
     knows only of the folder that it has just come there."""
-    from onenas import files
+    from nasby import files
     real = files._when
     with monkeypatch.context() as m:
         m.setattr(files, "_when", lambda full: real(full) - (1000 * 86400 if folders and os.path.isfile(full) else 0))
@@ -149,10 +149,10 @@ def _hour(monkeypatch, folders=False):
 
 def _places():
     """Where each file is by what's in it, hidden ones left out, and how many hidden folders of a move are left."""
-    from onenas import config
+    from nasby import config
     out, ours = {}, []
     for d, dirs, names in os.walk(config.DATA_ROOT):
-        ours += [n for n in dirs + names if n.startswith(".onenas-moving-")]
+        ours += [n for n in dirs + names if n.startswith(".nasby-moving-")]
         dirs[:] = [x for x in dirs if not x.startswith(".")]
         for n in (n for n in names if not n.startswith(".")):
             with open(os.path.join(d, n), "rb") as f:
@@ -292,7 +292,7 @@ ALL = [(k, d) for k in KINDS for d in ("", DISK + "/") if not (d and k in ("rena
 
 def _settled(cl, way, known, at, again):
     """Everything is where the app says, once, and as it was known."""
-    from onenas import config, organize
+    from nasby import config, organize
     places, ours = _places()
     assert not ours and _rows("SELECT * FROM moving") == [], (at, ours)
     trash, kept = cl.get("/api/trash").json()["items"], _kept()
@@ -326,7 +326,7 @@ def _settled(cl, way, known, at, again):
 
 @pytest.mark.parametrize("kind,d", ALL, ids=[f"{k}{'-other drive' if d else ''}" for k, d in ALL])
 def test_cut_short_at_any_step(nas, other, monkeypatch, kind, d):
-    from onenas import db, files, organize
+    from nasby import db, files, organize
     make, more = KINDS[kind]
     folder = kind.startswith("folder")
     steps = [*(TWO_DRIVES if d else ONE_DRIVE), *more, *(("unlink 2", "rmdir") if d and folder else ())]
@@ -365,7 +365,7 @@ def test_a_bulk_rename_that_was_cut_short_is_undone_as_one(nas, other, monkeypat
 
 def _settle(monkeypatch, folder=False):
     """All that follows by itself: what intake and the web server do at their start, the hourly emptying, a scan."""
-    from onenas import db, files, organize
+    from nasby import db, files, organize
     with db.connect() as c:
         organize.recover(c)
     files._settle_moves()
@@ -444,7 +444,7 @@ def test_an_original_that_was_being_put_back(nas, other, monkeypatch, d, kind):
 def test_a_copy_that_was_being_set_aside_for_another(nas, other, monkeypatch):
     """It's in the Trash or where it was. And when the one that was to stay has gone with it (they were one file, reached in two
     ways, and Nasby was stopped before it had looked), it comes back."""
-    from onenas import extract
+    from nasby import extract
     for n, (at, d, lost) in enumerate((at, d, lost) for at in ("_begin+", "keep", "_transfer", "_record", "_after") for d in ("", DISK + "/")
                                       for lost in ((False, True) if at == "_record" else (False,))):
         stay, go = _known(f"C{n}/stays.jpg"), _known(f"{d}C{n}/goes.jpg")
@@ -488,7 +488,7 @@ def test_a_private_folder_that_was_getting_its_new_name(nas, other, monkeypatch)
 def test_a_folder_that_was_getting_another_spelling_of_its_name(nas, other, monkeypatch):
     """kim that is to be Kim, on Linux and on a disk that takes the two for one: it says yes to that and does nothing, so the
     folder goes there by way of a name in between (organize._respell), which is where it is when Nasby stops half way."""
-    from onenas import accounts
+    from nasby import accounts
     _write("Same/x.txt")
     if not os.path.isdir(_full("sAME")):
         pytest.skip("this disk tells capitals from small letters")
@@ -540,7 +540,7 @@ def test_an_upload_is_there_whole_or_not_at_all(nas, other, monkeypatch):
 # ---------------------------------------------------------------- who settles it
 def test_two_that_settle_at_once_do_each_thing_once(nas, other, monkeypatch):
     """The web server does it, and so does intake, in a container of its own. Both start at the same time."""
-    from onenas import db, organize
+    from nasby import db, organize
     ids = [_known(f"T{n}/a.jpg") for n in range(8)]
     known = {i: _knows(i) for i in ids}
     for n, i in enumerate(ids):
@@ -567,7 +567,7 @@ def test_two_that_settle_at_once_do_each_thing_once(nas, other, monkeypatch):
 def test_another_disk_in_a_volumes_place_and_a_container_that_cant_tell(nas, other, monkeypatch, tmp_path_factory):
     """A container that isn't given the state folder doesn't see which disks the NAS has (storage._knows): the stick that's plugged in now is for it the
     volume a file was on its way to, and the file is at neither end. It leaves that to the web app, which waits for the disk."""
-    from onenas import db, organize, storage
+    from nasby import db, organize, storage
     i, away = _known("C/a.jpg"), str(tmp_path_factory.mktemp("away") / "its disk")
     known = _knows(i)
     stops(other, nas, "_record", f"cl.post('/api/fs/move', json={{'item_ids': [{i}], 'to': '{DISK}'}})")
@@ -594,7 +594,7 @@ def test_another_disk_in_a_volumes_place_and_a_container_that_cant_tell(nas, oth
 def test_the_database_goes_away_in_the_middle(nas, other, monkeypatch, kind, settled):
     """It's started again while a file is on its way, and with its connection the lock is gone that tells the others to leave
     this move alone. One of them may have settled it by the time this one can write down what it did."""
-    from onenas import db, organize
+    from nasby import db, organize
     way = KINDS[kind][0](nas, "K0", "")
     known = getattr(way, "known", None) or {i: way.knows(i) for i in way.files}
     real, cut = organize._transfer, []

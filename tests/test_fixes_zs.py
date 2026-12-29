@@ -26,7 +26,7 @@ def _src(name):
 
 
 def _css():
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as h:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as h:
         return h.read()
 
 
@@ -92,7 +92,7 @@ while [ ! -f '{at}/enough' ]; do sleep 0.05; done"""
 
 @pytest.fixture()
 def films(own, tmp_path, monkeypatch):  # noqa: F811
-    from onenas import cloud
+    from nasby import cloud
     assert _add(own).status_code == 200
     _rclone_program(tmp_path, monkeypatch, FOUR.replace("{at}", str(tmp_path)))
     monkeypatch.setattr(cloud, "LOOK_EVERY", 0.2)
@@ -113,7 +113,7 @@ def _is(rel):
 def test_half_a_file_of_a_removed_cloud_drive_doesnt_pass_for_the_whole(films, tmp_path):
     """"Files already copied stay on the NAS", and with them up to four that were on their way: cut off, under their own names,
     for good, since no later copy puts them right. Whoever then deletes them in the cloud has lost them."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     with _Copying(tmp_path) as copy:
         _wait(lambda: (tmp_path / "half").exists(), "the copy never began")
         assert films.delete("/api/cloud/GDrive").status_code == 200
@@ -132,7 +132,7 @@ def test_half_a_file_of_a_removed_cloud_drive_doesnt_pass_for_the_whole(films, t
 
 def test_a_copy_that_goes_on_later_says_what_is_there_only_in_part(films, tmp_path, monkeypatch):
     """After six hours it's the next drive's turn. The next copy puts right what was cut off, so it stays where it is till then."""
-    from onenas import cloud
+    from nasby import cloud
     monkeypatch.setattr(cloud, "COPY_FOR", 0.5)
     with _Copying(tmp_path) as copy:
         assert copy.ends()
@@ -144,7 +144,7 @@ def test_a_copy_that_goes_on_later_says_what_is_there_only_in_part(films, tmp_pa
 def test_a_copy_cut_short_by_a_restart_says_so_until_the_next_one_is_through(films, tmp_path):
     """An update in the middle of a copy left up to four halves under the files' own names, and nothing said so until the copy that
     begins again by itself had got to them."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     with db.connect() as c:                             # what an update leaves: the copy was under way, and its container is gone
         os.makedirs(_full("Cloud/GDrive"), exist_ok=True)
         cloud._into(c, next(r for r in cloud.remotes(c) if r["name"] == "GDrive"))
@@ -166,7 +166,7 @@ def test_a_copy_cut_short_by_a_restart_says_so_until_the_next_one_is_through(fil
 def test_a_file_thats_only_read_isnt_one_thats_on_its_way(own, tmp_path):  # noqa: F811
     """rclone reads a file through when its date has changed, to see whether it's still the same: such a one is whole."""
     import subprocess
-    from onenas import cloud
+    from nasby import cloud
     os.makedirs(_full("Cloud"), exist_ok=True)
     with open(_full("Cloud/read.txt"), "w") as h:
         h.write("whole")
@@ -241,7 +241,7 @@ def test_a_view_saved_in_review_meanwhile_isnt_wiped_by_the_next_one(cl):
 
 def test_a_restore_that_cant_be_brought_up_says_what_the_way_back_leads_to(monkeypatch):
     """The link to go back stood beside "What was here before an earlier restore is still kept", as if another one were meant."""
-    from onenas import movein
+    from nasby import movein
     st = {"state": "swapped", "message": "Restored", "items": 3, "tries": movein.STUCK, "error": "relation already exists"}
     monkeypatch.setattr(movein, "status", lambda: dict(st))
     told = movein.shown()
@@ -301,7 +301,7 @@ def test_small_faults_of_the_web_apps_pages():
     names = _src("rename.ts")
     assert "const refresh = () => { clearTimeout(t); $<HTMLInputElement>(\"#rngo\", bg).disabled = true;" in names and "p !== pat.value" in names
     # a guest who drops a folder isn't sent to look at the network
-    with open(os.path.join(ROOT, "app", "onenas", "static", "drop.js"), encoding="utf-8") as h:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "drop.js"), encoding="utf-8") as h:
         drop = h.read()
     assert "x.onerror = () => (f.size ? f.slice(0, 1) : f).arrayBuffer().then(" in drop and "If it's a folder" in drop
 
@@ -309,7 +309,7 @@ def test_small_faults_of_the_web_apps_pages():
 def test_a_hold_says_who_put_it_on(cl):
     """What changed told everybody "You put it on hold." when the owner had: another account read that it had done so itself."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     assert cl.post("/api/accounts", json={"name": "Ed", "password": "editor-pass-1", "role": "editor"}).status_code == 200
     assert cl.post("/api/changes/hold", json={"on": True}).json()["hold"]["text"] == "You put it on hold."
     assert cl.get("/api/changes").json()["hold"]["text"] == "You put it on hold."
@@ -321,7 +321,7 @@ def test_a_hold_says_who_put_it_on(cl):
 def test_work_makes_way_as_long_as_one_of_the_two_loops_waits():
     """Two of the worker's loops wait while somebody uses Nasby, and went by one flag: the first to stop waiting took it down
     for the other too, and jobs that should have stopped after one batch went on for a quarter of a minute."""
-    from onenas import tasks
+    from nasby import tasks
     with tasks.holding():
         with tasks.holding():
             assert tasks.snapshot()["paused"]

@@ -76,11 +76,20 @@ apps() {
     > "$ST/apps/images.tmp" 2>/dev/null && mv "$ST/apps/images.tmp" "$ST/apps/images.jsonl"
   date -u +%FT%TZ > "$ST/apps/checked"
 }
+# One of Nasby's own images: built here, with no registry or owner in front, and named after its compose project and service
+ours() {
+  n=${1%:latest}
+  case "$n" in */*) return 1 ;; esac
+  case "${n##*-}" in web|worker|intake|updater|health) ;; *) return 1 ;; esac
+  case "${n%-*}" in nasby|onenas|"$2") return 0 ;; esac      # onenas: an install from before 0.40.0
+  return 1
+}
 newest() {   # the digest each image's tag points to now, at its registry
-  : > "$ST/apps/remote.tmp"
+  : > "$ST/apps/remote.tmp"; own=$(project)
   for ref in $(docker ps -a --format '{{.Image}}' | sort -u); do
     [ ! -f "$ST/apps-request.json" ] || app_request                  # a registry that doesn't answer makes this take minutes
-    case "$ref" in sha256:*|*onenas*) continue ;; esac               # built here, not pulled
+    case "$ref" in sha256:*) continue ;; esac
+    ! ours "$ref" "$own" || continue                                 # built here, not pulled
     d=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' 2>/dev/null) || continue
     [ -n "$d" ] && jq -nc --arg r "$ref" --argjson d "$d" '{ref:$r, digest:$d}' >> "$ST/apps/remote.tmp"
   done
@@ -137,7 +146,7 @@ bring_back() {
 }
 
 # The document reader (Tika) rests while there's nothing to read: the web container asks for it to be
-# stopped, and started again the moment a file needs it (app/onenas/reader.py).
+# stopped, and started again the moment a file needs it (app/nasby/reader.py).
 reader_apply() {
   act=$(cat "$ST/reader-request" 2>/dev/null); rm -f "$ST/reader-request"
   case "$act" in
@@ -300,7 +309,7 @@ system_refresh() {
   if ! docker compose build --pull $SYS >> "$L" 2>&1; then
     back; sysstatus failed "It didn't build, so nothing changed. It tries again in a week."; log "system refresh: build failed"; return 0
   fi
-  if ! start_up "" "$L" docker compose run --rm --no-deps -T web python -m onenas.imagecheck; then
+  if ! start_up "" "$L" docker compose run --rm --no-deps -T web python -m nasby.imagecheck; then
     back; sysstatus failed "The new tools didn't pass their test, so nothing changed. It tries again in a week."; log "system refresh: test failed"; return 0
   fi
   sysstatus running "Switching over"

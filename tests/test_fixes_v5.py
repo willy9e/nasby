@@ -27,7 +27,7 @@ def _part(src, start, end):
 def nas(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with folders of its own. Its main folder is on /volume1."""
     reset_db()
-    from onenas import config, storage
+    from nasby import config, storage
     (tmp_path / "files").mkdir()
     (tmp_path / "state" / "storage").mkdir(parents=True)
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "files"))
@@ -43,7 +43,7 @@ def nas(tmp_path, monkeypatch):
 
 def _mounted(*paths):
     """What the NAS has mounted right now besides /volume1, as health.sh writes it down: a drive at each of these."""
-    from onenas import storage
+    from nasby import storage
     lines = ["22 1 179:1 / / rw,relatime - ext4 /dev/mmcblk0p1 rw", "40 22 0:37 / /volume1 rw,relatime - btrfs /dev/mapper/vg1-volume_1 rw"]
     lines += [f"{50 + n} 22 8:{33 + 16 * n} / {p} rw,relatime - exfat /dev/disk/by-id/usb-{n} rw" for n, p in enumerate(paths)]
     with open(os.path.join(storage.STATE_DIR, "storage", "mountinfo"), "w") as f:
@@ -81,10 +81,10 @@ def test_save_leaves_the_folders_to_leave_out_when_the_drives_cant_be_read(nas):
     assert html.count("st?.exclude_folders") == 1                                             # the box and the folders to tap go by the same list
 
 
-def test_the_page_asks_before_onenas_forgets_a_volumes_files(nas):
+def test_the_page_asks_before_nasby_forgets_a_volumes_files(nas):
     """Unticking a volume, or typing another name for its folder, went through at once, and with it Nasby forgot every
     file under the old name, tags and all. The page asks first now, by the NAS's own rule: the folders' names."""
-    from onenas import db
+    from nasby import db
 
     def after(*drives):
         assert nas.post("/api/storage/drives", json={"drives": [{"path": p, "name": n} for p, n in drives]}).status_code == 200
@@ -113,7 +113,7 @@ def test_a_stick_thats_mounted_somewhere_else_can_have_its_folder_back(nas):
     """A stick is often mounted somewhere else when it's plugged in again. Its old place is a row of the table too now, so
     ticking the new one sent the folder's name twice, and the NAS refused the list till the old one was unticked. The
     page leaves the old one off by itself. It asks first: another drive with the same label looks just like that."""
-    from onenas import db
+    from nasby import db
     old, new = {"path": T7, "name": "T7"}, {"path": "/mnt/@usb/sdd1", "name": "T7"}
     _mounted(T7)
     assert nas.post("/api/storage/drives", json={"drives": [old]}).status_code == 200
@@ -137,7 +137,7 @@ def test_a_page_thats_still_open_doesnt_take_off_a_volume_added_somewhere_else(n
     """The page sends the whole list, as it has it. A volume that was added since the page was opened, with the iPhone app or
     in another window, isn't in that: any change made here took it off again, and Nasby forgot its files. Nothing was
     asked either, because the page went by its own old list."""
-    from onenas import db
+    from nasby import db
     camera = "/mnt/@usb/sdd1"
 
     def send(*drives):
@@ -262,7 +262,7 @@ def test_loading_a_settings_file_says_what_happens_to_whats_here(nas):
     """The first choice read "Add what's missing, keep what's here", and every setting in the file still went over the
     one on this NAS. That's meant: on a rebuilt NAS the set-up steps have saved nearly every setting already, so keeping
     those would load almost nothing. It's the words that promised more than happens."""
-    from onenas import db
+    from nasby import db
 
     def place(seconds):
         with db.connect() as c:
@@ -310,7 +310,7 @@ def test_a_passphrase_of_emoji_is_counted_as_the_nas_counts_it(nas):
 def test_the_first_passwords_hint_counts_characters_as_the_nas_does():
     """Eight emoji were "Looks good" while the first password was typed (sixteen to a browser), and Create password
     was then refused by the NAS for being too short."""
-    from onenas import auth
+    from nasby import auth
     emoji = [chr(ord(DUCK) + n) for n in range(16)]                        # all different: only the length is in question
     with pytest.raises(auth.PasswordError, match="at least 12 characters"):
         auth.check_strength("".join(emoji[:8]))
@@ -326,7 +326,7 @@ def test_the_first_passwords_hint_counts_characters_as_the_nas_does():
 def test_an_old_error_isnt_shown_beside_a_smart_feature_thats_on(nas, tmp_path, monkeypatch):
     """The NAS keeps why the last Turn on failed until the next one. The model can come another way meanwhile (the AI
     add-on fetches the same one), and "Couldn't download it" then stayed in red beside a feature that says On."""
-    from onenas import meaning
+    from nasby import meaning
 
     def no_internet():
         raise OSError("no internet")

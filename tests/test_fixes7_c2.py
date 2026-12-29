@@ -32,7 +32,7 @@ def _part(src, start, end):
 
 def _file(rel, body=b"x"):
     """A file on the NAS and in the index. Returns its number."""
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as h:
@@ -44,7 +44,7 @@ def _file(rel, body=b"x"):
 
 def _songs(*titles, at="C2/Music"):
     """Songs in the index. Their rows are all a playlist needs. Returns their numbers."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [c.execute("INSERT INTO items (path, name, ext, status, meta) VALUES (%s, %s, '.mp3', 'done', %s) RETURNING id",
                           (f"{at}/{t}.mp3", f"{t}.mp3", json.dumps({"Artist": "Band", "Album": "LP", "Title": t}))).fetchone()["id"] for t in titles]
@@ -53,7 +53,7 @@ def _songs(*titles, at="C2/Music"):
 def _account(cl, name):
     """Somebody else with an account, signed in on a page of their own."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": "editor"}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -222,7 +222,7 @@ def test_a_song_moved_on_a_playlist_keeps_what_was_added_meanwhile(cl):
 @pytest.fixture()
 def out(cl):
     """Three files in C2/In, by their numbers, and an empty folder beside it, C2/Out. With what lists the files in one of them."""
-    from onenas import config
+    from nasby import config
     shutil.rmtree(f"{config.DATA_ROOT}/C2", ignore_errors=True)
     ids = [_file(f"C2/In/{n}.txt") for n in "abc"]
     os.makedirs(f"{config.DATA_ROOT}/C2/Out")

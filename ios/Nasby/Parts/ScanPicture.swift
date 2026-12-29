@@ -19,7 +19,7 @@ enum ScanLook: String, CaseIterable, Codable, Identifiable, Sendable {
 }
 
 /// What's done to a photographed page on its way into a PDF: its edges are found, it's laid flat, turned
-/// upright and given its look. For the web's Scan the NAS does this (app/onenas/capture.py); here the
+/// upright and given its look. For the web's Scan the NAS does this (app/nasby/capture.py); here the
 /// iPhone does, so that a page can be scanned with the NAS out of reach.
 ///
 /// Corners are shares of a picture's width and height, counted from its top left: the top left one first,

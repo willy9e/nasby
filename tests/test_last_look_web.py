@@ -22,7 +22,7 @@ def _part(src, start, end):
 
 
 # ---------------------------------------------------------------- questions
-def test_whatever_onenas_would_forget_is_asked_about_as_onenas_comes():
+def test_whatever_nasby_would_forget_is_asked_about_as_nasby_comes():
     """Which questions are asked is an option, and it comes as “Only before deleting or emptying”: any other is answered yes unseen.
     It goes by the question's words, and three that said what would be lost had none of them. “It's the new USB” pressed for a stick
     that's only away, or a drive's folder given another name, and Nasby forgot every file there, with its tags, and hadn't asked."""
@@ -45,7 +45,7 @@ def test_whatever_onenas_would_forget_is_asked_about_as_onenas_comes():
 def test_home_s_greeting_leaves_the_search_button_free_on_the_narrowest_phone():
     """Since the greeting stands in the top bar, a long day (“Wednesday, September 23”) pushed the squid beside it over the round search
     button on a phone that's 320 wide: a small one, or one set to show everything larger. Without the squid there's room for both."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         css = f.read()
     narrow = re.search(r"@media \(max-width:(\d+)px\)\{\.hello \.logo\{display:none\}\}", css)
     # the bar's edges, the search button, the two on the right, the gaps between; then the squid with its gap, and the longest day
@@ -59,7 +59,7 @@ def test_a_recent_search_can_be_pressed_on_home_on_an_iphone():
     focus, it takes it away: the box shrank under the finger, with its list of recent searches, and the press came to nothing. The
     list can have the focus itself, so the box stays. Left without a press (“Done”, Tab), the list stood there as a strip."""
     assert "b.tabIndex = -1" in _part(_src("search.ts"), "function sugBox()", "\nexport function closeSuggest")
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         css = f.read()
     phone = _part(css, "/* phone */", "@media (min-width:821px){.tabbar")
     button = ".top.greets .q:has(input:placeholder-shown):not(:focus-within)"
@@ -70,7 +70,7 @@ def test_a_recent_search_can_be_pressed_on_home_on_an_iphone():
 def test_a_tab_with_a_long_name_has_it_under_its_icon():
     """What was “Library” is “Movies & books” now. Among a phone's five tabs that takes two lines, and whoever had it there found
     them standing to the left, under an icon that's in the middle."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         phone = _part(f.read(), "/* phone */", "@media (min-width:821px){.tabbar")
     assert re.search(r"\n  \.tabbar a\{[^}]*text-align:center", phone)
 
@@ -122,14 +122,14 @@ def test_the_setup_says_which_step_skips_names():
 def nas(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with a main folder of its own."""
     reset_db()
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     return client(addons=())
 
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -139,7 +139,7 @@ def _signin(name):
 def test_nobodys_private_files_are_left_behind_for_the_others(nas):
     """Settings → People & sharing has a box for where everybody's private folders are, and it moves none: with another folder typed
     there, all accounts found and opened what each had in the one before. The owner was told “Saved”."""
-    from onenas import config
+    from nasby import config
     for name in ("Ann", "Bob"):
         assert nas.post("/api/accounts", json={"name": name, "role": "editor", "folders": "", "password": OTHER}).status_code == 200
     finds = lambda who: sorted(f["path"] for f in who.get("/api/search", params={"q": "diary"}).json()["results"])

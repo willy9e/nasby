@@ -36,7 +36,7 @@ def disc(c, folder, length=(1, 58, 30), menus=True):  # noqa: F811
 
 
 def sort(c):  # noqa: F811
-    from onenas import library
+    from nasby import library
     library._swept = 0.0
     while library.next_batch(c):
         pass
@@ -104,7 +104,7 @@ def test_your_own_discs_and_nameless_ones_stay(c):  # noqa: F811
 
 
 def test_the_length_is_the_discs_own_and_a_broken_one_does_no_harm(c):  # noqa: F811
-    from onenas import dvd
+    from nasby import dvd
     at = f"{VOL}/Movies/Heat (1995)"
     disc(c, at)
     p = f"{at}/VIDEO_TS/VTS_02_1.VOB"
@@ -116,7 +116,7 @@ def test_the_length_is_the_discs_own_and_a_broken_one_does_no_harm(c):  # noqa: 
 
 
 def test_only_the_first_piece_brings_the_others_and_no_name_can_add_a_file(c):  # noqa: F811
-    from onenas import dvd
+    from nasby import dvd
     at = f"{NAS}/{VOL}/Movies/Heat (1995)/VIDEO_TS"
     disc(c, f"{VOL}/Movies/Heat (1995)")
     assert [os.path.basename(p) for p in dvd.pieces(f"{at}/VTS_02_1.VOB")] == [f"VTS_02_{n}.VOB" for n in (1, 2, 3)]
@@ -133,7 +133,7 @@ def test_only_the_first_piece_brings_the_others_and_no_name_can_add_a_file(c):  
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 def test_the_pieces_play_as_one(c, tmp_path):  # noqa: F811
-    from onenas import dvd, player
+    from nasby import dvd, player
     i = disc(c, f"{VOL}/Movies/Heat (1995)", (0, 1, 0))
     at, whole = f"{NAS}/{VOL}/Movies/Heat (1995)/VIDEO_TS", tmp_path / "all.vob"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x480:r=30000/1001:d=60", "-f", "lavfi", "-i", "sine=d=60:r=48000",

@@ -6,7 +6,7 @@ import time
 
 sys.path[:0] = ["/app", os.environ.get("DOCS", "/ai")]
 import docs  # noqa: E402
-from onenas import meaning  # noqa: E402
+from nasby import meaning  # noqa: E402
 
 ASK = {"what I owe for electricity": "scan0012.pdf", "apartment rental contract": "Lease_signed.pdf", "how much did I make last year": "W2_2025.pdf", "fixing the roof": "Invoice 1187.pdf",
        "plane tickets": "confirm.pdf", "bread recipe": "notes-cornbread.txt", "renew my car tags": "DMV.pdf", "home insurance coverage": ("document(3).pdf", "HO3.pdf"), "pet doctor": "vet.pdf",

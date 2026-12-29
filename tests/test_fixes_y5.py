@@ -21,14 +21,14 @@ def _nas(tmp_path, monkeypatch, *addons):
     reset_db()
     monkeypatch.setenv("STATE_DIR", str(tmp_path / "state"))
     t = client(addons=addons)
-    from onenas import config
+    from nasby import config
     (tmp_path / "nas").mkdir()
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "nas"))
     return t
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -48,7 +48,7 @@ def _read(rel):
 
 def _file(rel, body=b"x", **cols):
     """A file on the disk and in the index, read already. Its id."""
-    from onenas import db
+    from nasby import db
     _write(rel, body, LONG_AGO)
     cols = {"path": rel, "name": os.path.basename(rel), "ext": os.path.splitext(rel)[1].lower(), "status": "done", "size": len(body),
             "mtime": datetime.fromtimestamp(LONG_AGO, timezone.utc), **cols}
@@ -57,7 +57,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, args)]
 
@@ -374,7 +374,7 @@ def ai(tmp_path, monkeypatch):
     from datetime import date
 
     from addon_ai import ask
-    from onenas import ask_actions, times
+    from nasby import ask_actions, times
 
     class Day(date):
         @classmethod
@@ -510,7 +510,7 @@ def test_a_week_begins_on_the_day_the_account_has_chosen(ai):
 def test_what_isnt_a_stretch_of_days_is_still_looked_for_as_words(ai):
     """Only what says a time for certain is taken for one."""
     from addon_ai import ask
-    from onenas import db
+    from nasby import db
     _hvac()
     _file("Bills/week.pdf", title="The Week, last issue", text_content="The Week magazine, past due, the last three issues", amount=7, doc_date="2020-01-01")
     with db.connect() as c:
@@ -540,7 +540,7 @@ def _refused(c, text):
 def _account(cl, name, role="editor"):
     """Somebody else's account on this NAS, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     word = "Another-Strong-Pass-88"
     _ok(cl.post("/api/accounts", json={"name": name, "password": word, "role": role}))
     auth.reset_limits()
@@ -618,7 +618,7 @@ class _Loop:
 
     async def ask(self, method, path, body=None):
         """One request, as the web server hands it to Nasby: (the answer's status, what it says)."""
-        from onenas import api
+        from nasby import api
         path, _, query = path.partition("?")
         sent = [{"type": "http.request", "body": json.dumps(body).encode() if body is not None else b"", "more_body": False}]
         scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path, "raw_path": path.encode(),
@@ -769,7 +769,7 @@ def test_an_ollama_is_still_an_ollama(ai, monkeypatch):
     assert _tested(ai, monkeypatch, off) == {"ok": False, "message": "Couldn't reach http://192.168.1.1: ConnectionError. Is that computer awake, and is Ollama set to listen on the network?"}
     # and the stand-in for one, asked for real
     monkeypatch.undo()
-    from onenas import config
+    from nasby import config
     real = _ok(ai.post("/api/ai/test", json={"url": config.OLLAMA_URL}))
     assert real["ok"] and "gemma4:26b" in real["models"] and real["message"] == "Connected: 2 models installed"
 
@@ -779,7 +779,7 @@ def test_an_ollama_is_still_an_ollama(ai, monkeypatch):
 def test_system_check_doesnt_take_another_program_for_ollama_either(ai, monkeypatch, answer):
     """There it was "Ollama answers at 192.168.1.1, but these models aren't on it: download them", or "The check itself stopped"."""
     from addon_ai import check
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "OLLAMA_URL", "http://192.168.1.1")
 
     def row(said):
@@ -802,7 +802,7 @@ def test_photos_wait_too_while_the_ais_address_has_a_mistake_in_it(ai, monkeypat
     import requests
     from PIL import Image
     from addon_ai import ollama
-    from onenas import config, db, sensitive
+    from nasby import config, db, sensitive
     pic = io.BytesIO()
     Image.new("RGB", (64, 48), "navy").save(pic, "JPEG")
     photo = _file("Photos/shore.jpg", pic.getvalue())

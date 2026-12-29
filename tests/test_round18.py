@@ -46,7 +46,7 @@ OTHER = "Another-Strong-Pass-88"
 
 @pytest.fixture()
 def nas():
-    from onenas import config
+    from nasby import config
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
         if n.startswith(("R18", "Users", "_to_delete")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
@@ -54,7 +54,7 @@ def nas():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -72,7 +72,7 @@ def _jpeg(color="red", size=(64, 48)):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -102,8 +102,8 @@ def test_counts_folders_and_filters_stay_right(cl, nas):
 
 
 def test_memo_keeps_until_files_change(cl, nas, monkeypatch):
-    from onenas import db, memo
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    from nasby import db, memo
+    monkeypatch.setenv("NASBY_MEMO", "1")
     calls = []
     with db.connect() as c:
         make = lambda: calls.append(1) or len(calls)
@@ -114,13 +114,13 @@ def test_memo_keeps_until_files_change(cl, nas, monkeypatch):
 
 def test_service_worker_is_served_from_the_top(cl):
     r = cl.get("/sw.js")
-    assert r.status_code == 200 and r.headers["service-worker-allowed"] == "/" and "onenas-offline" in r.text
+    assert r.status_code == 200 and r.headers["service-worker-allowed"] == "/" and "nasby-offline" in r.text
 
 
 # ---------------------------------------------------------------- people
 def _fake_faces(monkeypatch, plan):
     """faces.detect returns, for each photo's name, the faces in `plan` (vectors given as lists)."""
-    from onenas import faces
+    from nasby import faces
     import math
     def unit(v):
         n = math.sqrt(sum(x * x for x in v)); return [x / n for x in v]
@@ -139,7 +139,7 @@ def _vec(seed, noise=0.0):
 
 
 def test_people(cl, nas, monkeypatch):
-    from onenas import db, faces
+    from nasby import db, faces
     anna, ben = _vec(1), _vec(2)
     plan = {"a1.jpg": [anna], "a2.jpg": [_vec(1, 0.15)], "a3.jpg": [_vec(1, 0.2), ben], "b1.jpg": [_vec(2, 0.1)], "b2.jpg": [_vec(2, 0.15)]}
     ids = {n: _file(f"R18/Photos/{n}", _jpeg()) for n in plan}
@@ -175,7 +175,7 @@ def test_people(cl, nas, monkeypatch):
 
 def test_face_models_load_if_present(monkeypatch):
     """The real models (when this machine has them): they load and find nothing in a blank picture."""
-    from onenas import faces
+    from nasby import faces
     d = os.environ.get("FACE_MODELS_TEST", "/tmp/fm")
     if not os.path.isfile(os.path.join(d, faces.DETECT)):
         pytest.skip("face models not downloaded here")
@@ -222,7 +222,7 @@ def test_albums_and_sharing(cl, nas):
 
 
 def test_shared_folders(cl, nas):
-    from onenas import config
+    from nasby import config
     assert cl.post("/api/accounts", json={"name": "Mom", "password": OTHER, "role": "editor"}).status_code == 200
     assert cl.post("/api/accounts", json={"name": "Dad", "password": OTHER, "role": "viewer"}).status_code == 200
     dad_id = next(a["id"] for a in cl.get("/api/accounts").json() if a["name"] == "Dad")
@@ -246,7 +246,7 @@ def test_shared_folders(cl, nas):
 
 # ---------------------------------------------------------------- when the NAS will be full
 def test_forecast(cl):
-    from onenas import analytics, db
+    from nasby import analytics, db
     today = date(2026, 12, 1)
     with db.connect() as c:
         c.execute("DELETE FROM storage_history")
@@ -264,7 +264,7 @@ def test_forecast(cl):
 
 # ---------------------------------------------------------------- alerts to more than one place
 def test_alerts_go_to_every_channel(cl, monkeypatch):
-    from onenas import config, mailer, notify
+    from nasby import config, mailer, notify
     sent = []
     class R:
         status_code = 200; text = "ok"
@@ -290,7 +290,7 @@ def test_alerts_go_to_every_channel(cl, monkeypatch):
 
 # ---------------------------------------------------------------- folders holding the same files
 def test_folder_pairs(cl, nas):
-    from onenas import config
+    from nasby import config
     for name in ("a", "b", "c"):
         _file(f"R18/Phone/{name}.jpg", name.encode() * 50, hash=f"h-{name}")
         _file(f"R18/Backup/Phone/{name}.jpg", name.encode() * 50, hash=f"h-{name}")
@@ -320,7 +320,7 @@ def test_docedit_signs_and_saves(de, tmp_path, monkeypatch):
     import hashlib
     import hmac
     from addon_docedit import docedit
-    from onenas import db
+    from nasby import db
     assert (tmp_path / "docedit.env").read_text().startswith("JWT_SECRET=")       # made when added
     req = json.loads((tmp_path / "addons-services.json").read_text())
     assert req["ids"] == ["docedit"] and (tmp_path / "addons-request").exists()  # the updater is asked to start it
@@ -338,7 +338,7 @@ def test_docedit_signs_and_saves(de, tmp_path, monkeypatch):
     assert de.get(url.replace("&s=", "&s=0")).status_code == 403
     # the server reports the edited file: it's fetched, written, and the old one kept as a version
     monkeypatch.setattr(docedit, "_fetch_edited", lambda u: b"PK new version")
-    from onenas import versions
+    from nasby import versions
     kept = []
     monkeypatch.setattr(versions, "_keep_now", lambda conn, it: kept.append(it["path"]) or True)
     cb = c["editorConfig"]["callbackUrl"].replace(docedit.SELF, "")
@@ -346,7 +346,7 @@ def test_docedit_signs_and_saves(de, tmp_path, monkeypatch):
     bad = de.post(cb, json={**payload, "token": docedit.jwt_sign(payload)[:-3] + "abc"})
     assert bad.status_code == 403
     assert de.post(cb, json={**payload, "token": docedit.jwt_sign(payload)}).json() == {"error": 0}
-    from onenas import config
+    from nasby import config
     assert open(os.path.join(config.DATA_ROOT, "R18/Docs/plan.docx"), "rb").read() == b"PK new version"
     assert kept == ["R18/Docs/plan.docx"]
     with db.connect() as cc:
@@ -362,7 +362,7 @@ def test_docedit_signs_and_saves(de, tmp_path, monkeypatch):
     # the editor's own pages are behind sign-in; with no server running, a clear 503
     assert de.get("/office/web-apps/apps/api/documents/api.js").status_code == 503
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     assert TestClient(api.app).get("/office/web-apps/apps/api/documents/api.js", follow_redirects=False).status_code in (302, 307)
 
 

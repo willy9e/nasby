@@ -1,7 +1,7 @@
 """Subscriptions: recurring charges from documents and bank exports, with yearly cost, price rises and trials."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import subscriptions
 

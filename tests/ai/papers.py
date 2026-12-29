@@ -1,4 +1,4 @@
-"""Made-up papers for each document type (app/onenas/doctypes.py), to see which ones a model mixes up. The first
+"""Made-up papers for each document type (app/nasby/doctypes.py), to see which ones a model mixes up. The first
 type is the right one; any others are fair answers too. Run them with run_types.py."""
 D = []
 

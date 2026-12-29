@@ -99,10 +99,10 @@ final class OffsiteTests: XCTestCase {
     // ---------------------------------------------------------------- off-site backup
 
     private static let backupSent = #"""
-        {"configured": true, "kind": "s3", "status": {"state": "done", "message": "Sent onenas-2026-12-23.dump in 12 s",
-         "at": "2026-12-23T03:01:10+00:00", "file": "onenas-2026-12-23.dump", "bytes": 1048576, "kept": 14}, "last": "2026-12-23",
+        {"configured": true, "kind": "s3", "status": {"state": "done", "message": "Sent nasby-2026-12-23.dump in 12 s",
+         "at": "2026-12-23T03:01:10+00:00", "file": "nasby-2026-12-23.dump", "bytes": 1048576, "kept": 14}, "last": "2026-12-23",
          "kinds": {"s3": "S3-compatible storage (Backblaze B2, Wasabi, Amazon S3, Cloudflare R2, MinIO)", "sftp": "Another computer or NAS over SFTP"},
-         "newest_local": "onenas-2026-12-23.dump"}
+         "newest_local": "nasby-2026-12-23.dump"}
         """#
 
     func testHowLastNightsBackupWentIsAskedOnceAndSaid() async throws {
@@ -111,23 +111,23 @@ final class OffsiteTests: XCTestCase {
         let off = try XCTUnwrap(got)
         XCTAssertEqual(Told.got.value.map(\.what), ["GET /api/offsite"])
         XCTAssertEqual(off.configured, true)
-        XCTAssertEqual(off.newestLocal, "onenas-2026-12-23.dump")
+        XCTAssertEqual(off.newestLocal, "nasby-2026-12-23.dump")
         XCTAssertEqual(OffsiteBackupView.place(off), "S3-compatible storage (Backblaze B2, Wasabi, Amazon S3, Cloudflare R2, MinIO)")
         let status = try XCTUnwrap(off.status)
         XCTAssertEqual(Offsite.Stage(status.state), .done)
         XCTAssertEqual(Offsite.Stage(status.state).standing, .good)
-        XCTAssertEqual(status.message, "Sent onenas-2026-12-23.dump in 12 s")
+        XCTAssertEqual(status.message, "Sent nasby-2026-12-23.dump in 12 s")
         let when = try XCTUnwrap(Offsite.when(status.at))
         XCTAssertEqual(OffsiteBackupView.details(status), "\(when) · 14 kept there")
         // VoiceOver has no tick to go by
-        XCTAssertEqual(Offsite.spoken(.done, "Sent onenas-2026-12-23.dump in 12 s", "\(when) · 14 kept there"),
-                       "Done. Sent onenas-2026-12-23.dump in 12 s. \(when) · 14 kept there")
+        XCTAssertEqual(Offsite.spoken(.done, "Sent nasby-2026-12-23.dump in 12 s", "\(when) · 14 kept there"),
+                       "Done. Sent nasby-2026-12-23.dump in 12 s. \(when) · 14 kept there")
     }
 
     func testABackupThatFailedOrIsOnItsWayOrNeverWentIsToldApart() throws {
         let failed: OffsiteState = try decoded(#"""
             {"configured": true, "kind": "sftp", "status": {"state": "failed", "message": "Couldn't reach that address", "at": "2026-12-23T03:01:10+00:00",
-             "file": "onenas-2026-12-23.dump"}, "last": "2026-12-22", "newest_local": "onenas-2026-12-23.dump"}
+             "file": "nasby-2026-12-23.dump"}, "last": "2026-12-22", "newest_local": "nasby-2026-12-23.dump"}
             """#)
         let status = try XCTUnwrap(failed.status)
         XCTAssertEqual(Offsite.Stage(status.state), .failed)
@@ -138,9 +138,9 @@ final class OffsiteTests: XCTestCase {
         // A NAS that doesn't name the kinds of place still says which it is
         XCTAssertEqual(OffsiteBackupView.place(failed), "sftp")
 
-        let running: OffsiteState = try decoded(#"{"configured": true, "kind": "s3", "status": {"state": "running", "message": "Sending onenas-2026-12-24.dump", "at": "2026-12-24T03:01:00+00:00"}}"#)
+        let running: OffsiteState = try decoded(#"{"configured": true, "kind": "s3", "status": {"state": "running", "message": "Sending nasby-2026-12-24.dump", "at": "2026-12-24T03:01:00+00:00"}}"#)
         XCTAssertEqual(Offsite.Stage(running.status?.state), .running)
-        XCTAssertEqual(Offsite.spoken(.running, "Sending onenas-2026-12-24.dump", ""), "Under way. Sending onenas-2026-12-24.dump")
+        XCTAssertEqual(Offsite.spoken(.running, "Sending nasby-2026-12-24.dump", ""), "Under way. Sending nasby-2026-12-24.dump")
 
         // Set up, and nothing sent yet: no backup to send either
         let fresh: OffsiteState = try decoded(#"{"configured": true, "kind": "s3", "status": null, "last": null, "kinds": {"s3": "S3"}, "newest_local": null}"#)
@@ -545,15 +545,15 @@ final class OffsiteTests: XCTestCase {
 
     // ---------------------------------------------------------------- the settings file
 
-    private static let file = #"{"format": "onenas-settings", "version": 1, "onenas": "0.24.0", "made": "2026-12-24T09:15:00+00:00", "settings": {"trash_days": 30}, "rules": []}"#
+    private static let file = #"{"format": "nasby-settings", "version": 1, "nasby": "0.24.0", "made": "2026-12-24T09:15:00+00:00", "settings": {"trash_days": 30}, "rules": []}"#
 
     func testTheSettingsFileIsFetchedUnderTheNameTheNASGivesIt() async throws {
         let client = nas { what in
             what == "POST /api/config-backup/export"
-                ? Told.Reply(body: Self.file, headers: ["Content-Disposition": #"attachment; filename="onenas-settings-2026-12-24.json""#]) : nil
+                ? Told.Reply(body: Self.file, headers: ["Content-Disposition": #"attachment; filename="nasby-settings-2026-12-24.json""#]) : nil
         }
         let got = try await client.settingsFile()
-        XCTAssertEqual(got.name, "onenas-settings-2026-12-24.json")
+        XCTAssertEqual(got.name, "nasby-settings-2026-12-24.json")
         XCTAssertEqual(String(decoding: got.data, as: UTF8.self), Self.file)
         // A file without passwords and keys needs no password, and none goes
         XCTAssertEqual(Told.got.value.map(\.what), ["POST /api/config-backup/export"])
@@ -616,7 +616,7 @@ final class OffsiteTests: XCTestCase {
     }
 
     func testAFileIsNamedAsTheReplySaysWhenThatIsAName() {
-        XCTAssertEqual(NasbyClient.fileName(in: #"attachment; filename="onenas-settings-2026-12-24.json""#), "onenas-settings-2026-12-24.json")
+        XCTAssertEqual(NasbyClient.fileName(in: #"attachment; filename="nasby-settings-2026-12-24.json""#), "nasby-settings-2026-12-24.json")
         XCTAssertEqual(NasbyClient.fileName(in: nil), "nasby-settings.json")
         XCTAssertEqual(NasbyClient.fileName(in: "attachment"), "nasby-settings.json")
         XCTAssertEqual(NasbyClient.fileName(in: #"attachment; filename="""#), "nasby-settings.json")
@@ -699,7 +699,7 @@ final class OffsiteTests: XCTestCase {
     }
 
     private static let plan = #"""
-        {"made": "2026-12-20T09:15:00+00:00", "onenas": "0.24.0", "replace": false, "has_secrets": true, "secrets_opened": false,
+        {"made": "2026-12-20T09:15:00+00:00", "nasby": "0.24.0", "replace": false, "has_secrets": true, "secrets_opened": false,
          "settings": {"in_file": 34, "change": ["inbox_folder", "music_menu", "trash_days"], "skipped": ["old_setting"]},
          "rules": {"in_file": 12, "add": 3}, "saved_searches": {"in_file": 4, "add": 0}, "properties": {"in_file": 0, "add": 0},
          "playlists": {"in_file": 2, "add": 2}, "review_views": {"in_file": 1}, "play_positions": {"in_file": 0},
@@ -757,7 +757,7 @@ final class OffsiteTests: XCTestCase {
 
     func testAFileWithLittleInItSaysSo() throws {
         let bare: SettingsFilePlan = try decoded(#"""
-            {"made": null, "onenas": null, "replace": false, "has_secrets": false, "secrets_opened": false,
+            {"made": null, "nasby": null, "replace": false, "has_secrets": false, "secrets_opened": false,
              "settings": {"in_file": 0, "change": [], "skipped": []}, "rules": {"in_file": 0, "add": 0}, "saved_searches": {"in_file": 0, "add": 0},
              "properties": {"in_file": 0, "add": 0}, "playlists": {"in_file": 0, "add": 0}, "review_views": {"in_file": 0},
              "play_positions": {"in_file": 0}, "files_found": {"of": 0, "found": 0}, "browser": false}
@@ -768,7 +768,7 @@ final class OffsiteTests: XCTestCase {
 
         // Settings that are all as they are here, places in long audio, and a file that says odd things of itself
         let same: SettingsFilePlan = try decoded(#"""
-            {"made": 5, "onenas": 24, "settings": {"in_file": 7, "change": [], "skipped": []}, "play_positions": {"in_file": 1200},
+            {"made": 5, "nasby": 24, "settings": {"in_file": 7, "change": [], "skipped": []}, "play_positions": {"in_file": 1200},
              "files_found": {"of": 1200, "found": 0}}
             """#)
         XCTAssertEqual(SettingsFileView.rows(of: same, replace: false), [

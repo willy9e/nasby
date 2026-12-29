@@ -19,7 +19,7 @@ def _src(name):
 
 def _static(name):
     """A file the web app is served with as it is (its styles)."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", name), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", name), encoding="utf-8") as f:
         return f.read()
 
 
@@ -39,7 +39,7 @@ def cl():
 def nas(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with folders of its own (as in test_fixes_v5.py). Its main folder is on /volume1."""
     reset_db()
-    from onenas import config, storage
+    from nasby import config, storage
     (tmp_path / "files").mkdir()
     (tmp_path / "state" / "storage").mkdir(parents=True)
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "files"))
@@ -53,7 +53,7 @@ def nas(tmp_path, monkeypatch):
 
 def _mounted(*paths):
     """What the NAS has mounted right now besides /volume1, as health.sh writes it down: a drive at each of these."""
-    from onenas import storage
+    from nasby import storage
     lines = ["22 1 179:1 / / rw,relatime - ext4 /dev/mmcblk0p1 rw", "40 22 0:37 / /volume1 rw,relatime - btrfs /dev/mapper/vg1-volume_1 rw"]
     lines += [f"{50 + n} 22 8:{33 + 16 * n} / {p} rw,relatime - exfat /dev/disk/by-id/usb-{n} rw" for n, p in enumerate(paths)]
     with open(os.path.join(storage.STATE_DIR, "storage", "mountinfo"), "w") as f:
@@ -62,7 +62,7 @@ def _mounted(*paths):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -75,7 +75,7 @@ def test_a_smart_album_that_cant_be_read_still_has_a_page_to_delete_it_from(cl):
     the reason. The web app showed that as a line over the list of albums and drew no page: Rename and Delete album
     are only on that page, so the album could neither be put right nor got rid of."""
     from psycopg.types.json import Jsonb
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         aid = c.execute("INSERT INTO albums (name, owner, smart) VALUES ('Old receipts', 'owner', %s) RETURNING id",
                         (Jsonb({"q": "receipt", "date_from": "2026-13-40"}),)).fetchone()["id"]
@@ -111,7 +111,7 @@ def test_only_an_album_whose_search_cant_be_read_is_said_to_be_one_to_delete(cl)
     restarting, or that hit a mistake of the NAS's, got "Delete it and make it again" too. Only the NAS's own refusal of
     the search it was kept with brings that page now, with the filter in words."""
     from psycopg.types.json import Jsonb
-    from onenas import db
+    from nasby import db
     web = _src("albums.ts")
     words = dict(re.findall(r'(\w+): "([^"]+)"', _part(web, "const UNREAD: Record<string, string> = {", "};")))
     assert "const cantRead = (e: unknown) => { const m = /^(\\w+) (isn't .+)$/.exec(errText(e)); return m && UNREAD[m[1]] ? `${UNREAD[m[1]]} ${m[2]}` : \"\"; };" in web
@@ -246,7 +246,7 @@ def test_two_devices_that_each_lock_a_page_off_in_one_moment_both_keep_theirs(cl
     from concurrent.futures import ThreadPoolExecutor
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth, prefs
+    from nasby import api, auth, prefs
     kid = cl.post("/api/accounts", json={"name": "Kid", "role": "viewer", "password": OTHER}).json()["id"]
     url, k = f"/api/accounts/{kid}/prefs", _signin("Kid")
     auth.reset_limits()
@@ -399,7 +399,7 @@ def test_testing_stays_on_the_button_until_the_offsite_test_has_answered(cl):
 
 
 # ---------------------------------------------------------------- when the NAS can't be reached
-def test_a_request_that_gets_no_answer_is_said_in_onenas_words(cl):
+def test_a_request_that_gets_no_answer_is_said_in_nasby_words(cl):
     """While the NAS restarts, or with the Wi-Fi gone, a request gets no answer at all, and the browser says so in
     its own words: "Failed to fetch" in Chrome, "Load failed" in Safari. Those were what the pages showed."""
     dom = _src("dom.ts")
@@ -531,7 +531,7 @@ def test_a_tick_is_saved_into_the_list_as_the_nas_has_it_now(cl):
     tick in one took back a tick made in the other since, and a tip closed there came back."""
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     phone = TestClient(api.app)                                  # the same account, on another device
     assert phone.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200

@@ -42,7 +42,7 @@ def _dirs(*top):
 
 
 def _lock(*folders):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, "locked_folders", json.dumps(folders))
 
@@ -59,7 +59,7 @@ def _rm(*tops):
 
 
 def _left():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT export, path, taken, dest FROM import_left ORDER BY export, path").fetchall()
 
@@ -94,7 +94,7 @@ def test_a_link_in_a_folder_isnt_followed_out_of_it(imp, tmp_path):
 
 def test_what_a_link_led_to_isnt_read_by_another_account(imp, tmp_path):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     (tmp_path / "env").write_text("the key to everything")
     src = _unpack("Takeout", {"Drive/a.txt": "mine"})
     _link(str(tmp_path / "env"), f"{src}/Drive/notes.txt")
@@ -108,7 +108,7 @@ def test_what_a_link_led_to_isnt_read_by_another_account(imp, tmp_path):
 
 
 def test_a_file_thats_turned_into_a_link_meanwhile_isnt_followed_either(imp, tmp_path):
-    from onenas import importer
+    from nasby import importer
     (tmp_path / "env").write_text("the key to everything")
     src = os.path.join(NAS, _unpack("Takeout", {"Drive/a.txt": "mine", "Drive/b.txt": "mine too"}))
     entries, close = importer._open(src)
@@ -175,9 +175,9 @@ def test_a_locked_export_in_the_folder_that_was_picked_is_passed_over(imp, shut)
     assert "Imports/Takeout is in a locked folder" in _refused(imp, "Imports") and "Imports/Google Drive/c.txt" not in _tree("Imports")
 
 
-def test_a_folder_thats_left_out_of_onenas_stays_out_of_imports_too(imp, monkeypatch):
+def test_a_folder_thats_left_out_of_nasby_stays_out_of_imports_too(imp, monkeypatch):
     """Nobody finds what's in there, and with the folder around it, it was copied to where everybody does."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["Y2/All/Old laptop", "Y2/All/Takeout", "Y2/All/Papers/Secret"])
     src = "Y2/All"
     for rel in ("note.txt", "Old laptop/Letters/a.txt", "Papers/b.txt", "Papers/Secret/c.txt", "Papers/Secret of the sea/d.txt"):
@@ -194,7 +194,7 @@ def test_a_folder_thats_left_out_of_onenas_stays_out_of_imports_too(imp, monkeyp
 
 
 def test_a_folder_thats_turned_into_a_link_meanwhile_isnt_followed_either(imp, tmp_path):
-    from onenas import importer
+    from nasby import importer
     (tmp_path / "a.txt").write_text("the key to everything")
     src = os.path.join(NAS, _unpack("Takeout", {"Drive/Deep/a.txt": "mine", "Drive/b.txt": "mine too"}))
     shut: set[str] = set()
@@ -213,7 +213,7 @@ def test_a_folder_thats_turned_into_a_link_meanwhile_isnt_followed_either(imp, t
 
 def test_an_export_that_waits_for_its_turn_is_looked_at_again(imp, tmp_path, monkeypatch):
     """The parts of a big one take hours, and they were only looked at when they were picked."""
-    from onenas import importer
+    from nasby import importer
     with zipfile.ZipFile(tmp_path / "x.zip", "w") as z:
         z.writestr("Takeout/Drive/secret.txt", "not the NAS's")
     (tmp_path / "Takeout/Drive").mkdir(parents=True)
@@ -239,7 +239,7 @@ def test_an_export_that_waits_for_its_turn_is_looked_at_again(imp, tmp_path, mon
 
 def test_a_link_to_what_isnt_for_everybody_isnt_an_export(imp, monkeypatch):
     """By a link in Y2 that somebody made all of the NAS was imported, or what's in a private folder or a recycle bin."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["Y2/Left out"])
     monkeypatch.setattr(config, "HOMES_FOLDER", "Y2/Users")
     for rel in ("Y2/Users/Sam/Drive/a.txt", "Y2/#recycle/Drive/a.txt", "Y2/Left out/Drive/a.txt"):
@@ -337,7 +337,7 @@ def test_the_word_icloud_in_a_name_doesnt_make_a_folder_apples(imp):
     ("other", []),
 ])
 def test_whose_export_it_is(kind, paths):
-    from onenas import importer
+    from nasby import importer
     assert importer.kind_of(paths) == kind
 
 
@@ -385,7 +385,7 @@ def test_two_peoples_exports_in_one_archive_stay_apart_under_their_names(imp):
 
 
 @pytest.mark.parametrize("one, two", [("Dad/Takeout", "Mom/Takeout"), ("takeout-20261201T000000Z-001/Takeout", "takeout-20261201T000000Z-002/Takeout")])
-def test_what_an_older_onenas_filed_under_those_names_isnt_brought_again(imp, one, two):
+def test_what_an_older_nasby_filed_under_those_names_isnt_brought_again(imp, one, two):
     """Its "Imports/Google Dad/Takeout/Drive" looks like an export that's unpacked there, which doesn't count: a second copy of everything came."""
     files = {f"{one}/Drive/Taxes/2023.txt": "taxes", f"{one}/Keep/a.txt": "note", f"{two}/Drive/b.txt": "b"}
     for k, v in files.items():
@@ -434,7 +434,7 @@ def test_a_folder_google_photos_in_drive_stays_as_it_was_organized(imp):
 
 
 @pytest.mark.parametrize("folder, album", [("Google Kuvat", "Kuvat vuodelta 2019"), ("Google Nuotraukos", "Nuotraukos iš 2019")])
-def test_a_part_with_photos_and_no_records_in_a_language_onenas_doesnt_know(imp, folder, album):
+def test_a_part_with_photos_and_no_records_in_a_language_nasby_doesnt_know(imp, folder, album):
     """It went to "Imports/Google Kuvat" as plain files, and Google's own lists beside the albums came along."""
     st = _run(imp, [_pack(TWO, {f"Takeout/{folder}/{album}/IMG_7.jpg": _jpeg((1, 2, 3), AT), f"Takeout/{folder}/print-subscriptions.json": "{}",
                                 f"Takeout/{folder}/user-generated-memory-titles.json": "{}", "Takeout/Drive/2019/scan.jpg": _jpeg((3, 2, 1), AT)})])
@@ -560,7 +560,7 @@ MADE = (datetime.now().replace(day=1) - timedelta(days=45)).replace(day=15, hour
 
 def _older():
     """What's here was brought by an older Nasby, a day after its export was made: that wrote down nothing about it."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         scanner.scan(c)
         c.execute("DELETE FROM import_left")
@@ -569,9 +569,9 @@ def _older():
 
 @pytest.mark.parametrize("together", [True, False], ids=["both parts", "one after the other"])
 @pytest.mark.parametrize("read", [True, False], ids=["read", "not read yet"])
-def test_photos_that_an_older_onenas_brought_are_put_right_by_a_new_export_too(imp, together, read):
+def test_photos_that_an_older_nasby_brought_are_put_right_by_a_new_export_too(imp, together, read):
     """That one wrote down nothing about them. They stayed in the month of the download for good, unless the very same download was at hand still."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     pics = {f"{YEAR}/IMG_{n}.jpg": _jpeg((n, n, n)) for n in (1, 2, 3, 4, 5, 6, 9)}
     pics |= {f"{YEAR}/IMG_7.jpg": _jpeg((7, 7, 7), MADE - timedelta(days=3)), f"{YEAR}/IMG_8.HEIC": b"a photo nothing can read", f"{YEAR}/IMG_8.MOV": b"and its clip"}
     was, other = f"{G}/{MADE:%Y/%m}", f"{G}/{MADE - timedelta(days=60):%Y/%m}"
@@ -617,7 +617,7 @@ def test_photos_that_an_older_onenas_brought_are_put_right_by_a_new_export_too(i
 @pytest.mark.parametrize("older, days", [(False, 70), (False, -70), (True, 70), (True, 1)], ids=["later", "earlier", "an older Nasby's, later", "an older Nasby's, earlier that month"])
 def test_a_photo_thats_in_two_peoples_exports_doesnt_go_to_and_fro(imp, read, older, days):
     """Each has a record of it, with a date of its own. It has gone by the first one's, and was never without."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     dads, there = MADE - timedelta(days=100), f"{G}/{MADE - timedelta(days=100):%Y/%m}/IMG_1.jpg"
     both = [_pack(f"takeout-2026120{n}T000000Z-001.zip", {f"{YEAR}/IMG_1.jpg": _jpeg(), f"{YEAR}/IMG_1.jpg.json": _record(when)}, at=MADE)
             for n, when in enumerate((dads, dads + timedelta(days=days) if days != 1 else dads - timedelta(hours=3)))]
@@ -728,7 +728,7 @@ def test_apples_list_in_a_later_part_puts_them_right(imp):
 
 
 def test_the_records_are_kept_when_an_import_is_stopped_or_fails(imp, monkeypatch):
-    from onenas import db, importer
+    from nasby import db, importer
     with db.connect() as c:
         c.execute("INSERT INTO import_left (export, path, taken, at) VALUES ('takeout-old', 'x.jpg', 1, now() - interval '13 months')")
     one, two = _pack(ONE, {f"{YEAR}/IMG_1.jpg": _jpeg()}), _pack(TWO, {f"{YEAR}/IMG_1.jpg.json": _record(), "Takeout/Drive/a.txt": "a"})
@@ -822,11 +822,11 @@ def test_the_folders_an_import_fills_arent_an_export(imp):
     assert (st["imported"], st["duplicates"]) in ((1, 0), (0, 1)) and st["state"] == "done", st
 
 
-def test_what_was_being_unpacked_when_onenas_restarted_goes_without_another_import(imp):
+def test_what_was_being_unpacked_when_nasby_restarted_goes_without_another_import(imp):
     """It stayed under its hidden name, as big as the film it was going to be, until somebody started another import."""
-    from onenas import db, importer
-    left = [_put(f"{G}/2018/03/.onenas-import", b"x" * 5000), _put("Imports/Google Drive/Films/.onenas-import", b"x" * 5000)]
-    mine = _put("Y2/Drafts/.onenas-import", "not in a folder that an import fills")
+    from nasby import db, importer
+    left = [_put(f"{G}/2018/03/.nasby-import", b"x" * 5000), _put("Imports/Google Drive/Films/.nasby-import", b"x" * 5000)]
+    mine = _put("Y2/Drafts/.nasby-import", "not in a folder that an import fills")
     with db.connect() as c:
         db.set_state(c, "import_status", json.dumps({**importer._begun(["Y2/x.zip"]), "total": 9}))
     assert imp.get("/api/import").json()["status"]["state"] == "failed"
@@ -838,11 +838,11 @@ def test_what_was_being_unpacked_when_onenas_restarted_goes_without_another_impo
     importer._lock.release()
 
 
-def test_a_full_disk_doesnt_keep_onenas_from_starting(imp, monkeypatch):
+def test_a_full_disk_doesnt_keep_nasby_from_starting(imp, monkeypatch):
     """An import can have filled it, and then nothing can be written down about it either. What it was unpacking goes all the
     same: that may be what makes room again."""
-    from onenas import api, db, importer
-    left = _put(f"{G}/2018/03/.onenas-import", b"x" * 5000)
+    from nasby import api, db, importer
+    left = _put(f"{G}/2018/03/.nasby-import", b"x" * 5000)
     with db.connect() as c:
         db.set_state(c, "import_status", json.dumps(importer._begun(["Y2/x.zip"])))
 
@@ -863,7 +863,7 @@ def test_a_full_disk_doesnt_keep_onenas_from_starting(imp, monkeypatch):
 
 def test_an_import_doesnt_wait_for_that(imp, monkeypatch):
     """Looking through everything that was ever imported takes a while. Who starts the import again meanwhile isn't told that one is running."""
-    from onenas import db, importer
+    from nasby import db, importer
     walks, real = [], os.walk
 
     def slow(top, *a, **k):
@@ -888,7 +888,7 @@ def test_an_import_doesnt_wait_for_that(imp, monkeypatch):
 @pytest.mark.parametrize("known", [True, False], ids=["read", "not read yet"])
 def test_a_file_that_was_moved_over_the_network_isnt_brought_again(imp, known):
     """In the Finder, since the last scan. The list had it at its old place, where it wasn't any more."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     files = {"Takeout/Drive/Taxes/2023.txt": "taxes 2023", "Takeout/Drive/a.txt": "stays", f"{YEAR}/IMG_1.jpg": _jpeg(taken=AT), f"{YEAR}/IMG_2.jpg": _jpeg((2, 2, 2))}
     one = _pack(ONE, files)
     _run(imp, [one])
@@ -927,7 +927,7 @@ def test_one_thats_gone_or_was_changed_since_is_brought_again(imp):
 
 def test_pictures_of_one_size_arent_all_compared(imp, monkeypatch):
     """A camera's raw pictures can all be of one size. While the worker hasn't read them yet, each in an export would be compared with every one of them."""
-    from onenas import db, importer, scanner
+    from nasby import db, importer, scanner
     many, looked, real = 40, [], importer._alike
     raw = lambda n: f"{n:04}".encode() * 500
     for n in range(many):

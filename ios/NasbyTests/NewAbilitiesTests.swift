@@ -214,7 +214,7 @@ extension ServerTests {
             if found == nil { try await Task.sleep(for: .seconds(1)) }
         }
         let item = try XCTUnwrap(found), had = Locked<String?>(nil)
-        _ = try await c.download(c.fileURL(item.id), answered: { had.value = $0.value(forHTTPHeaderField: "X-OneNAS-State") })
+        _ = try await c.download(c.fileURL(item.id), answered: { had.value = NasbyClient.state(in: $0) })
         XCTAssertNotNil(had.value)
         let changed = FileManager.default.temporaryDirectory.appendingPathComponent("\(tag).txt")
         addTeardownBlock { try? FileManager.default.removeItem(at: changed) }

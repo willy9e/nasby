@@ -55,6 +55,6 @@ Needs you · 3
 
 ## Left to the builder
 
-- Class names and exact spacing in `app/onenas/static/app.css`, reusing the existing card, row and list styles.
+- Class names and exact spacing in `app/nasby/static/app.css`, reusing the existing card, row and list styles.
 - Whether `holdHTML` in `changes.ts` gains a compact form or Home builds its own row from the same data.
 - Removing the hero's styles once nothing uses them.
