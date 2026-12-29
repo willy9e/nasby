@@ -5,6 +5,13 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Repaired
+- Small business: a client can be corrected or removed on its page. Removing one keeps its invoices.
+- The AI page keeps what Test and Measure speed found while the AI is being set up.
+- Status keeps a card on the screen when it can't be refreshed, and says from when it is.
+- When an email is refused, Nasby no longer repeats the mailbox or the person's name from the addresses it was about.
+- Movies & books offers every genre to filter by, not only the 30 most common.
+
 ## 0.40.1 - 2026-12-29
 
 ### Faster

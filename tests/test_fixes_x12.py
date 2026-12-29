@@ -1031,7 +1031,7 @@ def test_and_from_an_address_with_an_umlaut(outbox, monkeypatch):
         with pytest.raises(mailer.SendError, match="a letter like ö in it, like jörg@example.com. .* Send as"):
             what()
     monkeypatch.setattr(config, "SMTP_FROM", "joerg@example.com")
-    with pytest.raises(mailer.SendError, match="like änna@example.com. Use another one.$"):
+    with pytest.raises(mailer.SendError, match="like ä•••@e•••.com. Use another one.$"):       # whom it's for is masked: the log keeps this
         mailer.send("änna@example.com", "Code", "1234")
     assert len(outbox.taken) == 1
 

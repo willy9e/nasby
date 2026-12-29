@@ -583,7 +583,7 @@ def listing(tab: str, q: str = Query("", max_length=100), genre: str = Query("",
     with db.connect() as c:
         rows = _cards(c, KIND[tab], q.strip(), genre, sort)
         genres = [r["g"] for r in c.execute(f"""SELECT unnest(l.genres) AS g, count(DISTINCT l.grp) AS n FROM library l JOIN items i ON i.id = l.item_id
-                                               WHERE l.kind = %s AND l.grp <> '' {sc} GROUP BY 1 ORDER BY 2 DESC LIMIT 30""", [KIND[tab], *sp])]
+                                               WHERE l.kind = %s AND l.grp <> '' {sc} GROUP BY 1 ORDER BY 2 DESC, 1""", [KIND[tab], *sp])]
     return {"items": rows, "genres": genres}
 
 

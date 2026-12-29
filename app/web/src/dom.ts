@@ -56,6 +56,9 @@ export interface ApiOpts { method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
 /** Told apart from a refusal by its kind: a page that got no answer is opened again by itself (pageload.ts) */
 export class NoAnswer extends Error {}
 
+/** This account may not have that: what a page kept of it goes (status.ts) */
+export class Refused extends Error {}
+
 /** For fetch(…).catch(noAnswer), here and in a page that asks the NAS by itself. A request that gets no answer at all (the NAS is restarting,
  *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
 export const noAnswer = (): never => { throw new NoAnswer("The NAS didn't answer. Check the connection and try again."); };
@@ -65,7 +68,7 @@ export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const body = opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
-  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new Error(m); }
+  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
   return (await r.json()) as T;
 }
 
