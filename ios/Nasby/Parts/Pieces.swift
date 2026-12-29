@@ -14,13 +14,14 @@ struct CardDivider: View {
 
 extension View {
     /// A row on a card: room around it, the whole width tappable, a chevron when it leads somewhere.
-    func cardRow(chevron: Bool = false, tight: Bool = false) -> some View {
+    /// `thin` is a Mac's row of one line.
+    func cardRow(chevron: Bool = false, tight: Bool = false, thin: Bool = false) -> some View {
         HStack(spacing: 8) {
             self.frame(maxWidth: .infinity, alignment: .leading)
             if chevron { Chevron() }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, tight ? 7 : 10)
+        .padding(.vertical, thin ? 4 : tight ? 7 : 10)
         .contentShape(Rectangle())
     }
 }

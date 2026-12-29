@@ -198,7 +198,8 @@ struct BrowseView: View {
             Group {
                 // Rows or a grid of pictures is the reader's choice in the View menu. On a wide screen the rows stand
                 // beside each other.
-                if prefs.grid || standBeside { tiles(now.here) } else { list(now.here) }
+                // A Mac's rows stand on one rounded card however narrow the list is
+                if prefs.grid || standBeside || ThisDevice.isMac { tiles(now.here) } else { list(now.here) }
             }
             .pulledDown { await load() }
         }
@@ -519,7 +520,7 @@ struct BrowseView: View {
     /// Two lines, or the fuller row with the account's "Roomy rows".
     @ViewBuilder private func rowFace(_ item: Item) -> some View {
         if roomy {
-            ItemRow(item: item, chips: true)
+            ItemRow(item: item, chips: true, full: true)
         } else {
             FileListRow(item: item, columns: hasColumns)
         }
@@ -630,14 +631,19 @@ struct BrowseView: View {
     /// The files' two-line rows, one under the other on one card.
     private func lines(_ files: [Item]) -> some View {
         LazyVStack(spacing: 0) {
+            #if os(macOS)
+            MacFileHeading().padding(.horizontal, 12)
+            #endif
             ForEach(files, id: \.spot) { item in
                 let away = isOnItsWay(item.id)
                 fileRow(item)
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, prefs.compact ? 6 : 8)
+                    .padding(.vertical, ThisDevice.isMac ? 4 : prefs.compact ? 6 : 8)
                     .background(isMarked(item) ? Theme.shared.soft : .clear)
-                    .overlay(alignment: .top) { if item.id != files.first?.id { CardDivider(inset: prefs.compact ? 56 : 64) } }
+                    .overlay(alignment: .top) {
+                        if ThisDevice.isMac || item.id != files.first?.id { CardDivider(inset: ThisDevice.isMac ? 40 : prefs.compact ? 56 : 64) }
+                    }
                     .contextMenu { if !selecting, !away { fileMenu(item) } }
                     .accessibilityActions { if !selecting, !away { fileChanges(item) } }
                     .modifier(StepsBack(away: away))

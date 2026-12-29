@@ -473,7 +473,7 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 ForEach(offered.files) { item in
                     NavigationLink(value: Route.item(item)) {
-                        ItemRow(item: item, showsFolder: true).cardRow(chevron: true, tight: prefs.compact)
+                        ItemRow(item: item, showsFolder: true).cardRow(chevron: true, tight: prefs.compact, thin: ThisDevice.isMac)
                     }
                     .buttonStyle(.plain)
                     if item.id != offered.files.last?.id { CardDivider(inset: prefs.compact ? 64 : 74) }
@@ -752,7 +752,7 @@ struct SearchView: View {
     private func list(_ found: SearchResult, _ asked: Asked) -> some View {
         // Rows of two lines have the width to themselves; the roomy ones stand beside each other
         let columns = min(Space.shared.width, Space.widest) - edge * 2 >= wide
-        let inset: CGFloat = roomy ? (prefs.compact ? 64 : 74) : (prefs.compact ? 58 : 66)
+        let inset: CGFloat = roomy ? (prefs.compact ? 64 : 74) : ThisDevice.isMac ? 42 : (prefs.compact ? 58 : 66)
         return Upkeep.Rows(items: found.results, inset: inset + (picks.isOn ? 36 : 0), least: roomy ? 320 : .greatestFiniteMagnitude,
                     more: found.results.count < found.total ? AnyView(rest(found, asked)) : nil,
                     isTicked: { picks.isOn && picks.ids.contains($0.id) }) { item in
@@ -771,12 +771,12 @@ struct SearchView: View {
                             PickMark(picked: on ? .yes : .no).padding(.top, prefs.compact ? 8 : 12)
                             row
                         }
-                        .cardRow(tight: prefs.compact)
+                        .cardRow(tight: prefs.compact, thin: ThisDevice.isMac && !roomy)
                         .environment(\.isTicked, on)
                     }
                     .accessibilityAddTraits(on ? .isSelected : [])
                 } else {
-                    NavigationLink(value: Route.item(item)) { row.cardRow(chevron: roomy, tight: prefs.compact) }
+                    NavigationLink(value: Route.item(item)) { row.cardRow(chevron: roomy, tight: prefs.compact, thin: ThisDevice.isMac && !roomy) }
                         .contextMenu { fileMenu(item) }
                         .modifier(SearchTrashQuestion(item: item, picks: picks))
                 }

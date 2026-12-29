@@ -21,6 +21,18 @@ struct FileListRow: View {
     /// The narrowest a list may be for columns, at the usual text size.
     static let wide: CGFloat = 600
 
+    #if os(macOS)
+    var body: some View {
+        MacFileFace(item: item, note: found ? matched : nil, wide: columns)
+    }
+
+    /// Among search results, what matched or else where the file is.
+    private var matched: AnyView? {
+        if snippets, let snippet = item.snippet, !snippet.isEmpty { return AnyView(ResultRow.matched(Self.cut(snippet))) }
+        let place = Upkeep.place(item.folder)
+        return place.isEmpty ? nil : AnyView(Text(place))
+    }
+    #else
     var body: some View {
         let compact = Prefs.shared.compact, large = typeSize.isAccessibilitySize
         HStack(spacing: 12) {
@@ -61,6 +73,7 @@ struct FileListRow: View {
             if !line.isEmpty { Text(line) }
         }
     }
+    #endif
 
     /// The second line without matched words. In a narrow list it's the size and the day. In columns
     /// those are at the side already, and it's the web's line: what Nasby read in the file, or the
