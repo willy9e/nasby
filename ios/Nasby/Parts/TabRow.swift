@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// The tabs at the foot of every page: a slim row on the page's own ground, each tab its icon over its name. iOS would
@@ -535,3 +536,4 @@ enum ToTop {
         return !shared.isNull && shared.width > 1 && shared.height > 1
     }
 }
+#endif

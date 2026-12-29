@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if os(iOS)
 @main
 struct NasbyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -43,6 +44,7 @@ struct NasbyApp: App {
         }
     }
 }
+#endif
 
 struct RootView: View {
     @Environment(Session.self) private var session
@@ -66,6 +68,7 @@ struct RootView: View {
     }
 }
 
+#if os(iOS)
 /// The signed-in app: Home, the sections chosen as tabs in Settings, and Search.
 struct MainView: View {
     @Environment(Session.self) private var session
@@ -152,6 +155,7 @@ struct MainView: View {
         if to < pages.path.count { pages.back(to: to) } else { ToTop.go() }
     }
 }
+#endif
 
 /// The keepers of the tabs' pages, each made when it's first asked for.
 @MainActor
@@ -184,8 +188,10 @@ final class Router {
     @ObservationIgnored var folders: [Int: String] = [:]
     /// The open pages that mustn't be left unasked, told the same way: something on them would be lost.
     @ObservationIgnored private var held: Set<Int> = []
+    #if os(iOS)
     /// iOS's own keeper of the pages, once it has some to keep.
     @ObservationIgnored fileprivate(set) weak var stack: UINavigationController?
+    #endif
 
     func push(_ route: Route) { path.append(route) }
     /// To a page that isn't one of the routes: a title in the Library.
@@ -210,14 +216,16 @@ final class Router {
     /// gives the bar of the page it comes to no more room than the bar asks for: a name was cut short, and a field was a stub.
     func back(to depth: Int) {
         guard 0..<path.count ~= depth else { return }
+        #if os(iOS)
         if let stack, stack.viewControllers.count == path.count + 1 {
-            stack.popToViewController(stack.viewControllers[depth], animated: true)
-        } else {
-            path.removeLast(path.count - depth)
+            return _ = stack.popToViewController(stack.viewControllers[depth], animated: true)
         }
+        #endif
+        path.removeLast(path.count - depth)
     }
 }
 
+#if os(iOS)
 /// Tells a tab's keeper of iOS's own.
 private struct StackFinder: UIViewControllerRepresentable {
     var router: Router
@@ -241,6 +249,7 @@ private struct StackFinder: UIViewControllerRepresentable {
         }
     }
 }
+#endif
 
 /// A page that isn't one of the routes, on its way onto a tab's stack. Every page is pushed as a
 /// value, this kind too: SwiftUI puts a value that's pushed from a page which was itself pushed as
@@ -293,7 +302,13 @@ struct TabPages<Root: View>: View {
 
     var body: some View {
         @Bindable var pages = router ?? own
-        NavigationStack(path: $pages.path) { root.withRoutes().background { StackFinder(router: pages) } }
+        NavigationStack(path: $pages.path) {
+            #if os(iOS)
+            root.withRoutes().background { StackFinder(router: pages) }
+            #else
+            root.withRoutes()
+            #endif
+        }
             .environment(pages)
             // iOS brings the keyboard back with a page that had it, and leaves no room for what's under it
             .onChange(of: pages.path.count) { Keyboard.away() }
@@ -390,10 +405,12 @@ struct Strips: View {
         .padding(typing ? EdgeInsets() : row?.beside ?? EdgeInsets())
         .padding(.bottom, below)
         .onChange(of: tall + below, initial: true) { _, now in takes = now }
+        #if os(iOS)      // on a Mac nothing comes up over the foot of the page
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
             keyboard = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = nil }
+        #endif
     }
 }
 
