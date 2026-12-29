@@ -9,7 +9,7 @@ import { alertsHTML, cloudHTML, connectHTML, failed } from "./connections";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
 import { isOwner, parseHash, runsIt } from "./router";
 import { accountsHTML, loadMine, loadPerson, personHTML, wirePerson } from "./accounts-page";
-import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, resetHTML, shareAddressHTML } from "./security";
+import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, readySending, resetHTML, shareAddressHTML } from "./security";
 import { S, onPage, view } from "./state";
 import { addonsHTML, loadAddonsList } from "./addons-page";
 import { followMove, loadMove, moveHTML } from "./movein";
@@ -462,6 +462,7 @@ export function wzCollect() {
  *  which stands on no page: the name beside its box is said instead, and the box is brought into sight. */
 export async function saveSettings(vals: ReturnType<typeof wzCollect>) {
   if (!Object.keys(vals).length) return;
+  readySending(vals);
   const sent = $$<Box>(SENT).map(b => ({ b, was: held(b) }));
   try { S.st = await api<SettingsState>("/api/settings", { method: "PUT", body: vals }); }
   catch (e) {
