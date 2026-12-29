@@ -12,7 +12,10 @@ import pytest
 
 import stand_in_docker
 from conftest import ROOT
+from test_nasby_install import code, old_install  # noqa: F401  (a fixture)
+from test_nasby_install import nas as installer  # noqa: F401
 from test_rename import ENV, MOVED, clusters, nas_of, real, tree, updater, when  # noqa: F401  (fixtures too)
+from test_rename_page import renaming
 
 
 # ---------------------------------------------------------------- what somebody set themselves
@@ -195,3 +198,21 @@ def test_the_user_that_was_made_for_it_doesnt_stay(nas_of, fail):  # noqa: F811
     nas.fails({"match": "^psql DROP ROLE", "times": 1}, *fail)
     nas.go()
     (nas.back if fail else nas.moved)()
+
+
+# ---------------------------------------------------------------- install.sh
+def test_install_sh_repairs_nasby_when_nothing_was_begun(installer):  # noqa: F811
+    """It had only been asked for, and both the updater and the container that does it are gone: nobody else would go on with it."""
+    d = old_install(installer.app, "onenas")
+    renaming(installer, "2026-12-29T00:00:00Z asked\n")
+    (installer.stub / "docker").write_text((installer.stub / "docker").read_text().replace('case "$*" in', 'case "$*" in\n  "start "*) exit 1 ;;', 1))
+    rc, out = installer()
+    assert rc == 0 and f"Existing install found at {d}" in out, out
+
+
+def test_install_sh_doesnt_promise_what_nobody_does(installer):  # noqa: F811
+    old_install(installer.app, "nasby")
+    renaming(installer, "2026-12-29T00:00:00Z stop\n", "@\nonenas\nnasby\nx\nx\nx\nx\nx\n")
+    (installer.stub / "docker").write_text((installer.stub / "docker").read_text().replace('case "$*" in', 'case "$*" in\n  "start "*|"image inspect "*) exit 1 ;;', 1))
+    rc, out = installer()
+    assert rc and "in a few minutes" not in out and "can't go on" in out, out
