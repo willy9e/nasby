@@ -222,7 +222,12 @@ struct BrowseView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
         .navigationTitle(selecting ? FilesExtra.selected(picked.count) : isCovered ? beside?.name ?? "" : FilesExtra.name(path))
         .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
         .pageBar(search: nil, isOff: selecting || isCovered) { FolderHead(path: path) }
+        #else
+        // The window shows the folder's name already. Only the way down to a folder that lies deeper says more
+        .pageBar(search: nil, isOff: selecting || isCovered || !path.contains("/")) { FolderHead(path: path) }
+        #endif
         // While files are being selected the way back is Done, as in the system's own lists. Over the list, a file has a Back of its own
         .hidesBack(selecting || isCovered)
         .toolbar { bars }
@@ -296,6 +301,10 @@ struct BrowseView: View {
     // ---------------------------------------------------------------- the bars
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
+        #if os(macOS)
+        // In a folder under another the bar says where one is in place of the window's name: see `pushApart`
+        if path.contains("/") { pushApart() }
+        #endif
         if selecting {
             ToolbarItem(placement: .topBarLeading) {
                 BarButton(allPicked ? "Deselect all" : "Select all") { picked = allPicked ? [] : Set(free.map(\.id)) }

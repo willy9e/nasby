@@ -93,7 +93,11 @@ struct FileListRow: View {
 enum SideFile {
     /// Room for both: a screen that's wide and tall. An iPhone on its side is wide and low.
     nonisolated static func fits(width: CGFloat, across: UserInterfaceSizeClass?, height: UserInterfaceSizeClass?) -> Bool {
+        #if os(iOS)
         across == .regular && height == .regular && width >= 700
+        #else
+        width >= 700        // a Mac's window has no sizes of an iPhone's kind
+        #endif
     }
 
     /// How wide the list stays. The file has the rest.

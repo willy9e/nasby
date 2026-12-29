@@ -299,17 +299,30 @@ struct TabPages<Root: View>: View {
     @State private var strips: CGFloat = 0
     /// Where the screen ends, under the bars and the keyboard.
     @State private var foot: CGFloat = 0
+    #if os(macOS)
+    /// The stack is on the screen. A Mac's has to come up at its first page: given pages that were left open, it looks
+    /// into them before they've been told anything, and the app stops there.
+    @State private var isUp = false
+    #endif
 
     var body: some View {
         @Bindable var pages = router ?? own
-        NavigationStack(path: $pages.path) {
+        #if os(macOS)
+        let path = isUp ? $pages.path : .constant(NavigationPath())
+        #else
+        let path = $pages.path
+        #endif
+        NavigationStack(path: path) {
             #if os(iOS)
             root.withRoutes().background { StackFinder(router: pages) }
             #else
-            root.withRoutes()
+            root.withRoutes(pages)
             #endif
         }
             .environment(pages)
+            #if os(macOS)
+            .task { isUp = true }
+            #endif
             // iOS brings the keyboard back with a page that had it, and leaves no room for what's under it
             .onChange(of: pages.path.count) { Keyboard.away() }
             // Over the pages, and each page leaves them room at its foot itself: a stack doesn't pass
@@ -450,70 +463,88 @@ extension View {
         safeAreaInset(edge: .bottom, spacing: 0) { bar().modifier(StandsLow()) }
     }
 
-    func withRoutes() -> some View {
+    /// The stack's keeper is given where one looks: a Mac looks into a stack that comes back with pages open before it has told them.
+    func withRoutes(_ router: Router? = nil) -> some View {
         // The app's own background behind every page, whatever the page is made of. The routes hang on
         // that and not on the page: around a tab's first page, they had SwiftUI make whatever was open
         // over it anew when a folding iPhone was opened, and a film started over, a sheet lost its text.
         // A page's name is small, in the bar: which tab is open, the row at the foot says as well. How many things are picked
         // stands at the left, as it does on a page that was opened.
         modifier(AboveStrips()).navigationBarTitleDisplayMode(.inline).toolbarRole(.editor).barMakesWay()
-            .background { Theme.bg.ignoresSafeArea().routes() }
+            .background { RoutesHere(given: router) }
     }
 
-    private func routes() -> some View {
+    fileprivate func routes(_ router: Router?) -> some View {
         navigationDestination(for: Route.self) { route in
-            Group {
-                switch route {
-                case .folder(let path): BrowseView(path: path)
-                case .locked(let path): LockedFolderView(path: path)
-                case .item(let item): ItemView(item: item)
-                case .versions(let item): VersionsView(item: item)
-                case .search(let q): SearchView(start: q)
-                case .asking(let search, let name): SearchView(asking: search, named: name)
-                case .settings: SettingsView()
-                case .photoBackup: SettingsView(atBackup: true)
-                case .setting(let name): SettingPageView(name: name)
-                case .options(let name): if let section = Options.section(name) { OptionsPage(section: section) }
-                case .offline: OfflineView()
-                case .page(let page): PageView(page: page)
-                case .reviewGroup(let folder): ReviewScreen(group: folder)
-                case .ask(let folder, let question): AskView(folder: folder, question: question)
-                case .pdfPages(let items): PdfPagesView(items: items)
-                case .pdfForm(let item): PdfFormView(item: item)
-                case .rename(let items): RenameView(items: items)
-                case .person(let id, let name, let face): PersonView(id: id, name: name, face: face)
-                case .place(let pin): MapView(from: pin)
-                // Some of the web app's pages that are pages here as well, whatever leads to them
-                case .web("settings/move", _): MoveInView()
-                case .web("check", _): CheckView()
-                case .web("settings/reset", _): RecoveryEmailView()
-                case .web("settings/phones", _): AddPhoneView()
-                case .web("settings/ai", _): SmartFeaturesView()
-                case .web("settings/drives", _): IndexedVolumesView()
-                case .web("settings/cloud", _): CloudDrivesView()
-                case .web("settings/offsite", _): OffsiteBackupView()
-                case .web("settings/offfiles", _): OffsiteFilesView()
-                case .web("settings/cfgfile", _): SettingsFileView()
-                case .web("recycle", _): RecycleBinView()
-                case .web(let route, let title): WebPageView(route: route, title: title)
-                }
-            }
-            .opened()
+            RouteView(route: route)
+            .opened(router)
         }
         // A title in the Library opens from Home's "Carry on" as well as from the Library itself,
         // and an album from the Library's Music shelf as well as from Music.
-        .navigationDestination(for: LibTab.self) { LibraryListView(tab: $0).opened() }
-        .navigationDestination(for: LibRef.self) { LibraryOneView(ref: $0).opened() }
-        .navigationDestination(for: Album.self) { AlbumView(album: $0).opened() }
-        .navigationDestination(for: FileAlbum.self) { PhotoAlbumView(album: $0).opened() }
-        .navigationDestination(for: Pushed.self) { $0.page().opened() }
+        .navigationDestination(for: LibTab.self) { LibraryListView(tab: $0).opened(router) }
+        .navigationDestination(for: LibRef.self) { LibraryOneView(ref: $0).opened(router) }
+        .navigationDestination(for: Album.self) { AlbumView(album: $0).opened(router) }
+        .navigationDestination(for: FileAlbum.self) { PhotoAlbumView(album: $0).opened(router) }
+        .navigationDestination(for: Pushed.self) { $0.page().opened(router) }
     }
 
     /// A page opened from another, on the app's own background, with its title in the bar: unless it's
     /// told, that's as big as the title of the page it was opened from.
-    private func opened() -> some View {
+    private func opened(_ router: Router?) -> some View {
         // Its name stands right beside Back, as it does where a page's bar has more in it: iOS would have it in the middle.
         modifier(AboveStrips()).background(Theme.bg.ignoresSafeArea()).navigationBarTitleDisplayMode(.inline).toolbarRole(.editor)
             .placesBack().barMakesWay()
+            // A Mac doesn't hand a page that was opened what its stack was told
+            .environment(router)
+    }
+}
+
+/// Where a tap leads from the pages of a stack, told behind its first one.
+private struct RoutesHere: View {
+    var given: Router?
+    @Environment(Router.self) private var router: Router?
+
+    var body: some View { Theme.bg.ignoresSafeArea().routes(given ?? router) }
+}
+
+/// The page a route leads to. The Mac opens some of them from its sidebar, with nothing under them.
+struct RouteView: View {
+    var route: Route
+
+    var body: some View {
+        switch route {
+        case .folder(let path): BrowseView(path: path)
+        case .locked(let path): LockedFolderView(path: path)
+        case .item(let item): ItemView(item: item)
+        case .versions(let item): VersionsView(item: item)
+        case .search(let q): SearchView(start: q)
+        case .asking(let search, let name): SearchView(asking: search, named: name)
+        case .settings: SettingsView()
+        case .photoBackup: SettingsView(atBackup: true)
+        case .setting(let name): SettingPageView(name: name)
+        case .options(let name): if let section = Options.section(name) { OptionsPage(section: section) }
+        case .offline: OfflineView()
+        case .page(let page): PageView(page: page)
+        case .reviewGroup(let folder): ReviewScreen(group: folder)
+        case .ask(let folder, let question): AskView(folder: folder, question: question)
+        case .pdfPages(let items): PdfPagesView(items: items)
+        case .pdfForm(let item): PdfFormView(item: item)
+        case .rename(let items): RenameView(items: items)
+        case .person(let id, let name, let face): PersonView(id: id, name: name, face: face)
+        case .place(let pin): MapView(from: pin)
+        // Some of the web app's pages that are pages here as well, whatever leads to them
+        case .web("settings/move", _): MoveInView()
+        case .web("check", _): CheckView()
+        case .web("settings/reset", _): RecoveryEmailView()
+        case .web("settings/phones", _): AddPhoneView()
+        case .web("settings/ai", _): SmartFeaturesView()
+        case .web("settings/drives", _): IndexedVolumesView()
+        case .web("settings/cloud", _): CloudDrivesView()
+        case .web("settings/offsite", _): OffsiteBackupView()
+        case .web("settings/offfiles", _): OffsiteFilesView()
+        case .web("settings/cfgfile", _): SettingsFileView()
+        case .web("recycle", _): RecycleBinView()
+        case .web(let route, let title): WebPageView(route: route, title: title)
+        }
     }
 }

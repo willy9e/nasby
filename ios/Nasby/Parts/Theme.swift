@@ -93,6 +93,12 @@ private struct ReadableWidth: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // A Mac's list takes no margin for what it scrolls: the list itself keeps clear of the sides
+        content
+            .padding(.horizontal, ReadableRoom.margin(in: room.width, most: most, inset: 0) ?? margin ?? 0)
+            .onGeometryChange(for: Room.self) { Room(width: $0.size.width) } action: { room = $0 }
+        #else
         // A list takes the larger of its margin and the safe area at each side, not both together. With
         // iOS's bars down one side, a margin that leaves those out was lost to them there, and the cards
         // ran up to the bars with their corners cut off.
@@ -102,6 +108,7 @@ private struct ReadableWidth: ViewModifier {
             .onGeometryChange(for: Room.self) {
                 Room(width: $0.size.width, leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing)
             } action: { room = $0 }
+        #endif
     }
 }
 

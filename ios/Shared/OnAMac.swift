@@ -46,7 +46,8 @@ extension EnvironmentValues { @Entry var editMode: Binding<EditMode>? }
 extension ContentShapeKinds { static var contextMenuPreview: ContentShapeKinds { .interaction } }
 extension ToolbarItemPlacement {
     static var topBarLeading: ToolbarItemPlacement { .navigation }
-    static var topBarTrailing: ToolbarItemPlacement { .primaryAction }
+    /// Not the primary action: a Mac puts that at the left.
+    static var topBarTrailing: ToolbarItemPlacement { .automatic }
     static var bottomBar: ToolbarItemPlacement { .automatic }
 }
 extension SearchFieldPlacement {

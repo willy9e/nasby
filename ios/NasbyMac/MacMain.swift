@@ -1,6 +1,89 @@
 import SwiftUI
 
-/// The signed-in app. Nothing but the app's own background until the sidebar and its pages come.
+/// The signed-in app: the sidebar, and beside it the open page with its own way further in.
 struct MainView: View {
-    var body: some View { Theme.bg.ignoresSafeArea() }
+    @Environment(Session.self) private var session
+    @State private var open = SidePlace.home
+    /// Each page's own way further in, kept while another is open.
+    @State private var routers = Routers()
+    /// What the iPhone's row of tabs tells a page. Here it's only how wide the page is.
+    @State private var row = TabRowState()
+    @State private var menu = SideMenu()
+    @State private var spot = ViewSpot()
+    /// Another page than Home has been open since the app came in: something may be picked or typed there.
+    @State private var hasLeftHome = false
+    @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
+
+    var body: some View {
+        @Bindable var session = session
+        NavigationSplitView {
+            MacSidebar(open: open, go: go, menu: menu)
+                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+        } detail: {
+            TabPages(router: routers[open.key]) { root }
+                .id(open.key)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured($0) }
+        }
+        .environment(row)
+        // A Mac has no size classes of its own, and pages that ask have a whole window's room
+        .environment(\.horizontalSizeClass, .regular)
+        .environment(\.verticalSizeClass, .regular)
+        .background { ViewFinder(spot: spot).accessibilityHidden(true) }
+        .problem($session.optionTrouble)
+        .problem($menu.problem)
+        .said($menu.said)
+        .task { await MenuCounts.shared.follow(session, tabs: [.review, .due]) }
+        .task(id: savedGo == .hide) { await menu.load(session) }
+        .onChange(of: session.fronts) {
+            // What's asked of an owner without a name takes the place of all this: only where nobody has begun anything
+            if !hasLeftHome, routers.areAtFirst, !spot.isBusy, session.atWork == 0 { session.askProfile() }
+        }
+        .onAppear {
+            #if DEBUG
+            if let place = TryOut.place {
+                go(place)
+                if let folder = TryOut.folder { routers[open.key].push(.folder(folder)) }
+                if TryOut.comesBack {
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        go(.home)
+                        try? await Task.sleep(for: .seconds(1.5))
+                        go(place)
+                    }
+                }
+            }
+            #endif
+            // "Open the files kept on this Mac", with the NAS not answering: straight to them
+            if session.takeOfflineStart() {
+                go(.home)
+                if !Offline.shared.items.isEmpty { routers["home"].push(.offline) }
+            }
+        }
+    }
+
+    private func go(_ place: SidePlace) {
+        // The open page, clicked once more, goes back to its first
+        if place == open {
+            let pages = routers[place.key]
+            return pages.back(to: pages.wayBack)
+        }
+        open = place
+        if place != .home { hasLeftHome = true }
+    }
+
+    private func measured(_ width: CGFloat) {
+        (Space.shared.isTight, Space.shared.isAcross, Space.shared.width, Space.shared.bar) = (true, true, width, width)
+        row.place.bar = width
+    }
+
+    @ViewBuilder private var root: some View {
+        switch open {
+        case .home: HomeView()
+        case .search: SearchView()
+        case .page(.files): BrowseView(path: "", starts: true)
+        case .page(let page): RouteView(route: page.route)
+        case .addon(let route, let title): RouteView(route: .web(route: route, title: title))
+        case .saved(let search): SearchView(asking: search.search, named: search.name)
+        }
+    }
 }

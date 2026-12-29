@@ -12,17 +12,21 @@ struct HomeCardsView: View {
         CardPair {
             Section {
                 ForEach(prefs.cards) { card in
-                    Toggle(isOn: Binding(get: { !prefs.hidden.contains(card) },
-                                         set: { on in if on { prefs.hidden.remove(card) } else { prefs.hidden.insert(card) } })) {
-                        Label(card.title, systemImage: card.icon)
+                    // A Mac has no shortcuts: the sidebar has every page
+                    if !(ThisDevice.isMac && card == .shortcuts) {
+                        Toggle(isOn: Binding(get: { !prefs.hidden.contains(card) },
+                                             set: { on in if on { prefs.hidden.remove(card) } else { prefs.hidden.insert(card) } })) {
+                            Label(card.title, systemImage: card.icon)
+                        }
+                        .accessibilityIdentifier("card-\(card.rawValue)")
                     }
-                    .accessibilityIdentifier("card-\(card.rawValue)")
                 }
                 .onMove { from, to in prefs.cards.move(fromOffsets: from, toOffset: to) }
             } header: {
                 Text("Cards")
             } footer: {
-                Text("Drag to change the order. Carry on, Recent photos, Add-on cards and Shortcuts step aside when they have nothing to show. Every page is in the menu at the top of Home, whatever is here.")
+                Text(ThisDevice.isMac ? "Drag to change the order. Carry on, Recent photos and Add-on cards step aside when they have nothing to show. Every page is in the sidebar, whatever is here."
+                                      : "Drag to change the order. Carry on, Recent photos, Add-on cards and Shortcuts step aside when they have nothing to show. Every page is in the menu at the top of Home, whatever is here.")
             }
         } others: {
             Section {

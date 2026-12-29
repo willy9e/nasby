@@ -65,10 +65,12 @@ struct SettingsView: View {
                     .accessibilityIdentifier("appearance")
                 PageLink { HomeCardsView() } label: { SettingsLabel(title: "Home", icon: "house") }
                     .accessibilityIdentifier("customizeHome")
+                #if os(iOS)      // on a Mac the sidebar stands where both of these are
                 PageLink { TabsView() } label: { SettingsLabel(title: "Tabs", icon: "dock.rectangle") }
                     .accessibilityIdentifier("customizeTabs")
                 PageLink { ShortcutsView() } label: { SettingsLabel(title: "Shortcuts", icon: "bolt") }
                     .accessibilityIdentifier("customizeShortcuts")
+                #endif
             } header: {
                 Text("This \(ThisDevice.name)")
             } footer: {

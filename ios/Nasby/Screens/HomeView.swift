@@ -102,15 +102,33 @@ struct HomeView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Home")
+        #if os(macOS)
+        .toolbar(removing: .title)
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The page's buttons are one block, and the greeting stands right beside it, where a page's name does. "Home"
             // is still what the back button calls it.
+            #if os(iOS)
             ToolbarItem(placement: .topBarLeading) { HomeBlock(adding: $adding) }
             ToolbarItem(placement: .principal) {
                 HomeHeading(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
                     .id(Space.shared.bar)            // see `PageBar`: iOS measures it once
             }
+            #else
+            // The sidebar has the rest of the iPhone's block: here only adding is left of it
+            ToolbarItem(placement: .navigation) {
+                HomeHeading(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
+                    .frame(width: 330)
+            }
+            .bare()
+            pushApart()
+            if let place = session.placeToAdd(session.config?.inbox ?? "your NAS") {
+                ToolbarItem(placement: .automatic) {
+                    Menu { Section("Add to \(place)") { AddMenu(adding: $adding) } } label: { Label("Add", systemImage: "plus") }
+                }
+            }
+            #endif
         }
         .addSheets($adding, folder: session.ownPlaceToAdd)
         .task(id: scenePhase) {
@@ -166,7 +184,7 @@ struct HomeView: View {
         case .due: Page.due.isOpen(to: me)
         case .going: !home.going.isEmpty && Page.library.isOffered(by: session.config)
         case .photos: !photos(in: home).isEmpty
-        case .shortcuts: !shortcuts.isEmpty
+        case .shortcuts: !shortcuts.isEmpty && !ThisDevice.isMac        // the sidebar has them all
         case .recent: prefs.recent > 0
         case .storage: home.sidebar != nil
         case .addons: !addonCards.isEmpty

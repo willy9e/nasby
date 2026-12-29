@@ -13,12 +13,15 @@ struct BarSearch {
     var submit: () -> Void = {}
 }
 
+#if os(iOS)
 private struct PageBar<Head: View>: ViewModifier {
     var search: BarSearch?
     /// The page has something else in its bar for now, like the count of what's selected.
     var isOff: Bool
     /// How far the bar has to run for the field to stand beside the rest.
     var roomy: CGFloat
+    /// The head says what page it is. Only the Mac has to know: its window shows a name besides.
+    var namesItself = false
     @ViewBuilder var head: Head
     @Environment(TabRowState.self) private var row: TabRowState?
     /// The page was opened from another: there's a Back beside its name.
@@ -95,6 +98,8 @@ private struct PageBar<Head: View>: ViewModifier {
             .onChange(of: isRoomy) { _, now in if now { isOpen = false } }
     }
 }
+
+#endif
 
 /// What a bar has room for, by how far it runs before the clock.
 enum PageBarRoom {
@@ -289,12 +294,16 @@ extension View {
 
     /// A page's bar with something other than its name at the left of it, and a field to search the page.
     func pageBar(search: BarSearch?, isOff: Bool = false, roomy: CGFloat = PageBarRoom.forTheField, @ViewBuilder head: () -> some View) -> some View {
-        under(PageBar(search: search, isOff: isOff, roomy: roomy, head: head))
+        under(PageBar(search: search, isOff: isOff, roomy: roomy, namesItself: true, head: head))
     }
 
     /// A page's bar with its name, and a field to search the page.
     func pageBar(_ name: String, search: BarSearch?, isOff: Bool = false) -> some View {
+        #if os(iOS)
         under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) { BarName(name: name) })
+        #else
+        under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) { EmptyView() })
+        #endif
     }
 
     /// A page's bar with its name and, from a width on, what's chosen about the page: see `PageBarRoom.holds`.
@@ -302,7 +311,9 @@ extension View {
                  @ViewBuilder choices: () -> some View) -> some View {
         under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) {
             HStack(spacing: 12) {
+                #if os(iOS)
                 BarName(name: name)
+                #endif
                 if PageBarRoom.holds(needed) { choices() }
             }
         })
