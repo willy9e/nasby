@@ -71,6 +71,8 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
   accounts: "How you sign in, and everyone else who can use this Nasby.",
   sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone." };
 
+/** The policy has a page of its own that needs no sign-in: whoever was sent the address can read it too */
+export const PRIVACY = `<a class="ppol" href="/static/privacy.html" target="_blank" rel="noopener">Privacy policy</a>`;
 export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
 
 SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
@@ -225,7 +227,7 @@ export async function viewSettings(params: Params, rest?: string, since?: () => 
     : `<div class="setwrap">
     <nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
       ${steps.map(([k, l]) => `<a href="#/settings/${k}" class="${k === S.step ? "on" : ""}" ${k === S.step ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>
+      <div class="setnav-v">${footHTML()}</div></nav>
     <div class="setmain"><h2>${steps[i][1]}</h2>${SET_SUB[S.step] ? `<p class="muted setsub">${SET_SUB[S.step]}</p>` : ""}
       <div class="wz" id="wz">${WZ[S.step]()}</div>${buttons}</div></div>`;
   tabInView();
@@ -242,9 +244,11 @@ let shown = "";          // the address the page of Settings that's on the scree
 
 /** On a phone the groups are a row that's wider than the screen: the one that's open is brought into it */
 const tabInView = () => { const on = $(".setnav a.on"); if (on && matchMedia("(max-width:820px)").matches) on.scrollIntoView({ inline: "center", block: "nearest" }); };
+/** The version and the privacy policy: under the list of Settings, and at the page's end on a phone, where the list is a row */
+const footHTML = () => `Nasby v${esc(S.st?.version ?? "")} · ${PRIVACY}`;
 const setNavHTML = (gk: string) => `<nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
       ${SET_GROUPS.map(([k, l, , h], i) => `${h !== SET_GROUPS[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>`;
+      <div class="setnav-v">${footHTML()}</div></nav>`;
 
 // Settings: one page per group, its sections one under another, saved together. `since` comes with the page that Save draws again (typedSince)
 export async function viewSettingsGroup(rest?: string, params: Params = {}, since?: () => Box[]) {
@@ -301,7 +305,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
     <div class="setmain">${searchBoxHTML()}${reset ? `<a href="#/settings/accounts" class="small">‹ Accounts</a>` : ""}<h2>${reset ? STEP_LABEL["reset"] : label}</h2><p class="muted setsub">${reset ? "For when you forget your password." : GROUP_SUB[gk]}</p>
       ${multi ? `<div class="setjump">${parts.map(p => `<a href="#/settings/${p}${params.account ? `?account=${encodeURIComponent(params.account)}` : ""}">${STEP_LABEL[p]}</a>`).join("")}</div>` : ""}
       <div class="wz" id="wz">${parts.map(p => `<section class="wsec" id="ws-${p}">${multi ? `<h3 class="wsech">${STEP_LABEL[p]}</h3>${SET_SUB[p] ? `<p class="muted small wsecsub">${SET_SUB[p]}</p>` : ""}` : ""}${WZ[p]()}</section>`).join("")}</div>
-      ${saves ? `<div class="row wrap setbtns"><span class="muted small">Saves everything on this page.</span><span class="right row"><button class="primary" data-act="wzSave">Save</button></span></div>` : ""}</div></div>`;
+      ${saves ? `<div class="row wrap setbtns"><span class="muted small">Saves everything on this page.</span><span class="right row"><button class="primary" data-act="wzSave">Save</button></span></div>` : ""}<div class="setfoot">${footHTML()}</div></div></div>`;
   for (const was of own) { const now = $maybe<Box>(`#${was.id}`); if (now) now.value = was.value; }
   const kept = typed.map(was => { const now = twin(was); if (now instanceof HTMLInputElement && was instanceof HTMLInputElement && now.type === "checkbox") now.checked = was.checked; else if (now) now.value = was.value; return now; });
   tabInView();
