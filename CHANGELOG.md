@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
+
 ## 0.38.0 - 2026-12-28
 
 - The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
