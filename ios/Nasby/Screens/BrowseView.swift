@@ -500,7 +500,7 @@ struct BrowseView: View {
     private func isMarked(_ item: Item) -> Bool { selecting ? picked.contains(item.id) : isSplit && beside?.id == item.id }
 
     /// Whether the list on the screen is wide enough for columns.
-    private var hasColumns: Bool { (standBeside ? min(across, 1180) - edge * 2 : rowsWidth) >= wide }
+    private var hasColumns: Bool { (standBeside ? min(across, Space.widest) - edge * 2 : rowsWidth) >= wide }
 
     /// Two lines, or the fuller row with the account's "Roomy rows".
     @ViewBuilder private func rowFace(_ item: Item) -> some View {
@@ -548,7 +548,7 @@ struct BrowseView: View {
             VStack(alignment: .leading, spacing: Space.gap) {
                 ForEach(groups(here.folders)) { group in
                     if let title = group.title { SectionHeading(title) }
-                    LazyVStack(spacing: 10) { folderRows(group, in: min(across, 1180) - edge * 2) }.scrollTargetLayout()
+                    LazyVStack(spacing: 10) { folderRows(group, in: min(across, Space.widest) - edge * 2) }.scrollTargetLayout()
                 }
                 if !here.files.isEmpty {
                     if !here.folders.isEmpty, showsSizes { SectionHeading(FilesExtra.files(here.files.count)) }
@@ -564,7 +564,7 @@ struct BrowseView: View {
             .padding(.bottom, 28)
             .pageWidth()
         }
-        .keepsPlace(place) { spots(here) } row: { top, across in row(of: top, in: min(across, 1180) - edge * 2) }
+        .keepsPlace(place) { spots(here) } row: { top, across in row(of: top, in: min(across, Space.widest) - edge * 2) }
     }
 
     /// What can be on top of the page: a row of folders, by the first of them, or a file.
