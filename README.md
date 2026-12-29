@@ -555,6 +555,10 @@ Docker's socket, reads all this; the web container still has none.
 - Forgot the password? Set up Settings → Accounts → Password reset by email beforehand, then use
   "Forgot password?" on the sign-in page. Or, in the Nasby folder on the NAS, run
   `docker compose exec web python -m onenas.reset_password`.
+  To send the codes through Cloudflare from your own domain, choose "Cloudflare, from your own
+  domain" under "Send with" and paste a token from Cloudflare with the Email Sending: Edit permission.
+  By hand, use smtp.mx.cloudflare.net, port 465, user name api_token, the token as the password,
+  and your address at that domain under "Send as".
 - Sign-ins last 30 days. Signing out, or changing the password (which needs the current one),
   ends them on the server. After 5 wrong passwords, that address waits 15 minutes.
 - Two-step sign-in (Settings → Accounts) adds a code from an authenticator app, with recovery
