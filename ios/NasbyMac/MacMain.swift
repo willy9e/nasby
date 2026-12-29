@@ -35,6 +35,13 @@ struct MainView: View {
                 .environment(routers[open.key])
         }
         .background(Theme.bg.ignoresSafeArea())
+        // What the menu bar can do from any page
+        .focusedSceneValue(\.macBack, routers[open.key].path.isEmpty ? nil : MacAction { let pages = routers[open.key]; pages.back(to: pages.path.count - 1) })
+        .focusedSceneValue(\.macSearchNAS, MacAction { MacFind.shared.isWanted = true; open = .search; hasLeftHome = true })
+        .focusedSceneValue(\.macPlaces, places)
+        .focusedSceneValue(\.macPlayPause, MusicPlayer.shared.current == nil ? nil : MacAction { MusicPlayer.shared.toggle() })
+        .focusedSceneValue(\.macNext, MusicPlayer.shared.hasNext ? MacAction { MusicPlayer.shared.next() } : nil)
+        .focusedSceneValue(\.macPrevious, MusicPlayer.shared.current == nil ? nil : MacAction { MusicPlayer.shared.previous() })
         .environment(row)
         // A Mac has no size classes of its own, and pages that ask have a whole window's room
         .environment(\.horizontalSizeClass, .regular)
@@ -69,6 +76,16 @@ struct MainView: View {
                 go(.home)
                 if !Offline.shared.items.isEmpty { routers["home"].push(.offline) }
             }
+        }
+    }
+
+    /// The sidebar's pages in its order, for Go and ⌘1 to ⌘9.
+    private var places: [MacPlaceAction] {
+        let plan = MenuPlan(session)
+        let shown = MenuItem.offered(on: session.config, added: menu.asked).filter { !plan.isHidden($0) }
+        let pages = plan.parts(shown).flatMap(\.items).map { (SidePlace($0), $0.title) }
+        return ([(.home, "Home"), (.search, "Search")] + pages).map { place, title in
+            MacPlaceAction(id: place.key, title: title, go: MacAction { go(place) })
         }
     }
 

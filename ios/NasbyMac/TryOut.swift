@@ -10,6 +10,7 @@ import SwiftUI
 ///     -folder House          and that folder opened over it
 ///     -file "Roof.jpg"       and that file of it chosen
 ///     -keys down,trash       keys sent to the window (up, down, left, right, space, return, escape, trash) a question's buttons
+///                            "cmd+r" goes to the menu bar, "do:Refresh" chooses that item, "text:abc" is typed, "menus" prints the menus
 ///     -sheet filters         that sheet of the page opened
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
@@ -76,15 +77,17 @@ enum TryOut {
         for key in keys {
             guard let window else { return }
             let sheet = window.attachedSheet
-            if let (code, text, held) = codes[key] {
-                for kind in [NSEvent.EventType.keyDown, .keyUp] {
-                    if let event = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                    windowNumber: (sheet ?? window).windowNumber, context: nil, characters: text,
-                                                    charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
-                        // To the window itself: it needn't be the one in front
-                        (sheet ?? window).sendEvent(event)
-                    }
-                }
+            if key == "menus" {
+                say("TryOut: menus: \(menus())")
+                continue
+            } else if key.hasPrefix("do:") {
+                choose(String(key.dropFirst(3)))
+            } else if key.hasPrefix("text:") {
+                for character in key.dropFirst(5) { send(0, String(character), [], to: sheet ?? window) }
+            } else if key.contains("+") {
+                menuKey(key, in: sheet ?? window)
+            } else if let (code, text, held) = codes[key] {
+                send(code, text, held, to: sheet ?? window)
             } else if let button = sheet?.contentView.flatMap({ button(key, in: $0) }) {
                 button.performClick(nil)
             } else {
@@ -93,8 +96,68 @@ enum TryOut {
             try? await Task.sleep(for: .seconds(1.5))
             var words: [String] = []
             if let view = window.attachedSheet?.contentView { read(view, into: &words) }
-            say("TryOut: after \(key): \(words.isEmpty ? "no sheet" : words.joined(separator: " | "))")
+            let others = NSApplication.shared.windows.filter { $0.isVisible && $0 != window && $0 != window.attachedSheet }.map { String(describing: type(of: $0)) }
+            say("TryOut: after \(key): \(words.isEmpty ? "no sheet" : words.joined(separator: " | "))\(others.isEmpty ? "" : ", also up: \(others.joined(separator: ", "))")")
         }
+    }
+
+    private static func event(_ kind: NSEvent.EventType, _ code: UInt16, _ text: String, _ held: NSEvent.ModifierFlags, _ window: NSWindow) -> NSEvent? {
+        NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
+                         windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+    }
+
+    /// To the window itself: it needn't be the one in front.
+    private static func send(_ code: UInt16, _ text: String, _ held: NSEvent.ModifierFlags, to window: NSWindow) {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            if let event = event(kind, code, text, held, window) { window.sendEvent(event) }
+        }
+    }
+
+    private static func menuKey(_ key: String, in window: NSWindow) {
+        let parts = key.split(separator: "+").map(String.init), last = parts.last ?? ""
+        var held = NSEvent.ModifierFlags()
+        if parts.contains("cmd") { held.insert(.command) }
+        if parts.contains("shift") { held.insert(.shift) }
+        if parts.contains("opt") { held.insert(.option) }
+        let special: [String: (UInt16, String)] = ["delete": (51, "\u{8}"), "right": (124, "\u{F703}"), "left": (123, "\u{F702}"), "comma": (43, ",")]
+        // The keys' own numbers: AppKit looks at them to tell ⇧⌘F from ⌘F
+        let numbers: [String: UInt16] = ["n": 45, "f": 3, "o": 31, "u": 32, "r": 15, "p": 35, "[": 33, "1": 18, "2": 19, "3": 20, "4": 21, "7": 26]
+        let (code, text) = special[last] ?? (numbers[last] ?? 0, held.contains(.shift) ? last.uppercased() : last)
+        for menu in (NSApplication.shared.mainMenu?.items ?? []).compactMap(\.submenu) {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+        }
+        let taken = event(.keyDown, code, text, held, window).map { NSApplication.shared.mainMenu?.performKeyEquivalent(with: $0) == true } ?? false
+        say("TryOut: \(key) \(taken ? "taken by a menu" : "not taken")")
+    }
+
+    private static func menus() -> String {
+        (NSApplication.shared.mainMenu?.items ?? []).compactMap { top -> String? in
+            guard let menu = top.submenu else { return nil }
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            let items = menu.items.filter { !$0.isSeparatorItem }.map { $0.title + keys($0) + ($0.isEnabled ? "" : " (off)") }
+            return "\(menu.title): \(items.joined(separator: ", "))"
+        }.joined(separator: " // ")
+    }
+
+    private static func keys(_ item: NSMenuItem) -> String {
+        guard !item.keyEquivalent.isEmpty else { return "" }
+        let marks: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let key = ["\u{8}": "⌫", "\u{F703}": "→", "\u{F702}": "←"][item.keyEquivalent] ?? item.keyEquivalent
+        return " [" + marks.filter { item.keyEquivalentModifierMask.contains($0.0) }.map(\.1).joined() + key + "]"
+    }
+
+    /// A menu's item, chosen by its words.
+    private static func choose(_ title: String) {
+        for menu in (NSApplication.shared.mainMenu?.items ?? []).compactMap(\.submenu) {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            guard let at = menu.items.firstIndex(where: { $0.title == title }) else { continue }
+            guard menu.items[at].isEnabled else { return say("TryOut: \(title) is off") }
+            return menu.performActionForItem(at: at)
+        }
+        say("TryOut: no menu item \(title)")
     }
 
     private static func button(_ title: String, in view: NSView) -> NSButton? {

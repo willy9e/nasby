@@ -33,12 +33,21 @@ struct PageBar<Head: View>: ViewModifier {
 
 private struct BarSearchField: ViewModifier {
     var search: BarSearch?
+    @FocusState private var isTyped: Bool
 
     func body(content: Content) -> some View {
         if let search {
             content
                 .searchable(text: search.text, placement: .toolbar, prompt: search.prompt)
+                .searchFocused($isTyped)
                 .onSubmit(of: .search, search.submit)
+                .focusedSceneValue(\.macFind, MacAction { isTyped = true })
+                .task(id: MacFind.shared.isWanted) {
+                    // Only the search page's own field: another page's is for looking through that page
+                    guard MacFind.shared.isWanted, search.leads else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    (isTyped, MacFind.shared.isWanted) = (true, false)
+                }
         } else {
             content
         }

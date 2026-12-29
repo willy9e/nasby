@@ -194,16 +194,11 @@ private struct PulledDown: ViewModifier {
     func body(content: Content) -> some View {
         content
             #if os(macOS)
-            // A Mac has no pull: ⌘R asks again
-            .background {
-                Button("Refresh") {
-                    if asks { Task { await session?.refreshConfig() } }
-                    Task { await load() }
-                }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-                .accessibilityHidden(true)
-            }
+            // A Mac has no pull: View > Refresh asks again
+            .focusedSceneValue(\.macRefresh, MacAction {
+                if asks { Task { await session?.refreshConfig() } }
+                Task { await load() }
+            })
             #endif
             .refreshable {
                 if asks { Task { await session?.refreshConfig() } }

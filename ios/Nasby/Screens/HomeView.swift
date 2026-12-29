@@ -131,6 +131,9 @@ struct HomeView: View {
             #endif
         }
         .addSheets($adding, folder: session.ownPlaceToAdd)
+        #if os(macOS)
+        .focusedSceneValue(\.macUpload, session.placeToAdd(session.config?.inbox ?? "your NAS") == nil ? nil : MacAction { adding = .files })
+        #endif
         .task(id: scenePhase) {
             // Left open overnight, it would still wish a good evening at breakfast
             while scenePhase == .active, !Task.isCancelled {

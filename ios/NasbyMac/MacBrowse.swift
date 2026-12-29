@@ -14,6 +14,9 @@ struct MacBrowse: ViewModifier {
     /// Puts the question up; nothing goes without a yes.
     var trash: (Item) -> Void
     var trashPicked: () -> Void
+    /// Nil where this account may not add to the folder.
+    var newFolder: (() -> Void)?
+    var upload: (() -> Void)?
     @Environment(Session.self) private var session
     @State private var peek: URL?
     @State private var problem: String?
@@ -41,12 +44,25 @@ struct MacBrowse: ViewModifier {
             }
             .quickLookPreview($peek)
             .problem($problem)
+            .focusedSceneValue(\.macNewFolder, newFolder.map { make in MacAction { make() } })
+            .focusedSceneValue(\.macUpload, upload.map { send in MacAction { send() } })
+            // The file's own commands only while the list has the keys: in a field ⌘⌫ takes away words
+            .focusedSceneValue(\.macOpen, chosen == nil ? nil : MacAction { if let item = chosen { open(item) } })
+            .focusedSceneValue(\.macQuickLook, chosen == nil ? nil : MacAction { _ = look() })
+            .focusedSceneValue(\.macRename, mayRename ? MacAction { _ = renameBeside() } : nil)
+            .focusedSceneValue(\.macTrash, mayTrash ? MacAction { trashMarked() } : nil)
             #if DEBUG
             .onChange(of: files.map(\.id), initial: true) {
                 if let name = TryOut.file, let file = files.first(where: { $0.name == name }) { (beside, hasKeys) = (file, true) }
             }
             #endif
     }
+
+    /// The one file a command is about.
+    private var chosen: Item? { hasKeys && !selecting ? beside : nil }
+    private var mayRename: Bool { chosen.map { FilesExtra.FilePowers([$0], me: session.config?.me).organizes } ?? false }
+    private var marked: [Item] { !hasKeys ? [] : selecting ? files.filter { picked.contains($0.id) } : beside.map { [$0] } ?? [] }
+    private var mayTrash: Bool { !marked.isEmpty && FilesExtra.FilePowers(marked, me: session.config?.me).deletes }
 
     private func click(_ item: Item) {
         hasKeys = true

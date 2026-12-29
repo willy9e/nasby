@@ -49,6 +49,7 @@ struct NasbyMacApp: App {
         }
         .defaultSize(width: 1180, height: 760)
         .windowToolbarStyle(.unified)
+        .commands { MacCommands() }
     }
 }
 

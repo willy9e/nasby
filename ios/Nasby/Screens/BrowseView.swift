@@ -219,7 +219,9 @@ struct BrowseView: View {
         #if os(macOS)
         .modifier(MacBrowse(files: files, folder: path, beside: $beside, selecting: $selecting, picked: $picked,
                             rename: { newName = $0.name; naming = .file($0) }, trash: { trashing = .file($0) },
-                            trashPicked: { trashingPicked = true }))
+                            trashPicked: { trashingPicked = true },
+                            newFolder: powersHere.adds ? { newName = ""; naming = .newFolder } : nil,
+                            upload: powersHere.adds ? { adding = .files } : nil))
         #endif
         .padding(.trailing, isSplit ? whole - SideFile.listWidth(in: whole) : 0)
         .accessibilityHidden(isCovered)
