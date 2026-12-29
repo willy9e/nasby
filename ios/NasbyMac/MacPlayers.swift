@@ -135,29 +135,39 @@ struct LiveSurface: NSViewRepresentable {
 }
 
 /// The mouse button held on a picture, and let go of again.
-struct HoldGesture: NSGestureRecognizerRepresentable {
+struct HoldGesture: ViewModifier {
     var on: Bool
     /// True when it has been held long enough, and false when it's let go of.
     var held: (Bool) -> Void
+    @State private var waiting: Task<Void, Never>?
+    @State private var isHeld = false
 
-    func makeNSGestureRecognizer(context: Context) -> NSPressGestureRecognizer {
-        let press = NSPressGestureRecognizer()
-        press.minimumPressDuration = 0.28           // the web's
-        press.isEnabled = on
-        return press
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard on, waiting == nil else { return }
+                waiting = Task {
+                    try? await Task.sleep(for: .seconds(0.28))      // the web's
+                    guard !Task.isCancelled else { return }
+                    isHeld = true
+                    held(true)
+                }
+            }
+            .onEnded { _ in letGo() })
+        .onDisappear(perform: letGo)
     }
 
-    func updateNSGestureRecognizer(_ press: NSPressGestureRecognizer, context: Context) {
-        if press.isEnabled != on { press.isEnabled = on }
+    private func letGo() {
+        waiting?.cancel()
+        waiting = nil
+        if isHeld { held(false) }
+        isHeld = false
     }
+}
 
-    func handleNSGestureRecognizerAction(_ press: NSPressGestureRecognizer, context: Context) {
-        switch press.state {
-        case .began: held(true)
-        case .ended, .cancelled: held(false)
-        default: break
-        }
-    }
+extension View {
+    /// Under the name the pages put it on by: a Mac before 26 takes no gesture of AppKit's from SwiftUI.
+    func gesture(_ hold: HoldGesture) -> some View { modifier(hold) }
 }
 
 extension AlbumPlayer {
