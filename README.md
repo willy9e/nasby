@@ -9,8 +9,9 @@ your documents and files them. It finds things by meaning, recognizes who and wh
 answers questions about your paperwork (with AI that runs on your own hardware), and tells you what's due, what's using your space and
 whether your backups are running. It works on any NAS or Linux box that runs Docker.
 
-Nothing leaves your network unless you connect something that does, like a cloud drive or a
-notification service.
+Your files and what's in them stay on your network unless you connect something that sends them out, like a
+cloud drive or an off-site backup. By itself, Nasby gets only a few things from the internet:
+[what it asks for, and how to turn that off](#what-nasby-gets-from-the-internet).
 
 - **Search everything**: one box over all your files, by name, contents (with OCR for scans) or meaning,
   forgiving of typos, and including what's inside zip files.
@@ -398,8 +399,9 @@ History takes it back. Backups, photo folders and home videos are left alone.
 - **Books**: EPUB, CBZ and PDF open in the reader. MOBI, AZW3 and CBR can only be downloaded. Books with
   copy protection can't be opened.
 - **Posters**: with a free key from [themoviedb.org](https://www.themoviedb.org/settings/api), movies and
-  shows get posters and descriptions; only the title and year are sent. This product uses the TMDB API
-  but is not endorsed or certified by TMDB.
+  shows get posters and descriptions; only the title and year are sent. They're asked for again after five
+  months, as TMDB lets nobody keep them for longer than six. This product uses TMDB and the TMDB APIs but is
+  not endorsed, certified, or otherwise approved by TMDB.
 
 ## PDF forms
 
@@ -573,6 +575,23 @@ Docker's socket, reads all this; the web container still has none.
   one leaks.
 - Passwords, API keys and tokens are stored in Nasby's database and never shown again in the
   page. Bank exports keep only the last 4 digits of account numbers.
+
+### What Nasby gets from the internet
+
+Nasby has no server of its own and nobody is told how you use it. These are the times it, or your browser, asks
+others for something without you having connected them. Like every website, they see your internet address.
+
+| What | Who is asked | When | To stop it |
+|---|---|---|---|
+| Is there a new Nasby? | GitHub | Once a day | Settings → Updates: weekly, monthly or never |
+| Fresh copies of the programs inside Nasby | Docker Hub, Debian and the makers of its parts | About once a month | Settings → Updates |
+| Are there newer versions of the apps on this NAS? (Status → Apps) | Where each app came from, such as Docker Hub | Once a day | There's no switch for this yet |
+| The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map | Don't open it |
+| The list of add-ons | GitHub | When you open Add-ons | Don't open it |
+| Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
+
+Everything else is asked only once you've connected it: posters, alerts, email, cloud drives, off-site backup, remote
+access and assistants. Their own terms and privacy policies apply, on your own account with them.
 
 ### Email from your own domain
 

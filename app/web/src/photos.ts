@@ -189,10 +189,12 @@ export async function viewMap(params: Params) {
   if (!here()) return;
   $("#map").innerHTML = "";
   const map = L.map("map", { worldCopyJump: true, zoomControl: !isPhone() });
-  const layer = pref("map.layer");
-  if (layer === "satellite") L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }).addTo(map);
-  else if (layer === "dark") L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; CARTO' }).addTo(map);
-  else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+  // OpenStreetMap has to be told which site asks, and may stop answering one that doesn't say. Nasby's pages tell others nothing (Referrer-Policy
+  // in api.py), so these pictures have a rule of their own: Nasby's address, never the page. The dark map is the same one, darkened (app.css).
+  // "satellite" is the iPhone's, which has Apple's: here it's the street map, as those pictures want a key of whoever shows them.
+  $("#map").classList.toggle("darkmap", pref("map.layer") === "dark");
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   // Pins are little photo thumbnails; a group shows one of its photos with a count badge.
   const thumbHTML = (src: string | undefined, cls: string, veil: boolean, n?: number) => `<div class="mthumb ${cls}${veil ? " veil" : ""}${n ? " stack" : ""}">${src ? `<img src="${src}" alt="" loading="lazy" onerror="this.remove()">` : ""}${n ? `<span class="mbadge">${n > 999 ? Math.round(n / 100) / 10 + "k" : n}</span>` : ""}</div>`;
   const pin = (src: string, cls: string, veil: boolean) => L.divIcon({ html: thumbHTML(src, cls, veil), className: "mpin", iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -20] });

@@ -150,7 +150,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
     { k: "photos.exclude", label: "Folders to leave out of Photos (one per line)", list: "lines" },
   ]],
   ["map", "Map", [
-    { k: "map.layer", label: "Map style", opts: [["street", "Streets"], ["satellite", "Satellite"], ["dark", "Dark"]] },
+    { k: "map.layer", label: "Map style", opts: [["street", "Streets"], ["dark", "Dark"]] },
     { k: "map.cluster", label: "Nearby pins", opts: yes("Group them", "Show each one") },
     { k: "map.show", label: "Show", opts: [["all", "Everything with a place"], ["media", "Photos and videos"], ["files", "Other files"]] },
   ]],
