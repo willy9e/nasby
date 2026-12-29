@@ -513,11 +513,9 @@ enum UpdatePieces {
             if let its = updating.now?.rename {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Rename Nasby's folder").font(.headline).foregroundStyle(Theme.ink)
-                    Text("Nasby's folder on your NAS is still called \(its.folder). Nasby is away for about a minute.")
+                    Text("Nasby's folder, containers and database on your NAS are still called \(its.folder). This gives them the name nasby.")
                         .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if its.override == true { small("Your docker-compose.override.yml names that folder, and is changed along.") }
-                    if let apps = its.apps, !apps.isEmpty { small("These use the old name too. Change it there yourself afterwards: \(apps.joined(separator: ", ")).") }
-                    small("If Nasby is a project in your NAS's own Docker app, delete that project afterwards: it keeps the old folder.")
+                    small(Self.after(its))
                 }
                 .padding(.vertical, 6)
                 let offline = updating.now?.updaterOnline == false
@@ -548,6 +546,15 @@ enum UpdatePieces {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
                 }
             }
+        }
+
+        /// What's left for the person to do, in one piece.
+        nonisolated static func after(_ its: Updates.Rename) -> String {
+            var says: [String] = []
+            if its.override == true { says.append("Your docker-compose.override.yml is changed for you.") }
+            if let apps = its.apps, !apps.isEmpty { says.append("Once it's done, change the old name yourself in \(apps.joined(separator: ", ")).") }
+            says.append("If your NAS's own Docker app lists Nasby as a project, delete that project there afterwards: it keeps the old folder.")
+            return says.joined(separator: " ")
         }
 
         /// What it's at, or that Nasby is away because of it, and after ten minutes what to do.

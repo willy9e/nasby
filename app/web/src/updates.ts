@@ -48,11 +48,12 @@ export function updatesHTML() {
 export function renameHTML() {
   const r = S.upd?.rename; if (!r) return "";
   const busy = r.state === "queued" || r.state === "running";
+  const after = [r.override ? "Your docker-compose.override.yml is changed for you." : "",
+    r.apps.length ? `Once it's done, change the old name yourself in ${esc(r.apps.join(", "))}.` : "",
+    "If your NAS's own Docker app lists Nasby as a project, delete that project there afterwards: it keeps the old folder."].filter(Boolean).join(" ");
   return `<h3>Rename Nasby's folder</h3>
-    <p class="small">Nasby's folder on your NAS is still called ${esc(r.folder)}. Nasby is away for about a minute.</p>
-    ${r.override ? `<p class="small muted">Your docker-compose.override.yml names that folder, and is changed along.</p>` : ""}
-    ${r.apps.length ? `<p class="small muted">These use the old name too. Change it there yourself afterwards: ${esc(r.apps.join(", "))}.</p>` : ""}
-    <p class="small muted">If Nasby is a project in your NAS's own Docker app, delete that project afterwards: it keeps the old folder.</p>
+    <p class="small">Nasby's folder, containers and database on your NAS are still called ${esc(r.folder)}. This gives them the name nasby.</p>
+    <p class="small muted">${after}</p>
     ${r.state === "failed" ? `<p class="small err">${esc(r.message)}</p>` : ""}
     <div class="row wrap"><button data-act="updRename" ${busy || !S.upd?.updater_online ? "disabled" : ""}>${busy ? "Renaming…" : r.state === "failed" ? "Try again" : "Rename"}</button>${
       busy ? `<span class="small" id="renSaid">${esc(r.message)}…</span>` : S.upd?.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>`;

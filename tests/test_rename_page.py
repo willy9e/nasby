@@ -220,7 +220,7 @@ def test_the_page_says_what_happens_and_the_words_are_the_scripts():
     with open(os.path.join(ROOT, "app/web/src/updates.ts"), encoding="utf-8") as f:
         ts = f.read()
     row = ts[ts.index("export function renameHTML"):ts.index("let renPoll")]
-    assert "Rename Nasby's folder" in row and "Nasby's folder on your NAS is still called ${esc(r.folder)}. Nasby is away for about a minute." in row
+    assert "Rename Nasby's folder" in row and "Nasby's folder, containers and database on your NAS are still called ${esc(r.folder)}. This gives them the name nasby." in row
     assert re.search(r"askAnyway\(\"Rename Nasby's folder now\? A backup is made first, .*it all goes back to how it was\.\"\)", ts)
     with open(os.path.join(ROOT, "updater/Dockerfile"), encoding="utf-8") as f:
         copied = f.read()
