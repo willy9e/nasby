@@ -76,6 +76,7 @@ BUILD = {
         "INFOPLIST_KEY_CFBundleDisplayName": "Nasby",       # the launch screen is in the Info.plist: it has a color
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations": '"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"',
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": '"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"',
         "INFOPLIST_KEY_LSApplicationCategoryType": '"public.app-category.productivity"',
         "LD_RUNPATH_SEARCH_PATHS": '("$(inherited)", "@executable_path/Frameworks")',
         "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID)"', "PRODUCT_NAME": '"$(TARGET_NAME)"', "SWIFT_EMIT_LOC_STRINGS": "YES",
