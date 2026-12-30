@@ -615,3 +615,17 @@ def test_the_database_goes_away_in_the_middle(nas, other, monkeypatch, kind, set
     old, new = (os.path.dirname(p) if way.folder else p for p in way.files[min(way.files)])
     assert len(_rows("SELECT * FROM moves WHERE from_path = %s AND to_path = %s", old, new)) == ("undone" not in kind)
     _settled(nas, way, known, "", False)
+
+
+def test_a_folder_that_stopped_between_two_spellings_gets_its_new_one(nas):  # noqa: F811
+    """Only the capitals were to change, and it stopped half way: the only copy has the hidden name."""
+    from nasby import db, organize
+    i = _known("T9/Box/a.txt")
+    with db.connect() as c:
+        n = c.execute("INSERT INTO moving (what, from_path, to_path) VALUES ('folder', 'T9/Box', 'T9/box') RETURNING id").fetchone()["id"]
+    os.rename(_full("T9/Box"), _full(f"T9/.nasby-moving-{n}-name"))
+    with db.connect() as c:
+        organize.recover(c)
+        assert c.execute("SELECT count(*) AS n FROM moving").fetchone()["n"] == 0
+        assert c.execute("SELECT path FROM items WHERE id = %s", (i,)).fetchone()["path"] == "T9/box/a.txt"
+    assert os.listdir(_full("T9")) == ["box"] and os.path.isfile(_full("T9/box/a.txt"))

@@ -82,6 +82,7 @@ def test_calendar_feed_and_home_assistant(nas):
     assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
     body = ics.text
     assert "SUMMARY:Insurance renewal\\, State Farm\\; policy 12" in body
+    assert "@nasby" in body and "unique_id: nasby_update" in json.dumps(con)      # calendars and Home Assistant know these by it
     assert f"DTSTART;VALUE=DATE:{date.today() + timedelta(days=5):%Y%m%d}" in body and "insurance · $812.50" in body
     assert all(len(l.encode()) <= 75 for l in body.split("\r\n"))
     ha_path = urlparse(con["ha_url"]).path

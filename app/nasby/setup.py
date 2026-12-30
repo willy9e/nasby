@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
-from . import __version__, activity, auth, before, clients, config, db, mail, scanner, targets, twofa
+from . import __version__, activity, auth, config, db, mail, scanner, targets, twofa
 
 router = APIRouter()
 log = logging.getLogger("nasby.setup")
@@ -100,7 +100,7 @@ def create_password(request: Request, response: Response, body: dict = Body(...)
         ip, ag = activity.client(request)
         token = auth.new_session(c, ip, ag)
     activity.log("security", "Created the Nasby password", request)
-    auth.set_cookie(response, token, _secure(request), request)
+    auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
 
 
@@ -146,7 +146,7 @@ def login(request: Request, response: Response, body: dict = Body(...)):
         ip, ag = activity.client(request)
         token = auth.new_session(c, ip, ag)
         activity.log("signin", f"Signed in with {how}", request, conn=c, who="")
-    auth.set_cookie(response, token, _secure(request), request)
+    auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
 
 
@@ -171,7 +171,7 @@ def _login_user(request, response, addr, name, pw, code):
         token = auth.new_session(c, ip, ag, u["id"])
         c.execute("UPDATE users SET last_login = now() WHERE id = %s", (u["id"],))
         activity.log("signin", "Signed in with password", request, conn=c, who=u["name"])
-    auth.set_cookie(response, token, _secure(request), request)
+    auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
 
 
@@ -180,7 +180,7 @@ def logout(request: Request, response: Response):
     with db.connect() as c:
         auth.end_session(c, auth.token(request))
         activity.log("signout", "Signed out", request, conn=c)
-    auth.drop_cookie(response, request)
+    auth.drop_cookie(response)
     return {"ok": True}
 
 
@@ -225,13 +225,11 @@ def instead(conn, admin=False):
 
 
 @router.get("/api/settings")
-def get_settings(request: Request):
+def get_settings():
     from . import locked
     with db.connect() as c:
         _reload(c)
         values = {**effective(), **instead(c)}
-        if clients.old_app(request):
-            values = before.also_old(values, before.SETTINGS)
         tops = locked.unsaid(c, scanner.list_folders(depth=1, limit=200))
     return {
         "values": values, "setup_done": config.SETUP_DONE, "has_password": bool(config.AUTH["hash"]),
@@ -394,7 +392,6 @@ def put_settings(request: Request, body: dict = Body(...)):
     # fields in one request, and when one of them was refused the ones before it were saved already
     # (and in force) while the page showed an error, and the ones after it weren't.
     changes, said, told, called = [], {}, {}, {}
-    body = before.settings_sent(body, clients.old_app(request))
     names = {key: value for key, value in body.items() if key in FOLDERS}
     if names or not accounts.is_owner():
         with db.connect() as c:
@@ -443,7 +440,7 @@ def put_settings(request: Request, body: dict = Body(...)):
         activity.log("settings", "Changed " + ", ".join(sorted(body))[:300], request, conn=c)
     if "homes_folder" in body:
         accounts.ensure_homes()           # everybody's is there right away, and what accounts share of that folder ends
-    return get_settings(request)
+    return get_settings()
 
 
 @router.post("/api/settings/password", dependencies=[Depends(auth.one_try)])
@@ -470,7 +467,7 @@ def change_password(request: Request, response: Response, body: dict = Body(...)
         ip, ag = activity.client(request)
         token = auth.new_session(c, ip, ag)
         activity.log("security", "Password changed; every other browser signed out", request, conn=c)
-    auth.set_cookie(response, token, _secure(request), request)   # stay signed in on this browser
+    auth.set_cookie(response, token, _secure(request))   # stay signed in on this browser
     return {"ok": True, "has_password": True}
 
 

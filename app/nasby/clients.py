@@ -15,7 +15,7 @@ from typing import Any
 
 from starlette.requests import HTTPConnection
 
-from . import before, config
+from . import config
 
 log = logging.getLogger("nasby.clients")
 IP = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -41,22 +41,6 @@ def networks(text: str | None):
 
 
 NETWORKS = networks(config.env("NASBY_TRUSTED_PROXIES"))
-
-
-# The iPhone app says who it is, and a web page it shows says it after the browser's own words
-_APP = re.compile(rf"(?:^|\s)(Nasby-iOS|{before.USER_AGENT})/([0-9.]{{0,40}})")
-
-
-def app(request: HTTPConnection) -> bool:
-    return _APP.search(request.headers.get("user-agent", "")) is not None
-
-
-def old_app(request: HTTPConnection) -> bool:
-    """An iPhone app from before it knew the new names (before.py)."""
-    m = _APP.search(request.headers.get("user-agent", ""))
-    if m is None:
-        return False
-    return m[1] == before.USER_AGENT or tuple(int(x or 0) for x in (m[2] + "..").split(".")[:3]) < before.APP_WITH_NEW_NAMES
 
 
 def stale() -> bool:

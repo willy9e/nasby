@@ -84,7 +84,7 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             names = [r"(?<!\w)" + re.escape(f) + r"(?!\w)" for f in locked.folders(c)]
             w += " AND NOT detail ~* ANY(%s::text[])"
             # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone. Nor that
-            # Nasby's folder is being renamed (updates.py): only the owner is offered that
+            # Nasby's folder was renamed: only the owner was offered that
             params.append([*names, "^Locked .* [(]forgot", "^Stopped locking ", "locked folder", "that folder is locked", "[(]locked[)]$",
                            "^(Connected|Turned off|Changed what) the assistant ", "^Renaming Nasby's folder "])
         lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s ELSE detail END AS detail, ip, agent, who FROM activity) AS lines"

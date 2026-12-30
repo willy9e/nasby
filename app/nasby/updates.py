@@ -9,16 +9,14 @@ import os
 import re
 import time
 from datetime import datetime, timezone
-from typing import Any
 
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from . import __version__, accounts, config, db
+from . import __version__, config, db
 
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
-BUSY = "The updater is busy with something else. Try again when it's done."
 TAG_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 
 
@@ -121,15 +119,6 @@ def _read(name):
         return None
 
 
-def running() -> bool:
-    """Whether the updater is in the middle of an update, which may still go back to the version before."""
-    try:
-        status = json.loads(_read("update-status.json") or "null")
-    except ValueError:
-        return False
-    return isinstance(status, dict) and status.get("state") == "running"
-
-
 def info(conn):
     latest = db.get_state(conn, "update_latest") or ""
     alive = _read("updater-alive")
@@ -180,78 +169,9 @@ def system_info():
             "state": "queued" if waiting else st.get("state"), "message": str(st.get("message") or ""), "at": st.get("at")}
 
 
-# ---------------------------------------------------------------- an install from before 0.40.0 gets its folder's new name
-def _renaming() -> dict[str, Any]:
-    """How far that is (updater/rename.sh, which has a container of its own for it). Asked for and not begun, or begun and
-    never ended, it isn't waited for until the end of time."""
-    try:
-        st = json.loads(_read("rename-status.json") or "{}")
-        old = time.time() - datetime.fromisoformat(str(st["at"]).replace("Z", "+00:00")).timestamp()
-    except (ValueError, KeyError, TypeError):
-        return {}
-    if st.get("state") == "queued" and old > 600:
-        return {**st, "state": "failed", "message": "The updater didn't answer, so nothing was changed."}
-    if st.get("state") == "running" and old > 6 * 3600:
-        return {**st, "state": "failed", "message": "It stopped partway. Restart the NAS: then it's finished, or put back as it was."}
-    return st
-
-
-def renaming() -> bool:
-    return _renaming().get("state") in ("queued", "running")
-
-
-def rename_info() -> dict[str, Any] | None:
-    """What there is to rename and what else uses it, as the updater found it: it alone sees Docker. None when the folder has its
-    new name, or the updater is one from before that can't do this. Only for the owner."""
-    try:
-        offer = json.loads(_read("rename-offer.json") or "null")
-    except ValueError:
-        offer = None
-    if not isinstance(offer, dict) or not offer.get("folder"):
-        return None
-    st = _renaming()
-    state = st.get("state") if st.get("state") in ("queued", "running", "failed") else ""
-    return {"folder": str(offer["folder"]), "apps": [str(a) for a in offer.get("apps") or []], "override": bool(offer.get("override")),
-            "state": state, "message": str(st.get("message") or "") if state else ""}
-
-
-@router.post("/api/updates/rename")
-def rename():
-    """Give Nasby's folder, its Docker project and its database the name nasby. The updater does it, or puts everything back."""
-    from . import activity, backups, movein
-    if not rename_info():
-        raise HTTPException(409, "There's nothing to rename here.")
-    if renaming():
-        raise HTTPException(409, "It's being renamed already.")
-    with db.connect() as c:
-        if not info(c)["updater_online"]:
-            raise HTTPException(409, "The updater isn't running, so Nasby can't do this from here. Run install.sh on the NAS once to start it.")
-        if job := busy():
-            raise HTTPException(409, f"The updater is busy with {job}. Try again when it's done.")
-        if (movein.status() or {}).get("state") in ("running", "swapped"):
-            raise HTTPException(409, "A backup is being restored. Try again when that's done.")
-        if movein.waiting(c):
-            raise HTTPException(409, "After the restore, say first that your files are here (Settings → Backups).")
-        if (backups.said() or {}).get("state") == "running":
-            raise HTTPException(409, "A backup is being made. Try again when it's done.")
-        activity.log("system", "Renaming Nasby's folder was asked for in Settings", conn=c)
-    now = datetime.now(timezone.utc)
-    # The status first, or this would be written over what the updater says of it. Both put in place as a whole: the updater
-    # looks every few seconds, and writes that file too, as a user whose file the pages may not be able to write into
-    for name, text in (("rename-status.json", json.dumps({"state": "queued", "message": "Waiting for the updater", "at": now.isoformat()})),
-                       ("rename-request", str(int(now.timestamp())))):
-        path = os.path.join(STATE_DIR, name)
-        with open(path + ".new", "w") as f:
-            f.write(text)
-        os.replace(path + ".new", path)
-    return {"ok": True}
-
-
 def busy() -> str:
     """The long job of its own that the updater is at, or about to start ('' when there's none). Whatever else it's asked
     for waits until that's through."""
-    if renaming():
-        return "something else"                 # an Admin can read this, and only the owner hears of the renaming
     try:
         status = json.loads(_read("update-status.json") or "null")
     except ValueError:
@@ -283,8 +203,6 @@ def system(body: dict = Body(default={})):
             raise HTTPException(409, "The updater isn't running on the NAS. Run install.sh on the NAS once to add it.")
         if (st["status"] or {}).get("state") in ("queued", "running") or st["system"]["state"] in ("queued", "running"):
             raise HTTPException(409, "An update or a refresh is already running.")
-        if renaming():
-            raise HTTPException(409, BUSY)
         open(os.path.join(STATE_DIR, "system-refresh-now"), "w").close()
     return system_info()
 
@@ -312,8 +230,7 @@ def restart():
 @router.get("/api/updates")
 def get_updates():
     with db.connect() as c:
-        out = info(c)
-    return {**out, "rename": rename_info()} if accounts.is_owner() else out
+        return info(c)
 
 
 @router.post("/api/updates/check")
@@ -338,8 +255,6 @@ def apply(body: dict = Body(default={})):
         raise HTTPException(409, "The updater isn't running on the NAS. Run install.sh on the NAS once to add it.")
     if st["status"] and st["status"].get("state") == "running":
         raise HTTPException(409, "An update is already running.")
-    if renaming():
-        raise HTTPException(409, BUSY)
     os.makedirs(STATE_DIR, exist_ok=True)
     path = os.path.join(STATE_DIR, "update-request.json")
     fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

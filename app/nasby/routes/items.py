@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import accounts, before, clients, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
+from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
 from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, conn
 
 router = APIRouter()
@@ -256,8 +256,6 @@ def open_file(item_id: int, request: Request, download: bool = False):
     # The state is taken before the file is opened: one that changes in between is refused when it's saved over it
     state = pdf_tools._state(full)
     headers = {"X-Content-Type-Options": "nosniff", "X-Nasby-State": state}
-    if clients.old_app(request):
-        headers[before.STATE_HEADER] = state
     return delivery.file_reply(request, full, filename=name,
                                content_disposition_type="attachment" if download else delivery.shown(name), headers=headers)
 

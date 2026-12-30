@@ -875,6 +875,6 @@ def test_a_page_that_goes_on_asking_doesnt_hold_off_the_work_in_the_background(c
 def test_an_app_can_say_that_its_page_asked_by_itself(cl, monkeypatch):
     """The iPhone app's Cloud drives asks for the settings and the connections again every 5 seconds while a copy runs. So
     does opening Settings, once: only the app can tell the two apart."""
-    itself = {"X-OneNAS-By-Itself": "1"}
+    itself = {"X-Nasby-By-Itself": "1"}
     assert [p for p in ("/api/settings", "/api/connections") if _holds_off(monkeypatch, lambda: cl.get(p, headers=itself))] == []
     assert _holds_off(monkeypatch, lambda: cl.put("/api/settings", json={"cloud_interval_hours": 6}, headers=itself))      # a change never is

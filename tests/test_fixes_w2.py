@@ -74,8 +74,7 @@ def test_a_browser_signed_out_from_elsewhere_forgets_what_it_kept(cl):
     # Any request that is turned away: forget, then the sign-in page. Only on the NAS's own answer (it says
     # needs_password: false), not on a 401 from something in front of the NAS that wants a sign-in of its own.
     out = _src("signed-out.ts")
-    assert re.findall(r"^import\b.*$", out, re.M) == ['import { FORGET, dropOld, oldSignedOut, tellOld } from "./before";']   # the sign-in page is a small bundle of its own
-    assert not re.search(r"^import\b", _src("before.ts"), re.M)
+    assert not re.search(r"^import\b", out, re.M)   # the sign-in page is a small bundle of its own
     assert '"nasby-offline"' in out and '"nasby-pages-v1"' in out and 'postMessage("signed-out")' in out
     turned = _part(out, "export async function toSignIn(", "\n}")
     assert "if (d?.needs_password === false) await signedOut();" in turned
@@ -138,12 +137,10 @@ def test_signing_out_clears_the_conversation_the_searches_and_the_signature():
     assert 'const RECENT = "recentSearches"' in _src("search.ts") and 'ls("sign", ' in _src("pdf.ts")
     assert 'ls("renamePattern", pat.value)' in _src("rename.ts")      # and one more thing somebody typed
     out = _src("signed-out.ts")
-    gone = _part(out, "async function forget()", "\n/** Somebody signed out on a page")     # forget() and signedOut()
+    gone = _part(out, "async function forget()", "\n/** Somebody has just signed in")     # forget() and signedOut()
     assert 'sessionStorage.removeItem("nasby.chat")' in gone
-    # by both names: ls() in dom.ts still reads the ones from before 0.1.0, so an old signature would come back
     assert 'const THEIRS = ["recentSearches", "sign", "renamePattern"]' in out
-    assert 'localStorage.removeItem("nasby." + k)' in gone and "await dropOld(THEIRS);" in gone
-    assert 'const PREFIXES = ["onenas.", "hub."];' in _src("before.ts") and "localStorage.removeItem(from + k)" in _src("before.ts")
+    assert 'localStorage.removeItem("nasby." + k)' in gone
     # how the app looks in this browser is nobody's secret, and stays
     assert not re.search(r"\.clear\(\)|mode|accent|layout", gone)
     # an answer that is still arriving in Ask as someone signs out doesn't put the conversation back

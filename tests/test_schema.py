@@ -40,25 +40,6 @@ def test_upgrade_from_an_old_schema_drops_source_and_keeps_files():
         assert c.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 1
 
 
-def test_settings_saved_before_the_rename_keep_working():
-    """The password and the "open Nasby at" address were saved as hub_* before 0.1.0."""
-    reset_db()
-    import psycopg
-    from psycopg.types.json import Jsonb
-    from nasby import auth, config, db
-    db.init()
-    h = auth.hash_password("Correct-Horse-42-Battery")
-    with psycopg.connect(config.DATABASE_URL, autocommit=True) as pc:
-        pc.execute("DELETE FROM settings WHERE key IN ('password_hash', 'onenas_url')")
-        pc.execute("INSERT INTO settings (key, value) VALUES ('hub_password_hash', %s), ('hub_url', %s)",
-                   (Jsonb(h), Jsonb("http://nas.local:8484")))
-    db.init(); db.init()
-    with db.connect() as c:
-        keys = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM settings")}
-    assert keys["password_hash"] == h and keys["nasby_url"] == "http://nas.local:8484"
-    assert "hub_password_hash" not in keys and "hub_url" not in keys
-
-
 def test_failed_raw_files_are_retried_once_not_on_every_start():
     reset_db()
     from nasby import db

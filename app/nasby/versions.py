@@ -20,52 +20,43 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import accounts, activity, before, config, db, delivery, extract, sensitive, storage
+from . import accounts, activity, config, db, delivery, extract, scanner, sensitive, storage
 
 log = logging.getLogger("nasby.versions")
 router = APIRouter()
 
 KINDS = ("pdf", "document", "spreadsheet", "presentation", "finance")
-DIR = before.VERSIONS            # the scanner skips anything named like that (before.HIDDEN)
+DIR = ".nasby-versions"          # the scanner skips anything named like that (scanner.HIDDEN)
 
 
 def _store():
-    """Where new copies go. An older Nasby's folder that isn't renamed yet goes on being used while it's the only one, so
-    that it still can be (before.rename_versions)."""
-    new, old = (os.path.join(config.DATA_ROOT, d) for d in (DIR, before.OLD_VERSIONS))
-    return os.path.join(old if os.path.lexists(old) and not os.path.lexists(new) else new, "objects")
+    return os.path.join(config.DATA_ROOT, DIR, "objects")
 
 
-def _stores() -> list[str]:
-    """Every place with copies in it: the new folder, and an older Nasby's beside it when both are there."""
-    return [os.path.join(config.DATA_ROOT, d, "objects") for d in (DIR, before.OLD_VERSIONS)]
-
-
-def obj_path(h: str, ext: str | None, store: str = "") -> str:
-    return os.path.join(store or _store(), h[:2], h + (ext or ""))
+def obj_path(h: str, ext: str | None) -> str:
+    return os.path.join(_store(), h[:2], h + (ext or ""))
 
 
 def _kept(h: str, ext: str | None) -> str:
     """Where the kept copy with this checksum is. Copies are named with the ending the file had when they
     were kept, and it can have been renamed to another since (notes.txt to notes.md): then it's the copy
     with this checksum under whichever ending."""
-    for store in _stores():
-        src = obj_path(h, ext, store)
-        if os.path.isfile(src):
-            return src
-        d = os.path.dirname(src)
-        for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
-            if os.path.splitext(f)[0] == h and os.path.isfile(os.path.join(d, f)):
-                return os.path.join(d, f)
-    return obj_path(h, ext)
+    src = obj_path(h, ext)
+    if os.path.isfile(src):
+        return src
+    d = os.path.dirname(src)
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+        if os.path.splitext(f)[0] == h and os.path.isfile(os.path.join(d, f)):
+            return os.path.join(d, f)
+    return src
 
 
 def _save_object(full: str, h: str, ext: str | None) -> bool:
     """Copy the file into the store unless that content is there already. False if the file changed
     while it was copied (it's saved next time round)."""
-    if any(os.path.exists(obj_path(h, ext, store)) for store in _stores()):
-        return True
     dst = obj_path(h, ext)
+    if os.path.exists(dst):
+        return True
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(dst), prefix=".tmp-")
     try:
@@ -126,15 +117,15 @@ def _not_its_own(conn) -> float:
 def collect(conn) -> int:
     """Delete stored copies no version points to any more (their file was deleted, or pruned). A file that's in
     the Trash still has its versions (organize.keep)."""
-    roots = [r for r in _stores() if os.path.isdir(r)]
+    root = _store()
     from . import changes
-    if not roots or changes.held(conn):
+    if not os.path.isdir(root) or changes.held(conn):
         return 0
     # asked in one go: a file on its way into or out of the Trash is in one of the two at any moment
     keep = {r["hash"] for r in conn.execute("""SELECT hash FROM file_versions UNION
                                                SELECT v->>'hash' FROM trash_kept, jsonb_array_elements(linked->'file_versions') v""")}
     n, older = 0, _not_its_own(conn)
-    for d in (os.path.join(root, sub) for root in roots for sub in os.listdir(root)):
+    for d in (os.path.join(root, sub) for sub in os.listdir(root)):
         for f in os.listdir(d) if os.path.isdir(d) else ():
             if f.startswith(".tmp-") and time.time() - os.path.getmtime(os.path.join(d, f)) < 3600:
                 continue
@@ -162,13 +153,6 @@ def run_batch(conn, limit=100) -> int:
     return n
 
 
-def rename_folder() -> bool:
-    """An older Nasby's folder gets its new name, but not during an update: one that fails goes back to a version that
-    knows only the old one."""
-    from . import updates
-    return not updates.running() and before.rename_versions(config.DATA_ROOT)
-
-
 def start(every=120):
     """A thread in the web container: copy new versions, and once a day tidy the store."""
     def run():
@@ -179,7 +163,6 @@ def start(every=120):
                 with db.connect() as c:
                     config.refresh(c)
                     from . import tasks
-                    rename_folder()                               # also once a drive is back that was away at the start
                     n = tasks.run("versions", run_batch, c)
                     if time.time() - last_collect > 24 * 3600:
                         prune(c)
@@ -257,7 +240,7 @@ def _set_aside(tmp: str, store: str) -> str:
         return ""
     name = os.path.basename(tmp)
     try:
-        os.rename(tmp, os.path.join(store, name.replace(before.HIDDEN[0], ".tmp-", 1)))
+        os.rename(tmp, os.path.join(store, name.replace(scanner.HIDDEN, ".tmp-", 1)))
         return ""
     except OSError:
         pass

@@ -1,9 +1,7 @@
 // Runs in <head>, before the page paints, so it never flashes the wrong colors:
 // applies the saved light/dark mode and accent. The app keeps them up to date afterwards (appearance.ts).
-import { carryStorage } from "./before";
 
 (function () {
-  carryStorage();       // first: what follows, and the whole app, reads the new names
   const d = document.documentElement;
   let mode = "auto", accent: Record<string, Record<string, string>> | null = null;
   try {

@@ -28,7 +28,7 @@ from typing import Any, Callable, Iterator
 import psycopg
 from psycopg import OperationalError
 
-from . import accounts, before, config, db, memo, own
+from . import accounts, config, db, memo, own
 
 log = logging.getLogger("nasby.organize")
 
@@ -476,7 +476,6 @@ def _same_file(a_rel, b_rel):
 
 # ---------------------------------------------------------------- on the disk
 TMP = ".nasby-moving-"          # and the note's number: a hidden folder beside the new place, with a copy that isn't finished in it
-TMPS = tuple(h + "moving-" for h in before.HIDDEN)      # and what a move was called that the update cut in two
 BETWEEN = "-name"               # and this after it: what something of yours is called for a moment, when only the spelling of its name changes
 CHUNK = 4 * 1024 * 1024
 # What a disk answers when something can't be moved in one step: the new place is on another drive, or this one can't
@@ -1064,15 +1063,11 @@ def _tmp(m: dict[str, Any], beside: str) -> str:
     return os.path.join(os.path.dirname(beside), f"{TMP}{m['id']}")
 
 
-def _tmps(m: dict[str, Any], beside: str) -> list[str]:
-    """Every name that what _tmp says can be under: today's, and an older Nasby's."""
-    return [os.path.join(os.path.dirname(beside), f"{t}{m['id']}") for t in TMPS]
-
-
 def _waits(m: dict[str, Any]) -> str | None:
     """Where it is when it has neither its old name nor its new one: only the spelling was to change, and that stopped half way
     (_respell). No list shows it there, and scans leave it out."""
-    return next((at for at in (t + BETWEEN for t in _tmps(m, _full(m["from_path"]))) if os.path.lexists(at)), None)
+    at = _tmp(m, _full(m["from_path"])) + BETWEEN
+    return at if os.path.lexists(at) else None
 
 
 def _looked(m: dict[str, Any], look: Callable[[str], Any]) -> None:
@@ -1636,8 +1631,7 @@ def _settle(conn, m: dict[str, Any], away: set[str], now: bool) -> str | None:
     if off and (what in ("original", "unconvert") or not (there or now and here and not _some_gone(conn, src))):
         return None
     for end in (src, dst):
-        for tmp in _tmps(m, _full(end)):
-            _discard(tmp)
+        _discard(_tmp(m, _full(end)))
     if what == "original":
         return _settle_original(conn, m, here, there)
     if here and there and m["size"] is not None and os.lstat(_full(dst)).st_size == m["size"] != os.lstat(_full(src)).st_size and _one_drive(src, dst):

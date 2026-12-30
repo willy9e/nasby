@@ -3,7 +3,7 @@ import pytest
 
 from test_accounts_files import nas  # noqa: F401  (a fixture)
 
-APP = {"User-Agent": "OneNAS-iOS/0.29.1"}
+APP = {"User-Agent": "Nasby-iOS/0.29.1"}
 
 
 def _make(nas, headers=None, **more):  # noqa: F811

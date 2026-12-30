@@ -70,8 +70,35 @@ def test_saved_keys_only_go_to_their_saved_servers(monkeypatch):
 def test_example_database_password_is_refused(monkeypatch):
     import pytest
     from nasby import config, db
-    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://onenas:change-me@db:5432/onenas")
+    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://nasby:change-me@db:5432/nasby")
     with pytest.raises(SystemExit, match="example value"):
         db.check_password()
-    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://onenas:9f8e7d6c5b4a@db:5432/onenas")
+    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://nasby:9f8e7d6c5b4a@db:5432/nasby")
     db.check_password()
+
+
+def test_nasbys_folder_among_the_files_is_left_alone(tmp_path, monkeypatch):
+    """The folder that's organized can have it inside. None of it gets onto the lists, and nothing counts as deleted."""
+    from nasby import changes, config, db, own, scanner
+    reset_db()
+    db.init()
+    monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "EXCLUDE", [])
+    monkeypatch.setattr(config, "MASS_CHANGE", 1)
+    inside = tmp_path / "docker/nasby"
+    for f in ("state/x.json", "backups/nasby-1.dump", "postgres/base/1", "cache/a.jpg", "app/main.py", ".env"):
+        (inside / f).parent.mkdir(parents=True, exist_ok=True)
+        (inside / f).write_text("ours")
+    (tmp_path / "docker/other").mkdir()
+    for f in ("docker/other/theirs.txt", "mine.txt"):
+        (tmp_path / f).write_text("x")
+    for k, v in (("STATE_DIR", inside / "state"), ("BACKUPS_MOUNT", inside / "backups"), ("NAS_ROOT", "/vol"), ("APPDATA", "/vol/docker"),
+                 ("NASBY_FOLDER", "nasby"), ("BACKUP_DIR", "/vol/docker/nasby/backups")):
+        monkeypatch.setenv(k, str(v))
+    for _ in range(2):
+        with db.connect() as c:
+            scanner.scan(c)
+            assert own.holds(c, "docker") and own.has("docker/nasby") and own.has("docker/nasby/backups")
+            assert [r["path"] for r in c.execute("SELECT path FROM items ORDER BY path")] == ["docker/other/theirs.txt", "mine.txt"]
+            assert changes.watch(c) is None
+            assert c.execute("SELECT count(*) AS n FROM file_events WHERE kind <> 'added'").fetchone()["n"] == 0

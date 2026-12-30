@@ -182,7 +182,7 @@ def test_a_settings_file_doesnt_open_private_files_to_everybody(cl, monkeypatch)
     _account(cl, "Ann")
     bob, diary = _account(cl, "Bob", "viewer"), _file("Users/Ann/diary.txt")
     load = lambda **settings: cl.post("/api/config-backup/restore", json={"password": TEST_PASSWORD, "parts": ["settings"],
-                                      "file": {"format": "onenas-settings", "version": 1, "settings": settings}})
+                                      "file": {"format": "nasby-settings", "version": 1, "settings": settings}})
     r = load(homes_folder="Homes", about="Our NAS")
     assert bob.get(f"/api/file/{diary}").status_code == 404 and config.HOMES_FOLDER == "Users"
     assert r.status_code == 200 and cl.get("/api/settings").json()["values"]["about"] == "Our NAS"      # and the rest of it is loaded

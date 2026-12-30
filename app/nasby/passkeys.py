@@ -204,5 +204,5 @@ def login_finish(request: Request, response: Response, body: dict = Body(...)):
         if row["user_id"]:
             c.execute("UPDATE users SET last_login = now() WHERE id = %s", (row["user_id"],))
         activity.log("signin", f"Signed in with a passkey ({row['name']})", request, conn=c, who=row["uname"] or "")
-    auth.set_cookie(response, token, _secure(request), request)
+    auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
