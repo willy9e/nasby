@@ -149,7 +149,8 @@ def test_each_account_is_counted_only_what_it_sees(cl):
     everything = {"2025-06": 1, "2025-05": 1, "2025-04": 1}
     for name in ("Ada", "Ed"):
         who = _signin(name)
-        assert _months(who) == everything, name
+        # An Admin sees the home folders too, an Editor not another person's; nobody but the owner the locked one
+        assert _months(who) == ({**everything, "2025-02": 1} if name == "Ada" else everything), name
         _agree(who)
     kit = _signin("Kit")                    # kept to a folder: it has no Photos, and so no counts either
     assert kit.get("/api/photos/nas/months").status_code == kit.get("/api/photos/nas?month=2025-06").status_code == 403
