@@ -16,7 +16,6 @@ import logging
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
-from urllib.parse import unquote
 
 import requests
 
@@ -158,28 +157,20 @@ def _send_push(title, body, path, event, priority):
             went = push.to(c, "owner", title, body, path, event, priority)
     except Exception as e:
         raise NotifyError(f"Couldn't send to your devices ({type(e).__name__})")
-    if all(why for _, why in went):
-        raise NotifyError("; ".join(f"{name}: {why}" for name, why in went) or "None of your devices gets notifications now")
+    if all(why for _, why in went):         # without the devices' names: an Admin reads this too
+        reasons = "; ".join(dict.fromkeys(why for _, why in went))
+        raise NotifyError(f"None of them took it: {reasons}" if reasons else "None of them gets notifications now")
 
 
 def tell_account(who, title, body, path="", event="test") -> None:
-    """For an account that isn't the owner: to its own devices only, in words made for it. Nothing is kept for later and
-    nothing is raised. A locked folder isn't named to it, in the words or in the page they open."""
-    from . import accounts, locked, push
+    """For an account that isn't the owner: to its own devices only. Nothing is kept for later and nothing is raised. Hand it
+    only words that are the account's own: nothing is filtered here. Looking for locked folders' names in what an account
+    typed itself (a link's title, its browser's name) would tell it whether a guess is one."""
+    from . import push
     if who == "owner":
         return
     try:
         with db.connect() as c:
-            u = accounts.by_key(c, who)
-            if u is None:
-                return
-            before = accounts.CURRENT.set(u)         # unsaid() goes by whoever this is for
-            try:
-                title = locked.unsaid(c, title) or "Nasby"
-                body = locked.unsaid(c, body) or "Open Nasby to see it."
-                path = path if locked.unsaid(c, unquote(path)) else ""
-            finally:
-                accounts.CURRENT.reset(before)
             push.to(c, who, title, body, path, event)
     except Exception as e:
         log.warning("no notification for %s: %s", who, type(e).__name__)
@@ -197,19 +188,22 @@ def account_signins(conn) -> list[tuple[str, str, str]]:
         "SELECT id, name FROM users WHERE 'user:' || id IN (SELECT who FROM push_devices)").fetchall()}
     if not theirs:
         return []
-    rows = conn.execute("SELECT id, kind, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s "
+    rows = conn.execute("SELECT id, at, kind, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s "
                         "AND kind IN ('signin', 'signin_failed') AND who <> '' ORDER BY id LIMIT 500", (int(last), top)).fetchall()
+    # the history goes by name, and a removed account's name may be another's now: only what's since this one was made is its own
+    made = {f"user:{r['id']}": r["created_at"] for r in conn.execute("SELECT id, created_at FROM users").fetchall()}
     out: list[tuple[str, str, str]] = []
     wrong: dict[str, int] = {}
     for r in rows:
         who = theirs.get(r["who"].lower())
-        if not who:
+        if not who or r["at"] < made[who]:
             continue
         if r["kind"] == "signin_failed":
             wrong[who] = wrong.get(who, 0) + 1
             continue
         seen = conn.execute("""SELECT 1 FROM activity WHERE kind = 'signin' AND id < %s AND agent IS NOT DISTINCT FROM %s
-                               AND who = %s AND at > now() - interval '180 days' LIMIT 1""", (r["id"], r["agent"], r["who"])).fetchone()
+                               AND who = %s AND at >= %s AND at > now() - interval '180 days' LIMIT 1""",
+                            (r["id"], r["agent"], r["who"], made[who])).fetchone()
         if not seen:
             out.append((who, f"New sign-in to your account from {r['agent'] or 'an unknown browser'}",
                         f"{r['detail']}, from {r['ip'] or 'an unknown address'}. If this wasn't you, sign it out and change your password."))
@@ -513,6 +507,14 @@ def tell(title, body, path="", event="test", priority="default") -> str:
 
 def run(conn, now=None):
     """Called by the worker every few minutes. Returns how many of the owner's messages went out."""
+    now = now or datetime.now()
+    try:
+        return _owner_round(conn, now)          # first: what others' devices take doesn't delay it, nor move the summary's hour
+    finally:
+        _account_round(conn)
+
+
+def _account_round(conn) -> None:
     theirs: list[tuple[str, str, str]] = []
     try:
         with conn.transaction():
@@ -523,9 +525,11 @@ def run(conn, now=None):
         log.warning("no sign-in alerts for the accounts in this round: %s", e, exc_info=True)
     for who, title, body in theirs:             # once they're written down as told
         tell_account(who, title, body, "#/settings/security", "signin")
+
+
+def _owner_round(conn, now) -> int:
     if not enabled():
         return 0
-    now = now or datetime.now()
     keep = lambda left: db.set_state(conn, "notify_unsent", json.dumps([[*m[:5], m[5] or now.timestamp()] for m in left]))
     # What there is to tell, that it's told, and that it has yet to go out are written down together, or not at all: when
     # the database went away while the alerts were made, those made by then counted as told and never came

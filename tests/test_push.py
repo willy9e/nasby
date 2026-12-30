@@ -450,16 +450,111 @@ def test_an_account_hears_of_sign_ins_to_its_own(nas):
     auth.reset_limits()
 
 
-def test_a_sign_in_alert_names_no_locked_folder(nas):
-    from nasby import db, notify
-    lim, _ = account(nas, "Lim", "viewer", ["Shared"])
+def test_an_account_cant_test_a_guess_at_a_locked_folders_name(nas):
+    from nasby import db, notify, uploads
+    lim, who = account(nas, "Lim", "editor", ["Shared"])
     add(lim, web("lim"))
     db.set_state(nas.c, "locked_folders", json.dumps(["Vault"]))
     notify.run(nas.c)
     sign_in("Lim", "Vault")                             # what a program calls itself ends up in the alert
     notify.run(nas.c)
-    [(_, said)] = heard("lim")
-    assert "Vault" not in json.dumps(said) and said["title"] == "Nasby"
+    assert heard("lim")[0][1]["title"] == "New sign-in to your account from Vault"
+    uploads._tell(nas.c, _link(nas, who, "Shared/Vault") | {"title": "Vault"}, "Vault")      # another folder, their own words
+    said = heard("lim")[-1][1]
+    assert said["body"] == "Vault is sending files through “Vault”. They're in Shared/Vault." and said["path"] == "#/browse/Shared/Vault"
+
+
+def test_the_owner_hears_first_and_neither_round_stops_the_other(nas, monkeypatch):
+    from nasby import db, notify
+    monkeypatch.setattr(notify.analytics, "forecast", lambda c: {"days_left": None})
+    bob, _ = account(nas, "Bob")
+    add(bob, web("bob"))
+    add(nas.owner, web("owner"))
+    notify.run(nas.c, datetime(2027, 1, 5, 12))
+    HOOKS.clear()
+    db.set_state(nas.c, "update_latest", "99.0.0")
+    sign_in("Bob", "curl/8.0")
+    notify.run(nas.c, datetime(2027, 1, 5, 12))
+    order = [d for d, _ in heard()]
+    assert order[0] == "owner" and order[-1] == "bob" and order.count("bob") == 1
+    HOOKS.clear()
+
+    def broken(*a):
+        raise RuntimeError("no")
+    with monkeypatch.context() as m:
+        m.setattr(notify, "alerts", broken)
+        sign_in("Bob", "Firefox/1")
+        with pytest.raises(RuntimeError):
+            notify.run(nas.c, datetime(2027, 1, 5, 12))
+    assert [d for d, _ in heard()] == ["bob"]
+    HOOKS.clear()
+    monkeypatch.setattr(notify, "account_signins", broken)
+    db.set_state(nas.c, "update_latest", "99.1.0")
+    assert notify.run(nas.c, datetime(2027, 1, 5, 12)) >= 1 and "owner" in [d for d, _ in heard()]
+
+
+def test_a_new_account_with_a_removed_ones_name_has_no_history(nas):
+    from nasby import notify
+    _, who = account(nas, "Bob")
+    sign_in("Bob", "curl/8.0")
+    assert nas.owner.delete(f"/api/accounts/{who.split(':')[1]}").status_code == 200
+    bob, _ = account(nas, "Bob")
+    add(bob, web("bob"))
+    notify.run(nas.c)
+    sign_in("Bob", "curl/8.0")                          # the old Bob used it; this one never has
+    notify.run(nas.c)
+    assert [m["title"] for _, m in heard("bob")] == ["New sign-in to your account from curl"]
+
+
+def test_nor_is_it_told_of_the_old_ones_sign_ins(nas):
+    from nasby import notify
+    notify.run(nas.c)
+    _, who = account(nas, "Bob")
+    sign_in("Bob", "curl/8.0")
+    assert nas.owner.delete(f"/api/accounts/{who.split(':')[1]}").status_code == 200
+    bob, _ = account(nas, "Bob")
+    add(bob, web("bob"))
+    notify.run(nas.c)
+    assert "curl" not in json.dumps([m for _, m in heard("bob")])
+
+
+@pytest.mark.parametrize("meanwhile", ["DELETE FROM sessions WHERE token_hash = %s", "UPDATE users SET turned_off = true, disabled = true WHERE %s <> ''",
+                                       "UPDATE push_devices SET session = (SELECT token_hash FROM sessions WHERE user_id IS NULL LIMIT 1), who = 'owner' "
+                                       "WHERE session = %s"])
+def test_a_device_that_loses_its_session_while_others_are_sent_to_hears_nothing(nas, monkeypatch, meanwhile):
+    from nasby import push
+    bob, who = account(nas, "Bob")
+    add(bob, web("first"))
+    add(sign_in("Bob"), web("second"))
+    later = nas.c.execute("SELECT session FROM push_devices ORDER BY id DESC LIMIT 1").fetchone()["session"]
+    post = push._post
+
+    def then(*a, **k):
+        out = post(*a, **k)
+        nas.c.execute(meanwhile, (later,))
+        return out
+    monkeypatch.setattr(push, "_post", then)
+    assert [why for _, why in send(nas, who)] == [""]
+    assert [d for d, _ in heard()] == ["first"]
+
+
+def test_why_no_device_took_it_names_none_of_them(nas):
+    from nasby import notify, selfcheck
+    add(nas.owner, web("fail-one"))
+    add(sign_in_owner(), web("fail-two"))
+    said = [notify.tell("x", "y"), nas.owner.post("/api/notify/test").json()["message"], selfcheck.alerts()["said"]]
+    for text in said:
+        assert "None of them took it: The push service said no (500)" in text and text.count("(500)") == 1
+        assert "Safari" not in text and "testclient" not in text
+
+
+def sign_in_owner():
+    from fastapi.testclient import TestClient
+    from nasby import api, auth
+    auth.reset_limits()
+    cl = TestClient(api.app, headers={"User-Agent": MAC})
+    assert cl.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
+    return cl
 
 
 def _link(nas, who, folder, n=1):

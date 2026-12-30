@@ -206,13 +206,16 @@ def to(conn, who: str, title: str, body: str, path: str, event: str, priority: s
     """Sends to every device of `who`. Hands back (name, why it didn't get it or "") for each. Never raises for one."""
     payload, out = _message(title, body, path, event), []
     for d in devices(conn, who):
+        same = (d["id"], d["session"], d["endpoint"])       # only this row: it may be registered anew meanwhile
+        # the ones before it took their time: signed out, turned off or handed on since, it hears nothing
+        if not conn.execute(f"SELECT 1 {_LIVE} AND d.id = %s AND d.session = %s AND d.endpoint = %s", (who, *same)).fetchone() \
+                or accounts.by_key(conn, who) is None:
+            continue
         try:
             why = (webpush(conn, d, payload, priority == "high") if d["kind"] == "web" else relay(d, payload, priority == "high"))
         except Exception as e:                      # its text may have the address or the key in it
             why = f"Couldn't make the message for it ({type(e).__name__})"
         name = d["name"] or "a device"
-        # only the row that was sent to: it may have been registered anew meanwhile
-        same = (d["id"], d["session"], d["endpoint"])
         if why == GONE:
             conn.execute("DELETE FROM push_devices WHERE id = %s AND session = %s AND endpoint = %s", same)
         elif why:

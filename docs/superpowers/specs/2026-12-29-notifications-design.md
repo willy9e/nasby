@@ -60,7 +60,7 @@ decrypts it and puts the real text in. A tap opens the screen for the alert's pa
 - The owner's devices are one more place for every alert, beside ntfy and the others: same kinds (`notify_events`), same once-only rules,
   same keeping when no place took it. Alerts are now made when the owner has a device even if no other place is set up.
 - Another account's devices get only: a new sign-in or a run of wrong passwords on **their own** account, and "Files arrived" for an upload
-  link **they** made. The texts are made for them and pass `locked.unsaid`.
+  link **they** made. The texts are made for them: a folder is named only when it is in their reach and not locked. Words they typed\n  themselves (a link's title, a browser's name) are not searched for locked folders' names, which would answer a guess.
 - Everybody can send a test to their own devices.
 
 **Settings → Notifications** (web group `notifications`, under "You", after Personalize; the same in the app):

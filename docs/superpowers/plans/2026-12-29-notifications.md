@@ -77,7 +77,7 @@ Files: `app/nasby/push.py` (new), `notify.py`, `schema.sql`, `db.py`, `config.py
      `enabled()`, `run()`, `tell()`, keeping, `/api/notify/test` and `selfcheck` work unchanged. `channels()` has no connection today: open
      one inside, and keep it cheap (one indexed query); `run()` calls it every five minutes.
    - `tell_account(who, title, body, path, event)`: for an account other than the owner. Sends to its devices only, nothing kept, nothing
-     raised, and the text goes through `locked.unsaid(conn, text, shut=…, admin=False)` for that account first.
+     raised. It filters nothing: callers hand it only words that are the account's own. The folder in "Files arrived" is judged by\n     `in_scope` and `locked.is_locked`; words the account typed are never searched for locked names, which would answer a guess.
    - `signin_alerts`: besides the owner's message, one for the account concerned when it isn't the owner: "New sign-in to your account
      from {agent}" / "{n} wrong passwords were tried on your account", path `#/settings/security`. Same once-only bookkeeping, so it
      isn't sent twice.
@@ -106,7 +106,7 @@ Ruled out: a new Python package; storing alert text per device; changing what th
 Files: `app/nasby/static/sw.js`, `app/web/src/push.ts` (new), `settings.ts`, `connections.ts`, `settings-search.ts`, `main.ts`, `signed-out.ts`,
 `router.ts`/`main.ts` (the bell's toast), `app/nasby/static/app.css` only if a rule is really missing.
 
-1. `sw.js`: `push` → `showNotification(title, {body, data: {path}, tag: event, icon})`; a push that can't be read shows "Nasby / Something
+1. `sw.js`: `push` → `showNotification(title, {body, data: {path}, icon})`; a push that can't be read shows "Nasby / Something
    new on your NAS". `notificationclick` → focus an open Nasby window and tell it to go to `path` (a `message` it handles in `main.ts`), or
    `clients.openWindow("/" + path)`. On the existing `"signed-out"` message: `registration.pushManager.getSubscription()` → `unsubscribe()`.
 2. `push.ts`: `state()` → `"on" | "off" | "blocked" | "insecure" | "unsupported"`; `turnOn()` (ask permission, subscribe with the key from

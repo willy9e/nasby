@@ -234,9 +234,10 @@ def _tell(conn, link, who: str) -> None:
         return
     said = f"{who or 'Someone'} is sending files through “{link['title']}”. They're in {folder}."
     page = "#/browse/" + "/".join(quote(p) for p in folder.split("/"))
-    # the maker's words: the folder only if that account can see it, else the link's name alone
+    # The maker's words: the folder only if it's in that account's reach and not locked, else the link's name alone. Only the
+    # folder is judged: the title and the sender are words somebody typed, and hiding them would answer a guess at a name
     to_maker, its_page = said, page
-    if account and not (accounts.in_scope(folder, u=maker) and locked.unsaid(conn, said, admin=True) and locked.unsaid(conn, folder, admin=True)):
+    if account and (not accounts.in_scope(folder, u=maker) or locked.is_locked(conn, folder)):
         to_maker, its_page = f"Files are arriving through “{link['title']}”.", ""
 
     def go():
