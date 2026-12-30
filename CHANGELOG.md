@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- iPhone and iPad app: "Sign out" reacts wherever you tap its row, in Settings and in Your account. Only its words and its icon did.
+
 ## 0.42.1 - 2026-12-29
 
 ### Repaired

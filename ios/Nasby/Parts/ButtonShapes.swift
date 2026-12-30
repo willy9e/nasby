@@ -1,7 +1,7 @@
 import SwiftUI
 
 // iOS's "Button Shapes" (Settings, Accessibility, Display & Text Size) draws a big capsule behind every button that has no style
-// of its own. Rows, menus and the bar have no room for that. Everything here does nothing while the setting is off.
+// of its own. Rows, menus and the bar have no room for that. Everything here but `wholeRow` does nothing while the setting is off.
 
 /// A list's rows that do something, without the capsule: iOS underlines their words instead, as it does for any plain button.
 /// A button with a style of its own keeps it.
@@ -32,6 +32,10 @@ private struct RowButton: PrimitiveButtonStyle {
 }
 
 extension View {
+    /// For a button that's a row by itself: it reacts as far as the row goes, and not only on its words. iOS's lists do that by
+    /// themselves, but not for rows that were taken apart for the columns (`CardForm`, `CardList`).
+    func wholeRow() -> some View { buttonStyle(RowButton()) }
+
     /// For a menu on a page, whose label is a chip, a mark or a few words. iOS would draw its capsule round all of the finger's room,
     /// over what stands beside it. A chip has a shape of its own; bare words (`isWords`) are underlined instead.
     func ownShape(isWords: Bool = false) -> some View { modifier(OwnShape(isWords: isWords)) }
