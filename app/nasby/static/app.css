@@ -1346,7 +1346,8 @@ body.hasplayer .tlrail{bottom:110px}
 }
 
 /* Photos: the viewer */
-html.viewing,html.viewing body{overflow:hidden}
+/* not body as well: it's one screen high, and the page behind would lose its place */
+html.viewing{overflow:hidden}
 .vw{position:fixed;inset:0;z-index:60;background:#0b0b0d;color:#f3f2f5;display:grid;grid-template:"t" auto "m" minmax(0,1fr) "s" auto/minmax(0,1fr);color-scheme:dark;--ink:#f3f2f5;--muted:#a19fa9;--line:#2c2a31;--field:#222126;--card:#19181d;--accent:#a2b2fd;outline:0}
 .vw.withinfo{grid-template:"t i" auto "m i" minmax(0,1fr) "s i" auto/minmax(0,1fr) auto}
 .vw [hidden]{display:none!important}

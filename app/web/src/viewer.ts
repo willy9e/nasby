@@ -23,6 +23,8 @@ export interface Viewing {
   closed?: (key: string) => void;
   /** This one was moved to the Trash */
   gone?: (key: string) => void;
+  /** This one was put back from there. Whether the page sees to it itself: else it's drawn anew */
+  back?: (key: string) => boolean;
 }
 
 const SHOWABLE = /\.(jpe?g|png|gif|webp|avif|bmp)$/i;      // what a browser shows from the file itself; HEIC and RAW keep the large preview
@@ -421,8 +423,10 @@ function make(v: Viewing, asked: Set<string>) {
     offerUndo(path, !!s.live, () => {
       removed.delete(s.key);
       // The page's list may have let go of it: then it's drawn anew once the viewer is closed
-      if (dead) { render(); return; }
-      redraw = true; restored.push({ shot: s, after: before }); key = s.key; show();
+      const seenTo = v.back?.(s.key) ?? false;
+      if (dead) { if (!seenTo) render(); return; }
+      if (!seenTo) redraw = true;
+      restored.push({ shot: s, after: before }); key = s.key; show();
     });
   });
 
@@ -568,6 +572,7 @@ function make(v: Viewing, asked: Set<string>) {
     if (dead) return;
     dead = true; open = null;
     const at = key;
+    history.scrollRestoration = restores;
     stopMedia(); sizes.disconnect();
     removeEventListener("keydown", keys, true); removeEventListener("popstate", onPop); removeEventListener("hashchange", onHash);
     box.remove(); document.documentElement.classList.remove("viewing");
@@ -583,6 +588,9 @@ function make(v: Viewing, asked: Set<string>) {
     return new Promise<void>(done => { popped = () => done(); byHand = user; history.back(); });
   }
 
+  // The page scrolls to where one got, not the browser back to where one began
+  const restores = history.scrollRestoration;
+  history.scrollRestoration = "manual";
   history.pushState({ viewer: true }, "");
   addEventListener("keydown", keys, true); addEventListener("popstate", onPop); addEventListener("hashchange", onHash);
   document.documentElement.classList.add("viewing");

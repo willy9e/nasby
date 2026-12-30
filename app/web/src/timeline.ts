@@ -523,15 +523,19 @@ export async function showTimeline(o: TimelineOpts) {
       draw();
       body.querySelector<HTMLElement>(`.ph[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
     };
+    const left = new Map<string, string>();
     const gone = (k: string) => {
       const f = find(k); if (!f) return;
       const b = blocks[f[0]]!;
+      left.set(k, b.month);
       S.sel.delete(Number(b.items[f[1]]!.id));
       steady(() => { b.items.splice(f[1], 1); b.n--; layout(b); draw(); });
       current = -1; heading(); drawRail();
       if (!live().length) none();
     };
-    const v: Viewing = { shots, at: key, more, closed, gone };
+    // Put back: its month is asked for again, and the page stays where it is
+    const back = (k: string) => { const m = left.get(k); if (dead || !m || !live().length) return false; void changed(new Set([m])); return true; };
+    const v: Viewing = { shots, at: key, more, closed, gone, back };
     if (slides) slideshow(v); else openViewer(v);
   }
 
