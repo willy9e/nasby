@@ -31,6 +31,9 @@ struct HomeView: View {
     /// What's gone on with from "Carry on".
     @State private var desk = GoingDesk()
     @State private var problem: String?
+    #if os(macOS)
+    @Environment(\.macShell) private var shell
+    #endif
 
     struct Home {
         var due: [Due]
@@ -56,7 +59,11 @@ struct HomeView: View {
     /// Room for the first letters of a file's name, whatever size the type is.
     @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 64
     private var edge: CGFloat { Space.edge }
+    #if os(macOS)
+    private var gap: CGFloat { MacWeb.gap }
+    #else
     private var gap: CGFloat { Space.gap }
+    #endif
 
     var body: some View {
         LoadedView(state: home, retry: loadAll) { home in
@@ -69,19 +76,32 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: gap) {
                     SetUpCard()
                     if !needs.isEmpty {
+                        #if os(macOS)
+                        MacNeedsYou(rows: needs, hold: hold, review: home.review, locked: locked, carryingOn: carryingOn,
+                                    skipping: skipping, me: session.config?.me, carryOn: carryOn, skip: skipLocked)
+                        #else
                         NeedsYou(rows: needs, hold: hold, review: home.review, locked: locked, carryingOn: carryingOn,
                                  skipping: skipping, me: session.config?.me, carryOn: carryOn, skip: skipLocked)
+                        #endif
                     }
                     BackupNotice()
                     UpdatePieces.Out()
                     // As the web app lays it out: side by side once there's room (an iPhone on its
                     // side, a foldable's inner screen), with what's new running the full width.
+                    #if os(macOS)
+                    // As the web app's: one grid of equal columns, and under it what's new across the page
+                    WebGrid {
+                        ForEach(cards.filter { $0 != .recent && !($0 == .review && leads) }) { card(for: $0, home) }
+                    }
+                    if cards.contains(.recent) { card(for: .recent, home) }
+                    #else
                     FoldedCards {
                         // While something waits and Review leads, it's a row on the card above, not a card here
                         ForEach(cards.filter { !($0 == .review && leads) }) { one in
                             card(for: one, home).spansColumns(one == .recent ? .max : 1)
                         }
                     }
+                    #endif
                     PageLink { HomeCardsView() } label: {
                         Label("Customize Home", systemImage: "slider.horizontal.3").font(.footnote.weight(.medium))
                             .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
@@ -89,10 +109,17 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("customizeHomeHere")
                 }
+                #if os(macOS)
+                .padding(.horizontal, MacWeb.edge)
+                .padding(.top, 18)
+                .padding(.bottom, 40)
+                .environment(\.isWebCard, true)
+                #else
                 .padding(.horizontal, edge)
                 .padding(.top, 4)
                 .padding(.bottom, 28)
                 .pageWidth()
+                #endif
             }
             .pulledDown(itself: true) {
                 // Who this is and what they chose first: which cards there are goes by it
@@ -116,18 +143,16 @@ struct HomeView: View {
                     .id(Space.shared.bar)            // see `PageBar`: iOS measures it once
             }
             #else
-            // The sidebar has the rest of the iPhone's block: here only adding is left of it
+            // The web app's bar: the greeting at the left, and at the right adding, search and who's signed in
             ToolbarItem(placement: .navigation) {
-                HomeHeading(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
-                    .frame(width: 330)
+                MacGreeting(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
             }
             .bare()
             pushApart()
             if let place = session.placeToAdd(session.config?.inbox ?? "your NAS") {
-                ToolbarItem(placement: .automatic) {
-                    Menu { Section("Add to \(place)") { AddMenu(adding: $adding) } } label: { Label("Add", systemImage: "plus") }
-                }
+                ToolbarItem(placement: .automatic) { MacAdd(place: place, adding: $adding) }.bare()
             }
+            MacTopActions(shell: shell, name: session.config?.me.firstName)
             #endif
         }
         .addSheets($adding, folder: session.ownPlaceToAdd)
@@ -363,7 +388,11 @@ struct HomeView: View {
 
     private func recentCard(_ items: [Item]) -> some View {
         // Three across an iPhone held upright, and two with very large type
-        let least = min(150, max(96, nameWidth))
+        #if os(macOS)
+        let least: CGFloat = 110, lines = 1          // .hthumbs: squares of at least 110, a name of one line under each
+        #else
+        let least = min(150, max(96, nameWidth)), lines = typeSize.isAccessibilitySize ? 3 : 2
+        #endif
         return TitledCard(title: "Recently added", to: Route.search(SearchQuery(sort: .newest))) {
             if items.isEmpty {
                 CardEmpty(icon: "folder", text: "Nothing indexed yet. Nasby looks for new files every few minutes.")
@@ -374,7 +403,7 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 ItemThumb(item: item, size: nil)
                                 Text(item.displayName).font(.caption).foregroundStyle(Theme.ink)
-                                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: false).multilineTextAlignment(.leading)
+                                    .lineLimit(lines, reservesSpace: false).multilineTextAlignment(.leading)
                             }
                             .contentShape(Rectangle())
                             .accessibilityElement(children: .combine)
@@ -944,7 +973,11 @@ private struct StorageCard: View {
     var body: some View {
         TitledCard(title: "Storage & backups", to: leads ? Page.status.route : nil, warn: ailing > 0 || damaged > 0 || unchecked) {
             VStack(alignment: .leading, spacing: 12) {
+                #if os(macOS)
+                MacSpace(shares: space, disk: side.disk.flatMap { $0.total > 0 ? $0 : nil })
+                #else
                 SpaceBar(shares: space, disk: side.disk.flatMap { $0.total > 0 ? $0 : nil })
+                #endif
                 line(side.backup.isBad ? "icloud.slash" : "icloud") {
                     Text(side.backup.label).foregroundStyle(side.backup.isBad ? Theme.warn : Theme.ink)
                     Spacer(minLength: 6)

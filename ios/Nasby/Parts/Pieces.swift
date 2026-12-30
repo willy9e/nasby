@@ -261,10 +261,17 @@ struct TitledCard<Link: Hashable, Content: View>: View {
     /// Something on it needs looking at: its edge says so.
     var warn = false
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.isWebCard) private var isWeb
+    #else
+    private var isWeb: Bool { false }
+    #endif
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
-        let edge = Space.edge, gap: CGFloat = Space.shared.isTight ? 9 : 12
+        // The web app's card: 20 above and below what's on it, 22 at the sides
+        let edge: CGFloat = isWeb ? 20 : Space.edge, sides: CGFloat = isWeb ? 22 : Space.edge
+        let gap: CGFloat = Space.shared.isTight && !isWeb ? 9 : 12
         VStack(alignment: .leading, spacing: gap) {
             if let to {
                 // The name is the way to the page behind the card, and a line of small type is too
@@ -280,15 +287,16 @@ struct TitledCard<Link: Hashable, Content: View>: View {
             }
             content
         }
-        .padding(edge)
+        .padding(.vertical, edge)
+        .padding(.horizontal, sides)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(0.5) : Theme.line.opacity(0.7)))
+        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(isWeb ? 0.45 : 0.5) : Theme.line.opacity(isWeb ? 1 : 0.7)))
     }
 
     private func head(leads: Bool) -> some View {
-        let name = Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        let name = Text(title).font(isWeb ? .system(size: 16, weight: .semibold) : .subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
         return HStack(spacing: 6) {
             if let state {
                 Upkeep.NameAndChips { name } chips: {
@@ -300,7 +308,13 @@ struct TitledCard<Link: Hashable, Content: View>: View {
                 Spacer(minLength: 8)
                 if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
             }
-            if leads { Chevron() }
+            if leads {
+                if isWeb {
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                } else {
+                    Chevron()
+                }
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

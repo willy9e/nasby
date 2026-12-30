@@ -226,9 +226,16 @@ final class Theme {
         var color: Color { Color(light: light, dark: dark, strongLight: strongLight, strongDark: strongDark) }
     }
 
+    /// What a page stands on. A Mac's window is the web app's, whose pages stand on its canvas; a phone's on what's
+    /// behind that (--bg).
+    #if os(macOS)
+    nonisolated static let pageLight: UInt32 = 0xffffff, pageDark: UInt32 = 0x131216
+    #else
+    nonisolated static let pageLight: UInt32 = 0xecebee, pageDark: UInt32 = 0x09090b
+    #endif
     /// The web app's, by the names it has for them at the top of app.css.
     nonisolated static let bases = (
-        bg: Base(0xecebee, 0x09090b),
+        bg: Base(pageLight, pageDark),
         card: Base(cardLight, cardDark),
         ink: Base(0x18171c, 0xeeedf1),
         muted: Base(0x68666f, 0x94929c, strong: (0x4c4a53, 0xb8b6c0)),
