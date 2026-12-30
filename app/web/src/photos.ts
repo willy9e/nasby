@@ -1,125 +1,24 @@
-import type { Actions, MapFile, MapPoints, NasPhotos, Params, Photo, PhotoPage, PhotoSearch, PictureHits, PictureState } from "./types";
+import type { Actions, MapFile, MapPoints, Params, Photo, PictureState } from "./types";
 import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPhone, ls } from "./dom";
-import { go, render, renderNav, runsIt } from "./router";
+import { render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref } from "./prefs";
 import { squidWait } from "./squid";
+import { photoBox, showTimeline } from "./timeline";
 
 export async function viewPhotos(params: Params) {
-  const here = onPage("photos", "videos"), kind = params.kind || "";             // "photos" | "videos" | "" (both)
-  const together = S.cfg.media_tabs === "together";
-  const what = kind === "videos" ? "videos" : kind === "photos" ? "photos" : "photos and videos";
-  const base = kind === "videos" && !together ? "videos" : "photos";
-  renderNav(base);
+  const kind = params.kind === "photos" || params.kind === "videos" ? params.kind : "";      // "" is both
+  renderNav("photos");
   const src = pref("photos.source"), nas = src === "nas" || (src === "both" && !S.cfg.immich);
   if (!nas && !S.cfg.immich) { view().innerHTML = `<div class="empty">Immich isn't connected. ${runsIt() ? "Add it in Settings → Photos & media, or choose" : "Choose"} “The NAS's own folders” in this page's options.</div>`; return; }
   const q = params.q || "";
-  const seg = together ? `<div class="segl">${[["", "All"], ["photos", "Photos"], ["videos", "Videos"]].map(([k, l]) =>
-    `<a href="#/photos${k || q ? "?" + new URLSearchParams({ ...(k ? { kind: k } : {}), ...(q ? { q } : {}) }) : ""}" class="${kind === k ? "on" : ""}">${l}</a>`).join("")}</div>` : "";
-  view().innerHTML = `<div class="toolbar phead media"><h2>${kind === "videos" ? "Videos" : "Photos"}</h2>${nas && !S.cfg.pictures ? `<span class="muted count">Photos and videos in the NAS's folders</span>` : `<form class="row grow" id="pform"><input class="grow" name="q" aria-label="Search ${what}" placeholder="${nas ? `Describe ${what}: dog on the beach, red car at night…` : `Search ${what}: beach, birthday, a person's name…`}" value="${esc(q)}" ${nas ? `maxlength="300"` : ""}><button class="primary">Search</button></form>`}${seg}
-    ${q ? `<a href="#/${base}${together && kind ? "?kind=" + kind : ""}" class="small">Back to timeline</a>` : ""}
-    <span class="right row"><label class="psize small muted" title="Thumbnail size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${tileSize()}" data-act="ptile" aria-label="Thumbnail size"></label>${optsButton(base)}</span></div><div id="pbody"></div><div id="psent" style="height:40px"></div>`;
-  applyTileSize();
-  const pf = $maybe("#pform");
-  if (nas && runsIt()) pictureNote();
-  if (nas && !q && !pf) return nasTimeline(kind, what);
-  if (pf) pf.onsubmit = e => { e.preventDefault(); const v = String(new FormData(e.target as HTMLFormElement).get("q") ?? "").trim(); go(base, { ...(together && kind ? { kind } : {}), ...(v ? { q: v } : {}) }); };
-  if (nas) {
-    if (!q) return nasTimeline(kind, what);
-    const r = await firstOnes(api<PictureHits>(`/api/pictures/search?limit=200&kind=${kind}&q=${encodeURIComponent(q)}`));
-    if (!here()) return;
-    $("#pbody").innerHTML = r.items.length ? `<div class="pgrid">${r.items.map(nasTile).join("")}</div>` : `<div class="empty">No ${what} look like that. Try simpler words, like the main thing in the picture.</div>`;
-    return;
-  }
-  S.photoList = [];
-  const k = kind ? "&kind=" + kind : "";
-  if (q) {
-    const r = await firstOnes(api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q) + k));
-    if (!here()) return;
-    const seenQ = new Set<string>();
-    S.photoList = (r.results || []).filter(a => { const key = a.checksum || a.id; if (seenQ.has(key) || !showIt(a)) return false; seenQ.add(key); return true; });
-    $("#pbody").innerHTML = S.photoList.length ? `<div class="pgrid">${S.photoList.map(photoTile).join("")}</div>` : `<div class="empty">${esc(r.error || `No ${what} matched.`)}</div>`;
-    return;
-  }
-  let page = 1, lastMonth = "", grid: HTMLElement | null = null;
-  const body = $("#pbody"), seen = new Set();
-  await byPages(what, async () => {
-    const r = await api<PhotoPage>(`/api/photos/timeline?page=${page}${k}`);
-    if (!here()) return false;                           // another page was opened meanwhile: nothing more is drawn or asked for
-    if (r.error) throw new Error(r.error);
-    for (const a of r.items) {
-      // The same photo twice (a repeat across pages, or an exact copy in Immich) shows once
-      const key = a.checksum || a.id;
-      if (seen.has(a.id) || seen.has(key) || !showIt(a)) continue;
-      seen.add(a.id); seen.add(key);
-      const m = groupLabel(a.taken);
-      // Each month gets one grid, and a page that continues the month adds to that same grid
-      if (m !== lastMonth || !grid) {
-        body.insertAdjacentHTML("beforeend", `<div class="month">${esc(m)}</div><div class="pgrid"></div>`);
-        grid = body.lastElementChild as HTMLElement; lastMonth = m;
-      }
-      grid.insertAdjacentHTML("beforeend", photoTile(a));
-      S.photoList.push(a);
-    }
-    if (r.next) page = r.next;
-    else if (!grid) body.innerHTML = `<div class="empty">No ${what} yet. Has Immich finished scanning your library?</div>`;
-    return !!r.next;
-  });
+  // Until search by what's in a picture is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
+  if (!nas || S.cfg.pictures) photoBox(true, q);
+  await showTimeline({ nas, kind, q, ready: () => { if (nas && runsIt()) void pictureNote(); } });
 }
 
-/** The squid under the heading while the first pictures are on their way, until what this gives back is called. It stands
- *  beside #pbody, which counts what it has got. */
-function waitHere(): () => void {
-  const body = $maybe("#pbody"), box = document.createElement("div");
-  if (body && !body.childElementCount) { box.innerHTML = squidWait(); body.after(box); }
-  return () => box.remove();
-}
-async function firstOnes<T>(asked: Promise<T>): Promise<T> {
-  const done = waitHere();
-  try { return await asked; } finally { done(); }
-}
-
-/** A timeline gets a page at a time: the next one when the marker at its end comes near the screen. `load` draws one, and
- *  says whether there are more. A page can be short (screenshots, repeats and the videos of Live Photos are left out), or
- *  the screen large, and the marker still be near after it. So it's watched anew after each: that says where it is, and
- *  not only when that changes. A page that couldn't be fetched isn't the end: it says so, and tries again when asked to. */
-async function byPages(what: string, load: () => Promise<boolean>) {
-  const end = $("#psent");
-  const more = async () => {
-    io.unobserve(end);
-    const done = waitHere();
-    const r = await load().catch((e: unknown) => ({ why: errText(e) }));
-    done();
-    if (!end.isConnected) return;                // another page was opened meanwhile
-    $maybe("#pfail")?.remove();
-    if (r === true) io.observe(end);
-    else if (r !== false) {
-      end.insertAdjacentHTML("beforebegin", `<div class="empty" id="pfail">${$("#pbody").childElementCount ? "More" : "The"} ${what} couldn't be loaded: ${esc(r.why)}<br><button class="sm" style="margin-top:12px">Try again</button></div>`);
-      const again = $<HTMLButtonElement>("#pfail button");
-      again.onclick = () => { again.disabled = true; again.textContent = "Loading…"; more(); };
-    }
-  };
-  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { rootMargin: "800px" });
-  await more();
-  if (end.isConnected) S.cleanup = () => io.disconnect();
-}
-
-// ---------------------------------------------------------------- Photos' options
-const SHOT = /^(screenshot|screen shot|scr_)|_screenshot/i;
-/** Whether a photo shows, by this account's options (screenshots) */
-const showIt = (a: Photo) => pref("photos.screenshots") || !SHOT.test(a.name || "");
-/** The heading a photo goes under: its day, month or year */
-export function groupLabel(taken: string | null | undefined) {
-  if (!taken) return "Undated";
-  const d = new Date(taken.replace(/Z$|[+-]\d\d:\d\d$/, ""));
-  if (isNaN(d.getTime())) return "Undated";
-  const g = pref("photos.group");
-  return g === "year" ? String(d.getFullYear()) : g === "day" ? d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "long", day: "numeric" })
-    : d.toLocaleDateString(undefined, { year: "numeric", month: "long" });
-}
 const blurred = (sens: boolean | null | undefined) => !!sens && pref("photos.sensitive") === "blur";
 
-/** Photos without Immich: the NAS's own photo and video files, newest first */
 /** A photo or video on the NAS, in a grid */
 export const nasTile = (a: { id: number; name: string; kind: string | null; sensitive?: boolean | null; live_id?: number }) => { const live = a.live_id && pref("photos.live") ? a.live_id : null;
   return `<a href="javascript:void 0" data-act="open" data-id="${a.id}" class="${a.kind === "video" ? "isvid" : ""}${live ? " islive" : ""}${blurred(a.sensitive) ? " sens" : ""}" ${live ? `data-live-src="/api/file/${live}"` : ""} aria-label="${esc(a.name)}">
@@ -137,27 +36,10 @@ async function pictureNote() {
   if (d.downloading) setTimeout(async () => { if ($maybe("#picnote")) { await pictureNote(); const n = await api<PictureState>("/api/pictures").catch(() => null); if (n?.on && n.ready) { S.cfg.pictures = true; render(); } } }, 2500);
 }
 
-async function nasTimeline(kind: string, what: string) {
-  let page = 1, last = "", grid: HTMLElement | null = null;
-  const body = $("#pbody");
-  const qp = `&kind=${kind}&screenshots=${pref("photos.screenshots") ? 1 : 0}&exclude=${encodeURIComponent(pref("photos.exclude").join(","))}`;
-  await byPages(what, async () => {
-    const r = await api<NasPhotos>(`/api/photos/nas?page=${page}${qp}`);
-    for (const a of r.items) {
-      const m = groupLabel(a.taken);
-      if (m !== last || !grid) { body.insertAdjacentHTML("beforeend", `<div class="month">${esc(m)}</div><div class="pgrid"></div>`); grid = body.lastElementChild as HTMLElement; last = m; }
-      grid.insertAdjacentHTML("beforeend", nasTile(a));
-    }
-    if (r.next) page = r.next;
-    else if (!grid) body.innerHTML = `<div class="empty">No ${what} found in the NAS's folders.</div>`;
-    return !!r.next;
-  });
-}
-
 // Blurred (sensitive) photos: the first tap shows it, the next opens it
 document.addEventListener("click", e => {
   const el = (e.target as Element).closest<HTMLElement>(".sens");
-  if (el) { e.preventDefault(); e.stopPropagation(); el.classList.remove("sens"); el.classList.add("unsens"); el.dispatchEvent(new Event("unsens", { bubbles: true })); }
+  if (el && !(e.target as Element).closest(".pick, .picking .ph")) { e.preventDefault(); e.stopPropagation(); el.classList.remove("sens"); el.classList.add("unsens"); el.dispatchEvent(new Event("unsens", { bubbles: true })); }
 }, true);
 
 /** A map pin that remembers its thumbnail, so a group of pins can show one, and whether it's shown blurred */
@@ -329,7 +211,8 @@ export function liveStop(el: HTMLElement | null) {
   let timer: ReturnType<typeof setTimeout> | undefined, held: HTMLElement | null = null;
   document.addEventListener("pointerdown", e => {
     const el = (e.target as Element).closest<HTMLElement>(".islive, .hoverplay");
-    if (!el || (hover && !el.matches(".lbmedia") && e.pointerType === "mouse")) return;
+    // On Photos' own grid a finger held on a photo selects it (timeline.ts): its motion plays in the viewer
+    if (!el || (hover && !el.matches(".lbmedia") && e.pointerType === "mouse") || el.matches(".ph")) return;
     timer = setTimeout(() => { held = el; liveStop(el); livePlay(el, true); }, 280);
   });
   const up = () => { clearTimeout(timer); if (held) { const el = held; setTimeout(() => { liveStop(el); if (held === el) held = null; }, 0); } };

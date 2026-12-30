@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- Photos is one timeline of photos and videos, month by month, with each picture in its own shape. A strip of years at the side jumps to any date, and it stays smooth with a very large library.
+- Videos is a filter on Photos rather than a page of its own.
+- On Photos the search box at the top searches your photos.
+- Photos can be selected on the page, a whole month at once too: add to an album, share, download, move or Trash with Undo.
+
 ## 0.44.2 - 2026-12-30
 
 ### Repaired

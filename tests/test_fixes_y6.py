@@ -384,7 +384,7 @@ def test_a_search_thats_too_long_is_refused_in_words_and_cant_be_typed(cl):
         tag = re.search(rf'<input type="search"[^\n]*{re.escape(name)}[^\n]*', _page(page))[0]         # the box, to the end of its line
         assert tag.count("<input") == 1 and f' value="${{esc(' in tag and f' maxlength="{most[box]}" ' in tag, (box, tag)
     # Photos' one box asks Immich or the NAS: the limit is the NAS's own, for when it's the NAS that's asked
-    assert f'value="${{esc(q)}}" ${{nas ? `maxlength="{most["pform"]}"` : ""}}><button class="primary">Search</button></form>' in _page("photos.ts")
+    assert f'el.maxLength = on ? {most["pform"]} : ' in _page("timeline.ts")          # the box at the top, while on Photos
     # and a list, wherever one still comes from (an address typed by hand, a number that isn't one), is put into words
     dom = _page("dom.ts")
     words = _between(dom, "export function refusal(detail: unknown, or: string): string {", "\n}\n")

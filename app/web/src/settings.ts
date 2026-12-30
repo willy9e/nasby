@@ -25,7 +25,7 @@ import { loadPush, pushHTML } from "./push";
 
 // One line under each page's title in Settings
 export const SET_SUB: Record<string, string> = { welcome: "What Nasby should know about you and your files.", ai: "What Nasby recognizes by itself: what files are about, and who and what is in photos.",
-  immich: "Show your Immich library in Photos, Videos and Map.", organize: "Where things go, and how sure to be.",
+  immich: "Show your Immich library in Photos and Map.", organize: "Where things go, and how sure to be.",
   inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", pushme: "Notifications in this browser and on your phones.", alerts: "What Nasby tells you about, and other places it can send it.",
   connect: "Calendars, Home Assistant, transcripts and photo descriptions.", cloud: "Copy cloud drives onto the NAS.",
   appearance: "Make Nasby yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of Nasby, and how often to look for them." };
@@ -383,10 +383,7 @@ export const WZ: Record<string, () => string> = {
     <div class="field" data-adv><label>The document reader (Tika) while there's nothing to read</label><select data-k="reader_rests" data-bool="1"><option value="true" ${V("reader_rests") !== false ? "selected" : ""}>Stops, and starts again when a file needs it (saves memory; the first file waits half a minute)</option><option value="false" ${V("reader_rests") === false ? "selected" : ""}>Always running</option></select></div>`,
   trashdays: () => `<div class="field"><label>Empty the Trash of things older than (days; 0 keeps everything)</label><input type="number" min="0" max="3650" data-k="trash_days" data-num="1" value="${V("trash_days") ?? 30}" style="max-width:140px"></div>`,
   photoset: () => `<div class="field"><label>Photo folders, not read as documents (one per line)</label><textarea data-k="photo_folders" data-list="lines" rows="4">${esc((V("photo_folders") || []).join("\n"))}</textarea></div>
-    <div class="grid2"><div class="field"><label>Words in photos</label><select data-k="photo_text" data-bool="1"><option value="true" ${V("photo_text") !== false ? "selected" : ""}>Read them, so search finds receipts and signs you photographed</option><option value="false" ${V("photo_text") === false ? "selected" : ""}>Don't</option></select></div>
-      <div class="field"><label>Show them as</label><select data-k="media_tabs">
-        <option value="separate" ${V("media_tabs") !== "together" ? "selected" : ""}>Separate Photos and Videos tabs</option>
-        <option value="together" ${V("media_tabs") === "together" ? "selected" : ""}>One Photos tab with both (filter with All / Photos / Videos)</option></select></div></div>`,
+    <div class="field"><label>Words in photos</label><select data-k="photo_text" data-bool="1"><option value="true" ${V("photo_text") !== false ? "selected" : ""}>Read them, so search finds receipts and signs you photographed</option><option value="false" ${V("photo_text") === false ? "selected" : ""}>Don't</option></select></div>`,
   inbox: () => inboxHTML(),
   pushme: () => pushHTML(),
   alerts: () => alertsHTML(),

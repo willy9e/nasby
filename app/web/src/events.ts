@@ -55,6 +55,7 @@ import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast }
 import { itemsHTML, layoutButtons } from "./items";
 import { closePalette, openPalette, paletteKey } from "./palette";
 import { applyTileSize } from "./photos";
+import { photoSubmit } from "./timeline";
 import { closePreview } from "./preview";
 import { rvhBar, viewReview } from "./review";
 import { go, moreGroups, parseHash, setParams } from "./router";
@@ -141,6 +142,7 @@ document.addEventListener("change", e => {
 
 $("#qform").addEventListener("submit", e => {
   e.preventDefault(); $("#q").blur(); closeSuggest();           // the suggestions would lie over what was found
+  if ($("#q").dataset.photos) return photoSubmit();
   const q = $<HTMLInputElement>("#q").value.trim(); const { route } = parseHash();
   route === "search" ? setParams({ q, sort: "", exact: "" }) : go("search", q ? { q } : {});
 });

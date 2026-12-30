@@ -294,7 +294,7 @@ def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
     with open(os.path.join(ROOT, "app", "nasby", "static", "index.html"), encoding="utf-8") as f:
         page = f.read()
     assert '<input id="q" type="search" aria-label="Search everything" ' in page
-    assert 'name="q" aria-label="Search ${what}" ' in _src("photos.ts") and 'data-act="actQ" aria-label="Filter by file, address or browser" ' in _src("security.ts")
+    assert 'el.setAttribute("aria-label", on ? "Search photos" : "Search everything");' in _src("timeline.ts") and 'data-act="actQ" aria-label="Filter by file, address or browser" ' in _src("security.ts")
     assert '<input type="checkbox" class="ck rvck" value="${s.id}" aria-label="Select ${esc(' in review
     assert re.search(r'<input class="grow rvto" aria-label="Where it goes" ', review)
     for at, name in (("size_min", "Size in MB, at least"), ("size_max", "Size in MB, at most"), ("folder", "Folder")):

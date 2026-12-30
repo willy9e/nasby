@@ -245,32 +245,23 @@ def test_a_search_within_one_persons_photos_says_so():
 
 # ---------------------------------------------------------------- Photos: to the end of the timeline
 def test_photos_goes_on_loading_while_the_end_is_still_in_view():
-    """With small thumbnails, or on a very large screen, a page of photos doesn't fill the window. An observer speaks when
-    the marker at the end comes into view or goes out of it, not while it stays there, so Immich's timeline ended after the
-    second page. It has to be watched anew after each page, as it was for the NAS's own photos."""
-    js = _page("photos.ts")
-    watching = [f for f in re.findall(r"^(?:export )?async function \w+\(.*?^}", js, re.S | re.M) if "new IntersectionObserver(" in f]
-    assert watching and all(re.search(r"io\.unobserve\(end\);.*await load\(\).*end\.isConnected.*io\.observe\(end\)", f, re.S) for f in watching)
-    for timeline in ("export async function viewPhotos(", "async function nasTimeline("):
-        assert re.search(r"\bawait byPages\(|new IntersectionObserver\(", _between(js, timeline, "\n}\n"))
-    # "none yet" is for a timeline that has ended without a photo, not for a first page that has none
-    for none in re.findall(r"if \(([^;]*)\) body\.innerHTML = `<div class=\"empty\">No \$\{what\}", js):
-        assert "!grid" in none and "page === 1" not in none, none
+    """With small thumbnails, or on a very large screen, a page of photos doesn't fill the window. What's near the screen
+    is looked for again after each page that arrives, not only when something is scrolled."""
+    js = _page("timeline.ts")
+    pump = _between(js, "  function pump() {", "\n  }\n")
+    assert "!b.done" in pump and re.search(r"void fetchMore\(b\)\.then\(\(\) => \{ if \(!dead\) pump\(\); \}\)", pump)
 
 
 def test_photos_that_could_not_be_fetched_are_not_taken_for_the_end():
-    """One request that failed ended the timeline of the NAS's own photos for good, without a word. When it was the first,
-    the page said "No photos found in the NAS's folders". Immich's ended the same way after its first page."""
-    js = _page("photos.ts")
-    for timeline in ("export async function viewPhotos(", "async function nasTimeline("):
-        part = _between(js, timeline, "\n}\n")
-        load = part[part.index("await byPages("):]
-        assert "next: null" not in load, timeline                       # what a timeline that has ended answers
-        assert "throw new Error(r.error)" in load or "r.error" not in load
-    # it says that it failed and why, and goes on from there when it's asked to. Not by itself: that would never stop
-    grow = _between(js, "async function byPages(", "\n}\n")
-    said = grow[grow.index("errText("):]
-    assert "couldn't be loaded" in said and "Try again" in said and re.search(r"\.onclick = \(\) => \{[^}]*more\(\);? \}", said)
+    """One request that failed ended the timeline for good, without a word. A month that couldn't be fetched isn't done:
+    it says so and why, and is asked for again when the person asks. Not by itself: that would never stop."""
+    js = _page("timeline.ts")
+    more = _between(js, "  function fetchMore(", "\n  }\n")
+    failed = more[more.index("catch (e)"):]
+    assert "b.failed = errText(e)" in failed and "b.done" not in failed
+    assert "couldn't be loaded" in js and 'data-tl="again">Try again</button>' in js
+    assert "!b.failed" in _between(js, "  function pump() {", "\n  }\n")
+    assert re.search(r'act === "again".*?b\.failed = "";.*?fetchMore\(b\)', js)
 
 
 # ---------------------------------------------------------------- Music and books: the place in what was playing

@@ -142,7 +142,6 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
       help: "Found by the AI (it can miss some or flag others); any photo can be marked by hand from its details.",
       ownerHelp: "Turn the checking off in Settings → AI." },
     { k: "photos.source", label: "Show photos from", opts: [["both", "Immich, or the NAS's folders without it"], ["immich", "Immich"], ["nas", "The NAS's own folders"]] },
-    { k: "photos.group", label: "Group by", opts: [["day", "Day"], ["month", "Month"], ["year", "Year"]] },
     { k: "photos.tile", label: "Tile size", unit: "pixels" },
     { k: "photos.screenshots", label: "Screenshots", opts: yes("Show them", "Hide them") },
     { k: "photos.live", label: "Live Photos", opts: yes("Play their motion when you hover or press", "Show them as stills") },
