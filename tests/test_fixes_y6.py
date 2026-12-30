@@ -504,10 +504,10 @@ def test_a_kept_conversation_about_everything_isnt_put_under_the_usual_folder():
     of that folder only: a conversation that names no folder looked like no conversation at all."""
     js = _page("ask.ts")
     start = js[:js.index("export async function viewAsk(")]
-    read = next(line for line in start.splitlines() if line.startswith('try { if (pref("ask.keep"))'))
+    read = next(line for line in start.splitlines() if line.strip().startswith("S.chat = kept.chat"))
     assert "S.askFolder = S.chat.find(m => m.folder)?.folder;" in read            # one that was kept to a folder comes back to it
     after = start[start.index(read) + len(read):]
-    assert re.search(r'^if \(S\.chat\.length && S\.askFolder === undefined\) S\.askFolder = "";', after, re.M), "kept without a folder, it's given the usual one"
+    assert re.search(r'^ *if \(S\.chat\.length && S\.askFolder === undefined\) S\.askFolder = "";', after, re.M), "kept without a folder, it's given the usual one"
     # the usual folder is for a conversation of which no folder is known, and none (""): a new one
     draw = _between(js, "export async function viewAsk(", "\n}\n")
     assert 'if (params.folder === undefined && S.askFolder === undefined && pref("ask.scope")) S.askFolder = pref("ask.scope");' in draw
