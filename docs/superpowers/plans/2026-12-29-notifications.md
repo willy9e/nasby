@@ -77,7 +77,8 @@ Files: `app/nasby/push.py` (new), `notify.py`, `schema.sql`, `db.py`, `config.py
      `enabled()`, `run()`, `tell()`, keeping, `/api/notify/test` and `selfcheck` work unchanged. `channels()` has no connection today: open
      one inside, and keep it cheap (one indexed query); `run()` calls it every five minutes.
    - `tell_account(who, title, body, path, event)`: for an account other than the owner. Sends to its devices only, nothing kept, nothing
-     raised. It filters nothing: callers hand it only words that are the account's own. The folder in "Files arrived" is judged by\n     `in_scope` and `locked.is_locked`; words the account typed are never searched for locked names, which would answer a guess.
+     raised. It filters nothing: callers hand it only words that are the account's own. The folder in "Files arrived" is judged by
+     `in_scope` and `locked.is_locked`; words the account typed are never searched for locked names, which would answer a guess.
    - `signin_alerts`: besides the owner's message, one for the account concerned when it isn't the owner: "New sign-in to your account
      from {agent}" / "{n} wrong passwords were tried on your account", path `#/settings/security`. Same once-only bookkeeping, so it
      isn't sent twice.
