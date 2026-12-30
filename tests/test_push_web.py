@@ -82,7 +82,7 @@ await tap("#/status"); await tap("https://evil.example");
 await fire("message", { data: "signed-out" });
 console.log(JSON.stringify({ shown, opened, told, gone: gone.sort() }));
 """ % json.dumps(SW))
-    assert got["shown"] == [["Backup overdue", "3 days", "#/status", "backup"], ["x", "", "", None],
+    assert got["shown"] == [["Backup overdue", "3 days", "#/status", None], ["x", "", "", None],
                             ["Nasby", "Something new on your NAS", "", None], ["Nasby", "Something new on your NAS", "", None]]
     assert got["opened"] == ["/#/status", "/", "/"], "something that isn't a page of Nasby was opened"
     assert got["told"] == [{"type": "go", "path": "#/status"}]

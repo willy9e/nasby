@@ -94,10 +94,10 @@ const pageOf = path => typeof path === "string" && path.startsWith("#/") ? path 
 self.addEventListener("push", e => {
   let m = null;
   try { m = e.data.json(); } catch { /* not for this key, or not Nasby's */ }
-  const read = m && typeof m.title === "string" && m.title, tag = read && typeof m.event === "string" ? m.event : "";
+  const read = m && typeof m.title === "string" && m.title;
   e.waitUntil(self.registration.showNotification(read ? m.title : "Nasby", {
     body: read ? String(m.body || "") : "Something new on your NAS", data: { path: read ? pageOf(m.path) : "" },
-    icon: "/static/brand/icon-192.png", ...(tag ? { tag, renotify: true } : {}) }));
+    icon: "/static/brand/icon-192.png" }));       // no tag: a second alert of a kind mustn't take the first one's place
 });
 
 self.addEventListener("notificationclick", e => {
