@@ -34,6 +34,12 @@ struct MoveInView: View {
     @State private var problem: String?
     @State private var said: Said?
 
+    /// What a restore, and going back, ends. Nil for a NAS that doesn't say it ends it.
+    private var ends: String? {
+        move.value?.endsAccess == true
+            ? "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again." : nil
+    }
+
     var body: some View {
         // An Admin hasn't got this one either: a backup has the owner's password in it
         if let shut = Offsite.Shut.before(asking: session.config?.me) { Offsite.ShutNote(why: shut).navigationTitle("Move to a new NAS") } else { page }
@@ -77,7 +83,7 @@ struct MoveInView: View {
             Button(what.yes) { confirmed(what) }.disabled(password.isEmpty)
             Button("Cancel", role: .cancel) { password = "" }
         } message: { what in
-            Text("\(what.text)\n\nType your Nasby password, to be sure it's you.")
+            Text("\(what.text)\(what == .fetch ? "" : ends.map { " \($0)" } ?? "")\n\nType your Nasby password, to be sure it's you.")
         }
     }
 
@@ -107,6 +113,7 @@ struct MoveInView: View {
     private func files(of move: MoveState) -> some View {
         TitledCard(title: "Restored. Are your files on this NAS too?", warn: true) {
             quiet("Nasby isn't scanning yet, because it would forget the tags of every file it can't find. About \(move.found)% of them are here now. Copy your files into the same folders as before (inside \(move.dataRoot)), then press the button.")
+            if let ends { quiet(ends) }
             Upkeep.Lines(leading: true) {
                 ForEach(move.folders.prefix(Self.most)) { row($0, in: move) }
             }
@@ -396,7 +403,7 @@ struct MoveInView: View {
                     arrived = true
                 }
             case false?: why = "That isn't a Nasby backup. Pick the .dump file from the old NAS"
-            case nil: why = "This iPhone couldn't read that file. If it's in iCloud, that needs an internet connection."
+            case nil: why = "This \(ThisDevice.name) couldn't read that file. If it's in iCloud, that needs an internet connection."
             }
             sent = nil
             await load()

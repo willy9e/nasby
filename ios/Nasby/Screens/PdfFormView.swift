@@ -82,7 +82,7 @@ struct PdfFormView: View {
         .toolbar {
             if let form = form.value, !form.fields.isEmpty, mayFill(form) || mayCopy(form) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") {
+                    BarButton("Save") {
                         focus = nil
                         saves = true
                     }
@@ -91,25 +91,25 @@ struct PdfFormView: View {
                 }
             }
         }
-        .sheet(item: $close) { field in
+        .bareSheet(item: $close) { field in
             if let form = form.value {
                 PdfTools.BoxSheet(form: form, read: read, key: key, wants: wants, details: details, start: field)
             }
         }
-        .sheet(isPresented: $saves) {
+        .bareSheet(isPresented: $saves) {
             if let form = form.value {
                 PdfTools.FormSaveSheet(form: form, empty: missing(form).map(\.label), signed: answers.isSigned, mayFill: mayFill(form), mayCopy: mayCopy(form)) { save(form, as: $0, locked: $1) }
             }
         }
-        .sheet(item: $telling) { why in
+        .bareSheet(item: $telling) { why in
             PdfTools.AboutYou(why: why == .first ? "Fill in your details first. They're kept for next time." : nil) { kept in
                 if why == .first, let form = form.value { fill(form, with: kept) }
             }
         }
-        .fullScreenCover(item: $signing) { place in
+        .bareCover(item: $signing) { place in
             PdfTools.SignaturePad(keep: PdfTools.signatureKey(session)) { image, ratio in sign(place, image, ratio) }
         }
-        .fullScreenCover(item: $moving) { at in
+        .bareCover(item: $moving) { at in
             PdfTools.PageEditor(leaf: at.leaf, title: "Page \(at.leaf.page + 1)", tools: [.sign], keep: PdfTools.signatureKey(session), picked: at.id) { done in
                 if let form = form.value { PdfTools.Drafts.shared[key].sign(done.page, done.marks, on: form) }
             }
@@ -282,9 +282,9 @@ struct PdfFormView: View {
                         }
                 }
             }
-            Text(listed ? "Tap \(Image(systemName: "viewfinder")) to see a box where it is on the page." : "Tap a box to fill it in, or a signature to move it.")
+            Text(listed ? "\(ThisDevice.Tap) \(Image(systemName: "viewfinder")) to see a box where it is on the page." : "\(ThisDevice.Tap) a box to fill it in, or a signature to move it.")
                 // The sign in the words is on a button beside each box, which says what it does by itself
-                .accessibilityLabel(listed ? "The button beside a box shows where it is on the page." : "Tap a box to fill it in, or a signature to move it.")
+                .accessibilityLabel(listed ? "The button beside a box shows where it is on the page." : "\(ThisDevice.Tap) a box to fill it in, or a signature to move it.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
@@ -321,7 +321,7 @@ struct PdfFormView: View {
                     .frame(width: 56, height: 72)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Page \(part.page + 1)").font(.body).foregroundStyle(Theme.ink)
-                    Text(Upkeep.count(part.fields.count, "box", "boxes")).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(Upkeep.count(part.fields.count, "box", "boxes")).font(.footnote).foregroundStyle(Theme.muted).underline(false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Chevron()
@@ -393,7 +393,7 @@ struct PdfFormView: View {
     }
 
     private var waiting: some View {
-        let words = "Tap the page where your signature should go. You can move it afterwards."
+        let words = "\(ThisDevice.Tap) the page where your signature should go. You can move it afterwards."
         return PdfTools.Foot {
             HStack(spacing: 12) {
                 Text(words)
@@ -459,7 +459,7 @@ struct PdfFormView: View {
         PdfTools.Drafts.shared[key] = now
         said = filled > 0
             ? PdfTools.Said(words: "Filled in \(Upkeep.count(filled, "box", "boxes")). Check \(filled == 1 ? "it's" : "they're") right.")
-            : PdfTools.Said(words: "None of the empty boxes match your details. Tap a box, then one of your details.", warn: true)
+            : PdfTools.Said(words: "None of the empty boxes match your details. \(ThisDevice.Tap) a box, then one of your details.", warn: true)
     }
 
     /// A tap on a page: where the signature goes while one is waiting, else what's under the finger.
@@ -782,6 +782,8 @@ extension PdfTools {
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.shared.accent)
                             .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
+                    .wholeLabel()
+                    .ownShape()
                     .padding(.trailing, -12)
                     .accessibilityLabel("Choices for \(field.label)")
                 }
@@ -819,6 +821,8 @@ extension PdfTools {
                 .padding(.vertical, 10)
                 .typingWell(on: false)
             }
+            .wholeLabel()
+            .ownShape()
             .accessibilityLabel(spoken)
             .accessibilityValue(value.isEmpty ? "Empty" : field.shown(value))
             .accessibilityIdentifier("pdfBox-\(field.name)")
@@ -877,7 +881,7 @@ extension PdfTools {
                 .navigationTitle(fields.indices.contains(at) ? "Page \((fields[at].boxes.first?.page ?? 0) + 1)" : "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("pdfBoxDone") }
+                    ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() }.accessibilityIdentifier("pdfBoxDone") }
                 }
                 .onAppear { go(at) }
             }
@@ -1246,9 +1250,9 @@ extension PdfTools {
                 .navigationTitle("Save the form")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        BarButton("Save") {
                             save(copies ? trimmed : nil, locked)
                             dismiss()
                         }

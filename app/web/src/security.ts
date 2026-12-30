@@ -5,6 +5,7 @@ import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
 import { can, go, isOwner, mayOpen, parseHash, renderNav, runsIt } from "./router";
+import { mailSteps } from "./mail-guide";
 import { followOffsite } from "./offfiles";
 import { V, WZ, drawPart, settle, saveSettings, typedSince, viewSettings, wzCollect } from "./settings";
 import { signedOut, toSignIn } from "./signed-out";
@@ -104,18 +105,56 @@ export function passkeysHTML() {
 
 export async function pkReload() { S.pk = await api<PasskeyState>("/api/passkeys"); const b = $("#pkbox"); if (b) b.outerHTML = passkeysHTML(); }
 
+// "Send with" on the card for sending email: Cloudflare's server, port and user name are always these, so they aren't asked for.
+// It isn't a setting. What was chosen counts until the settings are loaded again; then it's by the server that is saved.
+const CF_HOST = "smtp.mx.cloudflare.net";
+let rsVia: { st: typeof S.st; cf: boolean } | null = null;
+const viaCloudflare = () => rsVia?.st === S.st ? !!rsVia?.cf : V("smtp_host") === CF_HOST;
+
+/** Another choice draws the card again. What's typed for the one account isn't carried into the other's boxes */
+export function rsChoose(via: string) {
+  rsVia = { st: S.st, cf: via === "cloudflare" };
+  settle('[data-k^="smtp_"]');
+  drawPart("reset", resetHTML);
+}
+
+/** Before a save of the card for sending email. On Cloudflare there has to be an address to send from, and a token unless its own is
+ *  saved already. Leaving Cloudflare with no password typed takes the token away: kept, it would be sent to the other server */
+export function readySending(vals: ReturnType<typeof wzCollect>) {
+  const via = $maybe<HTMLSelectElement>("#wz #rsVia")?.value;
+  if (via === undefined) return;
+  if (via !== "cloudflare") {
+    if (V("smtp_host") === CF_HOST && !vals.smtp_password) vals.smtp_password = "__clear__";
+    return;
+  }
+  const refuse = (k: string, why: string) => { $(`#wz [data-k="${k}"]`).focus(); throw new Error(why); };
+  if (!/\S@\S/.test(String(vals.smtp_from ?? ""))) refuse("smtp_from", "Type the address to send from, like nasby@yourdomain.com");
+  if (V("smtp_host") !== CF_HOST && !String(vals.smtp_password ?? "").trim()) refuse("smtp_password", "Paste the API token from Cloudflare");
+}
+
 export function resetHTML() {
   const r: Partial<ResetSetup> = S.rs || {}, sm: Partial<ResetSetup["smtp"]> = r.smtp || {};
-  const saved = V("smtp_password").set;
+  const saved = V("smtp_password").set, cf = viaCloudflare(), savedCF = V("smtp_host") === CF_HOST;
+  // With Cloudflare saved, the boxes for any other account start empty: its values aren't theirs
+  const was = <T>(v: T) => savedCF ? undefined : v;
+  // The guide is open until Cloudflare is the saved account. Drawn again while somebody's here, it stays as they left it
+  const drawn = $maybe<HTMLDetailsElement>("#mailGuide"), guideOpen = drawn?.dataset.saved === String(savedCF) ? drawn.open : !savedCF;
   // While no address is set, the box begins with the owner's own, the one they gave as theirs "for resetting your password"
   return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
     <div class="card" style="padding:14px 16px;margin-bottom:12px"><b class="small">Sending email</b>
-      <p class="small muted" style="margin:4px 0 10px">Any email account can send the codes. Gmail, iCloud and Outlook need an <i>app password</i>, not your normal one.${V("mail_user") ? " Blank fields use your email-import account." : ""}</p>
-      <div class="grid2"><div class="field"><label>Server</label><input data-k="smtp_host" value="${esc(V("smtp_host") || "")}" placeholder="${esc(sm.host || "smtp.gmail.com")}"></div>
-        <div class="field"><label>Port</label><input data-k="smtp_port" value="${esc(V("smtp_port") || 587)}" placeholder="587"></div></div>
-      <div class="grid2"><div class="field"><label>User name</label><input data-k="smtp_user" value="${esc(V("smtp_user") || "")}" placeholder="${esc(sm.user || "you@gmail.com")}" autocomplete="off"></div>
-        <div class="field"><label>App password</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : r.can_send ? "Using the email-import password" : "Paste it here"}"></div></div>
-      <div class="field"><label>Send as (optional)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="${esc(sm.from || "same as the user name")}"></div>
+      <div class="field" style="margin-top:8px"><label>Send with</label><select id="rsVia" data-act="rsVia"><option value="" ${cf ? "" : "selected"}>Any email account</option>
+        <option value="cloudflare" ${cf ? "selected" : ""}>Cloudflare, from your own domain</option></select></div>
+      ${cf ? `<p class="small muted" style="margin:4px 0 10px">Sends from your own domain. On Cloudflare's free plan, it only sends to addresses you've confirmed there.</p>
+      <details id="mailGuide" data-saved="${savedCF}" style="margin-bottom:10px"${guideOpen ? " open" : ""}><summary class="small">How to set it up at Cloudflare</summary>${mailSteps()}</details>
+      <input type="hidden" data-k="smtp_host" value="${CF_HOST}"><input type="hidden" data-k="smtp_port" value="465"><input type="hidden" data-k="smtp_user" value="api_token">
+      <div class="field"><label>API token</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${saved && savedCF ? "Saved. Leave blank to keep it" : "Paste it here"}"></div>
+      <div class="field"><label>Send from (an address at your domain)</label><input data-k="smtp_from" value="${esc(V("smtp_from") || "")}" placeholder="nasby@yourdomain.com"></div>`
+      : `<p class="small muted" style="margin:4px 0 10px">Any email account can send the codes. Gmail, iCloud and Outlook need an <i>app password</i>, not your normal one.${V("mail_user") ? " Blank fields use your email-import account." : ""}</p>
+      <div class="grid2"><div class="field"><label>Server</label><input data-k="smtp_host" value="${esc(was(V("smtp_host")) || "")}" placeholder="${esc(was(sm.host) || "smtp.gmail.com")}"></div>
+        <div class="field"><label>Port</label><input data-k="smtp_port" value="${esc(was(V("smtp_port")) || 587)}" placeholder="587"></div></div>
+      <div class="grid2"><div class="field"><label>User name</label><input data-k="smtp_user" value="${esc(was(V("smtp_user")) || "")}" placeholder="${esc(was(sm.user) || "you@gmail.com")}" autocomplete="off"></div>
+        <div class="field"><label>App password</label><input type="password" data-k="smtp_password" autocomplete="off" placeholder="${savedCF ? (V("mail_user") ? "Using the email-import password" : "Paste it here") : saved ? "Saved. Leave blank to keep it" : r.can_send ? "Using the email-import password" : "Paste it here"}"></div></div>
+      <div class="field"><label>Send as (optional)</label><input data-k="smtp_from" value="${esc(was(V("smtp_from")) || "")}" placeholder="${esc(was(sm.from) || "same as the user name")}"></div>`}
       <button class="sm" data-act="wzSave">Save</button></div>
     ${r.email ? `<p><span class="chip">On</span> Reset codes go to <b>${esc(r.email)}</b>. <a href="javascript:void 0" data-act="rsRemove">Turn off</a></p>` : ""}
     <div class="field"><label>${r.email ? "Use a different address" : "Recovery email address"}</label><div class="row"><input id="rsEmail" type="email" placeholder="you@example.com" value="${esc(r.pending || (r.email ? "" : S.cfg.me?.email ?? ""))}" autocomplete="email">
@@ -211,12 +250,12 @@ export function offsiteHTML() {
     <div class="field"><label>Send backups to</label><select data-k="offsite_kind" data-act="offKind"><option value="" ${!k ? "selected" : ""}>Nowhere (off)</option>
       <option value="s3" ${k === "s3" ? "selected" : ""}>${esc(o.kinds ? o.kinds.s3 : "S3")}</option><option value="sftp" ${k === "sftp" ? "selected" : ""}>${esc(o.kinds ? o.kinds.sftp : "SFTP")}</option></select></div>
     <div ${k === "s3" ? "" : "hidden"} id="offS3" data-by="offsite_kind"><div class="grid2">${txt("offsite_endpoint", "Endpoint", "s3.us-west-004.backblazeb2.com")}${txt("offsite_region", "Region (if it asks)", "us-west-004")}</div>
-      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-nasby-backups")}${txt("offsite_path", "Folder in the bucket", "onenas")}</div>
+      <div class="grid2">${txt("offsite_bucket", "Bucket", "my-nasby-backups")}${txt("offsite_path", "Folder in the bucket", "nasby")}</div>
       <div class="grid2">${txt("offsite_key_id", "Key ID", "keyID / access key", 'autocomplete="off"')}${sec("offsite_secret", "Secret key", "applicationKey / secret")}</div>
       <p class="small muted">Make a bucket just for this, and a key that can only reach that bucket.</p></div>
     <div ${k === "sftp" ? "" : "hidden"} id="offSftp" data-by="offsite_kind"><div class="grid2">${txt("offsite_host", "Computer or NAS", "parents-nas.tailnet.ts.net")}${txt("offsite_port", "Port", "22")}</div>
       <div class="grid2">${txt("offsite_user", "User name", "backup")}${k === "sftp" ? sec("offsite_secret", "Password", "its SFTP password") : ""}</div>
-      ${k === "sftp" ? txt("offsite_path", "Folder there", "onenas-backups") : ""}<p class="small muted">Another NAS at a friend's or family member's house works well, reached over Tailscale.</p></div>
+      ${k === "sftp" ? txt("offsite_path", "Folder there", "nasby-backups") : ""}<p class="small muted">Another NAS at a friend's or family member's house works well, reached over Tailscale.</p></div>
     <div ${k ? "" : "hidden"} id="offCommon" data-by="offsite_kind"><div class="grid2">${sec("offsite_passphrase", "Encryption passphrase (10+ characters)", "Keep it in your password manager")}${txt("offsite_keep", "Copies to keep there", "14", 'type="number" min="1" max="365"')}</div>
       <div class="card note small">Without the passphrase, the copies can't be opened, by anyone, you included. Save it in your password manager now.</div></div>
     <div class="row wrap" style="margin-top:12px"><button class="primary sm" data-act="wzSave">Save</button>${o.configured ? `<button class="sm" data-act="offTest">Test it</button><button class="sm" data-act="offSend">Send the newest backup now</button>` : ""}</div></div>`;
@@ -225,7 +264,7 @@ export function offsiteHTML() {
 export const CFG_LABEL: Record<string, string> = { settings: "Settings", rules: "Filing rules", saved_searches: "Saved searches", properties: "Properties", playlists: "Playlists", review_views: "Review views", play_positions: "Places in audiobooks and podcasts", locked_folders: "Locked folders" };
 
 /** This browser's own choices (theme, layout…), which a settings file carries too */
-export const browserPrefs = () => { const o: Record<string, string> = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("onenas.")) o[k] = localStorage.getItem(k) ?? ""; } } catch { } return o; };
+export const browserPrefs = () => { const o: Record<string, string> = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("nasby.")) o[k] = localStorage.getItem(k) ?? ""; } } catch { } return o; };
 
 /** Goes up each time the NAS is asked what a settings file would do: for another file, for "Add" or "Replace". "Load it" loads the
  *  file picked last, the way that's ticked: only what was answered for that is shown, and nothing once it was cancelled */
@@ -247,7 +286,7 @@ export async function cfgPreview() {
     : k === "locked_folders" ? (v.add ? `${v.add} will be locked: Nasby forgets what it knows of the files inside` : "already locked")
     : v.add !== undefined ? (v.add ? `${v.add} new` : v.left_out?.length ? "none new" : "already here") : c.replace && k !== "play_positions" ? "replace what's here" : "added if missing"}${v.left_out?.length ? `; ${v.left_out.length} left out` : ""}</td></tr>` : "";
   box.innerHTML = `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.onenas ? ` by Nasby ${esc(p.onenas)}` : ""}</div>
+    <div class="small muted">${esc(c.name)} · made ${p.made ? fmtDateTime(p.made) : "?"}${p.nasby ? ` by Nasby ${esc(p.nasby)}` : ""}</div>
     <table class="small cfgtab"><tr class="muted"><td></td><td class="num">In file</td><td></td></tr>${Object.keys(CFG_LABEL).map(k => row(k, (p as unknown as Record<string, CfgCount | undefined>)[k])).join("")}
       ${p.browser ? `<tr><td>Look and feel</td><td></td><td class="muted">this browser</td></tr>` : ""}</table>
     ${p.files_found.of ? `<div class="small muted">${p.files_found.found} of ${p.files_found.of} songs in playlists and audiobooks are on this NAS; the rest are skipped.</div>` : ""}
@@ -386,7 +425,7 @@ export const actions = {
       + (c.plan?.properties.here ? " A property that isn't in the file is removed, with its units and tenants." : ""))) return;
     const pw = await askPassword("Load this settings file"); if (!pw) return;
     const r = await api<{ done: Record<string, number>; not_loaded?: Record<string, string>; rules_left_out?: CfgCount["left_out"]; browser: Record<string, string> | null }>("/api/config-backup/restore", { method: "POST", body: { file: c.text, replace: c.replace, passphrase: c.phrase || undefined, password: pw } });
-    if (r.browser) for (const [k, v] of Object.entries(r.browser)) { try { if (k.startsWith("onenas.")) localStorage.setItem(k, v); } catch { } }
+    if (r.browser) for (const [k, v] of Object.entries(r.browser)) { try { if (k.startsWith("nasby.")) localStorage.setItem(k, v); } catch { } }
     // What the file has for an add-on that isn't added here stayed out. Said in a box to close: the page loads itself anew, and a toast would go with it
     const left = Object.entries(r.not_loaded ?? {}).map(([k, addon]) => `The file's ${(CFG_LABEL[k] ?? k).toLowerCase()} weren't loaded: they need the ${addon} add-on. Add it in Manage add-ons, then load the file again.`);
     // nor did a filing rule come in for a folder that Rules wouldn't take, each with what Rules says of it

@@ -623,7 +623,7 @@ struct AccountPage: View {
         .toolbar {
             if isOpen, !isNew {
                 ToolbarItem(placement: .confirmationAction) {
-                    if form.isBusy { ProgressView() } else { SaveButton(form: form) { Text("Save") }.disabled(!form.isChanged).accessibilityIdentifier("saveAbove") }
+                    if form.isBusy { ProgressView() } else { SaveButton(form: form) { BarWord("Save") }.disabled(!form.isChanged).accessibilityIdentifier("saveAbove") }
                 }
             }
         }
@@ -677,7 +677,7 @@ private struct Named: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).foregroundStyle(Theme.ink)
-            if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.muted) }
+            if !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.muted).underline(false) }      // see `RowShapes`
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -817,7 +817,7 @@ struct SomeFoldersView: View {
         .navigationTitle("Only some folders")
         .navigationBarTitleDisplayMode(.inline)
         .savedOnPageBefore(form.isChanged)
-        .sheet(isPresented: $isPicking) { FolderPicker(title: "Which folder may they open?", hidden: [homes]) { form.draft.add($0) } }
+        .bareSheet(isPresented: $isPicking) { FolderPicker(title: "Which folder may they open?", hidden: [homes]) { form.draft.add($0) } }
         .problem($problem)
     }
 
@@ -1143,7 +1143,7 @@ struct AccountNamesView: View {
         .keepsChanges(isChanged, isBusy: form.isBusy)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if form.isBusy { ProgressView() } else { Button("Save", action: save).disabled(!isChanged).accessibilityIdentifier("saveNames") }
+                if form.isBusy { ProgressView() } else { BarButton("Save", action: save).disabled(!isChanged).accessibilityIdentifier("saveNames") }
             }
         }
         .problem($problem)
@@ -1273,6 +1273,7 @@ struct LastDayView: View {
     }
 }
 
+#if os(iOS)
 /// A calendar with the one day that's picked in it, or none: SwiftUI's own always has one.
 private struct DayCalendar: UIViewRepresentable {
     @Binding var day: String?
@@ -1313,6 +1314,7 @@ private struct DayCalendar: UIViewRepresentable {
                                               verticalFittingPriority: .fittingSizeLevel)
     }
 }
+#endif
 
 // MARK: - On an older NAS
 
@@ -1336,7 +1338,7 @@ struct OlderAccountsView: View {
                             if account.level == nil {
                                 PageLink { AccountEditor(account: account) { await load() } } label: { row(account) }
                                 // Not the destructive role: the list would take the row away before the answer
-                                .swipeActions { Button("Delete") { removing = account }.tint(Theme.critical) }
+                                .rowActions { Button("Delete") { removing = account }.tint(Theme.critical) }
                                 .confirmationDialog("Delete \(account.name)? Their files stay on the NAS.", isPresented: $removing.isAbout(account), titleVisibility: .visible) {
                                     Button("Delete the account", role: .destructive) {
                                         Task {
@@ -1363,7 +1365,7 @@ struct OlderAccountsView: View {
         .navigationTitle("Accounts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Add", systemImage: "plus") { adding = true } }
-        .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
+        .bareSheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
             NavigationStack { AccountEditor(account: nil) { await load() } }.sheetAcross()
         }
         .problem($problem)
@@ -1437,7 +1439,7 @@ struct AccountEditor: View {
             } footer: {
                 Text(folders.isEmpty
                      ? "Leave empty for every folder. With folders, they can only search, browse and open files inside them, besides their own home folder."
-                     : "They can only search, browse and open files inside these, besides their own home folder. Swipe one to take it away.")
+                     : "They can only search, browse and open files inside these, besides their own home folder. \(ThisDevice.Swipe) one to take it away.")
             }
             Section {
                 SecureField("Password", text: $password, prompt: .standIn(account == nil ? "Password" : "New password (leave empty to keep it)"))
@@ -1474,13 +1476,13 @@ struct AccountEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .keepsChanges(isEdited, isBusy: working)
         .toolbar {
-            if account == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            if account == nil { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(account == nil ? "Add" : "Save") { save() }
+                BarButton(account == nil ? "Add" : "Save") { save() }
                     .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || (account == nil && password.isEmpty))
             }
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "A folder they can open") { if !folders.contains($0) { folders.append($0) } }
         }
         .problem($problem)

@@ -20,7 +20,7 @@ def cl():
 
 @pytest.fixture()
 def nas():
-    from onenas import config
+    from nasby import config
 
     def sweep():
         for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
@@ -32,7 +32,7 @@ def nas():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -56,7 +56,7 @@ def _account(cl, name, **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -73,7 +73,7 @@ def _page(who):
 
 def test_a_scan_is_refused_where_an_upload_is(cl, nas, tmp_path, monkeypatch):
     monkeypatch.setenv("CACHE_DIR", str(tmp_path / "cache"))
-    from onenas import config
+    from nasby import config
     os.makedirs(os.path.join(nas, "S4b/Vault"))
     assert cl.post("/api/locked", json={"path": "S4b/Vault"}).status_code == 200
     outside = tmp_path / "outside"; outside.mkdir()
@@ -85,7 +85,8 @@ def test_a_scan_is_refused_where_an_upload_is(cl, nas, tmp_path, monkeypatch):
         page = _page(who)
         for folder, why in refused:
             r = who.post("/api/capture/save", json={"pages": [page], "name": "Passport", "folder": folder})
-            assert r.status_code == 400 and why in r.json()["detail"], (folder, r.text)
+            status, why = (404, "not found") if who is not cl and why == "locked folder" else (400, why)
+            assert r.status_code == status and why in r.json()["detail"], (folder, r.text)
         # nothing was written or made, and the page is still there for a folder that takes it
         assert os.listdir(os.path.join(nas, "S4b/Vault")) == [] and os.listdir(outside) == []
         assert not os.path.exists(os.path.join(nas, "S4b/Trip.photoslibrary")) and not os.path.exists(os.path.join(nas, "_to_delete/S4b"))
@@ -120,7 +121,7 @@ def _points(who):
 
 def _person(name, photos):
     """Somebody whose face was found in each of these photos."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
         for i in photos:
@@ -130,7 +131,7 @@ def _person(name, photos):
 
 
 def test_the_map_and_a_persons_page_say_which_pictures_are_sensitive(cl, nas, monkeypatch):
-    monkeypatch.setenv("ONENAS_TESTS", "1"); monkeypatch.delenv("ONENAS_MEMO", raising=False)    # no kept lists: those have their own test
+    monkeypatch.setenv("NASBY_TESTS", "1"); monkeypatch.delenv("NASBY_MEMO", raising=False)    # no kept lists: those have their own test
     roof = _file("S4b/Map/roof.jpg", _jpeg(), meta=PLACE)
     yard = _file("S4b/Map/yard.jpg", _jpeg("green"), meta=PLACE)
     anna = _person("Anna", [roof, yard])
@@ -199,14 +200,14 @@ def test_coming_up_and_an_albums_page_say_which_pictures_are_sensitive(cl, nas):
 
 # ---------------------------------------------------------------- marking a file as sensitive
 def _mark_of(item_id):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         r = c.execute("SELECT sensitive, sensitive_by FROM items WHERE id = %s", (item_id,)).fetchone()
     return r["sensitive"], r["sensitive_by"]
 
 
 def test_marking_a_file_the_account_may_not_see_changes_nothing(cl, nas):
-    from onenas import config, db
+    from nasby import config, db
     _account(cl, "Ed", role="editor"); _account(cl, "Ann")
     hers = _file(f"{config.HOMES_FOLDER}/Ann/private.jpg", _jpeg("blue"))
     shot = _file("S4b/Shots/beach.jpg", _jpeg())
@@ -255,13 +256,13 @@ def _album_card(who, aid):
 
 
 def _album_row(aid):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT name, smart, cover FROM albums WHERE id = %s", (aid,)).fetchone()
 
 
 def test_an_albums_cover_is_a_file_that_is_in_it(cl, nas):
-    from onenas import db
+    from nasby import db
     kid_id = _account(cl, "Kid", folders="S4b/Kid")
     os.makedirs(os.path.join(nas, "S4b/Kid"), exist_ok=True)
     beach = _file("S4b/Trips/beach.jpg", _jpeg("blue"))
@@ -382,7 +383,7 @@ def test_a_part_of_a_smart_albums_rule_that_is_too_long_is_refused_not_cut(cl, n
 
 
 def test_a_rule_made_from_review_is_not_cut_to_fit(cl, nas):
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.join(nas, "S4b/Bills"), exist_ok=True)
     it = _file("S4b/In/bill.pdf", b"%PDF")
     deep = "S4b/Scans/" + "/".join(["a-folder-with-a-long-name"] * 8)          # 217 characters
@@ -416,15 +417,15 @@ def test_a_rule_made_from_review_is_not_cut_to_fit(cl, nas):
 @pytest.fixture()
 def kept(monkeypatch):
     """What memo.py keeps is on, as on a NAS (the tests run without it), and starts empty."""
-    from onenas import memo
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    from nasby import memo
+    monkeypatch.setenv("NASBY_MEMO", "1")
     memo.forget()
     yield
     memo.forget()
 
 
 def test_the_map_drops_a_pin_as_soon_as_someone_changes_its_file(cl, nas, kept):
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.join(nas, "S4b/Elsewhere"), exist_ok=True)
     a, b, d, e = (_file(f"S4b/Map/{n}.jpg", _jpeg(), meta=PLACE) for n in "abde")
     pins = lambda: set(_points(cl)[1])                      # noqa: E731
@@ -473,7 +474,7 @@ def test_a_scan_with_a_long_name_in_another_script_is_saved(cl, nas, tmp_path, m
 
 
 def test_a_scans_name_is_never_cut_inside_a_letter_or_an_emoji():
-    from onenas.capture import _name
+    from nasby.capture import _name
     assert _name("Passport") == "Passport" and _name("  Lohn: März 2026. ") == "Lohn  März 2026"       # names that fit are as they were
     assert _name("a" * 300) == "a" * 120 and _name("ä" * 300) == "ä" * 120                               # 120 letters at most, as before
     cjk = "書" * 78                                             # 234 bytes

@@ -135,7 +135,7 @@ extension Insight {
         let shown = listing.apps.filter { one in
             let stopped = hideStopped && one.app.state != "running" && !listing.problems.contains(one.app.name)
             let names = (one.project + one.app.name).lowercased()
-            let own = hideNasby && one.builtHere && (names.contains("nasby") || names.contains("onenas"))    // its name before
+            let own = hideNasby && one.builtHere && (names.contains("nasby") || names.contains(Before.containers))
             return !stopped && !own
         }
         var groups: [AppGroup] = []
@@ -653,6 +653,7 @@ extension Insight {
 
 // MARK: - A log
 
+#if os(iOS)
 extension Insight {
     /// A log: small fixed-width type that can be selected and copied a line or a screen at a
     /// time, opened at its newest lines, which are at the bottom. It scrolls by itself, so it
@@ -671,6 +672,7 @@ extension Insight {
             view.textContainerInset = UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
             view.textContainer.lineFragmentPadding = 0
             view.alwaysBounceVertical = true
+            view.hidesScrollBars()
             view.adjustsFontForContentSizeCategory = true
             view.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
             view.accessibilityIdentifier = "appDetailLog"
@@ -706,3 +708,4 @@ extension Insight {
         }
     }
 }
+#endif

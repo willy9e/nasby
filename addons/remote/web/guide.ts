@@ -1,6 +1,7 @@
 // The steps for a public way in, each with a small drawing of where to press. Drawn here and not photographed: a screenshot shows
 // somebody's account and is wrong as soon as a button moves. They're in two stages, so only what's needed now is on the page.
 import { esc } from "@core/dom";
+import { box, entry, open, picture, plain, press } from "@core/sketch";
 
 export type Guided = "cloudflare" | "pangolin";
 
@@ -11,15 +12,7 @@ const PG = { site: "Add Site", docker: "Docker", resource: "Add Resource", targe
 
 export const LINKS_ADDRESS = "http://web:8090";
 
-// The pieces the drawings are made of, in the page's own colors so they follow light and dark
-const BOX = "border:1px solid var(--line);border-radius:var(--r-s);padding:4px 9px;background:var(--card);overflow-wrap:anywhere";
-const press = (t: string) => `<span style="justify-self:start;border-radius:var(--r-pill);padding:4px 12px;font-weight:600;background:var(--fill);color:var(--accent-ink)">${esc(t)}</span>`;
-const plain = (t: string, indent = 0) => `<span style="color:var(--muted);padding-left:${indent}px">${esc(t)}</span>`;
-const box = (t: string) => `<span style="${BOX}">${esc(t)}</span>`;
-const entry = (label: string, value: string, mark = false) => `<span style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px;align-items:center">${plain(label)}<span style="${BOX}${mark ? ";border:2px solid var(--fill);font-weight:600" : ""}">${esc(value)}</span></span>`;
-const picture = (alt: string, ...parts: string[]) => `<div role="img" aria-label="${esc(alt)}" style="display:grid;gap:6px;max-width:300px;margin:8px 0 14px;padding:10px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--field);font-size:var(--t-s);color:var(--ink)">${parts.join("")}</div>`;
 const copy = (v: string) => `<button type="button" class="sm" data-act="copyText" data-v="${esc(v)}">Copy</button>`;
-const open = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
 const STEPS: Record<Guided, Record<"connect" | "route", () => string>> = {
   cloudflare: {

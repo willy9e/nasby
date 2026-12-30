@@ -26,7 +26,7 @@ struct TimedChecks: Decodable, Sendable {
 /// The file that says how a Nasby is doing, to send along with a problem: its versions, what's indexed
 /// and what failed, the last warnings. No file contents, passwords or keys, but names of files and folders.
 struct Diagnostics: Sendable, Equatable {
-    /// "onenas-diagnostics-2026-12-24-1605.txt"
+    /// "nasby-diagnostics-2026-12-24-1605.txt"
     var name: String
     var data: Data
 }

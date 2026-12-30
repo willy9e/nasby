@@ -18,7 +18,7 @@ The iPhone app gets a plan of its own once the server's replies are settled.
 - An address nobody listed is refused to everyone but the owner.
 - Older iPhone apps keep working: they send and read `role` (`viewer` or `editor`) and may send only a first password.
 - No `any` or `@ts-ignore`. A changed add-on's built `web.js` is committed, with new hashes in `addons/index.json`.
-- Tests use the database `onenas_accounts_test`; at most four test runs at once, and none of the other session's databases, ports or worktrees.
+- Tests use the database `nasby_accounts_test`; at most four test runs at once, and none of the other session's databases, ports or worktrees.
 - Public repo: no personal details. Pushing, merging and releasing each need the owner's yes.
 
 ## Review focus
@@ -35,7 +35,7 @@ The iPhone app gets a plan of its own once the server's replies are settled.
 
 ## Task 1: what an account is
 
-**Files:** create `app/onenas/rights.py`; modify `schema.sql`, `accounts.py`, `auth.py`, `setup.py`, `passkeys.py`, `albums.py`, `shares.py`, `phone.py`; test `tests/test_accounts_rights.py`.
+**Files:** create `app/nasby/rights.py`; modify `schema.sql`, `accounts.py`, `auth.py`, `setup.py`, `passkeys.py`, `albums.py`, `shares.py`, `phone.py`; test `tests/test_accounts_rights.py`.
 **Produces:**
 - `users` columns `display TEXT DEFAULT ''`, `level TEXT` (NULL: made by an older Nasby), `rights TEXT[] DEFAULT '{}'`, `ends_on DATE`, `turned_off BOOLEAN DEFAULT false`
 - `rights.RIGHTS: tuple[str, ...]`, `rights.LEVELS: dict[str, frozenset[str]]`

@@ -11,6 +11,7 @@ struct ItemView: View {
     @Environment(\.dismiss) private var dismiss
     /// What the list that led here knew. The rest is fetched.
     var item: Item
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Set where the page stands beside its folder's list, or over it in the same page.
     var pane: ItemPane? = nil
     @State private var full: Item?
@@ -110,20 +111,20 @@ struct ItemView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { menu }
         .coveredWhenPutAway(isBlurred)
-        .sheet(item: $sharing) { ShareSheet(file: $0.url, isVeiled: isBlurred) }
-        .sheet(isPresented: $moving) {
+        .bareSheet(item: $sharing) { ShareSheet(file: $0.url, isVeiled: isBlurred) }
+        .bareSheet(isPresented: $moving) {
             FolderPicker(title: "Move to", action: "Move here", needs: .organize) { to in
                 guard to.onDisk != it.folder.onDisk else { return said = Said("It's in this folder already") }
                 change(Said("Moved", see: .moves, me: me)) { try await $0.move(items: [it.id], to: to).checked() }
             }
         }
-        .sheet(isPresented: $choosingAlbum) { AlbumChooser(files: [it]) { said = Said($0) } }
-        .sheet(isPresented: $linking) {
+        .bareSheet(isPresented: $choosingAlbum) { AlbumChooser(files: [it]) { said = Said($0) } }
+        .bareSheet(isPresented: $linking) {
             FilesExtra.SharedLinkSheet(to: .file(id: it.id, name: it.name)).presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $reminding, onDismiss: { Task { await readReminders() } }) { Filing.RemindersSheet(item: it, adding: reminders.isEmpty) }
-        .sheet(item: $editing) { DetailsEditor(item: $0) { saved($0) } }
-        .sheet(isPresented: $owning) { ItemPieces.InventorySheet(item: it) { said = Said($0) } }
+        .bareSheet(isPresented: $reminding, onDismiss: { Task { await readReminders() } }) { Filing.RemindersSheet(item: it, adding: reminders.isEmpty) }
+        .bareSheet(item: $editing) { DetailsEditor(item: $0) { saved($0) } }
+        .bareSheet(isPresented: $owning) { ItemPieces.InventorySheet(item: it) { said = Said($0) } }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -138,7 +139,10 @@ struct ItemView: View {
             Text(copy.words)
         }
         .quickLookPreview($preview)
-        .fullScreenCover(item: $playing) { VideoScreen(what: $0) }
+        .tryOut("play") { play() }
+        .tryOut("keep") { keep(true) }
+        .tryOut("pages") { router?.push(.pdfPages([it])) }
+        .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)
         .task { await load() }
@@ -382,13 +386,24 @@ struct ItemView: View {
         }
     }
 
+    /// Whether the bar shows the file's name, all of it: not where it keeps the folder's, or has to cut the name short.
+    private var barHasName: Bool {
+        guard pane?.title == nil, !typeSize.isAccessibilitySize else { return false }
+        let width = (it.name as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .headline)]).width
+        // What's left of the bar beside Back and the menu
+        return width <= (Space.shared.bar > 0 ? Space.shared.bar : Space.shared.width) - 150
+    }
+
     private var name: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(it.displayName).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            // The file's name is said once. Where the bar has it in full, it isn't said again here
+            if it.displayName != it.name || !barHasName {
+                Text(it.displayName).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             // A title stands in for the file's name, which is still worth knowing
-            if it.title?.isEmpty == false {
+            if it.displayName != it.name, !barHasName {
                 Text(it.name).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("File name: \(it.name)")
             }
@@ -415,35 +430,22 @@ struct ItemView: View {
     /// whole file to open it is the quieter choice under that.
     private var actions: some View {
         VStack(spacing: 10) {
-            if Archives.isOne(it, session.config) {
-                Archives.Actions(item: it)
-            } else if it.kind == "video" || it.kind == "audio" {
-                Button { play() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.primary)
-                    .accessibilityIdentifier("play")
-                Button {
-                    fetchFile(toShare: false)
-                } label: {
-                    Label(offline.file(for: it) == nil ? "Download and open" : "Open", systemImage: "eye")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.shared.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+            #if os(macOS)
+            // In one line, each as large as its words: nobody has to reach for them with a thumb
+            HStack(spacing: 8) {
+                fileButtons
+                if !Archives.isOne(it, session.config) {
+                    Button { fetchFile(toShare: true) } label: { Label("Share or save…", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.quiet)
+                        .disabled(opening)
+                        .accessibilityIdentifier("shareOrSave")
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -4)
-                .disabled(opening)
-                .accessibilityIdentifier("open")
-            } else {
-                Button {
-                    fetchFile(toShare: false)
-                } label: {
-                    Label("Open", systemImage: "eye").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.primary)
-                .disabled(opening)
-                .accessibilityIdentifier("open")
+                Spacer(minLength: 0)
             }
+            .controlSize(.small)
+            #else
+            fileButtons
+            #endif
             // A file that's being fetched: how far it has come once the NAS has said how big it is,
             // and a way to stop it. A film can be gigabytes.
             if opening {
@@ -460,6 +462,41 @@ struct ItemView: View {
         }
     }
 
+    /// How wide a button's words are asked to be: the whole line on an iPhone.
+    private var across: CGFloat? { ThisDevice.isMac ? nil : .infinity }
+
+    @ViewBuilder private var fileButtons: some View {
+        if Archives.isOne(it, session.config) {
+            Archives.Actions(item: it)
+        } else if it.kind == "video" || it.kind == "audio" {
+            Button { play() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: across) }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("play")
+            Button {
+                fetchFile(toShare: false)
+            } label: {
+                Label(offline.file(for: it) == nil ? "Download and open" : "Open", systemImage: "eye")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.shared.accent)
+                    .frame(maxWidth: across, minHeight: ThisDevice.isMac ? 30 : 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -4)
+            .disabled(opening)
+            .accessibilityIdentifier("open")
+        } else {
+            Button {
+                fetchFile(toShare: false)
+            } label: {
+                Label("Open", systemImage: "eye").frame(maxWidth: across)
+            }
+            .buttonStyle(.primary)
+            .disabled(opening)
+            .accessibilityIdentifier("open")
+        }
+    }
+
     private var keeping: some View {
         let copy = offline.kept(it.id), fetching = offline.fetching.contains(it.id)
         // While it's on its way the strip at the foot of the screen has the way to stop it
@@ -468,7 +505,7 @@ struct ItemView: View {
             Toggle(isOn: Binding(get: { copy != nil || coming }, set: { keep($0) })) {
                 HStack(spacing: 10) {
                     Label {
-                        Text("Keep on this iPhone").foregroundStyle(Theme.ink)
+                        Text("Keep on this \(ThisDevice.name)").foregroundStyle(Theme.ink)
                     } icon: {
                         Image(systemName: "arrow.down.circle").foregroundStyle(Theme.shared.accent)
                     }
@@ -518,7 +555,7 @@ struct ItemView: View {
                         unread = false
                         Task { await load(again: true) }
                     } label: {
-                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. Tap to try again.") }
+                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. \(ThisDevice.Tap) to try again.") }
                     }
                     .buttonStyle(.plain)
                 }
@@ -682,11 +719,11 @@ struct ItemView: View {
                       sensitive: it.sensitive == true)
     }
 
-    /// The web's facts, in its order: where the file is, what it is, then what its own format
-    /// says (a photo's camera, a song's album), and how reading it went.
+    /// The web's facts, in its order: what it is, then what its own format says (a photo's camera,
+    /// a song's album), and how reading it went, while that isn't done. Where it is stands at the top.
     private var facts: [FileFact] {
-        var all = [FileFact("Location", it.path)]
-        let type = [it.kind.map(SearchWords.kind), it.ext?.lowercased()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        var all: [FileFact] = []
+        let type = Self.typeWords(kind: it.kind, ext: it.ext)
         if !type.isEmpty { all.append(FileFact("Type", type)) }
         if let size = Words.size(it.size) { all.append(FileFact("Size", size)) }
         if let changed = it.mtime { all.append(FileFact("Modified", changed.asMoment)) }
@@ -695,11 +732,42 @@ struct ItemView: View {
         for (label, value) in [("Artist", it.artist ?? item.artist), ("Album", it.album ?? item.album)] {
             if let value, !value.isEmpty, !all.contains(where: { $0.label == label }) { all.append(FileFact(label, value)) }
         }
-        let status = FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
         let error = extras.error?.isEmpty == false ? extras.error : nil
+        // That it's done goes without saying; that a model read its text doesn't
+        let isDone = it.status == "done" && error == nil && extras.ocrSource != "vision"
+        let status = isDone ? "" : FormatFacts.status(it.status, byVision: extras.ocrSource == "vision")
         if !status.isEmpty || error != nil { all.append(FileFact("Status", status, trouble: error)) }
         return all
     }
+
+    /// What a file is, as one kind: "PDF", "JPEG picture", "Word document". One that isn't known goes by its ending,
+    /// and one without an ending by its kind.
+    nonisolated static func typeWords(kind: String?, ext: String?) -> String {
+        let ending = (ext ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if let words = endings[ending] { return words }
+        if !ending.isEmpty { return "\(ending.uppercased()) file" }
+        switch kind {
+        case "image": return "Picture"
+        case "video": return "Video"
+        case "audio": return "Audio"
+        case "pdf": return "PDF"
+        case "email": return "Email"
+        default: return kind?.isEmpty == false ? "File" : ""
+        }
+    }
+
+    private nonisolated static let endings: [String: String] = [
+        "pdf": "PDF", "jpg": "JPEG picture", "jpeg": "JPEG picture", "png": "PNG picture", "heic": "HEIC picture", "gif": "GIF picture",
+        "tif": "TIFF picture", "tiff": "TIFF picture", "webp": "WebP picture", "mp4": "MP4 video", "m4v": "MP4 video",
+        "mov": "QuickTime video", "mkv": "MKV video", "avi": "AVI video", "webm": "WebM video", "mp3": "MP3 audio", "m4a": "M4A audio",
+        "wav": "WAV audio", "flac": "FLAC audio", "aac": "AAC audio", "m4b": "Audiobook", "doc": "Word document", "docx": "Word document",
+        "xls": "Excel spreadsheet", "xlsx": "Excel spreadsheet", "ppt": "PowerPoint presentation", "pptx": "PowerPoint presentation",
+        "pages": "Pages document", "numbers": "Numbers spreadsheet", "key": "Keynote presentation", "odt": "OpenDocument text",
+        "ods": "OpenDocument spreadsheet", "odp": "OpenDocument presentation", "rtf": "Rich text document", "txt": "Text file",
+        "md": "Markdown file", "csv": "CSV spreadsheet", "json": "JSON file", "html": "Web page", "htm": "Web page", "zip": "ZIP archive",
+        "7z": "7z archive", "rar": "RAR archive", "tar": "TAR archive", "gz": "GZ archive", "epub": "EPUB book", "mobi": "Kindle book",
+        "eml": "Email", "ics": "Calendar file", "vcf": "Contact card",
+    ]
 
     /// The web's warning on a file the check for damage found. Status, where the rest is, is for whoever runs Nasby.
     @ViewBuilder
@@ -753,7 +821,7 @@ struct ItemView: View {
         return TitledCard(title: "Extracted text") {
             VStack(alignment: .leading, spacing: 10) {
                 Text(whole)
-                    .lineLimit(showsAllText ? nil : 12)
+                    .lineLimit(showsAllText ? nil : 6)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
@@ -771,7 +839,7 @@ struct ItemView: View {
                     .padding(12)
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 if showsAllText || wholeTextHeight > textHeight + 1 {
-                    TextButton(showsAllText ? "Show less" : "Show all of it", small: true) { showsAllText.toggle() }
+                    TextButton(showsAllText ? "Show less" : "Show all", small: true) { showsAllText.toggle() }
                 }
             }
         }
@@ -1123,6 +1191,7 @@ actor Opened {
     }
 }
 
+#if os(iOS)
 /// The system's share sheet for a file, or for several: AirDrop, Save to Files, other apps.
 struct ShareSheet: UIViewControllerRepresentable {
     var files: [URL]
@@ -1147,3 +1216,4 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+#endif

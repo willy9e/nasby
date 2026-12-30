@@ -30,12 +30,14 @@ struct CleanupView: View {
             let files = ticked(in: plan)
             Upkeep.Scroll {
                 Tidy.Waiting(works: others)
-                top(plan)
+                // With nothing to clear there's nothing to count or to tick: only that, and what was just done
+                if !plan.groups.isEmpty { top(plan) }
                 if let outcome { said(outcome) }
                 if plan.groups.isEmpty {
                     EmptyNote(icon: "checkmark.circle", title: "Nothing obvious to clear",
-                              text: "Duplicates, similar photos, old installers and big old videos show here when there are some.")
-                        .padding(.vertical, 12)
+                              text: "Duplicates, similar photos, old installers and big old videos show here when there are some.") {
+                        if Self.hasTrash(plan.trash) { trashLink(plan) }
+                    }
                 } else {
                     ForEach(plan.groups) { group in
                         CleanupSection(group: group, picked: $picked, open: isOpen(group, in: plan))
@@ -79,12 +81,19 @@ struct CleanupView: View {
         .buttonStyle(.plain)
     }
 
+    private func trashLink(_ plan: CleanupPlan) -> some View {
+        leads("Trash (\(Words.size(plan.trash.bytes) ?? "0 B"))", to: .trash).accessibilityIdentifier("cleanupTrashLink")
+    }
+
+    /// There's something in the Trash to go and look at, also when it's only empty files.
+    nonisolated static func hasTrash(_ trash: CleanupPlan.Trash) -> Bool { trash.files > 0 || trash.bytes > 0 }
+
     /// How much could be freed, what ticking does, and the Trash: emptying it is what frees the room.
     private func top(_ plan: CleanupPlan) -> some View {
         Tidy.Top(value: Words.size(plan.bytes) ?? "0 B", words: "could be freed",
                  note: "Tick what to clear. It goes to the Trash, not deleted: you can put it back for \(plan.trashDays > 0 ? Upkeep.count(plan.trashDays, "day", "days") : "as long as you keep it there"). Nothing here is chosen for you.") {
             Flow(spacing: 20, lineSpacing: 0) {
-                leads("Trash (\(Words.size(plan.trash.bytes) ?? "0 B"))", to: .trash).accessibilityIdentifier("cleanupTrashLink")
+                trashLink(plan)
                 leads(Page.analytics.title, to: .analytics)
             }
         }

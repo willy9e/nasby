@@ -9,23 +9,24 @@ import { alertsHTML, cloudHTML, connectHTML, failed } from "./connections";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
 import { isOwner, parseHash, runsIt } from "./router";
 import { accountsHTML, loadMine, loadPerson, personHTML, wirePerson } from "./accounts-page";
-import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, resetHTML, shareAddressHTML } from "./security";
+import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, readySending, resetHTML, shareAddressHTML } from "./security";
 import { S, onPage, view } from "./state";
 import { addonsHTML, loadAddonsList } from "./addons-page";
 import { followMove, loadMove, moveHTML } from "./movein";
 import { loadPhones, loadUploads, phonesHTML, uploadsHTML } from "./phone";
 import { followOffsite, offFilesHTML } from "./offfiles";
 import { backupCard, drivesCard } from "./status";
-import { pollUpdate, updatesHTML, watchSystem } from "./updates";
+import { pollUpdate, updatesHTML, watchRename, watchSystem } from "./updates";
 import { drivesHTML, drivesTyped, loadStorage } from "./storage";
 import { loadTarget, lockSensitiveHTML, menuHTML, pagesWrapHTML, wireDrag } from "./menu-settings";
 import { askAnyway, pagesHTML, sectionHTML } from "./prefs";
 import { bringUp, closeFound, searchBoxHTML, showField, tuck, wireSearch } from "./settings-search";
+import { loadPush, pushHTML } from "./push";
 
 // One line under each page's title in Settings
 export const SET_SUB: Record<string, string> = { welcome: "What Nasby should know about you and your files.", ai: "What Nasby recognizes by itself: what files are about, and who and what is in photos.",
   immich: "Show your Immich library in Photos, Videos and Map.", organize: "Where things go, and how sure to be.",
-  inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", alerts: "Notifications on your phone or anywhere else.",
+  inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", pushme: "Notifications in this browser and on your phones.", alerts: "What Nasby tells you about, and other places it can send it.",
   connect: "Calendars, Home Assistant, transcripts and photo descriptions.", cloud: "Copy cloud drives onto the NAS.",
   appearance: "Make Nasby yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of Nasby, and how often to look for them." };
 
@@ -48,11 +49,12 @@ export const STEPS: [step: string, label: string][] = [["welcome", "Welcome"], [
 // Settings, grouped (the setup wizard still walks STEPS one at a time)
 export const SET_GROUPS: [group: string, label: string, steps: string[], heading: string][] = [
   ["personalize", "Personalize", ["appearance", "uiopts", "menu", "pages"], "You"],
+  ["notifications", "Notifications", ["pushme", "alerts"], "You"],
   ["drives", "Drives & folders", ["drives", "scanning", "trashdays"], "Files"], ["filing", "Filing", ["welcome", "organize", "myrules"], "Files"],
-  ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage"], "Files"],
+  ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage", "assistantspage"], "Files"],
   ["accounts", "Accounts", ["accounts", "reset", "homes"], "Security"], ["sharing", "Sharing", ["links", "uploads", "phones"], "Security"],
   ["security", "Activity", ["sessions", "activity"], "Security"],        // the address it had as Security: alerts and the iPhone app lead there
-  ["connections", "Connections", ["inbox", "alerts", "connect", "cloud", "remotepage"], "System"],
+  ["connections", "Connections", ["inbox", "connect", "cloud", "remotepage"], "System"],
   ["backups", "Backups", ["backups", "offsite", "offfiles", "safety", "move", "cfgfile"], "System"], ["updates", "Updates", ["updates"], "System"]];
 /** Sections that were split up or renamed: where their old addresses (bookmarks, older add-ons, the iPhone app) go */
 const OLD_GROUPS: Record<string, string> = { general: "filing", rules: "filing", people: "sharing", password: "accounts", twofa: "accounts", passkeys: "accounts" };
@@ -64,14 +66,17 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
   filing: "What Nasby should know about you, how it sorts files, and your filing rules.",
   photos: "Immich, your photo folders, music, movies and books.",
   ai: "What Nasby recognizes by itself, and the AI add-on.",
-  connections: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening Nasby away from home.",
+  connections: "The inbox and email, calendars and other apps, cloud drives, and opening Nasby away from home.",
+  notifications: "What Nasby tells you about, and where.",
   updates: SET_SUB.updates,
   backups: "Nasby's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
   security: "Who signed in and from where, and what happened in Nasby.",
   accounts: "How you sign in, and everyone else who can use this Nasby.",
   sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone." };
 
-export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"]]);
+/** The policy has a page of its own that needs no sign-in: whoever was sent the address can read it too */
+export const PRIVACY = `<a class="ppol" href="/static/privacy.html" target="_blank" rel="noopener">Privacy policy</a>`;
+export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["pushme", "On this device"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
 
 SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
 SET_SUB["scanning"] = "How often Nasby looks for new files, how many it reads at once, and names to skip.";
@@ -79,6 +84,7 @@ SET_SUB["trashdays"] = "When things in the Trash are deleted for good.";
 SET_SUB["photoset"] = "Where your photos are, and how they show.";
 SET_SUB["aipage"] = "Summaries, better filing, messy scans, and Ask.";
 SET_SUB["remotepage"] = "Open Nasby away from home, without opening ports on your router.";
+SET_SUB["assistantspage"] = "Let Claude or another AI app search and read your files, and suggest where they belong.";
 SET_SUB["menu"] = "What the menu shows, in what order and groups, which pages share one item, the phone's tabs, the start page and badges.";
 SET_SUB["pages"] = "Options for each page: how Search sorts, where Browse starts, how Photos groups and whether it shows sensitive photos, and more. Each page's ⋯ Options button has the same.";
 SET_SUB["uiopts"] = "Spacing, text size, dates and times, currency, “are you sure?” questions, animations and keyboard shortcuts.";
@@ -88,9 +94,11 @@ SET_SUB["move"] = "Take everything Nasby knows to new hardware, or put a backup 
 SET_SUB["safety"] = "Catch files that get damaged, and keep earlier versions of documents to put back.";
 
 /** The parts that are the owner's alone: an Admin's Settings are without them */
-const OWNER_PARTS = ["reset", "sessions", "offsite", "move"];
+const OWNER_PARTS = ["reset", "sessions", "offsite", "move", "assistantspage"];
+/** The one part everybody has, whoever they are: their own browsers and phones */
+const EVERYONES = ["pushme"];
 /** The groups, with what whoever is signed in can open of each */
-export const groups = () => isOwner() ? SET_GROUPS : SET_GROUPS.map(([k, l, parts, h]): typeof SET_GROUPS[number] => [k, l, parts.filter(p => !OWNER_PARTS.includes(p)), h]);
+export const groups = () => isOwner() ? SET_GROUPS : SET_GROUPS.map(([k, l, parts, h]): typeof SET_GROUPS[number] => [k, l, parts.filter(p => runsIt() ? !OWNER_PARTS.includes(p) : EVERYONES.includes(p)), h]).filter(g => g[2].length);
 export const groupOf = (k: string) => { const to = OLD_GROUPS[k] ?? k, all = groups(); return all.find(g => g[0] === to) ?? all.find(g => g[2].includes(to)) ?? all[0]; };
 
 // The boxes of a part of Settings that somebody can fill in. One is known by the setting it is for, or by its id; one that picks a file
@@ -224,7 +232,7 @@ export async function viewSettings(params: Params, rest?: string, since?: () => 
     : `<div class="setwrap">
     <nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
       ${steps.map(([k, l]) => `<a href="#/settings/${k}" class="${k === S.step ? "on" : ""}" ${k === S.step ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>
+      <div class="setnav-v">${footHTML()}</div></nav>
     <div class="setmain"><h2>${steps[i][1]}</h2>${SET_SUB[S.step] ? `<p class="muted setsub">${SET_SUB[S.step]}</p>` : ""}
       <div class="wz" id="wz">${WZ[S.step]()}</div>${buttons}</div></div>`;
   tabInView();
@@ -234,16 +242,18 @@ export async function viewSettings(params: Params, rest?: string, since?: () => 
   if (S.step === "done") doneChecks();
   if (S.step === "updates") { const lp = $(".upd-log pre"); if (lp) lp.scrollTop = lp.scrollHeight; }
   if (S.step === "updates" && S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate();
-  if (S.step === "updates") watchSystem();
+  if (S.step === "updates") { watchSystem(); watchRename(); }
 }
 
 let shown = "";          // the address the page of Settings that's on the screen was opened for
 
 /** On a phone the groups are a row that's wider than the screen: the one that's open is brought into it */
 const tabInView = () => { const on = $(".setnav a.on"); if (on && matchMedia("(max-width:820px)").matches) on.scrollIntoView({ inline: "center", block: "nearest" }); };
+/** The version and the privacy policy: under the list of Settings, and at the page's end on a phone, where the list is a row */
+const footHTML = () => `Nasby v${esc(S.st?.version ?? S.cfg.version ?? "")} · ${PRIVACY}`;
 const setNavHTML = (gk: string) => `<nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
-      ${SET_GROUPS.map(([k, l, , h], i) => `${h !== SET_GROUPS[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
-      <div class="setnav-v">Nasby v${esc(S.st?.version ?? "")}</div></nav>`;
+      ${groups().map(([k, l, , h], i, all) => `${h !== all[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
+      <div class="setnav-v">${footHTML()}</div></nav>`;
 
 // Settings: one page per group, its sections one under another, saved together. `since` comes with the page that Save draws again (typedSince)
 export async function viewSettingsGroup(rest?: string, params: Params = {}, since?: () => Box[]) {
@@ -263,7 +273,9 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
     return;
   }
   const here = onPage("settings");
-  const loads: Promise<unknown>[] = [api<SettingsState>("/api/settings").then(v => { S.st = v; })];
+  // Somebody who doesn't run Nasby has one part here, and is refused the settings themselves
+  const loads: Promise<unknown>[] = runsIt() ? [api<SettingsState>("/api/settings").then(v => { S.st = v; })] : [];
+  if (parts.includes("pushme")) loads.push(loadPush());
   if (parts.includes("updates")) loads.push(api<UpdateState>("/api/updates").then(v => { S.upd = v; }));
   if (parts.includes("drives")) loads.push(loadStorage());
   S.prefTarget = null;
@@ -287,6 +299,11 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   if (parts.includes("backups")) loads.push(Promise.all([api<Backups>("/api/backups").catch(() => null), api<DriveHealth>("/api/drives").catch(() => null)]).then(([b, h]) => { S.bk = b; S.hl = h; }));
   await Promise.all(loads);
   if (!here()) return;
+  // Somebody who doesn't run Nasby has this one page: no list of pages beside it, nothing to search and nothing to Save
+  if (!runsIt()) {
+    view().innerHTML = `<div class="setmain"><h2>${label}</h2><p class="muted setsub">${GROUP_SUB[gk]}</p><div class="wz" id="wz"><section class="wsec" id="ws-pushme">${WZ.pushme()}</section></div><div class="setfoot">${footHTML()}</div></div>`;
+    return;
+  }
   if (parts.includes("accounts") && params.person) {
     view().innerHTML = `<div class="setwrap">${setNavHTML(gk)}<div class="setmain">${personHTML()}</div></div>`;
     wirePerson(); tabInView(); return;
@@ -300,7 +317,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
     <div class="setmain">${searchBoxHTML()}${reset ? `<a href="#/settings/accounts" class="small">‹ Accounts</a>` : ""}<h2>${reset ? STEP_LABEL["reset"] : label}</h2><p class="muted setsub">${reset ? "For when you forget your password." : GROUP_SUB[gk]}</p>
       ${multi ? `<div class="setjump">${parts.map(p => `<a href="#/settings/${p}${params.account ? `?account=${encodeURIComponent(params.account)}` : ""}">${STEP_LABEL[p]}</a>`).join("")}</div>` : ""}
       <div class="wz" id="wz">${parts.map(p => `<section class="wsec" id="ws-${p}">${multi ? `<h3 class="wsech">${STEP_LABEL[p]}</h3>${SET_SUB[p] ? `<p class="muted small wsecsub">${SET_SUB[p]}</p>` : ""}` : ""}${WZ[p]()}</section>`).join("")}</div>
-      ${saves ? `<div class="row wrap setbtns"><span class="muted small">Saves everything on this page.</span><span class="right row"><button class="primary" data-act="wzSave">Save</button></span></div>` : ""}</div></div>`;
+      ${saves ? `<div class="row wrap setbtns"><span class="muted small">Saves everything on this page.</span><span class="right row"><button class="primary" data-act="wzSave">Save</button></span></div>` : ""}<div class="setfoot">${footHTML()}</div></div></div>`;
   for (const was of own) { const now = $maybe<Box>(`#${was.id}`); if (now) now.value = was.value; }
   const kept = typed.map(was => { const now = twin(was); if (now instanceof HTMLInputElement && was instanceof HTMLInputElement && now.type === "checkbox") now.checked = was.checked; else if (now) now.value = was.value; return now; });
   tabInView();
@@ -312,7 +329,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   else if (part && part !== parts[0]) { const sec = $maybe(`#ws-${part}`); if (sec) setTimeout(() => sec.scrollIntoView({ block: "start" }), 30); }
   if (parts.includes("ai")) smartDraw();
   if (parts.includes("updates")) { const lp = $(".upd-log pre"); if (lp) lp.scrollTop = lp.scrollHeight;
-    if (S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate(); watchSystem(); }
+    if (S.upd && S.upd.status && ["queued", "running"].includes(S.upd.status.state ?? "")) pollUpdate(); watchSystem(); watchRename(); }
   if (parts.includes("offfiles")) followOffsite();
   if (parts.includes("move")) followMove();
 }
@@ -350,6 +367,8 @@ export const WZ: Record<string, () => string> = {
     : `<p class="small">Nasby reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and <b>Ask</b> (questions answered from your files), add the AI add-on: it runs on this NAS or on another computer.</p><a class="btn sm" href="#/addons">Add it</a>`,
   remotepage: () => hasAddon("remote") ? `<p class="small">Tailscale, Cloudflare Tunnel or Pangolin, set up in a container of its own.</p><a class="btn sm" href="#/remote">Open Remote access</a>`
     : `<p class="small">The Remote access add-on sets up Tailscale, Cloudflare Tunnel or Pangolin for you.</p><a class="btn sm" href="#/addons">Add it</a>`,
+  assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
+    : `<p class="small">The Assistants add-on lets Claude, Ollama or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
   immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", "In Immich: profile icon → Account Settings → API Keys → New API Key.", 2283),
   organize: () => `<div class="field"><label>Categories (one per line)</label><textarea data-k="categories" data-list="lines" rows="8">${esc((V("categories") || []).join("\n"))}</textarea></div>
     <div class="field"><label>Only suggest moves when it's at least <b id="confv">${Math.round(V("suggest_min_confidence") * 100)}%</b> sure</label>
@@ -369,6 +388,7 @@ export const WZ: Record<string, () => string> = {
         <option value="separate" ${V("media_tabs") !== "together" ? "selected" : ""}>Separate Photos and Videos tabs</option>
         <option value="together" ${V("media_tabs") === "together" ? "selected" : ""}>One Photos tab with both (filter with All / Photos / Videos)</option></select></div></div>`,
   inbox: () => inboxHTML(),
+  pushme: () => pushHTML(),
   alerts: () => alertsHTML(),
   connect: () => connectHTML(),
   cloud: () => cloudHTML(),
@@ -389,7 +409,7 @@ export const WZ: Record<string, () => string> = {
       <p class="small muted" style="margin-top:-6px">Leave these empty to find folders by their usual names, or name one on each line. Nothing is moved.</p>
       <div class="field" style="max-width:420px"><label>TMDB key, for posters and descriptions (optional)</label><input type="password" data-k="tmdb_key" autocomplete="off" placeholder="${isSet("tmdb_key") ? "Saved. Leave blank to keep it" : "API key from themoviedb.org"}"></div>
       <div class="field" style="max-width:420px"><label>Converting videos your browser can't play</label>${yesNo("video_hw", "On the graphics chip when there is one (faster)", "Always on the processor")}</div>
-      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+      <p class="small muted">Posters: the key is free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and <code>.nfo</code> files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>`;
   },
   uploads: () => uploadsHTML(),
   phones: () => phonesHTML(),
@@ -459,6 +479,7 @@ export function wzCollect() {
  *  which stands on no page: the name beside its box is said instead, and the box is brought into sight. */
 export async function saveSettings(vals: ReturnType<typeof wzCollect>) {
   if (!Object.keys(vals).length) return;
+  readySending(vals);
   const sent = $$<Box>(SENT).map(b => ({ b, was: held(b) }));
   try { S.st = await api<SettingsState>("/api/settings", { method: "PUT", body: vals }); }
   catch (e) {
@@ -478,16 +499,34 @@ export async function doneChecks() {
 
 /** The parts of Nasby that recognize things by themselves, each turned on by a one-time download (meaning.py, pictures.py) */
 interface Smart { on: boolean; ready: boolean; downloading: boolean; percent: number | null; error: string | null; left: number | null; bytes: number }
+// One timer each, and only while the box is on the screen. A tab that's out of sight asks when it's shown again
+let smartTimer: ReturnType<typeof setTimeout> | undefined, chipTimer: ReturnType<typeof setTimeout> | undefined;
+const smartLater = (ms: number) => {
+  clearTimeout(smartTimer);
+  smartTimer = setTimeout(() => {
+    if (!$maybe("#smart")) return;
+    if (document.hidden) smartLater(ms); else void smartDraw();
+  }, ms);
+};
+const chipLater = () => {
+  clearTimeout(chipTimer);
+  chipTimer = setTimeout(() => {
+    if (!$maybe("#smart")) return;
+    if (document.hidden) chipLater(); else void chipDraw();
+  }, 5000);
+};
 async function smartDraw() {
   const [m, p] = await Promise.all([api<Smart>("/api/meaning").catch(() => null), api<Smart>("/api/pictures").catch(() => null)]), box = $maybe("#smart");
   if (!box) return;
+  // A missed answer takes nothing away that's on the screen
+  if (!m || !p) { smartLater(5000); if (!(m || p) || box.querySelector(".it")) return; }
   // The NAS keeps what went wrong at the last Turn on until the next one: beside a part that's on and working it's old news
   const row = (d: Smart | null, name: string, what: string, act: string, key: string) => !d ? "" : `<div class="it"><div class="grow"><div class="name">${name}</div><div class="small muted">${what}${d.error && !(d.ready && d.on) ? ` <span class="err">${esc(d.error)}</span>` : ""}</div></div>
     ${d.downloading ? `<span class="small muted"><span class="spin"></span> ${d.percent ?? 0}%</span>` : d.ready && d.on ? `<span class="chip">On${d.left ? `, ${d.left.toLocaleString()} to go` : ""}</span><button class="sm" data-act="smartOff" data-key="${key}">Turn off</button>`
       : `<button class="sm primary" data-act="smartOn" data-w="${act}">Turn on${d.ready ? "" : ` (${fmtBytes(d.bytes)})`}</button>`}</div>`;
   box.innerHTML = row(m, "Search by meaning", "Finds “what I paid the roofer” even if the file never says roofer, and suggests folders from where files like it already are.", "meaning", "meaning_search")
     + row(p, "Photo search and tags", "Search photos by what's in them, like “dog on the beach”, and tag the clear ones: beach, dog, birthday, food.", "pictures", "picture_search");
-  if (m?.downloading || p?.downloading) setTimeout(smartDraw, 1500);
+  if (m?.downloading || p?.downloading) smartLater(1500);
   if (p?.ready && p.on) void chipDraw();
 }
 
@@ -495,7 +534,9 @@ async function smartDraw() {
 interface Chip { there: boolean; on: boolean; building: boolean; failed: boolean; test: { use: boolean; cpu_ms: number | null; chip_ms: number | null; why: string; waiting?: boolean } | null }
 async function chipDraw() {
   const c = await api<Chip>("/api/pictures/chip").catch(() => null), box = $maybe("#smart");
-  if (!box || !c || !(c.there || c.on || c.building)) return;
+  if (!box) return;
+  if (!c) return chipLater();
+  if (!(c.there || c.on || c.building)) return;
   const t = c.test, times = t?.cpu_ms != null && t.chip_ms != null ? ` (8 photos: ${t.cpu_ms} ms on the processor, ${t.chip_ms} ms on the chip)` : "";
   const said = c.building ? `<span class="spin"></span> Rebuilding the worker for it. This takes a few minutes; photo search carries on afterwards.`
     : c.failed ? `<span class="err">The worker couldn't be built for it, so nothing changed.</span> The end of the update log (Settings → Updates) says why.`
@@ -507,7 +548,7 @@ async function chipDraw() {
   $maybe("#chiprow")?.remove();
   box.insertAdjacentHTML("beforeend", `<div class="it" id="chiprow"><div class="grow"><div class="name">Photo search on the graphics chip <span class="small muted">Intel, optional</span></div><div class="small muted">${said}</div></div>
     ${c.on && t?.use && !c.building && !c.failed ? `<span class="chip">On</span>` : ""}${c.building ? "" : `<button class="sm ${c.on ? "" : "primary"}" data-act="chipSet" data-on="${c.on ? "" : "1"}">${c.on ? "Turn off" : "Try it"}</button>`}</div>`);
-  if (c.building || (c.on && (!t || t.waiting))) setTimeout(() => { if ($maybe("#chiprow")) void chipDraw(); }, 5000);
+  if (c.building || (c.on && (!t || t.waiting))) chipLater();
 }
 
 export const yesNo = (k: SettingKey, yes: string, no: string) => `<select data-k="${k}" data-bool="1"><option value="true" ${V(k) ? "selected" : ""}>${yes}</option><option value="false" ${V(k) ? "" : "selected"}>${no}</option></select>`;
@@ -533,7 +574,7 @@ export function inboxHTML() {
     <div class="field"><label>Only from these senders (optional, comma separated: addresses, domains, or a word in the address)</label><input data-k="mail_from" value="${esc((V("mail_from") || []).join(", "))}" placeholder="power-company.com, statements@bank.com, duke"><div class="muted small">Matched against the sender\'s address, not their name, and only when your mail provider has verified the sender, so a fake look-alike can\'t get attachments in.</div></div>
     <div class="grid2"><div class="field"><label>After importing an email</label><select data-k="mail_after">
         ${[["read", "Mark it as read"], ["move", "Move it to a folder"], ["none", "Leave it alone"]].map(([v, l]) => `<option value="${v}" ${V("mail_after") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div class="field"><label>Folder to move it to</label><input data-k="mail_move_to" value="${esc(V("mail_move_to") || "OneNAS")}"></div>
+      <div class="field"><label>Folder to move it to</label><input data-k="mail_move_to" value="${esc(V("mail_move_to") || "Nasby")}"></div>
       <div class="field"><label>Check every (minutes)</label><input type="number" min="2" data-k="mail_interval_min" data-num="1" value="${V("mail_interval_min") || 10}"></div></div>
     <div class="row wrap"><button data-act="testMail">Test connection</button><span id="mailMsg" class="small"></span></div>${isOwner() ? "" : "</div>"}`;
 }

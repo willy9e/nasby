@@ -22,7 +22,7 @@ struct PhotoAlbumsView: View {
     @State private var round = 0
     @State private var asking = Round()
 
-    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). Hold an album to share it with the other accounts on this NAS."
+    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). \(ThisDevice.Hold) an album to share it with the other accounts on this NAS."
 
     /// Room for a name's first words, whatever size the type is.
     @ScaledMetric(relativeTo: .subheadline) private var nameWidth: CGFloat = 98
@@ -47,7 +47,6 @@ struct PhotoAlbumsView: View {
                         .padding(.top, 32)
                     } else {
                         // The web's line under its heading, with the iPhone's words for the ways there
-                        PageWords(Self.about, at: .top)
                         if mine.isEmpty {
                             CardEmpty(icon: "rectangle.stack", text: "No albums yet.").card()
                         } else {
@@ -57,7 +56,7 @@ struct PhotoAlbumsView: View {
                             SectionHeading("Shared with you")
                             grid(shared)
                         }
-                        PageWords(Self.about, at: .foot)
+                        PageWords(Self.about)
                     }
                 }
                 .padding(.horizontal, Space.edge)
@@ -91,7 +90,7 @@ struct PhotoAlbumsView: View {
                 if !new.isEmpty, new != album.name { change { try await $0.renameAlbum(album.id, to: new) } }
             }
         }
-        .sheet(item: $sheet) { sheet in
+        .bareSheet(item: $sheet) { sheet in
             AlbumSheets(sheet: sheet) { album, words in
                 said = words.map { Said($0) }
                 if case .new = sheet { made = album }
@@ -282,19 +281,19 @@ struct PhotoAlbumView: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { Task { await rename() } }
         }
-        .sheet(item: $sheet) { sheet in
+        .bareSheet(item: $sheet) { sheet in
             AlbumSheets(sheet: sheet) { _, words in
                 deeds.said = words.map { Said($0) }
                 Task { await load() }
             }
         }
-        .fullScreenCover(item: $viewing, onDismiss: showWhatCame) { v in
+        .bareCover(item: $viewing, onDismiss: showWhatCame) { v in
             PhotoViewer(shots: shots.filter(\.isPicture), start: v.id, mode: mode, shown: $shown, showsLive: session.config?.showsLivePhotos ?? true,
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
                         album: page.value?.album, onNews: heardInViewer)
         }
-        .fullScreenCover(item: $song, onDismiss: showWhatCame) { AlbumPlayer(file: $0) }
+        .bareCover(item: $song, onDismiss: showWhatCame) { AlbumPlayer(file: $0) }
         .quickLookPreview($preview)
         .onChange(of: preview) { was, now in
             // The preview closed: nothing of the file stays on this iPhone
@@ -731,7 +730,7 @@ struct AlbumPlayer: View {
                                 .background(.black)
                                 .onAppear { start(player) }
                         } else {
-                            EmptyNote(icon: "play.slash", title: "Couldn't play this", text: "This iPhone can't play this file.")
+                            EmptyNote(icon: "play.slash", title: "Couldn't play this", text: "This \(ThisDevice.name) can't play this file.")
                                 .padding(.horizontal, 16)
                                 .frame(maxHeight: .infinity)
                         }
@@ -739,7 +738,7 @@ struct AlbumPlayer: View {
                     .navigationTitle(file.item.displayName)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .barsAcross()
@@ -774,10 +773,13 @@ struct AlbumPlayer: View {
         guard !begun else { return }
         begun = true
         MusicPlayer.shared.standAside(true)
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #endif
         player.play()
     }
 
+#if os(iOS)
     /// iOS's own player, with its own buttons. It stops when it's taken away for good, and not each time
     /// it goes from the screen: see `begun`.
     private struct SystemPlayer: UIViewControllerRepresentable {
@@ -799,9 +801,12 @@ struct AlbumPlayer: View {
             // Another app's podcast, which this made stop, hears that it may go on. Not while there's
             // music in this app, which waits to be played on.
             guard MusicPlayer.shared.current == nil else { return }
+            #if os(iOS)
             Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            #endif
         }
     }
+#endif
 }
 
 /// A file on its way out of an album that somebody else shared, one at a time: another takes its

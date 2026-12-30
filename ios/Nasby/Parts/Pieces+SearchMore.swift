@@ -152,7 +152,7 @@ struct GoTo: Identifiable {
         "activity": "what changed this week", "tasks": "look for new files now", "offline": "offline", "settings": "dark light mode options",
         "files": "browse folders", "library": "films", "recycle": "deleted network", "trash": "deleted", "pools": "raid", "dupes": "duplicate files",
         "updates": "check for new version", "backups": "back up nasby now", "drives": "disks volumes", "sessions": "sign out devices", "signins": "sign out devices",
-        "twofa": "2fa two-factor", "aiaddon": "ollama", "alerts": "notifications",
+        "twofa": "2fa two-factor", "aiaddon": "ollama", "alerts": "notifications", "notifications": "push alerts",
     ]
 
     /// What some pages were called before, which is as good as their name to those who knew them by it.
@@ -197,11 +197,16 @@ struct GoTo: Identifiable {
                 case .web(let web): .route(.web(route: web.page, title: web.heading ?? web.title))
                 default: .setting(hit.place)
                 }
-                // "Connections › Alerts" is Alerts, under Connections
+                // "Connections › Inbox & email" is Inbox & email, under Connections
                 let over = hit.path.components(separatedBy: " › ").dropLast()
                 all.append(GoTo(id: "setting \(hit.id)", icon: hit.icon, words: hit.label, path: (["Settings"] + over).joined(separator: " › "),
                                 place: place, also: "settings \(besides)"))
             }
+        }
+        // Everybody has this one, where the NAS sends to phones
+        if config?.push == true {
+            all.append(GoTo(id: "notifications", icon: "bell.badge", words: "Notifications", path: "Settings",
+                            place: .route(.setting("notifications")), also: also["notifications"] ?? ""))
         }
         // A page's options are looked for by that word: "photos" by itself is Photos
         if asked.contains(where: { $0.count > 2 && "options".hasPrefix($0) }) {
@@ -219,6 +224,7 @@ private struct FoundSetting: View {
 
     var body: some View {
         switch place {
+        case .part(let part) where part.id == "alerts": NotificationsView()
         case .part(let part): SettingsForm(part: part)
         case .security: SecurityPage()
         case .password: PasswordView()
@@ -339,6 +345,8 @@ struct SavedSearchesCard: View {
                 .frame(minWidth: 44, minHeight: 48)
                 .contentShape(Rectangle())
         }
+        .wholeLabel()
+        .ownShape()
         .accessibilityLabel("More for \(one.name)")
         .confirmationDialog("Delete this saved search?", isPresented: $deleting.isAbout(one), titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await delete(one) } }
@@ -358,7 +366,7 @@ struct SavedSearchesCard: View {
         guard on else { return Said("Alerts off for this search") }
         let words = "You'll get an alert when something new matches “\(name)”"
         guard sends == false else { return Said(words) }
-        return runsIt ? Said("\(words). Turn on Alerts in Settings → Connections to get it", link: "Alerts", to: .setting("alerts"))
+        return runsIt ? Said("\(words). Turn on Alerts in Settings → Notifications to get it", link: "Alerts", to: .setting("alerts"))
                      : Said("\(words), once \(who) has turned on Alerts")
     }
 

@@ -12,7 +12,7 @@ OTHER = "Another-Strong-Pass-88"
 
 def _sweep():
     """What these tests put under the data folder (and the home folders other tests left there)."""
-    from onenas import config
+    from nasby import config
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
         if n.startswith(("S3a", "Users")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
@@ -27,7 +27,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -39,13 +39,13 @@ def _file(rel, body=b"x", **cols):
 
 
 def _folder(rel):
-    from onenas import config
+    from nasby import config
     os.makedirs(os.path.join(config.DATA_ROOT, rel), exist_ok=True)
 
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -54,7 +54,7 @@ def _signin(name):
 
 # ---------------------------------------------------------------- the folder list ("Move to…", the folder boxes)
 def test_folder_list_leaves_out_other_homes_and_locked_folders(cl):
-    from onenas import config
+    from nasby import config
     assert cl.post("/api/accounts", json={"name": "Mom", "password": OTHER, "role": "editor"}).status_code == 200
     assert cl.post("/api/accounts", json={"name": "Dad", "password": OTHER, "role": "viewer"}).status_code == 200
     dad_id = next(a["id"] for a in cl.get("/api/accounts").json() if a["name"] == "Dad")
@@ -90,7 +90,7 @@ def test_folder_list_agrees_with_browse_about_the_nas_own_places(cl, monkeypatch
     """What Browse never shows isn't offered either: the NAS's own folders at the top of a drive, and the
     main folder where it turns up again inside one (its locked and private folders would be named there)."""
     import json
-    from onenas import db, storage
+    from nasby import db, storage
     for rel in ("S3aVol/Shared/Docs", "S3aVol/@kvm/vm1", "S3aVol/@home/me/Private"):
         _folder(rel)
     monkeypatch.setattr(storage, "configured", lambda conn: [{"path": "/volume9", "name": "S3aVol"}])
@@ -104,7 +104,7 @@ def test_folder_list_agrees_with_browse_about_the_nas_own_places(cl, monkeypatch
 def test_folder_list_keeps_the_folders_nearest_the_top(cl):
     """More folders than the list holds: it used to stop partway through the alphabet, and whole top
     folders were missing. Now the deepest are the ones left out."""
-    from onenas import config
+    from nasby import config
     for i in range(30):
         for j in range(40):
             _folder(f"S3a-A/sub{i:02d}/deep{j:02d}")
@@ -118,7 +118,7 @@ def test_folder_list_keeps_the_folders_nearest_the_top(cl):
     # with room for all of them nothing is left out, and the order is the same
     shutil.rmtree(os.path.join(config.DATA_ROOT, "S3a-A"))
     _folder("S3a-A/one/two")
-    from onenas import scanner
+    from nasby import scanner
     everything = cl.get("/api/folders?depth=4").json()
     assert everything == scanner.list_folders(depth=4, limit=1000)                # what the owner got before, folder for folder
     got = [p for p in everything if p.startswith("S3a-")]
@@ -147,7 +147,7 @@ def test_folder_list_isnt_used_up_by_a_folder_with_hundreds_in_it(cl):
 
 # ---------------------------------------------------------------- Browse: more files than it lists, and a folder that isn't there
 def test_browse_says_when_it_lists_only_some_and_when_the_folder_is_gone(cl):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("INSERT INTO items (path, name, ext, status, size) "
                   "SELECT 'S3a/Big/f' || g || '.txt', 'f' || g || '.txt', '.txt', 'done', 1 FROM generate_series(1, 3001) g")
@@ -192,7 +192,7 @@ def test_browse_doesnt_tell_other_accounts_that_a_locked_folder_is_there(cl):
 # ---------------------------------------------------------------- the numbers beside the search filters
 def _person(name, item_ids):
     """Somebody on the People page who is in these photos."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
         for i in item_ids:
@@ -245,7 +245,7 @@ def test_filter_counts_leave_out_what_the_search_leaves_out(cl):
 
 # ---------------------------------------------------------------- "Smart only" when there's nothing to find by meaning
 def test_smart_only_shows_matches_by_words_when_meaning_cant_be_searched(cl, monkeypatch):
-    from onenas import config, reading
+    from nasby import config, reading
     _file("S3a/S/electric bill.txt")
 
     def down(text, kind="document"):
@@ -334,7 +334,7 @@ def test_a_size_or_date_that_cant_be_read_is_named(cl):
             assert r.status_code == 400 and r.json()["detail"].startswith(name + " isn't a "), (route, sent, r.text)
     # a smart album that was saved with such a date, when it's opened. None is saved like that any more
     # (test_fixes_x5.py), so this one is as an older version left it
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         aid = c.execute("""INSERT INTO albums (name, owner, smart) VALUES ('S3a dates', 'owner', '{"folder": "S3a/D", "date_to": "2026-13-40"}')
                            RETURNING id""").fetchone()["id"]
@@ -355,7 +355,7 @@ def test_a_size_or_date_that_cant_be_read_is_named(cl):
 # ---------------------------------------------------------------- a folder that isn't a place on the NAS
 def test_a_folder_that_isnt_on_the_nas_finds_nothing(cl):
     """Such a folder was quietly left out of the search, which then found every file there is."""
-    from onenas import db, notify
+    from nasby import db, notify
     _file("S3a/P/a.txt", category="Work", tags=["one"], mtime="2026-03-10T12:00:00+00:00")
     _file("S3a/Q/b.txt")
     ask = lambda route, **p: cl.get(f"/api/{route}", params=p).json()
@@ -427,7 +427,7 @@ def test_live_photos_are_marked_in_browse_and_in_the_nas_timeline(cl):
     assert [p["id"] for p in cl.get("/api/photos/nas?kind=videos").json()["items"]] == [alone]
     assert [p.get("live_id") for p in cl.get("/api/photos/nas?kind=photos").json()["items"]] == [None, half]
     # without its photo it's a video like any other, and is shown again
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET path = '_to_delete/' || path WHERE id = %s", (still,))
     assert [p["id"] for p in cl.get("/api/photos/nas").json()["items"]] == [half, alone, plain]
@@ -435,7 +435,7 @@ def test_live_photos_are_marked_in_browse_and_in_the_nas_timeline(cl):
 
 def test_a_video_is_left_out_of_photos_only_when_a_photo_plays_it(cl):
     """A film beside its poster has the poster's name too: it isn't a photo's three seconds, and must not vanish from Photos."""
-    from onenas import db
+    from nasby import db
     names = lambda **p: {r["name"]: r.get("live_id") for r in cl.get("/api/photos/nas", params=p).json()["items"]}
     poster = _shot("party.jpg", "2025-06-01T10:00:00")
     _shot("party.mp4", "2025-06-01T10:00:00", "2:05")
@@ -463,7 +463,7 @@ def test_a_video_is_left_out_of_photos_only_when_a_photo_plays_it(cl):
 def test_the_nas_timeline_reads_on_past_the_videos_of_live_photos(cl, n):
     """A phone's photos just copied: they're dated by the camera, and their videos, not read yet, by the copying. The
     newest pages are then nothing but those videos, and what comes after them has to be reached."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("""INSERT INTO items (path, name, ext, status, size, mtime, meta)
                      SELECT 'S3a/Live/IMG_' || g || e.up, 'IMG_' || g || e.up, lower(e.up), 'done', 3000000, %s,
@@ -501,7 +501,7 @@ def test_a_sensitive_live_photo_is_hidden_with_its_video(cl):
 
 def test_photo_search_by_whats_in_them_shows_a_live_photo_once(cl, monkeypatch):
     """The Photos page's search finds a Live Photo twice, since its video looks the same: one tile there too, marked."""
-    from onenas import config, db, pictures
+    from nasby import config, db, pictures
     vec = lambda dog, rest: str([dog, rest] + [0.0] * 510)
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
     monkeypatch.setattr(pictures, "ready", lambda: True)

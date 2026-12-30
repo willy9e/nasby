@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import VisionKit
 
@@ -70,10 +71,11 @@ struct DocumentScanner: UIViewControllerRepresentable {
         }
 
         private struct CutShort: LocalizedError {
-            var errorDescription: String? { "The PDF couldn't be written to its end. There may be no room left on this iPhone." }
+            var errorDescription: String? { "The PDF couldn't be written to its end. There may be no room left on this \(ThisDevice.name)." }
         }
 
         /// How many dots of a page this wide go to the inch: the NAS takes a page to be about as wide as a letter.
         static func dots(_ across: CGFloat) -> CGFloat { min(400, max(150, (across / 8.5).rounded(.down))) }
     }
 }
+#endif

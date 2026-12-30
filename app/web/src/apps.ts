@@ -4,6 +4,8 @@ import type { Actions, App, AppLog, Apps } from "./types";
 import { $, api, esc, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
 import { S, onPage, view } from "./state";
 import { pref } from "./prefs";
+import { squidWait } from "./squid";
+import { OURS } from "./before";
 
 const ago = (s: number | null) => s == null ? "" : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
 
@@ -41,7 +43,7 @@ export async function viewApps() {
   if (!here()) return;
   const pins = pref("apps.pins").map(x => x.toLowerCase());
   const pinned = (a: App) => pins.includes(a.name.toLowerCase()) || pins.includes((a.service || "").toLowerCase());
-  const list = d.apps.filter(a => !(pref("apps.hide_stopped") && a.state !== "running" && !d.problems.includes(a.name)) && !(pref("apps.hide_onenas") && a.built_here && /onenas/i.test(a.project + a.name)));
+  const list = d.apps.filter(a => !(pref("apps.hide_stopped") && a.state !== "running" && !d.problems.includes(a.name)) && !(pref("apps.hide_nasby") && a.built_here && OURS.test(a.project + a.name)));
   const groups = new Map<string, App[]>();
   if (list.some(pinned)) groups.set("Pinned", list.filter(pinned));
   for (const a of list.filter(a => !pinned(a))) { const g = pref("apps.group") ? a.project || "Other" : "All apps"; groups.set(g, [...(groups.get(g) ?? []), a]); }
@@ -71,7 +73,7 @@ export const actions: Actions = {
   }),
   appLogs: el => guard(async () => {
     const n = el.dataset.name ?? "", url = `/api/apps/${encodeURIComponent(n)}/logs`, box = $("#applog");
-    box.innerHTML = `<div class="card"><div class="row"><b class="grow">${esc(n)}: recent log</b><button class="sm" data-act="appLogClose">Close</button></div><pre class="applogpre small">Asking for the log…</pre></div>`;
+    box.innerHTML = `<div class="card"><div class="row"><b class="grow">${esc(n)}: recent log</b><button class="sm" data-act="appLogClose">Close</button></div><pre class="applogpre small">${squidWait()}</pre></div>`;
     box.scrollIntoView({ block: "start" });
     const pre = $("#applog pre");       // this log's own place: off the page once it's closed or another log is asked for
     try { await api(url, { method: "POST" }); } catch (e) { if (pre.isConnected) box.innerHTML = ""; throw e; }

@@ -18,7 +18,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from onenas import accounts, config, db, organize, sensitive
+from nasby import accounts, config, db, organize, sensitive
 
 router = APIRouter()
 
@@ -234,7 +234,7 @@ def export_year(pid: int, year: int = Query(..., ge=1900, le=2200)):
     top = f"{safe} {year}"
     cache = os.environ.get("CACHE_DIR", "/cache")
     os.makedirs(cache, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".onenas-export-", suffix=".zip", dir=cache)
+    fd, tmp = tempfile.mkstemp(prefix=".nasby-export-", suffix=".zip", dir=cache)
     os.close(fd)
     summary = io.StringIO()
     out = csv.writer(summary)

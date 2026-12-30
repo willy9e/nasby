@@ -276,9 +276,9 @@ struct RecoveryEmailView: View {
     nonisolated static let turnedOff = "Password reset by email is off"
 
     // Said after what went wrong when the NAS may have done it all the same: its answer never came
-    nonisolated static let maySend = "If a code arrives all the same, pull down here and type it in."
-    nonisolated static let mayBeOn = "It may be on all the same: pull down to look again."
-    nonisolated static let mayBeOff = "It may be off all the same: pull down to look again."
+    nonisolated static let maySend = "If a code arrives all the same, \(ThisDevice.pullDown) here and type it in."
+    nonisolated static let mayBeOn = "It may be on all the same: \(ThisDevice.pullDown) to look again."
+    nonisolated static let mayBeOff = "It may be off all the same: \(ThisDevice.pullDown) to look again."
 
     /// What's typed for an address, as it's sent.
     nonisolated static func address(_ typed: String) -> String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }

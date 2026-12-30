@@ -18,7 +18,7 @@ OTHER = "Another-Strong-Pass-88"
 
 def _sweep():
     """What these tests put under the data folder (and the home folders other tests left there)."""
-    from onenas import config, memo
+    from nasby import config, memo
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
         if n.startswith(("Y9", "Users", "_to_delete")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
@@ -48,13 +48,13 @@ def _between(text, start, end):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, args)]
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -74,7 +74,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -131,7 +131,7 @@ def test_a_rename_done_in_one_go_is_one_row_of_history(cl):
 def test_a_move_made_while_a_rename_ran_is_neither_left_out_nor_shown_twice(cl):
     """A rename of many files takes a while, and somebody else may move a file meanwhile. The rename's row is where
     its newest move is; what comes after that row is asked for by that move."""
-    from onenas import db
+    from nasby import db
     first, between, last = _moved(2, 60, "rename-y9"), _moved(1, 40), _moved(2, 20, "rename-y9")
     with db.connect() as c:                                   # two moves of the very same moment keep their order
         c.execute("UPDATE moves SET moved_at = (SELECT moved_at FROM moves WHERE id = %s) WHERE id = %s", (last[1], last[0]))
@@ -209,7 +209,7 @@ def test_duplicates_counts_no_copy_in_a_folder_that_never_counts(cl, monkeypatch
     """"Folders that never count" (where the backups are, say) took the copies in them off the page, and left them in
     its top line: "3 sets of identical files" stood over two. The page was cut out of all the sets, too: the one
     that frees most came first, and was a set only by its copy in the backup folder, so a first page of one was empty."""
-    monkeypatch.setenv("ONENAS_MEMO", "1")          # answers are kept, as on a NAS: one account's must not reach another
+    monkeypatch.setenv("NASBY_MEMO", "1")          # answers are kept, as on a NAS: one account's must not reach another
     _account(cl, "Mom")
     lease, notes = _copies()
     every = (3, 90_000 + 2 * 5000 + 10)
@@ -238,7 +238,7 @@ def test_duplicates_counts_no_copy_in_a_folder_that_never_counts(cl, monkeypatch
 def test_analytics_counts_the_copies_that_duplicates_counts(cl, monkeypatch):
     """Analytics' "Duplicates" figure, which leads to that page, was of every copy on the NAS: of the ones in the
     folders that never count as well."""
-    monkeypatch.setenv("ONENAS_MEMO", "1")          # the totals are kept once for everybody: this figure isn't one of them
+    monkeypatch.setenv("NASBY_MEMO", "1")          # the totals are kept once for everybody: this figure isn't one of them
     _account(cl, "Mom")
     _copies()
     figure = lambda who: who.get("/api/analytics").json()["index"]["cleanup"]["duplicates"]
@@ -265,7 +265,7 @@ def test_one_set_of_identical_files_is_called_one_set():
 def test_undo_all_says_how_many_one_press_takes(cl, monkeypatch):
     """History in Review offered "Undo all 7,412 matching" and asked about 7,412 decisions. One press takes the newest
     5,000 of them: the page says so now, on the button and in its question, as Approve does."""
-    from onenas.routes import review
+    from nasby.routes import review
     js = _page("review.ts")
     most = re.search(r"^const RVH_MOST = (\d+);", js, re.M)
     assert most and int(most[1]) == review.BULK_UNDO_MAX, "the page has to know how many one press takes"
@@ -309,7 +309,7 @@ def test_a_live_photo_is_one_pin_on_the_map(cl):
     _, lost = _live("IMG_0071")                                 # ...or whose photo doesn't know where it was taken: it's the pin there is
     assert _rows("UPDATE items SET meta = '{}' WHERE path = 'Y9/Trip/IMG_0071.HEIC' RETURNING id")
     def pins():
-        from onenas import memo
+        from nasby import memo
         memo.forget()                   # found now: the Map keeps its list for five minutes
         return {f["id"]: f["name"] for f in cl.get("/api/map/points").json()["files"]}
     shown = {photo: "IMG_0068.HEIC", film: "Arrival.MOV", alone: "IMG_0070.MOV", lost: "IMG_0071.MOV"}
@@ -362,7 +362,7 @@ def test_a_persons_page_says_which_of_their_photos_is_a_live_photo(cl):
 def _alike(rel, look, sharp, **cols):
     """A photo Nasby has looked at: the ones with the same `look` look alike. With the checksum of what's in it: the
     one that stays for the others is read again before they go."""
-    from onenas import extract
+    from nasby import extract
     iid = _file(rel, os.urandom(40), phash=look, sharp=sharp, px=12_000_000, **cols)
     return _rows("UPDATE items SET hash = %s WHERE id = %s RETURNING id", extract.file_hash(_full(rel), 40), iid)[0]["id"]
 
@@ -430,7 +430,7 @@ def test_a_folder_typed_on_a_review_card_is_checked_as_new_folder_in_browse_chec
     assert os.path.isfile(_full("Y9/Bills/Tax: 2024/Receipts/scan.pdf"))
 
 
-def test_a_place_onenas_suggested_itself_goes_as_its_written(cl):
+def test_a_place_nasby_suggested_itself_goes_as_its_written(cl):
     """Only what somebody typed is checked so: a suggestion nobody changed is approved as it was before."""
     os.makedirs(_full("Y9/Bills"))
     scan = _file("Y9/In/scan.pdf", b"%PDF-1.7")
@@ -439,7 +439,7 @@ def test_a_place_onenas_suggested_itself_goes_as_its_written(cl):
     assert (r.status_code, r.json()) == (200, {"to_path": "Y9/Bills/Tax: 2024/scan.pdf"})
 
 
-def test_changing_a_cards_file_name_doesnt_question_the_folder_onenas_suggested(cl):
+def test_changing_a_cards_file_name_doesnt_question_the_folder_nasby_suggested(cl):
     """A rule's folder can have such a name ("Tax: 2024"), and approving the card as it stands makes it. With only the
     file's name changed on the card it was refused, for a name nobody had typed."""
     os.makedirs(_full("Y9/Bills"))
@@ -511,7 +511,7 @@ def test_a_folder_called_users_elsewhere_on_the_volume_is_nobodys_home(cl, monke
     """The daily measuring walks the whole volume, where Nasby's own folder is one of several. So that no other
     account's home folder is named, anything under a "Users/<name>" anywhere on the volume was left out for all but
     the owner: a share of that name beside Nasby's folder, the backup on an old Mac's disk that was copied there."""
-    from onenas import analytics, config, db
+    from nasby import analytics, config, db
     _account(cl, "Ann"), _account(cl, "Bob")
     ann, bob = _signin("Ann"), _signin("Bob")
     top = _full("Y9/volume")
@@ -560,7 +560,7 @@ def test_a_backup_that_was_put_away_is_still_whose_it_was(cl, monkeypatch):
     """What goes into the Trash lies in there by the path it had, and so do the originals of scans. The backup of Bob's
     Mac, set aside from his home folder, is under _to_delete/Users/Bob then, which isn't in Nasby's own Users: looked
     at like that it was nobody's, and Analytics named it to every account."""
-    from onenas import analytics, config, db
+    from nasby import analytics, config, db
     _account(cl, "Ann"), _account(cl, "Bob")
     ann, bob = _signin("Ann"), _signin("Bob")
     top, his, ours = _full("Y9/volume"), "Users/Bob/Macs/Bob's MacBook.sparsebundle", "Shared/Old Mac/Users/Bob/Backups.backupdb"
@@ -592,16 +592,16 @@ def test_a_small_picture_a_browser_kept_isnt_shown_for_another_file_after_a_rest
     a row in the database: with another NAS's database in place there's none of this one's, so the browser signs in again,
     has another cookie, and asks for the picture anew. Nothing was changed for this: it's what holds it together."""
     from PIL import Image
-    from onenas import auth
+    from nasby import auth
     buf = io.BytesIO()
     Image.new("RGB", (60, 40), "navy").save(buf, "JPEG")
     pic = _file("Y9/a.jpg", buf.getvalue())
     kept = cl.get(f"/api/thumb/{pic}")
     assert kept.status_code == 200 and kept.headers["cache-control"] == "private, max-age=604800"
     assert [v.strip().lower() for v in kept.headers["vary"].split(",")] == ["cookie"]
-    # A restore puts the whole database of the backup in this one's place, sign-ins and all: it carries none over
+    # A restore puts the whole database of the backup in this one's place and ends the sign-ins that one had: it carries none over
     with open(os.path.join(ROOT, "backup", "backup.sh"), encoding="utf-8") as f:
-        assert "sessions" not in f.read()
+        assert "INSERT INTO sessions" not in f.read()
     before = cl.cookies.get(auth.COOKIE)
     assert before and [r["n"] for r in _rows("SELECT count(*) AS n FROM sessions")] == [1]
     _rows("DELETE FROM sessions RETURNING 1")                               # the other NAS never knew this browser
@@ -618,7 +618,7 @@ BACKUP, SHOT, RETAKE = "Y9/Phone backup/IMG_1.jpg", "Y9/P/IMG_1.jpg", "Y9/P/IMG_
 def _shot(rel, body, minute, look, sharp):
     """A photo taken in one minute of an afternoon ten days ago, on the disk and in the index as a scan and the look at it
     leave it: what it looks like (64 bits), and how sharp it is."""
-    from onenas import extract
+    from nasby import extract
     i = _file(rel, body, phash=look, sharp=sharp, px=12_000_000)
     then = time.time() - 10 * 86400 + minute * 60
     os.utime(_full(rel), (then, then))
@@ -635,7 +635,7 @@ def _retaken(*firsts):
 
 def _rot(rel):
     """What a failing disk does to a file: other bytes in it, at the same size and date. The bit-rot check finds that."""
-    from onenas import db, integrity
+    from nasby import db, integrity
     st = os.stat(_full(rel))
     with open(_full(rel), "r+b") as f:
         f.write(b"\0" * (st.st_size // 2))
@@ -842,7 +842,7 @@ def test_browse_and_the_trash_leave_no_line_for_what_wasnt_done(cl):
 def _holds_off(monkeypatch, ask):
     """Whether thumbnails, faces and the other heavy work wait after this was asked, as they do for 20 seconds after
     somebody used Nasby."""
-    from onenas import background, db
+    from nasby import background, db
     monkeypatch.setattr(background, "_last_seen", 0.0)
     with db.connect() as c:
         db.set_state(c, "ui_seen", "0")

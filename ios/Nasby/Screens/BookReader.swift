@@ -64,11 +64,13 @@ enum Reading {
         return CGPoint(x: max(0, offset.x / page.width), y: max(0, offset.y / page.height))
     }
 
+    #if os(iOS)
     /// Where the page is scrolled to for that, as near as its edges let it. `inset` is the room it has around it.
     nonisolated static func offset(for corner: CGPoint, of page: CGSize, in room: CGSize, inset: UIEdgeInsets) -> CGPoint {
         CGPoint(x: max(-inset.left, min(corner.x * page.width, page.width + inset.right - room.width)),
                 y: max(-inset.top, min(corner.y * page.height, page.height + inset.bottom - room.height)))
     }
+    #endif
 }
 
 /// Sees that the NAS hears how far a book has been read: once the page has held still for a moment,
@@ -242,7 +244,7 @@ struct EpubReader: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done", action: leave).disabled(leaving)
+                    BarButton("Done", action: leave).disabled(leaving)
                 }
             }
         }
@@ -265,7 +267,9 @@ struct EpubReader: View {
                     }
                     .padding(24)
                 } else if !pages.settled {
-                    ProgressView().tint(Color(hex: look.ink))
+                    PageSquid(under: Color(hex: look.paper))
+                        // The accent as it reads on this paper, whatever the app looks like
+                        .environment(\.colorScheme, look == .dark ? .dark : .light)
                 }
             }
             .toolbar {
@@ -294,7 +298,7 @@ struct EpubReader: View {
                         .disabled(!pages.turns(-1))
                     Spacer()
                     if pages.aside {
-                        Button("Back to the text", action: pages.comeBack).disabled(!pages.settled)
+                        BarButton("Back to the text", action: pages.comeBack).disabled(!pages.settled)
                     } else {
                         Text("\(Int((pages.share * 100).rounded()))%")
                             .font(.footnote.monospacedDigit())
@@ -307,7 +311,7 @@ struct EpubReader: View {
                 }
             }
             .onChange(of: look.style(size: size)) { _, style in pages.dress(style, paper: look.paper) }
-            .sheet(isPresented: $contents) {
+            .bareSheet(isPresented: $contents) {
                 BookContents(marks: book.toc, chapter: pages.chapter) { pages.open($0) }
                     .preferredColorScheme(chrome)
             }
@@ -371,23 +375,32 @@ private struct BookContents: View {
             .themedList()
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Done") { dismiss() } } }
         }
         .sheetAcross(isWhole: false)
         .presentationDetents([.medium, .large])
     }
 }
 
+#if os(iOS)
 private struct WebPage: UIViewRepresentable {
     let web: WKWebView
 
     func makeUIView(context: Context) -> WKWebView { web }
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
+#else
+private struct WebPage: NSViewRepresentable {
+    let web: WKWebView
+
+    func makeNSView(context: Context) -> WKWebView { web }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+}
+#endif
 
 /// The web view a book is read in, and where the reader is in it.
 @MainActor @Observable
-final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
+final class EpubPages: NSObject, WKNavigationDelegate {
     let web: WKWebView
     private let fetcher: BookFetcher
     private let book: EpubBook
@@ -422,6 +435,11 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
     /// How many times in a row iOS took the page before it had shown.
     @ObservationIgnored private var taken = 0
     @ObservationIgnored private var settling: Task<Void, Never>?
+    #if os(macOS)
+    /// How long the chapter is, how much of it shows and how far down that is, as the page last said.
+    @ObservationIgnored private var sight = (tall: 0.0, seen: 0.0, top: 0.0)
+    private static let place = "{ const all = document.scrollingElement || document.documentElement; [all.scrollHeight, innerHeight, scrollY] }"
+    #endif
 
     init(book: EpubBook, file: LibFile, fetcher: BookFetcher, bookmark: Bookmark, style: String, paper: UInt32) {
         self.book = book
@@ -437,14 +455,28 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
         // A book may hold anything. The NAS takes its scripts out; nothing left in it runs here either.
         setup.defaultWebpagePreferences.allowsContentJavaScript = false
         setup.websiteDataStore = .nonPersistent()
+        #if os(macOS)
+        // A Mac's web view doesn't say where it's scrolled to: the page does, in the app's own world
+        let heard = ScrollWord()
+        setup.userContentController.add(heard, contentWorld: .defaultClient, name: "place")
+        setup.userContentController.addUserScript(WKUserScript(source: ScrollWord.script, injectionTime: .atDocumentStart,
+                                                               forMainFrameOnly: true, in: .defaultClient))
+        #endif
         web = WKWebView(frame: .zero, configuration: setup)
         super.init()
         web.navigationDelegate = self
+        #if os(iOS)
         web.scrollView.delegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.hidesScrollBars()
+        #else
+        heard.said = { [weak self] in self?.scrolled($0) }
+        #endif
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
+        #if os(iOS)
         web.isOpaque = false
+        #endif
         paint(paper)
         open(chapter, at: landing)
     }
@@ -477,19 +509,18 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
     func turn(_ way: Int) {
         guard turns(way) else { return }
         if problem != nil { return open(chapter + way, at: way > 0 ? 0 : 0.9999) }
-        let scroll = web.scrollView
-        let tall = scroll.contentSize.height, seen = scroll.bounds.height, top = scroll.contentOffset.y
+        let (tall, seen, top) = window
         let step = max(40, seen - 60)
         if way > 0 {
             if top + seen >= tall - 4 {
                 if aside { comeBack() } else if chapter < book.chapters.count - 1 { open(chapter + 1) } else { mark() }
             } else {
-                scroll.setContentOffset(CGPoint(x: 0, y: min(top + step, max(0, tall - seen))), animated: true)
+                glide(to: min(top + step, max(0, tall - seen)))
             }
         } else if top < 4 {
             if aside { comeBack() } else if chapter > 0 { open(chapter - 1, at: 0.9999) }
         } else {
-            scroll.setContentOffset(CGPoint(x: 0, y: max(0, top - step)), animated: true)
+            glide(to: max(0, top - step))
         }
     }
 
@@ -505,25 +536,48 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
     func leave() async -> (place: Bookmark.Place, kept: Bool)? {
         mark()
         settling?.cancel()
+        #if os(iOS)
         web.scrollView.delegate = nil           // a page that's still gliding was left here, not where it stops
+        #endif
         return await bookmark.close()
     }
 
     private func paint(_ paper: UInt32) {
+        #if os(iOS)
         web.backgroundColor = UIColor(hex: paper)
         web.scrollView.backgroundColor = UIColor(hex: paper)
+        #else
+        web.underPageBackgroundColor = NSColor(hex: paper)
+        #endif
+    }
+
+    /// How long the chapter is, how much of it shows and how far down that is.
+    private var window: (tall: Double, seen: Double, top: Double) {
+        #if os(iOS)
+        let scroll = web.scrollView
+        return (scroll.contentSize.height, scroll.bounds.height, scroll.contentOffset.y)
+        #else
+        sight
+        #endif
+    }
+
+    private func glide(to top: Double) {
+        #if os(iOS)
+        web.scrollView.setContentOffset(CGPoint(x: 0, y: top), animated: true)
+        #else
+        web.evaluateJavaScript("scrollTo({ top: \(top), behavior: 'smooth' })", in: nil, in: .defaultClient)
+        #endif
     }
 
     /// How far down the chapter the top of the screen is, as the web reader measures it.
     private var part: Double {
-        let scroll = web.scrollView
-        let tall = scroll.contentSize.height
-        return tall > scroll.bounds.height ? Double(max(0, scroll.contentOffset.y) / tall) : 0
+        let (tall, seen, top) = window
+        return tall > seen ? max(0, top) / tall : 0
     }
 
     private var atEnd: Bool {
-        let scroll = web.scrollView
-        return scroll.contentOffset.y + scroll.bounds.height >= scroll.contentSize.height - 4
+        let (tall, seen, top) = window
+        return top + seen >= tall - 4
     }
 
     /// Where the chapter opens when it has to be fetched again: where the reader is in it, or where
@@ -542,6 +596,7 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
     /// go there itself, as the web reader does it: it knows how long it is. The web view hears of a
     /// new page's length and place a moment later and goes by the page before's until then, so a
     /// chapter put in its place from out here came up at another one, and that was then kept.
+    #if os(iOS)
     private func settle() {
         settling?.cancel()
         settling = Task { [weak self] in
@@ -571,6 +626,33 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
             self.mark()
         }
     }
+    #else
+    private func settle() {
+        settling?.cancel()
+        settling = Task { [weak self] in
+            var last = 0.0, agreed = 0, tries = 0
+            // Until the page's length holds still: pictures in it make it longer as they come
+            while agreed < 2, tries <= 40 {
+                guard let self, !Task.isCancelled else { return }
+                let go = self.landing < 0 ? "" : "scrollTo(0, \(self.landing) * (document.scrollingElement || document.documentElement).scrollHeight); "
+                let page = try? await self.web.evaluateJavaScript(go + Self.place, contentWorld: .defaultClient) as? [Double]
+                guard !Task.isCancelled else { return }
+                if let page, page.count == 3, page[0] > 0 {
+                    self.sight = (page[0], page[1], page[2])
+                    agreed = page[0] == last ? agreed + 1 : 0
+                    last = page[0]
+                }
+                tries += 1
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.landing = -1
+            self.taken = 0
+            self.settled = true
+            self.mark()
+        }
+    }
+    #endif
 
     private func failed(_ navigation: WKNavigation?, _ error: Error) {
         let e = error as NSError
@@ -625,12 +707,40 @@ final class EpubPages: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
         if taken > 3 { stop(refused: true) } else { open(chapter, at: resting) }
     }
 
+    #if os(macOS)
+    private func scrolled(_ page: [Double]) {
+        guard page.count == 3, settled else { return }
+        sight = (page[0], page[1], page[2])
+        Task { mark() }
+    }
+    #else
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // In a moment and not at once: a page that iOS has taken goes back to its head just before
         // the news of it, and that isn't a place anybody read to
         Task { mark() }
     }
+    #endif
 }
+
+#if os(iOS)
+extension EpubPages: UIScrollViewDelegate {}
+#else
+/// Takes the page's word of where it's scrolled to. The web view holds on to it, so it holds on to nothing.
+@MainActor
+private final class ScrollWord: NSObject, WKScriptMessageHandler {
+    static let script = """
+    for (const kind of ['scroll', 'resize']) addEventListener(kind, () => {
+        const all = document.scrollingElement || document.documentElement;
+        webkit.messageHandlers.place.postMessage([all.scrollHeight, innerHeight, scrollY]);
+    }, { passive: true });
+    """
+    var said: ([Double]) -> Void = { _ in }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        said(message.body as? [Double] ?? [])
+    }
+}
+#endif
 
 /// Fetches a book's pieces for the web view. The web view asks for them under a name of its own
 /// and each is fetched from the NAS with this iPhone's sign-in: the page never holds the sign-in,
@@ -776,7 +886,7 @@ struct PageReader: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done", action: leave).disabled(leaving) }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Done", action: leave).disabled(leaving) }
             }
         }
         .barsAcross()
@@ -824,6 +934,7 @@ struct PageReader: View {
     }
 }
 
+#if os(iOS)
 /// The pages side by side, turned with a finger.
 private struct Leaves: UIViewControllerRepresentable {
     var sizes: [CGSize?]
@@ -954,8 +1065,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         scroll.delegate = self
         scroll.maximumZoomScale = 5
         scroll.contentInsetAdjustmentBehavior = .never
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.indicatorStyle = .white
+        scroll.hidesScrollBars()
         view.addSubview(scroll)
         sheet.contentMode = .scaleAspectFit
         sheet.isAccessibilityElement = true
@@ -1032,7 +1142,7 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
         let dots = Int(min(2000, sheet.frame.width * traitCollection.displayScale))         // the most the NAS draws
         guard Double(dots) > Double(asked) * 1.2 else { return }
         asked = dots
-        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { ProgressView().tint(.white) } }
+        if sheet.image == nil { contentUnavailableConfiguration = UIHostingConfiguration { PageSquid(white: true, under: .black) } }
         fetching?.cancel()
         fetching = Task { [weak self, picture, number] in
             let got = await picture(number, dots)
@@ -1073,3 +1183,4 @@ final class Leaf: UIViewController, UIScrollViewDelegate {
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { ask() }
 }
+#endif

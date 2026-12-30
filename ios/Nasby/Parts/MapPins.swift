@@ -165,7 +165,8 @@ enum MapLook: String, CaseIterable, Identifiable, OptionValue {
 
 /// Apple's map with the pins on it. A tap on one picks it, and all it stands for; a tap beside them
 /// lets go.
-struct PinMap: UIViewRepresentable {
+@MainActor
+struct PinMap {
     var pins: [MapPin]
     /// Other words for another list of pins: comparing the lists themselves would take too long.
     var version: String
@@ -188,7 +189,10 @@ struct PinMap: UIViewRepresentable {
         var foot: CGFloat = 0
         var side: CGFloat = 0
     }
+}
 
+#if os(iOS)
+extension PinMap: UIViewRepresentable {
     func makeCoordinator() -> Keeper { Keeper(self) }
 
     func makeUIView(context: Context) -> MKMapView {
@@ -226,11 +230,53 @@ struct PinMap: UIViewRepresentable {
         }
     }
 }
+#else
+extension PinMap: NSViewRepresentable {
+    func makeCoordinator() -> Keeper { Keeper(self) }
+
+    func makeNSView(context: Context) -> MKMapView {
+        let map = SizedMap()
+        map.delegate = context.coordinator
+        map.isPitchEnabled = false
+        map.isRotateEnabled = false
+        map.showsCompass = false
+        // A mouse has no two fingers to zoom with
+        map.showsZoomControls = true
+        map.register(PinView.self, forAnnotationViewWithReuseIdentifier: PinView.name)
+        context.coordinator.attach(to: map)
+        // Nothing can be looked at before the map has a size
+        map.sized = { [weak keeper = context.coordinator] in keeper?.sized() }
+        return map
+    }
+
+    func updateNSView(_ map: MKMapView, context: Context) {
+        context.coordinator.update(to: self)
+    }
+
+    static func dismantleNSView(_ map: MKMapView, coordinator: Keeper) {
+        map.delegate = nil
+        (map as? SizedMap)?.sized = nil
+    }
+
+    /// Says when it has a size, and when that changes.
+    private final class SizedMap: MKMapView {
+        var sized: (() -> Void)?
+        private var last = CGSize.zero
+
+        override func layout() {
+            super.layout()
+            guard bounds.size != last, bounds.width > 0, bounds.height > 0 else { return }
+            last = bounds.size
+            sized?()
+        }
+    }
+}
+#endif
 
 extension PinMap {
     /// Keeps the map's pins to what's in sight, and to the groups for how far it's zoomed in.
     @MainActor
-    final class Keeper: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
+    final class Keeper: NSObject, MKMapViewDelegate {
         private var page: PinMap
         private weak var map: MKMapView?
         private var version: String?
@@ -256,6 +302,7 @@ extension PinMap {
 
         init(_ page: PinMap) { self.page = page }
 
+        #if os(iOS)
         func attach(to map: MKMapView) {
             self.map = map
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -270,6 +317,21 @@ extension PinMap {
             map.addGestureRecognizer(twice)
             map.addGestureRecognizer(tap)
         }
+        #else
+        func attach(to map: MKMapView) {
+            self.map = map
+            let click = NSClickGestureRecognizer(target: self, action: #selector(tapped))
+            // A double click zooms: it isn't two clicks beside the pins
+            let twice = NSClickGestureRecognizer()
+            twice.numberOfClicksRequired = 2
+            for one in [twice, click] {
+                // The map and its pins get the mouse as they would without these
+                one.delaysPrimaryMouseButtonEvents = false
+                one.delegate = self
+                map.addGestureRecognizer(one)
+            }
+        }
+        #endif
 
         func update(to page: PinMap) {
             let before = self.page.picked.first?.id, under = self.page.under, color = self.page.color
@@ -296,8 +358,14 @@ extension PinMap {
             guard page.under != PinMap.Under(), let note = notes.values.first(where: isPicked) else { return }
             let at = map.convert(note.coordinate, toPointTo: map), size = map.bounds.size, edges = map.safeAreaInsets
             guard CGRect(origin: .zero, size: size).contains(at) else { return }
+            #if os(macOS)
+            // MapKit says which way up it counts; the card is at the foot either way
+            let fromTop = map.isFlipped ? at.y : size.height - at.y
+            #else
+            let fromTop = at.y
+            #endif
             let lowest = size.height - edges.bottom - page.under.foot - 40, farthest = size.width - edges.right - page.under.side - 40
-            let down = page.under.foot > 0 && lowest > 40 ? max(0, at.y - lowest) : 0
+            let down = page.under.foot > 0 && lowest > 40 ? max(0, fromTop - lowest) : 0
             let along = page.under.side > 0 && farthest > 40 ? max(0, at.x - farthest) : 0
             guard down > 0 || along > 0 else { return }
             let scale = Self.scale(of: map)
@@ -331,7 +399,11 @@ extension PinMap {
                 plain.pointOfInterestFilter = .excludingAll
                 map.preferredConfiguration = plain
             }
+            #if os(iOS)
             map.overrideUserInterfaceStyle = page.look == .dark ? .dark : .unspecified
+            #else
+            map.appearance = page.look == .dark ? NSAppearance(named: .darkAqua) : nil
+            #endif
         }
 
         // ---------------------------------------------------------------- the pins
@@ -437,7 +509,7 @@ extension PinMap {
             isTrying = true
             // Room for a pin at the edge, with its count. On its side an iPhone has less to give.
             let above = min(48, map.bounds.height * 0.14)
-            map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: above, left: 40, bottom: above, right: 40), animated: false)
+            map.setVisibleMapRect(rect, edgePadding: Insets(top: above, left: 40, bottom: above, right: 40), animated: false)
             // Photos from all over the world don't fit on an iPhone: then where most of them are
             if !map.visibleMapRect.contains(rect), let most = MapGroups.groups(of: spots, within: rect.width / 8).max(by: { $0.members.count < $1.members.count }) {
                 map.setCenter(MKMapPoint(x: most.x, y: most.y).coordinate, animated: false)
@@ -475,7 +547,7 @@ extension PinMap {
             let covered = face.isPicture && face.sensitive && !page.bare
             view.show(face, url: covered ? nil : url(of: face), covered: covered, count: note.members.count, from: page.client)
             view.isPicked = isPicked(note)
-            view.accessibilityLabel = PlaceWords.spoken(note.members.map { all[$0] })
+            view.spoken = PlaceWords.spoken(note.members.map { all[$0] })
         }
 
         private func url(of pin: MapPin) -> URL? {
@@ -500,8 +572,16 @@ extension PinMap {
 
         func mapView(_ map: MKMapView, didAdd views: [MKAnnotationView]) {
             for view in views where view is PinView {
+                #if os(iOS)
                 view.alpha = 0
                 UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction]) { view.alpha = 1 }
+                #else
+                view.alphaValue = 0
+                NSAnimationContext.runAnimationGroup {
+                    $0.duration = 0.18
+                    view.animator().alphaValue = 1
+                }
+                #endif
             }
         }
 
@@ -516,15 +596,24 @@ extension PinMap {
 
         // ---------------------------------------------------------------- taps
 
+        #if os(iOS)
         func mapView(_ map: MKMapView, didSelect annotation: any MKAnnotation) {
             guard let note = annotation as? PinNote else { return }
             // Picked is this page's own to keep: the pin may go and another stand for the same photos
             map.deselectAnnotation(note, animated: false)
             page.picked = note.members.map { page.pins[$0] }
         }
+        #else
+        /// A Mac's MapKit tells of the pin's view, not of what it stands for.
+        func mapView(_ map: MKMapView, didSelect view: MKAnnotationView) {
+            guard let note = view.annotation as? PinNote else { return }
+            map.deselectAnnotation(note, animated: false)
+            page.picked = note.members.map { page.pins[$0] }
+        }
+        #endif
 
         /// Beside the pins: on the line of a track, which is as good as its pin, or on nothing.
-        @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        @objc private func tapped(_ tap: TapRecognizer) {
             guard let map else { return }
             page.picked = track(at: tap.location(in: map), on: map).map { [$0] } ?? []
         }
@@ -551,6 +640,7 @@ extension PinMap {
             return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
         }
 
+        #if os(iOS)
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var view = touch.view
             while let one = view {
@@ -561,8 +651,38 @@ extension PinMap {
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        #endif
     }
 }
+
+#if os(iOS)
+extension PinMap.Keeper: UIGestureRecognizerDelegate {}
+private typealias Insets = UIEdgeInsets
+private typealias TapRecognizer = UITapGestureRecognizer
+#else
+private typealias Insets = NSEdgeInsets
+private typealias TapRecognizer = NSClickGestureRecognizer
+
+extension PinMap.Keeper: NSGestureRecognizerDelegate {
+    /// A click on a pin is the pin's.
+    func gestureRecognizer(_ gesture: NSGestureRecognizer, shouldAttemptToRecognizeWith event: NSEvent) -> Bool {
+        guard let map = gesture.view, let parent = map.superview else { return true }
+        var view = map.hitTest(parent.convert(event.locationInWindow, from: nil))
+        while let one = view {
+            if one is MKAnnotationView { return false }
+            view = one.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gesture: NSGestureRecognizer, shouldRecognizeSimultaneouslyWith other: NSGestureRecognizer) -> Bool { true }
+
+    func gestureRecognizer(_ gesture: NSGestureRecognizer, shouldRequireFailureOf other: NSGestureRecognizer) -> Bool {
+        (gesture as? NSClickGestureRecognizer)?.numberOfClicksRequired == 1 && (other as? NSClickGestureRecognizer)?.numberOfClicksRequired == 2
+            && other.delegate === self
+    }
+}
+#endif
 
 /// One pin on the map, and the places in the list of what it stands for.
 @MainActor
@@ -594,6 +714,7 @@ private final class PinNote: NSObject, MKAnnotation {
     }
 }
 
+#if os(iOS)
 /// A pin's look: its picture on a small card with a white edge, as the web draws it, and for a group how
 /// many it stands for. A track is a dot in the color of its line, where it begins.
 private final class PinView: MKAnnotationView {
@@ -607,6 +728,7 @@ private final class PinView: MKAnnotationView {
     private var job: Task<Void, Never>?
 
     var isPicked = false { didSet { if oldValue != isPicked { edge() } } }
+    var spoken = "" { didSet { accessibilityLabel = spoken } }
 
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -701,26 +823,173 @@ private final class PinView: MKAnnotationView {
     /// The edge and the count reach past the square, and so may a finger.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -4, dy: -4).contains(point) }
 }
+#else
+/// A pin's look, as on the iPhone: its picture on a small card with a white edge, and for a group how many
+/// it stands for. A track is a dot in the color of its line, where it begins.
+private final class PinView: MKAnnotationView {
+    static let name = "pin"
+    static let trackColor = UIColor(hex: 0xe0892b)
+
+    private let card = NSView()
+    private let picture = NSView()
+    private let symbol = NSImageView()
+    private let badge = NSView()
+    private let number = NSTextField(labelWithString: "")
+    private var job: Task<Void, Never>?
+    /// Where the card stands while it isn't picked.
+    private var drawn = CGRect.zero
+    private var isTrack = false
+    private var isCovered = false
+
+    var isPicked = false { didSet { if oldValue != isPicked { place() } } }
+    var spoken = "" { didSet { setAccessibilityLabel(spoken) } }
+
+    override var isFlipped: Bool { true }
+
+    override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        displayPriority = .required
+        collisionMode = .none
+        canShowCallout = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        for one in [card, picture, badge] { one.wantsLayer = true }
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.45)
+        shadow.shadowBlurRadius = 5
+        shadow.shadowOffset = NSSize(width: 0, height: -2)
+        card.shadow = shadow
+        card.layer?.cornerCurve = .continuous
+        picture.layer?.cornerCurve = .continuous
+        picture.layer?.contentsGravity = .resizeAspectFill
+        picture.layer?.masksToBounds = true
+        symbol.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+        number.font = .systemFont(ofSize: 12, weight: .bold)
+        number.alignment = .center
+        addSubview(card)
+        card.addSubview(picture)
+        card.addSubview(symbol)
+        addSubview(badge)
+        badge.addSubview(number)
+    }
+
+    required init?(coder: NSCoder) { fatalError("made in code") }
+
+    func show(_ pin: MapPin, url: URL?, covered: Bool, count: Int, from client: NasbyClient?) {
+        isTrack = count == 1 && !pin.track.isEmpty
+        isCovered = covered
+        let side: CGFloat = count > 1 ? 54 : 46
+        frame = CGRect(origin: frame.origin, size: CGSize(width: side, height: side))
+        drawn = isTrack ? bounds.insetBy(dx: 13, dy: 13) : bounds
+        symbol.image = isTrack ? nil : NSImage(systemSymbolName: covered ? "eye.slash.fill" : Kind.icon(pin.kind.isEmpty ? "image" : pin.kind, type: (pin.name as NSString).pathExtension.lowercased()),
+                                               accessibilityDescription: nil)
+        badge.isHidden = count < 2
+        if count > 1 {
+            number.stringValue = MapGroups.short(count)
+            let size = number.intrinsicContentSize
+            let width = max(22, size.width + 8)
+            badge.frame = CGRect(x: side - width + 10, y: -9, width: width, height: 22)
+            number.frame = CGRect(x: 0, y: (22 - size.height) / 2, width: width, height: size.height)
+        }
+        // More on top of fewer
+        zPriority = count > 1 ? .max : .defaultUnselected
+        place()
+        fetch(url, from: client)
+    }
+
+    /// The picked one is drawn a little larger.
+    private func place() {
+        card.frame = isPicked ? drawn.insetBy(dx: -3, dy: -3) : drawn
+        picture.frame = card.bounds.insetBy(dx: 2.5, dy: 2.5)
+        symbol.frame = card.bounds
+        paint()
+    }
+
+    /// A layer keeps the color it was given, so they're given afresh when the Mac goes light or dark.
+    private func paint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            card.layer?.cornerRadius = isTrack ? card.bounds.width / 2 : 11
+            card.layer?.backgroundColor = (isTrack ? Self.trackColor : UIColor(Theme.card)).cgColor
+            card.layer?.borderWidth = isPicked ? 3 : 2.5
+            card.layer?.borderColor = (isPicked ? UIColor(Theme.shared.accent) : .white).cgColor
+            picture.layer?.cornerRadius = 8.5
+            symbol.contentTintColor = UIColor(isCovered ? Theme.muted : Theme.shared.accent)
+            number.textColor = UIColor(Theme.shared.accentInk)
+            badge.layer?.backgroundColor = UIColor(Theme.shared.fill).cgColor
+            badge.layer?.cornerRadius = 11
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    private func fetch(_ url: URL?, from client: NasbyClient?) {
+        job?.cancel()
+        job = nil
+        let ready = url.flatMap { PinPictures.shared.ready($0) }
+        picture.layer?.contents = ready?.cgImage
+        symbol.isHidden = ready != nil
+        guard ready == nil, let url, let client else { return }
+        job = Task { [weak self] in
+            let got = await PinPictures.shared.picture(url, from: client)
+            guard !Task.isCancelled, let self, let got else { return }
+            // The symbol stood in for it until now
+            picture.layer?.contents = got.cgImage
+            symbol.isHidden = true
+        }
+    }
+
+    /// Off the map, it wants no picture any more.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if superview == nil {
+            job?.cancel()
+            job = nil
+        }
+    }
+
+    /// The edge and the count reach past the square, and so may the pointer. A click on any of it is the pin's.
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.insetBy(dx: -4, dy: -4).contains(point) ? self : nil }
+}
+#endif
 
 /// The pins' pictures, cut down to the size of a pin: as they come from the NAS a screenful of them
 /// would take a hundred times the room.
 @MainActor
-private final class PinPictures {
+final class PinPictures {
     static let shared = PinPictures()
-    private let kept = NSCache<NSURL, UIImage>()
+    let kept = NSCache<NSURL, UIImage>()
+    private var emptied = 0
 
-    init() { kept.countLimit = 1500 }
+    init() {
+        kept.countLimit = 1500
+        kept.totalCostLimit = 40 << 20
+    }
 
     func ready(_ url: URL) -> UIImage? { kept.object(forKey: url as NSURL) }
 
     func picture(_ url: URL, from client: NasbyClient) async -> UIImage? {
         if let ready = ready(url) { return ready }
+        let round = emptied
         guard let whole = await Pictures.shared.image(url, from: client), !Task.isCancelled else { return nil }
         let small = await Task.detached(priority: .utility) { Self.cut(whole) }.value
-        kept.setObject(small, forKey: url as NSURL)
+        if round == emptied {
+            kept.setObject(small, forKey: url as NSURL, cost: Int(small.size.width * small.size.height * small.scale * small.scale * 4))
+        }
         return small
     }
 
+    /// With all the other pictures: these are of the same files, and whoever signs in next gets none of them.
+    func clear() {
+        kept.removeAllObjects()
+        emptied += 1
+    }
+
+    #if os(iOS)
     nonisolated private static func cut(_ image: UIImage) -> UIImage {
         let side: CGFloat = 52, scale = side / max(1, min(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -730,4 +999,18 @@ private final class PinPictures {
             image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
         }
     }
+    #else
+    nonisolated private static func cut(_ image: NSImage) -> NSImage {
+        let side = 156          // 52 points, at three dots to the point
+        guard let whole = image.cgImage,
+              let paper = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return image }
+        let scale = CGFloat(side) / CGFloat(max(1, min(whole.width, whole.height)))
+        let size = CGSize(width: CGFloat(whole.width) * scale, height: CGFloat(whole.height) * scale)
+        paper.interpolationQuality = .high
+        paper.draw(whole, in: CGRect(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2, width: size.width, height: size.height))
+        return paper.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: 52, height: 52)) } ?? image
+    }
+    #endif
 }

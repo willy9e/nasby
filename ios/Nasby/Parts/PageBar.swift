@@ -13,12 +13,15 @@ struct BarSearch {
     var submit: () -> Void = {}
 }
 
+#if os(iOS)
 private struct PageBar<Head: View>: ViewModifier {
     var search: BarSearch?
     /// The page has something else in its bar for now, like the count of what's selected.
     var isOff: Bool
     /// How far the bar has to run for the field to stand beside the rest.
     var roomy: CGFloat
+    /// The head says what page it is. Only the Mac has to know: its window shows a name besides.
+    var namesItself = false
     @ViewBuilder var head: Head
     @Environment(TabRowState.self) private var row: TabRowState?
     /// The page was opened from another: there's a Back beside its name.
@@ -64,12 +67,14 @@ private struct PageBar<Head: View>: ViewModifier {
                         ToolbarItem(placement: .principal) {
                             HStack(spacing: 14) {
                                 if !leads, isRoomy || !showsField { head.layoutPriority(1) }
+                                #if os(iOS)
                                 if showsField, let search {
                                     let bar = row?.place.bar
                                     BarField(search: search, isAsked: isWanted || goesOn, hasRoom: isRoomy, tell: { told($0, by: bar) },
                                              close: isRoomy || leads ? nil : { isOpen = false })
                                         .frame(maxWidth: leads ? 640 : 420)
                                 }
+                                #endif
                             }
                             // It takes what's free in the bar and stands at the left of it. It asks for little: the bar leaves
                             // out altogether what asks for more than there is.
@@ -94,6 +99,8 @@ private struct PageBar<Head: View>: ViewModifier {
     }
 }
 
+#endif
+
 /// What a bar has room for, by how far it runs before the clock.
 enum PageBarRoom {
     /// From here on a page's name, a field and two buttons stand side by side.
@@ -109,11 +116,16 @@ enum PageBarRoom {
     /// Whether a whole name has room there beside Back and a button. A page that opens with a cover and its name leaves the
     /// name to the bar then, which would be empty: the page has that line for something else.
     @MainActor static func fits(_ name: String) -> Bool {
+        #if os(iOS)
         guard Space.shared.isTight, !UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory else { return false }
         return (name as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .headline)]).width <= Space.shared.bar - 150
+        #else
+        return false        // the window's bar always shows the name
+        #endif
     }
 }
 
+#if os(iOS)
 /// The field itself. In a bar SwiftUI neither tells who has the keyboard nor gives it to anyone, so iOS's own field is asked.
 private struct BarField: View {
     var search: BarSearch
@@ -136,7 +148,7 @@ private struct BarField: View {
     }
 
     var body: some View {
-        let text = search.text, clears = close != nil || !text.wrappedValue.isEmpty && (hasRoom || isTyped)
+        let text = search.text, clears = close != nil || !text.wrappedValue.isEmpty && (hasRoom || isTyped || !Space.shared.isTight)
         HStack(spacing: 7) {
             if hasRoom || text.wrappedValue.isEmpty {
                 Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).accessibilityHidden(true)
@@ -185,6 +197,7 @@ private struct BarField: View {
         }
     }
 }
+#endif
 
 /// A page's parts side by side in its bar, as one piece with the open one marked. They say what page it is, so its name
 /// doesn't stand beside them.
@@ -251,6 +264,7 @@ struct BarTabs<Tab: Hashable>: View {
             .frame(minHeight: 38)
             .contentShape(Rectangle())
         }
+        .wholeLabel()
         .accessibilityLabel("Show")
         .accessibilityValue(title(tab))
     }
@@ -261,8 +275,13 @@ struct BarName: View {
     var name: String
 
     var body: some View {
-        // A little smaller before anything is left out of it
-        Text(name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.8)
+        // A little smaller before anything is left out of it, and only then: told that it may be smaller, iOS made some names so
+        // that had all the room they need, and pages next to each other had names of two sizes
+        ViewThatFits(in: .horizontal) {
+            Text(name).font(.headline).lineLimit(1)
+            Text(name).font(.headline).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.8)
+        }
+            .foregroundStyle(Theme.ink)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityAddTraits(.isHeader)
             .accessibilityShowsLargeContentViewer { Text(name) }
@@ -276,12 +295,24 @@ extension View {
 
     /// A page's bar with something other than its name at the left of it, and a field to search the page.
     func pageBar(search: BarSearch?, isOff: Bool = false, roomy: CGFloat = PageBarRoom.forTheField, @ViewBuilder head: () -> some View) -> some View {
-        under(PageBar(search: search, isOff: isOff, roomy: roomy, head: head))
+        under(PageBar(search: search, isOff: isOff, roomy: roomy, namesItself: true, head: head))
     }
+
+    #if os(macOS)
+    /// A folder's on a Mac. With a file beside the list its buttons follow the path, so that they stand over the list.
+    /// Otherwise they stand at the bar's end, and the page makes the room before them itself.
+    func folderBar(isOff: Bool, buttonsFollow: Bool, @ViewBuilder head: () -> some View) -> some View {
+        under(PageBar(search: nil, isOff: isOff, roomy: PageBarRoom.forTheField, namesItself: true, buttonsFollow: buttonsFollow, head: head))
+    }
+    #endif
 
     /// A page's bar with its name, and a field to search the page.
     func pageBar(_ name: String, search: BarSearch?, isOff: Bool = false) -> some View {
+        #if os(iOS)
         under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) { BarName(name: name) })
+        #else
+        under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) { EmptyView() })
+        #endif
     }
 
     /// A page's bar with its name and, from a width on, what's chosen about the page: see `PageBarRoom.holds`.
@@ -289,7 +320,9 @@ extension View {
                  @ViewBuilder choices: () -> some View) -> some View {
         under(PageBar(search: search, isOff: isOff, roomy: PageBarRoom.forTheField) {
             HStack(spacing: 12) {
+                #if os(iOS)
                 BarName(name: name)
+                #endif
                 if PageBarRoom.holds(needed) { choices() }
             }
         })

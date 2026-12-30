@@ -28,6 +28,8 @@ import { viewPdf } from "./pdf";
 import { viewForm } from "./form";
 import { viewCheck } from "./check";
 import { showTip } from "./tips";
+import { loadPage, pageFailed } from "./pageload";
+import { turnedAway } from "./signed-out";
 import { openPreview } from "./preview";
 import { viewDupes, viewReview, viewRules } from "./review";
 import { viewRecycle } from "./recycle";
@@ -52,14 +54,18 @@ export const NAV = [
 ];
 
 /** Add-on pages that are for setting something up: they open from Settings (settings.ts) */
-export const SETUP_PAGES = ["ai", "remote"];
+/** Each with the part of Settings it opens from, for the way back */
+const SETUP_FROM: Record<string, string> = { ai: "aipage", remote: "remotepage", assistants: "assistantspage" };
+export const SETUP_PAGES = Object.keys(SETUP_FROM);
+/** Add-on pages that are the owner's alone: an Admin can't open them */
+const OWNER_PAGES = ["assistants"];
 /** Not listed in the menu: the search box is on every page (Search can still be one of the phone's tabs) */
 const NOT_LISTED = ["search", ...SETUP_PAGES];
 
 type Right = Me["rights"][number];
 /** What an account may do, as far as the pages go by it: whoever is signed in, or one whose options the owner is setting up */
-export type Who = Pick<Me, "admin" | "rights" | "folders">;
-export const EVERYTHING: Who = { admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
+export type Who = Pick<Me, "admin" | "rights" | "folders"> & { owner?: boolean };
+export const EVERYTHING: Who = { owner: true, admin: true, rights: ["add", "organize", "delete", "share", "ask", "addons"], folders: [] };
 
 /** The owner, and nobody else: for what somebody could take over the owner's account with, and locked folders */
 export const isOwner = () => !S.cfg.me || S.cfg.me.owner;
@@ -90,6 +96,7 @@ export const addonRole = (who: Who = S.cfg.me ?? EVERYTHING) => who.admin ? "own
 
 /** Whether an account can open a page */
 export const opens = (who: Who, r: string): boolean => {
+  if (OWNER_PAGES.includes(r)) return !!who.owner;
   if (who.admin) return true;
   if (SWITCHED[r]) return SWITCHED[r].every(x => who.rights.includes(x)) && (r === "ask" || !limited(who));
   const role = addonRole(who);
@@ -189,11 +196,14 @@ export function navAll() {
 /** Every page the menu can list (Settings → Personalize → Menu) */
 export const navListed = () => navAll().filter(n => !NOT_LISTED.includes(n[0]));
 
+/** A part of an address, decoded. One that can't be (a bare %, typed or cut short) stays as it stands: it threw, and the squid stayed for good. */
+const plain = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
 export function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
   const [path, qs] = h.split("?");
   const parts = (path || pref("menu.start") || "home").split("/");
-  return { route: parts[0] || "home", rest: decodeURIComponent(parts.slice(1).join("/")), params: Object.fromEntries(new URLSearchParams(qs || "")) };
+  return { route: parts[0] || "home", rest: parts.slice(1).map(plain).join("/"), params: Object.fromEntries(new URLSearchParams(qs || "")) };
 }
 
 export function go(route: string, params: Record<string, string | number | null | undefined> = {}, rest = "") {
@@ -320,7 +330,7 @@ new MutationObserver(() => { if (optsFor) addOptsButton(optsFor); }).observe($("
 export function renderMergeTabs(route: string) {
   const el = $("#mergetabs"), tabs = mergePages(route), setup = SETUP_PAGES.includes(route);
   el.classList.toggle("back", setup);
-  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${route === "ai" ? "aipage" : "remotepage"}">‹ Settings</a>`; return; }
+  if (setup) { el.classList.remove("hidden"); el.innerHTML = `<a href="#/settings/${SETUP_FROM[route]}">‹ Settings</a>`; return; }
   if (!tabs.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
   el.classList.remove("hidden");
   el.innerHTML = `<div class="segl">${tabs.map(r => `<a href="${hrefOf(r)}" class="${r === route ? "on" : ""}">${MERGE_TAB[r] ?? r}</a>`).join("")}</div>`;
@@ -347,9 +357,16 @@ function nameWindow(route: string) {
   document.title = name ? `${name} · Nasby` : "Nasby";
 }
 
+/** "Try again" on a page that failed: it stays up, with its squid swimming, until the page has drawn itself */
+let retrying = false;
+const renderAgain = () => { retrying = true; return render(); };
+/** The NAS answers again. Where Nasby's settings never came, the whole of it loads anew. */
+const nasBack = () => S.cfg.version === undefined ? location.reload() : renderAgain();
+
 export async function render() {
   optsFor = "";
-  if (asksProfile()) { viewProfile(render); return; }
+  const load = loadPage(render, retrying); retrying = false;
+  if (asksProfile()) { viewProfile(render); load.done(); return; }
   const { route, rest, params } = parseHash();
   // Only Settings changes another account's options (the owner's "Options for…"). Anywhere else a change is one's own.
   leaveTarget(params.account);
@@ -358,17 +375,32 @@ export async function render() {
   renderNav(route); tabInRow(); showTip(route);
   S.sel.clear(); S.selecting = false; updateBulk();
   window.scrollTo(0, 0);
-  if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
+  // Settings is for whoever runs Nasby, but for one page of it that everybody has: their own browsers and phones. An alert
+  // about one's own sign-ins leads to Security there, which for them is on their own account's page.
+  const theirs = route === "settings" && !runsIt();
+  if (theirs && rest === "security") { location.replace("#/me"); return; }
+  if (!(theirs && ["notifications", "pushme", "alerts"].includes(rest ?? ""))) {
+    if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
+  }
   const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: (p: Params) => viewPhotos({ ...p, kind: S.cfg.media_tabs === "together" ? (p.kind || "") : "photos" }), videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
-  const name = pages[route] ? route : "search", fn = pages[name];
+  const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);
-  onPrefsChange(() => guard(() => fn(params, rest)));
+  let failed: { why: unknown } | undefined;
+  // With nothing of the page drawn, why it failed is said on the page. Otherwise it's a line at the bottom, as ever.
+  const fn = async (p: Params, r?: string) => {
+    try { await draw!(p, r); } catch (e) { if (!here() || turnedAway || !load.nothing()) throw e; failed = { why: e }; }
+  };
+  onPrefsChange(() => guard(() => draw!(params, rest)));
   await guard(() => fn(params, rest));
   // Left while it loaded: each page asks that itself (onPage), an add-on's too, and has drawn nothing. The page that's open now
   // isn't drawn again for it either: somebody may be typing there.
   if (!here()) return;
   arrived();
+  load.done();
+  if (failed) { pageFailed(failed.why, nasBack, renderAgain); return; }
+  load.drawn();
+  $maybe("#view > .sqfail")?.remove();                                           // tried again, and the page drew nothing
   addOptsButton(route); optsFor = route;
   if (Number(params.open)) guard(() => openPreview(Number(params.open)));        // an alert's link to one file
 }

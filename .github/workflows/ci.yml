@@ -29,7 +29,7 @@ jobs:
       - name: Build
         run: node build.mjs
       - name: The built files parse
-        run: for f in ../onenas/static/app.js ../onenas/static/login.js ../onenas/static/theme.js ../../addons/*/web.js; do node --check "$f"; done
+        run: for f in ../nasby/static/app.js ../nasby/static/login.js ../nasby/static/theme.js ../../addons/*/web.js; do node --check "$f"; done
       - name: The add-ons' web.js in the repo is what their source builds (a NAS downloads that file)
         run: git diff --exit-code -- ../../addons
 
@@ -44,12 +44,12 @@ jobs:
       db:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: onenas
-          POSTGRES_PASSWORD: onenas
-          POSTGRES_DB: onenas
+          POSTGRES_USER: nasby
+          POSTGRES_PASSWORD: nasby
+          POSTGRES_DB: nasby
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U onenas" --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-cmd "pg_isready -U nasby" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
@@ -81,7 +81,7 @@ jobs:
         run: |
           python -m compileall -q app
           for f in install.sh scripts/*.sh; do bash -n "$f"; done
-          sh -n updater/updater.sh
+          for f in updater/*.sh; do sh -n "$f"; done
           sh -n backup/backup.sh
           sh -n health/health.sh
       - name: The add-ons' lists (addon.json, index.json) match their files
@@ -89,14 +89,14 @@ jobs:
         run: python scripts/build_addons.py --check
       - name: Tests
         env:
-          DATABASE_URL: postgresql://onenas:onenas@localhost:5432/onenas
-          ONENAS_TESTS: "1"            # yes, this database may be wiped
+          DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby
+          NASBY_TESTS: "1"            # yes, this database may be wiped
         run: pytest -q tests --part=${{ matrix.part }}/4
       - name: Speed check (the busiest pages with 20,000 files; fails a page that got far slower)
         if: matrix.part == 1
         env:
-          DATABASE_URL: postgresql://onenas:onenas@localhost:5432/onenas
-          ONENAS_TESTS: "1"
+          DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby
+          NASBY_TESTS: "1"
           DATA_ROOT: /tmp/bench-nas
         run: mkdir -p /tmp/bench-nas && python tests/bench.py 20000 --check
 
@@ -113,37 +113,37 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - name: Build the app image
-        run: docker build -t onenas:ci app
+        run: docker build -t nasby:ci app
       - name: Photo search finds photos by what's in them (its real model)
-        run: docker run --rm -e CLIP_MODELS=/tmp/clip -v "$PWD/tests/clip_check.py:/clip_check.py:ro" onenas:ci python /clip_check.py
+        run: docker run --rm -e CLIP_MODELS=/tmp/clip -v "$PWD/tests/clip_check.py:/clip_check.py:ro" nasby:ci python /clip_check.py
       - name: Search by meaning finds papers by what they're about (its real model)
-        run: docker run --rm -e MEANING_MODEL=/tmp/meaning -e DATABASE_URL=postgresql://x -v "$PWD/tests/meaning_check.py:/meaning_check.py:ro" -v "$PWD/tests/ai:/ai:ro" onenas:ci python /meaning_check.py
+        run: docker run --rm -e MEANING_MODEL=/tmp/meaning -e DATABASE_URL=postgresql://x -v "$PWD/tests/meaning_check.py:/meaning_check.py:ro" -v "$PWD/tests/ai:/ai:ro" nasby:ci python /meaning_check.py
       - name: Shipping labels printed or scanned sideways are turned and read (the real OCR)
-        run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/label_check.py:/label_check.py:ro" onenas:ci python /label_check.py
+        run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/label_check.py:/label_check.py:ro" nasby:ci python /label_check.py
       - name: The image unpacks a RAR with a password, and nothing outside the folder it's for
-        run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/rar_check.py:/rar_check.py:ro" onenas:ci python /rar_check.py
+        run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/rar_check.py:/rar_check.py:ro" nasby:ci python /rar_check.py
       - name: The image can convert video on a graphics chip, and starts on a NAS without one
         run: |
-          docker run --rm onenas:ci sh -c 'ls -l /usr/lib/*/dri/ && test -e /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so && test -e /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so'
-          docker run --rm onenas:ci sh -c 'ffmpeg -hide_banner -encoders | grep h264_vaapi && ffmpeg -hide_banner -filters | grep -E " (scale_vaapi|tonemap_vaapi|zscale|tonemap) "' | tee /dev/stderr | wc -l | grep -qx 5
-          docker run --rm -v /dev/dri-not-here:/dev/dri --device-cgroup-rule 'c 226:* rw' --group-add 65534 -e DATABASE_URL=postgresql://x onenas:ci python -c "from onenas import player; h = player.hw(); print(h); assert h['state'] == 'none'; print(player.speed_test())"
+          docker run --rm nasby:ci sh -c 'ls -l /usr/lib/*/dri/ && test -e /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so && test -e /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so'
+          docker run --rm nasby:ci sh -c 'ffmpeg -hide_banner -encoders | grep h264_vaapi && ffmpeg -hide_banner -filters | grep -E " (scale_vaapi|tonemap_vaapi|zscale|tonemap) "' | tee /dev/stderr | wc -l | grep -qx 5
+          docker run --rm -v /dev/dri-not-here:/dev/dri --device-cgroup-rule 'c 226:* rw' --group-add 65534 -e DATABASE_URL=postgresql://x nasby:ci python -c "from nasby import player; h = player.hw(); print(h); assert h['state'] == 'none'; print(player.speed_test())"
       - name: The document reader (the Tika version in docker-compose.yml) reads documents and scans
         run: |
           opts=$(sed -n 's/^ *JAVA_TOOL_OPTIONS: "\(.*\)"/\1/p' docker-compose.yml | sed 's/\${TIKA_MEMORY:-1g}/1g/')
           docker run -d --name tika -p 9998:9998 -e JAVA_TOOL_OPTIONS="$opts" -e OMP_THREAD_LIMIT=1 -v "$PWD/tika/tika-config.json:/tika-config.json:ro" "$(sed -n 's/^ *image: *\(apache\/tika.*\)/\1/p' docker-compose.yml)" -c /tika-config.json
           for i in $(seq 1 60); do curl -sf localhost:9998/tika >/dev/null && break; sleep 2; done
-          docker run --rm --network host -e TIKA_URL=http://localhost:9998 -e DATABASE_URL=postgresql://x -v "$PWD/tests/tika_check.py:/tika_check.py:ro" onenas:ci python /tika_check.py
+          docker run --rm --network host -e TIKA_URL=http://localhost:9998 -e DATABASE_URL=postgresql://x -v "$PWD/tests/tika_check.py:/tika_check.py:ro" nasby:ci python /tika_check.py
           docker rm -f tika
       - name: Size of the image, and what takes the most
-        run: docker image ls onenas:ci && docker history onenas:ci --format '{{.Size}}\t{{.CreatedBy}}' --no-trunc | cut -c1-150 | sort -hr | head -8
+        run: docker image ls nasby:ci && docker history nasby:ci --format '{{.Size}}\t{{.CreatedBy}}' --no-trunc | cut -c1-150 | sort -hr | head -8
       - name: Build the updater image
-        run: docker build -t onenas-updater:ci updater
+        run: docker build -t nasby-updater:ci updater
       - name: Build the drive health image
-        run: docker build -t onenas-health:ci health
+        run: docker build -t nasby-health:ci health
       - name: The image's own test of its programs (what the monthly refresh runs before switching)
-        run: docker run --rm -e DATABASE_URL=postgresql://x -e ONENAS_CHECK_CONTROL=1 onenas:ci python -m onenas.imagecheck
+        run: docker run --rm -e DATABASE_URL=postgresql://x -e NASBY_CHECK_CONTROL=1 nasby:ci python -m nasby.imagecheck
       - name: The updater works with older Dockers too
-        run: timeout 900 bash tests/updater_dockers.sh onenas-updater:ci 20.10 24 27 29
+        run: timeout 900 bash tests/updater_dockers.sh nasby-updater:ci 20.10 24 27 29
       - name: Updates and the monthly refresh, for real (Docker)
         run: timeout 2400 bash tests/update_smoke.sh
       - name: Images in docker-compose.yml and the add-ons exist
@@ -167,6 +167,13 @@ jobs:
           REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
 
+  rename:
+    # An install from before 0.40.0 gets its new name (Settings → Updates), goes back when that can't start, and when it's cut short
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - run: timeout 2400 bash tests/rename_smoke.sh
+
   upkeep:
     # Health checks, the document reader's rest, restarts of what hangs, and volumes on LVM, with real Docker
     runs-on: ubuntu-latest
@@ -182,12 +189,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with: { fetch-depth: 2 }
       - run: |
-          if git diff --name-only HEAD^1 | grep -E '^(addons/ai/|updater/|tests/ai|app/onenas/(reading|facts|meaning|addon_services|addons)\.py)'; then timeout 2700 bash tests/ai_smoke.sh; else echo "nothing about the AI changed"; fi
+          if git diff --name-only HEAD^1 | grep -E '^(addons/ai/|updater/|tests/ai|app/nasby/(reading|facts|meaning|addon_services|addons)\.py)'; then timeout 2700 bash tests/ai_smoke.sh; else echo "nothing about the AI changed"; fi
 
   tag:
     # Each version gets its tag on main, so a NAS downloads add-ons from exactly its own version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [web, test, docker, remote, upkeep, install-yaml]
+    needs: [web, test, docker, remote, rename, upkeep, install-yaml]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -195,6 +202,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - name: Tag v<version> if it isn't yet
         run: |
-          V=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/onenas/__init__.py)
+          V=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/nasby/__init__.py)
           if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then echo "v$V is tagged"; exit 0; fi
           git tag "v$V" && git push origin "v$V"

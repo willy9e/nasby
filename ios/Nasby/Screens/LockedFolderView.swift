@@ -50,7 +50,7 @@ struct LockedFolderView: View {
         .toolbar {
             if isOpen {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Lock now") { lockNow() }
+                    BarButton("Lock now") { lockNow() }
                         .accessibilityIdentifier("lockedLockNow")
                 }
             }
@@ -70,13 +70,27 @@ struct LockedFolderView: View {
         // The app is put away. Nothing of the folder is in the picture iOS takes of the app then, nor
         // there for whoever opens the app next, until the NAS has said that the folder is still open.
         // The door stays as it is: the password may be on its way from another app.
+        #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification)) { note in
             if isAtDoor { return }
             if let scene = note.object as? UIWindowScene { FilesExtra.Curtain.shared.draw(over: scene) }
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) { cover() }
+            putAway()
         }
+        #else
+        // Hidden or in the Dock: nothing of the folder stays on the page, and it asks again when it's back
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
+            if !isAtDoor { putAway() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in
+            if !isAtDoor { putAway() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in
+            if !isAtDoor { Task { await look() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
+            if !isAtDoor { Task { await look() } }
+        }
+        #endif
         .onChange(of: scenePhase) { _, now in
             if now == .active, !isAtDoor { Task { await look() } }
         }
@@ -186,6 +200,13 @@ struct LockedFolderView: View {
         show(now)
     }
 
+    /// Covers the folder at once, without the fade: it's going out of sight.
+    private func putAway() {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { cover() }
+    }
+
     /// Coming back to the page: a list whose time is up doesn't wait on the screen for the answer.
     private func look() async {
         if isOpen, FilesExtra.LockedTime.shared.isUp { cover() }
@@ -234,7 +255,7 @@ struct LockedFolderView: View {
         FilesExtra.forgetLockedCopies()
         Task {
             guard let failed = await session.attempt({ try await $0.closeLocked() }) else { return }
-            problem = "\(failed) Until the 10 minutes are up, locked folders can still be opened on this iPhone without a password."
+            problem = "\(failed) Until the 10 minutes are up, locked folders can still be opened on this \(ThisDevice.name) without a password."
         }
     }
 
@@ -338,7 +359,7 @@ extension FilesExtra {
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center)
-                        Text("Enter your password to open locked folders on this iPhone for 10 minutes. What's inside isn't indexed, searched or shared.")
+                        Text("Enter your password to open locked folders on this \(ThisDevice.name) for 10 minutes. What's inside isn't indexed, searched or shared.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.center)

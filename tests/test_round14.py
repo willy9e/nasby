@@ -16,7 +16,7 @@ NAS = "/tmp/nas2"
 @pytest.fixture()
 def cl():
     reset_db()
-    from onenas import config
+    from nasby import config
     for n in os.listdir(NAS) if os.path.isdir(NAS) else []:
         if n.startswith(("R14", "Users", "_restored", "_to_delete")):
             shutil.rmtree(os.path.join(NAS, n), ignore_errors=True)
@@ -26,7 +26,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -40,7 +40,7 @@ def _file(rel, body=b"x", **cols):
 # ---------------------------------------------------------------- 1. your files off-site
 @pytest.mark.skipif(not shutil.which("rclone"), reason="rclone not installed")
 def test_files_off_site(cl, tmp_path, monkeypatch):
-    from onenas import config, db, offsite_files
+    from nasby import config, db, offsite_files
     remote = tmp_path / "remote"
     remote.mkdir()
     for k in ("OFFSITE_KIND", "OFFSITE_BUCKET", "OFFSITE_KEY_ID", "OFFSITE_SECRET", "OFFSITE_PASSPHRASE", "FILES_OFFSITE", "FILES_OFFSITE_DAYS"):
@@ -87,7 +87,7 @@ def test_files_off_site(cl, tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 2. clean-up plan
 def test_cleanup_plan(cl):
-    from onenas import db
+    from nasby import db
     a = _file("R14/Clean/song.mp3", b"same bytes", hash="h1")
     b = _file("R14/Clean/copy/song.mp3", b"same bytes", hash="h1")
     inst = _file("R14/Clean/setup.exe", b"MZ installer", mtime="2024-01-01")
@@ -107,7 +107,7 @@ def test_cleanup_plan(cl):
 
 # ---------------------------------------------------------------- 3. tidy names
 def test_tidy_names(cl):
-    from onenas import db, tidy
+    from nasby import db, tidy
     for junk in ("scan0001.pdf", "IMG_2231.jpg", "document (3).pdf", "Untitled.docx", "8f3a9c21-77aa.pdf", "download.pdf", "1234.pdf"):
         assert tidy.is_junk(junk), junk
     for ok in ("Duke Energy March.pdf", "Lease - 412 Oak.pdf", "resume.pdf", "Taxes 2025.pdf"):
@@ -133,7 +133,7 @@ def test_tidy_names(cl):
 
 # ---------------------------------------------------------------- 4. doing things by asking
 def test_ask_to_move_tag_and_undo(cl):
-    from onenas import ask_actions, db
+    from nasby import ask_actions, db
     assert ask_actions.parse("move all 2024 Duke bills into Bills/Duke") == {"kind": "move", "what": "2024 Duke bills", "target": "Bills/Duke"}
     assert ask_actions.parse("Tag everything from State Farm as insurance") == {"kind": "tag", "what": "everything from State Farm", "target": "insurance"}
     assert ask_actions.parse("set the category of the Home Depot receipts to Home")["kind"] == "category"
@@ -169,7 +169,7 @@ def test_ask_to_move_tag_and_undo(cl):
 
 # ---------------------------------------------------------------- 5. what changed
 def test_what_changed_and_the_alert(cl, monkeypatch):
-    from onenas import changes, config, db, notify, scanner
+    from nasby import changes, config, db, notify, scanner
     base = os.path.join(NAS, "R14/Watch")
     os.makedirs(base, exist_ok=True)
     open(os.path.join(base, "a.txt"), "w").write("a")
@@ -205,7 +205,7 @@ def test_what_changed_and_the_alert(cl, monkeypatch):
 
 # ---------------------------------------------------------------- 6. home folders
 def test_home_folders(cl):
-    from onenas import auth
+    from nasby import auth
     assert cl.post("/api/accounts", json={"name": "Ann", "password": OTHER, "role": "editor"}).status_code == 200
     assert cl.post("/api/accounts", json={"name": "Bob", "password": OTHER, "role": "viewer"}).status_code == 200
     assert os.path.isdir(os.path.join(NAS, "Users/Ann")) and os.path.isdir(os.path.join(NAS, "Users/Bob"))
@@ -215,7 +215,7 @@ def test_home_folders(cl):
 
     def signin(name):
         from fastapi.testclient import TestClient
-        from onenas import api
+        from nasby import api
         auth.reset_limits()
         t = TestClient(api.app)
         assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -242,7 +242,7 @@ def test_home_folders(cl):
 # ---------------------------------------------------------------- 7. words in photos
 @pytest.mark.skipif(not shutil.which("tesseract"), reason="tesseract not installed")
 def test_words_in_photos(cl):
-    from onenas import db, photo_text
+    from nasby import db, photo_text
     from PIL import Image, ImageDraw, ImageFont
     os.makedirs(os.path.join(NAS, "R14/Photos"), exist_ok=True)
     img = Image.new("RGB", (1400, 400), "white")

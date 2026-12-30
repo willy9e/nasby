@@ -444,7 +444,7 @@ private struct PlaceViewer: ViewModifier {
     @State private var said: Said?
 
     func body(content: Content) -> some View {
-        content.said($said).coveredWhenPutAway(mode == .blur && !gallery.shown.isEmpty).fullScreenCover(item: $viewing) { v in
+        content.said($said).coveredWhenPutAway(mode == .blur && !gallery.shown.isEmpty).bareCover(item: $viewing) { v in
             PhotoViewer(shots: gallery.shots, start: v.id, mode: mode, shown: $gallery.shown,
                         showsLive: session.config?.showsLivePhotos ?? true,
                         onArrive: { shot in
@@ -678,7 +678,7 @@ struct PlaceView: View {
                 PicksTools(picks: $picks, all: pins.map(\.id))
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Select") { picks.start() }.disabled(pins.isEmpty).accessibilityIdentifier("placeSelect")
+                    BarButton("Select") { picks.start() }.disabled(pins.isEmpty).accessibilityIdentifier("placeSelect")
                 }
             }
         }

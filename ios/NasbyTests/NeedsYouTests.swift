@@ -42,6 +42,43 @@ final class NeedsYouTests: XCTestCase {
         XCTAssertEqual(NeedsYou.waiting(128), "128 files are waiting for your yes")
     }
 
+    func testSubtitlesAndFilmDescriptionsArentNews() {
+        func news(_ name: String, _ ext: String?, _ kind: String?) -> Bool { HomeView.isNews(Item(id: 1, path: name, name: name, ext: ext, kind: kind)) }
+        XCTAssertTrue(news("a.mp4", ".mp4", "video"))
+        XCTAssertFalse(news("a.xmp", ".xmp", "sidecar"))
+        XCTAssertFalse(news("a.nfo", ".nfo", "other"))
+        XCTAssertFalse(news("a.SRT", nil, nil))
+        XCTAssertFalse(news("a.vtt", ".vtt", nil))
+        XCTAssertFalse(news("a.sub", ".sub", nil))
+    }
+
+    func testTheSpaceBar() {
+        func shares(_ photos: Int64, _ videos: Int64, _ music: Int64 = 0) -> [Insight.Analytics.Share] {
+            [.init(label: "Photos", bytes: photos), .init(label: "Videos", bytes: videos), .init(label: "Music", bytes: music)]
+        }
+        func names(_ plan: SpaceBar.Plan) -> [String] {
+            switch plan {
+            case .meter: []
+            case .disk(let pieces): ["disk"] + pieces.map(\.label)
+            case .kinds(let pieces): ["kinds"] + pieces.map(\.label)
+            }
+        }
+        let disk = DiskSpace(used: 1000, total: 2000)
+        XCTAssertEqual(SpaceBar.plan([], disk: disk), .meter)
+        XCTAssertEqual(SpaceBar.plan(shares(0, 0), disk: disk), .meter)
+        XCTAssertEqual(names(SpaceBar.plan(shares(300, 600), disk: disk)), ["disk", "Photos", "Videos", "Not indexed", "Free"])
+        // 1 % of what's used isn't worth a piece
+        XCTAssertEqual(names(SpaceBar.plan(shares(390, 600), disk: disk)), ["disk", "Photos", "Videos", "Free"])
+        XCTAssertEqual(names(SpaceBar.plan(shares(700, 600), disk: disk)), ["kinds", "Photos", "Videos"])
+        XCTAssertEqual(names(SpaceBar.plan(shares(1, 2, 3), disk: nil)), ["kinds", "Photos", "Videos", "Music"])
+
+        XCTAssertEqual(SpaceBar.widths([50, 50], of: 100, in: 102), [50, 50])
+        // A tiny one still shows, and all of it stays on the bar
+        let widths = SpaceBar.widths([1, 9999], of: 10000, in: 102)
+        XCTAssertEqual(widths[0], 3, accuracy: 0.001)
+        XCTAssertEqual(widths[1], 97, accuracy: 0.001)
+    }
+
     func testWhoCanOpenALink() async throws {
         let client = nas(["GET /api/shares/address": #"{"url": "", "by": "", "reach": "private", "can_set": true, "check": null}"#,
                           "POST /api/shares/address/check": #"{"state": "links", "said": "It works.", "at": "2026-12-27T10:00:00.123456+00:00"}"#])

@@ -2,7 +2,7 @@ import Foundation
 
 /// What the Files pages ask the NAS beyond one folder's listing: a change to many files at once,
 /// a folder shared with the other accounts on the NAS or by a link, and the owner's locked
-/// folders. The shapes are the NAS's own (app/onenas/routes/items.py, albums.py, shares.py,
+/// folders. The shapes are the NAS's own (app/nasby/routes/items.py, albums.py, shares.py,
 /// uploads.py and locked.py).
 enum FilesExtra {
     /// Whether a folder is one of these, or inside one.
@@ -162,7 +162,7 @@ enum FilesExtra {
         var reach: String?
     }
 
-    /// The address shared links get, and who can open them there (app/onenas/public.py).
+    /// The address shared links get, and who can open them there (app/nasby/public.py).
     struct ShareAddress: Decodable, Sendable, Equatable {
         /// The public one links get, "" when there's none of their own.
         var url: String

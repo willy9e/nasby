@@ -6,7 +6,7 @@ import { S, view } from "./state";
 import type { Actions } from "./types";
 import { suggestName } from "./signin-name";
 
-const LATER = "onenas.profileLater";        // until the next sign-in: signing in opens Nasby in a page of its own
+const LATER = "nasby.profileLater";        // until the next sign-in: signing in opens Nasby in a page of its own
 const later = () => { try { return sessionStorage.getItem(LATER) === "1"; } catch { return false; } };
 
 /** Whether it's still to be asked. Not without the NAS: the answer couldn't be saved */

@@ -1,4 +1,4 @@
-// Made by app/web/tools/gen_api_types.py from app/onenas/schemas.py. Don't edit by hand:
+// Made by app/web/tools/gen_api_types.py from app/nasby/schemas.py. Don't edit by hand:
 // change schemas.py and run the script. The tests check real replies against the same shapes.
 
 export interface ArchiveFile {
@@ -366,7 +366,7 @@ export interface SuggestionGroup {
   key: string | null;
   n: number;
   folders: number;
-  avg_conf: number;
+  avg_conf: number | null;
   renames: number;
   examples: string[];
 }
@@ -1026,6 +1026,7 @@ export interface SuggestFolder {
 
 /** Who is signed in. `role` is one that an app from before there were switches knows; what counts is `rights`. */
 export interface Me {
+  id: number;
   name: string;
   login: string;
   email: string;
@@ -1217,6 +1218,30 @@ export interface TestResult {
   message: string;
   models?: string[];
   failed?: string[];
+}
+
+export interface PushDevice {
+  id: number;
+  kind: "web" | "apns";
+  name: string;
+  created_at: string;
+  last_ok: string | null;
+  last_error: string | null;
+  here: boolean;
+}
+
+export interface PushState {
+  key: string;
+  relay: boolean;
+  devices: PushDevice[];
+}
+
+export interface PushAdded {
+  id: number;
+}
+
+export interface PushRemoved {
+  ok: boolean;
 }
 
 export interface FoundBackup {
@@ -1877,6 +1902,7 @@ export interface MoveState {
   went_back: boolean;
   uploaded: boolean;
   data_root: string;
+  ends_access: boolean;
 }
 
 /** A movie, show, book or audiobook in a list. */

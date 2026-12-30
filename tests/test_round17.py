@@ -26,7 +26,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -39,7 +39,7 @@ def _file(rel, body=b"x", **cols):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -124,21 +124,21 @@ def test_due_counts_and_history_days(cl):
 
 # ---------------------------------------------------------------- sensitive photos
 def test_sensitive_parse():
-    from onenas import sensitive
+    from nasby import sensitive
     assert sensitive.parse('{"nudity": true, "sexual": false}') is True
     assert sensitive.parse('Sure! {"nudity": false, "sexual": false}') is False
     assert sensitive.parse("no json") is False
 
 
 def test_sensitive_check_and_hiding(cl, monkeypatch):
-    from onenas import config, db, sensitive
+    from nasby import config, db, sensitive
     from PIL import Image
     b = io.BytesIO(); Image.new("RGB", (8, 8), "red").save(b, "JPEG")
     beach = _file("R17/beach.jpg", b.getvalue(), title="beach")
     other = _file("R17/cat.jpg", b.getvalue() + b"1", title="cat")
     monkeypatch.setattr(config, "SENSITIVE_CHECK", True)
     seen = []
-    from onenas import reading
+    from nasby import reading
     monkeypatch.setattr(reading, "ai", lambda: object())
     monkeypatch.setattr(sensitive, "judge", lambda jpeg: seen.append(len(jpeg)) or len(seen) == 1)
     with db.connect() as c:
@@ -207,7 +207,7 @@ def test_new_picture_formats(cl):
     from PIL import Image
     b = io.BytesIO(); Image.new("RGB", (40, 30), "blue").save(b, "AVIF")
     i = _file("R17/IMG_0218.AVIF".replace(".AVIF", ".avif"), b.getvalue())
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert c.execute("SELECT kind FROM items WHERE id = %s", (i,)).fetchone()["kind"] == "image"
     r = cl.get(f"/api/thumb/{i}")
@@ -215,7 +215,7 @@ def test_new_picture_formats(cl):
 
 
 def test_reread_new_images_once(cl):
-    from onenas import db, scanner
+    from nasby import db, scanner
     i = _file("R17/old.avif", b"x", summary="An image file in AVIF format")
     with db.connect() as c:
         db.set_state(c, "reread_images_017", None)
@@ -253,7 +253,7 @@ def test_font_and_comic_thumbnails(cl):
 
 
 def test_music_leaves_out_recordings(cl):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         for name, meta in (("song.mp3", {"Artist": "Band", "Album": "LP", "Title": "Song"}), ("memo.m4a", {})):
             c.execute("INSERT INTO items (path, name, ext, size, status, meta) VALUES (%s, %s, %s, 1, 'done', %s::jsonb)",

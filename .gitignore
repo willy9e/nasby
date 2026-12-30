@@ -20,10 +20,10 @@ __pycache__/
 *.tar.gz
 
 # Built from app/web by esbuild (npm run build there); the Docker image builds it too
-app/onenas/static/app.js
-app/onenas/static/login.js
-app/onenas/static/theme.js
-app/onenas/static/*.js.map
+app/nasby/static/app.js
+app/nasby/static/login.js
+app/nasby/static/theme.js
+app/nasby/static/*.js.map
 app/web/node_modules/
 
 # Xcode

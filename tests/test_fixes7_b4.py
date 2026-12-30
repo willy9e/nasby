@@ -22,7 +22,7 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own and nothing kept from the test before."""
     reset_db()
     t = client(addons=())
-    from onenas import config, integrity, memo
+    from nasby import config, integrity, memo
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     monkeypatch.setattr(config, "INTEGRITY_DAYS", 30)
@@ -33,13 +33,13 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _file(rel, body=b"x", days=0, **cols):
     """A file on disk and in the index, read already (with its checksum), first seen `days` ago. Its id."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
         f.write(body)
@@ -53,7 +53,7 @@ def _file(rel, body=b"x", days=0, **cols):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, a)]
 
@@ -136,8 +136,8 @@ class _HalfThere(io.FileIO):
 
 
 def _gives_back_its_start_only(monkeypatch, rel):
-    from onenas import extract, integrity
-    from onenas.routes import duplicates
+    from nasby import extract, integrity
+    from nasby.routes import duplicates
 
     def opened(path, mode="r", buffering=-1, *a, **k):
         if str(path) != _full(rel) or "b" not in mode:
@@ -193,7 +193,7 @@ def test_two_good_copies_are_cleared_as_before_and_each_file_is_read_once(cl, mo
 
 def test_with_the_bitrot_check_off_the_good_copy_stays_all_the_same(cl, monkeypatch):
     """Nothing is written down for Status then, where the check's card says "off": the answer says by itself why."""
-    from onenas import config
+    from nasby import config
     _file(STAYS, DEED, days=10), _file(GOES, DEED, days=10)
     _rot(STAYS)
     monkeypatch.setattr(config, "INTEGRITY_DAYS", 0)
@@ -220,7 +220,7 @@ def test_a_shot_isnt_cleared_for_a_better_one_that_went_bad(cl, monkeypatch, roa
     assert "the one that would stay may be damaged" in said(d) and _problems(cl) == [("Trip/IMG_1.jpg", False)]
     # put right from a backup, with its date kept: the bit-rot check sees that at its next look, and the lesser shot can go
     _rot("Trip/IMG_1.jpg", SHOT)
-    from onenas import db, integrity
+    from nasby import db, integrity
     with db.connect() as c:
         assert integrity.check_one(c, c.execute("SELECT id, path, size, mtime, hash FROM items WHERE id = %s", (best,)).fetchone()) == "ok"
     d = ask()
@@ -240,14 +240,14 @@ def test_nor_for_a_better_one_that_the_disk_doesnt_give_back(cl, monkeypatch, ro
 
 # ---------------------------------------------------------------- a whole drive that gives nothing back
 def _check(n=1):
-    from onenas import db, integrity
+    from nasby import db, integrity
     with db.connect() as c:
         return [integrity.run_batch(c) for _ in range(n)]
 
 
 def _a_day_later(hours=25):
     """A day has gone by since the check last looked: by the files' own times, and by what it wrote down of drives."""
-    from onenas import db, integrity
+    from nasby import db, integrity
     integrity._silent.clear()                               # that a drive didn't answer is remembered for ten minutes
     with db.connect() as c:
         c.execute("UPDATE items SET verified_at = verified_at - %s, verify_tried = verify_tried - %s", (timedelta(hours=hours),) * 2)
@@ -257,7 +257,7 @@ def _a_day_later(hours=25):
 
 
 def _alerts():
-    from onenas import db, notify
+    from nasby import db, notify
     with db.connect() as c:
         return [(m[0], m[1], m[4]) for m in notify.alerts(c)]
 
@@ -266,7 +266,7 @@ def _drive_dies(monkeypatch, *folders, its_files_too=False):
     """The drives at these folders ("": the main folder's own) fail: their folders and files are listed and looked at as
     ever, and reading any of them gives an error. With its_files_too, so does looking at a file, as when the NAS doesn't
     have that in its memory any more. Undone by the one it gives back."""
-    from onenas import extract, integrity, storage
+    from nasby import extract, integrity, storage
     looks, dead = os.stat, True
     if storage.MOUNTS.startswith("/proc/"):                 # a disk goes by its number here, and not by what this computer has mounted
         monkeypatch.setattr(storage, "MOUNTS", "/nowhere")
@@ -377,7 +377,7 @@ def test_two_silences_with_something_read_in_between_arent_two_days_running(cl, 
     back()
     _a_day_later()
     assert _check() == [5]
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET verified_at = NULL")
     _drive_dies(monkeypatch, "USB")
@@ -390,7 +390,7 @@ def test_two_silences_with_something_read_in_between_arent_two_days_running(cl, 
 
 def test_shared_folders_on_one_btrfs_drive_are_one_drive(cl, monkeypatch, tmp_path_factory):
     """Each has a device number of its own there, so one by one they passed for drives of their own."""
-    from onenas import db, storage
+    from nasby import db, storage
     _films("USB", 3), _films("Vault", 3)
     mounts = tmp_path_factory.mktemp("mounts") / "list"
     mounts.write_text(f"90 1 0:42 /@data {os.path.realpath(_full(''))} rw,relatime - btrfs /dev/mapper/cachedev_0 rw\n")
@@ -411,7 +411,7 @@ def test_shared_folders_on_one_btrfs_drive_are_one_drive(cl, monkeypatch, tmp_pa
 
 def test_a_drive_with_a_few_damaged_folders_isnt_called_a_dead_one(cl, monkeypatch):
     """A few others are read to find out whether it's the drive, and those can all be in folders that are damaged."""
-    from onenas import extract, integrity
+    from nasby import extract, integrity
     damaged, now = ("Bills", "Cars", "Docs", "Estate"), datetime.now().astimezone()
     for name in damaged:
         _file(f"{name}/old.txt", f"old {name}".encode(), days=60)
@@ -434,7 +434,7 @@ def test_a_drive_with_a_few_damaged_folders_isnt_called_a_dead_one(cl, monkeypat
 @pytest.mark.parametrize("place", ["", "USB/"])
 def test_nor_is_one_with_a_big_damaged_folder_that_read_well_last_week(cl, monkeypatch, place):
     """Files that read lately are asked first whether the drive is there, and those can all be of the one folder that's damaged."""
-    from onenas import extract, integrity
+    from nasby import extract, integrity
     last_week = datetime.now().astimezone() - timedelta(days=6)
     for n in range(40):
         _file(f"{place}Photos/2019/{n}.jpg", b"\xff\xd8 %d" % n, days=60, verified_at=last_week)
@@ -456,10 +456,10 @@ def test_nor_is_one_with_a_big_damaged_folder_that_read_well_last_week(cl, monke
     assert _said(cl)[0] == [], "half of what's on that drive can be read"
 
 
-def test_nothing_is_said_of_drives_while_onenas_has_just_started(cl, monkeypatch):
+def test_nothing_is_said_of_drives_while_nasby_has_just_started(cl, monkeypatch):
     """Which disks are in their places isn't known for a moment then, and all the added ones count as not there. The problem
     of one of them would be over, and told a second time the day after."""
-    from onenas import storage
+    from nasby import storage
     _films()
     _file("Docs/will.txt", b"my last will", days=60)
     _drive_dies(monkeypatch, "USB")
@@ -485,7 +485,7 @@ def test_nothing_is_said_of_drives_while_onenas_has_just_started(cl, monkeypatch
 def _mounted(monkeypatch, tmp_path_factory, usb, on_nas=True):
     """What's mounted: the main folder, and `usb` (its filesystem and where it comes from) as the added volume USB. `on_nas`:
     the NAS has that volume mounted itself. When a drive is pulled out it isn't any more, while Nasby keeps what it was started with."""
-    from onenas import db, storage
+    from nasby import db, storage
     state = tmp_path_factory.mktemp("state")
     os.makedirs(state / "storage")
     root, line = os.path.realpath(_full("")), "{} 1 {} / {} rw,relatime - {} rw\n".format
@@ -518,7 +518,7 @@ def test_only_a_drive_thats_there_can_be_failing(cl, monkeypatch, tmp_path_facto
 @pytest.mark.parametrize("how", ["unplugged", "taken off the list"])
 def test_a_drive_that_isnt_there_any_more_leaves_status(cl, monkeypatch, how):
     """It's what's done about a drive that fails. Drives & folders says that it isn't connected."""
-    from onenas import db, storage
+    from nasby import db, storage
     _films()
     _file("Docs/will.txt", b"my last will", days=60)
     _drive_dies(monkeypatch, "USB")
@@ -571,7 +571,7 @@ def test_check_every_pdf_takes_folders_whose_name_begins_with_an_underscore(cl):
 def test_a_mail_server_without_move_still_gives_every_email(cl, monkeypatch, lost):
     """A server that doesn't know MOVE answers BAD, which the mail library raises as an error: each check brought in one
     email and ended there. A line that drops at that moment still ends the check."""
-    from onenas import config, db, mail
+    from nasby import config, db, mail
     from test_intake import FakeIMAP, _mail
 
     class Old(FakeIMAP):
@@ -600,7 +600,7 @@ def test_a_mail_server_without_move_still_gives_every_email(cl, monkeypatch, los
 def test_a_problem_found_before_the_update_is_looked_at_again_at_once(cl):
     """It was looked at again only at its normal turn, up to 30 days later, also when the file had been put right since. It
     stays on Status until it has been read."""
-    from onenas import db, integrity
+    from nasby import db, integrity
     i = _file("Papers/deed.pdf", b"%PDF-1.7 the deed", verified_at=datetime.now().astimezone())
     with db.connect() as c:             # as the version before left it
         c.execute("""INSERT INTO integrity_issues (item_id, path, expected, found, size)
@@ -637,8 +637,8 @@ def test_a_photo_thats_left_immichs_timeline_isnt_waited_for(cl, monkeypatch, si
     was asked about it about once a day. Taken out of the archive again, it gets its description."""
     add_addons(("ai",))
     from addon_ai import ollama
-    from onenas import config, db, media_text
-    from onenas.connectors import immich
+    from nasby import config, db, media_text
+    from nasby.connectors import immich
     there, said, asked = {}, [""], []
 
     def caption(data):
@@ -700,7 +700,7 @@ def _repeating_form():
 
 
 def test_a_box_past_the_listed_fields_that_repeats_an_answer_is_drawn(cl, monkeypatch):
-    from onenas import pdf_forms, pdf_tools
+    from nasby import pdf_forms, pdf_tools
     monkeypatch.setattr(pdf_forms, "MAX_FIELDS", 2)
     i = _file("Docs/form.pdf", _repeating_form())
     d = cl.get(f"/api/pdf/{i}/form").json()

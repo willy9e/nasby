@@ -16,7 +16,7 @@ NOT_FROM_HERE = "That folder can't be renamed, moved or deleted from your accoun
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: the scans here list nothing of what other tests left."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -27,7 +27,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -39,7 +39,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x"):
     """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -48,13 +48,13 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c)
 
@@ -65,14 +65,14 @@ def _listed():
 
 def _tree():
     """Every folder and file on the NAS."""
-    from onenas import config
+    from nasby import config
     return sorted(os.path.relpath(os.path.join(d, n), config.DATA_ROOT) for d, folders, files in os.walk(config.DATA_ROOT) for n in folders + files)
 
 
 def _account(cl, name, role="editor", **more):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": role, **more}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -151,7 +151,7 @@ def test_a_folder_from_the_trash_that_held_a_locked_one_is_put_back_by_the_owner
 def test_a_folder_stays_when_one_in_it_was_locked_while_it_waited_for_its_turn(cl, monkeypatch, way, body):
     """Whether there's a locked folder inside was asked before the wait only, for a new name and a new place. The lock kept
     its old path then, and the next scan listed what was in there for everybody."""
-    from onenas import organize
+    from nasby import organize
     _file("Box/IDs/passport.txt"), _file("Box/note.txt")
     os.makedirs(_full("Else"))
     was, real, began = _tree(), organize.on_its_way, []
@@ -171,7 +171,7 @@ def test_a_folder_stays_when_one_in_it_was_locked_while_it_waited_for_its_turn(c
 def test_no_folder_is_locked_where_it_was_while_its_on_its_way_to_another_place(cl, monkeypatch):
     """A folder on its way to another drive is copied, which can take an hour. One in it that was locked meanwhile was
     locked at the old place, which was gone a moment later, and in the new one everybody could open and find it."""
-    from onenas import organize
+    from nasby import organize
     ed = _account(cl, "Ed")
     _file("Box/IDs/passport.txt")
     os.makedirs(_full("Else"))
@@ -216,7 +216,7 @@ def _disks(state, places):
 def test_whats_locked_on_a_volume_stays_locked_when_the_volumes_folder_gets_another_name(cl, tmp_path_factory, monkeypatch, known):
     """Drives & folders gives the folder of a volume another name. The lock stayed with the old one, and when Nasby had started
     again it read in what was locked, for every account to find."""
-    from onenas import db, storage
+    from nasby import db, storage
     state, ed = tmp_path_factory.mktemp("state"), _account(cl, "Ed")
     monkeypatch.setattr(storage, "STATE_DIR", str(state)), monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     monkeypatch.setattr(storage, "_is_mounted", lambda full: os.path.isdir(full) and bool(os.listdir(full)))
@@ -274,11 +274,11 @@ def _nobody_gets_at_the_vault(cl, ed, *ways_in):
     """Vault is locked, and stays so after a scan: nothing of it is listed or found, and no way leads into it."""
     for _ in range(2):
         assert cl.get("/api/locked").json()["folders"] == ["Vault"] and _listed() == ["In/note.txt"]
-        for who in (cl, ed):
+        for who, said in ((cl, "That's in a locked folder"), (ed, "Upload into an existing folder")):      # to ed it isn't there
             assert who.get("/api/search", params={"q": "plans"}).json()["results"] == []
             for path in ("Vault", *ways_in):
                 r = who.post("/api/fs/upload", params={"path": path, "name": "new.txt"}, content=b"x")
-                assert (r.status_code, r.json()["detail"]) == (400, "That's in a locked folder"), path
+                assert (r.status_code, r.json()["detail"]) == (400, said), path
         assert ed.get("/api/browse", params={"path": "Vault"}).json()["missing"] is True
         _scan()
 
@@ -351,7 +351,7 @@ def test_a_lock_doesnt_go_over_to_some_other_folder_that_a_link_in_its_place_lea
     """What was in the locked folder was put with other files, and a link left that leads there. At the next scan the lock was
     on that folder, which nobody had locked: all that was known about its files was forgotten, with their tags and albums,
     and the other accounts didn't find it any more."""
-    from onenas import db
+    from nasby import db
     known = {rel: _file(rel) for rel in ("Documents/letter.txt", "Box/note.txt")}
     with db.connect() as c:
         c.execute("UPDATE items SET tags = ARRAY['mine']")
@@ -398,7 +398,7 @@ def test_a_folder_locked_by_another_spelling_of_its_name_is_locked(cl):
 
 def test_a_lock_from_before_that_has_another_spelling_can_be_ended_and_made_again(cl):
     """Such a folder has its lock in Browse, and the one thing in its menu, to stop locking it, did nothing."""
-    from onenas import db
+    from nasby import db
 
     def before():
         with db.connect() as c:
@@ -416,16 +416,16 @@ def test_a_lock_from_before_that_has_another_spelling_can_be_ended_and_made_agai
 
 
 # ---------------------------------------------------------------- what a refusal tells
-def test_no_answer_says_what_is_in_a_folder_that_onenas_or_the_nas_keeps_for_itself(cl):
+def test_no_answer_says_what_is_in_a_folder_that_nasby_or_the_nas_keeps_for_itself(cl):
     """Of a folder in there Rename, Move and Trash said "not found" when it exists, and something else, or nothing, when it
     doesn't. So another account could try names: whose scans have their originals kept, which files have earlier versions."""
     ed = _account(cl, "Ed")
     _account(cl, "Dad")
     doc = _file("In/a.txt")
-    for rel in ("_originals/Shared/Taxes/a.pdf", "_originals/Users/Dad/Scans/a.pdf", "_to_delete/Users/Dad/Diary/a.txt", ".onenas-versions/12/a.pdf",
+    for rel in ("_originals/Shared/Taxes/a.pdf", "_originals/Users/Dad/Scans/a.pdf", "_to_delete/Users/Dad/Diary/a.txt", ".nasby-versions/12/a.pdf",
                 "@docker/app/x", "#recycle/Dad/Diary/x", "Docs/@eaDir/a.jpg/x"):
         _write(rel)
-    os.symlink("../_originals", _full("In/Kept")), os.symlink("../.onenas-versions", _full("In/Old"))
+    os.symlink("../_originals", _full("In/Kept")), os.symlink("../.nasby-versions", _full("In/Old"))
     ways = {"rename": lambda f: ed.post("/api/fs/rename", json={"path": f, "name": "New"}),
             "move": lambda f: ed.post("/api/fs/move", json={"folders": [f], "to": "In"}),
             "trash": lambda f: ed.post("/api/fs/trash", json={"folders": [f]}),
@@ -436,7 +436,7 @@ def test_no_answer_says_what_is_in_a_folder_that_onenas_or_the_nas_keeps_for_its
             "browse": lambda f: ed.get("/api/browse", params={"path": f})}
     was = _tree()
     for real, made_up in (("_originals/Shared", "_originals/Nothing"), ("_originals/Shared/Taxes", "_originals/Shared/Nothing"), ("_originals/Users/Dad", "_originals/Users/Nobody"),
-                          (".onenas-versions", ".onenas-nothing"), (".onenas-versions/12", ".onenas-versions/13"), ("_to_delete/Users/Dad", "_to_delete/Users/Nobody"),
+                          (".nasby-versions", ".nasby-nothing"), (".nasby-versions/12", ".nasby-versions/13"), ("_to_delete/Users/Dad", "_to_delete/Users/Nobody"),
                           ("@docker", "@nothing"), ("@docker/app", "@docker/nothing"), ("#recycle", "In/#recycle"), ("#recycle/Dad/Diary", "#recycle/Dad/Nothing"),
                           ("Docs/@eaDir", "In/@eaDir"), ("In/Kept/Shared", "In/Kept/Nothing"), ("In/Old/12", "In/Old/13")):
         for way, ask in ways.items():
@@ -472,7 +472,8 @@ def test_sharing_by_the_address_of_a_link_tells_and_gives_no_more_than_by_the_fo
     ways = {"by a link": lambda who, f: who.post("/api/shares", json={"path": f}),
             "with an account": lambda who, f: who.post("/api/shared/folders", json={"path": f, "users": [dad]})}
     locked, none = (400, "Locked folders can't be shared"), (404, "not found")
-    asked = [(way, *no) for way in ways for no in ((cl, "Short", locked), (ed, "Short", locked), (ed, "Dads", none), (ed, "Kept", none))]
+    missing = (400, "Pick a folder inside Nasby")          # what all but the owner read of a locked one
+    asked = [(way, *no) for way in ways for no in ((cl, "Short", locked), (ed, "Short", missing), (ed, "Dads", none), (ed, "Kept", none))]
     for way, who, name, no in [*asked, *(("with an account", kept, name, none) for name in inside)]:        # one kept to some folders makes no links
         for path in (f"In/{name}", f"In/{name}/{inside[name]}", f"In/{name}/Nothing"):
             r = ways[way](who, path)
@@ -532,7 +533,7 @@ def test_a_locked_folders_page_goes_by_what_the_nas_says_now_and_takes_no_files(
 def _browser(cl):
     """Another browser of the owner's, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
@@ -542,7 +543,7 @@ def _browser(cl):
 def test_the_owners_lists_name_nothing_of_a_locked_folder_while_its_closed(cl):
     """What changed and History go back to before the folder was locked. The files that were in it, went in or came out were
     there by name, and it was one of the busiest folders, on every screen the owner had left open."""
-    from onenas import db
+    from nasby import db
     ids = {name: _file(name) for name in ("Docs/Vault/out.txt", "Docs/Vault/rename.txt", "Docs/Vault/filed.txt", "Docs/Vault/gone.txt", "In/into.txt", "In/other.txt", "In/again.txt")}
     os.makedirs(_full("Bills"))
     _scan()
@@ -589,7 +590,7 @@ def test_the_owners_lists_name_nothing_of_a_locked_folder_while_its_closed(cl):
 
 def test_the_warning_that_lots_changed_names_no_file_of_a_locked_folder_while_its_closed(cl):
     """It gives a file as an example, on What changed and on Home, and stays there for days."""
-    from onenas import changes, config, db
+    from nasby import changes, config, db
     os.makedirs(_full("Docs/Vault"))
     for folder in ("Docs/Vault", "Docs"):
         with db.connect() as c:
@@ -702,7 +703,7 @@ def _moves_before_the_lock(cl):
     assert cl.post("/api/fs/trash", json={"item_ids": [ids["Docs/Vault/back.txt"], ids["Docs/Vault/gone.txt"]]}).json()["trashed"] == 2
     assert cl.post("/api/trash/restore", json={"paths": ["_to_delete/Docs/Vault/back.txt"]}).status_code == 200
     # one that went there by way of a link is recorded where that leads to by now. An older Nasby wrote down the way
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert c.execute("UPDATE moves SET to_path = 'In/Short/bill.txt' WHERE to_path = 'Docs/Vault/bill.txt'").rowcount == 1
     return [("In/tax.txt", "Docs/Vault/tax.txt"), ("In/bill.txt", "In/Short/bill.txt"), ("Docs/Vault/letter.txt", "Bills/letter.txt"),
@@ -735,7 +736,7 @@ def test_undo_takes_nothing_out_of_a_folder_locked_since_and_puts_nothing_into_i
 
 def test_undo_of_many_leaves_out_those_in_a_locked_folder_and_says_why(cl):
     """A bulk rename, a rename of Ask's, and what was filed from Review: the rest goes back."""
-    from onenas import db
+    from nasby import db
     ids = [_file(name) for name in ("In/a.txt", "Docs/Vault/b.txt", "Docs/Vault/filed.txt", "In/filed too.txt")]
     os.makedirs(_full("Bills"))
     batch = cl.post("/api/rename/apply", json={"ids": ids[:2], "pattern": "n {n}"}).json()["batch"]
@@ -760,7 +761,7 @@ def test_a_decision_to_file_into_a_folder_locked_since_doesnt_wait_in_review_aga
     """Undo of one that was rejected, or had failed, moves nothing: it put it back in Review. There it named what was to go into
     the locked folder, without the password, for a move that can't be made. The next scan dropped it, and then it was gone
     from the decisions too."""
-    from onenas import db
+    from nasby import db
     os.makedirs(_full("Docs/Vault"))
     status = ("rejected", "failed", "approved")                 # the last one's move was undone in History
     with db.connect() as c:
@@ -781,7 +782,7 @@ def test_a_decision_to_file_into_a_folder_locked_since_doesnt_wait_in_review_aga
 
 @pytest.mark.parametrize("which", [0, 2, 4])
 def test_undo_leaves_a_file_where_it_is_when_the_folder_was_locked_while_it_waited(cl, monkeypatch, which):
-    from onenas import organize
+    from nasby import organize
     (was, now), real, began = _moves_before_the_lock(cl)[which], organize.on_its_way, []
     tree = _tree()
 
@@ -809,7 +810,7 @@ def test_an_original_isnt_put_back_into_a_folder_locked_since(cl):
 def _measured(monkeypatch, *files, walked=None):
     """The daily look at what takes the room on the volume, after these files were put there: of the whole volume, or of
     Nasby's own folder when that's all there is to be seen."""
-    from onenas import analytics, db
+    from nasby import analytics, db
     monkeypatch.setattr(analytics, "VOLUME", walked or "/tmp/does-not-exist"), monkeypatch.setattr(analytics, "VOLUME_HOST", "/volume1")
     for path in files:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -854,10 +855,10 @@ def test_analytics_names_nothing_thats_in_a_locked_folder_until_its_opened(cl, m
     assert _takes_the_room(other)[0] == was and len(_takes_the_room(other)[1]) == 2 and _takes_the_room(cl)[0] == now and _takes_the_room(ed)[0] == theirs
 
 
-def test_a_locked_folder_is_found_wherever_onenas_is_on_the_volume(cl, tmp_path, monkeypatch):
+def test_a_locked_folder_is_found_wherever_nasby_is_on_the_volume(cl, tmp_path, monkeypatch):
     """The whole volume is measured, and Nasby's own folder is one of those on it. A share that only has the name of a
     locked folder is an ordinary one, but not Nasby's own folder that shows a second time, as on pooled drives."""
-    from onenas import config, db
+    from nasby import config, db
     top, ed = str(tmp_path / "volume"), _account(cl, "Ed")
     monkeypatch.setattr(config, "DATA_ROOT", top + "/nas")
     own = ["Vault/Macs/Old Mac.sparsebundle/0", "Vault/Taxes/a.bin", "Docs/a.bin", "Docs/IDs/Phone.sparsebundle/0"]
@@ -878,7 +879,7 @@ def test_a_locked_folder_is_found_wherever_onenas_is_on_the_volume(cl, tmp_path,
 
 def test_an_alert_and_home_assistant_dont_name_a_backup_in_a_locked_folder(cl, monkeypatch):
     """That a backup hasn't been made for weeks is still said, but not which: that stands on the screen of a phone."""
-    from onenas import config, connections, db, notify
+    from nasby import config, connections, db, notify
     monkeypatch.setattr(config, "NOTIFY_EVENTS", ["backup"])
     for rel in ("Vault/Mum's Mac.sparsebundle/0", "Docs/Old Mac.sparsebundle/0"):
         _write(rel), os.utime(_full(rel), (time.time() - 40 * 86400,) * 2)
@@ -893,7 +894,7 @@ def test_an_alert_and_home_assistant_dont_name_a_backup_in_a_locked_folder(cl, m
 def test_two_locks_changed_at_the_same_moment_both_hold(cl, monkeypatch):
     """Each read the list, and wrote it down with its own change: whoever was last took the other's lock off, and the next scan
     read that folder in for everybody. So too when one is put on just as another ends."""
-    from onenas import db, locked
+    from nasby import db, locked
     for rel in ("A/a.txt", "B/b.txt", "C/c.txt"):
         _write(rel)
     _lock(cl, "C")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# With real Docker (CI): onenas-install.yml, with its marked lines filled in the way a person would,
+# With real Docker (CI): nasby-install.yml, with its marked lines filled in the way a person would,
 # installs Nasby and it answers; started again it keeps the settings; a wrong folder is refused.
 # Installs REPO's BRANCH from GitHub, so the branch has to be pushed.
 set -euo pipefail
@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REPO=${REPO:-willy9e/onenas}; BRANCH=${BRANCH:-main}
 docker info >/dev/null 2>&1 || { echo "Docker isn't running here"; exit 1; }
 T=$(mktemp -d); mkdir -p "$T/docker" "$T/files"; echo hello > "$T/files/note.txt"
-D="$T/docker/onenas"; Y="$T/onenas-install.yml"
+D="$T/docker/nasby"; Y="$T/nasby-install.yml"
 
 finish() {
   code=$?
@@ -19,9 +19,9 @@ finish() {
 trap finish EXIT
 
 sed -e "s|NAS_ROOT: /volume1/your-folder |NAS_ROOT: $T/files |" -e "s|APPDATA: /volume1/docker |APPDATA: $T/docker |" \
-    -e "s|- /volume1:/volume1|- $T:$T|" -e 's|ONENAS_PORT: "8484"|ONENAS_PORT: "8499"|' \
+    -e "s|- /volume1:/volume1|- $T:$T|" -e 's|NASBY_PORT: "8484"|NASBY_PORT: "8499"|' \
     -e "s|willy9e/onenas/main/install.sh|$REPO/$BRANCH/install.sh|" \
-    -e "s|^\( *\)NONINTERACTIVE: .*|&\n\1ONENAS_REPO: $REPO\n\1ONENAS_BRANCH: $BRANCH|" "$ROOT/onenas-install.yml" > "$Y"
+    -e "s|^\( *\)NONINTERACTIVE: .*|&\n\1NASBY_REPO: $REPO\n\1NASBY_BRANCH: $BRANCH|" "$ROOT/nasby-install.yml" > "$Y"
 install() { docker compose -f "$1" up --abort-on-container-exit --exit-code-from install; }
 
 echo "== a folder that isn't there is refused, and nothing is installed"
@@ -35,6 +35,7 @@ if install "$T/unmounted.yml"; then echo "FAILED: installed inside the container
 echo "== it installs, and Nasby answers"
 install "$Y"
 curl -fsS http://127.0.0.1:8499/api/health
+sudo grep -qx NASBY_FOLDER=nasby "$D/.env" || { echo "FAILED: not installed as nasby"; exit 1; }
 before=$(sudo sed -n 's/^DB_PASSWORD=//p' "$D/.env"); [ -n "$before" ]
 
 echo "== started again, it keeps the settings"

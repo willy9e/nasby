@@ -64,9 +64,22 @@ copied() {  # copied FROM TO
   return 1
 }
 
+# Backups made while Nasby was called OneNAS (up to 0.39.0) are called onenas-…, and are looked after like the others.
+# The backups there, the newest first, by the date in their names and never by the name itself, which would put every
+# onenas- one after every nasby- one and have the newest cleared out. Two of the same minute are two: the nasby- one is
+# the later. Only names that this script gives: a copy somebody has called something else is theirs.
+newest_first() {
+  for f in "$OUT"/nasby-????-??-??_????.dump "$OUT"/onenas-????-??-??_????.dump; do
+    [ -f "$f" ] || continue
+    name=${f##*/}
+    case "$name" in nasby-*) rank=1 ;; *) rank=0 ;; esac
+    echo "${name#*-} $rank $name"
+  done | sort -r | while read -r _ _ name; do printf '%s\n' "$OUT/$name"; done
+}
+
 run_backup() {
   stamp=$(date +%Y-%m-%d_%H%M)
-  part="$OUT/.onenas-$stamp"
+  part="$OUT/.nasby-$stamp"
   status running "Backing up"
   if ! pg_dump -Fc -f "$part.dump.part" 2> "$ST/backup.log"; then
     rm -f "$part.dump.part"
@@ -78,9 +91,10 @@ run_backup() {
   # looking like one, the day isn't done, and the older ones stay until there's a whole one, one that was made in
   # the same minute too. So the three get their names once all of them are there, and the dump last: the pages and
   # the copy off-site go by that.
-  base="$OUT/onenas-$stamp"; lost=
+  base="$OUT/nasby-$stamp"; lost=
+  settings="$ST/nasby-settings.json"; [ -f "$settings" ] || settings="$ST/onenas-settings.json"
   if [ -f "$ENVF" ] && ! copied "$ENVF" "$part.env.part"; then lost="The backup's copy of .env (the keys and passwords)"
-  elif [ -f "$ST/onenas-settings.json" ] && ! copied "$ST/onenas-settings.json" "$part.settings.json.part"; then lost="The backup's copy of the settings"
+  elif [ -f "$settings" ] && ! copied "$settings" "$part.settings.json.part"; then lost="The backup's copy of the settings"
   fi
   for f in env settings.json dump; do
     [ -n "$lost" ] || [ ! -f "$part.$f.part" ] || mv "$part.$f.part" "$base.$f" 2> "$ST/backup.log" || lost="The backup"
@@ -94,11 +108,11 @@ run_backup() {
   chmod 600 "$base".* 2>/dev/null
   hand_over "$base".*
   # Keep the newest KEEP backups (a dump and its .env go together)
-  ls -1 "$OUT"/onenas-*.dump 2>/dev/null | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do
+  newest_first | tail -n +$((KEEP + 1)) | while read -r old; do
     rm -f "$old" "${old%.dump}.env" "${old%.dump}.settings.json"
   done
   date +%F > "$ST/backup-last-day"
-  status done "Backed up" "onenas-$stamp.dump" "$(wc -c < "$OUT/onenas-$stamp.dump" | tr -d ' ')"
+  status done "Backed up" "nasby-$stamp.dump" "$(wc -c < "$base.dump" | tr -d ' ')"
 }
 
 vstatus() {  # vstatus OK MESSAGE FILE ITEMS
@@ -110,9 +124,9 @@ vstatus() {  # vstatus OK MESSAGE FILE ITEMS
 
 # Restore the newest backup into a scratch database, count what came back, then drop it. A backup
 # that can't be restored is no backup, and this is the only way to know.
-scratch=onenas_restore_check
+scratch=nasby_restore_check
 verify() {
-  latest=$(ls -1 "$OUT"/onenas-*.dump 2>/dev/null | sort -r | head -n 1)
+  latest=$(newest_first | head -n 1)
   [ -n "$latest" ] || { vstatus false "There's no backup to check yet."; return 1; }
   dropdb --if-exists "$scratch" 2>/dev/null
   stale_scratch=1                  # until it's gone again
@@ -137,8 +151,12 @@ verify() {
 # one as big): asked to clear up right after that it can't yet.
 stale_scratch=1
 clear_scratch() {
-  [ -n "$stale_scratch" ] && [ "$scratch" != "${PGDATABASE:-}" ] || return 0
-  PGCONNECT_TIMEOUT=10 dropdb --if-exists --force "$scratch" 2>/dev/null && stale_scratch=
+  [ -n "$stale_scratch" ] || return 0
+  left=
+  for d in "$scratch" onenas_restore_check; do      # the second: one that a check cut short before 0.40.0 left
+    [ "$d" = "${PGDATABASE:-}" ] || PGCONNECT_TIMEOUT=10 dropdb --if-exists --force "$d" 2>/dev/null || left=1
+  done
+  stale_scratch=$left
 }
 
 rstatus() {  # rstatus STATE MESSAGE [ITEMS]
@@ -163,6 +181,61 @@ count_on() (
 SELECT format('SELECT setval(%L, %s)', format('%I.%I', s.schemaname, s.sequencename), greatest(coalesce(s.last_value, 0), u.value::bigint) + 1000000)
   FROM pg_sequences s JOIN json_each_text(:'used') u ON u.key = s.sequencename WHERE s.schemaname = 'public' \gexec
 SQL
+)
+
+# A backup remembers who was signed in and what was open on its day. Before database $1 takes Nasby's place
+# (restored, or gone back to), whatever has ended since stays ended: everyone signs in again, and notifications,
+# phones' keys and assistants' keys (by access_ended_at, as after a new password) go with that. A phone's key
+# that's been removed leaves no trace, so none of them stays.
+# Share and upload links that are off in the database that's there now are turned off in $1 as well. Their
+# names are kept in it too: the next backup put back may have one that this one has never heard of. When what's
+# there now can't be read (which can be why somebody restores), every link is turned off.
+# Returns 1 when it couldn't be done, and then the two mustn't change places.
+end_access() (
+  export PGCONNECT_TIMEOUT=10 PGOPTIONS="-c statement_timeout=10s"
+  # As statements for the other one, handed over on stdin: others on the NAS can read a program's arguments
+  off=$(psql -d "$PGDATABASE" -qAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT format($q$SELECT format('INSERT INTO links_off VALUES (%%L, %%L);', token, revoked_at) FROM %I WHERE revoked_at IS NOT NULL$q$, t)
+  FROM unnest(ARRAY['shares', 'upload_links']) t WHERE to_regclass(t) IS NOT NULL \gexec
+SELECT $q$SELECT format('INSERT INTO links_off VALUES (%L, %L);', e.key, e.value) FROM state s, json_each_text(s.value::json) e WHERE s.key = 'links_off'$q$
+  WHERE to_regclass('state') IS NOT NULL \gexec
+SQL
+  ) || {
+    echo "Couldn't read which links are turned off, so every share and upload link is turned off. The restore goes on." >&2
+    off="SET nasby.all_links_off = 'on';"
+  }
+  {
+    cat <<'SQL'
+BEGIN;
+CREATE TEMP TABLE links_off (token text, at timestamptz) ON COMMIT DROP;
+SQL
+    printf '%s\n' "$off"
+    cat <<'SQL'
+DO $end$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['push_devices', 'sessions', 'device_keys'] LOOP
+    IF to_regclass(t) IS NOT NULL THEN EXECUTE format('DELETE FROM %I', t); END IF;
+  END LOOP;
+  IF to_regclass('state') IS NOT NULL THEN
+    INSERT INTO links_off SELECT e.key, e.value::timestamptz FROM state s, json_each_text(s.value::json) e WHERE s.key = 'links_off';
+    INSERT INTO state (key, value) SELECT 'links_off', json_object_agg(token, at)::text
+      FROM (SELECT token, max(at) AS at FROM links_off GROUP BY token) l HAVING count(*) > 0
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+    INSERT INTO state (key, value) VALUES ('access_ended_at', clock_timestamp()::text)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  END IF;
+  FOREACH t IN ARRAY ARRAY['shares', 'upload_links'] LOOP
+    IF to_regclass(t) IS NULL THEN CONTINUE; END IF;
+    EXECUTE format('UPDATE %I s SET revoked_at = l.at FROM links_off l WHERE s.token = l.token AND s.revoked_at IS NULL', t);
+    IF current_setting('nasby.all_links_off', true) = 'on' THEN
+      EXECUTE format('UPDATE %I SET revoked_at = now() WHERE revoked_at IS NULL', t);
+    END IF;
+  END LOOP;
+END $end$;
+COMMIT;
+SQL
+  } | psql -d "$1" -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log"
 )
 
 # The names the databases go by around a restore: what came out of the backup, what was here before it (kept,
@@ -201,7 +274,7 @@ swap() {  # swap DATABASE restore|undo [ITEMS]
   # Without that number nobody could tell afterwards whether they have changed places, so then they don't
   if note "$coming" "$2" "${3:-0}" 2> "$ST/restore.log" && [ "$coming" != 0 ]; then
     count_on "$1" || echo "Couldn't carry over which numbers are in use, so new files may be given some that others had. The restore goes on." >&2
-    psql -d postgres -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log" <<SQL
+    end_access "$1" && psql -d postgres -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log" <<SQL
 SET client_min_messages TO warning;
 DROP DATABASE IF EXISTS "$older" WITH (FORCE);
 ALTER DATABASE "$PGDATABASE" WITH ALLOW_CONNECTIONS false;
@@ -272,7 +345,7 @@ restore() {  # restore FILE | undo
   fi
   case "$1" in
     upload) file="$ST/restore/upload.dump" ;;
-    onenas-*.dump) file="$OUT/$(basename "$1")" ;;
+    nasby-*.dump|onenas-*.dump) file="$OUT/$(basename "$1")" ;;
     *) rstatus failed "That isn't a Nasby backup."; return 1 ;;
   esac
   [ -f "$file" ] || { rstatus failed "The backup file isn't there."; return 1; }
@@ -310,7 +383,7 @@ cut_short() {
   left_running backup-status.json && status failed "The backup was interrupted when the backup service restarted. Press Back up now to make a new one."
   rm -f "$ST/backup-busy"
   # What there was of it, up to the size of a whole one: nothing else would ever clear it away
-  rm -f "$OUT"/.onenas-????-??-??_????.*.part
+  rm -f "$OUT"/.nasby-????-??-??_????.*.part "$OUT"/.onenas-????-??-??_????.*.part
   # A restore that was asked for just before this service was stopped, and it's started days later: Nasby has gone on
   # since, and all of that would make way for the backup. Only looked at here: in the loop below one can rightly
   # have waited this long, behind a backup or a check.
@@ -367,7 +440,7 @@ alive() {
 }
 
 cut_short
-hand_over "$OUT"/onenas-????-??-??_????.*       # those from before PUID was set
+hand_over "$OUT"/nasby-????-??-??_????.* "$OUT"/onenas-????-??-??_????.*       # those from before PUID was set
 # What an older version of this script has said was its own alone. It isn't said again before the next night, and for
 # the check that can be a month.
 chmod 644 "$ST/backup-status.json" "$ST/backup-verify.json" "$ST/restore-status.json" 2>/dev/null

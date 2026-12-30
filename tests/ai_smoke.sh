@@ -5,13 +5,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 docker info >/dev/null 2>&1 || { echo "Docker isn't running here"; exit 1; }
-T=$(mktemp -d); D="$T/onenasai"; P=onenasai
+T=$(mktemp -d); D="$T/nasbyai"; P=nasbyai
 cp -r "$ROOT" "$D"; cd "$D"
 rm -rf app/web/node_modules .env state; mkdir -p state cache postgres backups "$T/nas/Bills"
 {
-  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "ONENAS_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
-  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "ONENAS_PORT=8499"
-  echo "ONENAS_ADDONS_SRC=/state/src"                                # this checkout's add-ons, not GitHub's
+  echo "DB_PASSWORD=$(openssl rand -hex 16)"; echo "APPDATA=$T"; echo "NASBY_FOLDER=$P"; echo "COMPOSE_PROJECT_NAME=$P"
+  echo "NAS_ROOT=$T/nas"; echo "VOLUME_ROOT=$T/nas"; echo "NASBY_PORT=8499"
+  echo "NASBY_ADDONS_SRC=/state/src"                                # this checkout's add-ons, not GitHub's
 } > .env
 cp -r addons state/src
 sh scripts/upgrade-env.sh .
@@ -26,7 +26,7 @@ trap finish EXIT
 no() { echo "FAILED: $1"; exit 1; }
 J="$T/jar"; U=http://127.0.0.1:8499
 A() { curl -sS -b "$J" -c "$J" -H "Origin: $U" -H "Content-Type: application/json" "$@"; }
-sql() { docker compose exec -T db psql -U onenas -d onenas -Atc "$1"; }
+sql() { docker compose exec -T db psql -U nasby -d nasby -Atc "$1"; }
 
 cat > "$T/nas/Bills/scan0012.txt" <<'X'
 PIEDMONT POWER & LIGHT
@@ -75,7 +75,7 @@ jq -e '.for and (.error | not)' <<<"$t" >/dev/null || no "the AI's threads weren
 # This machine has too few cores to choose between, so: does Ollama do as it's told? One thread has to be slower
 docker compose exec -T worker python - <<'X' || no "the number of threads makes no difference"
 import sys
-from onenas import addons, config, db
+from nasby import addons, config, db
 with db.connect() as c:
     config.refresh(c); addons.load_installed(c)
 from addon_ai import local

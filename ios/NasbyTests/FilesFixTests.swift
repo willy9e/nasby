@@ -257,7 +257,7 @@ final class FilesFixTests: XCTestCase {
         XCTAssertTrue(opened(by: "nas account Sam").lost.isEmpty, "nobody else's business")
         let next = opened(), words = "The app didn't finish sending b.pdf and c.pdf. If they aren't on your NAS, upload them again."
         XCTAssertEqual(next.lost.map(\.words), [words])
-        XCTAssertEqual(next.staying(of: "nas owner", by: "nas owner"), "A scan that isn't on the NAS yet stays on this iPhone until you sign in again. " + words)
+        XCTAssertEqual(next.staying(of: "nas owner", by: "nas owner"), "A scan that isn't on the NAS yet stays on this \(ThisDevice.name) until you sign in again. " + words)
         XCTAssertFalse(opened().lost.isEmpty, "nobody has seen it yet")
         next.sawLost()
         XCTAssertTrue(next.lost.isEmpty)
@@ -489,6 +489,44 @@ final class FilesFixTests: XCTestCase {
         let taken = try await [taken(from: [bundle, heic]), taken(from: [heic, (type: "public.jpeg", file: "IMG_1.JPG")]),
                                taken(from: [(type: "com.apple.quicktime-movie", file: "IMG_2.MOV")])]
         XCTAssertEqual(taken, ["IMG_1.HEIC", "IMG_1.HEIC", "IMG_2.MOV"], "The picture, as it's offered first")
+    }
+
+    /// While iOS's own copy of one picture is still there, it adds a long code to the name of the next that's called the same.
+    func testPhotosWithTheSameNameKeepIt() async throws {
+        let photo = try folder().appendingPathComponent("IMG_1.HEIC")
+        try Data("one".utf8).write(to: photo)
+        let names = try await withThrowingTaskGroup(of: String.self) { all in
+            for _ in 0..<12 {
+                all.addTask {
+                    let offered = NSItemProvider()
+                    offered.registerFileRepresentation(forTypeIdentifier: "public.heic", fileOptions: [], visibility: .all) { done in
+                        done(photo, false, nil)
+                        return nil
+                    }
+                    let picked = try await withCheckedThrowingContinuation { back in
+                        _ = offered.loadTransferable(type: PickedFile.self) { back.resume(with: $0) }
+                    }
+                    try FileManager.default.removeItem(at: picked.url.deletingLastPathComponent())
+                    return picked.url.lastPathComponent
+                }
+            }
+            var names: [String] = []
+            for try await name in all { names.append(name) }
+            return names
+        }
+        XCTAssertEqual(names, Array(repeating: "IMG_1.HEIC", count: 12))
+    }
+
+    func testOnlyTheCodeFromIOSLeavesAName() {
+        let code = "-E2C81C4D-1859-40F6-8667-A28FDC1EBDD0"
+        XCTAssertEqual(PickedFile.name("IMG_1\(code).HEIC"), "IMG_1.HEIC")
+        XCTAssertEqual(PickedFile.name("Trip to Rome 2.5\(code).MOV"), "Trip to Rome 2.5.MOV")
+        XCTAssertEqual(PickedFile.name("Lease\(code)"), "Lease")
+        // Some pictures are called nothing but such a code
+        for own in [code.dropFirst() + ".HEIC", code + ".HEIC", "IMG_1.HEIC", "IMG-20261228-WA0001.jpg", "IMG_1\(code) edited.HEIC"].map({ String($0) }) {
+            XCTAssertEqual(PickedFile.name(own), own)
+        }
+        XCTAssertEqual(PickedFile.name("\(code.dropFirst())\(code).HEIC"), "\(code.dropFirst()).HEIC")
     }
 
     // ------------------------------------------------------------ folders in the Files app

@@ -1,6 +1,6 @@
 import type { Actions, Config, RuleApplied, SavedSearch } from "./types";
 import "./analytics";
-import "./ask";
+import { restoreChat } from "./ask";
 import "./boxes";
 import "./browse";
 import "./connections";
@@ -17,6 +17,7 @@ import "./palette";
 import "./photos";
 import "./rename";
 import "./safety";
+import "./squid";
 import "./review";
 import "./scan";
 import "./search";
@@ -38,10 +39,12 @@ import * as prefs from "./prefs";
 import * as preview from "./preview";
 import * as router from "./router";
 import * as search from "./search";
+import * as sketch from "./sketch";
 import * as state from "./state";
 import { applyTheme } from "./appearance";
 import { type PrefValues, applyUi, inTurn } from "./prefs";
 import { startOffline } from "./offline";
+import { askOnce, hearTaps } from "./push";
 import { refreshTasks } from "./tasks";
 import { loadAddons } from "./addons";
 import { $$, $maybe, api, guard, toast } from "./dom";
@@ -67,17 +70,19 @@ function closeBoxes() {
 window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; closeBoxes(); if (S.cleanup) { S.cleanup(); S.cleanup = null; } closePreview(); render(); });
 
 // What add-ons' web.js may use (their "@core/<name>" imports; see app/web/build.mjs)
-(window as unknown as { OneNAS: unknown }).OneNAS = { mods: { browse, deadlines, dom, events, addons, home, items, prefs, preview, router, search, state }, register: addons.register };
+(window as unknown as { Nasby: unknown }).Nasby = { mods: { browse, deadlines, dom, events, addons, sketch, home, items, prefs, preview, router, search, state }, register: addons.register };
 
 (async () => {
   applyTheme();   // also moves an older saved theme to the new accent colors
   startOffline();  // the service worker, for files kept offline (offline.ts)
   S.cfg = await api<Config>("/api/config").catch(() => S.cfg);
+  restoreChat();    // the Ask conversation this tab kept, if it's this account's (ask.ts)
   if (!navigator.onLine && !location.hash.startsWith("#/offline")) location.hash = "#/offline";
   applyUi();      // density, text size, date style… (prefs.ts)
   await loadAddons(S.cfg.addons);
   loadSaved(); refreshPending(); renderSideFoot().then(refreshTasks);   // the version is in the sidebar's footer
   if (S.cfg.setup_done === false && !location.hash.startsWith("#/setup")) location.hash = "#/setup"; else render();
+  hearTaps(); void askOnce();   // notifications in this browser (push.ts)
   const seen = (f: () => unknown) => () => { if (!document.hidden) f(); };      // a tab in the background asks nothing
   setInterval(seen(refreshPending), 60000);
   setInterval(seen(renderSideFoot), 120000);
@@ -110,7 +115,7 @@ export const actions = {
   },
   watchSaved: async (el, e) => { e.stopPropagation(); const s = S.saved.find(x => x.id === Number(el.dataset.id)); if (!s) return;
     await guard(async () => { await api(`/api/saved/${s.id}/watch`, { method: "PUT", body: { on: !s.watch } }); await loadSaved();
-      toast(!s.watch ? `You'll get an alert when something new matches “${s.name}”${(S.cfg && S.cfg.alerts === false) ? runsIt() ? ". Turn on Alerts in Settings → Connections to get it" : ". Alerts are off: the owner has to turn them on first" : ""}` : "Alerts off for this search", 3600); }); },
+      toast(!s.watch ? `You'll get an alert when something new matches “${s.name}”${(S.cfg && S.cfg.alerts === false) ? runsIt() ? ". Turn on notifications in Settings → Notifications to get it" : ". Alerts are off: the owner has to turn them on first" : ""}` : "Alerts off for this search", 3600); }); },
   delSaved: async (el, e) => { e.stopPropagation(); if (!confirm("Delete this saved search?")) return; await guard(() => api("/api/saved/" + el.dataset.id, { method: "DELETE" })); loadSaved(); },
   ruleApply: el => guard(async () => {
     const r = await api<RuleApplied>(`/api/rules/${el.dataset.id}/apply`, { method: "POST" });

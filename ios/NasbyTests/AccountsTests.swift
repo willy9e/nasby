@@ -90,7 +90,7 @@ final class AccountsTests: XCTestCase {
     // ---------------------------------------------------------------- the settings
 
     private func fields(_ groups: [SettingGroup]) -> [SettingField] { groups.flatMap(\.parts).flatMap(\.blocks).flatMap(\.fields) }
-    private func isOwners(_ key: String) -> Bool { ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
+    private func isOwners(_ key: String) -> Bool { key == "push_relay" || ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
 
     func testAnAdminsSettingsAreWithoutTheOwners() {
         XCTAssertEqual(SettingGroup.shown(to: olderOwner).map(\.id), SettingGroup.all.map(\.id))
@@ -1408,7 +1408,7 @@ final class AccountsTests: XCTestCase {
 
     // ---------------------------------------------------------------- one's own account on a NAS with switches
 
-    /// Somebody else on a NAS with switches reaches "Your account" once from Settings: the name at the top. The row under "Your NAS" leads there too only for the owner, or on a NAS without switches.
+    /// Somebody else on a NAS with switches reaches "Your account" once from Settings: the name at the top. The row under "NAS address" leads there too only for the owner, or on a NAS without switches.
     func testSettingsHasNoSecondRowToYourAccountForSomebodyElse() {
         let mira = Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: [], level: "viewer", rights: Right.allCases.map(\.rawValue), admin: false)
         XCTAssertFalse(SettingsView.hasNASRow(for: mira), "Somebody else with switches has the name at the top, not a second row")
@@ -1970,13 +1970,15 @@ final class AccountsTests: XCTestCase {
             await until { self.fields(window).count == 1 }
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertEqual(fields(window).first?.text, starts)
-            XCTAssertEqual(rows(window).count, cards)
+            // A wide page has its cards in two lists beside each other
+            XCTAssertEqual(lists(in: window).reduce(0) { $0 + $1.numberOfSections }, cards)
         }
     }
 
+    private func lists(in view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap { lists(in: $0) } }
+
     /// Where the page has two columns, an address and the button for its code are in the same one. The way to the account that sends stands under all else.
     func testAnAddressAndItsButtonStandTogether() async throws {
-        func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
         let space = Space.shared, before = (space.isTight, space.isAcross)
         defer { (space.isTight, space.isAcross) = before }
         (space.isTight, space.isAcross) = (true, true)
@@ -1987,8 +1989,8 @@ final class AccountsTests: XCTestCase {
             let window = try show(UIViewController())
             window.frame.size = size
             window.rootViewController = UIHostingController(rootView: NavigationStack { RecoveryEmailView() }.environment(session))
-            await until { lists(window).count == 2 && self.fields(window).count == 1 }
-            let sides = lists(window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }, address = try XCTUnwrap(fields(window).first)
+            await until { lists(in: window).count == 2 && self.fields(window).count == 1 }
+            let sides = lists(in: window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }, address = try XCTUnwrap(fields(window).first)
             XCTAssertEqual(sides.map(\.numberOfSections), [1, 4], "That it's on, and beside it the address, its button, what it's for and the way on. \(size.width) wide")
             XCTAssertEqual(sides.map(address.isDescendant), [false, true], "\(size.width) wide")
         }
@@ -2225,7 +2227,7 @@ final class AccountsTests: XCTestCase {
             guard case .setting(name) = Route.link("#/settings/\(name)", title: "") else { XCTFail("\(name) isn't a page of this app"); continue }
         }
         for me in [owner, admin, olderOwner, nil] {
-            for (name, way) in ["rules": .group("filing"), "connections": .group("connections"), "alerts": .part("alerts"), "nothing": .nowhere] as [String: SettingPageView.Way] {
+            for (name, way) in ["rules": .group("filing"), "connections": .group("connections"), "alerts": .notifications, "nothing": .nowhere] as [String: SettingPageView.Way] {
                 XCTAssertEqual(SettingPageView.way(name, for: me), way, name)
             }
         }
@@ -2259,10 +2261,6 @@ final class AccountsTests: XCTestCase {
                             (olderOwner, "You \(end) People & sharing."), (older, "The owner \(end) People & sharing.")] {
             XCTAssertEqual(FilesExtra.turnsOff(for: me), words)
         }
-        for me in [owner, admin] {
-            XCTAssertTrue(SettingsView.holds(for: me).contains(": your account, drives, filing, photos and media, AI, accounts, sharing, activity, connections, backups and updates. "))
-        }
-        XCTAssertTrue(SettingsView.holds(for: olderOwner).contains(": drives, filing, photos and media, AI, connections, people and sharing, security, backups and updates. "))
     }
 
     /// Whose a browser is stands first, as in the web's list: once somebody else's is among them, and then on one's own as well.

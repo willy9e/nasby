@@ -46,7 +46,6 @@ struct OwnerActivityView: View {
             let all = SecurityView.latest(s.sessions), shown = showsAll ? all : Array(all.prefix(few))
             // Not a list, which would begin at its top again when the iPhone is opened, folded or turned
             Upkeep.Scroll {
-                PageWords(words, at: .top)
                 SectionHeading("Signed-in browsers")
                 Upkeep.Rows(items: shown, inset: 66, least: 310, isShort: true) { row in
                     SignInRow(row: row, whose: s.whose(row), ending: ending) { end(row.id) { await SecurityView.end(row, on: session) } }
@@ -67,7 +66,7 @@ struct OwnerActivityView: View {
                     .accessibilityIdentifier("whatHappened")
                     .spansColumns(columns)
                 }
-                PageWords(words, at: .foot)
+                PageWords(words)
             }
             .keepsPlace { shown.map(\.id) }
             .pulledDown { await load() }
@@ -180,11 +179,11 @@ struct SecurityView: View {
                     let sessions = Self.latest(s.sessions)
                     ForEach(allSessions ? sessions : Array(sessions.prefix(Self.few))) { row in
                         GlanceRow(icon: Self.icon(row.agent), title: Self.device(row.agent), detail: Self.detail(row)) {
-                            if row.current { Chip(text: "this iPhone") }
+                            if row.current { Chip(text: "this \(ThisDevice.name)") }
                         }
                         // Not the destructive role: the list would take the row away before the answer, and
                         // one that couldn't be signed out would look as if it were
-                        .swipeActions {
+                        .rowActions {
                             if !row.current {
                                 Button("Sign out") { signOut(row) }.tint(Theme.critical)
                             }
@@ -209,7 +208,7 @@ struct SecurityView: View {
                 } header: {
                     Text("Signed-in browsers")
                 } footer: {
-                    Text("Swipe a row to sign that browser or phone out.")
+                    Text("\(ThisDevice.Swipe) a row to sign that browser or phone out.")
                 }
                 Section { SecurityLogRow() }
             }
@@ -228,10 +227,10 @@ struct SecurityView: View {
             Text(asking?.message ?? "Type your Nasby password to go on.")
         }
         // However it was closed, the page looks again: it may be on although the answer never came
-        .sheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
+        .bareSheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
             TwoStepSetupView(setup: sheet.setup) { Task { await load() } }
         }
-        .sheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
+        .bareSheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
     }
 
     /// This iPhone first, then whichever was used last.
@@ -265,13 +264,19 @@ struct SecurityView: View {
             : "Add a second step to signing in: a 6-digit code from an authenticator app on your phone (Google Authenticator, 1Password, Authy, Microsoft Authenticator…). Someone who learns your password still can't get in."
     }
 
-    /// Whether it's this app, under its name now or the one it signed in with before (OneNAS).
-    nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") || agent.hasPrefix("OneNAS-iOS") }
+    /// Whether it's this app, under its name now or the one it signed in with before the rename.
+    nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") || agent.hasPrefix(Before.userAgent) }
+
+    /// The app says what it runs on behind its name, on an iPad only.
+    private nonisolated static func isOnAnIPad(_ agent: String) -> Bool { agent.hasSuffix(" (iPad)") }
+
+    /// The Mac app says so too.
+    private nonisolated static func isOnAMac(_ agent: String) -> Bool { agent.hasSuffix(" (Mac)") }
 
     /// "Nasby-iOS/0.1.0" or a browser's long name, in a word or two.
     nonisolated static func device(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "A device" }
-        if isThisApp(agent) { return "Nasby on an iPhone" }
+        if isThisApp(agent) { return isOnAMac(agent) ? "Nasby on a Mac" : isOnAnIPad(agent) ? "Nasby on an iPad" : "Nasby on an iPhone" }
         for (mark, name) in [("iPhone", "A browser on an iPhone"), ("iPad", "A browser on an iPad"), ("Android", "A browser on Android"),
                              ("Macintosh", "A browser on a Mac"), ("Windows", "A browser on Windows"), ("Linux", "A browser on Linux")] where agent.contains(mark) {
             return name
@@ -282,7 +287,8 @@ struct SecurityView: View {
     /// A picture for the kind of device that is signed in.
     nonisolated static func icon(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "globe" }
-        if isThisApp(agent) || agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
+        if isThisApp(agent) { return isOnAMac(agent) ? "desktopcomputer" : isOnAnIPad(agent) ? "ipad" : "iphone" }
+        if agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
         if agent.contains("iPad") { return "ipad" }
         if agent.contains("Mac") || agent.contains("Windows") || agent.contains("Linux") { return "laptopcomputer" }
         return "globe"
@@ -404,7 +410,7 @@ struct TwoStepSetupView: View {
                 Section {
                     if let url = URL(string: setup.uri) {
                         Button { openURL(url) } label: {
-                            SettingsLabel(title: "Add to an authenticator app on this iPhone", icon: "plus.app")
+                            SettingsLabel(title: "Add to an authenticator app on this \(ThisDevice.name)", icon: "plus.app")
                         }
                     }
                     if let image = Self.qr(setup.uri) {
@@ -452,7 +458,7 @@ struct TwoStepSetupView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Two-step sign-in")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(working) } }
             .problem($problem)
         }
         .sheetAcross()
@@ -503,10 +509,10 @@ struct TwoStepSetupView: View {
                 if isOnNow {
                     isOn = true
                     session.hasTwoStep(true, by: client)
-                    why = "Two-step sign-in is on, but its recovery codes were lost on the way here. Close this, then tap New recovery codes to make others."
+                    why = "Two-step sign-in is on, but its recovery codes were lost on the way here. Close this, then \(ThisDevice.tap) New recovery codes to make others."
                 }
             }
-            if unheard { why? += " It may be on all the same. Tap Turn on again once it answers." }
+            if unheard { why? += " It may be on all the same. \(ThisDevice.Tap) Turn on again once it answers." }
             codes = made
             problem = why
             if isOn { turnedOn() }
@@ -603,7 +609,7 @@ struct TwoStepSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(ask.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(working) } }
             .onAppear { typing = true }
             .problem($problem)
         }
@@ -670,7 +676,7 @@ struct RecoveryCodesView: View {
             }
             .navigationTitle("Recovery codes")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("I've saved them") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { BarButton("I've saved them") { dismiss() } } }
         }
         .sheetAcross()
         .coveredWhenPutAway(true)
@@ -699,7 +705,6 @@ struct PeopleSharingView: View {
 
     var body: some View {
         CardList {
-            SettingsIntro(text: hasSwitches ? SettingGroup.sharing.note : "Accounts for family or friends, and links that share a file or folder with anyone.")
             if !hasSwitches {
                 Section {
                     PageLink { AccountsView() } label: {
@@ -795,7 +800,7 @@ struct LinksView: View {
             CardList {
                 SettingsIntro(text: "Links that open one file or folder without signing in. Anyone with the link can see what it points to until it ends.")
                 if live.isEmpty {
-                    Section { EmptyNote(icon: "link", title: "No links yet", text: "Open a file and tap •••, then Share a link.") }
+                    Section { EmptyNote(icon: "link", title: "No links yet", text: "Open a file and \(ThisDevice.tap) •••, then Share a link.") }
                 } else {
                     Section {
                         ForEach(live) { link in
@@ -804,7 +809,7 @@ struct LinksView: View {
                             } accessory: {
                                 SendLink(url: link.url)
                             }
-                            .swipeActions { Button("Turn off") { ending = link }.tint(Theme.critical) }
+                            .rowActions { Button("Turn off") { ending = link }.tint(Theme.critical) }
                             // The web app asks first too: whoever has the link loses it at once.
                             .confirmationDialog("Turn off this link?", isPresented: $ending.isAbout(link), titleVisibility: .visible) {
                                 Button("Turn off", role: .destructive) { change { try await $0.endShare(link.id) } }
@@ -813,7 +818,7 @@ struct LinksView: View {
                             }
                         }
                     } footer: {
-                        Text("To share a file, open it and tap •••, then Share a link. Swipe a link to turn it off: it stops working right away.")
+                        Text("To share a file, open it and \(ThisDevice.tap) •••, then Share a link. \(ThisDevice.Swipe) a link to turn it off: it stops working right away.")
                     }
                 }
                 if !ended.isEmpty {
@@ -896,13 +901,13 @@ struct UploadLinksView: View {
                             SendLink(url: link.url)
                         }
                         // Not the destructive role: the list would take the row away before the answer
-                        .swipeActions { Button("Turn off") { change { try await $0.endUploadLink(link.id) } }.tint(Theme.critical) }
+                        .rowActions { Button("Turn off") { change { try await $0.endUploadLink(link.id) } }.tint(Theme.critical) }
                     }
                     Button { choosing = true } label: { SettingsLabel(title: "New upload link", icon: "plus") }
                 } footer: {
                     Text(live.isEmpty
                          ? "Choose the folder the files land in. The link works for two weeks."
-                         : "A new link works for two weeks. Swipe a link to turn it off: it stops working right away.")
+                         : "A new link works for two weeks. \(ThisDevice.Swipe) a link to turn it off: it stops working right away.")
                 }
                 if !ended.isEmpty {
                     Section {
@@ -920,7 +925,7 @@ struct UploadLinksView: View {
         }
         .navigationTitle("Upload links")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Where the files land") { folder in
                 change { _ = try await $0.makeUploadLink(folder: folder, title: "Send files", days: 14) }
             }
@@ -983,9 +988,9 @@ struct PhonesView: View {
                     Section {
                         ForEach(keys.devices) { phone in
                             GlanceRow(icon: "iphone", title: phone.name, detail: Self.detail(phone)) {
-                                if phone.id == mine { Chip(text: "this iPhone") }
+                                if phone.id == mine { Chip(text: "this \(ThisDevice.name)") }
                             }
-                            .swipeActions {
+                            .rowActions {
                                 // This iPhone's own key is the app's to look after: signing out here turns it off.
                                 if phone.id != mine {
                                     Button("Turn off") { removing = phone }.tint(Theme.critical)
@@ -1003,7 +1008,7 @@ struct PhonesView: View {
                             }
                         }
                     } footer: {
-                        Text("Swipe another phone to turn off sending from it. Signing out of the app turns off this iPhone's.")
+                        Text("\(ThisDevice.Swipe) another phone to turn off sending from it. Signing out of the app turns off this \(ThisDevice.name)'s.")
                     }
                 }
                 Section {
@@ -1057,7 +1062,7 @@ struct AddonsView: View {
                 if let e = list.error, !e.isEmpty { Section { SettingsWarning(text: e) } }
                 if let pending = list.pending, !pending.isEmpty { Section { SettingsWarning(text: Self.waiting(pending)) } }
                 if list.addons.isEmpty {
-                    Section { EmptyNote(icon: "puzzlepiece.extension", title: "No add-ons listed", text: "Pull down to look again.") }
+                    Section { EmptyNote(icon: "puzzlepiece.extension", title: "No add-ons listed", text: "\(ThisDevice.PullDown) to look again.") }
                 }
                 ForEach(list.addons) { addon in
                     Section {

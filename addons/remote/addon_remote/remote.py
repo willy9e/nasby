@@ -22,11 +22,11 @@ from urllib.parse import urlsplit
 import requests
 from fastapi import APIRouter, Body, HTTPException
 
-from onenas import accounts, addon_services, config, db, public, setup, twofa
+from nasby import accounts, addon_services, config, db, public, setup, twofa
 
 from . import tailscale
 
-log = logging.getLogger("onenas.remote")
+log = logging.getLogger("nasby.remote")
 router = APIRouter()
 KINDS = {"tailscale": "Tailscale", "cloudflare": "Cloudflare Tunnel", "pangolin": "Pangolin"}
 PUBLIC = ("cloudflare", "pangolin")
@@ -93,7 +93,7 @@ def _url(v: Any, what: str) -> str:
 
 
 def _name(v: Any) -> str:
-    n = str(v or "onenas").strip().lower()
+    n = str(v or "nasby").strip().lower()
     if not NAME.fullmatch(n):
         raise _bad("A name can have letters, numbers and dashes")
     return n
@@ -173,7 +173,7 @@ def _pangolin(v: dict[str, Any]) -> dict[str, Any]:
 
 def _tailscale(v: dict[str, Any]) -> dict[str, Any]:
     try:
-        return tailscale.look(sock(), v.get("name") or "onenas", v.get("server") or "")
+        return tailscale.look(sock(), v.get("name") or "nasby", v.get("server") or "")
     except tailscale.Away:
         return {"step": "starting"}
     except tailscale.Refused as e:
@@ -230,7 +230,7 @@ def _note(conn, kind: str, r: dict[str, Any]) -> None:
     if new == old:
         return
     st["seen"][kind] = new
-    now, move = config.ONENAS_URL, None
+    now, move = config.NASBY_URL, None
     if r["url"] and now:
         full = _full(new)
         narrowed = now == url and full != url and new.get("opens") == "links"
@@ -296,7 +296,7 @@ def coming_up(conn, days: int, past: int) -> list[dict[str, Any]]:
 
 
 def check() -> dict[str, Any]:
-    from onenas import selfcheck as sc
+    from nasby import selfcheck as sc
     with db.connect() as c:
         on = _read(c)["on"]
     if not on:
@@ -330,7 +330,7 @@ def check() -> dict[str, Any]:
 
 # ---------------------------------------------------------------- on and off
 def _links(conn, url: str) -> None:
-    setup._save(conn, "onenas_url", url)
+    setup._save(conn, "nasby_url", url)
     setup._reload(conn)
 
 
@@ -344,7 +344,7 @@ def _off(conn, kind: str) -> None:
             tailscale.logout(sock())          # the machine leaves your list there, and its key is worthless
         except (tailscale.Away, tailscale.Refused) as e:
             log.info("couldn't sign out of Tailscale: %s", e)
-    if config.ONENAS_URL and config.ONENAS_URL in (had.get("url"), had.get("full")):
+    if config.NASBY_URL and config.NASBY_URL in (had.get("url"), had.get("full")):
         _links(conn, st["before"] or "")
         st["before"] = None
     _write(conn, st)
@@ -381,7 +381,7 @@ def state():
             if r["public"]:
                 r.update(opens=(seen.get(r["kind"]) or {}).get("opens", ""), check=public.last(c, r["url"]) if r.get("url") else None,
                          shares=now == r["kind"])
-    return {"ways": rows, "links": config.ONENAS_URL, "twofa": bool(config.AUTH["totp"])}
+    return {"ways": rows, "links": config.NASBY_URL, "twofa": bool(config.AUTH["totp"])}
 
 
 @router.post("/api/remote/links")
@@ -396,8 +396,8 @@ def links(body: dict = Body(...)):
         url = _full(e)
         if not url:
             raise HTTPException(409, "That address opens only shared links, so alerts can't use it to open Nasby.")
-        if config.ONENAS_URL not in [a for x in st["seen"].values() for a in (x.get("url"), _full(x))]:
-            st["before"] = config.ONENAS_URL
+        if config.NASBY_URL not in [a for x in st["seen"].values() for a in (x.get("url"), _full(x))]:
+            st["before"] = config.NASBY_URL
         _write(c, st)
         _links(c, url)
     return {"ok": True}

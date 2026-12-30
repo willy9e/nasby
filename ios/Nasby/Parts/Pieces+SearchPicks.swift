@@ -138,7 +138,7 @@ struct SearchPicking: ViewModifier {
                 case nil: break
                 }
             }
-            .sheet(item: $asking) { ask in
+            .bareSheet(item: $asking) { ask in
                 switch ask.what {
                 case .move:
                     FolderPicker(title: "Move \(FilesExtra.files(ask.files.count)) to", action: "Move here", needs: .organize) { move(ask.files, to: $0) }
@@ -158,11 +158,11 @@ struct SearchPicking: ViewModifier {
     @ToolbarContentBuilder private var ends: some ToolbarContent {
         let free = free, all = !free.isEmpty && free.allSatisfy { picks.ids.contains($0.id) }
         ToolbarItem(placement: .topBarLeading) {
-            Button(all ? "Deselect all" : "Select all") { picks.pick(all ? [] : free) }
+            BarButton(all ? "Deselect all" : "Select all") { picks.pick(all ? [] : free) }
                 .accessibilityIdentifier("searchSelectAll")
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Done") { picks.stop() }
+            BarButton("Done") { picks.stop() }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("searchSelectDone")
         }
@@ -181,7 +181,7 @@ struct SearchPicking: ViewModifier {
             }
             FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") { ask(.album) }
                 .accessibilityIdentifier("searchBulkAlbum")
-            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this iPhone") {
+            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") {
                 FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
                 picks.stop()
             }

@@ -241,7 +241,7 @@ struct DetailsView: View {
         .keepsChanges(changed, isBusy: saving)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if saving { ProgressView() } else { Button("Save", action: save).disabled(!changed).accessibilityIdentifier("saveDetails") }
+                if saving { ProgressView() } else { BarButton("Save", action: save).disabled(!changed).accessibilityIdentifier("saveDetails") }
             }
         }
         .problem($problem)
@@ -340,7 +340,7 @@ struct PasswordSections: View {
             }
         } footer: {
             Text(owner
-                 ? "A password protects Nasby. Changing it signs out every other device and browser\(hasOthers ? ", the other accounts' too" : ""). This iPhone stays signed in."
+                 ? "A password protects Nasby. Changing it signs out every other device and browser\(hasOthers ? ", the other accounts' too" : ""). This \(ThisDevice.name) stays signed in."
                  : "Changing it signs you out everywhere else.")
         }
     }
@@ -438,7 +438,7 @@ struct TwoStepView: View {
         .navigationTitle("Two-step sign-in")
         .navigationBarTitleDisplayMode(.inline)
         // However it was closed, the page looks again: it may be on or off although the answer never came
-        .sheet(item: $asking, onDismiss: { Task { await look() } }) { TwoStepSheet(ask: $0) }
+        .bareSheet(item: $asking, onDismiss: { Task { await look() } }) { TwoStepSheet(ask: $0) }
         // Not after the wait in `look`: a page that has been closed may not read its number there any more
         .onChange(of: codesLeft.value ?? nil) { _, left in heard(left) }
         .onChange(of: isOn) { if !isOn { said = Said("Two-step sign-in is off") } }

@@ -3,10 +3,11 @@
 // What was kept is cleared when nobody is signed in any more (signed-out.ts).
 import type { Actions, Item } from "./types";
 import { $, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
-import { toSignIn } from "./signed-out";
+import { forgetting, sinceNow, toSignIn } from "./signed-out";
+import { carryCaches } from "./before";
 import { S, onPage, view } from "./state";
 
-const FILES = "onenas-offline";
+const FILES = "nasby-offline";
 const LIST = "/offline/list.json";
 interface Kept { id: number; name: string; kind: string | null; size: number | null; at: string }
 
@@ -18,7 +19,11 @@ export function startOffline() {
   navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(e => console.warn("offline mode unavailable:", e));
 }
 
+// What was kept under the old names is moved first; whatever reads or changes the list waits for that
+const carried = forgetting.then(() => carryCaches(sinceNow())).catch(e => console.warn("couldn't move the files kept offline yet:", e));
+
 async function list(): Promise<Kept[]> {
+  await carried;
   try {
     const r = await (await caches.open(FILES)).match(LIST);
     return r ? await r.json() as Kept[] : [];
@@ -33,12 +38,15 @@ async function saveList(k: Kept[]) {
 /** Keep these files on this device: the file and its thumbnail, fetched now. */
 export async function keep(items: { id: number; name: string; kind?: string | null; size?: number | null }[]) {
   if (!offlineReady()) { toast("Keeping files offline needs Nasby opened over HTTPS (the Remote access add-on sets that up)"); return; }
+  const over = sinceNow();
+  await carried;
   const c = await caches.open(FILES), have = await list(), done: Kept[] = [];
   // Kept here and nowhere else: the browser's ordinary cache would keep a second copy, for weeks, that signing out
   // can't take away. (And what it has from before may be older than the file is now.)
   const get = (url: string) => fetch(url, { credentials: "same-origin", cache: "no-store" });
-  // What was fetched has to be on the list, also when this stops halfway: what isn't there can't be removed again
-  const listed = () => saveList([...have.filter(h => !done.some(d => d.id === h.id)), ...done]);
+  // What was fetched has to be on the list, also when this stops halfway: what isn't there can't be removed again.
+  // Not once somebody has signed out: that removed the files and the list, and this would write the names back.
+  const listed = async () => { if (!over()) await saveList([...have.filter(h => !done.some(d => d.id === h.id)), ...done]); };
   // No answer at all (the NAS is restarting, the Wi-Fi dropped) stops this as a sign-in that ran out does, and so does a file that breaks off
   // halfway, or one there's no room for here. The connection is a TypeError to fetch and a NetworkError to Chrome's cache: it's said in Nasby's words
   const stopped = async (e: unknown): Promise<never> => { await listed(); if (e instanceof Error && /^(Type|Network|Abort)Error$/.test(e.name)) noAnswer(); throw e; };

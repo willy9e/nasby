@@ -12,6 +12,7 @@ import XCTest
 ///   20 of those keys for an account. What a test needs the NAS to be like it asks before (`needs`), so that none skips once it's signed in.
 @MainActor
 final class AccountsUITests: XCTestCase {
+    private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
     private let password = "Correct-Horse-42-Battery", peoples = "Paper-Lantern-58-Harbor"      // the test server's own
     private static let fromIOS = "GenerateStrongPasswordButton"     // iOS's own, which takes the password it has to offer
     private static let passkeys = "Passkeys, Opens in your browser"
@@ -257,7 +258,7 @@ final class AccountsUITests: XCTestCase {
     func testTheAccountThatSendsIsFound() async throws {
         try mayChange()
         try await needs(named: true)
-        let browser = Browser("The walk", at: try nas()), mail = "onenas@example.com"
+        let browser = Browser("The walk", at: try nas()), mail = "nasby@example.com"
         try await browser.ask("api/login", ["password": password])
         try await browser.ask("api/settings", ["smtp_host": "127.0.0.1", "smtp_user": mail, "smtp_password": "made up", "smtp_from": mail], by: "PUT")
         for look in [Look.dark, .largest, .sideways] {
@@ -326,7 +327,7 @@ final class AccountsUITests: XCTestCase {
         XCTAssertTrue(out.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Sign out Safari on Mac"].exists)
         XCTAssertTrue(says("this one", app))
-        XCTAssertTrue(says("Nasby on an iPhone", app))
+        XCTAssertTrue(says(device == "iPad" ? "Nasby on an iPad" : "Nasby on an iPhone", app))
         picture("signed-in")
         let before = out.count
         out.firstMatch.tap()
@@ -488,7 +489,7 @@ final class AccountsUITests: XCTestCase {
         try signIn(app)
         XCTAssertTrue(isHome(app))
         openSettings(app)
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["nasAddress"].waitForExistence(timeout: 10))
         XCTAssertFalse(one("yourAccount", of: app).exists)
         picture("older-owner-settings")
         for title in ["NAS settings", "Security"] {
@@ -510,7 +511,7 @@ final class AccountsUITests: XCTestCase {
         try signIn(app, as: "mira")
         XCTAssertTrue(isHome(app))
         openSettings(app)
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["nasAddress"].waitForExistence(timeout: 10))
         XCTAssertFalse(one("yourAccount", of: app).exists)
         picture("older-account-settings")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your account'")).firstMatch
@@ -888,7 +889,7 @@ final class AccountsUITests: XCTestCase {
         let out = app.buttons.matching(NSPredicate(format: "label == 'Sign out Firefox on Windows, alex'"))
         XCTAssertTrue(out.firstMatch.waitForExistence(timeout: 20))
         for one in ["Sign out Safari on Mac, You", "Sign out Chrome on Linux, kim"] { XCTAssertTrue(app.buttons[one].firstMatch.exists, one) }
-        XCTAssertTrue(says("Nasby on an iPhone", app))
+        XCTAssertTrue(says(device == "iPad" ? "Nasby on an iPad" : "Nasby on an iPhone", app))
         picture("activity-everybodys")
         let before = out.count
         out.firstMatch.tap()
@@ -1076,7 +1077,7 @@ final class AccountsUITests: XCTestCase {
 
     private func keepAFile(_ app: XCUIApplication) {
         keptFile(app)
-        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS 'Keep on this iPhone'")).firstMatch
+        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep on this \(device)")).firstMatch
         XCTAssertTrue(reaches(keep, in: app))
         keep.switches.firstMatch.tap()
         XCTAssertTrue(comes { keep.value as? String == "1" })
@@ -1089,7 +1090,7 @@ final class AccountsUITests: XCTestCase {
         defer { continueAfterFailure = false }
         picture("\(act)-home")
         keptFile(app)
-        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS 'Keep on this iPhone'")).firstMatch
+        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep on this \(device)")).firstMatch
         XCTAssertTrue(reaches(keep, in: app) && keep.value as? String == "1", "\(act): the file is kept")
         picture("\(act)-kept-file")
         app.terminate()

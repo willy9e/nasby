@@ -2,7 +2,7 @@
 check for each traveler, and trip dates in Coming up."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import travel
 

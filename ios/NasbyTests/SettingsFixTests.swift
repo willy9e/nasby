@@ -93,7 +93,7 @@ final class SettingsFixTests: XCTestCase {
     /// The least and the most there is to type are what the NAS takes, so no other number is stored.
     func testTheRangesAreTheNASs() {
         var ranges: [String: ClosedRange<Int>] = [:], percents: [String: ClosedRange<Int>] = [:]
-        for field in (SettingGroup.all.flatMap(\.parts) + [.reset, .homes]).flatMap(\.blocks).flatMap(\.fields) {
+        for field in (SettingGroup.all.flatMap(\.parts) + [.alerts, .reset, .homes]).flatMap(\.blocks).flatMap(\.fields) {
             if case .number(let range) = field.kind { ranges[field.key] = range }
             if case .percent(let range) = field.kind { percents[field.key] = range }
         }
@@ -128,11 +128,11 @@ final class SettingsFixTests: XCTestCase {
             ["Drives & folders", "Filing", "Photos & media", "AI"], ["Connections", "People & sharing", "Security"], ["Backups", "Updates"],
         ])
         for link in ["general", "rules", "filing", "drives", "scanning", "trashdays", "photos", "photoset", "immich", "music", "library", "ai", "aiaddon", "welcome",
-                     "organize", "connections", "inbox", "alerts", "connect", "people", "security", "backups", "updates"] {
+                     "organize", "connections", "inbox", "alerts", "notifications", "connect", "people", "security", "backups", "updates"] {
             guard case .setting(link) = Route.link("#/settings/\(link)", title: "") else { XCTFail(link); continue }
         }
         // Each setting is in one place, but for the off-site copy's, which both of its pages go by
-        let keys = SettingGroup.all.flatMap(\.parts).flatMap { part in Set(part.blocks.flatMap(\.fields).map(\.key)).map { ($0, part.id) } }
+        let keys = (SettingGroup.all.flatMap(\.parts) + [.alerts]).flatMap { part in Set(part.blocks.flatMap(\.fields).map(\.key)).map { ($0, part.id) } }
         for (key, parts) in Dictionary(grouping: keys, by: \.0) where key != "offsite_kind" { XCTAssertEqual(parts.count, 1, "\(key): \(parts.map(\.1))") }
         for key in ["exclude_patterns", "scan_interval_min", "extract_workers", "reader_rests", "trash_days", "photo_folders", "photo_text", "media_tabs"] {
             XCTAssertTrue(keys.contains { $0.0 == key }, key)
@@ -486,7 +486,7 @@ final class SettingsFixTests: XCTestCase {
 
     /// The alert choices are the web app's words for them, so a person reads the same on both.
     func testTheAlertChoicesAreTheWebsWords() throws {
-        let fields = SettingGroup.all.flatMap(\.parts).flatMap(\.blocks).flatMap(\.fields)
+        let fields = SettingPart.alerts.blocks.flatMap(\.fields)
         let field = try XCTUnwrap(fields.first { $0.key == "notify_events" })
         guard case .checks(let options) = field.kind else { return XCTFail("Tell me about is a list of choices") }
         XCTAssertEqual(options.first { $0.0 == "backup" }?.1, "Trouble with backups: one is overdue, didn't go off-site, or can't be restored")
@@ -503,7 +503,7 @@ final class SettingsFixTests: XCTestCase {
         XCTAssertEqual(FoundService.words(hit), "Found on port 2283. Save to use it.")
         // The address for links is this NAS's own with Immich's port, however the NAS is reached
         XCTAssertEqual(hit?.forLinks(reaching: URL(string: "http://nas.local:8484")), "http://nas.local:2283")
-        XCTAssertEqual(hit?.forLinks(reaching: URL(string: "https://nas.tailnet.ts.net/onenas/")), "https://nas.tailnet.ts.net:2283")
+        XCTAssertEqual(hit?.forLinks(reaching: URL(string: "https://nas.tailnet.ts.net/nasby/")), "https://nas.tailnet.ts.net:2283")
         XCTAssertEqual(hit?.forLinks(reaching: URL(string: "http://[fd7a::1]:8484")), "http://[fd7a::1]:2283")
         XCTAssertNil(hit?.forLinks(reaching: nil))
         XCTAssertEqual(Told.asked.value, ["/api/setup/detect"])
@@ -518,9 +518,9 @@ final class SettingsFixTests: XCTestCase {
     func testTheRoomKeptVersionsTakeIsSaidAsOnTheWeb() async throws {
         let client = nas { $0 == "/api/versions" ? (200, #"{"versions": 1204, "files": 310, "bytes": 52428800, "on": true, "keep": 10, "max_mb": 25}"#) : nil }
         let room = try await client.versionsRoom()
-        XCTAssertEqual(room.words, "\(1204.formatted()) versions of 310 files take \(Words.size(52_428_800)!), in .onenas-versions in your NAS folder.")
-        XCTAssertEqual(VersionsRoom(versions: 1, files: 1, bytes: 2048).words, "1 version of 1 file take \(Words.size(2048)!), in .onenas-versions in your NAS folder.")
-        XCTAssertNil(VersionsRoom(versions: 0, files: 0, bytes: 0).words)
+        XCTAssertEqual(room.words(in: ".nasby-versions"), "\(1204.formatted()) versions of 310 files take \(Words.size(52_428_800)!), in .nasby-versions in your NAS folder.")
+        XCTAssertEqual(VersionsRoom(versions: 1, files: 1, bytes: 2048).words(in: ".nasby-versions"), "1 version of 1 file take \(Words.size(2048)!), in .nasby-versions in your NAS folder.")
+        XCTAssertNil(VersionsRoom(versions: 0, files: 0, bytes: 0).words(in: ".nasby-versions"))
         XCTAssertEqual(Words.size(52_428_800)?.replacingOccurrences(of: "\u{00A0}", with: " "), "50.0 MB")
     }
 }

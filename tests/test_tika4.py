@@ -23,7 +23,7 @@ class R:
 
 @pytest.fixture()
 def asked(monkeypatch, tmp_path):
-    from onenas import extract
+    from nasby import extract
     answers, n = [], []
 
     def ask(path, ocr):
@@ -47,7 +47,7 @@ def test_old_and_new_names_give_the_same_details(asked):
 
 
 def test_what_a_cut_short_archive_says(asked, tmp_path):
-    from onenas import formats
+    from nasby import formats
     extract, answers, _ = asked
     answers.append(R(docs=[{"tk:content": "", "tk:exception:write-limit-reached": "true"}, {"tk:content": "one"}, {"tk:content": "two"}]))
     for ext, messages in ((".mbox", 5), (".pst", None)):
@@ -75,7 +75,7 @@ def test_waits_for_a_tika_thats_restarting_or_busy(asked):
 
 
 def test_files_wait_while_tika_is_away(cl, monkeypatch):
-    from onenas import db, extract
+    from nasby import db, extract
     monkeypatch.setattr(extract, "WAIT", -1)
     i = _put("R20/later.txt", b"read me later, please")
     j = _put("R20/other.txt", b"me too")
@@ -99,7 +99,7 @@ def test_files_wait_while_tika_is_away(cl, monkeypatch):
 
 
 def test_a_big_file_is_sent_without_reading_it_into_memory(tmp_path):
-    from onenas import extract
+    from nasby import extract
     p = tmp_path / "f"
     p.write_bytes(b"x" * 100_000)
     with open(p, "rb") as f:
@@ -112,7 +112,7 @@ def test_a_big_file_is_sent_without_reading_it_into_memory(tmp_path):
 
 
 def test_tikas_settings_file():
-    from onenas import config
+    from nasby import config
     d = json.load(open(os.path.join(ROOT, "tika", "tika-config.json")))
     assert d["server"]["allowPerRequestConfig"] is True and "legacy-key-migration-filter" in d["parse-context"]
     assert d["parse-context"]["output-limits"]["writeLimit"] > config.MAX_TEXT_CHARS

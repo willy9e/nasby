@@ -19,14 +19,14 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with the AI add-on and a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=("ai",))
-    from onenas import config
+    from nasby import config
     (tmp_path / "nas").mkdir()
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "nas"))
     return t
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -37,7 +37,7 @@ def _dirs(*rels):
 
 def _file(rel, body=b"x", **cols):
     """A file on disk and in the index, read already. Its id."""
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.dirname(_full(rel)), exist_ok=True)
     with open(_full(rel), "wb") as f:
         f.write(body)
@@ -47,14 +47,14 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, args)]
 
 
 def with_db(sql, *args):
     """Something done to the index behind the pages' back."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(sql, args or None)
 
@@ -74,7 +74,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -108,11 +108,13 @@ def test_a_move_asked_for_goes_only_where_a_move_by_hand_does(cl, tmp_path):
     trash, app, ours, shut, out = "Use the Trash page", "app library", "keeps that name for itself", "locked folder", "isn't a place inside Nasby"
     for who in (cl, ed):
         for to, why in (("Vault", shut), ("Vault/2024", shut), ("Vault/New", shut), ("_to_delete", trash), ("_to_delete/x", trash),
-                        ("_originals", ours), ("_originals/x", ours), ("Taxes/.onenas-x", ours), ("Taxes/.onenas-x/y", ours),
+                        ("_originals", ours), ("_originals/x", ours), ("Taxes/.nasby-x", ours), ("Taxes/.nasby-x/y", ours),
                         ("Cat.lrdata", app), ("Cat.lrdata/previews", app), ("Taxes/link", out), ("Taxes/link/x", out)):
             text = f"move everything from State Farm into {to}"
             for r in (who.post("/api/ask/plan", json={"text": text}), who.post("/api/ask/apply", json={"text": text, "ids": [sf]})):
-                assert r.status_code == 400 and why in r.json()["detail"], (to, r.text)
+                # to anybody but the owner a locked folder is one that isn't there, or one they may not use
+                said = why if who is cl or why != shut else "no folder called “Vault”" if to.startswith("Vault") else why
+                assert r.status_code == 400 and said in r.json()["detail"], (to, r.text)
             assert _path(sf) == "In/policy.pdf" and os.path.exists(_full("In/policy.pdf")), to
     assert _rows("SELECT * FROM moves") == [] and not os.path.exists(_full("Vault/New")) and os.listdir(tmp_path / "elsewhere") == []
     # what was said before still is, before any of that
@@ -131,7 +133,7 @@ def test_a_move_asked_for_keeps_the_files_where_scans_look(cl):
     """Folders that Browse never shows, and never offers to move files to, could be named in words: the next scan forgot
     the files, and a NAS empties its own recycle bin by itself. A file isn't a folder either: it was offered as one, and
     then each file on the list failed with what the disk said."""
-    from onenas import config, db, storage
+    from nasby import config, db, storage
     _account(cl, "Ed")
     ed = _signin("Ed")
     sf = _file("In/policy.pdf", correspondent="State Farm", text_content="State Farm policy")
@@ -149,7 +151,8 @@ def test_a_move_asked_for_keeps_the_files_where_scans_look(cl):
                         ("Taxes/readme.txt/x", not_one), ("Vault/plans.txt", shut), ("Vault/plans.txt/x", shut), ("Taxes/x.lrcat", app), ("Taxes/x.lrcat/y", app)):
             text = f"move everything from State Farm into {to}"
             for r in (who.post("/api/ask/plan", json={"text": text}), who.post("/api/ask/apply", json={"text": text, "ids": [sf]})):
-                assert r.status_code == 400 and why in r.json()["detail"], (to, r.text)
+                said = why if who is cl or why != shut else "no folder called “Vault”"      # to the others it isn't there
+                assert r.status_code == 400 and said in r.json()["detail"], (to, r.text)
                 assert config.DATA_ROOT not in r.text, to
     assert _path(sf) == "In/policy.pdf" and _rows("SELECT * FROM moves") == [] and sorted(os.listdir(_full("Taxes"))) == ["#recycle", "readme.txt"]
     for to in ("Taxes/recycle", '"Taxes/@kvm"', "Taxes/readme"):           # like those, and none of them
@@ -232,7 +235,7 @@ class _Reply:
 def _embed_says(monkeypatch, reply):
     """The AI's computer answers what it's asked for search by meaning with this. Whatever else goes to the stand-in."""
     import requests
-    from onenas import meaning
+    from nasby import meaning
     monkeypatch.setattr(meaning, "ready", lambda: False)          # Nasby's own model isn't here: the AI's computer is asked
     real = requests.post
     monkeypatch.setattr(requests, "post", lambda url, **kw: reply if url.endswith("/api/embed") else real(url, **kw))
@@ -291,15 +294,15 @@ def test_ask_ends_its_reply_when_it_finds_nothing_too(cl):
     ("http://photos.example.com/", "http://photos.example.com"), ("HTTPS://nas:8443", "HTTPS://nas:8443"), ("ftp://nas", "ftp://nas"),
     ("http:/192.168.1.20", "http:/192.168.1.20"), ("/v1", "/v1"), ("", ""), ("  ", ""), (None, "")])
 def test_what_an_address_is_kept_as(typed, kept):
-    from onenas import config
+    from nasby import config
     assert config._url(typed) == kept
 
 
 def test_an_address_typed_without_http_works(cl, monkeypatch):
     """It was saved as it was typed, by the AI page and by Settings (the iPhone app's too), and nothing asked there had an answer."""
-    from onenas import config, db, setup, targets
+    from nasby import config, db, setup, targets
     ai, photos = config.OLLAMA_URL, config.IMMICH_URL
-    for attr in ("OLLAMA_URL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "ONENAS_URL"):       # as they were, for the tests after this one
+    for attr in ("OLLAMA_URL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "NASBY_URL"):       # as they were, for the tests after this one
         monkeypatch.setattr(config, attr, getattr(config, attr))
     bare = ai.removeprefix("http://")
     assert _ok(cl.post("/api/ai/test", json={"url": bare}))["ok"] is True
@@ -307,8 +310,8 @@ def test_an_address_typed_without_http_works(cl, monkeypatch):
     assert _ok(cl.put("/api/ai", json={"ollama_url": ""}))["values"]["ollama_url"] == ""
     # Settings, which the iPhone app uses for the AI's address as well
     v = _ok(cl.put("/api/settings", json={"ollama_url": bare, "immich_url": photos.removeprefix("http://"), "immich_public_url": "photos.example.com",
-                                          "onenas_url": "nas.local:8484", "transcribe_url": "192.168.1.20:8000/v1"}))["values"]
-    assert (v["ollama_url"], v["immich_url"], v["immich_public_url"], v["onenas_url"], v["transcribe_url"]) == (
+                                          "nasby_url": "nas.local:8484", "transcribe_url": "192.168.1.20:8000/v1"}))["values"]
+    assert (v["ollama_url"], v["immich_url"], v["immich_public_url"], v["nasby_url"], v["transcribe_url"]) == (
         ai, photos, "https://photos.example.com", "http://nas.local:8484", "http://192.168.1.20:8000/v1")
     assert cl.get("/api/ai").json()["values"]["ollama_url"] == ai
     # one saved before this
@@ -329,17 +332,17 @@ def test_an_address_typed_without_http_works(cl, monkeypatch):
 def test_an_address_in_env_gets_its_http_too():
     import subprocess
     import sys
-    from onenas import config
-    env = {**os.environ, "OLLAMA_URL": "192.168.1.20:11434/", "IMMICH_URL": "192.168.1.30:2283", "ONENAS_URL": "nas.local:8484", "TRANSCRIBE_URL": "api.openai.com/v1"}
+    from nasby import config
+    env = {**os.environ, "OLLAMA_URL": "192.168.1.20:11434/", "IMMICH_URL": "192.168.1.30:2283", "NASBY_URL": "nas.local:8484", "TRANSCRIBE_URL": "api.openai.com/v1"}
     env.pop("IMMICH_PUBLIC_URL", None)
-    said = subprocess.run([sys.executable, "-c", "from onenas import config as c; print(c.OLLAMA_URL, c.IMMICH_URL, c.IMMICH_PUBLIC_URL, c.ONENAS_URL, c.TRANSCRIBE_URL)"],
+    said = subprocess.run([sys.executable, "-c", "from nasby import config as c; print(c.OLLAMA_URL, c.IMMICH_URL, c.IMMICH_PUBLIC_URL, c.NASBY_URL, c.TRANSCRIBE_URL)"],
                           env=env, cwd=os.path.dirname(os.path.dirname(config.__file__)), capture_output=True, text=True, check=True).stdout.split()
     assert said == ["http://192.168.1.20:11434", "http://192.168.1.30:2283", "http://192.168.1.30:2283", "http://nas.local:8484", "https://api.openai.com/v1"]
 
 
 def test_the_address_for_alerts_gets_its_http_too(cl, monkeypatch):
     """ntfy's own pages write it as ntfy.sh/topic. It was saved like that, and then no alert came: Test said "MissingSchema"."""
-    from onenas import config, db, notify, setup
+    from nasby import config, db, notify, setup
     for attr in ("NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "NOTIFY_EMAIL", "PUSHOVER_TOKEN"):       # as they were, for the tests after this one
         monkeypatch.setattr(config, attr, getattr(config, attr))
     sent = []
@@ -369,7 +372,7 @@ def test_the_address_for_alerts_gets_its_http_too(cl, monkeypatch):
 def test_a_catalog_among_the_first_files_doesnt_hide_the_rest(cl, monkeypatch, catalogs):
     """An app's own catalog file (Lightroom's .lrcat) is never touched. It took a place among the first files all the
     same, and the card said nothing of those it pushed out."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     monkeypatch.setattr(ask_actions, "LIMIT", 2)
     for i in range(catalogs):
         _file(f"In/a-{i}.lrcat", title="State Farm")
@@ -411,7 +414,7 @@ def test_a_total_is_of_the_years_asked_about(cl, monkeypatch, when, years):
     """"From 2019 to 2021" added up 2019 and 2021, and the AI was told to go by that. "In 1988" added up every year."""
     from datetime import date
     from addon_ai import ask
-    from onenas import ask_actions, times
+    from nasby import ask_actions, times
 
     class Day(date):
         @classmethod
@@ -432,7 +435,7 @@ def test_a_total_is_of_the_years_asked_about(cl, monkeypatch, when, years):
 
 def test_what_a_year_was_spent_on_is_no_stretch_of_years():
     """ "From 2020 on" goes on until today. "In 2020 on the roof" doesn't."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     for said in ("in 2020 on the roof", "from 2020 on the roof", "2020 online"):
         assert ask_actions.years_in(said)[0] == {2020}, said
     assert ask_actions.years_in("from 2019-01-01 to 2021-03-31")[0] == {2019, 2020, 2021} and ask_actions.years_in("on 2020-03-04")[0] == {2020}
@@ -441,7 +444,7 @@ def test_what_a_year_was_spent_on_is_no_stretch_of_years():
 def test_a_long_stretch_of_years_isnt_spelled_out(cl):
     """"Before 2020" is some hundred years; the card and the AI are told of those there was something in."""
     from addon_ai import ask
-    from onenas import db
+    from nasby import db
     _duke(2016, 2022)
     with db.connect() as c:
         assert ask.totals(c, "how much did I pay Duke before 2019?")["years"] == [2016, 2017, 2018]
@@ -453,7 +456,7 @@ def test_a_long_stretch_of_years_isnt_spelled_out(cl):
 def test_a_number_that_isnt_a_year_is_a_word_to_look_for(cl):
     """Every number of four digits was taken for a year, and left out where it couldn't be one."""
     from addon_ai import ask
-    from onenas import db
+    from nasby import db
     _file("Oak/a.pdf", title="Roof, 1450 Oak Street", text_content="1450 Oak Street", amount=100, doc_date="2026-03-01")
     _file("Oak/b.pdf", title="Roof, 1452 Oak Street", text_content="1452 Oak Street", amount=20, doc_date="2026-03-01")
     _file("Oak/c.pdf", title="Deed, Oak Street, 1975", text_content="Oak Street", amount=3, doc_date="1975-03-01")
@@ -527,7 +530,7 @@ GONE = "A file that was on the list isn't there any more"
 
 def test_files_on_the_list_are_changed_whatever_arrives_before_them(cl, monkeypatch):
     """New files that came before them among the first 2,000 pushed them out: "Tagged 0 file(s)", and not a word why."""
-    from onenas import ask_actions
+    from nasby import ask_actions
     monkeypatch.setattr(ask_actions, "LIMIT", 2)
     _dirs("Taxes")
     for text in ("tag everything from State Farm as insurance", "move everything from State Farm into Taxes"):
@@ -590,14 +593,14 @@ def test_ask_says_which_files_on_its_list_it_left_alone(cl, text):
     # a tag may be called that
     ("tag the cards as thanks", "tag", "cards", "thanks"), ("move the notes to Please", "move", "notes", "Please")])
 def test_ask_reads_quotes_and_a_please(text, kind, what, target):
-    from onenas import ask_actions
+    from nasby import ask_actions
     assert ask_actions.parse(text) == {"kind": kind, "what": what, "target": target}
 
 
 @pytest.mark.parametrize("text", ['what is in "Taxes 2024"', 'did you move the bills to "Taxes 2024"?', "How do I move bills to “Taxes”?", 'is "to do" a tag, please',
                                   'move the bills to "Taxes', 'move the bills to ""', 'tag the bills as "a, b"', "thanks", "please", '"Taxes 2024"'])
 def test_a_question_with_quotes_is_still_one(text):
-    from onenas import ask_actions
+    from nasby import ask_actions
     assert ask_actions.parse(text) is None
 
 
@@ -625,8 +628,8 @@ def test_ask_finds_the_folder_that_is_there(cl):
 @pytest.fixture()
 def addresses(monkeypatch):
     """The addresses Nasby goes by, put back as they were at the end."""
-    from onenas import config
-    for attr in ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_API_KEY", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "TRANSCRIBE_KEY", "ONENAS_URL"):
+    from nasby import config
+    for attr in ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_API_KEY", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "TRANSCRIBE_KEY", "NASBY_URL"):
         monkeypatch.setattr(config, attr, getattr(config, attr))
     return config
 
@@ -648,7 +651,7 @@ def test_a_mistyped_address_is_answered_in_words(cl, addresses, url):
 def test_a_key_saved_for_an_address_that_isnt_one_goes_nowhere(cl, addresses):
     """With "http://nas:abc" saved, testing the right address was a server error."""
     good, addresses.IMMICH_API_KEY, addresses.TRANSCRIBE_KEY = addresses.IMMICH_URL, "saved", "saved"
-    from onenas import targets
+    from nasby import targets
     for bad in ("http://nas:abc", "http://[bad", "http:"):
         addresses.IMMICH_URL = addresses.TRANSCRIBE_URL = bad
         assert _ok(cl.post("/api/setup/test", json={"service": "immich", "url": good})) == {"ok": False, "message": "Enter the API key to test this address"}
@@ -667,7 +670,7 @@ def test_a_mistyped_mail_server_is_answered_in_words(cl):
 def test_files_wait_while_the_ais_address_has_a_mistake_in_it(cl, addresses, monkeypatch, url, many):
     """The iPhone app saves the AI's address with the other settings, which took any. With two dots in a row in it, every file
     that was waiting for the AI was marked as one that can't be read, and "Check now" was a server error."""
-    from onenas import config, db, reading, setup
+    from nasby import config, db, reading, setup
     monkeypatch.setattr(config, "AI_PARALLEL", many)
     for i in range(3):
         _file(f"In/{i}.txt", text_content="A bill from Duke, to be paid in March. " * 3, status="extracted")
@@ -686,7 +689,7 @@ def test_files_wait_while_the_ais_address_has_a_mistake_in_it(cl, addresses, mon
 @pytest.fixture()
 def ai_settings(monkeypatch):
     """What the AI goes by, put back as it was at the end."""
-    from onenas import config
+    from nasby import config
     for attr in ("OLLAMA_URL", "OLLAMA_MODEL", "EMBED_MODEL", "VISION_MODEL", "VISION_MODE", "FILING_MODEL", "AI_PARALLEL"):
         monkeypatch.setattr(config, attr, getattr(config, attr))
     return config
@@ -695,7 +698,7 @@ def ai_settings(monkeypatch):
 def test_the_ai_page_is_saved_as_a_whole_or_not_at_all(cl, ai_settings, monkeypatch):
     """A field that can't be used was a server error, after the ones before it were saved and this NAS's own AI was turned off."""
     from addon_ai import local
-    from onenas import db
+    from nasby import db
     monkeypatch.setattr(local, "bring_up", lambda: None)      # looking at the page would start it, and its trouble stays for other tests
     with db.connect() as c:
         db.set_state(c, "ai_local", json.dumps({"on": True, "before": {}}))
@@ -805,7 +808,7 @@ def more(tmp_path, monkeypatch):
     """The same for the add-ons that keep folders: a property's and a business's."""
     reset_db()
     t = client(addons=("rentals", "business"))
-    from onenas import config
+    from nasby import config
     (tmp_path / "nas").mkdir()
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "nas"))
     return t
@@ -903,7 +906,7 @@ def _drop():
 @pytest.fixture()
 def chip(cl, tmp_path, monkeypatch):
     """A NAS with an Intel chip, photo search's own model, and an updater that answers. Its state folder."""
-    from onenas import pictures, updates
+    from nasby import pictures, updates
     st, models = tmp_path / "state", tmp_path / "models"
     st.mkdir()
     models.mkdir()
@@ -918,7 +921,7 @@ def chip(cl, tmp_path, monkeypatch):
 
 
 def _settled():
-    from onenas import pictures
+    from nasby import pictures
     for _ in range(300):
         if not pictures._chip_get["running"]:
             return sorted(os.listdir(pictures.folder()))
@@ -928,7 +931,7 @@ def _settled():
 
 def _updater(st, *statuses):
     """The updater takes what was asked for and builds the worker, with the pages' look every minute after each step: what's here then."""
-    from onenas import pictures
+    from nasby import pictures
     seen = []
     (st / "chip-request").unlink()
     for status in statuses:
@@ -941,7 +944,7 @@ def _updater(st, *statuses):
 @pytest.mark.parametrize("when", [2, 10], ids=["halfway", "as it's done"])
 def test_the_chip_turned_off_during_its_download_leaves_no_model(cl, chip, monkeypatch, when):
     """The download went on and put the model back, 350 MB that nothing uses."""
-    from onenas import pictures
+    from nasby import pictures
     line = Line(monkeypatch, WHOLE, {when: lambda: _ok(cl.post("/api/pictures/chip", json={"on": False}))})
     _ok(cl.post("/api/pictures/chip", json={"on": True}))
     here = _settled()
@@ -958,7 +961,7 @@ def test_the_chip_turned_off_during_its_download_leaves_no_model(cl, chip, monke
 
 def test_turning_the_chip_off_doesnt_download_its_model_again(cl, chip, monkeypatch):
     """While the worker was rebuilt without the chip, the look every minute for a model that's missing fetched it once more."""
-    from onenas import pictures
+    from nasby import pictures
     line = Line(monkeypatch, WHOLE, {})
     _ok(cl.post("/api/pictures/chip", json={"on": True}))
     assert _settled() == ["vision_model.onnx"] and line.sent == 10 and _updater(chip, "openvino") == [["vision_model.onnx"]]
@@ -976,7 +979,7 @@ def test_turning_the_chip_off_doesnt_download_its_model_again(cl, chip, monkeypa
 
 
 def test_a_chip_model_that_didnt_come_is_fetched_once_the_chip_is_built(cl, chip, monkeypatch):
-    from onenas import pictures
+    from nasby import pictures
     Line(monkeypatch, WHOLE, {4: _drop})
     _ok(cl.post("/api/pictures/chip", json={"on": True}))
     assert _settled() == [] and "the line dropped" in pictures._chip_get["error"]
@@ -988,7 +991,7 @@ def test_a_chip_model_that_didnt_come_is_fetched_once_the_chip_is_built(cl, chip
 @pytest.mark.parametrize("when", [None, 4], ids=["here", "still coming"])
 def test_a_worker_that_couldnt_be_built_for_the_chip_leaves_no_model(cl, chip, monkeypatch, when):
     """The page says that nothing changed and offers to try it again, not to turn it off: the 350 MB stayed for good."""
-    from onenas import pictures
+    from nasby import pictures
 
     def failed():
         (chip / "chip-request").unlink(missing_ok=True)
@@ -1014,7 +1017,7 @@ def test_a_worker_that_couldnt_be_built_for_the_chip_leaves_no_model(cl, chip, m
 @pytest.mark.parametrize("which", ["photo search", "search by meaning"])
 def test_a_download_thats_cut_off_leaves_nothing_behind(monkeypatch, tmp_path, which):
     """The part that had come stayed, up to 137 MB, until somebody tried again."""
-    from onenas import meaning, pictures
+    from nasby import meaning, pictures
     want = hashlib.sha256(WHOLE).hexdigest()
     monkeypatch.setattr(pictures, "folder", lambda: tmp_path)
     monkeypatch.setattr(pictures, "MODELS", {"vision": ("one.onnx", len(WHOLE), want), "text": ("two.onnx", len(WHOLE), want)})
@@ -1049,8 +1052,8 @@ class Photos:
     """An Immich with these photos in it, the newest first, three to a page. `away`: who isn't answering, "immich" or "ai", or a page's number."""
     def __init__(self, monkeypatch, names, per=3):
         from addon_ai import ollama
-        from onenas import config
-        from onenas.connectors import immich
+        from nasby import config
+        from nasby.connectors import immich
         self.names, self.per, self.away, self.looked, self.asked = list(names), per, "", 0, 0
         monkeypatch.setattr(config, "PHOTO_CAPTIONS", True)
         monkeypatch.setattr(immich, "enabled", lambda: True)
@@ -1087,7 +1090,7 @@ def _captions(cl):
 
 def _describe(cl, photos, turns=1, batch=2):
     """The job's next turns. After each: what Tasks says of it (its state and number), and how many photos really have no description."""
-    from onenas import db, media_text
+    from nasby import db, media_text
     out = []
     for _ in range(turns):
         with db.connect() as c:
@@ -1161,7 +1164,7 @@ def test_tasks_doesnt_say_done_between_the_photos_of_an_old_album(cl, monkeypatc
 def test_a_number_of_immichs_photos_is_right_whatever_comes_in(cl, monkeypatch):
     """By ones and by the dozen, before it has been through them all and after, with the AI or Immich away at times.
     (The same each time it's run.)"""
-    from onenas import db, media_text
+    from nasby import db, media_text
     said = {"none": 0, "some": 0}
     with db.connect() as c:
         for seed in range(20):
@@ -1211,7 +1214,7 @@ def test_tasks_doesnt_say_done_when_immich_cant_list_a_page(cl, monkeypatch):
 
 
 def test_tasks_says_what_it_knows_of_immichs_photos_when_it_cant_get_on(cl, monkeypatch):
-    from onenas import config, db, media_text
+    from nasby import config, db, media_text
     photos = Photos(monkeypatch, ["a", "b", "c", "d"])
     assert _describe(cl, photos, batch=1) == [("waiting", None, 3)]
     so_far = "1 photo described so far; how many are left isn't known yet"

@@ -48,7 +48,7 @@ def _second_browser():
     """The owner, signed in once more: another browser."""
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
@@ -74,8 +74,9 @@ def test_a_browser_signed_out_from_elsewhere_forgets_what_it_kept(cl):
     # Any request that is turned away: forget, then the sign-in page. Only on the NAS's own answer (it says
     # needs_password: false), not on a 401 from something in front of the NAS that wants a sign-in of its own.
     out = _src("signed-out.ts")
-    assert not re.search(r"^import\b", out, re.M)            # the sign-in page is a small bundle of its own
-    assert '"onenas-offline"' in out and '"onenas-pages-v1"' in out and 'postMessage("signed-out")' in out
+    assert re.findall(r"^import\b.*$", out, re.M) == ['import { FORGET, dropOld, oldSignedOut, tellOld } from "./before";']   # the sign-in page is a small bundle of its own
+    assert not re.search(r"^import\b", _src("before.ts"), re.M)
+    assert '"nasby-offline"' in out and '"nasby-pages-v1"' in out and 'postMessage("signed-out")' in out
     turned = _part(out, "export async function toSignIn(", "\n}")
     assert "if (d?.needs_password === false) await signedOut();" in turned
     assert "if (r.status === 401) { await toSignIn(r);" in _src("dom.ts")
@@ -99,7 +100,7 @@ def test_a_nas_that_has_just_started_makes_no_browser_forget(cl, monkeypatch):
     """Until it has read its settings, a NAS that has just started answers as if it had no password yet and nobody
     were signed in. A browser that is signed in must not empty the files it keeps offline over that."""
     import psycopg
-    from onenas import config, db
+    from nasby import config, db
     connect = db.connect
 
     def just_started(fails):
@@ -133,19 +134,20 @@ def test_signing_out_clears_the_conversation_the_searches_and_the_signature():
     """Signing out left the last Ask conversation, the recent searches and the saved signature in the browser,
     for whoever signed in there next."""
     # where the app keeps the three (if one is renamed, signed-out.ts has to follow)
-    assert 'sessionStorage.setItem("onenas.chat"' in _src("ask.ts")
+    assert 'sessionStorage.setItem("nasby.chat"' in _src("ask.ts")
     assert 'const RECENT = "recentSearches"' in _src("search.ts") and 'ls("sign", ' in _src("pdf.ts")
     assert 'ls("renamePattern", pat.value)' in _src("rename.ts")      # and one more thing somebody typed
     out = _src("signed-out.ts")
-    gone = _part(out, "export async function signedOut(", "\n}")
-    assert 'sessionStorage.removeItem("onenas.chat")' in gone
+    gone = _part(out, "async function forget()", "\n/** Somebody signed out on a page")     # forget() and signedOut()
+    assert 'sessionStorage.removeItem("nasby.chat")' in gone
     # by both names: ls() in dom.ts still reads the ones from before 0.1.0, so an old signature would come back
     assert 'const THEIRS = ["recentSearches", "sign", "renamePattern"]' in out
-    assert 'localStorage.removeItem("onenas." + k); localStorage.removeItem("hub." + k);' in gone
+    assert 'localStorage.removeItem("nasby." + k)' in gone and "await dropOld(THEIRS);" in gone
+    assert 'const PREFIXES = ["onenas.", "hub."];' in _src("before.ts") and "localStorage.removeItem(from + k)" in _src("before.ts")
     # how the app looks in this browser is nobody's secret, and stays
     assert not re.search(r"\.clear\(\)|mode|accent|layout", gone)
     # an answer that is still arriving in Ask as someone signs out doesn't put the conversation back
-    assert gone.index("forgotten = true;") < gone.index('sessionStorage.removeItem("onenas.chat")')
+    assert gone.index("forgotten = true;") < gone.index("await forget();")
     assert "const keepChat = () => { if (forgotten) return; " in _src("ask.ts")
 
 
@@ -153,7 +155,7 @@ def test_signing_out_clears_the_conversation_the_searches_and_the_signature():
 def test_viewers_and_editors_can_open_the_add_on_pages_their_menu_shows():
     """The menu listed the add-ons' pages for a viewer or an editor, but a click on one sent them back to Home:
     the check before a page opens never asked what the add-ons give those accounts."""
-    from onenas import accounts
+    from nasby import accounts
     reset_db()
     client(addons=("recipes",))
     viewer = {"id": 1, "name": "v", "role": "viewer", "rights": frozenset(["addons"]), "folders": []}
@@ -172,7 +174,7 @@ def test_viewers_and_editors_can_open_the_add_on_pages_their_menu_shows():
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -221,7 +223,7 @@ def test_everyone_gets_to_their_own_menu_and_the_options_for_everywhere(cl):
     assert '!less || addonNav().some(n => has(n[0])) ? F({ k: "addons.group",' in form
     # Most people reach this on a phone. The names, their groups and the arrows didn't fit on one line there: the
     # tick boxes shrank to nothing and couldn't be seen
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css")) as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css")) as f:
         css = f.read()
     assert ".menuitem input{flex:none}" in css
     # (by the width of the list itself: in Settings, beside its own list of sections, it is as narrow in a window twice as wide)
@@ -264,7 +266,7 @@ def test_a_page_the_owner_locked_off_comes_back_when_the_lock_is_lifted(cl):
 # ---------------------------------------------------------------- the results page's two menus
 def _row(rel, **cols):
     """A file Nasby has read, as a row of its index (nothing is put on the disk: these tests only search)."""
-    from onenas import db
+    from nasby import db
     keys = ["path", "name", "ext", "status", "size", *cols]
     vals = [rel, os.path.basename(rel), os.path.splitext(rel)[1].lower(), "done", 100, *cols.values()]
     with db.connect() as c:
@@ -426,7 +428,7 @@ def test_signing_in_opens_the_page_the_link_was_for(cl):
     """A link into Nasby (an alert's, a bookmark) landed on Home when the person had to sign in first, and so did
     anyone whose sign-in ran out in the middle of work: every way of signing in went to plain "/"."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     r = TestClient(api.app).get("/", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/login"      # no # part of its own: the browser keeps the link's
     login = _src("login.ts")

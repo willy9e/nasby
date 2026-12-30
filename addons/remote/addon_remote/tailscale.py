@@ -1,7 +1,7 @@
 """Tailscale, asked through the socket its program listens on (its "LocalAPI", which its own apps use).
 It answers whoever runs as the same user as it does, so both containers run as PUID (compose.tailscale.json).
 
-What Nasby sets up there: a machine named onenas; https on its .ts.net name, passed on to the web
+What Nasby sets up there: a machine named nasby; https on its .ts.net name, passed on to the web
 container; http sent to https. Nothing public (Tailscale's Funnel stays off)."""
 import http.client
 import json
@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-log = logging.getLogger("onenas.remote")
+log = logging.getLogger("nasby.remote")
 WEB = os.environ.get("REMOTE_WEB", "http://web:8080")         # Nasby, inside Docker
 
 

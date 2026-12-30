@@ -15,7 +15,7 @@ SECRET = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own."""
-    from onenas import activity, config, memo
+    from nasby import activity, config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -27,7 +27,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -39,7 +39,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x"):
     """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -48,7 +48,7 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
@@ -56,7 +56,7 @@ def _rows(sql, *a):
 def _account(cl, name, level="editor"):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": SECRET, "level": level, "everything": True}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -98,7 +98,7 @@ def test_a_file_thats_read_from_further_in_is_in_the_activity_log(cl, asked, sen
 def test_a_film_is_one_line_and_what_an_app_asks_to_hear_of_a_file_is_none(cl, monkeypatch):
     """What the pages and the iPhone app ask is as it was: a film that plays is one line, hours long as it is, a file opened again later is
     another, and the one byte that the app asks for to hear whether a file is still as it was (bytes=1-1) is nobody opening it."""
-    from onenas import activity
+    from nasby import activity
     i = _file("Movies/Film.mp4", LETTER)
     for _ in range(3):
         r = cl.get(f"/api/file/{i}", headers={"Range": "bytes=1-1"})
@@ -122,7 +122,7 @@ def test_a_film_is_one_line_and_what_an_app_asks_to_hear_of_a_file_is_none(cl, m
 def test_a_shared_file_thats_read_from_further_in_is_in_the_activity_log(cl):
     """The same through a share link: whoever has the link asked for the file from its second byte on, and the log had no line."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     i = _file("Papers/deed.txt", LETTER)
     link = cl.post("/api/shares", json={"item_id": i, "days": 7}).json()["url"].split("testserver")[-1]
     anon = TestClient(api.app)
@@ -156,7 +156,7 @@ def test_no_file_is_sent_for_a_number_that_the_log_cant_read(cl, written):
     """The addresses that send a file take its number in plain figures, as the log reads it: a file of one's own, one in a shared album and
     one through a share link. Written any other way it's no address of Nasby's."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     i = _file("Papers/deed.txt", LETTER)
     link = cl.post("/api/shares", json={"item_id": i, "days": 7}).json()["url"].split("testserver")[-1]
     aid = cl.post("/api/albums", json={"name": "House", "items": [i]}).json()["id"]
@@ -187,7 +187,7 @@ def test_a_file_thats_opened_in_a_shared_album_is_in_the_activity_log(cl):
 
 # ---------------------------------------------------------------- the folders that Settings names
 def _scan(sub=None):
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c, sub)
 
@@ -200,7 +200,7 @@ def test_a_folder_that_settings_names_is_named_there_by_its_new_place(cl, way):
     """Settings names the folders that are copied off site, and the Library's, by their paths. One that got another name or another
     place in Browse, or that's in a folder that did, was named there by its old path: it wasn't copied off site any more until
     somebody chose it again, and the Library had lost what's in it."""
-    from onenas import db, library, offsite_files
+    from nasby import db, library, offsite_files
     for f in ("Media/Films/Heat (1995).mkv", "Media/Shows/Lost/s01e01.mkv", "Media/Read aloud/Emma/01.mp3", "Papers/will.pdf", "Books/Emma.epub",
               "Media/Comics /Asterix.cbz"):                    # (a name with a space at its end, as a folder made over the network can have)
         _write(f)
@@ -263,7 +263,7 @@ def test_a_library_folder_in_somebodys_private_folder_isnt_the_households_there(
 # ---------------------------------------------------------------- Ask
 def _garden(*names):
     """Files that "garden" finds, by their numbers."""
-    from onenas import db
+    from nasby import db
     ids = [_file(f"Shared/{n}.txt", b"garden") for n in names]
     with db.connect() as c:
         c.execute("UPDATE items SET title = 'Garden ' || name, text_content = 'What grows in the garden' WHERE id = ANY(%s)", (ids,))
@@ -278,7 +278,7 @@ def test_undo_says_how_many_files_were_changed_since(cl, text, col, was, now, by
     they are, and its answer had no word of it: the page said of all four that they were changed since. The first is the only one that was,
     and it's counted now. Of the others nothing is said: the page knows how many files it had changed, and whoever else undoes a change by
     its number isn't told that it was about a file they can't see."""
-    from onenas import db
+    from nasby import db
     back, changed, private, hidden, trashed = ids = _garden("beds", "trees", "pond", "shed", "weeds")
     kim, ann = _account(cl, "kim"), _account(cl, "ann")
     done = kim.post("/api/ask/apply", json={"text": text, "ids": ids}).json()
@@ -306,7 +306,7 @@ def test_smart_and_keyword_in_a_chosen_order_says_these_are_matches_by_words(cl,
     """ "Smart + keyword" in a chosen order (an account's usual order comes with every search) lists the files with the words in
     them and leaves out what only the meaning finds, and it didn't say so. "Smart only" does, in the same place. Only while
     search by meaning is on: without it, "Smart + keyword" is by words in any order."""
-    from onenas import config, db, reading
+    from nasby import config, db, reading
     monkeypatch.setattr(reading, "embed", lambda text, kind="document": [1.0] + [0.0] * (config.EMBED_DIM - 1))
     monkeypatch.setattr(reading, "can_embed", lambda: True)
     with db.connect() as c:             # five files that were read for their meaning, and two with the word in their names
@@ -339,7 +339,7 @@ def test_apply_says_why_a_rule_files_nothing(cl):
     """ "Apply to existing files" for a rule whose folder takes no files any more, the Trash or a folder that was locked since,
     answered that so many files match and sent nothing to Review, without a word why. It says so now, in the words that typing
     such a folder into a rule gets. An account that isn't told of a locked folder isn't told of it this way either."""
-    from onenas import rules
+    from nasby import rules
     _file("In/flyer from the school.pdf"), _file("In/flyer from the club.pdf")
     os.makedirs(_full("Vault/Flyers")), os.makedirs(_full("Kept"))
     flyers = {"name": "Flyers", "field": "name", "match_type": "contains", "pattern": "flyer", "add_tags": ["flyer"]}
@@ -350,7 +350,7 @@ def test_apply_says_why_a_rule_files_nothing(cl):
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200            # locked since
     assert apply(cl, rid) == {**none, "why": "That's in a locked folder"}
     admin = _account(cl, "sam", "admin")
-    assert admin.get("/api/rules").json() == [] and apply(admin, rid) == none
+    assert admin.get("/api/rules").json() == [] and apply(admin, rid) == {"detail": "Not Found"}      # as for no rule at all
     # one that an older Nasby saved with a folder in the Trash: that's no secret, and whoever runs Nasby is told
     old = _rows("INSERT INTO rules (name, field, match_type, pattern, target_folder) VALUES ('Old flyers', 'name', 'contains', 'flyer', '_to_delete/flyers') RETURNING id")[0]["id"]
     rules.invalidate()
@@ -368,7 +368,7 @@ def test_apply_says_why_a_rule_files_nothing(cl):
 def _meanwhile(monkeypatch, moment, send):
     """Somebody else's request, just when Review's views were read ("read") or are about to be written back ("written"). That goes on
     when `send` has its answer, or waits for this. Gives what tells the answer: its status, and what's in it."""
-    from onenas import db
+    from nasby import db
     read, write, others, answers = db.get_state, db.set_state, [], []
 
     def now(key):
@@ -441,11 +441,11 @@ def test_a_view_saved_while_a_settings_file_is_loaded_is_there_and_so_are_the_fi
 
 # ---------------------------------------------------------------- the tests themselves
 def test_what_was_counted_for_one_test_isnt_kept_for_the_next(monkeypatch):
-    """Without ONENAS_TESTS=1, which a database with "test" in its name does without, Nasby keeps what it has counted for a while, as on a
+    """Without NASBY_TESTS=1, which a database with "test" in its name does without, Nasby keeps what it has counted for a while, as on a
     NAS. Each test gets a new database (reset_db), and what had been counted in the last one was still there for it: test_round19 heard of
     another test's files from Tasks that way, and test_analytics from Analytics."""
-    from onenas import db
-    monkeypatch.delenv("ONENAS_TESTS", raising=False)
+    from nasby import db
+    monkeypatch.delenv("NASBY_TESTS", raising=False)
     for n in (3, 1):
         reset_db()
         cl = client(addons=())

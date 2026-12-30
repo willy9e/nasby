@@ -8,14 +8,14 @@ from conftest import reset_db, client
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
 def _fresh():
     """A signed-in client on an empty database, with no S2a folder (nor one in the Trash or among the originals)."""
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     db.init(); config.invalidate()
     for base in ("", "_to_delete", "_originals"):
         shutil.rmtree(os.path.join(_root(), base, "S2a"), ignore_errors=True)
@@ -24,7 +24,7 @@ def _fresh():
 
 def _file(rel, body=b"x"):
     """A file on the disk and in the index. Returns its id."""
-    from onenas import db
+    from nasby import db
     full = os.path.join(_root(), rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -42,7 +42,7 @@ def _names(rel):
 def _setup():
     """Five files in S2a/Downloads, each with a suggestion waiting (as tests/test_review.py has them)."""
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     db.init(); config.invalidate()
     shutil.rmtree(f"{_root()}/S2a", ignore_errors=True); os.makedirs(f"{_root()}/S2a/Downloads")
     c = db.connect()
@@ -64,7 +64,7 @@ def _waiting(cl):
 
 # ---------------------------------------------------------------- one decision at a time
 def test_approve_twice_at_once_moves_the_file_once(monkeypatch):
-    from onenas import db, organize
+    from nasby import db, organize
     _setup()
     cl = client()
     a = _waiting(cl)["S2a/Downloads/a.pdf"]["id"]
@@ -96,7 +96,7 @@ def test_approve_twice_at_once_moves_the_file_once(monkeypatch):
 
 def test_a_decision_that_fails_leaves_the_suggestion_free():
     """The lock goes with the decision, also when nothing came of it: the next one isn't turned away."""
-    from onenas import db, organize
+    from nasby import db, organize
     import pytest
     _setup()
     cl = client()
@@ -119,7 +119,7 @@ def test_a_decision_that_fails_leaves_the_suggestion_free():
 
 # ---------------------------------------------------------------- a rule made while a page is open
 def test_a_page_read_before_a_rule_cant_send_files_where_the_rule_points():
-    from onenas import db, organize
+    from nasby import db, organize
     c = _setup()
     cl = client()
     page = _waiting(cl)                                     # what a Review page shows, read before the rule
@@ -195,7 +195,7 @@ def _other_drive(monkeypatch):
 
 def _fills_up(monkeypatch):
     """The disk a file is copied to fills up when half of it is there."""
-    from onenas import organize
+    from nasby import organize
 
     def copy(src, dst):
         data = open(src, "rb").read()
@@ -207,7 +207,7 @@ def _fills_up(monkeypatch):
 
 def _keep_original(rel):
     """The original of a scan goes out of the way, and its searchable copy is put beside its place (organize.set_aside)."""
-    from onenas import db, organize
+    from nasby import db, organize
     stem, ext = os.path.splitext(rel)
     with db.connect() as c, organize.set_aside(c, rel, f"_originals/{rel}", f"{stem} searchable{ext}") as aside:
         open(f"{_root()}/{aside['target']}", "wb").write(b"%PDF")
@@ -216,7 +216,7 @@ def _keep_original(rel):
 
 def _carry(src, dst):
     """A move by itself, without a word about it anywhere (organize._transfer)."""
-    from onenas import organize
+    from nasby import organize
     organize._transfer(f"{_root()}/{src}", f"{_root()}/{dst}", os.path.join(_root(), os.path.dirname(dst), organize.TMP + "0"))
 
 
@@ -251,7 +251,7 @@ def test_a_move_to_another_drive_that_stops_half_way_leaves_no_cut_off_file(monk
     # with room again a second try brings the whole file, under its own name and not as "report (2).pdf"
     assert cl.post("/api/fs/move", json={"item_ids": [i], "to": "S2a/Other"}).json() == {"moved": 1, "errors": []}
     assert open(f"{_root()}/S2a/Other/report.pdf", "rb").read() == body and not os.path.exists(f"{_root()}/S2a/Here/report.pdf")
-    assert not [n for n in _names("S2a/Other") if "(2)" in n or ".onenas-" in n]
+    assert not [n for n in _names("S2a/Other") if "(2)" in n or ".nasby-" in n]
     assert cl.get(f"/api/items/{i}").json()["path"] == "S2a/Other/report.pdf"
     assert _keep_original("S2a/Other/scan.pdf") == "_originals/S2a/Other/scan.pdf"
     assert _names("_originals/S2a/Other") == ["scan.pdf"] and not os.path.exists(f"{_root()}/S2a/Other/scan.pdf")
@@ -262,7 +262,7 @@ def test_a_move_to_another_drive_that_stops_half_way_leaves_no_cut_off_file(monk
 
 
 def test_a_folder_moved_to_another_drive_arrives_whole_or_not_at_all(monkeypatch):
-    from onenas import organize
+    from nasby import organize
     cl = _fresh()
     inside = ["Sub/c.txt", "a.txt", "b.txt"]
     ids = [_file(f"S2a/Here/Box/{n}", b"x" * 4000) for n in inside]
@@ -333,7 +333,7 @@ def test_a_folder_moved_to_another_drive_arrives_whole_or_not_at_all(monkeypatch
 
 def test_a_move_that_cant_take_the_original_away_leaves_one_copy_not_two(monkeypatch):
     """A drive that can only be read, or a network drive whose account may not delete: copying from it works."""
-    from onenas import organize
+    from nasby import organize
     cl = _fresh()
     i = _file("S2a/Other/report.pdf", b"report"); _file("S2a/Other/Box/a.txt"); _file("S2a/Other/Box/Sub/b.txt")
     os.makedirs(f"{_root()}/S2a/Here")
@@ -373,7 +373,7 @@ def test_a_move_that_cant_take_the_original_away_leaves_one_copy_not_two(monkeyp
 
 
 def test_what_is_saved_into_a_folder_while_its_being_copied_isnt_lost(monkeypatch):
-    from onenas import organize
+    from nasby import organize
     cl = _fresh()
     ids = [_file(f"S2a/Here/Camera/{n}.jpg", n.encode() * 100) for n in "abc"]
     os.makedirs(f"{_root()}/S2a/Here/Camera/Empty"); os.symlink("a.jpg", f"{_root()}/S2a/Here/Camera/link")
@@ -483,7 +483,7 @@ def test_a_drive_that_doesnt_take_a_files_rights_still_gets_the_file(monkeypatch
 
 
 def test_a_file_copied_to_another_drive_never_lands_on_one_that_took_its_name(monkeypatch):
-    from onenas import organize
+    from nasby import organize
     _fresh()
     _file("S2a/Here/a.txt", b"mine")
     os.makedirs(f"{_root()}/S2a/Other")
@@ -588,14 +588,14 @@ def _in_trash(cl):
 
 
 def _indexed(like):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return sorted(r["path"] for r in c.execute("SELECT path FROM items WHERE path LIKE %s", (like,)))
 
 
 def _scan():
     """What the worker does when a scan was asked for."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         scanner.scan(c, "S2a")
 
@@ -606,7 +606,7 @@ def _move_from(cl, path):
 
 
 def test_undo_brings_back_a_folder_that_was_moved_to_the_trash():
-    from onenas import db
+    from nasby import db
     cl = _fresh()
     _file("S2a/Box/a.txt"); _file("S2a/Box/Sub/b.txt"); _file("S2a/Boxes/c.txt")
     assert cl.post("/api/fs/trash", json={"folders": ["S2a/Box"]}).json() == {"trashed": 1, "errors": []}
@@ -640,7 +640,7 @@ def test_undo_brings_back_a_folder_that_was_moved_to_the_trash():
 
 def test_undo_puts_a_folder_that_was_put_back_into_the_trash_again(monkeypatch):
     import json, time
-    from onenas import config, db, files
+    from nasby import config, db, files
     cl = _fresh()
     _file("S2a/B_x/a.txt"); _file("S2a/B_x/Sub/b.txt")
     _file("S2a/B_xes/c.txt"); _file("S2a/Box/d.txt")                                 # neighbours with names much like it
@@ -703,7 +703,7 @@ def test_undo_leaves_a_folder_alone_that_took_the_place_of_a_file():
 
 def test_undo_moves_a_folder_between_drives_too(monkeypatch):
     """A folder on another drive is copied to the Trash and back, and a copy that stops half way loses nothing."""
-    from onenas import storage
+    from nasby import storage
     cl = _fresh()
     body = b"0123456789" * 1000
     _file("S2a/Other/Box/a.bin", body); _file("S2a/Other/Box/Sub/b.bin", body)
@@ -731,7 +731,7 @@ def test_undo_moves_a_folder_between_drives_too(monkeypatch):
 
 def test_a_file_brought_back_from_the_trash_by_undo_is_listed_at_once(monkeypatch):
     import json
-    from onenas import config, db
+    from nasby import config, db
     cl = _fresh()
     i = _file("S2a/Docs/letter.txt", b"dear")
     assert cl.post("/api/fs/trash", json={"item_ids": [i]}).json() == {"trashed": 1, "errors": []}

@@ -31,7 +31,7 @@ def _src(name):
 
 
 def _rows(sql, *params):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, params).fetchall()
 
@@ -44,7 +44,7 @@ def _file(rel, **cols):
 
 def _put_back(monkeypatch, *names):
     """Settings the test is going to save: they stay in this process, so they're set as they were when it's over."""
-    from onenas import config
+    from nasby import config
     for name in names:
         monkeypatch.setattr(config, name, getattr(config, name))
 
@@ -52,7 +52,7 @@ def _put_back(monkeypatch, *names):
 # ---------------------------------------------------------------- the settings file
 def _made(**parts):
     """A settings file with these parts only, as if written by hand."""
-    return {"format": "onenas-settings", "version": 1, **parts}
+    return {"format": "nasby-settings", "version": 1, **parts}
 
 
 def _export(cl, **body):
@@ -86,7 +86,7 @@ def _bells(cl):
 
 def _look():
     """One look, as the worker takes every five minutes: what the watched searches tell, by title and names."""
-    from onenas import db, notify
+    from nasby import db, notify
     with db.connect() as c:
         return [m[:2] for m in notify.watch_alerts(c)]
 
@@ -172,7 +172,7 @@ def test_with_the_rentals_addon_a_files_properties_load_as_before():
 def _quiet(cl):
     """The same session, where a mistake of Nasby's own comes back as the "Internal Server Error" a browser would get."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     q = TestClient(api.app, raise_server_exceptions=False)
     q.cookies.update(cl.cookies)
     return q
@@ -193,14 +193,14 @@ def test_parts_that_arent_a_list_of_names_get_a_sentence(cl, parts):
 
 
 def test_parts_that_are_left_out_still_mean_all_of_them(cl):
-    f = _made(rules=RULES, saved_searches=[{"name": "Bills", "params": {"q": "bill"}}], browser={"onenas.theme": "dark"})
+    f = _made(rules=RULES, saved_searches=[{"name": "Bills", "params": {"q": "bill"}}], browser={"nasby.theme": "dark"})
     assert _load(cl, f, parts=["saved_searches", "widgets"]) == {"done": {"saved_searches": 1}, "not_loaded": {}, "browser": None}
     assert _rows("SELECT name FROM rules") == []                       # only the part that was asked for; one this Nasby doesn't know is passed over
-    assert _load(cl, f, parts=["browser"]) == {"done": {}, "not_loaded": {}, "browser": {"onenas.theme": "dark"}}
+    assert _load(cl, f, parts=["browser"]) == {"done": {}, "not_loaded": {}, "browser": {"nasby.theme": "dark"}}
     for parts in ({}, {"parts": None}, {"parts": []}):                 # as the web app and the iPhone app send it: without any
         _rows("DELETE FROM rules RETURNING id")
         r = _load(cl, f, **parts)
-        assert r["done"]["rules"] == 1 and r["browser"] == {"onenas.theme": "dark"}, parts
+        assert r["done"]["rules"] == 1 and r["browser"] == {"nasby.theme": "dark"}, parts
 
 
 CUT = "\ud83d"             # half a character: the first half of an emoji, as text cut off in the middle of one ends
@@ -252,7 +252,7 @@ def test_a_passphrase_with_half_a_character_gets_a_sentence(cl):
 def test_lists_within_lists_without_end_arent_loaded(cl):
     """A saved search that looks for a list in a list in a list, three thousand deep, was loaded. From then on the list of
     the saved searches was an "Internal Server Error"."""
-    q, deep = _quiet(cl), lambda n: '{"format": "onenas-settings", "version": 1, "saved_searches": [{"name": "s", "params": {"q": %s}}]}' % ("[" * n + "]" * n)
+    q, deep = _quiet(cl), lambda n: '{"format": "nasby-settings", "version": 1, "saved_searches": [{"name": "s", "params": {"q": %s}}]}' % ("[" * n + "]" * n)
     for path in ("restore", "preview"):
         r = q.post(f"/api/config-backup/{path}", json={"file": deep(3000), "password": TEST_PASSWORD})
         assert r.status_code == 400 and r.json()["detail"] == (
@@ -269,36 +269,36 @@ def test_good_files_load_as_before(cl):
     song = _file("Y4/Müsik/Ünïcödé 🎵.mp3")
     f = _made(rules=[{"name": "Счета 🧾", "pattern": "счёт", "add_tags": ["税金"]}], saved_searches=[{"name": "Rechnungen", "params": {"q": "größe 😀"}}],
               playlists=[{"name": "Road trip 🚗", "songs": ["Y4/Müsik/Ünïcödé 🎵.mp3", "Y4/gone.mp3", 5]}, {"name": "Empty", "songs": None}, {"name": "Bare"}],
-              play_positions=[{"path": "Y4/Müsik/Ünïcödé 🎵.mp3", "position": 12.5, "duration": 300}], browser={"onenas.theme": "dark 🌙"})
+              play_positions=[{"path": "Y4/Müsik/Ünïcödé 🎵.mp3", "position": 12.5, "duration": 300}], browser={"nasby.theme": "dark 🌙"})
     plan = _preview(cl, f)
     assert (plan["rules"], plan["playlists"], plan["files_found"]) == ({"in_file": 1, "add": 1}, {"in_file": 3, "add": 3}, {"of": 2, "found": 1})
     # as text with every character written out as its number, which is how json.dumps and a browser's JSON.stringify send an emoji
     r = cl.post("/api/config-backup/restore", content=json.dumps({"file": json.dumps(f), "password": TEST_PASSWORD}).encode(),
                 headers={"Content-Type": "application/json"})
     assert r.status_code == 200 and r.json() == {"done": {"settings": 0, "rules": 1, "saved_searches": 1, "playlists": 3, "play_positions": 1},
-                                                 "not_loaded": {}, "browser": {"onenas.theme": "dark 🌙"}}, r.text
+                                                 "not_loaded": {}, "browser": {"nasby.theme": "dark 🌙"}}, r.text
     assert _rows("SELECT name, add_tags FROM rules") == [{"name": "Счета 🧾", "add_tags": ["税金"]}]
     assert _rows("SELECT params FROM saved_searches") == [{"params": {"q": "größe 😀"}}]
     assert _rows("SELECT p.name, pi.item_id FROM playlists p LEFT JOIN playlist_items pi ON pi.playlist_id = p.id ORDER BY p.id") == [
         {"name": "Road trip 🚗", "item_id": song}, {"name": "Empty", "item_id": None}, {"name": "Bare", "item_id": None}]
     # and the file Nasby makes of it loads into itself again
-    again = _export(cl, browser={"onenas.theme": "dark 🌙"})
+    again = _export(cl, browser={"nasby.theme": "dark 🌙"})
     assert _load(cl, again, replace=True) == {"done": {"settings": 0, "rules": 1, "saved_searches": 1, "review_views": 0, "playlists": 3, "play_positions": 0,
                                                        "locked_folders": 0},            # its own file says which folders are locked: none
-                                              "not_loaded": {}, "browser": {"onenas.theme": "dark 🌙"}}
+                                              "not_loaded": {}, "browser": {"nasby.theme": "dark 🌙"}}
 
 
 def test_half_a_character_in_the_look_is_left_out_by_itself(cl):
     """How Nasby looks in a browser isn't kept on the NAS: it goes back to the page. With half a character in one of its
     choices the whole file was loaded, and then the answer couldn't be written: "Internal Server Error"."""
-    f = _made(rules=RULES, browser={"onenas.theme": "dark", "onenas.view": "grid" + CUT, "onenas.sort": "a\x00b"})
+    f = _made(rules=RULES, browser={"nasby.theme": "dark", "nasby.view": "grid" + CUT, "nasby.sort": "a\x00b"})
     r = _quiet(cl).post("/api/config-backup/restore", json={"file": json.dumps(f), "password": TEST_PASSWORD})
     assert r.status_code == 200 and r.json() == {"done": {"settings": 0, "rules": 1, "saved_searches": 0, "playlists": 0, "play_positions": 0},
-                                                 "not_loaded": {}, "browser": {"onenas.theme": "dark"}}, (r.status_code, r.text[:200])
+                                                 "not_loaded": {}, "browser": {"nasby.theme": "dark"}}, (r.status_code, r.text[:200])
     # nor does such a choice get into a file
-    made = _quiet(cl).post("/api/config-backup/export", content=b'{"browser": {"onenas.theme": "dark", "onenas.view": "grid\\ud83d"}}',
+    made = _quiet(cl).post("/api/config-backup/export", content=b'{"browser": {"nasby.theme": "dark", "nasby.view": "grid\\ud83d"}}',
                            headers={"Content-Type": "application/json"})
-    assert made.status_code == 200 and made.json()["browser"] == {"onenas.theme": "dark"}
+    assert made.status_code == 200 and made.json()["browser"] == {"nasby.theme": "dark"}
 
 
 @pytest.mark.parametrize("much", ["NaN", "1e999", "-1e999", "[1, NaN]", '{"a": 1e999}'])
@@ -307,20 +307,20 @@ def test_a_number_that_cant_be_kept_costs_only_itself(cl, monkeypatch, much):
     it. Where a setting is a whole number it was left out already. In the place of any other setting it ended loading the
     file in a bare "Internal Server Error", and as the day the file was made even looking at it."""
     _put_back(monkeypatch, "MUSIC_FOLDER")
-    q, f = _quiet(cl), '{"format": "onenas-settings", "version": 1, "made": %s, "onenas": %s, "settings": {"about": %s, "exclude_patterns": %s, "music_folder": "Tunes"}}' % ((much,) * 4)
+    q, f = _quiet(cl), '{"format": "nasby-settings", "version": 1, "made": %s, "nasby": %s, "settings": {"about": %s, "exclude_patterns": %s, "music_folder": "Tunes"}}' % ((much,) * 4)
     r = q.post("/api/config-backup/preview", json={"file": f})
     assert r.status_code == 200, r.text[:200]
-    assert (r.json()["made"], r.json()["onenas"], r.json()["settings"]) == (None, None, {"in_file": 1, "change": ["music_folder"], "skipped": ["about", "exclude_patterns"]})
+    assert (r.json()["made"], r.json()["nasby"], r.json()["settings"]) == (None, None, {"in_file": 1, "change": ["music_folder"], "skipped": ["about", "exclude_patterns"]})
     r = q.post("/api/config-backup/restore", json={"file": f, "password": TEST_PASSWORD})
     assert r.status_code == 200 and r.json()["done"]["settings"] == 1, (r.status_code, r.text[:200])
     assert _rows("SELECT value FROM settings WHERE key = ANY(%s)", ["about", "exclude_patterns", "music_folder"]) == [{"value": "Tunes"}]
     # what Nasby writes there itself is passed on as before
-    plan = _preview(cl, _made(made="2026-12-20T10:00:00+00:00", onenas="0.24.0"))
-    assert (plan["made"], plan["onenas"]) == ("2026-12-20T10:00:00+00:00", "0.24.0")
+    plan = _preview(cl, _made(made="2026-12-20T10:00:00+00:00", nasby="0.24.0"))
+    assert (plan["made"], plan["nasby"]) == ("2026-12-20T10:00:00+00:00", "0.24.0")
 
 
 # ---------------------------------------------------------------- Settings: addresses
-ADDRESSES = ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "ONENAS_URL", "NOTIFY_PROVIDER", "NOTIFY_URL", "NTFY_URL")
+ADDRESSES = ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "TRANSCRIBE_URL", "NASBY_URL", "NOTIFY_PROVIDER", "NOTIFY_URL", "NTFY_URL")
 
 
 @pytest.mark.parametrize("key, typed, said", [
@@ -328,7 +328,7 @@ ADDRESSES = ("OLLAMA_URL", "OLLAMA_MODEL", "IMMICH_URL", "IMMICH_PUBLIC_URL", "T
     ("immich_url", "192.168.1.20:228e", "Immich's address isn't one Nasby can use. It should look like http://192.168.1.20:2283"),
     ("immich_public_url", "http://[192.168.1.20:2283", "The address you open Immich at isn't one Nasby can use. It should look like http://192.168.1.20:2283"),
     ("transcribe_url", "htp://192.168.1.20:8000/v1", "The speech-to-text server's address isn't one Nasby can use. It should look like http://192.168.1.20:8000/v1"),
-    ("onenas_url", "http://my nas:8484", "The address you open Nasby at isn't one Nasby can use. It should look like http://192.168.1.10:8484"),
+    ("nasby_url", "http://my nas:8484", "The address you open Nasby at isn't one Nasby can use. It should look like http://192.168.1.10:8484"),
     ("notify_url", "http:/ntfy.sh/my-nas", "The topic or webhook address for alerts isn't one Nasby can use. It should look like https://ntfy.sh/my-nas-8f3k2"),
     ("ntfy_url", "https://ntfy..sh/my-nas", "The ntfy topic's address isn't one Nasby can use. It should look like https://ntfy.sh/my-nas-8f3k2")],
     ids=lambda v: v if v.endswith("_url") else "")
@@ -336,7 +336,7 @@ def test_settings_refuses_a_new_address_that_cant_be_one(cl, monkeypatch, key, t
     """An address with a slip of the finger in it, two dots in a row say, was saved without a word when it came through
     Settings, which is how the iPhone app sends the AI's too (the AI page refuses it). What's asked there only failed
     later. The other fields sent with it aren't saved either, as with any field that's refused."""
-    from onenas import config
+    from nasby import config
     _put_back(monkeypatch, *ADDRESSES)
     was = (config.current(key), config.OLLAMA_MODEL)
     r = cl.put("/api/settings", json={"ollama_model": "other", key: typed})
@@ -347,14 +347,14 @@ def test_settings_refuses_a_new_address_that_cant_be_one(cl, monkeypatch, key, t
 
 def test_settings_takes_the_addresses_it_took_before(cl, monkeypatch):
     """None at all, one typed without http://, a webhook with a name and password in it, and a name that only this network knows."""
-    from onenas import config, db, setup
+    from nasby import config, db, setup
     _put_back(monkeypatch, *ADDRESSES)
-    r = cl.put("/api/settings", json={"ollama_url": "", "immich_url": "192.168.1.30:2283/", "immich_public_url": "photos.example.com", "onenas_url": "nas.local:8484",
+    r = cl.put("/api/settings", json={"ollama_url": "", "immich_url": "192.168.1.30:2283/", "immich_public_url": "photos.example.com", "nasby_url": "nas.local:8484",
                                       "transcribe_url": " mac-mini:8000/v1 ", "notify_provider": "webhook", "notify_url": "https://me:secret@hooks.example.com/alerts?to=my phone",
                                       "ntfy_url": "ntfy.sh/my-nas-8f3k2"})
     assert r.status_code == 200, r.text
     v = r.json()["values"]
-    assert [v[k] for k in ("ollama_url", "immich_url", "immich_public_url", "onenas_url", "transcribe_url", "notify_url", "ntfy_url")] == [
+    assert [v[k] for k in ("ollama_url", "immich_url", "immich_public_url", "nasby_url", "transcribe_url", "notify_url", "ntfy_url")] == [
         "", "http://192.168.1.30:2283", "https://photos.example.com", "http://nas.local:8484", "http://mac-mini:8000/v1",
         "https://me:secret@hooks.example.com/alerts?to=my phone", "https://ntfy.sh/my-nas-8f3k2"]
     # One that can't be one and is here already, saved before or set in .env: its page sends it along with every Save,
@@ -362,7 +362,7 @@ def test_settings_takes_the_addresses_it_took_before(cl, monkeypatch):
     with db.connect() as c:
         setup._save(c, "notify_url", "http://192.168.1..5/alerts")
         setup._reload(c)
-    r = cl.put("/api/settings", json={"notify_url": "http://192.168.1..5/alerts", "notify_digest_hour": 7, "onenas_url": "http://nas.local:8484"})
+    r = cl.put("/api/settings", json={"notify_url": "http://192.168.1..5/alerts", "notify_digest_hour": 7, "nasby_url": "http://nas.local:8484"})
     assert r.status_code == 200 and r.json()["values"]["notify_digest_hour"] == 7, r.text
     monkeypatch.setattr(config, "NOTIFY_DIGEST_HOUR", 8)
     # and another one that can't be one is refused there too
@@ -371,13 +371,13 @@ def test_settings_takes_the_addresses_it_took_before(cl, monkeypatch):
 
 def test_a_settings_file_doesnt_bring_one_in_either(cl, monkeypatch):
     """One made where such an address had been saved took it along, and it went over the good one here without a word."""
-    from onenas import config, db, setup
+    from nasby import config, db, setup
     _put_back(monkeypatch, *ADDRESSES)
     good, bad = "http://192.168.1.20:11434", "http://192.168.1..20:11434"
     assert cl.put("/api/settings", json={"ollama_url": good}).status_code == 200
-    f = _made(settings={"ollama_url": bad, "immich_url": "http://192.168.1.30:2283", "onenas_url": "http://nas:84b4"})
-    assert _preview(cl, f)["settings"] == {"in_file": 1, "change": ["immich_url"], "skipped": ["ollama_url", "onenas_url"]}         # "1 will change, 2 not used here"
-    assert _load(cl, f)["done"]["settings"] == 1 and (config.OLLAMA_URL, config.IMMICH_URL, config.ONENAS_URL) == (good, "http://192.168.1.30:2283", "")
+    f = _made(settings={"ollama_url": bad, "immich_url": "http://192.168.1.30:2283", "nasby_url": "http://nas:84b4"})
+    assert _preview(cl, f)["settings"] == {"in_file": 1, "change": ["immich_url"], "skipped": ["ollama_url", "nasby_url"]}         # "1 will change, 2 not used here"
+    assert _load(cl, f)["done"]["settings"] == 1 and (config.OLLAMA_URL, config.IMMICH_URL, config.NASBY_URL) == (good, "http://192.168.1.30:2283", "")
     # where it's what is here already, nothing would change
     with db.connect() as c:
         setup._save(c, "ollama_url", bad)
@@ -415,7 +415,7 @@ def test_a_folder_with_a_comma_in_its_name_stays_one_on_the_librarys_line(cl, mo
 def test_a_photo_folders_name_with_a_comma_stays_one(cl, monkeypatch):
     """A photo folder is a name, which counts wherever a folder is called that. Split in two, the photos in "Smith, John" were
     read as documents after all, and those in any folder called "John" no longer were."""
-    from onenas import extract
+    from nasby import extract
     _put_back(monkeypatch, *FOLDER_LINES)
     _file("Y4/Family/Smith, John/2019/beach.jpg")                    # known from a file in it
     os.makedirs(f"{NAS}/Y4/Trips, 2019")
@@ -432,7 +432,7 @@ def test_a_list_that_is_saved_whole_stays_whole_when_the_page_sends_its_line(cl,
     """The iPhone app sends a list, and that was kept as it is. Then the web's page sent its one line, as it does with every
     Save, and the list was split after all. It stays, also while the folder is away (its drive unplugged) and where it's
     a name with a star in it, which no folder is called."""
-    from onenas import setup
+    from nasby import setup
     _put_back(monkeypatch, *FOLDER_LINES)
     whole = {"movie_folders": ["Y4/Away, for now/Films", "Y4/Films"], "photo_folders": ["Trips, 20*", "Pictures"]}
     assert _line(cl, **whole) == list(whole.values())
@@ -449,7 +449,7 @@ def test_a_list_that_is_saved_whole_stays_whole_when_the_page_sends_its_line(cl,
 
 def test_a_line_that_was_split_before_is_put_right_at_the_next_save(cl, monkeypatch):
     """What an older Nasby saved is the line itself, and the page still shows it as it was typed: saving the page is enough."""
-    from onenas import config, db, setup
+    from nasby import config, db, setup
     _put_back(monkeypatch, *FOLDER_LINES)
     os.makedirs(f"{NAS}/Y4/Smith, John/Films")
     with db.connect() as c:
@@ -462,7 +462,7 @@ def test_a_line_that_was_split_before_is_put_right_at_the_next_save(cl, monkeypa
 def test_the_known_files_arent_asked_about_names_that_were_saved_before(cl, monkeypatch):
     """Every NAS has the usual photo folders on that line, and their page sends it with every Save: that stays as quick as
     it was. A line an older Nasby saved is looked at once, on the disk only."""
-    from onenas import config, db, setup
+    from nasby import config, db, setup
     _put_back(monkeypatch, *FOLDER_LINES)
     usual, asked, there = list(config.PHOTO_FOLDERS), [], setup._there
     monkeypatch.setattr(setup, "_there", lambda conn, key, name, anywhere: asked.append(anywhere) or there(conn, key, name, anywhere))
@@ -480,7 +480,7 @@ def test_the_known_files_arent_asked_about_names_that_were_saved_before(cl, monk
 @pytest.mark.parametrize("n, said", [(1, "1 message"), (0, "0 messages"), (2, "2 messages"), (1234, "1,234 messages")])
 def test_the_email_test_calls_one_message_one_message(cl, monkeypatch, n, said):
     """With one email in the inbox it said "Connected: 1 messages in INBOX"."""
-    from onenas import mail
+    from nasby import mail
     monkeypatch.setattr(mail, "test", lambda *a, **k: n)
     r = cl.post("/api/setup/test", json={"service": "mail", "host": "127.0.0.1", "user": "me@example.com", "token": "x"})
     assert r.status_code == 200 and r.json() == {"ok": True, "message": f"Connected: {said} in INBOX"}
@@ -489,7 +489,7 @@ def test_the_email_test_calls_one_message_one_message(cl, monkeypatch, n, said):
 @pytest.mark.parametrize("n, said", [(1, "1 message"), (0, "0 messages"), (1234, "1,234 messages")])
 def test_so_does_the_system_check(monkeypatch, n, said):
     """Its line for the inbox had the same words: "Signed in to your email: 1 messages in INBOX."."""
-    from onenas import config, mail, selfcheck
+    from nasby import config, mail, selfcheck
     monkeypatch.setattr(mail, "test", lambda *a, **k: n)
     monkeypatch.setattr(config, "MAIL_ENABLED", True)
     monkeypatch.setattr(config, "MAIL_FOLDER", "INBOX")
@@ -501,7 +501,7 @@ def test_a_setting_the_restored_backup_doesnt_have_isnt_used_any_more(cl, monkey
     """A place for alerts and an inbox that were set up on this NAS went on being used after a backup from before them was
     restored, and Settings went on showing them, until Nasby was next started: what's in the table was read again, and
     what was gone from it stayed as it was. Then it was gone without a word."""
-    from onenas import backups, config, db, movein
+    from nasby import backups, config, db, movein
     _put_back(monkeypatch, "NTFY_URL", "MAIL_HOST", "OLLAMA_URL")
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     start = [config.NTFY_URL, config.MAIL_HOST, config.OLLAMA_URL]                 # what .env says, or nothing
@@ -521,7 +521,7 @@ def test_the_look_every_few_seconds_drops_what_is_gone_too(cl, monkeypatch):
     """The other container knows nothing of a restore: it reads the settings every few seconds, and went on sending alerts
     to the place that was set up here. The password and the setup state go the same way. What a test or a tool has set
     straight in memory is nobody's row, and is left alone."""
-    from onenas import config, db
+    from nasby import config, db
     _put_back(monkeypatch, "NTFY_URL", "NOTIFY_EVENTS", "MEDIA_TABS", "TRASH_DAYS", "SETUP_DONE")
     monkeypatch.setitem(config.AUTH, "hash", config.AUTH["hash"])
     start = (config.NTFY_URL, list(config.NOTIFY_EVENTS), config.TRASH_DAYS)
@@ -552,7 +552,7 @@ def test_the_look_every_few_seconds_drops_what_is_gone_too(cl, monkeypatch):
 
 
 # ---------------------------------------------------------------- alerts that no place took
-ALERTS = ("NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "NOTIFY_EMAIL", "ONENAS_URL", "NOTIFY_DIGEST_HOUR", "NOTIFY_EVENTS")
+ALERTS = ("NOTIFY_PROVIDER", "NOTIFY_URL", "NOTIFY_TOKEN", "NTFY_URL", "NOTIFY_EMAIL", "NASBY_URL", "NOTIFY_DIGEST_HOUR", "NOTIFY_EVENTS")
 BACK, AWAY = "http://127.0.0.1:8777/hook", "http://127.0.0.1:9/hook"
 
 
@@ -563,7 +563,7 @@ def _place(cl, url, **more):
 
 def _round(when):
     """One round of the alerts, as the worker makes one every few minutes: how many went out, and what arrived."""
-    from onenas import db, notify
+    from nasby import db, notify
     HOOKS.clear()
     with db.connect() as c:
         n = notify.run(c, now=when)
@@ -573,7 +573,7 @@ def _round(when):
 def _count_as_of(monkeypatch, when):
     """Settings counts what's kept by today's clock, and these alerts are from a fixed day: more than a week on they'd be
     given up, and the count would depend on the day the tests are run."""
-    from onenas import db, notify
+    from nasby import db, notify
     monkeypatch.setattr(notify, "waiting", lambda conn: len(notify._waiting(db.get_state(conn, "notify_unsent"), when)))
 
 
@@ -581,7 +581,7 @@ def _three_things(cl, when):
     """A place for alerts that works, and three things worth one: the NAS is 95% full, a lease ends in 3 days, and a
     reminder somebody set is for today."""
     from datetime import date, timedelta
-    from onenas import db
+    from nasby import db
     _place(cl, BACK, notify_digest_hour=(when.hour + 12) % 24)
     assert cl.post("/api/notify/test").json()["ok"] is True
     assert _round(when) == (0, [])                          # the first round only notes where the sign-ins begin
@@ -595,7 +595,7 @@ def test_an_alert_that_no_place_took_comes_when_one_can_be_reached_again(cl, mon
     """It was written down as told while it was made. When the alert service or the internet was away at that minute, "NAS
     almost full" came a day late, and a reminder somebody set, or "Lease ends in 3 days", never came at all."""
     from datetime import datetime, timedelta
-    from onenas import db, notify
+    from nasby import db, notify
     _put_back(monkeypatch, *ALERTS)
     at = datetime(2026, 12, 21, 15, 0)
     _three_things(cl, at)
@@ -620,7 +620,7 @@ def test_an_alert_that_no_place_took_comes_when_one_can_be_reached_again(cl, mon
 def test_an_alert_the_service_refuses_isnt_in_the_way_of_the_others(cl, monkeypatch):
     """One that no place takes is tried again for a week, at the end of the line: the others don't wait behind it."""
     from datetime import datetime, timedelta
-    from onenas import db, notify
+    from nasby import db, notify
     _put_back(monkeypatch, *ALERTS)
     at = datetime(2026, 12, 21, 15, 0)
     _three_things(cl, at)
@@ -668,7 +668,7 @@ def test_nor_is_one_lost_that_goes_out_between_two_rounds(cl, monkeypatch, tmp_p
     the off-site ones above all: the internet that's away is why the backup failed."""
     from datetime import datetime, timedelta
     from types import SimpleNamespace
-    from onenas import changes, config, db, offsite, offsite_files, reset, uploads
+    from nasby import changes, config, db, offsite, offsite_files, reset, uploads
     _put_back(monkeypatch, *ALERTS)
     at = datetime.now()
     _place(cl, BACK, notify_digest_hour=(at.hour + 12) % 24, notify_events=["backup", "disk"])
@@ -677,7 +677,7 @@ def test_nor_is_one_lost_that_goes_out_between_two_rounds(cl, monkeypatch, tmp_p
 
     def no_internet(args, timeout=0):
         raise RuntimeError("Couldn't reach the storage")
-    (tmp_path / "onenas-2026-12-21_0300.dump").write_bytes(b"x")
+    (tmp_path / "nasby-2026-12-21_0300.dump").write_bytes(b"x")
     os.makedirs(f"{NAS}/Y4/Docs")
     for what, name, value in [(offsite, "configured", lambda: True), (offsite, "BACKUP_DIR", str(tmp_path)), (offsite, "_rclone", no_internet),
                               (config, "FILES_OFFSITE", ["Y4/Docs"]),
@@ -708,7 +708,7 @@ def test_nor_is_one_lost_that_goes_out_between_two_rounds(cl, monkeypatch, tmp_p
 def test_one_that_fails_while_a_round_is_at_it_isnt_lost_either(cl, monkeypatch):
     """The web page's container and the other one both send alerts. A round writes down at its end what it has left."""
     from datetime import datetime, timedelta
-    from onenas import notify
+    from nasby import notify
     _put_back(monkeypatch, *ALERTS)
     at = datetime.now()
     _three_things(cl, at)
@@ -730,7 +730,7 @@ def test_one_that_fails_while_a_round_is_at_it_isnt_lost_either(cl, monkeypatch)
 def test_the_test_says_which_place_didnt_get_it(cl, monkeypatch):
     """With a second place added, "Send a test" answered "Sent. Check your phone." also when one of the two didn't get the
     test. Which one failed was only in the log, so a place that doesn't work went unnoticed."""
-    from onenas import mailer
+    from nasby import mailer
     _put_back(monkeypatch, *ALERTS)
     HOOKS.clear()
     away = "Couldn't reach the notification service (ConnectionError)"
@@ -763,7 +763,7 @@ def test_nor_does_a_place_that_misses_the_alerts_themselves_go_unnoticed(cl, mon
     """"Last error" is beside the button that sends the test. With two places set up it stayed empty while one of them took
     none of the alerts: those that went to the other one counted as sent, and only the log said the rest."""
     from datetime import datetime, timedelta
-    from onenas import db, notify
+    from nasby import db, notify
     _put_back(monkeypatch, *ALERTS)
     at = datetime(2026, 12, 21, 15, 0)
     _three_things(cl, at)
@@ -800,7 +800,7 @@ def test_the_last_error_goes_when_a_test_gets_through(cl, monkeypatch):
 # ---------------------------------------------------------------- automations beside Review
 def _batch():
     """One round of the automations, as the intake container makes one: with a connection of its own."""
-    from onenas import automations, db
+    from nasby import automations, db
     with db.connect() as c:
         return automations.next_batch(c)
 
@@ -827,7 +827,7 @@ def test_an_automation_waits_while_a_files_suggestion_is_being_approved(cl, monk
     """Somebody approves a file's suggestion in Review, and the file is a long copy to another drive. At that moment the
     automations get to the same file and take its waiting suggestion away for their own. The approval ended in a server
     error although the file had moved, and History had no line to undo the move with."""
-    from onenas import organize
+    from nasby import organize
     item, sid = _duke(cl, folder="Y4/Filed", review=True, add_tags=["duke"], remind_after=30)
     real, met = organize._transfer, []
 
@@ -849,7 +849,7 @@ def test_an_automation_waits_while_a_files_suggestion_is_being_approved(cl, monk
 
 
 def test_nor_does_it_take_one_away_that_is_being_rejected(cl):
-    from onenas import db, organize
+    from nasby import db, organize
     item, sid = _duke(cl, folder="Y4/Filed")
     with db.connect() as person, organize._deciding(person, sid):
         assert _batch() == 0 and _rows("SELECT * FROM automation_runs") == [] and list(_in_review()) == ["Y4/In/duke.pdf"]
@@ -860,7 +860,7 @@ def test_nor_does_it_take_one_away_that_is_being_rejected(cl):
 
 
 def test_an_automation_still_puts_its_own_suggestion_in_the_place_of_the_ais(cl, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     item, sid = _duke(cl, folder="Y4/Filed", review=True)
     assert _batch() == 1
     assert _in_review() == {"Y4/In/duke.pdf": ("Y4/Filed/duke.pdf", "Automation: Duke")} and _rows("SELECT id FROM suggestions WHERE id = %s", sid) == []
@@ -879,7 +879,7 @@ def test_an_automation_looks_again_for_a_file_that_was_approved_meanwhile(cl, mo
     """A round reads its files at the start and takes them one by one, which is a while with a slow drive or many files. When
     somebody approved the second one's suggestion while it was at the first, the automation still took it to be where it
     was: it left a move in Review that nobody could approve ("file has moved since..."), and was done with the file."""
-    from onenas import organize
+    from nasby import organize
     does = {"folder": "Y4/Filed", "review": review}
     one, _ = _duke(cl, "duke 1.pdf", **does)
     _rows("DELETE FROM automations RETURNING id")
@@ -907,7 +907,7 @@ def test_an_automation_looks_again_for_a_file_that_was_approved_meanwhile(cl, mo
 def test_nor_does_a_scan_take_one_away_that_is_being_approved(cl, monkeypatch):
     """An audiobook stays where it is. When its folder becomes one of the Library's, the next scan takes what had been
     suggested for it, a place under Music, out of Review, also while somebody was approving that: the same server error."""
-    from onenas import db, music, organize
+    from nasby import db, music, organize
     _put_back(monkeypatch, "AUDIOBOOK_FOLDERS")
     os.makedirs(f"{NAS}/Y4/Heard")
     sids = []
@@ -977,7 +977,7 @@ def _unreadable(about="Lease 2027"):
 
 def _mailbox(monkeypatch, *emails, **settings):
     """A mailbox with these unread emails in it."""
-    from onenas import config
+    from nasby import config
     from test_intake import FakeIMAP
     for k, v in {"INBOX_FOLDER": "Y4/Inbox", "MAIL_ENABLED": True, "MAIL_HOST": "imap.test", "MAIL_USER": "u", "MAIL_PASSWORD": "p", "MAIL_FOLDER": "INBOX",
                  "MAIL_ONLY_UNREAD": True, "MAIL_FROM": [], "MAIL_AFTER": "read", **settings}.items():
@@ -989,7 +989,7 @@ def _mailbox(monkeypatch, *emails, **settings):
 def _check(cl, box):
     """One check of the mailbox, as the intake container makes one every ten minutes: how many files it brought, and what
     the Status page says of the mailbox afterwards, to the owner."""
-    from onenas import db, mail
+    from nasby import db, mail
     with db.connect() as c:
         n = mail.run(c, client=box)
     return n, cl.get("/api/intake").json()["mail_error"]
@@ -1035,7 +1035,7 @@ def test_an_email_that_cant_be_read_is_left_alone_after_three_checks(cl, monkeyp
 
 def test_an_email_there_is_no_room_for_is_tried_until_it_fits(cl, monkeypatch):
     """That one may come in with the next check, so it's tried for as long as it's there, however often that is."""
-    from onenas import mail
+    from nasby import mail
     box = _mailbox(monkeypatch, _email(Subject="Lease"), _unreadable(), _email())
     save, full = mail.save, [True]
 

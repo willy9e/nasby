@@ -1,7 +1,9 @@
 import CryptoKit
 import FileProvider
 import XCTest
+#if os(iOS)
 import UIKit
+#endif
 @testable import Nasby
 
 /// The client against a real Nasby: ios/dev/test_server.py, which the simulator reaches at
@@ -231,7 +233,7 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(left, [], "Folders left on the NAS", line: line)
     }
 
-    /// Browse tells only the owner of a locked folder. When something is to go into it, everybody hears that it's locked.
+    /// Only the owner is told of a locked folder. To anybody else it's one that isn't there.
     func testALockedFolderForAnotherAccount() async throws {
         let owner = try await client(), tag = String(UUID().uuidString.prefix(8)), secret = "Aa1-\(UUID().uuidString)"
         let made = try await owner.newFolder(in: "Empty folder", name: "Locked \(tag)").path
@@ -253,10 +255,10 @@ final class ServerTests: XCTestCase {
         let shown = try await other.browse("Empty folder").folders.map(\.name)
         XCTAssertFalse(shown.contains("Locked \(tag)"))
         way = try await other.way(into: made)
-        XCTAssertEqual(way, .locked)
+        XCTAssertEqual(way, .missing)
         for (folder, months) in [("a month", [made]), ("a year", ["\(made)/2026-11", "\(made)/2026-12"])] {
             let month = try await PhotoBackup.unlisted(Set(months), on: other)
-            XCTAssertEqual(month, months.last, "\(folder) is locked")
+            XCTAssertNil(month, "\(folder) is locked, and that isn't said")
         }
         await other.logout()
     }
@@ -930,7 +932,7 @@ final class ServerTests: XCTestCase {
 
         // What the settings pages load, and every setting on them has a value to show
         let values = try await admin.nasSettings().values
-        let parts = await MainActor.run { SettingGroup.shown(to: me).flatMap(\.parts) + [SettingPart.homes.shown(to: me)].compactMap(\.self) }
+        let parts = await MainActor.run { SettingGroup.shown(to: me).flatMap(\.parts) + [SettingPart.alerts.shown(to: me), SettingPart.homes.shown(to: me)].compactMap(\.self) }
         for field in parts.flatMap(\.blocks).flatMap(\.fields) { XCTAssertNotNil(values[field.key], field.key) }
         XCTAssertNotNil(values["offsite_kind"], "“Your files off-site” goes by it")
         _ = try await admin.connections()

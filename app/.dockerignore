@@ -2,4 +2,4 @@
 web/node_modules
 **/__pycache__
 **/*.pyc
-onenas/static/*.js.map
+nasby/static/*.js.map

@@ -85,7 +85,7 @@ final class DoorMoreTests: XCTestCase {
     /// The session comes with the new password. A "no" at the door is about what was typed: nobody is
     /// signed in there, so it ends no session.
     func testAPasswordMadeAtTheDoorSignsIn() async throws {
-        let new = client(200, #"{"ok": true}"#, cookie: "onenas_session=fresh; HttpOnly; Path=/; SameSite=strict")
+        let new = client(200, #"{"ok": true}"#, cookie: "nasby_session=fresh; HttpOnly; Path=/; SameSite=strict")
         let session = try await new.createPassword("harbor lantern low", profile: nil)
         XCTAssertEqual(session, "fresh")
         XCTAssertEqual(Answering.asked.value.first?.url?.path, "/api/setup/password")
@@ -158,10 +158,19 @@ final class DoorMoreTests: XCTestCase {
 
     private func moving(_ status: String) throws -> MoveState {
         try decode(#"""
-        {"online": true, "backups": [{"file": "onenas-2026-03-14-0300.dump", "day": "2026-03-14", "time": "03:00", "bytes": 1048576}],
+        {"online": true, "backups": [{"file": "nasby-2026-03-14-0300.dump", "day": "2026-03-14", "time": "03:00", "bytes": 1048576}],
          "status": \#(status), "waiting": true, "folders": [{"folder": "Photos", "files": 120, "found": 40}, {"folder": "", "files": 1, "found": 100},
          {"folder": "Old", "files": 7, "found": 0}], "found": 41, "here": ["Documents", "Pictures"], "uploaded": false, "data_root": "/data"}
         """#)
+    }
+
+    /// The words about everyone signing in again are only for a NAS that says a restore there does that.
+    func testWhetherARestoreEndsAccessIsTheNASsToSay() throws {
+        func move(_ more: String) throws -> MoveState {
+            try decode(#"{"online": true, "backups": [], "status": null, "waiting": false, "folders": [], "found": 0, "here": [], "uploaded": false, "data_root": "/data"\#(more)}"#)
+        }
+        XCTAssertEqual(try move(#", "ends_access": true"#).endsAccess, true)
+        XCTAssertNil(try move("").endsAccess)
     }
 
     /// What was here before a restore is kept for longer than the restore's own message is: a newer NAS says so.
@@ -215,7 +224,7 @@ final class DoorMoreTests: XCTestCase {
 
     func testWhatABackupIsAskedForBy() {
         XCTAssertNil(MoveInView.Question.fetch.asked)
-        XCTAssertEqual(MoveInView.Question.putBack("onenas-2026-03-14-0300.dump").asked, "onenas-2026-03-14-0300.dump")
+        XCTAssertEqual(MoveInView.Question.putBack("nasby-2026-03-14-0300.dump").asked, "nasby-2026-03-14-0300.dump")
         XCTAssertEqual(MoveInView.Question.restoreSent(name: "mine.dump").asked, "upload")
         XCTAssertTrue(MoveInView.Question.restoreSent(name: "mine.dump").text.contains("replaced by what's in mine.dump."))
         XCTAssertEqual(MoveInView.Question.undo(again: false).asked, "undo")
@@ -238,9 +247,9 @@ final class DoorMoreTests: XCTestCase {
 
     /// The backup holds every account, so it doesn't stay on the iPhone once nobody has a use for it.
     func testAFetchedBackupGoesWithItsHolder() throws {
-        var copy: BackupCopy? = try BackupCopy(named: "onenas-2026-03-14-0300.dump")
+        var copy: BackupCopy? = try BackupCopy(named: "nasby-2026-03-14-0300.dump")
         let file = try XCTUnwrap(copy?.file)
-        XCTAssertEqual(file.lastPathComponent, "onenas-2026-03-14-0300.dump")
+        XCTAssertEqual(file.lastPathComponent, "nasby-2026-03-14-0300.dump")
         try Data("PGDMP".utf8).write(to: file)
         copy = nil
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
@@ -250,17 +259,17 @@ final class DoorMoreTests: XCTestCase {
     /// iOS ended the app with the backup fetched and not saved anywhere. It lay there until somebody opened
     /// that page again.
     func testABackupThatWasLeftBehindGoesAtTheNextStart() throws {
-        let copy = try BackupCopy(named: "onenas-2026-03-14-0300.dump")
+        let copy = try BackupCopy(named: "nasby-2026-03-14-0300.dump")
         try Data("PGDMP".utf8).write(to: copy.file)
         Leftovers.sweep(before: .now.addingTimeInterval(60))
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.file.path))
     }
 
     func testWhereABackupIsFetched() async throws {
-        let nas = client(200, #"{"ok": true, "version": "0.23.9", "url": "/api/move/file?ticket=a-b_c", "file": "onenas-2026-03-14-0300.dump"}"#)
+        let nas = client(200, #"{"ok": true, "version": "0.23.9", "url": "/api/move/file?ticket=a-b_c", "file": "nasby-2026-03-14-0300.dump"}"#)
         let backup = try await nas.backupToFetch(password: "harbor lantern low")
         XCTAssertEqual(backup.url.absoluteString, "http://nas:8484/api/move/file?ticket=a-b_c")
-        XCTAssertEqual(backup.name, "onenas-2026-03-14-0300.dump")
+        XCTAssertEqual(backup.name, "nasby-2026-03-14-0300.dump")
         // Whether it's a Nasby comes first. The password isn't in any address
         XCTAssertEqual(Answering.asked.value.map { $0.url?.path }, ["/api/health", "/api/move/ticket"])
         XCTAssertNil(Answering.asked.value.last?.url?.query)

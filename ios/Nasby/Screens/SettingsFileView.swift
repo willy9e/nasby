@@ -54,7 +54,7 @@ struct SettingsFileView: View {
     nonisolated static let lockedLabel = "This file has passwords and keys. Its passphrase, to load them too (optional):"
     nonisolated static let keepPhrase = "Keep the passphrase with it, somewhere else."
     nonisolated static let tooBig = "That file is too big to be a Nasby settings file"
-    nonisolated static let unreadable = "This iPhone couldn't read that file. If it's in iCloud, that needs an internet connection."
+    nonisolated static let unreadable = "This \(ThisDevice.name) couldn't read that file. If it's in iCloud, that needs an internet connection."
     /// The NAS took the passphrase, and found nothing locked with it.
     nonisolated static let nothingLocked = "That passphrase opens it, but there are no passwords or keys in it."
     nonisolated static let merges = "Add the file's rules, searches, properties and playlists to the ones here"
@@ -80,7 +80,6 @@ struct SettingsFileView: View {
                 Offsite.ShutNote(why: shut)
             } else {
                 Upkeep.Scroll {
-                    PageWords(Self.intro, at: .top)
                     FoldedCards(fits: true) {
                         // Each card has its own of iOS's file pickers: of two on one view, only one opens
                         VStack(alignment: .leading, spacing: 12) { keeping }
@@ -102,7 +101,7 @@ struct SettingsFileView: View {
                                 }
                         }
                     }
-                    PageWords(Self.intro, at: .foot)
+                    PageWords(Self.intro)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -110,7 +109,7 @@ struct SettingsFileView: View {
         .navigationTitle("Settings file")
         .problem($problem)
         .said($said)
-        .sheet(item: $sharing) { shared in
+        .bareSheet(item: $sharing) { shared in
             ShareSheet(files: [shared.file]) { handed(shared) }.presentationDetents([.medium, .large])
         }
         .alert(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { what in
@@ -226,12 +225,12 @@ struct SettingsFileView: View {
 
     /// What's asked before a file that was fetched, and is nowhere else yet, is let go of.
     nonisolated static func unkept(_ name: String) -> (question: String, detail: String) {
-        ("Remove \(name) from this iPhone?", "It hasn't been saved anywhere yet.")
+        ("Remove \(name) from this \(ThisDevice.name)?", "It hasn't been saved anywhere yet.")
     }
 
     /// Under the name of the file that was fetched: what becomes of it.
     nonisolated static func note(handed: Bool) -> String {
-        handed ? "Shared. The copy on this iPhone goes when you leave this page." : "Not saved yet. It goes when you leave this page."
+        handed ? "Shared. The copy on this \(ThisDevice.name) goes when you leave this page." : "Not saved yet. It goes when you leave this page."
     }
 
     /// What's said once the file is somewhere: one with passwords and keys is no use without its passphrase.
@@ -385,10 +384,10 @@ struct SettingsFileView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// "onenas-settings-2026-12-24.json · made today 3:04 PM by Nasby 0.24.0"
+    /// "nasby-settings-2026-12-24.json · made today 3:04 PM by Nasby 0.24.0"
     nonisolated static func summary(of name: String, _ plan: SettingsFilePlan) -> String {
         let made = Upkeep.dayTime(Upkeep.moment(plan.made?.text), inLine: true) ?? "?"
-        let version = plan.onenas?.text ?? ""
+        let version = plan.nasby?.text ?? ""
         return "\(name) · made \(made)" + (version.isEmpty ? "" : " by Nasby \(version)")
     }
 

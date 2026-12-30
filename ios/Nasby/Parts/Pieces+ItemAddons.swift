@@ -102,7 +102,7 @@ extension ItemPieces {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         if start.value == nil {
-                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                            ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                         }
                     }
                     .task { await load() }
@@ -172,7 +172,7 @@ extension ItemPieces {
                 ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: entry != start.entry, close: close).disabled(working) }
                 ToolbarItem(placement: .confirmationAction) {
                     if working { ProgressView() } else {
-                        Button("Save", action: save).disabled(name.isEmpty).accessibilityIdentifier("inventorySave")
+                        BarButton("Save", action: save).disabled(name.isEmpty).accessibilityIdentifier("inventorySave")
                     }
                 }
             }

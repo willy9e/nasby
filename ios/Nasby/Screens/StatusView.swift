@@ -60,8 +60,8 @@ struct StatusView: View {
                 // A card to each thing, side by side on a wide screen as Home's are
                 FoldedCards {
                     if shows("connections"), let immich = s.stats?.immich {
-                        TitledCard(title: "Connections") {
-                            part(immich ? .good : .off)
+                        let word: Word = immich ? .good : .off
+                        TitledCard(title: "Connections", state: word.chip) {
                             Upkeep.Fact(label: "Immich", value: immich ? "Connected" : "Not set up")
                         }
                     }
@@ -88,7 +88,7 @@ struct StatusView: View {
                 Button {
                     slow("scan", "Scan queued; the worker picks it up within a minute.", after: 30) { try await $0.scanNow() }
                 } label: {
-                    if PageBarRoom.holds() || !Space.shared.isTight { Text("Scan now") } else { Label("Scan now", systemImage: "arrow.clockwise") }
+                    if PageBarRoom.holds() || !Space.shared.isTight { BarWord("Scan now") } else { Label("Scan now", systemImage: "arrow.clockwise") }
                 }
                 .disabled(asking.contains("scan") || said["scan"] != nil)
                 .accessibilityIdentifier("statusScan")
@@ -180,15 +180,6 @@ struct StatusView: View {
         return "Last scan \(when)" + (notes.scanRunning == "1" ? " · scanning" : "")
     }
 
-    /// How something is doing, said twice over: a mark in its color, and the words on a chip.
-    private func standing(_ standing: Upkeep.Standing, _ words: String, tone: Tone?) -> some View {
-        HStack(spacing: 8) {
-            Upkeep.StandingMark(standing: standing)
-            if let tone { ToneChip(text: words, tone: tone) } else { Chip(text: words) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     /// How a part of Nasby is doing, in the web's three plain words.
     enum Word: Equatable {
         case good, attention, off
@@ -200,17 +191,9 @@ struct StatusView: View {
             case .off: "Off"
             }
         }
-        var standing: Upkeep.Standing {
-            switch self {
-            case .good: .good
-            case .attention: .caution
-            case .off: .unknown
-            }
-        }
-        var tone: Tone? { self == .attention ? .soon : self == .off ? .quiet : nil }
+        /// Only trouble has a color.
+        var chip: CardState { .init(words: words, tone: self == .attention ? .soon : .quiet) }
     }
-
-    private func part(_ word: Word) -> some View { standing(word.standing, word.words, tone: word.tone) }
 
     /// The drives, as a whole. Old reports say nothing about them once nobody is looking.
     nonisolated static func word(drives d: DriveHealth) -> Word {
@@ -291,12 +274,10 @@ struct StatusView: View {
     /// The bit-rot check: how far it has got, and each file it found changed by itself with what
     /// can be done about it.
     private func bitRot(_ g: Integrity) -> some View {
-        TitledCard(title: "Bit-rot check", warn: g.on && !g.issues.isEmpty) {
+        let word: Word = !g.on ? .off : g.issues.isEmpty ? .good : .attention
+        return TitledCard(title: "Bit-rot check", state: word.chip, warn: word == .attention) {
             if g.on {
-                if g.issues.isEmpty {
-                    part(.good)
-                } else {
-                    part(.attention)
+                if !g.issues.isEmpty {
                     trouble("\(Upkeep.count(g.issues.count, "file", "files")) changed or couldn't be read.")
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -315,7 +296,6 @@ struct StatusView: View {
                     quiet("A file that changed while its size and date didn't was damaged, not edited. More than one or two of these, or new ones every month, usually means a disk or memory is failing: check Drives on this page, and the NAS's own disk health.")
                 }
             } else {
-                part(.off)
                 quiet("Turn it on in Settings, NAS settings, Backups, Bit-rot check and versions.")
             }
         }
@@ -408,8 +388,8 @@ struct StatusView: View {
 
     private func drives(_ d: DriveHealth) -> some View {
         let word = Self.word(drives: d), off = Self.isUnchecked(d)
-        return TitledCard(title: "Drives", note: d.drives.isEmpty ? nil : Upkeep.count(d.drives.count, "drive", "drives"), warn: word == .attention) {
-            part(word)
+        return TitledCard(title: "Drives", note: d.drives.isEmpty ? nil : Upkeep.count(d.drives.count, "drive", "drives"),
+                               state: word.chip, warn: word == .attention) {
             if off {
                 trouble(Self.unchecked(d))
                 Upkeep.HowToFix { Text(Self.fix("health container")) }
@@ -469,17 +449,16 @@ struct StatusView: View {
         let made = last.flatMap { Upkeep.moment("\($0.day)T\($0.time)") }
         let old = made.map { Date.now.timeIntervalSince($0) > 2 * 86_400 } ?? false
         let word = Self.word(backups: b)
-        return TitledCard(title: "Backups of Nasby", warn: word == .attention) {
-            VStack(alignment: .leading, spacing: 6) {
-                part(word)
-                if !b.online {
+        return TitledCard(title: "Backups of Nasby", state: word.chip, warn: word == .attention) {
+            if !b.online {
+                VStack(alignment: .leading, spacing: 6) {
                     trouble("The part that makes Nasby's backups isn't running.")
                     Upkeep.HowToFix { Text(Self.fix("backup service")) }
-                } else if b.status?.state == "running" {
-                    quiet("Backing up now…")
-                } else if b.status?.state == "failed" {
-                    trouble("Last backup failed: \(b.status?.message ?? "")")
                 }
+            } else if b.status?.state == "running" {
+                quiet("Backing up now…")
+            } else if b.status?.state == "failed" {
+                trouble("Last backup failed: \(b.status?.message ?? "")")
             }
             if let last {
                 VStack(alignment: .leading, spacing: 6) {
@@ -889,7 +868,7 @@ struct StatusView: View {
 
     /// The line that names what couldn't be read. Nil when everything was.
     nonisolated static func unread(_ parts: [String]) -> String? {
-        parts.isEmpty ? nil : "Couldn't be read just now: \(parts.joined(separator: ", ")). Pull down to try again."
+        parts.isEmpty ? nil : "Couldn't be read just now: \(parts.joined(separator: ", ")). \(ThisDevice.PullDown) to try again."
     }
 
     private func load() async {

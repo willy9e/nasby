@@ -48,6 +48,7 @@ import { actions as phoneActions } from "./phone";
 import { actions as formActions } from "./form";
 import { actions as checkActions } from "./check";
 import { actions as tipActions } from "./tips";
+import { actions as pushActions } from "./push";
 import { HEX, pickAccent, themeMenu } from "./appearance";
 import { onTop } from "./boxes";
 import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast } from "./dom";
@@ -60,7 +61,7 @@ import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
 import { scanUpload } from "./scan";
 import { closeFacets, closeSuggest, megabytes, usualMode, usualSort } from "./search";
-import { actReload, cfgPreview, offsiteHTML } from "./security";
+import { actReload, cfgPreview, offsiteHTML, rsChoose } from "./security";
 import { S } from "./state";
 import { pref } from "./prefs";
 
@@ -73,7 +74,7 @@ export function rerenderItems() {
 }
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */
-const TICKS = ["pick", "albumPick", "simPick", "trPick"];
+const TICKS = ["pick", "albumPick", "simPick", "trPick", "pushSwitch"];
 
 document.addEventListener("click", e => {
   const el = (e.target as Element).closest<ActEl>("[data-act]");
@@ -120,6 +121,7 @@ document.addEventListener("change", e => {
   if (el.id === "scanColor" && S.scan) S.scan.look = el.value;
   // Another place for the backups has its own boxes. The passphrase and the rest that's typed stays; the key for the one place isn't the other's password
   if (act === "offKind" && S.st) { S.st.values.offsite_kind = el.value; settle('[data-k="offsite_secret"]'); drawPart("offsite", offsiteHTML); }
+  if (act === "rsVia" && S.st) rsChoose(el.value);
   if (el.id === "cfgSecrets") { $("#cfgPhrase").hidden = !el.checked; if (el.checked) $("#cfgP1").focus(); }
   const file = el.id === "cfgFile" ? el.files?.[0] : undefined;
   if (file) {
@@ -168,7 +170,7 @@ document.addEventListener("keydown", e => {
 // imports every page, and some pages import it back), so at load time some pages' actions aren't
 // defined yet. By the first click, every module has finished loading.
 const build = () => ({
-  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...recycleActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...appsActions, ...importActions, ...searchActions, ...browseActions, ...trashActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...analyticsActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...tasksActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions,
+  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...recycleActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...appsActions, ...importActions, ...searchActions, ...browseActions, ...trashActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...analyticsActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...tasksActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions, ...pushActions,
   closePv: () => closePreview(),
   // data-v carries the text itself; data-t names the element that holds it (a box or a <pre>)
   copyText: el => {

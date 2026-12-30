@@ -4,6 +4,9 @@ import { $, $maybe, api, errText, esc, fmtBytes, guard, icon, toast } from "./do
 import { render } from "./router";
 import { toSignIn } from "./signed-out";
 
+// A restore, and going back, ends what let anybody in (backup/backup.sh): said before and after
+const ENDS = "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again.";
+
 let mv: MoveState | null = null, timer: ReturnType<typeof setTimeout> | undefined, telling = false;
 export const loadMove = async () => { mv = await api<MoveState>("/api/move").catch(() => null); };
 
@@ -24,6 +27,7 @@ function waitingHTML(d: MoveState): string {
   const shown = d.folders.filter((f, n) => n < 40 || f.found < 50), more = d.folders.length - shown.length;
   return `<div class="card note"><b>${icon("box")} Restored. Are your files on this NAS too?</b>
     <p class="small">Nasby isn't scanning yet, because it would forget the tags of every file it can't find. About <b>${d.found}%</b> of them are here now. Copy your files into the same folders as before (inside <code>${esc(d.data_root)}</code>), then press the button.</p>
+    <p class="small">${ENDS}</p>
     <div class="list">${shown.map(f => `<div class="it"><div class="grow"><div class="name">${esc(f.folder || "Files at the top")}</div><div class="path">${f.files.toLocaleString()} files · ${f.found >= 99 ? "here" : f.found ? `about ${f.found}% here` : "not found"}</div></div>
       ${f.found < 50 && f.folder ? `<label class="small">Now in <select data-was="${esc(f.folder)}"><option value="">the same place</option>${d.here.filter(h => h !== f.folder).map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>${more ? `<p class="small muted">And ${more} more folder${more === 1 ? "" : "s"}</p>` : ""}
     <div class="row wrap" style="margin-top:12px"><button data-act="mvLook">Look again</button><button class="primary" data-act="mvReady">${d.found >= 95 ? "They're here: start scanning" : "Start scanning anyway"}</button></div></div>`;
@@ -41,7 +45,7 @@ export function moveHTML(wizard = false): string {
     ${d.waiting ? waitingHTML(d) : ""}
     ${wizard ? "" : `<div class="card"><h3 style="margin-top:0">1. On the old NAS</h3><p class="small muted">Download one file with everything Nasby knows: tags, albums, people, accounts, reminders and settings. It holds private details, so keep it somewhere safe. Your own files aren't in it: copy those to the new NAS yourself, in the same folders.</p>
       ${d.backups.length ? `<button class="primary sm" data-act="mvGet">${icon("download")} Download the backup from ${esc(d.backups[0].day)} ${esc(d.backups[0].time)} (${fmtBytes(d.backups[0].bytes)})</button>` : `<p class="small">There's no backup yet. Press Back up now above first.</p>`}</div>`}
-    <div class="card">${wizard ? "" : `<h3 style="margin-top:0">2. On the new NAS</h3>`}<p class="small muted">${wizard ? "On the old NAS, open Settings → Backups → Move to a new NAS and download its backup (<code>onenas-….dump</code>). Choose that file here, then" : "Install Nasby there, then give it that file here, on this same page. It takes the place of what that Nasby has now. Then"} sign in with your old password.</p>
+    <div class="card">${wizard ? "" : `<h3 style="margin-top:0">2. On the new NAS</h3>`}<p class="small muted">${wizard ? "On the old NAS, open Settings → Backups → Move to a new NAS and download its backup (<code>nasby-….dump</code>, or <code>onenas-….dump</code> from before 0.40.0). Choose that file here, then" : "Install Nasby there, then give it that file here, on this same page. It takes the place of what that Nasby has now. Then"} sign in with your old password.</p>
       ${d.online ? `<div class="row wrap"><button class="sm ${wizard ? "primary" : ""}" data-act="mvPick" ${busy || settling ? "disabled" : ""}>${icon("upload")} Choose the backup file…</button><input type="file" id="mvFile" accept=".dump" hidden><span id="mvUp" class="small"></span></div>
         ${d.backups.length ? `<details style="margin-top:12px" class="small"><summary>Or put back one of the ${d.backups.length} backups on this NAS</summary><div class="list" style="margin-top:8px">${d.backups.map(b => `<div class="it"><div class="grow"><div class="name">${esc(b.day)} ${esc(b.time)}</div><div class="path">${fmtBytes(b.bytes)}</div></div><button class="sm" data-act="mvPut" data-f="${esc(b.file)}" ${busy || settling ? "disabled" : ""}>Put back</button></div>`).join("")}</div></details>` : ""}
         ${d.kept && !busy ? `<p class="small muted" style="margin-top:10px">${st?.state === "done" || settling || st?.stuck ? `${st.stuck ? "" : `${esc(st.message)}. `}${d.went_back ? "The backup you restored" : "What was here before"} is kept.` : `${d.went_back ? "The backup from" : "What was here before"} an earlier restore is still kept.`} <a href="javascript:void 0" data-act="mvUndo">${d.went_back ? "Go to it again" : "Go back to it"}</a></p>` : ""}`
@@ -62,7 +66,7 @@ export function followMove() {
 }
 
 async function put(file: string, title: string, text: string) {
-  const p = await askPw(title, text, "Put it back"); if (p === null) return;
+  const p = await askPw(title, `${text} ${ENDS}`, "Put it back"); if (p === null) return;
   await api("/api/move/restore", { method: "POST", body: { file, password: p } }); toast("Started"); await redraw();
 }
 

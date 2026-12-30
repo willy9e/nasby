@@ -1,7 +1,7 @@
 """Recipes: read from documents and photos, searchable, with a week's meal plan and shopping list."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import recipes
 

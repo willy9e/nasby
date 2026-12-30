@@ -13,7 +13,7 @@ from conftest import client, reset_db
 @pytest.fixture()
 def cl():
     reset_db()
-    from onenas import config
+    from nasby import config
     for base in (config.DATA_ROOT, os.path.join(config.DATA_ROOT, "_to_delete")):
         for n in os.listdir(base) if os.path.isdir(base) else []:
             if n.startswith("T2"):
@@ -22,13 +22,13 @@ def cl():
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _real_file(rel, body, days_old=0.0):
     """A file on disk and in the index as the scanner and reader would leave it."""
-    from onenas import db, extract
+    from nasby import db, extract
     full = _full(rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -62,7 +62,7 @@ def _trashed(folder="T2"):
 
 
 def _row(rel):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT * FROM items WHERE path = %s", (rel,)).fetchone()
 
@@ -167,7 +167,7 @@ def test_the_clean_up_leaves_a_file_that_was_used_again_since_it_was_listed(cl):
 
 
 def test_a_photo_saved_over_with_another_picture_isnt_alike_any_more(cl):
-    from onenas import db, scanner, similar
+    from nasby import db, scanner, similar
     one, two = "T2/Trip/beach-1.jpg", "T2/Trip/beach-2.jpg"
     _real_file(one, _scene(1)), _real_file(two, _scene(1, blur=4))
     with db.connect() as c:
@@ -194,7 +194,7 @@ def test_a_photo_saved_over_with_another_picture_isnt_alike_any_more(cl):
 
 
 def test_photos_changed_before_this_are_looked_at_again_once(cl):
-    from onenas import db, similar
+    from nasby import db, similar
     edited, never = "T2/Trip/edited.jpg", "T2/Trip/never.jpg"
     _real_file(edited, _scene(1)), _real_file(never, _scene(2))
     with db.connect() as c:
@@ -210,7 +210,7 @@ def test_photos_changed_before_this_are_looked_at_again_once(cl):
 # ---------------------------------------------------------------- the clean-up: one of each always stays
 def _shot(rel, body, minute, look, sharp):
     """A photo taken in one minute of an afternoon ten days ago, already looked at: what it looks like (64 bits), how sharp it is."""
-    from onenas import db
+    from nasby import db
     i = _real_file(rel, body, days_old=10 - minute / 1440)
     with db.connect() as c:
         c.execute("UPDATE items SET phash = %s, sharp = %s, px = 12000000 WHERE id = %s", (look, sharp, i))
@@ -283,7 +283,7 @@ def test_an_extra_copy_goes_only_for_one_with_the_same_bytes(cl):
 
 
 def test_the_clean_up_leaves_what_isnt_on_the_list_any_more(cl):
-    from onenas import db, scanner
+    from nasby import db, scanner
     a, b = _real_file("T2/Docs/deed.pdf", b"%PDF the deed"), _real_file("T2/Docs/copy/deed.pdf", b"%PDF the deed")
     assert _listed(cl) == {"duplicates": ["T2/Docs/copy/deed.pdf"]}
     # the page stays open. Meanwhile the other one is deleted over the share, and a scan has seen that: this is the only deed now
@@ -321,7 +321,7 @@ def test_old_files_go_from_the_clean_up_as_asked(cl):
 def _rot(rel):
     """Change what a file holds but neither its size nor its date, as a failing disk does, and let the bit-rot check
     find that. The number of the problem it reports."""
-    from onenas import db, integrity
+    from nasby import db, integrity
     st = os.stat(_full(rel))
     with open(_full(rel), "r+b") as f:
         f.write(b"\0" * (st.st_size // 2))
@@ -348,9 +348,9 @@ def test_a_damaged_file_isnt_the_copy_that_stays(cl, road):
 
 
 def test_a_damaged_file_is_in_none_of_the_lists_until_its_settled(cl, monkeypatch):
-    from onenas import db, memo, similar
+    from nasby import db, memo, similar
     memo.forget()
-    monkeypatch.setenv("ONENAS_MEMO", "1")              # as it runs for real: the lists are kept until something changes
+    monkeypatch.setenv("NASBY_MEMO", "1")              # as it runs for real: the lists are kept until something changes
     one, two, three = "T2/Safe/a.bin", "T2/Safe/deep/a.bin", "T2/Safe/deeper/down/a.bin"
     for rel in (one, two, three):
         _real_file(rel, b"three times the same")
@@ -401,7 +401,7 @@ def test_an_extra_copy_stays_when_the_other_is_found_damaged_after_it_was_listed
 @pytest.fixture()
 def small_is_big(monkeypatch):
     """Over 64 MB a checksum is of the start, the middle and the end. Here that's from 1 KB up, in pieces of 64 bytes."""
-    from onenas import extract
+    from nasby import extract
     monkeypatch.setattr(extract, "FULL_HASH_LIMIT", 1024)
     monkeypatch.setattr(extract, "CHUNK", 64)
 
@@ -423,7 +423,7 @@ def test_big_files_that_differ_between_the_samples_are_no_copies(cl, small_is_bi
 
 
 def test_each_big_copy_is_read_once_and_looked_at_again_after(cl, small_is_big, monkeypatch):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     rels = [f"T2/Films/{n}/film.mkv" for n in "abcd"]
     ids = [_real_file(r, CARD) for r in rels]
     read, real = [], duplicates.hashlib.file_digest
@@ -464,7 +464,7 @@ def _twice(*names, body=PHOTO):
 
 def _pooled(monkeypatch):
     """As on Unraid and with mergerfs: a file in the pool and the same one on its own drive have different numbers."""
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     real = os.stat
 
     class OnItsDrive:
@@ -479,14 +479,14 @@ def _pooled(monkeypatch):
 
 
 def _written_down():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [(r["from_path"], r["to_path"]) for r in c.execute("SELECT from_path, to_path FROM moves ORDER BY id")]
 
 
 def _spied(monkeypatch):
     """Every move that's made, there and back."""
-    from onenas import organize
+    from nasby import organize
     made, real = [], organize._transfer
     monkeypatch.setattr(organize, "_transfer", lambda src, *a: made.append(os.path.relpath(src, _full(""))) or real(src, *a))
     return made
@@ -517,7 +517,7 @@ def test_a_real_copy_on_another_drive_still_goes(cl, monkeypatch, road):
 
 @pytest.mark.parametrize("road", ROADS)
 def test_when_the_one_that_stays_went_too_the_file_is_put_straight_back(cl, monkeypatch, road):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     ids, made = _twice(), _spied(monkeypatch)
     _pooled(monkeypatch)
 
@@ -531,7 +531,7 @@ def test_when_the_one_that_stays_went_too_the_file_is_put_straight_back(cl, monk
 
 
 def test_after_one_such_file_the_rest_of_the_request_stays(cl, monkeypatch):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     names = ("a.jpg", "b.jpg", "c.jpg")
     ids, made = _twice(*names), _spied(monkeypatch)
     _pooled(monkeypatch)
@@ -547,8 +547,8 @@ def test_after_one_such_file_the_rest_of_the_request_stays(cl, monkeypatch):
 
 
 def test_one_that_cant_be_put_back_waits_in_the_trash(cl, monkeypatch):
-    from onenas import organize
-    from onenas.routes import duplicates
+    from nasby import organize
+    from nasby.routes import duplicates
     _twice()
     _pooled(monkeypatch)
     monkeypatch.setattr(duplicates, "_one_file", lambda r, kept: False)
@@ -570,7 +570,7 @@ def test_one_that_cant_be_put_back_waits_in_the_trash(cl, monkeypatch):
 
 @pytest.mark.parametrize("road", ROADS)
 def test_why_a_copy_couldnt_be_moved_is_said_in_words(cl, monkeypatch, road):
-    from onenas import organize
+    from nasby import organize
     _real_file(KEEP, PHOTO), _real_file(GOES, PHOTO)
 
     def full(src, dst, tmp):
@@ -595,7 +595,7 @@ def test_a_second_name_for_a_file_is_no_copy_of_it(cl):
 # ---------------------------------------------------------------- a folder that's indexed already, met again in a volume
 def _nas_with(monkeypatch, tmp_path, volumes, same, *files):
     """A main folder with these volumes added to it, where the folder same[0] is the folder same[1] reached in another way."""
-    from onenas import config, scanner, storage
+    from nasby import config, scanner, storage
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": n, "path": f"/mnt/{n}"} for n in volumes])
     monkeypatch.setattr(storage, "offline", lambda conn: [])
@@ -617,7 +617,7 @@ def _was_indexed(c, *rels):
 
 
 def test_a_volume_inside_another_is_indexed_once(cl, monkeypatch, tmp_path):
-    from onenas import config, db, scanner, storage
+    from nasby import config, db, scanner, storage
     _nas_with(monkeypatch, tmp_path, ("Volume1", "Usb"), ("Volume1/usb", "Usb"), "Docs/a.txt", "Volume1/Shared/b.txt", "Volume1/usb/x.txt", "Usb/x.txt")
     once = {"Docs/a.txt", "Volume1/Shared/b.txt", "Usb/x.txt"}
     with db.connect() as c:
@@ -637,7 +637,7 @@ def test_a_volume_inside_another_is_indexed_once(cl, monkeypatch, tmp_path):
 
 
 def test_a_volume_thats_in_twice_is_indexed_under_its_first_name(cl, monkeypatch, tmp_path):
-    from onenas import db, scanner
+    from nasby import db, scanner
     _nas_with(monkeypatch, tmp_path, ("Usb", "Backup"), ("Backup", "Usb"), "Docs/a.txt", "Usb/Trip/x.txt", "Backup/Trip/x.txt")
     with db.connect() as c:
         _was_indexed(c, "Usb/Trip/x.txt", "Backup/Trip/x.txt")
@@ -650,7 +650,7 @@ def test_a_volume_thats_in_twice_is_indexed_under_its_first_name(cl, monkeypatch
 
 def test_folders_of_a_drive_without_numbers_all_stay(cl, monkeypatch, tmp_path):
     """Some drivers give every folder on a drive the same number: that says nothing, least of all that a volume is inside itself."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _nas_with(monkeypatch, tmp_path, ("Usb",), ("Usb/Trip", "Usb"), "Usb/Trip/x.txt", "Usb/y.txt")
     with db.connect() as c:
         assert scanner.scan(c) == 2 and _indexed(c) == {"Usb/Trip/x.txt", "Usb/y.txt"} and scanner.main_twice(c) == set()
@@ -664,9 +664,9 @@ def _options(cl, **o):
 @pytest.fixture()
 def kept(monkeypatch):
     """The lists are kept until a file changes, as they are for real. An option that's changed is no file."""
-    from onenas import memo
+    from nasby import memo
     memo.forget()
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    monkeypatch.setenv("NASBY_MEMO", "1")
 
 
 ODD = ("Backups", "50% off", "100%s sure", "a_b", "Dad's", "back\\slash")
@@ -749,7 +749,7 @@ OLD, LIKE_IT = "T2/Downloads/setup.iso", "T2/Downloads/Old ones/setup.iso"
 
 @pytest.mark.parametrize("like_it", ("gone since", "damaged", "there, and the old one is damaged", "a second name for it", "big, and different in the middle"))
 def test_an_old_installer_goes_whatever_the_one_like_it_is(cl, small_is_big, monkeypatch, like_it):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     old = _real_file(OLD, CARD, days_old=200)
     if like_it == "a second name for it":
         os.makedirs(os.path.dirname(_full(LIKE_IT)))
@@ -785,7 +785,7 @@ def test_an_old_file_thats_an_extra_copy_too_goes_only_for_a_good_one(cl, small_
 
 
 def test_leftover_files_go_as_asked_though_most_are_the_same(cl, monkeypatch):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     # a Mac leaves one in every folder it looks into: each is a leftover file, and all but one are extra copies as well
     rels = [f"T2/{d}.DS_Store" for d in ("", "Photos/", "Photos/Trip/", "Photos/Trip/Day 1/")]
     ids = [_real_file(r, b"\0\0\0\1Bud1") for r in rels]
@@ -800,7 +800,7 @@ def test_leftover_files_go_as_asked_though_most_are_the_same(cl, monkeypatch):
 
 @pytest.mark.parametrize("told_by", ("its numbers", "a file beside it", "the look after the move"))
 def test_an_old_file_reached_in_two_ways_goes_when_both_are_ticked(cl, monkeypatch, told_by):
-    from onenas.routes import duplicates
+    from nasby.routes import duplicates
     pool, disk = "T2/pool/setup.iso", "T2/disk1/setup.iso"
     ids = _twice("setup.iso")
     for r in ids:
@@ -825,7 +825,7 @@ def test_an_old_file_reached_in_two_ways_goes_when_both_are_ticked(cl, monkeypat
 # ---------------------------------------------------------------- a damaged file that was put right, and then settled
 @pytest.mark.parametrize("date", ("kept", "new", "new, and not scanned yet"))
 def test_a_file_put_right_and_then_settled_isnt_taken_for_the_damaged_one(cl, date):
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     backup = "T2/Every night/beach.jpg"
     _real_file(KEEP, PHOTO)
     before, right = os.stat(_full(KEEP)), _row(KEEP)["hash"]
@@ -850,9 +850,9 @@ def test_a_file_put_right_and_then_settled_isnt_taken_for_the_damaged_one(cl, da
 
 @pytest.mark.parametrize("how", ("accept", "restore"))
 def test_the_lists_notice_at_once_that_a_file_was_settled(cl, monkeypatch, how):
-    from onenas import db, memo, versions
+    from nasby import db, memo, versions
     memo.forget()
-    monkeypatch.setenv("ONENAS_MEMO", "1")                  # as it runs for real: the lists are kept until a file's row changes
+    monkeypatch.setenv("NASBY_MEMO", "1")                  # as it runs for real: the lists are kept until a file's row changes
     one, two = "T2/Papers/deed.pdf", "T2/Papers/copy/deed.pdf"
     _real_file(one, PHOTO), _real_file(two, PHOTO)
     before = os.stat(_full(one))
@@ -872,7 +872,7 @@ def test_the_lists_notice_at_once_that_a_file_was_settled(cl, monkeypatch, how):
 
 
 def test_a_photo_thats_settled_doesnt_count_by_what_it_used_to_look_like(cl):
-    from onenas import db, similar
+    from nasby import db, similar
     best, other = "T2/Trip/burst-1.jpg", "T2/Trip/burst-2.jpg"
     _real_file(best, _scene(1)), _real_file(other, _scene(1, blur=2))
     with db.connect() as c:
@@ -886,7 +886,7 @@ def test_a_photo_thats_settled_doesnt_count_by_what_it_used_to_look_like(cl):
 
 
 def test_a_file_that_cant_be_read_when_its_settled_goes_by_what_was_found(cl, monkeypatch):
-    from onenas import db, integrity
+    from nasby import db, integrity
     _real_file(KEEP, PHOTO)
     problem = _rot(KEEP)
     with db.connect() as c:
@@ -899,7 +899,7 @@ def test_a_file_that_cant_be_read_when_its_settled_goes_by_what_was_found(cl, mo
 def test_a_volume_thats_away_keeps_its_files_where_folders_have_no_numbers(cl, monkeypatch, tmp_path):
     """The main folder on a drive whose driver gives every folder one number: the empty folder an unplugged volume leaves
     there looks like the main folder itself. Its files are to wait in the index until it's back."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     _nas_with(monkeypatch, tmp_path, ("Usb",), ("Usb", ""), "Docs/a.txt")
     (tmp_path / "Usb").mkdir()
     monkeypatch.setattr(storage, "offline", lambda conn: ["Usb"])
@@ -913,7 +913,7 @@ def test_a_volume_thats_away_keeps_its_files_where_folders_have_no_numbers(cl, m
 @pytest.mark.parametrize("again", ("Volume1/usb", "Backup"))
 def test_a_locked_volume_is_locked_in_its_place_and_by_its_other_road(cl, monkeypatch, tmp_path, again):
     from conftest import TEST_PASSWORD
-    from onenas import db, scanner
+    from nasby import db, scanner
     _nas_with(monkeypatch, tmp_path, ("Volume1", "Usb", "Backup"), (again, "Usb"), "Volume1/b.txt", "Usb/Taxes/x.txt", f"{again}/Taxes/x.txt")
     shown = lambda: {f["name"]: f["locked"] for f in cl.get("/api/browse").json()["folders"] if f["name"] == "Usb" or f["name"] == again}
     with db.connect() as c:
@@ -930,7 +930,7 @@ def test_a_locked_volume_is_locked_in_its_place_and_by_its_other_road(cl, monkey
 
 
 def test_what_was_indexed_by_the_other_road_to_a_locked_volume_isnt_forgotten(cl, monkeypatch, tmp_path):
-    from onenas import db, scanner
+    from nasby import db, scanner
     _nas_with(monkeypatch, tmp_path, ("Volume1", "Usb"), ("Volume1/usb", "Usb"), "Usb/x.txt", "Volume1/usb/x.txt")
     with db.connect() as c:
         # locked before Nasby noticed that the two are one: what it knows of the files (tags, albums) hangs on this road alone.

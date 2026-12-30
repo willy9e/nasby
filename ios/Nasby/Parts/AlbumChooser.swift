@@ -44,7 +44,7 @@ struct AlbumChooser: View {
             }
             .navigationTitle(items.count == 1 ? "Add to album" : "Add \(items.count.formatted()) to an album")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
             .problem($problem)
             .task { await load() }
         }

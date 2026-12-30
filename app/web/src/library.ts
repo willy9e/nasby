@@ -3,6 +3,7 @@
 import type { Actions, Item, LibCard, LibFile, LibGoing, LibList, LibOne, Library, Params, PlayInfo } from "./types";
 import { $, $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { hms, marked, playOn, playQueue } from "./music";
+import { growingHTML } from "./items";
 import { openPlayer } from "./player";
 import { openReader, readable } from "./reader";
 import { optsButton, pref } from "./prefs";
@@ -26,6 +27,10 @@ const cardHTML = (c: LibCard) => `<a class="libcard ${c.kind === "audiobook" ? "
     <span class="libcover">${coverImg(c.cover, c.sensitive)}<span class="libalt">${esc(c.title)}</span>${c.seen >= c.n ? `<span class="libseen" title="Finished">${icon("check")}</span>` : c.kind === "show" && c.seen ? `<span class="libleft">${c.n - c.seen}</span>` : ""}</span>
     <b>${esc(c.title)}</b><span class="muted small">${esc(sub(c))}</span></a>`;
 
+// Where a list was left for one of its cards: how far it was drawn, and scrolled. Back from the card it's put there again:
+// the browser does that only for a page that's there at once, and this one is asked for first
+let left: { at: string; n: number; y: number } | undefined;
+
 const code = (g: { season: number | null; episode: number | null }) => g.episode == null ? "" : g.season ? `S${g.season} E${g.episode}` : `Special ${g.episode}`;
 function goingHTML(list: LibGoing[]) {
   if (!list.length) return "";
@@ -39,6 +44,9 @@ function goingHTML(list: LibGoing[]) {
 
 const tabsHTML = (on: string, counts?: Library["counts"]) => `<div class="rvtabs" role="tablist"><a href="#/library/all" class="${on === "all" ? "on" : ""}">All</a>${TABS.map(([k, l]) =>
   `<a href="#/library/${k}" class="${on === k ? "on" : ""}">${l}${counts?.[k] ? ` <span class="muted small">${counts[k].toLocaleString()}</span>` : ""}</a>`).join("")}</div>`;
+
+/** TMDB's own words. It asks for them, and for its logo, wherever its posters and descriptions are shown. */
+const TMDB_SAYS = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.";
 
 export async function viewLibrary(params: Params, rest?: string) {
   const [t0, id] = (rest || "").split("/"), t = t0 || (pref("library.tab") === "home" ? "all" : pref("library.tab"));
@@ -56,19 +64,24 @@ export async function viewLibrary(params: Params, rest?: string) {
       ${any ? "" : libEmpty()}
       ${d.waiting ? `<p class="muted small">${d.waiting.toLocaleString()} more file${d.waiting === 1 ? " is" : "s are"} being sorted. They show up here as they're done.</p>` : ""}
       ${d.tmdb_said ? `<p class="muted small">${esc(d.tmdb_said)}</p>` : ""}
-      ${d.tmdb ? `<p class="muted small">Some posters and descriptions come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>` : ""}`;
+      ${d.tmdb ? `<p class="muted small tmdb"><img src="/static/vendor/tmdb/tmdb.svg" alt="TMDB" width="77" height="10"> Some posters and descriptions come from TMDB. ${TMDB_SAYS}</p>` : ""}`;
     return;
   }
   const q = params.q || "", sort = params.sort || pref("library.sort"), genre = params.genre || "";
   const d = await api<LibList>(`/api/library/${tab}/list?q=${encodeURIComponent(q)}&sort=${sort}&genre=${encodeURIComponent(genre)}`);
   if (!here()) return;
   const sorts: [string, string][] = [["title", "Title"], ["added", "Newest here"], ["year", "Year"], ...(tab === "books" || tab === "audiobooks" ? [["author", "Author"] as [string, string]] : [["rating", "Rating"] as [string, string]])];
+  const at = location.hash, back = left?.at === at ? left : undefined;
+  left = undefined;
   view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search">
       ${d.genres.length ? `<select id="libg" aria-label="Genre"><option value="">Every genre</option>${d.genres.map(g => `<option ${g === genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
       <select id="libs" aria-label="Sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`, `${d.items.length.toLocaleString()} ${COUNTED[tab][d.items.length === 1 ? 0 : 1]}`)}
-    ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${d.items.map(cardHTML).join("")}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : libEmpty(tab)}`;
+    ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${growingHTML(d.items, cardHTML, back?.n)}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : libEmpty(tab)}`;
   random = d.items.filter(x => x.seen < x.n).map(x => x.id);
+  if (back) window.scrollTo(0, back.y);
+  const grid = $maybe("#view .libgrid");
+  if (grid) grid.onclick = e => { if (!e.metaKey && !e.ctrlKey && (e.target as Element).closest(".libcard")) left = { at, n: grid.querySelectorAll(".libcard").length, y: scrollY }; };
   const jump = (p: Record<string, string>) => { const n = new URLSearchParams(Object.entries({ q, sort: params.sort || "", genre, ...p }).filter(([, v]) => v)).toString(); location.hash = `#/library/${tab}${n ? "?" + n : ""}`; };
   $("#libq").onchange = e => jump({ q: (e.target as HTMLInputElement).value.trim() });
   $("#libs").onchange = e => jump({ sort: (e.target as HTMLSelectElement).value });

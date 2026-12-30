@@ -1,6 +1,6 @@
 // Small business: invoices and who owes what, mileage, expenses by Schedule C line, and the year
 import type { Actions, Params } from "@core/types";
-import type { Business } from "./types";
+import type { Business, Client } from "./types";
 import { $, $maybe, api, esc, fmtDate, guard, icon, localDay, toast } from "@core/dom";
 import { hasAddon } from "@core/addons";
 import { homeCard } from "@core/home";
@@ -33,7 +33,7 @@ export async function viewBusiness(params: Params) {
     <div class="grid2"><div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Mileage</h3><button class="sm" data-act="bizTripNew">${icon("plus")} Trip</button></div><div id="biztrip"></div>
         ${b.trips.slice(0, 50).map(t => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${d(t.day)}</span><span class="grow">&nbsp;${esc(t.purpose)}${t.route ? ` <span class="muted">${esc(t.route)}</span>` : ""}</span><b>${t.miles}</b>&nbsp;mi&nbsp;<a href="javascript:void 0" data-act="bizTripDel" data-id="${t.id}">✕</a></div>`).join("") || `<p class="small muted">No trips this year.</p>`}</div>
       <div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Clients</h3><button class="sm" data-act="bizClientNew">${icon("plus")} Client</button></div><div id="bizclient"></div>
-        ${b.clients.map(c => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><b class="grow">${esc(c.name)}</b><span class="muted">${c.invoices} invoice${c.invoices === 1 ? "" : "s"} · paid ${money(c.paid)}${c.owed ? ` · <b>owes ${money(c.owed)}</b>` : ""}</span></div>`).join("") || `<p class="small muted">No clients yet.</p>`}</div></div>
+        ${b.clients.map(c => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(c.name)}</b><div class="muted">${c.invoices} invoice${c.invoices === 1 ? "" : "s"} · paid ${money(c.paid)}${c.owed ? ` · <b>owes ${money(c.owed)}</b>` : ""}</div></div><button class="sm ghost" data-act="bizClientEdit" data-id="${c.id}">Edit</button><button class="sm ghost" data-act="bizClientDel" data-id="${c.id}" aria-label="Remove ${esc(c.name)}">✕</button></div>`).join("") || `<p class="small muted">No clients yet.</p>`}</div></div>
     ${b.packages.all ? `<div class="card proprep row"><div class="grow"><b>Shipping</b><div class="small muted">${b.packages.all} package${b.packages.all === 1 ? "" : "s"} in ${year}: ${b.packages.sent} sent, ${b.packages.received} received</div></div><a class="btn sm" href="${hasAddon("shipping") ? `#/shipping?year=${year}` : "#/addons"}">${hasAddon("shipping") ? "See them" : "Add the Shipping add-on"}</a></div>` : ""}
     <p class="small muted">A starting point for you or your accountant, not tax advice: check each line. Mileage uses the rate in Settings; look up the IRS standard mileage rate for the year.</p>`;
   if (params.invoice_from) invoiceFrom(Number(params.invoice_from));
@@ -59,6 +59,13 @@ function invForm(pre: { number?: string; amount?: number | null; issued?: string
     <div class="row"><button class="primary sm" data-act="bizInvSave">Save</button><button class="sm" data-act="bizCancel" data-t="bizinv">Cancel</button></div>`;
 }
 
+/** A new client, or one that's there with what's known of it, to be corrected */
+function clientForm(c?: Client) {
+  $("#bizclient").innerHTML = `<div class="grid2" style="margin-top:8px"><div class="field"><label>Name</label><input id="clName" value="${esc(c?.name ?? "")}"></div><div class="field"><label>Email</label><input id="clEmail" type="email" value="${esc(c?.email ?? "")}"></div></div>${c ? `<input type="hidden" id="clId" value="${c.id}">` : ""}
+    <div class="row" style="margin-bottom:8px"><button class="primary sm" data-act="bizClientSave">${c ? "Save" : "Add client"}</button><button class="sm" data-act="bizCancel" data-t="bizclient">Cancel</button></div>`;
+}
+const client = (el: HTMLElement) => B?.clients.find(c => c.id === Number(el.dataset.id));
+
 export const change = { bizYear: (el: HTMLInputElement) => go("business", { year: el.value }) };
 
 export const actions = {
@@ -75,8 +82,16 @@ export const actions = {
       <div class="field"><label>Why</label><input id="tpWhy" placeholder="Client meeting"></div><div class="field"><label>From → to</label><input id="tpRoute"></div></div><button class="primary sm" data-act="bizTripSave">Add trip</button>`; },
   bizTripSave: () => guard(async () => { const here = sameAddress(); await api("/api/business/mileage", { method: "POST", body: { day: v("tpDay"), miles: v("tpMiles"), purpose: v("tpWhy"), route: v("tpRoute") } }); if (here()) reload(); }),
   bizTripDel: el => guard(async () => { const here = sameAddress(); await api(`/api/business/mileage/${el.dataset.id}`, { method: "DELETE" }); if (here()) reload(); }),
-  bizClientNew: () => { $("#bizclient").innerHTML = `<div class="grid2" style="margin-top:8px"><div class="field"><label>Name</label><input id="clName"></div><div class="field"><label>Email</label><input id="clEmail" type="email"></div></div><button class="primary sm" data-act="bizClientSave">Add client</button>`; },
-  bizClientSave: () => guard(async () => { const here = sameAddress(); await api("/api/business/clients", { method: "POST", body: { name: v("clName"), email: v("clEmail") } }); if (here()) reload(); }),
+  bizClientNew: () => clientForm(),
+  bizClientEdit: el => { const c = client(el); if (c) clientForm(c); },
+  bizClientSave: () => guard(async () => { const here = sameAddress(), id = v("clId"); await api(`/api/business/clients${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body: { name: v("clName"), email: v("clEmail") } }); if (here()) reload(); }),
+  bizClientDel: el => guard(async () => {
+    const c = client(el); if (!c) return;
+    const kept = !c.invoices ? "" : c.invoices === 1 ? " Their invoice is kept and still counts, but no longer says who it's for."
+      : ` Their ${c.invoices} invoices are kept and still count, but no longer say who they're for.`;
+    if (!confirm(`Remove ${c.name}?${kept}`)) return;
+    const here = sameAddress(); await api(`/api/business/clients/${c.id}`, { method: "DELETE" }); if (here()) reload();
+  }),
   bizSet: () => { const s = B?.settings; $("#bizform").innerHTML = `<div class="card" style="padding:16px;margin-bottom:14px"><div class="grid2"><div class="field"><label>Business name</label><input id="bsName" value="${esc(s?.name ?? "")}"></div>
       <div class="field"><label>Rate per mile</label><input id="bsRate" inputmode="decimal" value="${s?.rate ?? 0.7}"></div>
       <div class="field"><label>Folders with the business's receipts (one per line)</label><textarea id="bsFolders" rows="3">${esc((s?.folders ?? []).join("\n"))}</textarea></div>

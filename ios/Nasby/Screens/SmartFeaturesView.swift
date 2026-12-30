@@ -25,11 +25,10 @@ struct SmartFeaturesView: View {
         LoadedView(state: both, retry: load, showsWayOut: false) { both in
             let runsIt = Self.runsIt(session.config?.me.runsIt, both), who = session.whoRuns
             Upkeep.Scroll {
-                PageWords(Self.intro, at: .top)
                 if !runsIt { Upkeep.Notice(icon: "lock", text: Self.ownersWords(who, hasSwitches: session.config?.me.hasSwitches == true)) }
                 FoldedCards(fits: true) { ForEach(SmartFeature.allCases) { card($0, in: both, runsIt: runsIt) } }
                 if runsIt { aboutAI }
-                PageWords(Self.intro, at: .foot)
+                PageWords(Self.intro)
             }
             .animation(.snappy, value: both)
             .pulledDown { await load() }
@@ -291,7 +290,7 @@ struct SmartFeaturesView: View {
     /// is made ready or measured: every five seconds, also as the web does. While the NAS goes
     /// through the files or photos: twice a minute. It does that only "while nobody's using Nasby",
     /// and whatever this page asks counts as somebody using it for the next 20 seconds
-    /// (app/onenas/background.py). Asked every few seconds, it would get through one batch a minute,
+    /// (app/nasby/background.py). Asked every few seconds, it would get through one batch a minute,
     /// and the number would hardly move for being watched.
     nonisolated static func pace(_ both: Both) -> Double? {
         let states = SmartFeature.allCases.compactMap { both[$0].state }
@@ -346,8 +345,8 @@ struct SmartFeaturesView: View {
     nonisolated static func offWords(_ who: String) -> String { "Off. \(who.atStart) can turn it on." }
     nonisolated static let missingWords = "Your Nasby doesn't have this yet. It comes with an update."
     nonisolated static func refusedWords(_ who: String) -> String { "This account can't see whether it's on. \(who.atStart) can." }
-    nonisolated static let unreadWords = "Couldn't be read just now. Pull down to try again."
-    nonisolated static let behindWords = "Couldn't be read just now: this is from before. Pull down to try again."
+    nonisolated static let unreadWords = "Couldn't be read just now. \(ThisDevice.PullDown) to try again."
+    nonisolated static let behindWords = "Couldn't be read just now: this is from before. \(ThisDevice.PullDown) to try again."
     /// Under a download: it's the NAS that downloads, so nobody has to stay and watch.
     nonisolated static let goesOn = "You can leave this page: the NAS goes on downloading."
     /// Before one is turned off: what that doesn't undo.

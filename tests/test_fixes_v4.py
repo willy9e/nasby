@@ -15,14 +15,14 @@ import pytest
 from conftest import TEST_PASSWORD, client, reset_db
 
 NAS = "/tmp/nas2"
-DUMP = "onenas-2026-12-20_0300.dump"
+DUMP = "nasby-2026-12-20_0300.dump"
 
 
 @pytest.fixture()
 def cl(monkeypatch, tmp_path):
     """The owner, signed in, on a NAS with a place to send copies to (made up), one backup (DUMP) and a folder
     chosen to be copied there too (V4/Docs, with one file)."""
-    from onenas import config, offsite
+    from nasby import config, offsite
     reset_db()
     for k in ("OFFSITE_KIND", "OFFSITE_BUCKET", "OFFSITE_KEY_ID", "OFFSITE_SECRET", "OFFSITE_PASSPHRASE", "FILES_OFFSITE"):
         monkeypatch.setattr(config, k, getattr(config, k))       # put back after the test
@@ -46,7 +46,7 @@ def cl(monkeypatch, tmp_path):
 
 # ---------------------------------------------------------------- a storage that doesn't answer
 def test_a_storage_that_doesnt_answer_is_said_to_be_silent(cl, monkeypatch):
-    from onenas import db, offsite, offsite_files
+    from nasby import db, offsite, offsite_files
 
     def silent(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd=cmd, timeout=kw["timeout"])
@@ -72,7 +72,7 @@ def test_a_storage_that_doesnt_answer_is_said_to_be_silent(cl, monkeypatch):
 def test_a_nas_too_busy_to_begin_says_so(cl, monkeypatch):
     """Before the storage is asked, rclone writes the passwords its own way, with a time limit of its own: that one still came out
     as "Internal Server Error"."""
-    from onenas import offsite
+    from nasby import offsite
 
     def busy(cmd, **kw):
         assert cmd[:2] == ["rclone", "obscure"]
@@ -86,7 +86,7 @@ def test_a_nas_too_busy_to_begin_says_so(cl, monkeypatch):
 # ---------------------------------------------------------------- on hold
 def test_a_copy_on_hold_has_the_shape_the_apps_are_told(cl):
     """conftest compares every reply with schemas.py: "held" was a word the declared shape didn't have."""
-    from onenas import changes, db, offsite_files
+    from nasby import changes, db, offsite_files
     with db.connect() as c:
         changes.hold(c, "60 files changed or disappeared in the last hour")
         assert offsite_files.run(c, force=True) is None
@@ -109,7 +109,7 @@ def _history(cl, *starts):
 
 
 def test_send_now_and_copy_now_say_when_they_cant_start(cl, monkeypatch):
-    from onenas import changes, db, offsite, offsite_files
+    from nasby import changes, db, offsite, offsite_files
     ran = []
     monkeypatch.setattr(offsite, "send", lambda c, force=False: ran.append(("backup", force)))
     monkeypatch.setattr(offsite_files, "run", lambda c, force=False: ran.append(("files", force)))
@@ -143,7 +143,7 @@ def test_send_now_and_copy_now_say_when_they_cant_start(cl, monkeypatch):
 
 # ---------------------------------------------------------------- cut short by a restart
 def test_a_copy_cut_short_by_a_restart_isnt_shown_as_under_way(cl, monkeypatch):
-    from onenas import changes, db, offsite, offsite_files
+    from nasby import changes, db, offsite, offsite_files
     monkeypatch.setattr(offsite, "threading", SimpleNamespace(Thread=lambda **kw: SimpleNamespace(start=lambda: None)))    # start() without its loop
     pages = lambda: [cl.get(u).json()["status"] for u in ("/api/offsite", "/api/offsite/files")]
 
@@ -180,7 +180,7 @@ def test_a_copy_cut_short_by_a_restart_isnt_shown_as_under_way(cl, monkeypatch):
 
 def test_a_copy_whose_database_went_away_isnt_shown_as_under_way(cl, monkeypatch):
     """Its last word is lost with the connection, and by day nothing starts anew: the loop's next look says it's over."""
-    from onenas import db, offsite, offsite_files
+    from nasby import db, offsite, offsite_files
 
     class Enough(Exception):
         pass
@@ -234,7 +234,7 @@ class Storage:
 
 @pytest.fixture()
 def storage(cl, monkeypatch):
-    from onenas import offsite, offsite_files
+    from nasby import offsite, offsite_files
     s = Storage()
     monkeypatch.setattr(offsite, "_rclone", s)
     monkeypatch.setattr(offsite_files, "restore_check", lambda fs: {"ok": True, "checked": 0, "bad": []})
@@ -266,7 +266,7 @@ def _iphone(status, before, to):
 
 
 def _copy_now():
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     with db.connect() as c:
         assert offsite_files.run(c, force=True) is True
 
@@ -315,7 +315,7 @@ def test_a_second_try_is_told_from_the_first(cl, storage):
 
 def test_a_put_back_doesnt_bring_an_older_word_of_the_copy_back(cl, storage, monkeypatch):
     """It read the copy's word and wrote it back with its own beside it: a copy that ended in between was under way again, for good."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     with db.connect() as c:
         offsite_files._status(c, state="running", message="Copying V4/Docs (1 of 1)", folders=["V4/Docs"])
     _put_back(cl)
@@ -336,7 +336,7 @@ def test_a_put_back_doesnt_bring_an_older_word_of_the_copy_back(cl, storage, mon
 
 
 def test_a_put_back_cut_short_by_a_restart_is_said_to_be(cl, storage, monkeypatch):
-    from onenas import offsite, offsite_files
+    from nasby import offsite, offsite_files
     monkeypatch.setattr(offsite, "threading", SimpleNamespace(Thread=lambda **kw: SimpleNamespace(start=lambda: None)))
     to = _put_back(cl)
     assert _until(lambda: storage.copies == 1)
@@ -353,7 +353,7 @@ def test_a_put_back_cut_short_by_a_restart_is_said_to_be(cl, storage, monkeypatc
 
 
 def test_a_put_back_under_way_is_on_the_page_and_keeps_no_connection(cl, storage):
-    from onenas import db
+    from nasby import db
     to = _put_back(cl)
     assert _until(lambda: storage.copies == 1)
     # it can go on for hours, and the pages need the connections to the database
@@ -366,9 +366,9 @@ def test_a_put_back_under_way_is_on_the_page_and_keeps_no_connection(cl, storage
     assert o["putting_back"] == [] and o["status"]["restored"]["to"] == to
 
 
-def test_what_an_older_onenas_wrote_of_a_put_back_is_still_shown(cl, storage):
+def test_what_an_older_nasby_wrote_of_a_put_back_is_still_shown(cl, storage):
     """It kept it inside the copy's status, with the status's time as its own, and said of one that failed only why."""
-    from onenas import db
+    from nasby import db
     old = {"folder": "V4/Docs", "night": "current", "ok": False, "error": "Couldn't reach the storage"}
     for copy in ({}, {"state": "done", "message": "Copied 1 folder in 9 s", "folders": ["V4/Docs"]}):
         with db.connect() as c:
@@ -384,7 +384,7 @@ def test_what_an_older_onenas_wrote_of_a_put_back_is_still_shown(cl, storage):
 # ---------------------------------------------------------------- nothing there to copy
 def test_none_of_the_folders_there_is_no_finished_copy(cl, storage, monkeypatch):
     """They were renamed, or a drive isn't there: "Copied 0 folders in 1 s" was a night that went well."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     pruned = []
     monkeypatch.setattr(offsite_files, "prune", lambda: pruned.append(1) or 0)
     os.rename(f"{NAS}/V4/Docs", f"{NAS}/V4/Papers")
@@ -400,7 +400,7 @@ def test_none_of_the_folders_there_is_no_finished_copy(cl, storage, monkeypatch)
 def test_an_added_drive_that_isnt_there_keeps_its_copy(cl, monkeypatch):
     """Its folder is, with nothing in it: copying that cleared the drive out of the copy there, as if everything on it had
     been deleted, and the page said "Copied 2 folders"."""
-    from onenas import config, db, offsite, offsite_files
+    from nasby import config, db, offsite, offsite_files
     disk, sent, goes_during, mounted, real = f"{NAS}/V4Disk", [], None, False, os.path.ismount
     monkeypatch.setattr(os.path, "ismount", lambda p: mounted if str(p) == disk else real(p))
 
@@ -450,7 +450,7 @@ def test_an_added_drive_that_isnt_there_keeps_its_copy(cl, monkeypatch):
 
 def test_a_copy_that_cant_look_for_its_folders_isnt_the_last_one(cl, monkeypatch):
     """It looks after taking the lock, and kept that for good when it went wrong there: no copy started again until a restart."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
 
     def cant():
         raise OSError("the database is starting up")
@@ -463,7 +463,7 @@ def test_a_copy_that_cant_look_for_its_folders_isnt_the_last_one(cl, monkeypatch
 
 # ---------------------------------------------------------------- the nights kept there
 def test_a_storage_that_cant_be_asked_isnt_one_with_no_nights(cl, monkeypatch):
-    from onenas import offsite, offsite_files
+    from nasby import offsite, offsite_files
     answer = SimpleNamespace(returncode=1, stdout="", stderr="")
 
     def says(code, why):
@@ -482,7 +482,7 @@ def test_a_storage_that_cant_be_asked_isnt_one_with_no_nights(cl, monkeypatch):
 
 @pytest.mark.skipif(not shutil.which("rclone"), reason="rclone not installed")
 def test_no_nights_yet_in_rclones_own_words(cl, monkeypatch, tmp_path):
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     monkeypatch.setenv("OFFSITE_TEST_DIR", str(tmp_path / "remote"))
     (tmp_path / "remote").mkdir()
     for copied in (False, True):                    # nothing was ever copied; and then nothing has changed since
@@ -499,7 +499,7 @@ def test_no_nights_yet_in_rclones_own_words(cl, monkeypatch, tmp_path):
 def test_a_folder_with_nothing_kept_of_it_isnt_put_back_nor_an_error(cl, monkeypatch):
     """The nights are those of all the folders together, so the one that's picked may have nothing of this one. Some storage says
     that such a folder isn't there; storage by buckets knows no folders, and says that all of it was copied."""
-    from onenas import offsite
+    from nasby import offsite
 
     def not_there(args, timeout=0):
         raise offsite.NotThere("Failed to copy: directory not found")
@@ -516,7 +516,7 @@ def test_a_folder_with_nothing_kept_of_it_isnt_put_back_nor_an_error(cl, monkeyp
 # ---------------------------------------------------------------- why it's on hold
 def test_what_waits_says_which_hold_it_waits_for(cl):
     """Not every hold is for files that changed all at once: the owner can press it, and there's one after a restore."""
-    from onenas import changes, db, offsite_files
+    from nasby import changes, db, offsite_files
 
     def said():
         """The page of the files that go off-site, and the Tasks page."""
@@ -545,7 +545,7 @@ def test_what_waits_says_which_hold_it_waits_for(cl):
 
 def test_a_hold_thats_lifted_isnt_on_the_page_any_more(cl):
     """What stands there was written down at the last try: it went on asking you to say it's fine until the next night, after you had."""
-    from onenas import changes, db, offsite_files
+    from nasby import changes, db, offsite_files
     with db.connect() as c:
         changes.hold(c, "60 files changed or disappeared in the last hour")
         assert offsite_files.run(c, force=True) is None
@@ -561,7 +561,7 @@ def test_a_hold_thats_lifted_isnt_on_the_page_any_more(cl):
 def test_a_copy_can_start_while_the_alert_of_the_last_one_goes(cl, monkeypatch):
     """The page says that it failed, and only then does the alert go: with no internet that takes as long as it's waited for,
     and Send now was told that a backup is on its way."""
-    from onenas import config, db, notify, offsite, offsite_files
+    from nasby import config, db, notify, offsite, offsite_files
     alerts = []
 
     def no_internet(args, timeout=0):

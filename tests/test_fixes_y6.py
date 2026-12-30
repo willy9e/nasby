@@ -2,6 +2,7 @@
 player, Photos, Duplicates, Similar photos, History and Ask. The web app (app/web/src) has no tests of its own, so what
 only a browser runs is pinned here by reading the page's source, and whatever it leans on at the NAS is run for real."""
 import os
+import pathlib
 import re
 import shutil
 
@@ -92,7 +93,7 @@ def test_show_more_adds_to_the_list_it_stands_under_and_to_no_other(cl):
     under the hundred of the filter before. Pressed twice, the list had its second hundred after its third; left and
     opened again, its first hundred twice. "Undo all 200 matching" pressed in that moment undid what the new filter
     lets in. The activity log's "Show older" did the first two, and went away before the last events were shown."""
-    from onenas import db
+    from nasby import db
     rv, sec = _page("review.ts"), _page("security.ts")
     hist = _between(rv, "export async function viewReviewHistory() {", "\n}\n")
     # how many are on the page is where the next hundred starts, for one time: opened again, the list starts anew
@@ -163,7 +164,7 @@ def test_a_files_picture_plays_only_where_the_options_for_photos_and_videos_say_
     """In Browse and in Search the mouse on a video's picture played the video, over and over, and a Live Photo played its
     motion, whatever the options under "Photos & videos" said: "Videos: Don't", which is how it comes, and "Live Photos:
     Show them as stills". Each such video was then in the activity log as opened. Photos' own tiles asked the options."""
-    from onenas import prefs
+    from nasby import prefs
     assert prefs.SPEC["photos.autoplay"][:2] == ("bool", False) and prefs.SPEC["photos.live"][:2] == ("bool", True)
     items = _page("items.ts")
     tn = _between(items, "export const tnHTML = ", ";\n")
@@ -261,7 +262,7 @@ def test_the_players_bar_blurs_a_marked_cover_and_the_lock_screen_gets_none():
     # blurred until tapped, as a file's picture in a list (.tn .sens in app.css, and the tap in photos.ts): nothing new to style
     bar = re.search(r'part\("\.pcov"\)\.innerHTML = player\.book \? `<span class="mucover tn">\$\{veiled \? `<span class="sens" style="[^"]*">\$\{cover\}</span>` : cover\}</span>` : coverHTML\(x\.id\);', play)
     assert bar and veiled.end() < bar.start()
-    css = open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8").read()
+    css = open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8").read()
     assert ".sens img,.sens video{filter:blur(" in css and '.tn .sens::after{content:"";padding:0}' in css
     assert 'closest<HTMLElement>(".sens")' in _page("photos.ts")
     # the lock screen shows what it's given to whoever picks the phone up: nothing of a marked one, unless the account shows them
@@ -312,7 +313,7 @@ def test_a_photo_immich_has_no_preview_of_says_so():
 def test_duplicates_tells_only_the_owner_to_empty_the_trash():
     """Where the Trash is never emptied by itself, Duplicates said "Nothing is deleted until you empty the Trash" to
     everybody who can open it. An editor can't: only the owner empties the Trash."""
-    from onenas import files
+    from nasby import files
     import inspect
     assert 'raise HTTPException(403, "Only the owner can empty the Trash")' in inspect.getsource(files.delete_forever)
     assert 'runsIt() ? `<button class="sm" data-act="trDelSel" disabled>Delete for good</button><button class="sm" data-act="trEmpty">Empty Trash</button>` : ""' in _page("trash.ts")
@@ -356,7 +357,7 @@ def test_an_editor_isnt_led_to_the_rules_page_or_to_the_updates():
     # the NAS tells every account that there's a new version: the button is for the one who can put it in
     pill = _between(_page("updates.ts"), "export function refreshUpdatePill() {", "\n}\n")
     assert 'on = !!S.cfg.update_available && mayOpen("settings");' in pill and 'p.classList.toggle("hidden", !on);' in pill and "p.innerHTML = on ? " in pill
-    page = open(os.path.join(ROOT, "app", "onenas", "static", "index.html"), encoding="utf-8").read()
+    page = open(os.path.join(ROOT, "app", "nasby", "static", "index.html"), encoding="utf-8").read()
     assert re.search(r'<a class="updpill hidden" id="updPill" href="#/settings/updates"', page)
 
 
@@ -401,13 +402,13 @@ def test_a_search_thats_too_long_is_refused_in_words_and_cant_be_typed(cl):
 
 # ---------------------------------------------------------------- Duplicates and Similar photos: the line at the top
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _indexed(rel, **cols):
     """A file that's on the NAS, put into the index as if it had been read."""
-    from onenas import db
+    from nasby import db
     cols = {"path": rel, "name": os.path.basename(rel), "ext": os.path.splitext(rel)[1].lower(), "status": "done", "size": os.path.getsize(_full(rel)), **cols}
     with db.connect() as c:
         return c.execute(f"INSERT INTO items ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) RETURNING id", list(cols.values())).fetchone()["id"]
@@ -425,7 +426,7 @@ def _copy(rel, content, **cols):
 def nas(cl):
     """The signed-in owner, with a folder of its own on the NAS (Y6). Nothing of it is left afterwards: the test files
     after this one scan the whole NAS."""
-    from onenas import config, memo
+    from nasby import config, memo
     mine = [os.path.join(config.DATA_ROOT, d) for d in ("Y6", "_to_delete/Y6")]
 
     def clear():
@@ -482,7 +483,7 @@ def test_the_top_line_of_duplicates_and_similar_photos_counts_down_as_sets_are_s
     assert "simLess" not in keep[keep.index("// Some couldn't be moved"):]          # with some of them stuck it's still a group
     assert "simLess" not in skip                                                   # and so is one that's only left for now: nothing is told to the NAS
     # which is what the NAS says: a group whose others went is no group, one that's left alone is one
-    from onenas import db, extract
+    from nasby import db, extract
     with db.connect() as c:
         for g, look in (("Beach", 12345), ("Party", 777000)):
             for n in "ab":              # with its checksum: the one that stays is read again before the other goes
@@ -503,10 +504,10 @@ def test_a_kept_conversation_about_everything_isnt_put_under_the_usual_folder():
     of that folder only: a conversation that names no folder looked like no conversation at all."""
     js = _page("ask.ts")
     start = js[:js.index("export async function viewAsk(")]
-    read = next(line for line in start.splitlines() if line.startswith('try { if (pref("ask.keep"))'))
+    read = next(line for line in start.splitlines() if line.strip().startswith("S.chat = kept.chat"))
     assert "S.askFolder = S.chat.find(m => m.folder)?.folder;" in read            # one that was kept to a folder comes back to it
     after = start[start.index(read) + len(read):]
-    assert re.search(r'^if \(S\.chat\.length && S\.askFolder === undefined\) S\.askFolder = "";', after, re.M), "kept without a folder, it's given the usual one"
+    assert re.search(r'^ *if \(S\.chat\.length && S\.askFolder === undefined\) S\.askFolder = "";', after, re.M), "kept without a folder, it's given the usual one"
     # the usual folder is for a conversation of which no folder is known, and none (""): a new one
     draw = _between(js, "export async function viewAsk(", "\n}\n")
     assert 'if (params.folder === undefined && S.askFolder === undefined && pref("ask.scope")) S.askFolder = pref("ask.scope");' in draw
@@ -521,7 +522,7 @@ def test_a_kept_conversation_about_everything_isnt_put_under_the_usual_folder():
 # ---------------------------------------------------------------- Review: a place typed for a file, while the file waits
 def _waiting(rel, to, **cols):
     """A file waiting in Review, to go to `to`. Its number in the index, and its suggestion's."""
-    from onenas import db
+    from nasby import db
     iid = _copy(rel, b"x", **cols)
     with db.connect() as c:
         return iid, c.execute("INSERT INTO suggestions (item_id, from_path, to_path, confidence, reason) VALUES (%s, %s, %s, 0.9, 'x') RETURNING id",
@@ -594,3 +595,37 @@ def test_a_group_approved_takes_a_file_where_it_was_typed_to_go_also_when_its_no
     # with nothing typed, as the iPhone app asks and always did
     assert nas.post("/api/suggestions/bulk", json={**group, "places": {}}).json() == {"done": [sb], "failed": []} and there("Y6/Out/b.pdf")
     assert nas.post("/api/suggestions/bulk", json={**group, "places": ["Y6/Taxes"]}).status_code == 400
+
+
+def test_the_map_says_who_asks_for_it():
+    """OpenStreetMap answers a page that doesn't say which site it is with "Access blocked" in place of the map. Nasby's pages tell
+    other sites nothing about themselves (Referrer-Policy), and that held for the map's pictures too. The policy: https://operations.osmfoundation.org/policies/tiles/"""
+    src = pathlib.Path(__file__).resolve().parents[1] / "app/web/src"
+    maps = [m for p in src.glob("*.ts") for m in re.findall(r"L\.tileLayer\((.*?)\)\.addTo", p.read_text(encoding="utf-8"), re.S)]
+    assert maps, "no map any more"
+    for m in maps:
+        # OpenStreetMap's own address, and Nasby's sent along with it but never the page. Others' maps want a key.
+        assert m.startswith('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"') and 'referrerPolicy: "strict-origin-when-cross-origin"' in m, m
+        assert "openstreetmap.org/copyright" in m
+
+
+def test_the_privacy_policy_is_open_to_everybody_and_needs_nothing_else(cl):
+    """It's read before somebody signs in, too, and the same file stands on nasby.app, where nothing of Nasby's lies beside it: no
+    scripts, and nothing fetched from anywhere. Settings, Your account and the iPhone app lead to it."""
+    cl.cookies.clear()
+    assert cl.get("/api/me").status_code == 401, "nobody is signed in any more"
+    r = cl.get("/static/privacy.html")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "privacy@nasby.app" in r.text and "Draft" not in r.text
+    assert not re.search(r"<(script|link|img|iframe)\b|\bsrc=|url\((?!#)|@import", r.text)
+    assert "/static/privacy.html" in _page("settings.ts") and "${PRIVACY}" in _page("accounts-page.ts")
+
+
+def test_sign_out_in_the_app_reacts_on_its_whole_row():
+    """The app takes its lists apart for the columns, and a row loses there what iOS gives it: that it reacts beyond its words. The
+    app's own tests can't tap, so this looks for what gives it back, on the row that Settings and Your account both have."""
+    app = pathlib.Path(ROOT) / "ios/Nasby"
+    row = (app / "Parts/SigningOut.swift").read_text(encoding="utf-8").split("struct SignOutRow: View", 1)[1]
+    assert "\n        .wholeRow()\n" in row
+    for page in ("SettingsView", "MyAccountView"):
+        assert "SignOutRow(signingOut: signingOut)" in (app / f"Screens/{page}.swift").read_text(encoding="utf-8"), page

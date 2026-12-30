@@ -20,11 +20,11 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from onenas import accounts, activity, config, db, formats
-from onenas.addon_kit import typed_number
+from nasby import accounts, activity, config, db, formats
+from nasby.addon_kit import typed_number
 from . import properties
 
-log = logging.getLogger("onenas.bank")
+log = logging.getLogger("nasby.bank")
 router = APIRouter()
 
 BANK_EXT = (".ofx", ".qfx", ".qbo")

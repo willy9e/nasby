@@ -24,7 +24,7 @@ Posting Date,Description,Debit,Credit
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -38,7 +38,7 @@ def _file(rel, body=b"x", **cols):
 def test_bank_transactions():
     reset_db()
     cl = client()
-    from onenas import db
+    from nasby import db
     from addon_rentals import bank
     pid = cl.post("/api/properties", json={"name": "Gastonia", "address": "412 Oak St, Gastonia, NC", "keywords": ""}).json()["id"]
     receipt = _file("Bank/receipts/home-depot.pdf", b"%PDF hd", title="Home Depot receipt", correspondent="Home Depot",

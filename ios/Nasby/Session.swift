@@ -24,6 +24,7 @@ final class Session {
             Formats.shared.follow(config)
             Prefs.shared.follow(config)
             Pictures.shared.follow(hiding: config?.sensitiveMode == .hide)
+            Pictures.shared.drawsSideBySide(config?.isAtLeast("0.23.9") == true)
             Offline.shared.belong(to: config?.me, by: client?.token)
             MusicPlayer.shared.picksUp = config?.option("music.resume")?.flag ?? true
             MusicPlayer.shared.sensitives = config?.sensitiveMode ?? .blur
@@ -95,6 +96,7 @@ final class Session {
     private let store: SharedStore
     private let files: FilesApp
     private let scans: Scans
+    let pushes: Pushes
     /// How the NAS at an address is reached, with a sign-in or without.
     let reach: @Sendable (URL, String?) -> NasbyClient
     static let addressKey = "server"
@@ -139,15 +141,15 @@ final class Session {
 
     /// All of it is given only by the tests, who leave alone what the app they run in has.
     init(defaults: UserDefaults = .standard, keychain: Keychain = Keychain(), store: SharedStore = SharedStore(), files: FilesApp = .shared,
-         scans: Scans = Scans(), reach: @escaping @Sendable (URL, String?) -> NasbyClient = { NasbyClient(base: $0, token: $1) }) {
-        (self.defaults, self.keychain, self.store, self.files, self.scans, self.reach) = (defaults, keychain, store, files, scans, reach)
+         scans: Scans = Scans(), pushes: Pushes = .shared, reach: @escaping @Sendable (URL, String?) -> NasbyClient = { NasbyClient(base: $0, token: $1) }) {
+        (self.defaults, self.keychain, self.store, self.files, self.scans, self.pushes, self.reach) = (defaults, keychain, store, files, scans, pushes, reach)
         isPutOff = defaults.bool(forKey: Self.putOffKey)
         optionsKept = OptionsKept.load(from: defaults)
     }
 
     /// Signed in to a NAS already: for the tests, whose NAS says what it's told to.
-    convenience init(signedInTo client: NasbyClient, defaults: UserDefaults = .standard) {
-        self.init(defaults: defaults)
+    convenience init(signedInTo client: NasbyClient, defaults: UserDefaults = .standard, pushes: Pushes = .shared) {
+        self.init(defaults: defaults, pushes: pushes)
         self.client = client
         phase = .signedIn
     }
@@ -337,7 +339,7 @@ final class Session {
 
         static let inTheClear = Doubt(about: .inTheClear, words: "It isn't on your home network and doesn't use https, so your sign-in could be read on the way. Tailscale or https keeps it private.")
         static func signingOut(losing what: [String]) -> Doubt {
-            Doubt(about: .signingOut, words: (["The Nasby there doesn't know your sign-in, so this iPhone would be signed out."] + what).joined(separator: " "))
+            Doubt(about: .signingOut, words: (["The Nasby there doesn't know your sign-in, so this \(ThisDevice.name) would be signed out."] + what).joined(separator: " "))
         }
 
         /// `lost` is what a no lets go of, for somebody who is still signed in. So there's no second question about that.
@@ -345,7 +347,7 @@ final class Session {
             let kept = kept.formatted(.list(type: .and))
             let words = lost.map {
                 ["It doesn't know your sign-in. If it's the same one, sign in there again, and the app carries on with \(kept). "
-                    + "If it's another one, nothing is taken along, and this iPhone is signed out."] + $0
+                    + "If it's another one, nothing is taken along, and this \(ThisDevice.name) is signed out."] + $0
             } ?? ["If it is, the app carries on with \(kept). If it's another one, nothing is taken along."]
             return Doubt(about: .sameNAS, title: "Is this the same Nasby as at \(address)?", words: words.joined(separator: " "))
         }
@@ -360,8 +362,8 @@ final class Session {
         /// At an address the app knows, of a Nasby that doesn't know the key this iPhone has from the one it knows there.
         static func sameNAS(with kept: [String]) -> Doubt {
             Doubt(about: .sameNAS, title: "Is this the same Nasby as before?",
-                  words: "This one doesn't know this iPhone. If it's the same one, the app carries on with \(kept.formatted(.list(type: .and))). "
-                    + "If it's another one, nothing is taken along, and all of that waits on this iPhone for the first one.")
+                  words: "This one doesn't know this \(ThisDevice.name). If it's the same one, the app carries on with \(kept.formatted(.list(type: .and))). "
+                    + "If it's another one, nothing is taken along, and all of that waits on this \(ThisDevice.name) for the first one.")
         }
     }
 
@@ -471,7 +473,7 @@ final class Session {
     /// What this iPhone has for a NAS, whoever's it is.
     private func kept(for nas: String) -> [String] {
         [PhotoBackup.Choices().isOn(on: nas) ? "photo backup" : nil,
-         Offline.shared.hasFiles(on: nas) ? "the files kept on this iPhone" : nil,
+         Offline.shared.hasFiles(on: nas) ? "the files kept on this \(ThisDevice.name)" : nil,
          scans.wait(on: nas) || Uploads.shared.hasNotes(on: nas) ? Self.unsent : nil].compactMap(\.self)
     }
     private static let unsent = "what hasn't been sent yet"
@@ -736,6 +738,7 @@ final class Session {
         shareSignIn()
         // It has a client of its own, and may have asked for something with the old one
         PhotoBackup.shared.run()
+        await pushes.renewed()
     }
 
     /// Leaves the sign-in where the Files app's extension can read it, puts the NAS in Files, and goes
@@ -792,7 +795,12 @@ final class Session {
         // The NAS lets an account turn off its own keys, and the owner any. A key made on another
         // NAS is left alone: here its number would be some other phone's.
         if let had, had.address == client.base { try? await client.removeDeviceKey(had.keyID) }
-        guard let made = try? await client.makeDeviceKey(name: UIDevice.current.name) else { return }
+        #if os(iOS)
+        let device = UIDevice.current.name
+        #else
+        let device = Host.current().localizedName ?? "Mac"
+        #endif
+        guard let made = try? await client.makeDeviceKey(name: device) else { return }
         // Signed out, or gone to another NAS, while it was being made
         guard self.client === client, self.account == account else {
             try? await client.removeDeviceKey(made.id)
@@ -857,6 +865,7 @@ final class Session {
         RecentSearches.forget()         // whoever signs in next on this iPhone doesn't see what was looked for
         Asking.Made.forget()            // nor what was changed by asking
         optionsKept = nil               // nor how they had the app
+        let phone = pushes.deviceID
         letGo()
         guard let old, old.token != nil else { return }
         files.hide()
@@ -866,6 +875,8 @@ final class Session {
             guard let there = try? await old.answeringAddress() else { return }
             old.goOn(at: there)
             if let key { try? await old.removeDeviceKey(key) }
+            // Not for long: the NAS ends the device along with the session anyway
+            if let phone { try? await Session.within(5) { try await old.removePush(phone) } }
             await old.logout()
         }
     }
@@ -875,11 +886,13 @@ final class Session {
     /// (`Offline.belong`).
     private func letGo() {
         keychain.set(nil, for: Self.tokenKey)
+        pushes.forget()
         files.lock()
         MusicPlayer.shared.stop()
         Uploads.shared.stop()
         PhotoBackup.shared.belong(to: nil, by: nil)
         Pictures.shared.clear()
+        Archives.Jobs.shared.forgetAll()
         Tidy.Shrunk.shared.clear()
         Tidy.Underway.shared.forget()
         FilesExtra.forgetLockedCopies()

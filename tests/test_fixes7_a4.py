@@ -17,7 +17,7 @@ SECRET = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its Trash and its private folders are nobody else's."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -28,7 +28,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -40,7 +40,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x", **cols):
     """A file on the disk that Nasby knows and has read, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     cols = {"status": "done", **cols}
     with db.connect() as c:
@@ -50,13 +50,13 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c)
 
@@ -68,7 +68,7 @@ def _listed():
 def _signin(name):
     """An account that's there, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": SECRET}).status_code == 200
@@ -259,7 +259,7 @@ class _AI:
 
 def _checking(monkeypatch, judge):
     """The check for sensitive pictures is on, with an AI that answers as `judge` does, and no photos in Immich."""
-    from onenas import config, db, reading, sensitive
+    from nasby import config, db, reading, sensitive
     monkeypatch.setattr(config, "SENSITIVE_CHECK", True)
     monkeypatch.setattr(config, "IMMICH_URL", "")
     monkeypatch.setattr(reading, "ai", _AI)
@@ -273,7 +273,7 @@ def _checking(monkeypatch, judge):
 
 def _turns(n, limit=2):
     """What that many turns of the check did, each."""
-    from onenas import db, sensitive
+    from nasby import db, sensitive
     with db.connect() as c:
         return [sensitive.next_batch(c, limit=limit) for _ in range(n)]
 
@@ -286,7 +286,7 @@ def test_the_check_goes_on_past_a_picture_the_ai_fails_at(cl, monkeypatch):
     """At one picture that the AI couldn't do, the check stood still for good: every turn began with that one, and none after
     it was ever looked at. Unchecked pictures are shown to the accounts that are to be spared sensitive ones."""
     import requests
-    from onenas import db, sensitive, tasks
+    from nasby import db, sensitive, tasks
 
     def judge(jpeg):
         if jpeg == b"too much for it":
@@ -333,8 +333,8 @@ def test_the_check_goes_on_past_a_picture_the_ai_fails_at(cl, monkeypatch):
 def test_nor_does_it_stand_still_at_one_of_immichs_photos(cl, monkeypatch):
     """Immich had no preview of one photo: the check never got past it, to that photo's page or any after."""
     import requests
-    from onenas import config, sensitive
-    from onenas.connectors import immich
+    from nasby import config, sensitive
+    from nasby.connectors import immich
     ids = [f"aaaaaaaa-0000-4000-8000-00000000010{k}" for k in range(6)]
     no_preview, there = {ids[0]}, set(ids)
 
@@ -383,7 +383,7 @@ def test_a_live_photos_video_that_turns_up_later_is_marked_without_the_ai(cl):
     """The photo was marked by hand before its short video was found. Only the AI's check passed the mark on, and that's off
     as Nasby comes: accounts that hide sensitive pictures saw the video in Browse, and played it."""
     from psycopg.types.json import Jsonb
-    from onenas import db, sensitive
+    from nasby import db, sensitive
     short = Jsonb({"Length": "0:03"})
     photo = _file("Trip/IMG_0068.HEIC", b"the still")
     assert _say(cl, photo, True).status_code == 200
@@ -449,7 +449,7 @@ def test_an_account_isnt_given_a_name_whose_private_folder_is_somebody_elses(cl)
 def test_nor_its_old_name_back_while_its_folder_is_on_its_way_to_the_new_one(cl):
     """Kid became Kim, and Nasby stopped before the folder had the new name too. Named Kid again at once, the account kept
     the folder for a moment: then the move that was written down was finished, and its files were in Users/Kim, out of its sight."""
-    from onenas import db, organize
+    from nasby import db, organize
     kid = _account(cl, "Kid")
     uid = _number(cl, "Kid")
     _file("Users/Kid/diary.txt")
@@ -502,7 +502,7 @@ def test_nor_is_it_in_the_way_of_an_account_with_nothing_in_its_own(cl, own):
 def test_nor_any_new_name_while_the_drive_with_its_folder_is_away(cl, tmp_path_factory, monkeypatch):
     """The private folders are on a second drive, and that's unplugged. The account got its new name all the same, and once the
     drive was back all it had was in the folder of the old name, which was nobody's."""
-    from onenas import config, db, storage
+    from nasby import config, db, storage
     away = tmp_path_factory.mktemp("unplugged") / "Usb"
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)
     monkeypatch.setattr(storage, "_is_mounted", lambda full: os.path.exists(os.path.join(full, "here.txt")))
@@ -539,7 +539,7 @@ def _locked(cl):
 def _whole_into_the_trash(rel):
     """As an Nasby did it that took a folder with a locked one inside, too."""
     from functools import partial
-    from onenas import db, organize
+    from nasby import db, organize
     with db.connect() as c:
         return organize.move(c, rel, partial(organize.trash_place, c, rel), "folder_trash")
 
@@ -552,7 +552,7 @@ def _sees(who, path):
 
 def _scans_at_once(monkeypatch):
     """A scan comes by right when something has its new place, before that's recorded."""
-    from onenas import organize
+    from nasby import organize
     real = organize._go
     monkeypatch.setattr(organize, "_go", lambda *a, **k: [real(*a, **k), _scan()][0])
 
@@ -599,7 +599,7 @@ def test_no_more_is_locked_than_what_comes_back(cl, monkeypatch):
     """Under its old name it's locked as it was. Nothing is listed as locked that isn't there: neither what the folder in the
     Trash doesn't have in it, nor what couldn't be put back."""
     import errno
-    from onenas import organize
+    from nasby import organize
     _write("Docs/Private/passport.txt"), _file("Docs/note.txt"), _write("Docs/Tax/2024.txt")
     _lock(cl, "Docs/Private", "Docs/Tax")
     _whole_into_the_trash("Docs")
@@ -639,9 +639,9 @@ def test_nor_is_it_open_when_the_folder_around_has_another_name_since(cl, way):
     assert "Work/Docs/Private" in _locked(cl)
 
 
-def test_nor_when_onenas_is_stopped_right_after_it_came_back(cl, monkeypatch):
+def test_nor_when_nasby_is_stopped_right_after_it_came_back(cl, monkeypatch):
     """The lock is there from before the folder is, so a scan that comes by first at the next start has nothing to read there."""
-    from onenas import db, organize
+    from nasby import db, organize
     _write("Docs/Private/passport.txt"), _file("Docs/note.txt")
     _lock(cl, "Docs/Private")
     _whole_into_the_trash("Docs")
@@ -864,7 +864,7 @@ def test_what_looks_in_an_accounts_folder_finds_it_by_its_new_name(cl, tmp_path_
 def test_so_do_a_property_and_the_business_when_any_folder_gets_another_name(cl, tmp_path_factory, monkeypatch):
     """What they have is kept when the add-on is taken off, and it follows meanwhile. One that was never added has nothing."""
     from conftest import add_addons
-    from onenas import db
+    from nasby import db
     _file("Homes/Main St/lease.pdf"), _file("Homes/Oak St/lease.pdf")
     if _rows("SELECT to_regclass('properties') AS t")[0]["t"] is None:
         assert cl.post("/api/fs/rename", json={"path": "Homes/Oak St", "name": "Elm St"}).status_code == 200
@@ -885,7 +885,7 @@ def test_so_do_a_property_and_the_business_when_any_folder_gets_another_name(cl,
 # ---------------------------------------------------------------- Undo, while the account gets another name
 def _right_then(monkeypatch, does):
     """Somebody does something right when all has been looked at for a move, and before that has its turn."""
-    from onenas import organize
+    from nasby import organize
     real, did = organize.move, []
 
     def move(*a, **k):
@@ -899,7 +899,7 @@ def _right_then(monkeypatch, does):
 
 def _as_ann_gets_her_name(cl, monkeypatch, when, press):
     """The owner is just giving Ann's account the name Bea, and right then somebody presses something. What that says."""
-    from onenas import accounts
+    from nasby import accounts
     uid = _number(cl, "Ann")
     named = lambda: cl.put(f"/api/accounts/{uid}", json={"name": "Bea"}).status_code == 200
     if when == "while it waits":
@@ -984,7 +984,7 @@ def test_so_does_what_the_account_puts_back(cl, monkeypatch, what, when):
 def test_nothing_waits_for_a_new_name_that_nobody_is_at(cl, monkeypatch):
     """The folder of Ann's account couldn't get its new name yet, and can't now. Every file that was put back, and every Undo, waited
     half a minute for that, one after another."""
-    from onenas import db, organize
+    from nasby import db, organize
     monkeypatch.setattr(organize, "TURN", 5)
     ids = [_file(f"Users/Ann/{n}.txt", n.encode()) for n in ("a", "b", "c", "d", "e")]
     _account(cl, "Ann")
@@ -1014,7 +1014,7 @@ def test_nor_is_one_undone_twice(cl, monkeypatch):
     assert trashes()
     move = _rows("SELECT max(id) AS id FROM moves")[0]["id"]
     did = _right_then(monkeypatch, lambda: cl.post(f"/api/moves/{move}/undo").json() == {"path": "Docs/a.txt"} and trashes())
-    from onenas import rename
+    from nasby import rename
     # Two Undos of one move take turns (test_fixes7_b1), so the other one can't get in here any more. Without the turns, what's
     # looked at right before the move still says no
     monkeypatch.setattr(rename, "_one_at_a_time", lambda conn, batch: contextlib.nullcontext(True))
@@ -1028,7 +1028,7 @@ def test_nor_is_one_undone_twice(cl, monkeypatch):
 def test_a_drive_isnt_renamed_moved_or_deleted_by_any_road_to_it(cl, way):
     """Browse says that it's a drive of its own, and that it's changed in Settings. By way of a link that leads to the top of the NAS
     it got another name, and what's on it was lost from sight."""
-    from onenas import db
+    from nasby import db
     _write("Usb/film.txt"), _write("Docs/x.txt")
     if way == "usb" and not os.path.isdir(_full(way)):
         pytest.skip("this disk tells capitals from small letters")
@@ -1086,7 +1086,7 @@ def _removed(cl, name, leaves=lambda: None):
 
 
 def _link(table, by, token):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         if table == "shares":
             c.execute("INSERT INTO shares (token, path, is_dir, created_by) VALUES (%s, 'Docs', true, %s)", (token, by))
@@ -1125,7 +1125,7 @@ def test_nor_the_links_it_made(cl, table):
 
 
 def test_an_account_removed_before_names_were_noted_is_known_by_history(cl):
-    from onenas import db
+    from nasby import db
     _removed(cl, "Mira", lambda: _write("Users/Mira/diary.txt"))
     with db.connect() as c:
         c.execute("DELETE FROM state WHERE key = 'removed_accounts'")
@@ -1134,7 +1134,7 @@ def test_an_account_removed_before_names_were_noted_is_known_by_history(cl):
 
 def test_nor_is_a_name_free_before_the_folder_has_followed_the_new_one(cl):
     """Kid became Kim, and Nasby stopped before the folder had the new name too. An account made as Kid right then had Kim's files."""
-    from onenas import db, organize
+    from nasby import db, organize
     uid = _add(cl, "Kid").json()["id"]
     _file("Users/Kid/diary.txt")
     _rows("UPDATE users SET name = 'Kim' WHERE id = %s RETURNING id", uid)
@@ -1149,7 +1149,7 @@ def test_nor_is_a_name_free_before_the_folder_has_followed_the_new_one(cl):
 
 def test_nor_while_nobody_can_look_into_the_folder(cl, tmp_path_factory, monkeypatch):
     """The private folders are on a second drive, and that's unplugged. What a removed account had put there last, no scan had met."""
-    from onenas import config, db, storage
+    from nasby import config, db, storage
     away = tmp_path_factory.mktemp("unplugged") / "Usb"
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)
     monkeypatch.setattr(storage, "_is_mounted", lambda full: os.path.exists(os.path.join(full, "here.txt")))

@@ -16,7 +16,7 @@ GOOD = "Correct-Horse-42-Battery"
 @pytest.fixture()
 def cl():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init(); add_addons(); auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
     config.SETUP_DONE = False; config.invalidate()
@@ -35,12 +35,12 @@ def cl():
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -52,13 +52,13 @@ def _file(rel, body=b"x", **cols):
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
 # ---------------------------------------------------------------- 1-2 files and Trash
 def test_manage_files_and_trash(cl):
-    from onenas import config, db, files
+    from nasby import config, db, files
     a = _file("T10/Docs/a.txt", b"aaa")
     b = _file("T10/Docs/b.txt", b"bbb")
     assert cl.post("/api/fs/folder", json={"path": "T10", "name": "New"}).json()["path"] == "T10/New"
@@ -110,7 +110,7 @@ def test_manage_files_and_trash(cl):
 
 
 def test_editors_but_not_viewers_manage_files(cl):
-    from onenas import auth
+    from nasby import auth
     cl.post("/api/accounts", json={"name": "Ed", "password": "Another-Good-Pass-77", "role": "editor"})
     cl.post("/api/accounts", json={"name": "Vi", "password": "Another-Good-Pass-77", "role": "viewer"})
     auth.reset_limits()
@@ -171,7 +171,7 @@ def test_units_and_rent_roll(cl):
 
 # ---------------------------------------------------------------- 5 expiry
 def test_expiry_dates_and_kinds():
-    from onenas import expiry
+    from nasby import expiry
     assert expiry.find_expiry("Passport No 123 Date of Expiration: 14 Mar 2031", date(2021, 3, 15)) == date(2031, 3, 14)
     assert expiry.find_expiry("EXP 03/2029") == date(2029, 3, 31)
     assert expiry.find_expiry("Valid thru 2028-06-30") == date(2028, 6, 30)
@@ -182,7 +182,7 @@ def test_expiry_dates_and_kinds():
 
 
 def test_expiry_backfill_and_alerts(cl):
-    from onenas import db, expiry
+    from nasby import db, expiry
     soon = date.today() + timedelta(days=150)
     pid = _file("T10x/passport.pdf", b"%PDF p", title="Passport", text_content=f"PASSPORT  Date of expiry {soon:%m/%d/%Y}", doc_date="2021-01-01")
     with db.connect() as c:
@@ -214,7 +214,7 @@ def test_home_inventory(cl):
 
 # ---------------------------------------------------------------- 7 locked folders
 def test_locked_folders(cl):
-    from onenas import db, scanner
+    from nasby import db, scanner
     sec = _file("T10l/Vault/passport-scan.pdf", b"%PDF secret", text_content="passport number 99887766")
     _file("T10l/Open/note.txt", b"hello", text_content="hello passport")
     assert cl.get("/api/search?q=99887766").json()["total"] == 1
@@ -241,7 +241,7 @@ def test_locked_folders(cl):
     cl.post("/api/locked/close")
     assert cl.get("/api/locked/list?path=T10l/Vault").status_code == 423
     # other accounts never see it
-    from onenas import auth
+    from nasby import auth
     cl.post("/api/accounts", json={"name": "Ed", "password": "Another-Good-Pass-77", "role": "editor"})
     auth.reset_limits()
     ed = _tc(); ed.post("/api/login", json={"name": "Ed", "password": "Another-Good-Pass-77"})
@@ -259,7 +259,7 @@ def test_locked_share_refused(cl):
 # ---------------------------------------------------------------- 8 ask one folder
 def test_ask_one_folder(cl):
     from addon_ai import ask
-    from onenas import db
+    from nasby import db
     _file("T10a/Gastonia/roof.pdf", b"%PDF r", title="Roof repair invoice", text_content="roof repair invoice", amount=4200, doc_date="2026-05-01")
     _file("T10a/Home/roof.pdf", b"%PDF h", title="Roof repair invoice", text_content="roof repair invoice", amount=9000, doc_date="2026-05-01")
     with db.connect() as c:
@@ -272,7 +272,7 @@ def test_ask_one_folder(cl):
 # ---------------------------------------------------------------- 9 weekly email
 def test_weekly_email(cl, monkeypatch):
     from datetime import datetime
-    from onenas import config, db, mailer, notify
+    from nasby import config, db, mailer, notify
     sent = []
     monkeypatch.setattr(mailer, "send", lambda to, subj, body: sent.append((to, subj, body)))
     monkeypatch.setattr(mailer, "ready", lambda: True)
@@ -302,7 +302,7 @@ def _photo(rel, seed, blur=0, size=(800, 600), shift=0):
     if blur:
         img = cv2.GaussianBlur(img, (0, 0), blur)
     ok, buf = cv2.imencode(".jpg", img)
-    from onenas import db, extract
+    from nasby import db, extract
     iid = _file(rel, buf.tobytes())
     with db.connect() as c:             # its checksum: the photo that stays is read again before the others go
         c.execute("UPDATE items SET hash = %s WHERE id = %s", (extract.file_hash(os.path.join(_root(), rel), len(buf)), iid))
@@ -310,7 +310,7 @@ def _photo(rel, seed, blur=0, size=(800, 600), shift=0):
 
 
 def test_similar_photos(cl):
-    from onenas import db, similar
+    from nasby import db, similar
     sharp = _photo("T10s/burst-1.jpg", 1)
     blurry = _photo("T10s/burst-2.jpg", 1, blur=4)
     shifted = _photo("T10s/burst-3.jpg", 1, shift=3)

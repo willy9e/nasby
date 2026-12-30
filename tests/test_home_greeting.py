@@ -12,7 +12,7 @@ def _read(path):
 
 
 def test_the_greeting_is_in_the_top_bar_and_only_on_home():
-    page, router, home = _read("onenas/static/index.html"), _read("web/src/router.ts"), _read("web/src/home.ts")
+    page, router, home = _read("nasby/static/index.html"), _read("web/src/router.ts"), _read("web/src/home.ts")
     # at the left, and the search box with the buttons at the right
     bar = page[page.index('<div class="top">'):page.index('<div class="mergetabs')]
     assert bar.index('id="hello"') < bar.index('id="qform"') < bar.index('class="top-actions"')
@@ -26,7 +26,7 @@ def test_the_greeting_is_in_the_top_bar_and_only_on_home():
 
 
 def test_the_greeting_is_at_the_left_and_search_is_a_round_button_at_the_right():
-    css = _read("onenas/static/app.css")
+    css = _read("nasby/static/app.css")
     closed = ".top.greets .q:has(input:placeholder-shown):not(:focus-within)"
     assert ".top.greets .hello{flex:1;min-width:0}.top.greets .top-actions{margin-left:0}" in css      # the greeting takes the room, the rest is at the right
     assert "display:grid" not in css[css.index("/* Home's greeting"):css.index(".hello .logo{")]

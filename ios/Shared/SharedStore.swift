@@ -68,8 +68,15 @@ struct SharedStore: Sendable {
 
     /// A folder both the app and its extensions can write in.
     static var container: URL {
-        group.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
-            ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        if let shared = group.flatMap({ FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }) { return shared }
+        #if os(macOS)
+        // macOS empties Caches when the disk fills, and what's kept here must stay
+        let own = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nasby", isDirectory: true)
+        try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        return own
+        #else
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        #endif
     }
 
     /// The key this device sends with, and where its files land.

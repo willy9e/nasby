@@ -1,9 +1,9 @@
-// Builds Nasby's browser code: src/main.ts → app/onenas/static/app.js (from app/web), src/login.ts → login.js.
+// Builds Nasby's browser code: src/main.ts → app/nasby/static/app.js (from app/web), src/login.ts → login.js.
 // One bundle each, no framework, minified (the .js.map next to it maps back to the .ts). `--watch` rebuilds on save.
 import * as esbuild from "esbuild";
 import fs from "node:fs";
 
-const out = "../onenas/static";
+const out = "../nasby/static";
 const opts = {
   entryPoints: { app: "src/main.ts", login: "src/login.ts", theme: "src/theme-early.ts" },
   outdir: out,
@@ -18,13 +18,13 @@ const opts = {
   banner: { js: "/* Nasby: built from app/web/src by esbuild. Edit the .ts files, not this. */" },
 };
 // Add-ons (../../addons/<id>/web/index.ts → ../../addons/<id>/web.js). Their imports of
-// "@core/<module>" read the running page's modules (window.OneNAS.mods, set in main.ts) instead of
+// "@core/<module>" read the running page's modules (window.Nasby.mods, set in main.ts) instead of
 // bundling copies, so an add-on shares the page's state, menu and buttons.
 const core = {
-  name: "onenas-core",
+  name: "nasby-core",
   setup(b) {
     b.onResolve({ filter: /^@core\// }, a => ({ path: a.path.slice(6), namespace: "core" }));
-    b.onLoad({ filter: /.*/, namespace: "core" }, a => ({ contents: `module.exports = window.OneNAS.mods[${JSON.stringify(a.path)}];`, loader: "js" }));
+    b.onLoad({ filter: /.*/, namespace: "core" }, a => ({ contents: `module.exports = window.Nasby.mods[${JSON.stringify(a.path)}];`, loader: "js" }));
   },
 };
 const addonsRoot = "../../addons";

@@ -49,7 +49,7 @@ struct SignOutButton<Content: View>: View {
             .accessibilityLabel("Sign out")         // without the wheel, which the value stands for
             .accessibilityValue(signingOut.isLooking ? "Checking what's still to be sent" : "")
             // Asked from the button itself, so on a wide screen the question points at it
-            .confirmationDialog("Sign out of Nasby on this iPhone?", isPresented: $signingOut.isAsking, titleVisibility: .visible) {
+            .confirmationDialog("Sign out of Nasby on this \(ThisDevice.name)?", isPresented: $signingOut.isAsking, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) { Task { await session.signOut() } }
             } message: {
                 if let found = signingOut.found { Text(found) }
@@ -78,5 +78,6 @@ struct SignOutRow: View {
                 if isLooking { ProgressView() } else { Image(systemName: "rectangle.portrait.and.arrow.right") }
             }
         }
+        .wholeRow()
     }
 }

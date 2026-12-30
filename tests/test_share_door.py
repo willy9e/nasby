@@ -25,11 +25,11 @@ OPENS = {("GET", "/s/{token}"), ("GET", "/s/{token}/f/{item_id:int}"), ("GET", "
 def nas():
     reset_db()
     cl = client(addons=sorted(x for x in os.listdir(os.path.join(ROOT, "addons")) if os.path.isdir(os.path.join(ROOT, "addons", x))))      # all of them
-    from onenas import api, config
+    from nasby import api, config
     os.makedirs(os.path.join(config.DATA_ROOT, "Door/In"), exist_ok=True)
     with open(os.path.join(config.DATA_ROOT, "Door/a.txt"), "w") as f:
         f.write("hello from the NAS")
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         scanner.scan(c)
         item = c.execute("SELECT id FROM items WHERE path = 'Door/a.txt'").fetchone()["id"]
@@ -57,7 +57,7 @@ def test_shared_links_and_upload_pages_open(nas):
 
 
 def test_nothing_else_opens_not_even_for_the_owner(nas):
-    from onenas import api, responses
+    from nasby import api, responses
     assert nas.get("/api/me").status_code == 200                      # the cookie is good, on the other port
     tried, seen = 0, set()
     for r in responses._all_routes(api.app.routes):                   # the add-ons' too
@@ -82,7 +82,7 @@ def test_odd_addresses(nas, path):
     import asyncio
 
     from urllib.parse import unquote
-    from onenas import api
+    from nasby import api
     path = path.replace("{s}", nas.share).replace("{u}", nas.drop)
     raw, _, q = path.partition("?")
     sent = []
@@ -108,7 +108,7 @@ def test_the_editors_live_connection_is_shut_too(nas):
 
 
 def test_the_check_answers_only_to_its_own_code(nas):
-    from onenas import db
+    from nasby import db
     code = secrets.token_urlsafe(16)
     assert nas.out.get(f"/s/check/{code}").status_code == 404
     with db.connect() as c:
@@ -131,8 +131,8 @@ def _free():
 def test_both_ports_are_served_and_told_apart(nas):
     """The real server: which port a request came in on is the socket's word, whatever the request says."""
     a, b = _free(), _free()
-    env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "app"), "ONENAS_TESTS": "1"}
-    p = subprocess.Popen([sys.executable, "-c", f"from onenas import door, serve; door.LINKS_PORT = {b}; serve.main('127.0.0.1', {a})"], env=env, cwd=os.path.join(ROOT, "app"))
+    env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "app"), "NASBY_TESTS": "1"}
+    p = subprocess.Popen([sys.executable, "-c", f"from nasby import door, serve; door.LINKS_PORT = {b}; serve.main('127.0.0.1', {a})"], env=env, cwd=os.path.join(ROOT, "app"))
 
     def ask(port, path, host=None):
         try:
@@ -157,8 +157,8 @@ def test_both_ports_are_served_and_told_apart(nas):
         p.terminate(); p.wait(20)
 
 
-def test_a_taken_port_doesnt_keep_onenas_from_starting():
-    from onenas import door, serve
+def test_a_taken_port_doesnt_keep_nasby_from_starting():
+    from nasby import door, serve
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); s.listen()
         old, door.LINKS_PORT = door.LINKS_PORT, s.getsockname()[1]
@@ -172,6 +172,6 @@ def test_a_taken_port_doesnt_keep_onenas_from_starting():
 
 def test_the_image_starts_both():
     with open(os.path.join(ROOT, "app/Dockerfile")) as f:
-        assert 'CMD ["python", "-m", "onenas.serve"]' in f.read()
+        assert 'CMD ["python", "-m", "nasby.serve"]' in f.read()
     with open(os.path.join(ROOT, "docker-compose.yml")) as f:
         assert "8090" not in f.read()                                  # never published on the NAS

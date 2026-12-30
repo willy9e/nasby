@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from onenas import accounts, config, db, addons, sensitive
+from nasby import accounts, config, db, addons, sensitive
 
 router = APIRouter()
 MAX_ZIP = 4 * 1024 ** 3

@@ -38,7 +38,7 @@ def _plugged_in(state, uuid, label="HOLIDAYS", share=False):
 
 def _started(state):
     """The updater has started Nasby with the list as it is."""
-    from onenas import db, storage
+    from nasby import db, storage
     with db.connect() as c:
         (state / "drives-applied").write_text(storage._digest(storage.configured(c)))
 
@@ -47,7 +47,7 @@ class Stick(Volume):
     """X15Disk: a stick in the NAS's USB socket, added in Drives & folders as the owner does it, with a film and a photo on it."""
 
     def __init__(self, cl, monkeypatch):
-        from onenas import config
+        from nasby import config
         self.top, self.mounted, real = os.path.join(config.DATA_ROOT, "X15Disk"), True, os.path.ismount
         monkeypatch.setattr(os.path, "ismount", lambda p: self.mounted if str(p) == self.top else real(p))
         r = cl.post("/api/storage/drives", json={"drives": [{"path": USB, "name": "X15Disk"}]})
@@ -57,7 +57,7 @@ class Stick(Volume):
 
 def _stick(cl, monkeypatch, tmp_path, uuid="AAAA-1111"):
     """The stick, which Nasby has started with and read in, and knows something about."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     _plugged_in(tmp_path / "state", uuid)
     disk = Stick(cl, monkeypatch)
@@ -69,13 +69,13 @@ def _stick(cl, monkeypatch, tmp_path, uuid="AAAA-1111"):
 
 
 def _known():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["path"]: r["tags"] for r in c.execute("SELECT path, tags FROM items WHERE path LIKE 'X15Disk/%%' ORDER BY path")}
 
 
 def _deleted():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [r["path"] for r in c.execute("SELECT path FROM file_events WHERE kind = 'deleted' ORDER BY path")]
 
@@ -95,7 +95,7 @@ def test_another_stick_in_a_drives_socket_isnt_taken_for_it(cl, there, monkeypat
     """A drive was known by the place the NAS mounts it at alone, and for USB that's the socket's (/volumeUSB1/usbshare,
     /mnt/@usb/sdc1). Another stick in there at the next start was taken for the first one: the first one's files counted as
     deleted, what Nasby knew of them was gone when it came back, and its copy off-site went to that night's deleted files."""
-    from onenas import changes, db, scanner, storage
+    from nasby import changes, db, scanner, storage
     disk = _stick(cl, monkeypatch, tmp_path)
     _choose(cl, "X15/Docs", "X15Disk")
     off_site = ["X15/Docs/a.txt", *sorted(FIRST)]
@@ -131,7 +131,7 @@ def test_another_stick_in_a_drives_socket_isnt_taken_for_it(cl, there, monkeypat
 def test_a_drive_added_before_this_is_known_by_its_disk_once_a_scan_has_read_it(cl, monkeypatch, tmp_path):
     """One that's on the list from an earlier version has no disk written down for it. The first full scan that reads it notes
     the one that's there, and from then on another one in its place isn't taken for it."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     _plugged_in(tmp_path / "state", "AAAA-1111")
     disk = Volume(monkeypatch, USB)                         # on the list by its place and its name, as before
@@ -152,7 +152,7 @@ def test_a_drive_added_before_this_is_known_by_its_disk_once_a_scan_has_read_it(
 def test_the_other_disk_can_be_taken_for_the_new_one(cl, monkeypatch, tmp_path):
     """The stick was replaced, or formatted anew: the owner says that the disk that's there now is the one to go on with. What
     isn't on it leaves the index, and nobody deleted it: it sets off no alarm."""
-    from onenas import changes, config, db, scanner, storage
+    from nasby import changes, config, db, scanner, storage
     disk = _stick(cl, monkeypatch, tmp_path)
     _another_stick(disk, tmp_path)
     _file("X15Disk/Photos/b.jpg", "copied onto the new one")
@@ -179,7 +179,7 @@ def test_a_backup_doesnt_say_which_disks_the_new_nas_has(cl, monkeypatch, tmp_pa
     """The list of volumes comes along in a backup, with the disks of the NAS it was made on. On the next NAS each of them is
     another disk: a volume whose files had all been brought over was passed by after "They're here", until somebody said in
     Drives & folders that it's the new one."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     disk = _stick(cl, monkeypatch, tmp_path)
 
     def they_are_here(**more):
@@ -202,11 +202,11 @@ def test_a_backup_doesnt_say_which_disks_the_new_nas_has(cl, monkeypatch, tmp_pa
     assert _known() == {**FIRST, "X15Disk/Film/new.mkv": []} and _deleted() == []
 
 
-def test_a_look_from_before_onenas_started_says_nothing_about_its_disks(cl, monkeypatch, tmp_path):
+def test_a_look_from_before_nasby_started_says_nothing_about_its_disks(cl, monkeypatch, tmp_path):
     """Nasby's containers keep what was mounted when they started, and the health service looks every five minutes: a stick
     that was changed just before a restart, or while the NAS was off, is still the first one by the list from before. Until the
     service has looked again the drive counts as not there yet, and a scan waits a moment for that."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     disk = _stick(cl, monkeypatch, tmp_path)
     request = tmp_path / "state" / "storage-request"
     shutil.rmtree(disk.top)
@@ -235,7 +235,7 @@ def test_a_look_from_before_onenas_started_says_nothing_about_its_disks(cl, monk
 
 def test_without_the_health_service_a_drive_goes_by_its_place_as_before(cl, monkeypatch, tmp_path):
     """It's stopped, or was never added: no look comes however long Nasby waits. A drive must not stay "not connected" for that."""
-    from onenas import db, storage
+    from nasby import db, storage
     _stick(cl, monkeypatch, tmp_path)
     monkeypatch.setattr(storage, "_BORN", time.time() + 5)
     monkeypatch.setattr(storage, "_asked", 0.0)
@@ -252,7 +252,7 @@ def test_without_the_health_service_a_drive_goes_by_its_place_as_before(cl, monk
 def test_a_health_service_thats_busy_isnt_one_that_isnt_there(cl, monkeypatch, tmp_path):
     """Every hour it reads the drives' SMART data, which takes minutes when they have to wake up, and looks at what's mounted
     where after that. When it hadn't looked within three minutes, a drive went by its place again, whatever disk was in it."""
-    from onenas import db, storage
+    from nasby import db, storage
     _stick(cl, monkeypatch, tmp_path)
     alive = tmp_path / "state" / "health-alive"
     alive.write_text(str(int(time.time())))
@@ -275,7 +275,7 @@ def test_a_health_service_thats_busy_isnt_one_that_isnt_there(cl, monkeypatch, t
 def _only_read(m, state):
     """What the worker can do with this folder (docker-compose.yml): look."""
     import errno
-    from onenas import storage
+    from nasby import storage
 
     def opens(file, mode="r", *more, **opts):
         if mode != "r" and str(file).startswith(str(state)):
@@ -288,7 +288,7 @@ def test_a_scan_has_the_web_app_ask_for_the_look(cl, monkeypatch, tmp_path):
     """Scans are the worker's, and it can only read the folder where a look is asked for. So none came, but for the health
     service's own every five minutes: the first scan after a start waited for it, and passed the drives by till the next hour's."""
     import inspect
-    from onenas import api, db, scanner, storage
+    from nasby import api, db, scanner, storage
     state = tmp_path / "state"
     pass_on = getattr(storage, "pass_on", lambda: None)
     _stick(cl, monkeypatch, tmp_path)
@@ -321,7 +321,7 @@ def test_a_scan_has_the_web_app_ask_for_the_look(cl, monkeypatch, tmp_path):
 
 def test_a_scan_comes_again_for_the_drives_it_passed_by(cl, monkeypatch, tmp_path):
     """When the look takes longer than a scan waits for it: the drives are left alone, and read as soon as it's there."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     _stick(cl, monkeypatch, tmp_path)
     _file("X15Disk/Photos/new.jpg", "put on it while the NAS was off")
     monkeypatch.setattr(storage, "_BORN", time.time() + 5)
@@ -341,17 +341,17 @@ def test_a_scan_comes_again_for_the_drives_it_passed_by(cl, monkeypatch, tmp_pat
 
 def _has_mounted(monkeypatch, tmp_path, number):
     """What Nasby's own container was started with, by its list of mounts."""
-    from onenas import config, storage
+    from nasby import config, storage
     (tmp_path / "mountinfo").write_text(f"650 600 0:52 / / rw - overlay overlay rw\n700 650 8:1 /data {os.path.realpath(config.DATA_ROOT)} rw - ext4 /dev/sda1 rw\n"
                                         f"701 700 {number} / {os.path.realpath(config.DATA_ROOT)}/X15Disk rw - exfat /dev/sdc1 rw\n")
     monkeypatch.setattr(storage, "MOUNTS", str(tmp_path / "mountinfo"))
 
 
-def test_a_stick_that_was_put_back_isnt_there_until_onenas_starts_again(cl, monkeypatch, tmp_path):
+def test_a_stick_that_was_put_back_isnt_there_until_nasby_starts_again(cl, monkeypatch, tmp_path):
     """Nasby keeps what was mounted when it was started. With another stick in the socket then, and the first one back in it
     since, the NAS says that all is as it was, and what Nasby has there is still the other one: a scan read that, and took
     every file of the first one for deleted."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     state = tmp_path / "state"
     disk = _stick(cl, monkeypatch, tmp_path)
     _another_stick(disk, tmp_path)
@@ -455,7 +455,7 @@ def test_a_stick_plugged_in_later_is_read_on_a_nas_without_an_lsblk(tmp_path):
 @pytest.mark.parametrize("share", [True, False])
 def test_a_drive_without_a_uuid_goes_by_its_place_too(cl, monkeypatch, tmp_path, share):
     """A share on another computer has none, and the health service can't always read a disk's."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     _plugged_in(tmp_path / "state", "", share=share)
     if share:           # it's on no list of devices, so it isn't offered: it's on the list from before
@@ -526,7 +526,7 @@ def _volume(cl, path):
 def test_a_disk_thats_inside_the_main_folder_too_isnt_offered_a_second_time(cl, monkeypatch, tmp_path):
     """A disk the NAS has mounted twice, on its own and somewhere inside the main folder, was offered as "Not indexed". Ticked,
     every file on it was in Nasby twice: under the main folder's place for it, and under the volume's name."""
-    from onenas import config, db, storage
+    from nasby import config, db, storage
     monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     state = tmp_path / "state"
     _mounts(state, "40 22 8:17 / /volume2 rw - ext4 /dev/sdb1 rw", "41 30 8:17 / /volume1/data/media rw - ext4 /dev/sdb1 rw",
@@ -574,10 +574,10 @@ def test_a_disk_thats_inside_the_main_folder_too_isnt_offered_a_second_time(cl, 
 
 
 @pytest.mark.parametrize("place, left_out", [("media", ["media"]), ("Disks/two", ["Disks"]), ("@disks/two", []), ("Disks/#recycle", [])])
-def test_a_disk_thats_in_the_main_folder_where_onenas_doesnt_look_can_be_added(cl, monkeypatch, tmp_path, place, left_out):
+def test_a_disk_thats_in_the_main_folder_where_nasby_doesnt_look_can_be_added(cl, monkeypatch, tmp_path, place, left_out):
     """Its place in the main folder is left out in Settings, which is how the page says to have the files once, or it's one that
     scans never go into. It was refused all the same, as "its files are indexed there": then they were indexed nowhere."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setenv("NAS_ROOT", "/volume1/data")
     _mounts(tmp_path / "state", "40 22 8:17 / /volume2 rw - ext4 /dev/sdb1 rw", f"41 30 8:17 / /volume1/data/{place} rw - ext4 /dev/sdb1 rw")
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", left_out)
@@ -609,7 +609,7 @@ def test_the_main_folder_inside_a_volume_is_still_that(cl, monkeypatch, tmp_path
 def _starts():
     """Nasby's web app starts: what it does about the volumes beside that (storage.start), to the end."""
     import threading
-    from onenas import storage
+    from nasby import storage
     storage.start()
     for t in threading.enumerate():
         if t.name == "volumes":
@@ -621,7 +621,7 @@ def test_a_choice_of_volumes_cut_short_by_a_restart_is_applied_after_it(cl, monk
     """An update, say, stopped Nasby in the minutes it takes to forget a big volume's files. The new list was saved, and nobody
     asked the updater for it: the page said that it was being applied, until the button was pressed again. (waiting: that restart
     was for the choice before, which had been made a moment ago.)"""
-    from onenas import storage
+    from nasby import storage
     state = tmp_path / "state"
     asked, page = (state / "drives-request").exists, lambda: cl.get("/api/storage").json()
     _stick(cl, monkeypatch, tmp_path)
@@ -647,7 +647,7 @@ def test_a_choice_of_volumes_cut_short_by_a_restart_is_applied_after_it(cl, monk
 
 
 def test_a_start_asks_for_no_volumes_that_nobody_chose_or_docker_refused(cl, monkeypatch, tmp_path):
-    from onenas import db
+    from nasby import db
     state = tmp_path / "state"
     asked, page = (state / "drives-request").exists, lambda: cl.get("/api/storage").json()
     _starts()
@@ -704,9 +704,9 @@ def test_another_drives_self_test_isnt_said_of_this_one(drives):  # noqa: F811
     assert _testing(cl) == (False, False)
 
 
-def test_with_an_older_health_service_a_drive_goes_by_what_onenas_asked_for(drives, monkeypatch):  # noqa: F811
+def test_with_an_older_health_service_a_drive_goes_by_what_nasby_asked_for(drives, monkeypatch):  # noqa: F811
     """One that writes down the time only, and not which drive: Nasby knows what it asked for itself since it started."""
-    from onenas import health
+    from nasby import health
     cl, st = drives
     monkeypatch.setattr(health, "_asked", {}, raising=False)
     (st / "smart" / "test-until").write_text(str(int(time.time()) + 180))      # asked for before Nasby was started
@@ -791,7 +791,7 @@ TOKEN = json.dumps({"access_token": "a made-up token", "refresh_token": "r"})
 def _copied(monkeypatch, brings):
     """A copy of the cloud drives, with a stand-in for rclone: `brings` is given the folder it copies into, and makes there what
     the copy brings. Like rclone it makes it as the user Nasby runs as, with that user's rights."""
-    from onenas import cloud, db
+    from nasby import cloud, db
 
     def rclone(args, conf, timeout):
         brings(args[2])
@@ -898,10 +898,10 @@ def test_what_is_put_back_from_off_site_belongs_to_who_the_main_folder_does(cl, 
         assert not went["ok"] and "nothing of it" in went["error"] and sorted(os.listdir(f"{NAS}/_restored")) == was, folder
 
 
-def test_what_a_cloud_drive_had_brought_when_onenas_was_restarted_belongs_to_who_its_folder_does(own, tmp_path, monkeypatch):
+def test_what_a_cloud_drive_had_brought_when_nasby_was_restarted_belongs_to_who_its_folder_does(own, tmp_path, monkeypatch):
     """An update in the middle of a drive's first copy, which can take days, ends it then and there. What had come by then stayed
     Nasby's own for good: the next copy took it for something that was there before."""
-    from onenas import config, intake
+    from nasby import config, intake
     _write("Shared/GDrive/Trip/mine.txt")                    # somebody's own, which was there before the copy
     os.chmod(_full("Shared/GDrive"), 0o770)
     os.chmod(_full("Shared/GDrive/Trip"), 0o770)
@@ -909,7 +909,7 @@ def test_what_a_cloud_drive_had_brought_when_onenas_was_restarted_belongs_to_who
     _rclone_program(tmp_path, monkeypatch, f"""echo x > "$5/Trip/a.jpg"; mkdir "$5/New"; echo x > "$5/New/b.jpg"; touch '{tmp_path}/half'
 n=0; while [ $n -lt 300 ] && [ ! -f '{tmp_path}/enough' ]; do n=$((n + 1)); sleep 0.1; done""")
     time.sleep(1.1)
-    copies = subprocess.Popen([sys.executable, "-c", "from onenas import cloud, db\nwith db.connect() as c: cloud.sync_all(c)"],
+    copies = subprocess.Popen([sys.executable, "-c", "from nasby import cloud, db\nwith db.connect() as c: cloud.sync_all(c)"],
                               env={**os.environ, "DATA_ROOT": config.DATA_ROOT, "PYTHONPATH": os.path.join(ROOT, "app")})
     try:
         _wait((tmp_path / "half").exists, "the copy never began")
@@ -937,8 +937,8 @@ n=0; while [ $n -lt 300 ] && [ ! -f '{tmp_path}/enough' ]; do n=$((n + 1)); slee
     assert given == {}
 
 
-def test_what_had_been_put_back_when_onenas_was_restarted_belongs_to_who_the_main_folder_does(cl, there, monkeypatch):
-    from onenas import db, offsite, offsite_files
+def test_what_had_been_put_back_when_nasby_was_restarted_belongs_to_who_the_main_folder_does(cl, there, monkeypatch):
+    from nasby import db, offsite, offsite_files
     _file("X15/Docs/2026/will.pdf")
     assert _night(cl)[0]
     here, enough, real = threading.Event(), threading.Event(), offsite._rclone
@@ -976,7 +976,7 @@ def test_the_emergency_binder_belongs_to_who_the_main_folder_does(own, monkeypat
     b = "Emergency binder"
     there_now = [b, f"{b}/Documents", f"{b}/Documents/Wishes - Last will.pdf", f"{b}/{b}.html"]
     # a copy and the page are given away under a hidden name, before they take their places: nobody meets them as somebody else's
-    copy = lambda: next(p for p in given if p.startswith(f"{b}/Documents/.onenas-binder-"))
+    copy = lambda: next(p for p in given if p.startswith(f"{b}/Documents/.nasby-binder-"))
     assert given == dict.fromkeys([*there_now[:2], copy(), f"{b}/.{b}.html.tmp"], (top.st_uid, top.st_gid))
     assert _rights(*there_now) == ["0o770", "0o770", "0o660", "0o660"]
     # saved again: the folders and the page stay whose they are, and as they've been set since
@@ -990,7 +990,7 @@ def test_the_emergency_binder_belongs_to_who_the_main_folder_does(own, monkeypat
 # ---------------------------------------------------------------- putting a backup back, and moving in
 def _service(tmp_path, monkeypatch):
     """The backup service is there. The folder in which it and the pages say things to each other."""
-    from onenas import backups
+    from nasby import backups
     st = tmp_path / "said"
     st.mkdir()
     monkeypatch.setattr(backups, "STATE_DIR", str(st))
@@ -1001,7 +1001,7 @@ def _service(tmp_path, monkeypatch):
 def test_a_backup_that_cant_be_brought_up_to_date_says_why_and_lets_you_go_back(own, tmp_path, monkeypatch):
     """One from a newer Nasby, say: bringing it up to this version failed every four seconds, with a line in the log and
     nothing else. The pages showed "Restored…" with the spinner for ever, every button off and no "Go back to it"."""
-    from onenas import db, movein
+    from nasby import db, movein
     st = _service(tmp_path, monkeypatch)
     said = st / "restore-status.json"
     in_place = {"state": "swapped", "message": "Restored", "items": 2, "at": "2026-12-24T03:00:00Z"}
@@ -1040,11 +1040,11 @@ def test_a_backup_that_cant_be_brought_up_to_date_says_why_and_lets_you_go_back(
         movein._finish()
 
 
-def test_a_backup_that_cant_be_brought_up_to_date_doesnt_keep_onenas_from_starting(own, tmp_path, monkeypatch):
+def test_a_backup_that_cant_be_brought_up_to_date_doesnt_keep_nasby_from_starting(own, tmp_path, monkeypatch):
     """The NAS is restarted in that state, or Nasby is, as the page says to update it: it didn't come up again at all, and with
     it went the way back."""
     from fastapi.testclient import TestClient
-    from onenas import api, db
+    from nasby import api, db
     st = _service(tmp_path, monkeypatch)
     in_place = {"state": "swapped", "message": "Restored", "items": 2, "at": "2026-12-24T03:00:00Z", "tries": 9, "error": "it's a newer one's"}
     (st / "restore-status.json").write_text(json.dumps(in_place))
@@ -1065,7 +1065,7 @@ def test_the_request_for_a_restore_is_never_there_half_written(own, tmp_path, mo
     the file being made and the name going into it, the request was empty: the service took it away, and the page said that
     this isn't a Nasby backup."""
     import builtins
-    from onenas import movein
+    from nasby import movein
     st = _service(tmp_path, monkeypatch)
     said, asked, found = st / "restore-status.json", st / "restore-request", []
 
@@ -1126,7 +1126,7 @@ def test_a_backup_file_coming_in_keeps_nobody_waiting_for_the_disk(own, tmp_path
     # given up half-way, with nothing more to wait for (the tab was closed): what had come of it still goes
     async def given_up():
         import anyio
-        from onenas import movein
+        from nasby import movein
         from test_fixes_s6b import _Sent
         with anyio.move_on_after(0.3):
             await movein.upload(_Sent(b"PGDMP aaaa", b"-tail", wait=asyncio.Event()))
@@ -1138,7 +1138,7 @@ def test_folders_that_changed_places_told_twice_before_their_files_are_here_chan
     """Whether a telling has been done already was read from the disk alone: where the files are. While they're still being
     copied to the new NAS nothing is there to read, and told a second time (the answer was lost and the button pressed again,
     or it was said on another device too) two folders that had changed places changed back."""
-    from onenas import db
+    from nasby import db
     ids = _restored(("P1/a.txt", "one"), ("P1/c.txt", "one"), ("P2/b.txt", "two"))
     for d in ("P1", "P2", "P3"):                            # the folders are made, the files are yet to come
         os.makedirs(_full(d))
@@ -1228,9 +1228,9 @@ def test_a_backup_put_back_remembers_nothing_said_about_its_folders(nas):
     nas.sql("""INSERT INTO state VALUES ('move_told', '[["P1", "P2", [1]]]'), ('theme', 'dark')""")
     (nas.st / "backup-request").write_text("")
     nas.script()
-    said, _ = nas.script(sorted(f.name for f in nas.out.glob("onenas-*.dump"))[-1])
+    said, _ = nas.script(sorted(f.name for f in nas.out.glob("nasby-*.dump"))[-1])
     assert said["state"] == "swapped", said
-    assert nas.sql("SELECT string_agg(key, ' ' ORDER BY key) FROM state") == "move_waiting safety_hold scan_requested theme"
+    assert nas.sql("SELECT string_agg(key, ' ' ORDER BY key) FROM state") == "access_ended_at move_waiting safety_hold scan_requested theme"
 
 
 def _page(name):
@@ -1263,7 +1263,7 @@ def test_going_back_a_second_time_says_that_it_leads_to_the_backup(nas, tmp_path
     restore" afterwards: the opposite of what happened."""
     import psycopg
     from psycopg.rows import dict_row
-    from onenas import accounts, backups, db, movein
+    from nasby import accounts, backups, db, movein
     monkeypatch.setattr(accounts, "is_owner", lambda: True)
     monkeypatch.setattr(backups, "STATE_DIR", str(nas.st))
     monkeypatch.setattr(db, "connect", lambda: psycopg.connect(host=nas.env["PGHOST"], port=nas.env["PGPORT"], user=nas.env["PGUSER"], password=nas.env["PGPASSWORD"],
@@ -1281,7 +1281,7 @@ def test_going_back_a_second_time_says_that_it_leads_to_the_backup(nas, tmp_path
         nas.script(ask)
         assert (status()["state"], status()["message"], here(), page()) == ("swapped", said, files, (True, went_back))
         # one that came to nothing since says nothing of what's kept, and changes nothing about it
-        nas.script("onenas-2001-01-01_0000.dump")
+        nas.script("nasby-2001-01-01_0000.dump")
         assert (status()["state"], page()) == ("failed", (True, went_back))
         _cut_short(nas, tmp_path, "undo", 1)
         assert (status()["state"], status()["message"]) == ("running", "Putting back the backup you restored" if went_back else "Putting back what was here before")
@@ -1298,7 +1298,7 @@ def test_going_back_a_second_time_says_that_it_leads_to_the_backup(nas, tmp_path
 
 
 def test_the_page_words_going_back_by_where_it_leads(own, tmp_path, monkeypatch):
-    from onenas import movein
+    from nasby import movein
     js = _page("movein.ts")
     asks = js[js.index("  mvUndo: "):js.index("  mvLook: ")]
     # the first time as ever
@@ -1319,7 +1319,7 @@ def test_the_page_says_whose_password_opens_what_it_goes_back_to(own, tmp_path, 
     """While Nasby went back to what was here before a restore, the page said to sign in with the password from the backup: the
     other one. It goes by what's said of the restore, by Nasby first and then by the backup service."""
     import re
-    from onenas import movein
+    from nasby import movein
     js, script = _page("movein.ts"), open(BACKUP, encoding="utf-8").read()
     older = re.search(r"const older = /(.+?)/\.test\(st\?\.message", js)
     assert older and """sign in with the password from ${older ? "before the restore" : "the backup"}.""" in js
@@ -1352,7 +1352,7 @@ def _stands_in(tmp_path, tool, does):
 
 
 FULL = """: > "$last"; echo "No space left on device" >&2; exit 1"""        # a full disk: the file is made, and nothing can be written into it
-NIGHT = {f"onenas-2026-01-01_0300.{part}": 5 for part in ("dump", "env", "settings.json")}
+NIGHT = {f"nasby-2026-01-01_0300.{part}": 5 for part in ("dump", "env", "settings.json")}
 
 
 @pytest.mark.parametrize("lost, tool, does", [
@@ -1389,7 +1389,7 @@ def test_a_backup_that_fails_leaves_the_one_made_in_the_same_minute(tmp_path):
     (tmp_path / "bin" / "date").write_text('#!/bin/sh\n[ "$*" = +%Y-%m-%d_%H%M ] && { echo 2026-12-25_0300; exit; }\nexec /bin/date "$@"\n')
     (tmp_path / "bin" / "date").chmod(0o755)
     said, whole, _ = _turn(env)
-    assert said["state"] == "done" and list(whole) == ["onenas-2026-12-25_0300.dump", "onenas-2026-12-25_0300.env"]
+    assert said["state"] == "done" and list(whole) == ["nasby-2026-12-25_0300.dump", "nasby-2026-12-25_0300.env"]
     for tool, does in (("cp", FULL), ("mv", "exit 1")):
         _stands_in(tmp_path, tool, does)
         (tmp_path / "st" / "backup-request").write_text("now")
@@ -1436,7 +1436,7 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
         d.mkdir()
     for name in ("onenas", "onenas_before_restore"):                         # Nasby's own, and what a restore has kept to go back to
         (dbs / name).write_text("not to be touched")
-    (tmp_path / "out" / "onenas-2026-12-20_0300.dump").write_text("PGDMP")
+    (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
     (st / "verify-request").write_text("now")                                # "Check now", or the monthly one
 
@@ -1449,22 +1449,24 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
     there = lambda: sorted(f.name for f in dbs.iterdir())
     p = service()
     try:
-        _wait(lambda: (dbs / "onenas_restore_check").exists(), "the check never began")
+        _wait(lambda: (dbs / "nasby_restore_check").exists(), "the check never began")
     finally:
         stop(p)                                                              # the NAS restarts in the middle of the check
-    assert there() == ["onenas", "onenas_before_restore", "onenas_restore_check"]
+    assert there() == ["nasby_restore_check", "onenas", "onenas_before_restore"]
     # The backup service starts again, before the database answers: it's cleared away as soon as that does, not only at a start
     (st / "down").write_text("")
     (tmp_path / "databases.asked").unlink()
     p = service(ONCE="")
     try:
-        _wait(lambda: (tmp_path / "databases.asked").exists() and len((tmp_path / "databases.asked").read_text().split()) >= 2, "it didn't try again while the database was away")
-        assert there() == ["onenas", "onenas_before_restore", "onenas_restore_check"]
+        _wait(lambda: (tmp_path / "databases.asked").exists() and len((tmp_path / "databases.asked").read_text().split()) >= 4, "it didn't try again while the database was away")
+        assert there() == ["nasby_restore_check", "onenas", "onenas_before_restore"]
         (st / "down").unlink()
         _wait(lambda: there() == ["onenas", "onenas_before_restore"], f"the scratch database is still there: {there()}")
+        # Both names are cleared one after the other: the count is taken once the second was asked for too
+        _wait(lambda: (tmp_path / "databases.asked").read_text().split()[-1] == "onenas_restore_check", "the older name wasn't asked for")
         asked = (tmp_path / "databases.asked").read_text().split()
         time.sleep(4)                                                        # a turn later: it isn't asked for again and again
-        assert (tmp_path / "databases.asked").read_text().split() == asked and set(asked) == {"onenas_restore_check"}
+        assert (tmp_path / "databases.asked").read_text().split() == asked and set(asked) == {"nasby_restore_check", "onenas_restore_check"}
     finally:
         stop(p)
 
@@ -1485,14 +1487,14 @@ def test_a_check_that_takes_the_database_down_leaves_no_scratch_database(tmp_pat
     for d in (dbs, tmp_path / "out", st):
         d.mkdir()
     (dbs / "onenas").write_text("not to be touched")
-    (tmp_path / "out" / "onenas-2026-12-20_0300.dump").write_text("PGDMP")
+    (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
     (st / "verify-request").write_text("now")
     p = subprocess.Popen(["sh", BACKUP], env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         _wait(lambda: (st / "backup-verify.json").exists(), "the check never ended")
         assert "server closed the connection" in json.loads((st / "backup-verify.json").read_text())["message"]
-        assert sorted(f.name for f in dbs.iterdir()) == ["onenas", "onenas_restore_check"]
+        assert sorted(f.name for f in dbs.iterdir()) == ["nasby_restore_check", "onenas"]
         (st / "down").unlink()                                               # Postgres is back
         _wait(lambda: [f.name for f in dbs.iterdir()] == ["onenas"], "the scratch database is still there")
     finally:
@@ -1503,7 +1505,7 @@ def test_a_check_that_takes_the_database_down_leaves_no_scratch_database(tmp_pat
 def _backups_page(tmp_path, monkeypatch):
     """The owner on a Nasby that reads what this backup service says, and the service is there."""
     from conftest import client, reset_db
-    from onenas import backups, tasks
+    from nasby import backups, tasks
     reset_db()
     for m in (backups, tasks):
         monkeypatch.setattr(m, "STATE_DIR", str(tmp_path / "st"))
@@ -1551,10 +1553,10 @@ def test_a_backup_and_a_check_can_be_asked_for_while_that_disk_is_full(tmp_path)
     for d in (st, out):
         d.mkdir()
     (st / "backup-alive").write_text(str(int(time.time())))
-    (out / "onenas-2026-12-20_0300.dump").write_text("PGDMP")
+    (out / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     # not a byte goes into a file any more, which is what a full disk comes to
     r = subprocess.run([sys.executable, "-c", """import resource
-from onenas import backups
+from nasby import backups
 resource.setrlimit(resource.RLIMIT_FSIZE, (0, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
 print(backups.run_now(), backups.verify_now())"""], env={**os.environ, "STATE_DIR": str(st), "BACKUPS_MOUNT": str(out)}, cwd=os.path.join(ROOT, "app"),
                        capture_output=True, text=True, timeout=60)
@@ -1582,9 +1584,9 @@ def test_a_restore_whose_end_couldnt_be_written_down_isnt_running_for_good(tmp_p
     for d in (dbs, tmp_path / "out", st):
         d.mkdir()
     (dbs / "onenas").write_text("not to be touched")
-    (tmp_path / "out" / "onenas-2026-12-20_0300.dump").write_text("PGDMP")
+    (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
-    (st / "restore-request").write_text("onenas-2026-12-20_0300.dump")
+    (st / "restore-request").write_text("nasby-2026-12-20_0300.dump")
     said = lambda: json.loads((st / "restore-status.json").read_text())
     there = lambda: sorted(f.name for f in dbs.iterdir())
     service = lambda: subprocess.Popen(["sh", BACKUP], env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1646,10 +1648,10 @@ def test_a_check_whose_result_couldnt_be_written_down_is_said_once_it_can(tmp_pa
         (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{does}\n")
         (tmp_path / "bin" / name).chmod(0o755)
     (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "onenas-2026-12-20_0300.dump").write_text("PGDMP")
+    (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     st.mkdir()
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))
-    (st / "backup-verify.json").write_text('{"ok":true,"message":"Restored into a scratch database and read back","file":"onenas-2026-11-20_0300.dump","items":7,"at":"2026-11-20T03:00:09Z"}')
+    (st / "backup-verify.json").write_text('{"ok":true,"message":"Restored into a scratch database and read back","file":"nasby-2026-11-20_0300.dump","items":7,"at":"2026-11-20T03:00:09Z"}')
     (st / "verify-request").write_text("now")
     p = subprocess.Popen(["sh", BACKUP], env={**env, "ONCE": "", "PATH": env["PATH"]}, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -1659,7 +1661,7 @@ def test_a_check_whose_result_couldnt_be_written_down_is_said_once_it_can(tmp_pa
         (st / "backup-verify.json.tmp").rmdir()                                  # room again
         _wait(lambda: json.load(open(st / "backup-verify.json"))["ok"] is False, "what the check came to was never said")
         said = json.load(open(st / "backup-verify.json"))
-        assert said["message"].startswith("Couldn't make a scratch database: ") and said["file"] == "onenas-2026-12-20_0300.dump", said
+        assert said["message"].startswith("Couldn't make a scratch database: ") and said["file"] == "nasby-2026-12-20_0300.dump", said
     finally:
         import signal
         os.killpg(p.pid, signal.SIGKILL)
@@ -1673,14 +1675,14 @@ def _add(cl, **more):
 
 @pytest.mark.parametrize("dest, why", [
     ("_to_delete/Cloud", "Nasby keeps that folder for itself"), ("_originals", "Nasby keeps that folder for itself"), ("_originals/Drive", "Nasby keeps that folder for itself"),
-    (".onenas-versions/x", "Nasby keeps that folder for itself"), ("Docs/.onenas-upload-1", "Nasby keeps that folder for itself"),
+    (".nasby-versions/x", "Nasby keeps that folder for itself"), ("Docs/.nasby-upload-1", "Nasby keeps that folder for itself"),
     ("@eaDir/Cloud", "The NAS keeps that folder for itself"), ("Private/Cloud", "That's in a locked folder"),
     ("Docs/letter.txt", "Docs/letter.txt is a file, and files can only go into a folder"), ("Docs/letter.txt/Cloud", "Docs/letter.txt is a file, and files can only go into a folder")])
 def test_a_cloud_drives_folder_cant_be_one_that_scans_pass_by(own, dest, why):
     """The folder on the NAS that a cloud drive is copied into could be typed as the Trash, the originals of scans or a hidden
     folder of Nasby's own. Each copy then said it went well, and its files were nowhere in Nasby: scans pass those by, and
     what's in the Trash's folder is cleared with it."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     _write("Docs/letter.txt")
     with db.connect() as c:
         db.set_state(c, "locked_folders", json.dumps(["Private"]))
@@ -1692,7 +1694,7 @@ def test_a_cloud_drives_folder_cant_be_one_that_scans_pass_by(own, dest, why):
 
 
 def test_a_cloud_drive_is_still_added_where_its_files_are_seen(own, monkeypatch):
-    from onenas import cloud, db
+    from nasby import cloud, db
     _write("Docs/letter.txt")
     with db.connect() as c:
         db.set_state(c, "drives", json.dumps([{"path": "/volume2", "name": "Vol2"}]))         # a drive that was added: its folders are places like any other
@@ -1717,7 +1719,7 @@ def test_a_cloud_drive_is_still_added_where_its_files_are_seen(own, monkeypatch)
 def test_a_cloud_drive_with_something_that_isnt_text_is_refused_with_a_sentence(own, field, sent, why):
     """Both apps send text. A token sent as what it is, and not as the text that was pasted, was an Internal Server Error."""
     from fastapi.testclient import TestClient
-    from onenas import api, cloud, db
+    from nasby import api, cloud, db
     quiet = TestClient(api.app, raise_server_exceptions=False)
     assert quiet.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
     r = _add(quiet, **{field: sent})
@@ -1746,7 +1748,7 @@ def _last_copies(cl):
 def test_a_cloud_copy_that_isnt_through_in_its_six_hours_isnt_called_failed(own, tmp_path, monkeypatch):
     """The first copy of a large drive takes days, and each round is stopped after six hours, so that the other drives get their
     turn. The page said "Last copy failed: took longer than 6 hours" in red each time, and that nothing was copied."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     for name in ("GDrive", "Huge", "Work"):
         assert _add(own, name=name).status_code == 200
     _rclone_program(tmp_path, monkeypatch, """case $4 in
@@ -1778,7 +1780,7 @@ class _Copying:
 
     def __init__(self, tmp_path):
         import threading
-        from onenas import cloud, db
+        from nasby import cloud, db
 
         def copies():
             with db.connect() as c:
@@ -1805,7 +1807,7 @@ def _brought(folder="Cloud/GDrive"):
 @pytest.fixture()
 def many_files(own, tmp_path, monkeypatch):
     """Two cloud drives, and a stand-in for rclone that brings the first one's files one after the other for half a minute."""
-    from onenas import cloud
+    from nasby import cloud
     for name in ("GDrive", "Work"):
         assert _add(own, name=name).status_code == 200
     _rclone_program(tmp_path, monkeypatch, f"""case $4 in
@@ -1833,7 +1835,7 @@ def test_a_cloud_drive_removed_during_its_copy_is_copied_no_further(many_files, 
 
 def test_a_cloud_drive_connected_again_during_its_copy_isnt_filled_from_the_old_one(many_files, tmp_path):
     """The first try was the wrong account, say: the right one is connected under the same name while the wrong one's files come."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     with _Copying(tmp_path) as copy:
         _wait(lambda: "3.jpg" in _brought(), "the copy never began")
         many_files.delete("/api/cloud/GDrive")
@@ -1851,7 +1853,7 @@ def test_a_cloud_drive_connected_again_during_its_copy_isnt_filled_from_the_old_
 def test_a_cloud_copy_goes_on_while_the_database_is_away(many_files, tmp_path, monkeypatch):
     """It's restarted in the middle of a copy, for an update of its own: that says nothing about the drive."""
     import psycopg
-    from onenas import cloud
+    from nasby import cloud
     real, asked = cloud._on_the_list, []
 
     def looked(conn, r):
@@ -1869,7 +1871,7 @@ def test_a_cloud_copy_goes_on_while_the_database_is_away(many_files, tmp_path, m
 
 
 def test_a_cloud_copy_still_has_its_six_hours_and_no_more(many_files, tmp_path, monkeypatch):
-    from onenas import cloud
+    from nasby import cloud
     monkeypatch.setattr(cloud, "COPY_FOR", 1)
     with _Copying(tmp_path) as copy:
         assert copy.ends(), "one drive holds up the others"
@@ -1886,7 +1888,7 @@ LINUX = os.path.isdir("/proc/self/fd")          # where the system tells which f
 def test_a_cloud_copy_is_ended_between_two_files(own, tmp_path, monkeypatch, caplog, done):
     """rclone (1.60, which the image has) writes a file under its own name from the start. Ended in the middle of one, half of it
     stayed there looking like all of it, for good: with the drive off the list no other copy puts it right."""
-    from onenas import cloud
+    from nasby import cloud
     assert _add(own).status_code == 200
     _rclone_program(tmp_path, monkeypatch, f"""touch '{tmp_path}/writing'; exec 3> "$5/film.mkv"; printf 'the first half, ' >&3; touch '{tmp_path}/half'
 while [ ! -f '{tmp_path}/go-on' ] && [ ! -f '{tmp_path}/enough' ]; do sleep 0.05; done
@@ -1917,7 +1919,7 @@ def test_copy_now_that_a_restart_cut_off_begins_again_by_itself(own, monkeypatch
     """An update, or another choice of volumes, restarts the process that copies. What was asked for with Copy now was forgotten
     then, until the next round of copies, hours later."""
     from types import SimpleNamespace
-    from onenas import cloud, db, intake
+    from nasby import cloud, db, intake
     assert _add(own).status_code == 200
     with db.connect() as c:                                         # the last round was a moment ago, and Copy now has been taken up
         for key, value in (("cloud_last", str(int(time.time()))), ("cloud_requested", "0"), ("cloud_running", "1" if under_way else "0")):

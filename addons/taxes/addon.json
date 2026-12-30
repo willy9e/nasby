@@ -1,13 +1,13 @@
 {
   "id": "taxes",
-  "version": "0.35.0",
+  "version": "0.44.2",
   "name": "Taxes",
   "icon": "taxes",
   "summary": "Each year's tax documents in one list and one zip for your accountant.",
   "description": "Gathers W-2s, 1099s, 1098s, property tax, donations and more for a year, lists what came last year but hasn't arrived yet, and downloads it all as a zip with a README. With Rentals, each property's year is added too.",
   "files": {
-    "addon_taxes/__init__.py": "0f965d112a835e66eba8616dd09152ffa64a5b475830878db7f18aebbe08c520",
-    "addon_taxes/taxes.py": "8208c526ab8ddf38558dcb43d7dcc1d5c2f04c4087cbde21e0fa1ffdb2c3c1d8",
-    "web.js": "b004e213402c7f729222b79d9130a68ec4acaa93ce58ff8212e857159aba8aa1"
+    "addon_taxes/__init__.py": "ae2e07e34c5e2f3448a514050cc12fbd9d556fe702dfb98ed8b6824a71e6cd38",
+    "addon_taxes/taxes.py": "2a4bb98922ad3fba2adc075189bb4ac043c6c7cb3a86251b13ce7f1f12ad5ebe",
+    "web.js": "de45e067351e70c730976b35867f6c593db65ecb42deb40f1203f982ec1a544b"
   }
 }

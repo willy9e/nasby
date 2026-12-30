@@ -1,14 +1,14 @@
 {
   "id": "remote",
-  "version": "0.35.0",
+  "version": "0.44.2",
   "name": "Remote access",
   "icon": "link",
   "summary": "Open Nasby away from home without opening ports on your router: Tailscale, Cloudflare Tunnel or Pangolin.",
   "description": "Pick how to reach Nasby from outside, and it sets that up in a small container of its own. Tailscale is private: Nasby gets an https address that only your own devices can open, so you can also sign in with Face ID or Windows Hello, keep files offline and add it to your phone's home screen. Cloudflare Tunnel and Pangolin are public: an address on a domain of your own where anyone can open the links you share, and nothing else of Nasby. Those need two-step sign-in on. You can use more than one at a time. Each needs an account with that service, and nothing is opened on your router.",
   "files": {
-    "addon_remote/__init__.py": "95d6d00cb812e5ce67dc4a62272c4ad4fda7ff2b5c98dca61e2c458750d37a57",
-    "addon_remote/remote.py": "37e3e0b13e50ac0698d207c7578371f4c7c4b7613b03a559bd8f79d02d35785c",
-    "addon_remote/tailscale.py": "b640198858e7c359c18c4e3cba14071f57ee354be57f19c884e4ef085b405c9f",
-    "web.js": "daceb8437c1096dc3a1eee5d7e344df5b5238877cd4a76ef164a76cf5a21eb62"
+    "addon_remote/__init__.py": "ac98f82f79994a9283f15f63ce88d7f3dc40467b328caea2321637cfe5c6d6bc",
+    "addon_remote/remote.py": "5e4e203374b6f9d789cc8f1c790b993707ed50f91b6015380b96f52e931db6d8",
+    "addon_remote/tailscale.py": "07af9570e6f640d9b914016c1d0791215739bf94b06faded952f65fb521167d2",
+    "web.js": "a332df5c64b0e493bb9ae0a8c8ca56130ae05745520e91d3346cdd482172c259"
   }
 }

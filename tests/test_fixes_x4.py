@@ -23,7 +23,7 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: its top and its Trash are nobody else's."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     os.makedirs(tmp_path / "In")
@@ -31,7 +31,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
@@ -53,7 +53,7 @@ def _read(rel):
 
 def _file(rel, body=b"x"):
     """A file on disk and in the index, read already. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -68,7 +68,7 @@ def _names(rel):
 def _anon():
     """Somebody who isn't signed in."""
     from fastapi.testclient import TestClient
-    from onenas.api import app
+    from nasby.api import app
     return TestClient(app)
 
 
@@ -126,7 +126,7 @@ def _at_once(*sends):
 
 def _both_look_first(monkeypatch):
     """Whoever looks for a free name waits for the other one to have looked too, before either of them takes it."""
-    from onenas import organize
+    from nasby import organize
     real, both = organize._unique, threading.Barrier(2)
 
     def unique(*a, **k):
@@ -142,7 +142,7 @@ def _both_look_first(monkeypatch):
 def test_files_of_one_name_that_arrive_at_the_same_moment_are_both_kept(cl, monkeypatch, other, links):
     """Two people send their IMG_0001.jpg through an upload link at the same instant, or one does and a phone has one
     too. Both were told that the name is free, the second was put over the first, and both had read "saved"."""
-    from onenas import db
+    from nasby import db
     first, second, phone = _link(cl), _link(cl), _phone(cl)
     name = {"name": "IMG_0001.jpg"}
     send = {"a second link": lambda: _anon().put(second, params=name, content=JPEG + b" of the other"),
@@ -195,7 +195,7 @@ def _moved(cl):
 
 
 def _imported(cl):
-    from onenas import db, importer
+    from nasby import db, importer
     with zipfile.ZipFile(_full("takeout-1.zip"), "w") as z:
         z.writestr("Takeout/Drive/a.txt", b"mine")
     with db.connect() as c:
@@ -205,14 +205,14 @@ def _imported(cl):
 
 def _mailed(cl):
     from email.message import EmailMessage
-    from onenas import mail
+    from nasby import mail
     m = EmailMessage()
     m["From"], m["Date"] = "Pat <pat@example.com>", "Tue, 15 Dec 2026 09:30:00 -0500"
     return mail.save(m, [("a.pdf", b"mine")])[0]
 
 
 def _made_searchable(cl):
-    from onenas import db, intake
+    from nasby import db, intake
     from PIL import Image
     os.makedirs(_full("In"), exist_ok=True)
     Image.new("RGB", (40, 40), "white").save(_full("In/scan.png"))
@@ -233,7 +233,7 @@ WAYS = {"a link": (lambda cl: _anon().put(_link(cl), params={"name": "a.txt"}, c
 def test_a_name_that_is_taken_while_a_file_is_on_its_way_isnt_taken_from_it(cl, monkeypatch, way, links):
     """Between Nasby's look for a free name and the moment it takes it, somebody saves a file of that name from their
     computer, or the other half of Nasby (mail, the inbox) does. It was replaced, without a word anywhere."""
-    from onenas import config, intake
+    from nasby import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(intake, "_ocrmypdf", lambda src, dst, image=False: _write(os.path.relpath(dst, _root()), b"%PDF-1.7 with text"))
     bring, rel, looks = WAYS[way]
@@ -251,7 +251,7 @@ def test_a_name_that_is_taken_while_a_file_is_on_its_way_isnt_taken_from_it(cl, 
 def test_a_new_scan_isnt_replaced_by_the_searchable_copy_of_the_one_before(cl, monkeypatch):
     """The original of a scan goes to _originals, which can take minutes when that's another drive, and then its searchable
     copy takes its place. A scanner that names every scan the same has put the next one there by then."""
-    from onenas import db, intake, organize
+    from nasby import db, intake, organize
     _write("In/scan.pdf", _pdf("a page"))
     monkeypatch.setattr(intake, "pdf_needs_ocr", lambda full: True)
     monkeypatch.setattr(intake, "_ocrmypdf", lambda src, dst, image=False: _write(os.path.relpath(dst, _root()), b"%PDF-1.7 with text"))
@@ -313,7 +313,7 @@ def test_a_link_that_leads_nowhere_keeps_its_name(cl):
 # ---------------------------------------------------------------- a scan's original, put back
 def _searchable(rel, original, body=b"%PDF-1.7 with text"):
     """A scan that Nasby made searchable: the copy at `rel`, its original kept. The file's id and the conversion's."""
-    from onenas import db
+    from nasby import db
     i = _file(rel, body)
     _write(f"_originals/{original}", JPEG)
     with db.connect() as c:
@@ -321,7 +321,7 @@ def _searchable(rel, original, body=b"%PDF-1.7 with text"):
 
 
 def _moved_rows():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [(r["from_path"], r["to_path"]) for r in c.execute("SELECT from_path, to_path FROM moves ORDER BY id")]
 
@@ -355,7 +355,7 @@ def test_the_original_of_a_scan_that_was_renamed_gets_its_name(cl):
 
 
 def test_the_original_of_a_scan_whose_copy_is_gone_sends_nobody_elses_file_to_the_trash(cl, monkeypatch):
-    from onenas import db, storage
+    from nasby import db, storage
     # the copy went to the Trash, and the next scan has its name
     doc, conv = _searchable("Inbox/scan.pdf", "Inbox/scan.pdf")
     assert cl.post("/api/fs/trash", json={"item_ids": [doc]}).json()["trashed"] == 1
@@ -376,7 +376,7 @@ def test_the_original_of_a_scan_whose_copy_is_gone_sends_nobody_elses_file_to_th
 
 def _scanner(monkeypatch):
     """A scanner that saves into the inbox, and Nasby as it makes what comes in there searchable. What saves a scan."""
-    from onenas import config, intake
+    from nasby import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(config, "OCR_INBOX", True)
     monkeypatch.setattr(intake, "pdf_needs_ocr", lambda full: b"with text" not in open(full, "rb").read())
@@ -392,7 +392,7 @@ def _scanner(monkeypatch):
 def test_an_original_thats_put_back_in_the_inbox_stays_as_it_is(cl, monkeypatch):
     """In the inbox the intake took it for the next scan, and made it searchable again a few seconds after it was put back."""
     from PIL import Image
-    from onenas import db, intake
+    from nasby import db, intake
     scanned, photo = _scanner(monkeypatch), io.BytesIO()
     Image.new("RGB", (40, 40), "white").save(photo, "PNG")
     scanned("Inbox/lease.pdf", b"%PDF-1.7 a picture of a page")
@@ -413,7 +413,7 @@ def test_an_original_thats_put_back_in_the_inbox_stays_as_it_is(cl, monkeypatch)
 def test_the_next_scan_of_the_same_name_isnt_taken_for_the_copy(cl, monkeypatch):
     """The copy was taken out of the inbox over the network, and the scanner had saved the next scan under its name before
     Nasby looked again: for the index that's the same file. "Put the original back" sent the new scan to the Trash."""
-    from onenas import db, intake, scanner
+    from nasby import db, intake, scanner
     scanned = _scanner(monkeypatch)
     scanned("Inbox/scan.pdf", b"%PDF-1.7 page one")
     with db.connect() as c:
@@ -494,11 +494,11 @@ def test_two_scans_saved_at_once_under_one_name_are_both_kept(cl, monkeypatch, t
 
 
 # ---------------------------------------------------------------- the folder that files come into
-OURS = ("_to_delete", "_to_delete/Phone", "_originals", "_originals/Phone", ".onenas-versions", ".onenas-versions/ab", "In/.onenas-work/Phone")
+OURS = ("_to_delete", "_to_delete/Phone", "_originals", "_originals/Phone", ".nasby-versions", ".nasby-versions/ab", "In/.nasby-work/Phone")
 
 
 def _set(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(sql, args)
 
@@ -509,9 +509,9 @@ def _moved_there(folder):
         _set(f"UPDATE {table} SET folder = %s", folder)
 
 
-def test_a_phones_files_dont_go_into_the_trash_nor_where_onenas_keeps_its_own(cl):
+def test_a_phones_files_dont_go_into_the_trash_nor_where_nasby_keeps_its_own(cl):
     """Add a phone took a folder in the Trash: what it sent was deleted for good with the Trash, days later. In
-    _originals or .onenas-versions it stayed, but no list in Nasby ever showed it."""
+    _originals or .nasby-versions it stayed, but no list in Nasby ever showed it."""
     for bad in OURS:
         r = cl.post("/api/phone", json={"name": "p", "folder": bad})
         assert (r.status_code, r.json()) == (400, {"detail": "Nasby keeps that folder for itself"}), bad
@@ -565,7 +565,7 @@ def test_neither_an_upload_link_nor_a_scan_nor_browse_puts_anything_there(cl, mo
 def test_nor_into_a_folder_of_the_nas_itself(cl, monkeypatch, tmp_path_factory):
     """A NAS's own recycle bin, which it empties by itself, or lost+found was taken as well: what came was on every list
     until the next scan, and then on none."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     said = (400, {"detail": "The NAS keeps that folder for itself"})
     _set("INSERT INTO state (key, value) VALUES ('drives', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", '[{"name": "USB", "path": "/volume2/USB"}]')
     link, phone, page = _link(cl), _phone(cl), _page(cl, monkeypatch, tmp_path_factory)
@@ -608,7 +608,7 @@ def test_somebody_called_what_a_file_there_is_called_can_still_send(cl):
 
 def test_a_scan_isnt_saved_where_a_file_has_the_folders_name(cl, monkeypatch, tmp_path_factory):
     """Saving a scan into a folder whose name a file has, or that's to be made inside a file, was a server error."""
-    from onenas import config
+    from nasby import config
     page = _page(cl, monkeypatch, tmp_path_factory)
     save = lambda **where: cl.post("/api/capture/save", json={"pages": [page], "name": "Lease", **where})
     _write("In/Papers", b"a file")
@@ -628,7 +628,7 @@ OTHER = "Pa55-word-of-hers"
 
 def _account(cl, name, role="editor", **more):
     """Somebody else with an account, signed in."""
-    from onenas import auth
+    from nasby import auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": role, **more}).status_code == 200
     auth.reset_limits()
     t = _anon()
@@ -645,6 +645,13 @@ def _ways_in(who, folder, page, doc, pdf):
             "phone": who.post("/api/phone", json={"name": "p", "folder": folder}),
             "move": who.post("/api/fs/move", json={"item_ids": [doc], "to": folder}),
             "PDF": who.post("/api/pdf/save", json={"pages": [{"item": pdf, "page": 0}], "name": "Out", "folder": folder})}
+
+
+# What anybody but the owner hears from each of these of a locked folder: as of one that isn't there
+NOT_THERE = {way: (status, {"detail": words}) for way, status, words in (
+    ("upload", 400, "Upload into an existing folder"), ("new folder", 409, "That folder isn't there any more. It may have been moved or renamed just now."),
+    ("scan", 404, "not found"), ("upload link", 400, "Pick a folder inside Nasby"), ("phone", 404, "not found"),
+    ("move", 400, "Move into an existing folder"), ("PDF", 400, "Pick an existing folder"))}
 
 
 def _all_there():
@@ -667,9 +674,10 @@ def test_a_link_into_a_locked_folder_is_no_way_into_it(cl, monkeypatch, tmp_path
         for way, r in _ways_in(cl, folder, page, doc, pdf).items():
             assert (r.status_code, r.json()) == shut, (way, folder)
     # a key and a link from before the folder became one, and somebody who gives the link's name for theirs
-    for r in (_anon().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=h), _anon().put(link, params={"name": "c.txt"}, content=b"c"),
-              _anon().put(asks, params={"name": "c.txt", "who": "Short"}, content=b"c")):
-        assert (r.status_code, r.json()) == shut
+    r = _anon().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=h)
+    assert (r.status_code, r.json()) == shut
+    for r in (_anon().put(link, params={"name": "c.txt"}, content=b"c"), _anon().put(asks, params={"name": "c.txt", "who": "Short"}, content=b"c")):
+        assert (r.status_code, r.json()) == (409, {"detail": "The folder this link points to isn't there any more"})     # to a stranger
     # nor does anything in there get another name, another place, or go to the Trash
     r = cl.post("/api/fs/rename", json={"path": "In/Short/Taxes", "name": "Open"})
     assert (r.status_code, r.json()) == shut
@@ -769,7 +777,7 @@ def test_everybodys_private_folders_dont_go_along_with_a_link(cl):
 def test_another_spelling_is_no_way_in_either(cl, monkeypatch, tmp_path_factory):
     """On a disk that doesn't tell capitals from small letters (a share made for Windows, a USB drive) users/ann is
     Ann's private folder and vault the locked one. Asked for like that, they were folders like all the others."""
-    from onenas import organize
+    from nasby import organize
     monkeypatch.setattr(organize, "_same_file", lambda a, b: a.casefold() == b.casefold())      # whatever disk this runs on
     ed, _ = _account(cl, "Ed"), _account(cl, "Ann")
     page, doc, pdf = _page(ed, monkeypatch, tmp_path_factory), _file("In/a.txt"), _file("In/a.pdf", _pdf("one"))
@@ -778,11 +786,12 @@ def test_another_spelling_is_no_way_in_either(cl, monkeypatch, tmp_path_factory)
     os.makedirs(_full("_to_delete/In")); os.makedirs(_full("_originals"))
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200
     was = _all_there()
-    for folder, said in (("users/ann", (404, {"detail": "not found"})), ("Users/ANN/diary", (404, {"detail": "not found"})),
-                         ("vault", (400, {"detail": "That's in a locked folder"})), ("VAULT/taxes", (400, {"detail": "That's in a locked folder"}))):
+    hers = dict.fromkeys(NOT_THERE, (404, {"detail": "not found"}))
+    for folder, said, moved in (("users/ann", hers, "errors"), ("Users/ANN/diary", hers, "errors"), ("vault", NOT_THERE, "missing"), ("VAULT/taxes", NOT_THERE, "missing")):
         for way, r in _ways_in(ed, folder, page, doc, pdf).items():
-            assert (r.status_code, r.json()) == said, (way, folder)
-        assert ed.post("/api/fs/move", json={"folders": [folder], "to": "In"}).json() == {"moved": 0, "errors": [f"{folder}: {said[1]['detail']}"]}
+            assert (r.status_code, r.json()) == said[way], (way, folder)
+        answer = {"moved": 0, "errors": [f"{folder}: not found"]} if moved == "errors" else {"moved": 0, "errors": [], "missing": 1}
+        assert ed.post("/api/fs/move", json={"folders": [folder], "to": "In"}).json() == answer
         r = ed.get("/api/browse", params={"path": folder})
         assert r.status_code == 404 or r.json() == {"path": folder, "folders": [], "files": [], "missing": True}, folder
     for folder in ("_TO_DELETE/in", "_Originals"):
@@ -813,7 +822,7 @@ def test_no_answer_says_which_folders_are_in_a_private_or_a_locked_one(cl):
                          "move there": lambda f: ed.post("/api/fs/move", json={"item_ids": [doc], "to": f}),
                          "PDF": lambda f: ed.post("/api/pdf/save", json={"pages": [], "name": "Out", "folder": f})}.items():
             a, b = ask(real), ask(made_up)
-            assert a.status_code in (400, 404) and (a.status_code, a.json()) == (b.status_code, b.json()), (way, real, a.text, b.text)
+            assert a.status_code in (400, 404, 409) and (a.status_code, a.json()) == (b.status_code, b.json()), (way, real, a.text, b.text)
     # a folder one may know of is still said not to be there
     for r in (ed.post("/api/upload-links", json={"folder": "In/Nothing"}), ed.post("/api/shares", json={"path": "In/Nothing"})):
         assert (r.status_code, r.json()) == (400, {"detail": "Pick a folder inside Nasby"})
@@ -887,7 +896,7 @@ def _scanned(cl, folder, monkeypatch, tmp_path_factory):
 
 def _filed(cl, rel):
     """A file that Review files there."""
-    from onenas import db
+    from nasby import db
     doc = _file("Docs/bill.pdf", _pdf("one"))
     with db.connect() as c:
         s = c.execute("INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence) VALUES (%s, 'Docs/bill.pdf', %s, 'x', 1) RETURNING id", (doc, rel)).fetchone()["id"]
@@ -895,10 +904,10 @@ def _filed(cl, rel):
 
 
 @pytest.mark.parametrize("root", [True, False])
-def test_a_folder_onenas_makes_belongs_to_who_the_folder_around_it_does(cl, monkeypatch, tmp_path_factory, root):
+def test_a_folder_nasby_makes_belongs_to_who_the_folder_around_it_does(cl, monkeypatch, tmp_path_factory, root):
     """A folder Nasby made was its own user's, root's on most, and only for that one to change: over the NAS's own file
     sharing nobody could put anything into it, rename it or delete it."""
-    from onenas import config, intake
+    from nasby import config, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In/Inbox/New")
     _write("In/Gone/was.txt")
     gone = _file("In/Gone/was.txt")
@@ -918,7 +927,7 @@ def test_a_folder_onenas_makes_belongs_to_who_the_folder_around_it_does(cl, monk
     assert _scanned(cl, "In/Scans/Paper", monkeypatch, tmp_path_factory) == "In/Scans/Paper/Lease.pdf"
     assert cl.post("/api/accounts", json={"name": "Kit", "password": OTHER, "role": "editor"}).status_code == 200
     _imported(cl)
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         intake.process_inbox(c)
     made = [p for p in _all_there() if p not in was and os.path.isdir(_full(p)) and p != "Docs"]
@@ -954,7 +963,7 @@ def test_a_file_that_comes_in_belongs_to_who_its_folder_does(cl, monkeypatch, tm
     # it's given away while it still has its hidden name, so nobody meets it as somebody else's
     whose = [(os.stat(_full(f)).st_uid, os.stat(_full(f)).st_gid) for f in ("In", "In", "In", "Imports/Google Drive")]
     assert [(os.path.dirname(p), w) for p, w in given.items()] == list(zip(("In", "In", "In", "Imports/Google Drive"), whose))
-    assert all(os.path.basename(p).startswith(".onenas-") for p in given)
+    assert all(os.path.basename(p).startswith(".nasby-") for p in given)
 
 
 def test_what_is_moved_to_another_drive_stays_whose_it_was(cl, monkeypatch):
@@ -996,7 +1005,7 @@ def test_a_pdf_changed_in_place_stays_whose_it_was(cl, monkeypatch, root):
     assert r.status_code == 200 and r.json()["path"] == "In/lease.pdf" and _pages("In/lease.pdf") == 1
     assert oct(_mode("In/lease.pdf")) == "0o640"
     (tmp, whose), = given.items()               # before it takes the old one's place, so it's never anybody else's under that name
-    assert os.path.dirname(tmp) == "In" and os.path.basename(tmp).startswith(".onenas-") and whose == (st.st_uid, st.st_gid)
+    assert os.path.dirname(tmp) == "In" and os.path.basename(tmp).startswith(".nasby-") and whose == (st.st_uid, st.st_gid)
     # a new one is its folder's, as an upload is
     new = [cl.post("/api/pdf/save", json={"pages": [{"item": doc, "page": 0}], "name": "copy", "folder": "In"}).json()["path"],
            *(m["path"] for m in cl.post("/api/pdf/split", json={"item": _file("In/two.pdf", _pdf("one", "two")), "every": 1}).json()["made"])]
@@ -1013,7 +1022,7 @@ def _pages(rel):
 def test_a_document_edited_in_the_browser_stays_whose_it_was(cl, monkeypatch, tmp_path_factory, root):
     """The Document editor add-on writes the file anew with every save: its rights stayed, its owner didn't. And what it
     was writing when the disk was full stayed in the folder."""
-    from onenas import db
+    from nasby import db
     monkeypatch.setenv("STATE_DIR", str(tmp_path_factory.mktemp("state")))
     add_addons(("docedit",))
     from addon_docedit import docedit
@@ -1045,7 +1054,7 @@ def test_a_slow_disk_holds_up_the_upload_and_nobody_else(cl, monkeypatch):
     every page, every photo and the film somebody was watching waited along."""
     import asyncio
     import httpx2 as httpx              # what the test client itself is made of
-    from onenas import api
+    from nasby import api
     stuck, answered, waited = threading.Event(), threading.Event(), []
 
     class Slow(io.FileIO):              # a disk that takes its time: until somebody else has got their page
@@ -1082,7 +1091,7 @@ def _stops_half_way(method, path, query, **headers):
     """A file whose sender goes away in the middle of it: the page is closed, the phone is out of range."""
     import asyncio
     from starlette.requests import ClientDisconnect
-    from onenas import api
+    from nasby import api
     said = [{"type": "http.request", "body": b"half of it", "more_body": True}, {"type": "http.disconnect"}]
 
     async def receive():
@@ -1099,7 +1108,7 @@ def _stops_half_way(method, path, query, **headers):
 def test_nothing_of_what_comes_in_is_done_by_the_loop_itself(cl, monkeypatch, tmp_path_factory, way):
     """Nor may the loop do the rest that waits for the disk or the database (the temporary file, the name, the index, the
     activity log), or look for the corners of a page in a photo, which takes the NAS a while."""
-    from onenas import activity, auth, capture, db, files, organize, scanner
+    from nasby import activity, auth, capture, db, files, organize, scanner
     link, key = _link(cl), _phone(cl)
     send = {"Browse": lambda: cl.post("/api/fs/upload", params={"path": "In", "name": "a.txt"}, content=b"mine"),
             "an upload link": lambda: _anon().put(link, params={"name": "a.txt"}, content=b"mine"),
@@ -1168,7 +1177,7 @@ def test_a_name_thats_too_long_is_refused_in_words(cl, monkeypatch):
 def test_a_number_at_the_end_of_a_name_isnt_taken_for_an_ending(cl):
     """"Scan 10.30.05" sent from a phone, as a photo or as a PDF, was stored like that: ".05" passed for its ending. It was
     of no kind that is shown or read."""
-    from onenas import db
+    from nasby import db
     key = _phone(cl)
 
     def sent(name, kind="image/jpeg", body=JPEG):
@@ -1197,7 +1206,7 @@ def test_a_number_at_the_end_of_a_name_isnt_taken_for_an_ending(cl):
 def test_a_file_that_cant_be_moved_doesnt_hold_up_the_other_sure_ones(cl, monkeypatch):
     """With auto-filing on, one file in the inbox that the disk had no room for elsewhere ended the round there: the other
     sure ones waited, and so did mail and the inbox itself, until the intake container had rested for half a minute."""
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "AUTO_FILE", True)
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     with db.connect() as c:
@@ -1222,7 +1231,7 @@ def test_a_scan_that_cant_be_opened_doesnt_hold_up_the_inbox(cl, monkeypatch):
     """A drawing scanned in one piece, with more dots than the imaging library opens, ended the intake's round each time,
     for good: nothing else in the inbox was looked at, and no mail came in."""
     from PIL import Image
-    from onenas import db, intake
+    from nasby import db, intake
     scanned, drawing = _scanner(monkeypatch), io.BytesIO()
     Image.new("1", (400, 400)).save(drawing, "TIFF", compression="group4")
     scanned("Inbox/a drawing.tif", drawing.getvalue())
@@ -1242,7 +1251,7 @@ def test_a_scan_that_cant_be_opened_doesnt_hold_up_the_inbox(cl, monkeypatch):
 def test_an_email_that_cant_be_saved_doesnt_hold_up_the_ones_after_it(cl, monkeypatch, caplog):
     """An attachment with a long name in Cyrillic or Japanese letters got one the disk doesn't take, and each check of the
     mailbox ended at that email: nothing that came after it was imported any more. One of more than 120 letters lost its ending."""
-    from onenas import config, db, intake, mail, organize
+    from nasby import config, db, intake, mail, organize
     from test_intake import FakeIMAP, _mail
     for k, v in {"INBOX_FOLDER": "Inbox", "MAIL_ENABLED": True, "MAIL_HOST": "imap.test", "MAIL_USER": "u", "MAIL_PASSWORD": "p", "MAIL_FOLDER": "INBOX",
                  "MAIL_ONLY_UNREAD": True, "MAIL_FROM": [], "MAIL_AFTER": "read"}.items():
@@ -1304,15 +1313,15 @@ def _left_out(rel, patterns):
 def test_a_file_thats_still_on_its_way_in_isnt_copied_off_site(cl, monkeypatch, tmp_path_factory, real):
     """What Nasby is still writing has a hidden name of its own, in the folder it's for. The nightly copy left out Nasby's
     folders of such names, but not its files: half a film went off-site, and stayed there as a deleted file for weeks."""
-    from onenas import config, db, offsite, offsite_files
+    from nasby import config, db, offsite, offsite_files
     for k in ("OFFSITE_KIND", "OFFSITE_BUCKET", "OFFSITE_KEY_ID", "OFFSITE_SECRET", "OFFSITE_PASSPHRASE", "FILES_OFFSITE"):
         monkeypatch.setattr(config, k, getattr(config, k))      # put back after the test
     monkeypatch.setenv("OFFSITE_TEST_DIR", str(tmp_path_factory.mktemp("remote")))
     assert cl.put("/api/settings", json={"offsite_kind": "s3", "offsite_bucket": "b", "offsite_key_id": "a made-up key", "offsite_secret": "a made-up secret",
                                          "offsite_passphrase": "a long passphrase", "files_offsite": "In"}).status_code == 200
     # a folder called _to_delete inside a chosen folder is yours and goes along: the Trash is the one at the top of the NAS
-    own = ["a.txt", "Sub/b.txt", "Sub/.hidden", "my.onenas-notes.txt", "_to_delete/d.txt"]
-    for rel in (*own, ".onenas-upload-k3j", "Sub/.onenas-import", "Sub/.onenas-move-1/Box/c.txt"):
+    own = ["a.txt", "Sub/b.txt", "Sub/.hidden", "my.nasby-notes.txt", "_to_delete/d.txt"]
+    for rel in (*own, ".nasby-upload-k3j", "Sub/.nasby-import", "Sub/.nasby-move-1/Box/c.txt"):
         _write(f"In/{rel}")
     copied = []
 

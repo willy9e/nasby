@@ -1,8 +1,8 @@
 """A real Nasby with made-up files, for working on and testing the iPhone app.
 
-    DATABASE_URL=postgresql://onenas:onenas@localhost:5432/onenas_test python ios/dev/test_server.py
+    DATABASE_URL=postgresql://nasby:nasby@localhost:5432/nasby_test python ios/dev/test_server.py
 
-It wipes that database (whose name must have "test" in it) and /tmp/onenas-ios, makes sample documents,
+It wipes that database (whose name must have "test" in it) and /tmp/nasby-ios, makes sample documents,
 photos, music and video there, indexes them, and serves Nasby on port 8484. A stand-in Immich and a
 stand-in document reader run beside it. Sign in with the password below. Nothing here ships in the app.
 
@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 from work_folder import may_wipe
 
 ROOT = os.environ.get("CODE") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WORK = os.environ.get("WORK", "/tmp/onenas-ios")
+WORK = os.environ.get("WORK", "/tmp/nasby-ios")
 NAS = f"{WORK}/nas"
 PASSWORD = "Correct-Horse-42-Battery"
 PEOPLES_PASSWORD = "Paper-Lantern-58-Harbor"
@@ -48,7 +48,7 @@ KEEP = os.environ.get("KEEP") == "1"
 # (tests/conftest.py) put theirs there, and the two can then run side by side.
 TIKA_PORT, IMMICH_PORT = int(os.environ.get("TIKA_PORT", "19998")), int(os.environ.get("IMMICH_PORT", "12283"))
 
-os.environ.setdefault("DATABASE_URL", "postgresql://onenas:onenas@localhost:5432/onenas_test")
+os.environ.setdefault("DATABASE_URL", "postgresql://nasby:nasby@localhost:5432/nasby_test")
 os.environ.update(DATA_ROOT=NAS, CACHE_DIR=f"{WORK}/cache", STATE_DIR=f"{WORK}/state", ADDONS_DIR=f"{WORK}/addons",
                   TIKA_URL=f"http://127.0.0.1:{TIKA_PORT}", UPDATE_CHECK="off", OLLAMA_URL="",
                   IMMICH_URL=f"http://127.0.0.1:{IMMICH_PORT}" if IMMICH else "", IMMICH_API_KEY="k" if IMMICH else "",
@@ -58,7 +58,7 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 if "test" not in urlsplit(os.environ["DATABASE_URL"]).path.lower():
     sys.exit("This wipes the database. Point DATABASE_URL at one with 'test' in its name.")
 if not may_wipe(WORK):
-    sys.exit("This wipes WORK. Point it at a folder directly in /tmp whose name starts with 'onenas-'.")
+    sys.exit("This wipes WORK. Point it at a folder directly in /tmp whose name starts with 'nasby-'.")
 
 from PIL import Image, ImageDraw, ImageFilter          # noqa: E402
 
@@ -324,7 +324,7 @@ def make_immich():
 
 def add_people(c):
     """By the server's own functions: their private folders are made, and what an older app is told of them is as it would be."""
-    from onenas import accounts, rights
+    from nasby import accounts, rights
     accounts.save_profile(c, accounts.clean_profile({"name": "Sam", "login": "sam", "email": "sam@example.com"}, accounts.owner_profile(c)))
     for name, who in {
         "alex": dict(display="Alex", level="admin", everything=True),
@@ -343,7 +343,7 @@ def index():
             pc.execute("DROP TABLE IF EXISTS " + ", ".join(f'"{n}"' for n in names) + " CASCADE")
     from psycopg.types.json import Jsonb
 
-    from onenas import auth, config, db, extract, library, scanner
+    from nasby import auth, config, db, extract, library, scanner
     db.init()
     c = db.connect()
     if not IS_NEW:
@@ -380,7 +380,7 @@ def index():
 
 
 def start_worker():
-    from onenas import db, extract, library, scanner
+    from nasby import db, extract, library, scanner
     def keep_up():                              # the worker's part: new files show up soon after they're sent
         import time
         w = db.connect()
@@ -401,10 +401,10 @@ if __name__ == "__main__":
     for port in (TIKA_PORT, IMMICH_PORT):
         threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", port), Fake).serve_forever, daemon=True).start()
     if KEEP:
-        from onenas import db
+        from nasby import db
         db.init()
         start_worker()
     else:
         index()
     import uvicorn
-    uvicorn.run("onenas.api:app", host=LISTEN, port=PORT, log_level="warning")
+    uvicorn.run("nasby.api:app", host=LISTEN, port=PORT, log_level="warning")

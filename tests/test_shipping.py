@@ -8,7 +8,7 @@ import os
 import pytest
 from conftest import client, reset_db
 
-from onenas import shipping
+from nasby import shipping
 
 GOOD = {"ups": ["1Z5R89390357567127", "1Z879E930346834440", "1Z 8V9 2A7 03 6720 3024", "1ZXX3150YW44070023"],
         "usps": ["9400 1112 0108 0805 4830 16", "420787459400111206206406260787", "9405803699300124287899", "USPS 0307 1790 0005 2348 3741"],
@@ -102,14 +102,14 @@ def cl():
 
 
 def put(name, text, **k):
-    from onenas import db
+    from nasby import db
     k = {"path": f"Ship/{name}", "name": name, "ext": os.path.splitext(name)[1], "size": 9, "status": "done", "text_content": text, "doc_date": "2026-05-01", **k}
     with db.connect() as c:
         return c.execute(f"INSERT INTO items ({', '.join(k)}) VALUES ({', '.join(['%s'] * len(k))}) RETURNING id", list(k.values())).fetchone()["id"]
 
 
 def older():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         while shipping.older(c):
             pass
@@ -129,7 +129,7 @@ def test_files_read_before_are_looked_at_once_and_your_edits_stay(cl):
 
 
 def test_a_label_isnt_sent_to_the_ai(cl, monkeypatch):
-    from onenas import db, reading
+    from nasby import db, reading
 
     class AI:
         def can_embed(self): return False
@@ -143,7 +143,7 @@ def test_a_label_isnt_sent_to_the_ai(cl, monkeypatch):
 
 
 def test_a_sideways_label_is_turned_and_read_again(cl, monkeypatch):
-    from onenas import photo_text
+    from nasby import photo_text
     monkeypatch.setattr(photo_text, "read_turned", lambda path, ext: ["junk 12", LABEL])
     item = put("2026-03-05---Acme-Tools---1Z5R89390357567127.pdf", "ae 1o |i zz qq", title="An old title")
     older()
@@ -156,7 +156,7 @@ def test_a_sideways_label_is_turned_and_read_again(cl, monkeypatch):
 
 def test_the_way_up_with_the_most_words_wins(monkeypatch):
     from PIL import Image
-    from onenas import photo_text, reading
+    from nasby import photo_text, reading
     b = io.BytesIO()
     Image.new("RGB", (40, 20)).save(b, "JPEG")
     monkeypatch.setattr(reading, "page_images", lambda *a: [b.getvalue()])

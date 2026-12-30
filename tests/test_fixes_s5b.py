@@ -27,7 +27,7 @@ def cl():
 
 def _file(rel, body=b"x", **cols):
     """A file on the NAS and its row in the index, without waiting for a scan."""
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.dirname(f"{NAS}/{rel}"), exist_ok=True)
     with open(f"{NAS}/{rel}", "wb") as f:
         f.write(body)
@@ -39,7 +39,7 @@ def _file(rel, body=b"x", **cols):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -58,7 +58,7 @@ def _rewrite(rel, data):
 # ---------------------------------------------------------------- PDF tools
 def test_a_pdf_too_long_to_show_says_so_and_keeps_its_last_pages(cl, monkeypatch):
     """Only the first 3,000 pages are listed. Saved over the original, the rest were gone from it."""
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     monkeypatch.setattr(pdf_tools, "MAX_PAGES", 3)
     a = _put("S5b/long.pdf", _pdf("one", "two", "three", "four", "five"))
     d = cl.get(f"/api/pdf/{a}").json()
@@ -90,7 +90,7 @@ def test_a_pdf_too_long_to_show_says_so_and_keeps_its_last_pages(cl, monkeypatch
 
 def test_a_book_that_long_can_be_read_to_its_end(cl, monkeypatch):
     """The reader took the pages that are listed for all there are: page 3,000 was the last, and the book was finished there."""
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     monkeypatch.setattr(pdf_tools, "MAX_PAGES", 3)
     a = _put("S5b/long.pdf", _pdf("one", "two", "three", "four", "five"))
     n = cl.get(f"/api/pdf/{a}").json()["total"]
@@ -130,7 +130,7 @@ def test_a_pdf_that_changed_since_it_was_opened_is_not_saved_over(cl):
 def test_edit_pages_and_the_form_show_the_pages_of_the_file_as_it_was_read(cl):
     """A browser keeps a page's picture for ten minutes. Right after a save Edit pages still showed the pages from before
     it, so taking out "the first page" once more took out another page than the one on the screen."""
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     a = _put("S5b/a.pdf", _pdf("one", "two"))
     r = cl.get(f"/api/pdf/{a}/page/0?w=320&state={cl.get(f'/api/pdf/{a}').json()['state']}")
     assert r.status_code == 200 and "max-age" in r.headers["cache-control"]
@@ -147,7 +147,7 @@ def test_edit_pages_and_the_form_show_the_pages_of_the_file_as_it_was_read(cl):
 
 def test_a_pdf_that_changes_while_it_is_being_saved_is_not_written_over(cl, monkeypatch):
     """Putting a long PDF together takes a while. What somebody else saved meanwhile was kept only as an earlier version."""
-    from onenas import pdf_tools, versions
+    from nasby import pdf_tools, versions
     a = _put("S5b/a.pdf", _pdf("one", "two", "three"))
     build = pdf_tools.build
 
@@ -175,7 +175,7 @@ def test_a_pdf_that_changes_while_it_is_being_saved_is_not_written_over(cl, monk
 
 
 def test_a_form_that_changed_since_it_was_opened_is_not_filled_in_over(cl, monkeypatch):
-    from onenas import pdf_forms
+    from nasby import pdf_forms
     i = _put("S5b/app.pdf", _form())
     state = cl.get(f"/api/pdf/{i}/form").json()["state"]
     assert state == cl.get(f"/api/pdf/{i}").json()["state"]
@@ -286,7 +286,7 @@ def test_the_songs_and_artists_line_counts_what_is_listed(cl):
 # ---------------------------------------------------------------- alerts
 def test_a_watched_search_for_one_person_alerts_only_about_their_photos(cl, monkeypatch):
     """The bell on a search for one person's photos rang for every new file on the NAS."""
-    from onenas import db, faces, notify
+    from nasby import db, faces, notify
     _fake_faces(monkeypatch, {"a1.jpg": [_vec(1)], "a2.jpg": [_vec(1, 0.1)], "a3.jpg": [_vec(1, 0.15)], "a4.jpg": [_vec(1, 0.12)]})
     for n in ("a1.jpg", "a2.jpg", "a3.jpg"):
         _file(f"S5b/Photos/{n}", _jpeg())
@@ -318,7 +318,7 @@ def test_a_watched_search_for_one_person_alerts_only_about_their_photos(cl, monk
 def test_a_watch_for_a_persons_photos_waits_until_faces_are_looked_for(cl, monkeypatch):
     """The bell looks every five minutes and faces are looked for after that, at night if the owner says so. A photo
     it had passed before its faces were known never rang it."""
-    from onenas import db, faces, notify
+    from nasby import db, faces, notify
     _fake_faces(monkeypatch, {"a1.jpg": [_vec(1)], "a2.jpg": [_vec(1, 0.1)], "a3.jpg": [_vec(1, 0.15)], "a4.jpg": [_vec(1, 0.12)], "a5.jpg": [_vec(1, 0.11)]})
     for n in ("a1.jpg", "a2.jpg", "a3.jpg"):
         _file(f"S5b/Photos/{n}", _jpeg())
@@ -344,7 +344,7 @@ def test_a_watch_for_a_persons_photos_waits_until_faces_are_looked_for(cl, monke
 # ---------------------------------------------------------------- automations
 def test_changing_an_automation_leaves_the_files_already_here_alone(cl):
     """After "Run on files already here", saving a change sent the automation over every file on the NAS again."""
-    from onenas import automations, db
+    from nasby import automations, db
     path = lambda i: _one("SELECT path FROM items WHERE id = %s", i)["path"]
     old = _put("S5b/old water bill.pdf", text_content="A water bill")
     body = {"name": "Papers", "match": {"field": "text", "match_type": "contains", "pattern": "lease agreement"}, "actions": {"folder": "S5b/Filed"}}

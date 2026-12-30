@@ -5,6 +5,130 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.44.2 - 2026-12-30
+
+### Repaired
+- When the relay or Apple turns a notification down, Settings > Notifications says why in a sentence, without brackets and quotes around it.
+- The relay's instructions say which kind of key Apple has to be asked for: one for "Sandbox & Production".
+
+## 0.44.1 - 2026-12-30
+
+### Repaired
+- Privacy: only the owner is told that a folder is locked. For Admins and everybody else a share link, an upload link, a move, an upload, a rule or an automation answers as if that folder weren't there. Sharing a folder that isn't there with accounts is refused now, for the owner too.
+- Putting a backup back, or going back from one, no longer lets anyone in whose access has ended since: everyone signs in again, links that were turned off stay off, and Shortcuts that send files from a phone and assistants have to be added again. Nasby says so before and after.
+- Wrong passwords tried slowly, one every few minutes or hours, raise an alert too: one for each run of tries on an account, at the third.
+- The relay for app notifications takes 120 messages a minute from one address and 20 for one phone, so nobody can keep a phone ringing.
+- iPhone and iPad app: an iPad has an iPad's icon among the devices that get notifications.
+
+## 0.44.0 - 2026-12-29
+
+- Notifications in your browser: Nasby asks once, and only on an https address (Remote access gives one). They arrive even with the tab closed.
+- Notifications on the iPhone and iPad app, from its next version. They need the relay at push.nasby.app to be running.
+- Settings has a Notifications tab with everything about alerts, moved there from Connections. The owner gets every alert. Other accounts get only new sign-ins and wrong passwords on their own account, and files sent to their own upload links.
+- Alerts to browsers and the app are encrypted, so neither the relay nor Apple, Google or Mozilla can read them. ntfy, Pushover, Telegram, webhooks and email work as before.
+- The Mac app has the Notifications page too, but gets no push notifications of its own yet.
+
+## 0.43.0 - 2026-12-29
+
+- Nasby is a Mac app too: the same pages as on the iPhone and iPad in a window with a sidebar, laid out like the web page, with a menu bar and keyboard shortcuts, Settings as a page like the web's, and files you can drag in from the Finder and out to it. For now you build it yourself with Xcode (`ios/PLAN.md`).
+- iPhone and iPad app: "Sign out" reacts wherever you tap its row, in Settings and in Your account. Only its words and its icon did.
+
+## 0.42.1 - 2026-12-29
+
+### Repaired
+- Privacy: an Ask conversation in a second browser tab could be shown to the next person who signed in there. Now it's shown only to the account that had it. A conversation a tab holds from before this version is dropped.
+- Privacy: signing out or in now empties your other open tabs at once, stops what they were doing and sends them back to their start page. Before, an upload or a video in a tab left open could carry on under the next person's sign-in.
+- Privacy: signing in on a sign-in page that was left open starts the browser clean: the next person no longer gets your recent searches, saved signature or offline files.
+
+## 0.42.0 - 2026-12-29
+
+- Nasby has a privacy policy: what stays with you, and what goes to others and when. It's linked in Settings, in Your account, in the iPhone app's Settings under About, and stands at [nasby.app/privacy](https://nasby.app/privacy).
+
+## 0.41.1 - 2026-12-29
+
+### Repaired
+- Small business: a client can be corrected or removed on its page. Removing one keeps its invoices.
+- The AI page keeps what Test and Measure speed found while the AI is being set up.
+- Status keeps a card on the screen when it can't be refreshed, and says from when it is.
+- When an email is refused, Nasby no longer repeats the mailbox or the person's name from the addresses it was about.
+- Movies & books offers every genre to filter by, not only the 30 most common.
+
+## 0.41.0 - 2026-12-29
+
+- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone and iPad app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+
+## 0.40.2 - 2026-12-29
+
+- The map in the browser is back. OpenStreetMap showed "Access blocked" in place of its map, because Nasby didn't say who was asking. Now it does, with Nasby's address and nothing else.
+- The map's Dark style is the same map, darkened: the one it used before needs a key now. It's also dark when Nasby itself is, where it was turned light.
+- Satellite is gone from the map in the browser, as its maker asks for a key now. The iPhone app still has it, on Apple's map.
+- Posters and descriptions from TMDB are fetched again after five months, because TMDB lets nobody keep them longer than six. What stands in your own files stays as it is.
+- Movies & books shows TMDB's logo and its current wording, in the browser and in the iPhone app.
+- The README lists what Nasby asks the internet for by itself, and how to stop it. It said that nothing leaves your network, which wasn't true of the map and the look for updates.
+- The iPhone app is an iPad app too: full screen, held any way or in a window beside another app, with the same pages in more columns. It calls the iPad an iPad, also in the list of where you're signed in.
+
+## 0.40.1 - 2026-12-29
+
+### Faster
+- Movies & books opens at once, however big the library is, and lists every title: it stopped at 5,000. Back from a film or a book, you're where you left the list.
+- Home shows sooner, on the web and in the iPhone app.
+- The iPhone app no longer keeps the processor busy while it fetches a file, so big ones come faster. Pictures of documents and books come several at a time.
+- Restarting Nasby no longer measures the whole NAS again when that was done within the last day.
+- Old versions of Nasby's own files no longer pile up in your browser.
+
+### Repaired
+- Pages that update by themselves keep doing so after an answer that didn't come or a while in a hidden tab, and Analytics stays on the screen while the NAS is measured.
+- Files sent from a phone or through an upload link, and PDFs made with the PDF tools, show in What changed.
+- A shared folder with more than 2,000 files shows the rest too, page by page.
+- When the email server refuses a message, Nasby says what it answered.
+- In the iPhone app, music and audiobooks go on by themselves after a call or an alarm.
+- An address with a bare % in it opens instead of leaving the page before it standing.
+
+## 0.40.0 - 2026-12-29
+
+### Nasby's own name, everywhere
+- What Nasby makes on your NAS now carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`. Backups and settings from before are still found, cleaned up and restored.
+- You don't have to do anything when you update. You stay signed in, and each browser keeps its colors, recent searches and offline files.
+- A new install is called nasby: its folder, containers and database. One that's there already updates as before, in its onenas folder.
+- Installing needs Docker Compose 2.3 or newer, and says so when yours is older.
+- For scripts of your own: a forgotten password is reset with `python -m nasby.reset_password` in the `web` container.
+- The iPhone app knows both names, so it works with this version and with older ones.
+
+### Also new
+- With iOS's Button Shapes on, the iPhone app's buttons and menus fit the rows and pages they stand on, and "Save" and "Done" in the bar have room round the word.
+
+## 0.39.0 - 2026-12-28
+
+- The Cloudflare choice for sending email has a step-by-step guide: with small drawings on the settings page, and in words in the README.
+- A photo you upload from the iPhone app keeps its own name. When two had the same one, the second could arrive with a long code in it.
+
+## 0.38.0 - 2026-12-28
+
+- The iPhone app's Review says which assistant made a suggestion, and no longer "0% sure" beside it.
+
+### Email from your own domain
+- In Settings, under Accounts, the Sending email card has a "Send with" choice: any email account, or Cloudflare with your own domain. With Cloudflare, Nasby fills in the server, port and user name itself; you paste a token from Cloudflare and type the address to send from, which must be at your domain. Password reset codes, alerts and the weekly email go out that way.
+- On Cloudflare's free plan, mail only reaches the addresses you have confirmed there as destinations. The iPhone app doesn't have this choice; its settings page names the values to type.
+
+## 0.37.0 - 2026-12-28
+
+### The squid shows that something is loading
+- While a page loads, Nasby's squid swims back and forth instead of a spinning circle or nothing at all. A quick page opens without it, and one that takes long says so and offers to try again.
+- A page that can't be opened says why, on the page itself. When the NAS isn't answering, it opens by itself as soon as the NAS is back.
+- In the iPhone app the squid also comes out when you pull a list down. With Reduce Motion on it stands still.
+
+### iPhone app
+- The pages are calmer and show more at once: each explains itself once, in fewer words, and nothing is said in two places. Home shows storage as one bar and has one card for what needs you.
+- Movies, TV, books and music stand on shelves right on the page, and a title's page takes its colors from its cover.
+- Status shows what needs attention in a card of its own with how to fix it, and Duplicates and Settings use plainer words.
+- There are no scroll bars any more, on any page, list or sheet. Only Apple's own file viewer still shows its own.
+
+## 0.36.0 - 2026-12-28
+
+- **Assistants**, a new add-on: connect Claude, Claude Code, Ollama or another AI app that speaks MCP. It can search your files, read their text, see what's due, and suggest a folder or a better name. Its suggestions wait in Review, marked "Assistant": nothing moves until you approve it, also with automatic filing on.
+- Each assistant sees all files or only the folders you pick, and never locked folders, other people's private folders or pictures marked sensitive. Its page lists what it has read, and you can turn off each one by itself. Changing or resetting your password turns off all of them.
+- The page says where the text goes before you connect: to Anthropic with Claude, and nowhere with a model that runs on your own computer.
+
 ## 0.35.0 - 2026-12-28
 
 ### iPhone app
@@ -74,14 +198,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - **Shared links use a public address when one is on**: with Cloudflare Tunnel or Pangolin set up, share links use its
   address, while alerts and phones keep theirs. Point the tunnel at `http://web:8090`: it opens shared links and upload
   pages, and nothing else.
-- **OneNAS tests the public address from outside** and says what's in the way: it works, it opens all of OneNAS, a
+- **Nasby tests the public address from outside** and says what's in the way: it works, it opens all of Nasby, a
   sign-in page is in front of it, or it can't be reached.
 
 ### Changed
 - **The Share box says who can open a link** before it's made: anyone with the link, or only people on your Tailscale or
   home network, with a button to set up a public address.
 - **The Cloudflare and Pangolin guides are rewritten** as numbered steps with drawn pictures and today's button names.
-- **A tunnel to `http://web:8080` keeps opening all of OneNAS** until you change that one field to `http://web:8090`.
+- **A tunnel to `http://web:8080` keeps opening all of Nasby** until you change that one field to `http://web:8090`.
 
 ## 0.33.0 - 2026-12-27
 
@@ -184,7 +308,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - **Tags, albums and people stay with a file** that you put back from the Trash, or take back with Undo, after its
   folder got other capitals on a drive that takes capitals and small letters for the same. So they do when it's renamed
   or moved by way of a link to the top of the NAS.
-- Putting back a backup from an older OneNAS brings the add-ons up to date at once, and not only at the next start. The
+- Putting back a backup from an older Nasby brings the add-ons up to date at once, and not only at the next start. The
   diagnostics file names nothing that's in a private or locked folder.
 - **Ask understands more ways of saying when**: "from May 2025 to now", "between January and now", "in 2025 from May to
   June", "in Nov/Dec 2025", "from the 1st to the 16th of May", "HVAC May 2025 to December", "May-2025". "Move my W-2
@@ -201,18 +325,18 @@ to setup or data, MINOR for new features, PATCH for fixes.
   Browse says that it's on the NAS. A document put back into an app's folder, or uploaded there, is in the list at once
   when there's a folder for documents or photos beside it, and keeps its tags and reminders.
 - A link that had ended by itself isn't listed as turned off when its maker's account is deleted.
-- While another app has OneNAS's port, or Docker lost its firewall rules, the updater no longer cuts off the scanner and
+- While another app has Nasby's port, or Docker lost its firewall rules, the updater no longer cuts off the scanner and
   the inbox every half hour.
 - What sends you to a place in Settings names it as it's called there now.
-- **OneNAS asks where a "yes" can't be taken back or puts it out of reach**, also when it's set to ask only before
+- **Nasby asks where a "yes" can't be taken back or puts it out of reach**, also when it's set to ask only before
   deleting: before a way in from outside is turned off, before a person gets a name that somebody else has and the two
   become one, before an account becomes an Admin or loses its two-step sign-in, and before a PDF is replaced whose
   version before still has what you blacked out.
-- **A main folder that's away for a moment while OneNAS looks for new files isn't forgotten**, with its tags, reminders
+- **A main folder that's away for a moment while Nasby looks for new files isn't forgotten**, with its tags, reminders
   and earlier versions. An app's folder that you have indexed anyway stays so when it gets another name or place.
 - The Recycle bin page and the lists of what a scan left out name nothing that's in a locked folder.
 - Settings → Connections: the option for alerts on backups says all that it turns off, and the names to leave out say
-  what leaves OneNAS's lists with them.
+  what leaves Nasby's lists with them.
 - A file dropped on the page before Browse has come no longer goes into the folder that was open there last. A folder
   that the AI ends with a space and a slash is found, and its suggestion isn't lost.
 - Analytics no longer calls the room that a disk keeps back for the system "Not measured". Shipping says so when a
@@ -226,7 +350,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
   video projects, backups and many more. They were Uncategorized. The files you have already are tagged after the
   update, except those you changed by hand. Your own filing rules still go first, and so does what's in the file.
 - Photos, videos, music, PDFs and office documents get no such tag: File type finds those.
-- **OneNAS finds movies and TV shows wherever they are**, by their names and length, also at the top of a USB drive.
+- **Nasby finds movies and TV shows wherever they are**, by their names and length, also at the top of a USB drive.
   Review shows them on a card of their own: one press moves them all to `Movies` or `TV Shows` on the same drive, where
   Movies & books picks them up. Each folder goes whole, with its subtitles, and History puts it back. Home videos,
   backups and photo folders are left alone. Settings → Movies & books turns it off.
@@ -244,26 +368,26 @@ to setup or data, MINOR for new features, PATCH for fixes.
   on the graphics chip says On too.
 
 ## 0.27.0 - 2026-12-26
-New menus, and about 600 repairs after a read through the whole of OneNAS, the web app and the server behind it.
+New menus, and about 600 repairs after a read through the whole of Nasby, the web app and the server behind it.
 What matters most comes first, then the rest by page. The Updates page doesn't show all of it.
 
 ### Added
 - **An Accounts page.** Settings → Accounts has your own details (name, sign-in name, email, password, two-step
   sign-in, passkeys, where you're signed in) and everyone else's, each on a page of their own.
-- **You have an account too.** A new OneNAS starts with "Create your account". One you already have asks for your name
+- **You have an account too.** A new Nasby starts with "Create your account". One you already have asks for your name
   once, after you sign in. Your password, passkeys and signed-in devices stay as they are.
 - The round button with your initial, at the top right, has Settings, your account and Sign out. It takes the place of the
   gear. Home greets you by name.
 - **Roles with switches.** Viewer, Contributor, Editor and Admin, and under them a switch each for adding files,
-  organizing, deleting, sharing, Ask and add-on pages. An Admin runs OneNAS with you, but can't get at your account,
+  organizing, deleting, sharing, Ask and add-on pages. An Admin runs Nasby with you, but can't get at your account,
   locked folders or backups.
 - An account can have a last day, for a guest or a tenant. You can see where someone is signed in and sign them out.
 - People who are kept to some folders can add, change and share files there, when you turn that on.
 
 ### Changed
 - Accounts you already made keep what they could do. "Can look and file" is now Editor and "Can look" is Viewer. If you
-  go back to an older OneNAS, no account can do more there than here; one it can't limit that way is turned off there.
-- If the folder you organize has OneNAS's own folder or its backups in it, nothing goes in or out of those from the app
+  go back to an older Nasby, no account can do more there than here; one it can't limit that way is turned off there.
+- If the folder you organize has Nasby's own folder or its backups in it, nothing goes in or out of those from the app
   any more, whoever is signed in, and they aren't listed. Over the network they're where they were.
 - An upload link needs "Add files" for the folder it leads to, and stops when its maker can't add files there any more.
 - People & sharing in Settings is now two pages, Accounts and Sharing. Old links still work.
@@ -279,7 +403,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Home's greeting stands in the middle of the bar at the top. Home's options are at the foot of the page, under
   Customize Home.
 - **Connect the drives you've added before you update.** With one that was pulled out, Docker may refuse to
-  start OneNAS again. From this version on it starts without that drive, and Drives & folders says so. Once it's
+  start Nasby again. From this version on it starts without that drive, and Drives & folders says so. Once it's
   back, press "Index the ticked volumes" there.
 - **Some links stop with the update**: links to the folder with everybody's private folders (Users), and shares
   of it, when an account other than the owner's made them. Settings → Sharing also says which other
@@ -288,10 +412,10 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   app or the NAS keeps for itself.** What landed there could be deleted, or never showed up. The same goes for a
   locked folder, except for an automation that moves files without asking. What is set to a folder it can't use
   puts nothing there now, and needs another.
-- **Drives & folders asks before OneNAS forgets a volume's files.** Taking one off, renaming its folder or
+- **Drives & folders asks before Nasby forgets a volume's files.** Taking one off, renaming its folder or
   giving the folder to another drive drops their tags and albums. An unplugged drive stays on the list as "not
   connected". So does one that has another disk in its place, until you say there that it's the new one. And if
-  a main folder of 20 files or more comes up empty, OneNAS forgets nothing, goes on hold and asks on Home.
+  a main folder of 20 files or more comes up empty, Nasby forgets nothing, goes on hold and asks on Home.
 - **Your files off-site waits for your word before an old disk's copy goes.** When more than a few copied files
   are missing or older after a new disk, a restored backup or a move to another NAS, nothing is cleared out
   there until you press "The old files may go" in Settings → Backups. It looks once in the first night after the
@@ -301,18 +425,18 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   and your own .json files and Google's chats, tasks and places were left out. What's here already is skipped.
 - **Signing out leaves less behind in the browser**: no last Ask conversation, recent searches or saved
   signature, and Back doesn't show the last pages. One that was signed out from elsewhere, or whose sign-in ran
-  out, forgets its offline files the next time it reaches OneNAS.
+  out, forgets its offline files the next time it reaches Nasby.
 - Everybody has their own places in audiobooks and long recordings, and starts with those kept until now. An
   automation set to "Ask me first" always waits in Review. What's left of an upload that was cut short goes to
   the Trash after two days, as "Unfinished upload".
-- After the update OneNAS looks once more, in the background, at files that changed since it first saw them: the
+- After the update Nasby looks once more, in the background, at files that changed since it first saw them: the
   words and faces in them, their expiry dates and, if you have that on, whether they're sensitive.
 
 ### Fixed: your files stay safe
 - **Duplicates, Similar photos and Clean up check the copy that stays before any other goes to the Trash.** It
-  has to be on the disk, as OneNAS last saw it, and not one the bit-rot check found damaged. Of copies and
+  has to be on the disk, as Nasby last saw it, and not one the bit-rot check found damaged. Of copies and
   look-alikes one always stays, whatever you tick. A file that can be reached in two ways can't be cleared as
-  its own copy any more. And Similar photos keeps the photo you pick. It had kept the one OneNAS chose, and
+  its own copy any more. And Similar photos keeps the photo you pick. It had kept the one Nasby chose, and
   yours went to the Trash.
 - **What you put back from the Trash comes back as it was**, with its tags, albums, people, reminders and
   earlier versions, unless it went there before the update. Whole folders do too. Everything stays there for its
@@ -325,7 +449,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   before**, or replace nothing. A PDF that changed meanwhile isn't saved over, and one of more than 3,000 pages
   isn't cut short.
 - Two files of one name that arrive at the same moment are both kept.
-- **A restore that's cut short leaves OneNAS as it was, or with the backup in place, and says which.** Folders
+- **A restore that's cut short leaves Nasby as it was, or with the backup in place, and says which.** Folders
   that changed names or places on a new NAS keep the right tags. A settings file loaded with Replace says first
   what it removes, and leaves alone what it doesn't speak of.
 
@@ -367,10 +491,10 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   goes back to what holds. After a look at somebody else's options, what you change is your own again. A
   Settings page with one wrong field saves nothing, where it saved half. An address can be typed without
   http://, and one that can't be right is refused in words. A folder called "Smith, John" stays one folder.
-- **Signing in:** A link into OneNAS opens its page once you've signed in. Codes typed with the digits of
+- **Signing in:** A link into Nasby opens its page once you've signed in. Codes typed with the digits of
   another language work, and so does a recovery code on a phone. Escape no longer closes the box with your
   recovery codes or a new phone's key, which are shown only once. An account can't be called Owner, as it could
-  never sign in. If you have one, give it another name. When OneNAS asks for your password again, the letters
+  never sign in. If you have one, give it another name. When Nasby asks for your password again, the letters
   are hidden.
 - **Accounts and private folders:** Two accounts no longer get the same private folder, as "Ann" and "Ann." did,
   and People & sharing says if you have two like that. A private folder gets another name only together with its
@@ -381,7 +505,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   private folder. What you've shared with somebody stays shared when another account that shared it too is
   deleted.
 - **Locked folders** stay locked when their volume gets another name. One that's locked during a scan leaves
-  search at once. OneNAS suggests no move into one any more, and the AI isn't told its name. Undo takes nothing
+  search at once. Nasby suggests no move into one any more, and the AI isn't told its name. Undo takes nothing
   out of one. When a folder can't be deleted, renamed or moved because of a locked one inside, the owner is told
   which one it is. Messages about off-site copies don't name the files in one. One inside another keeps its lock
   when you stop locking the one around it. The page now says that locking a folder, or leaving one out, drops
@@ -390,12 +514,12 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   covered at once where it's open. The player's bar and Resumes blur such pictures too, and add-ons leave them
   out for accounts that hide them.
 - **Browse:** What you upload shows in its folder at once. When one file doesn't get through, the page says
-  which, and the rest go on. A big upload no longer slows OneNAS down for the others, and one whose phone or
+  which, and the rest go on. A big upload no longer slows Nasby down for the others, and one whose phone or
   computer has gone is given up after two minutes. New folder, Upload and Move work at the top of the NAS. A
   move that the disk refuses leaves no empty folders behind. Names that end with a space work, and so does
   changing only the capitals in one. A name that's too long, or a full disk, is said in words. A folder with
   more than the 3,000 files it lists says so, and so does one that isn't on the NAS. A move out of a drive that
-  OneNAS may only read leaves no copies behind. Here and in Search, videos play under the mouse only if Photos'
+  Nasby may only read leaves no copies behind. Here and in Search, videos play under the mouse only if Photos'
   options say so.
 - **Phones, email and the inbox:** A file from a phone gets its ending when its name has none, and arrives under
   an odd or a very long name. Add a phone makes no key when the folder can't be used. Email works with a letter
@@ -454,7 +578,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   another device. Recently added leaves out voice memos if you keep them out. Pressing "Read" twice opens one
   reader, and a long PDF or comic isn't marked as read before its last page. When themoviedb.org refuses your
   key, the page says so.
-- **Drives & folders:** When a choice of drives can't be applied, OneNAS goes back to the one before and says
+- **Drives & folders:** When a choice of drives can't be applied, Nasby goes back to the one before and says
   why. More than 16 volumes, or one that can't be mounted, are refused with the reason. A disk that's already
   inside the main folder isn't offered a second time, and a volume with the main folder in it is indexed. Your
   own folders called `_to_delete` or `_originals` are listed now. The recycle bins of OpenMediaVault, TrueNAS
@@ -484,7 +608,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   and when its parts come one after another. Files in Google Drive and iCloud Drive stay in their folders. A
   broken part or link costs only itself, and after a restart you can go on. A file that only looks like one
   that's here, or whose copy here is damaged, is imported. An export puts nothing outside the import's folders,
-  and brings nothing in from outside. When you import an export again, photos that an older OneNAS had put under
+  and brings nothing in from outside. When you import an export again, photos that an older Nasby had put under
   the month of the download go to their own month.
 - **Add-ons:** The Emergency binder keeps what you wrote into its page or put into its folder. Resumes keeps the
   resume and letter an application was sent with. The inventory no longer says "no receipt" of one that's only
@@ -507,7 +631,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - 44 more document types, so far fewer files end up under "other": business filings, court papers, wills, deeds,
   permits, loans, pay stubs, quotes, vital records, vehicle papers, travel, school, research, photos and
   more. Search and a file's details list them under headings. The AI is told what belongs in each, and when it
-  can't say, OneNAS's own rules get a turn. "other" now reads "Uncategorized", as it never was about the file format.
+  can't say, Nasby's own rules get a turn. "other" now reads "Uncategorized", as it never was about the file format.
 - Status → Key details can sort the files without a document type again. Nothing is sorted again until you press
   it, and files you've edited keep what you gave them.
 
@@ -518,16 +642,16 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.24.0 - 2026-12-25
 
 ### Added
-- Install OneNAS by pasting one YAML file into your NAS's Docker app (UGREEN, Synology, Portainer…), without
+- Install Nasby by pasting one YAML file into your NAS's Docker app (UGREEN, Synology, Portainer…), without
   SSH: `onenas-install.yml`, explained in the README under Install.
 - Shipping labels are recognized: UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and about
   thirty more. A label gets a clear title, who it's from and to, its tracking number, and tags for the carrier
   and the addresses. Labels already on the NAS are gone over once; details you edited yourself stay.
 - **Track package** in a file's panel opens the carrier's own tracking page with the number filled in, also for
-  numbers read from scans and photos. OneNAS itself doesn't contact the carrier.
+  numbers read from scans and photos. Nasby itself doesn't contact the carrier.
 - A **Shipping** add-on: what you sent and received by year, an address book made from the labels, tracking
   numbers you paste in, and a spreadsheet. Small business shows the year's packages too.
-- Settings → Pages → Your details and addresses takes more than one address, so OneNAS can tell what you sent
+- Settings → Pages → Your details and addresses takes more than one address, so Nasby can tell what you sent
   from what you received.
 
 ### Fixed
@@ -563,9 +687,9 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Accounts are properly kept apart. An account that may file things could rename, tag, undo, restore from the
   Trash or approve moves of files in someone else's private folder, and Review's groups, History, the Trash,
   Status, Analytics and a few add-ons gave away names from it. They now check whose file it is. If only you
-  sign in to OneNAS, nothing was exposed.
-- A tricked file can't act as OneNAS. A few uncommon kinds of file (.xht, .xsl, .rdf and others), and earlier
-  versions of any web page, opened as a live page inside OneNAS, so one sent through an upload link could have
+  sign in to Nasby, nothing was exposed.
+- A tricked file can't act as Nasby. A few uncommon kinds of file (.xht, .xsl, .rdf and others), and earlier
+  versions of any web page, opened as a live page inside Nasby, so one sent through an upload link could have
   used your sign-in once you opened it. Only pictures, video, sound, PDFs and plain text open in the page now;
   the rest downloads.
 - The folder that holds everyone's private folders can't be moved, renamed, shared or put in the Trash by
@@ -599,7 +723,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   file. Only a rule or automation you made can put files into one.
 - Moving a file or folder to another drive copies it, reads the copy back and compares it before the original
   is removed. If anything doesn't match, or the file changes meanwhile, the original stays where it was.
-- A move is written down before it starts. If OneNAS stops halfway (a crash, a power cut), it finishes the
+- A move is written down before it starts. If Nasby stops halfway (a crash, a power cut), it finishes the
   record when it's back, so the move is in History and the file keeps its tags. A file whose original had been
   set aside to make it searchable goes back.
 
@@ -631,7 +755,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   database was empty. The line stays green until then: that room is used again for new files.
 
 ### Fixed
-- System check could say Reading documents doesn't work when the document reader was only starting: OneNAS stops
+- System check could say Reading documents doesn't work when the document reader was only starting: Nasby stops
   it while there's nothing to read. The check now waits for it, and says when it's still on its way.
 
 ## 0.23.14 - 2026-12-24
@@ -641,16 +765,16 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   with only the name to go on.
 
 ### Fixed
-- PDFs that need a password were listed as files that couldn't be read. OneNAS now says so on Home and on the
+- PDFs that need a password were listed as files that couldn't be read. Nasby now says so on Home and on the
   file's page, and asks for the password: type it, and the file is read and filed like any other. The password
-  is used once and never saved. Or skip it: it stays filed by its name, and OneNAS doesn't ask again.
+  is used once and never saved. Or skip it: it stays filed by its name, and Nasby doesn't ask again.
   The ones already listed are sorted out by themselves.
 
 ## 0.23.13 - 2026-12-24
 
 ### Fixed
 - **One file could stop the AI for good, and it said "Not answering".** On some pictures a model starts
-  repeating itself and never stops. OneNAS cut it off after ten minutes, took the AI for gone, and began
+  repeating itself and never stops. Nasby cut it off after ten minutes, took the AI for gone, and began
   again with the same file. An answer now has a longest length, what was read before the repeating is kept,
   and a file that still takes too long is set aside (with the files that couldn't be read) so the rest go on.
 - "Check now" on the AI page said "It's answering" when only the computer was there. It now asks the AI a
@@ -660,7 +784,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Faster
 - **The AI looks only at pictures that could be papers.** Outside your photo folders every photo was sent to
-  it as a possible scan, two questions each. With Photo search on, OneNAS already knows a beach from a
+  it as a possible scan, two questions each. With Photo search on, Nasby already knows a beach from a
   receipt: clear snapshots are finished at once. When unsure, the AI still looks, and it always does
   when you ask for one file to be read (the eye, in its preview).
 - **The AI doesn't read your folder list again for every file.** The list now comes first in what it's
@@ -680,7 +804,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Faster
 - **Files that need no AI no longer wait in line behind it.** With the AI add-on, files with nothing in them
-  for it (a laptop backup's settings and caches, files of no kind OneNAS knows) were finished 200 at a time
+  for it (a laptop backup's settings and caches, files of no kind Nasby knows) were finished 200 at a time
   between the AI's batches. On one NAS 58,000 of them were moving at the AI's pace, 18 hours, and not at all
   while the AI's computer was asleep. They're now done by the quick background loop, in minutes.
 - Those files no longer get numbers for search by meaning: there's only a name to go on, and each cost a run
@@ -691,7 +815,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - **Photo search on the graphics chip said "The chip couldn't be tried … the graph is not acyclic".** The
   chip was given the small, 8-bit version of the model, which Intel's graphics chips can't run. It now gets
   the full version of the same model (a 350 MB download, once, checked like the others). If you already
-  turned the chip on, OneNAS downloads it by itself after the update and then measures the chip; photos are
+  turned the chip on, Nasby downloads it by itself after the update and then measures the chip; photos are
   learned on the processor meanwhile. Turning the chip off removes it.
 - An .svg picture given to the AI to read ended as "couldn't be read: cannot identify image file".
 
@@ -713,8 +837,8 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   were picked up by Save as if they were settings with nothing in them. If photos stopped becoming searchable
   after you saved that page, this is why: turn the two back on (nothing is downloaded again, and what was
   done is kept).
-- **A refresh always went back to "Set up OneNAS"** if the last of the set-up steps was never pressed, however
-  long OneNAS had been in use. Set-up now counts as over for an install that's plainly in use, and the steps
+- **A refresh always went back to "Set up Nasby"** if the last of the set-up steps was never pressed, however
+  long Nasby had been in use. Set-up now counts as over for an install that's plainly in use, and the steps
   have a "Not now" link.
 - **Photo search on the graphics chip could never be tried.** It kept the chip driver's set-up in the models'
   folder, which the worker can only read, so the test stopped with "Read-only file system" and the chip went
@@ -737,7 +861,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### New
 - **Photo search on an Intel graphics chip**, opt-in (Settings → Smart features, shown when the NAS has one).
-  OneNAS rebuilds its worker with Intel's OpenVINO for it (a few minutes, about 400 MB more), then runs the same
+  Nasby rebuilds its worker with Intel's OpenVINO for it (a few minutes, about 400 MB more), then runs the same
   photos through the processor and the chip, and uses the chip only if it gives the same answers and is
   clearly faster on this NAS. It says what it measured, and Turn off puts things back.
 - Download diagnostics lists every background job with what's waiting, how many were done in the last hour and
@@ -753,12 +877,12 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   scan (not recorded as deleted, so the mass-change alarm stays quiet), and Browse shows it once.
 - **Files with nothing in them for the AI no longer wait for it.** Every file that wasn't a photo or video went
   to the model, ten seconds or more each: a laptop backup's tens of thousands of settings and cache files took
-  days. A file with no text in it, or of no kind OneNAS knows, is now filed by the built-in rules in a moment,
+  days. A file with no text in it, or of no kind Nasby knows, is now filed by the built-in rules in a moment,
   also while the AI's computer is asleep. Documents, PDFs, spreadsheets, emails and scans go to the AI as before.
 - The AI page said "Not answering" after a restart until the first files had been read, when the AI had been
   away before the restart. It now looks right away.
 - Download diagnostics showed the version an add-on was first added at, not the one in use. It also says what
-  is waiting for the AI and for the rules, why OneNAS is on hold, and how much empty room the database has.
+  is waiting for the AI and for the rules, why Nasby is on hold, and how much empty room the database has.
 
 ### New
 - **Compact database** on System check. Removing a lot from the index leaves empty room inside the database's
@@ -784,19 +908,19 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### New
 - **Download diagnostics** on System check: one text file with versions, containers, what's indexed and what
-  failed, the last scans, the database, the drives and the last warnings from each part of OneNAS. No file
+  failed, the last scans, the database, the drives and the last warnings from each part of Nasby. No file
   contents, passwords or keys; it does name files that couldn't be read.
 - **Check now** on the AI page when the AI isn't answering.
 
 ### Fixed
-- When the AI's computer was asleep, OneNAS looked for it every five minutes, each look waiting ten seconds.
+- When the AI's computer was asleep, Nasby looked for it every five minutes, each look waiting ten seconds.
   It now looks every minute with a check that takes a moment, so reading picks up within a minute of it waking.
 - For an instant during each check of the drives, Drives & folders could come up empty.
 
 ## 0.23.4 - 2026-12-23
 
 ### New
-- **Restart OneNAS** from Settings → Updates: its pages, worker and inbox, not the database or other apps.
+- **Restart Nasby** from Settings → Updates: its pages, worker and inbox, not the database or other apps.
   The page reloads by itself when it's back.
 
 ### Fixed
@@ -813,7 +937,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   caches are now always left out (UGREEN, Synology, QNAP names), as is every other `@…` folder at the top of
   a volume except `@home`, and so are places that aren't files at all (`/proc`, `/sys` seen through a
   container). What was indexed there is forgotten at the next scan, without counting as deleted files.
-- **A sleeping AI computer stalled everything for ten minutes at a time.** OneNAS now gives Ollama ten
+- **A sleeping AI computer stalled everything for ten minutes at a time.** Nasby now gives Ollama ten
   seconds to pick up; a long answer still gets its ten minutes.
 
 ## 0.23.2 - 2026-12-23
@@ -826,7 +950,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Changed
 - Removed two leftovers from before 0.21: the clean-up of the old `state/extras` folder and the redirect from
-  `#/settings/extras`. If that folder is still on your NAS (in OneNAS's `state` folder), it's unused and can be deleted.
+  `#/settings/extras`. If that folder is still on your NAS (in Nasby's `state` folder), it's unused and can be deleted.
 
 ## 0.23.1 - 2026-12-23
 
@@ -836,7 +960,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   The drive health service now reads the NAS's own device list, and a mounted volume is listed even when
   its drives can't be worked out (System check then says so).
 - **Copy link and the other copy buttons did nothing over plain http**, which is how most people open
-  OneNAS at home: browsers only offer their clipboard on https. They work everywhere now.
+  Nasby at home: browsers only offer their clipboard on https. They work everywhere now.
 - **The Map opens quickly again with many photos**: the files with a place are found through an index and
   kept ready between visits (with 50,000 pins, 0.9 s became 0.1 s on the server), and pins are put on the map
   in one go instead of one by one, which froze the page.
@@ -847,7 +971,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   the NAS's system pool, on UGREEN, Synology, QNAP, Asustor, TerraMaster, TrueNAS, Unraid, OpenMediaVault
   and others): they show only under Advanced, with a warning. **Copy details** gives the text for a bug
   report when a volume is missing or looks wrong.
-- **OneNAS looks after itself more**: container logs are capped at 30 MB each; the pages, worker, inbox
+- **Nasby looks after itself more**: container logs are capped at 30 MB each; the pages, worker, inbox
   and document reader have health checks, and the updater restarts one that hangs (System check → Restarts);
   failed files are tried again after an hour, six hours and a day and a half; a file that stops the worker
   twice is given up on instead of doing so after every restart; and each part has a memory ceiling
@@ -867,7 +991,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.23.0 - 2026-12-22
 
 ### New
-- **OneNAS recognizes more by itself, without an AI**: rules read the kind of paper, sender, date, amount and
+- **Nasby recognizes more by itself, without an AI**: rules read the kind of paper, sender, date, amount and
   due date of common bills, receipts, statements and forms; **search by meaning** runs on the NAS (a
   130 MB download) and suggests folders from where files like it already are; and photo search also **tags
   photos** (beach, dog, birthday, food…) when it's sure. Turn them on in Settings → General → Smart features.
@@ -884,7 +1008,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.22.0 - 2026-12-22
 
 ### New
-- **Remote access** add-on: open OneNAS away from home, set up from its own page, with nothing to open on
+- **Remote access** add-on: open Nasby away from home, set up from its own page, with nothing to open on
   your router. Tailscale gives it a private https address only your own devices can open (so passkeys,
   offline files and the phone app work there); Cloudflare Tunnel and Pangolin give it a public one on your
   own domain, for share links that work for everyone. The public ones need two-step sign-in on. The page
@@ -896,7 +1020,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   the activity log shows each visitor's own address (with the add-on, or `ONENAS_TRUSTED_PROXIES` set).
 - Apps: the lines between rows break no more, the columns line up from one app to the next, long image
   names are shortened (the whole name is in the tooltip), and memory is written like other sizes.
-- When an update of OneNAS came with a newer container for an add-on (the Document editor's), the NAS kept
+- When an update of Nasby came with a newer container for an add-on (the Document editor's), the NAS kept
   running the old one until the add-on was removed and added again.
 
 ## 0.21.3 - 2026-12-22
@@ -916,9 +1040,9 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.21.2 - 2026-12-22
 
 ### New
-- The programs inside OneNAS's containers (ffmpeg, LibreOffice, Ghostscript and others) are fetched
+- The programs inside Nasby's containers (ffmpeg, LibreOffice, Ghostscript and others) are fetched
   again about once a month, at 4 in the morning, so they get their security fixes. Until now they
-  stayed as they were when first built. The new ones are tried before OneNAS switches to them, and if
+  stayed as they were when first built. The new ones are tried before Nasby switches to them, and if
   anything's wrong it keeps the ones it has. Settings → Updates turns this off or does it right away;
   the first one runs the night after this update.
 - System check also says when that last happened.
@@ -929,7 +1053,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Maintenance
 - The updater runs on a current Docker toolset (29), tested against Docker 20.10, 24, 27 and 29.
-- GitHub's Dependabot looks for newer versions of everything OneNAS is built from, every week.
+- GitHub's Dependabot looks for newer versions of everything Nasby is built from, every week.
 
 ## 0.21.1 - 2026-12-22
 
@@ -937,8 +1061,8 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Faster: files open and download more than twice as quickly over a fast network, thumbnails take
   about a quarter less work each, and pages over a VPN start loading their data sooner.
 - Much less going on while nobody is using it: about 70% fewer writes to the disk from
-  OneNAS's background services, less database work, and Docker is asked for every container's
-  use every ten minutes instead of every minute (every minute again as soon as you open OneNAS).
+  Nasby's background services, less database work, and Docker is asked for every container's
+  use every ten minutes instead of every minute (every minute again as soon as you open Nasby).
 - Pages no longer wait for the database when settings are being re-read, and a browser tab in the
   background asks for nothing.
 - Add-ons are called add-ons in the code too: they're in the repository's `addons` folder (it was
@@ -954,7 +1078,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.21.0 - 2026-12-22
 
 ### New
-- System check (Status → Check everything): tries each part of OneNAS for real, one after another
+- System check (Status → Check everything): tries each part of Nasby for real, one after another
   (your files, the background services, backups, the off-site copy, the AI, Immich, photo search,
   video, alerts, email, cloud drives, the document editor) and says how to fix what doesn't work.
   It sends one test alert and changes nothing else. "Copy report" has no passwords or keys in it.
@@ -985,7 +1109,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   Audiobooks have chapters, skip buttons, speed and a sleep timer.
 - Search photos by what's in them, like "dog on the beach". Turn it on in Photos: it downloads its
   model once (about 150 MB) and runs on the NAS; no photo leaves it and no AI server is needed.
-- When lots of files change at once, or get names ransomware uses, OneNAS now also puts the off-site
+- When lots of files change at once, or get names ransomware uses, Nasby now also puts the off-site
   copy, clearing old versions and emptying the Trash on hold until you say it was you.
 - Automations (Review → Automations): when a file arrives that matches, move it, tag it, remind you
   before it ends, or send an alert. They don't need the AI. Any file can also have its own reminder.
@@ -998,7 +1122,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Send from your phone: an iPhone Shortcut in the share menu that sends photos and files here, with a
   key for each phone that can only add files to one folder.
 - Move to a new NAS (Settings → Backups): download one file on the old NAS and give it to the new one.
-  OneNAS checks your files are there before it scans again. The same page puts back any backup, and
+  Nasby checks your files are there before it scans again. The same page puts back any backup, and
   can undo that.
 
 ### Fixed
@@ -1008,8 +1132,8 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.19.0 - 2026-12-22
 
 ### New
-- Tasks (System → Tasks): what OneNAS is doing right now and the file it's at, what's waiting, why
-  and roughly how long is left, what finished lately, and the CPU and memory OneNAS uses, by part.
+- Tasks (System → Tasks): what Nasby is doing right now and the file it's at, what's waiting, why
+  and roughly how long is left, what finished lately, and the CPU and memory Nasby uses, by part.
   The card at the bottom of the menu shows the job running now with CPU and memory; click it for the
   page. Scan now and Back up now are there too. Only the owner sees it.
 
@@ -1032,14 +1156,14 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.18.0 - 2026-12-22
 
 ### Faster
-- Pages reach the browser compressed and minified, and the browser keeps OneNAS's scripts and
+- Pages reach the browser compressed and minified, and the browser keeps Nasby's scripts and
   styles until the next update instead of fetching them on every visit. Add-ons load side by side.
 - Database connections are reused between requests (about 100 ms less on every request), and the
   busiest pages were measured with 200,000 files and fixed: search sorted by date, typing
   suggestions, Browse, the Home counts, filters, Duplicates and the clean-up plan are several to
   dozens of times faster. Totals that read the whole library are kept until a file changes.
 - Long folders draw a screenful at a time; photo months off screen aren't laid out.
-- Thumbnails are made ahead of time while nobody is using OneNAS, newest first, and kept as WebP
+- Thumbnails are made ahead of time while nobody is using Nasby, newest first, and kept as WebP
   (about a third smaller). The worker runs at a lower priority and holds off while the page is in use.
 - The database is tuned for a NAS, and Tika (document reading) is held to 1 GB of memory instead of
   a quarter of the NAS's (TIKA_MEMORY in .env to change it).
@@ -1052,7 +1176,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   itself up to date. Albums can be shared with the other accounts on the NAS.
 - Shared: share a folder (even one in your home folder) with other accounts; it shows in their
   Browse and search. A Shared page lists what's shared with you and what you've shared.
-- Offline: keep files on a phone or computer to open without a connection (needs HTTPS); OneNAS
+- Offline: keep files on a phone or computer to open without a connection (needs HTTPS); Nasby
   itself opens offline too, at the Offline page.
 - When the NAS will be full, at the rate it's been filling (Analytics), with an alert two months
   ahead.
@@ -1062,8 +1186,8 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Icons and words in buttons line up.
 
 ### Add-ons
-- New: **Document editor**: edit Word, Excel, PowerPoint and PDF files in OneNAS (ONLYOFFICE, in a
-  container of its own that OneNAS downloads and starts when you add it). Saving keeps the file as
+- New: **Document editor**: edit Word, Excel, PowerPoint and PDF files in Nasby (ONLYOFFICE, in a
+  container of its own that Nasby downloads and starts when you add it). Saving keeps the file as
   it was among its earlier versions; older formats open to read, with a converted copy to edit.
 
 ### To get it
@@ -1092,7 +1216,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   posting, and an application tracker with follow-ups in Coming up.
 
 ### To get it
-- Update in Settings → Updates. The OneNAS image grows by about 350 MB (LibreOffice, for document
+- Update in Settings → Updates. The Nasby image grows by about 350 MB (LibreOffice, for document
   thumbnails).
 
 ## 0.16.0 - 2026-12-21
@@ -1126,7 +1250,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Update in Settings → Updates. The pools and the list of volumes work right after. The Apps page and
   indexing another volume need the updater's new image, which an in-app update can't swap for
   itself: run `install.sh` once on the NAS after updating (or `docker compose up -d --build` in
-  OneNAS's folder).
+  Nasby's folder).
 
 ## 0.15.1 - 2026-12-21
 
@@ -1154,7 +1278,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### New
 - Your files off-site: choose folders in Settings → Backups and they're copied every night to the
-  same place as OneNAS's off-site backups, encrypted with the same passphrase, names included.
+  same place as Nasby's off-site backups, encrypted with the same passphrase, names included.
   Changed and deleted files are kept as they were for 30 days (you choose), a few files are read
   back after each copy to check it, and "Put a folder back" copies one into `_restored/`.
 - Clean-up (from Analytics, or Ctrl K): extra copies, the not-best of similar photos, big videos
@@ -1167,7 +1291,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - What changed (from History, or Ctrl K): files added, changed, gone and moved, by day and by
   folder. An alert when many files change at once or get names ransomware uses.
 - Home folders: each account gets its own folder in `Users/`, which other accounts can't see
-  anywhere in OneNAS (the owner sees everything).
+  anywhere in Nasby (the owner sees everything).
 - Words in photos: receipts, whiteboards and signs you photographed are read on the NAS, so search
   finds them.
 
@@ -1184,32 +1308,32 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.13.0 - 2026-12-21
 
 ### New
-- Extras. OneNAS's core is now what everyone needs (files, photos, music, search, Review, Coming
+- Extras. Nasby's core is now what everyone needs (files, photos, music, search, Review, Coming
   up, sharing, backups). Rentals (properties, leases and rent roll, bank transactions, Schedule E),
   Taxes and Home inventory are extras you add in Settings → Extras or during setup, and can remove
   again (keeping or deleting what you entered). Extras download from the same GitHub repository
-  and version as OneNAS, each file checked against its SHA-256, and update with it.
+  and version as Nasby, each file checked against its SHA-256, and update with it.
 - A NAS that already has properties or inventory items gets those extras automatically the first
   time it starts after this update, so nothing disappears.
 
 ### Changed
-- The worker container sees OneNAS's state folder read-only (for the extras' code).
+- The worker container sees Nasby's state folder read-only (for the extras' code).
 - CI tags each version on main (`vX.Y.Z`); extras are downloaded from that tag.
 
 ## 0.12.0 - 2026-12-21
 
 ### New
 - Bank: transactions from your bank's exports on the NAS (OFX, QFX, QBO, or the bank's CSV),
-  tagged to a property and a Schedule E line and paired with their receipts. OneNAS tags what it
+  tagged to a property and a Schedule E line and paired with their receipts. Nasby tags what it
   can: a payee you tagged before (tagging one payment tags the payee's others), an account that's
   all one property's, or a property's street address in the payee or memo. It pairs a payment with
   a receipt of the same amount from a few days before. "No receipt" lists money out for a property
   without one. Each property's page shows its year from the bank next to the one from documents,
   with a spreadsheet for your accountant.
 - Bit-rot check: every file is re-read every 30 days, slowly, and compared with how it was when
-  OneNAS first read it. A file whose contents changed while its size and date didn't was damaged
+  Nasby first read it. A file whose contents changed while its size and date didn't was damaged
   (a failing disk, cable or memory). It's reported on Status and Home and as an alert, with the
-  good copy offered back when OneNAS kept one.
+  good copy offered back when Nasby kept one.
 - Earlier versions of documents: a copy of each version of PDFs and Office documents (up to
   25 MB; the newest 10 per file) in `.onenas-versions` on your NAS folder, stored once per
   content. Open or put back a version from the file's details. Settings → Backups.
@@ -1240,7 +1364,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.10.0 - 2026-12-21
 
 ### New
-- Trash: everything deleted, every duplicate set aside and every original OneNAS replaced, in one
+- Trash: everything deleted, every duplicate set aside and every original Nasby replaced, in one
   place. Put things back where they were (a folder comes back whole), delete for good, or empty
   it. Things older than 30 days are deleted by themselves (Settings → Rules; 0 keeps everything).
 - Manage files in Browse: new folder, upload (button, or drop files on the page), and from a
@@ -1261,7 +1385,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Home inventory: what you own with its receipt, photos, serial number, price and warranty, and
   a claim pack (a spreadsheet plus every file) for an insurer. "Add to inventory" on a receipt
   fills one in.
-- Locked folders: lock a folder from its ⋯ menu in Browse. OneNAS forgets everything it indexed
+- Locked folders: lock a folder from its ⋯ menu in Browse. Nasby forgets everything it indexed
   inside, stops indexing it, ends its share links and asks for your password to open it (for 10
   minutes in that browser). Only the owner sees locked folders.
 - Ask about one folder: "Ask" in Browse, or "Ask about one folder…" on the Ask page, keeps the
@@ -1279,7 +1403,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### New
 - Forgot your password? Reset it by email. Settings → Security → Password reset by email sets
-  how OneNAS sends email (any SMTP account; blank fields use the email-import account) and a
+  how Nasby sends email (any SMTP account; blank fields use the email-import account) and a
   recovery address, confirmed with a code. "Forgot password?" on the sign-in page then emails an
   8-digit code that works once, for 15 minutes, and is void after 5 wrong tries. Codes are kept
   only as salted hashes, go out at most once a minute and 6 times a day, and wrong ones count
@@ -1304,15 +1428,15 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   or until you turn it off, with an optional note and a view-only choice. The shared page is plain
   HTML with no scripts and shows only what was shared. Opening one is in the activity log.
 - Passkeys: sign in with Face ID, Touch ID, Windows Hello or a security key. Browsers allow them
-  only on an https address, so the README now shows how to give OneNAS one with `tailscale serve`.
+  only on an https address, so the README now shows how to give Nasby one with `tailscale serve`.
   The home-screen app gained Scan and Search shortcuts.
-- Scan: photograph documents with your phone. OneNAS finds the page's edges and flattens it, you
+- Scan: photograph documents with your phone. Nasby finds the page's edges and flattens it, you
   can drag the corners, turn pages and add more, and it saves one PDF (clean black and white, or
   color) into the inbox, where it's made searchable and filed like anything else.
 - Rental income and expenses: each property page sorts a year's amounts into the lines of
   Schedule E (rents, repairs, insurance, taxes, utilities, mortgage interest…), with net income, a
   list of documents behind each line, and a spreadsheet (CSV) for your accountant.
-- Sign-in alerts: a phone alert when someone signs in from a browser OneNAS hasn't seen in 6
+- Sign-in alerts: a phone alert when someone signs in from a browser Nasby hasn't seen in 6
   months, or after 3 or more wrong passwords. On for everyone with alerts.
 - Watched searches: the bell on a saved search sends an alert when new files match it.
 - Off-site backup (Settings → Backups): send each nightly backup, encrypted with your passphrase,
@@ -1323,19 +1447,19 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Fixed
 - PDFs show in the preview drawer again. The clickjacking guard from 0.1.0 stopped every page,
-  even OneNAS's own, from showing files in a frame, so the drawer's PDF stayed blank. Files can
-  now be framed by OneNAS itself; other websites still can't.
+  even Nasby's own, from showing files in a frame, so the drawer's PDF stayed blank. Files can
+  now be framed by Nasby itself; other websites still can't.
 
 ## 0.7.0 - 2026-12-21
 
 ### New
 - Settings file (Settings → Backups): one file with your settings, filing rules, saved searches,
-  Review views, properties, playlists, places in audiobooks and podcasts, and how OneNAS looks in
-  your browser. Download it to keep, or load it into a new or rebuilt OneNAS: it shows what would
+  Review views, properties, playlists, places in audiobooks and podcasts, and how Nasby looks in
+  your browser. Download it to keep, or load it into a new or rebuilt Nasby: it shows what would
   change first, then either adds what's missing or replaces what's there. Passwords and keys
   (mail, Immich, GitHub, calendar and Home Assistant links) are left out unless you choose to
   include them, and then they're encrypted with a passphrase you pick. The sign-in password and
-  two-step secret are never in it. Loading one needs your OneNAS password.
+  two-step secret are never in it. Loading one needs your Nasby password.
 - Every backup now keeps a settings file too (`onenas-<date>.settings.json`, without passwords and
   keys), next to the database backup.
 
@@ -1345,9 +1469,9 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Two-step sign-in (Settings → Security). Turn it on with your password, scan the QR code with an
   authenticator app (Google Authenticator, 1Password, Authy, Microsoft Authenticator…), and from
   then on signing in also asks for its 6-digit code. You get 10 recovery codes for a lost phone;
-  each works once, and you can make new ones. A code can't be used twice. Passkeys need OneNAS on
+  each works once, and you can make new ones. A code can't be used twice. Passkeys need Nasby on
   an https address, so they aren't offered yet.
-- Signed-in browsers: see each browser and phone signed in to OneNAS (which browser, which
+- Signed-in browsers: see each browser and phone signed in to Nasby (which browser, which
   address, when it was last used), sign one out, or sign out everywhere else.
 - Activity log (Settings → Security): sign-ins and failed sign-ins, password and two-step changes,
   files opened or downloaded, moves and undos, bulk renames, duplicates set aside, filing-rule and
@@ -1367,7 +1491,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   and Word, Excel, PowerPoint and other documents show their own preview, or their text as a page.
   A file that can't be drawn isn't retried on every view, and `/api/thumb/<id>?why=1` says why.
 - Music: a new Music page with albums (covers from the files' own artwork), artists and songs,
-  sorted by the tags in the files, and a player that keeps playing while you move around OneNAS
+  sorted by the tags in the files, and a player that keeps playing while you move around Nasby
   (with next and previous, and your phone's lock-screen controls).
 - Audio files get filing suggestions: tagged music goes to `Music/Artist/Album/01 Title.mp3`, and
   recordings with no tags (voice memos) to `Audio/Recordings/<year>`. Files already in the music
@@ -1383,7 +1507,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ### New
 - Settings is grouped into six pages, as in the design: General (about you, your password, the AI),
   Appearance, Connections (Immich, inbox and email, alerts, calendars and apps, cloud drives),
-  Rules (organizing, plus your filing rules), Updates, and Backups (OneNAS's backups, test
+  Rules (organizing, plus your filing rules), Updates, and Backups (Nasby's backups, test
   restores and drive health). Each page saves all its sections at once, and has links to jump to
   them; old links to a section still land on it. First-time setup still goes step by step.
 
@@ -1391,13 +1515,13 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### New
 - Home: what's waiting in Review, the next dates, storage, backups and drive health, your
-  properties, and the files added most recently. OneNAS opens on it.
+  properties, and the files added most recently. Nasby opens on it.
 - Properties: gather a rental's (or your home's) documents by the folders they're in and words they
   mention, like the street address. Its page sorts them into leases, rent, repairs, insurance, taxes,
   mortgage, utilities and HOA, adds up the amounts on them by year, lists its dates coming up, and
   exports a year's documents as a zip (a folder per kind, plus summary.csv) for an accountant.
 - Coming up: "Add to my calendar" puts its dates in Apple Calendar, or anything that takes a
-  calendar link. Google and Outlook.com need OneNAS to be reachable from the internet.
+  calendar link. Google and Outlook.com need Nasby to be reachable from the internet.
 - Ask works out "how much" questions itself: the total of the amounts on every matching document
   (by year when there's more than one), shown under the answer with each document it counted.
 - Press Ctrl K (⌘ K on a Mac) anywhere to go to a page or setting, run an action (back up, check for
@@ -1410,10 +1534,10 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Rename many files at once: select them in Search or Browse, choose Rename, and build names like
   `{date} {from} {type}`, with a preview. Files keep their folder and extension, and History undoes
   the whole rename in one click.
-- App libraries are left alone: OneNAS no longer indexes inside Lightroom catalogs and their
+- App libraries are left alone: Nasby no longer indexes inside Lightroom catalogs and their
   previews, Apple Photos, Final Cut and Capture One libraries, `.git` and `node_modules` folders or
   Time Machine backups, and never suggests moving a catalog file (`.lrcat`). Files an older version
-  indexed in them, and their suggestions, are cleared when OneNAS starts.
+  indexed in them, and their suggestions, are cleared when Nasby starts.
 - Review shows why each suggestion was made: the rule it matched (with a link), or the AI's reason
   with the sender and document type it found, and how sure it is.
 - Change a suggestion's folder and approve it, and Review offers to make a rule for files like it
@@ -1442,7 +1566,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   typeface (bundled, nothing loads from the internet), softer buttons, fields and focus rings, in
   light and dark. Everything is where it was.
 - Settings has an Appearance page (also under the palette button): System, Light or Dark, and an
-  accent color. Pick a preset or any color at all; OneNAS keeps its brightness and strength in a
+  accent color. Pick a preset or any color at all; Nasby keeps its brightness and strength in a
   range that reads well in both modes. A theme picked before 0.3.0 carries over as its color.
 
 ## 0.2.1 - 2026-12-21
@@ -1455,7 +1579,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 ## 0.2.0 - 2026-12-20
 
 ### New
-- The sidebar ends with a storage card (space used on the NAS volume), whether OneNAS is backed up,
+- The sidebar ends with a storage card (space used on the NAS volume), whether Nasby is backed up,
   and its status and version, like Immich's.
 - Review in groups: group what's waiting by where files would go, where they are now, or category,
   and approve or reject a whole group at once, optionally only the ones it's 70/80/90%+ sure about.
@@ -1470,15 +1594,15 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - Every common video format is a video now (.mpg, .flv, .vob, .ogv, .mxf, .insv, .lrv, camcorder
   .mod/.tod, .rmvb and more), with length, details and a thumbnail. Those files are read again once.
 - Video thumbnails show a frame a tenth of the way in and skip black frames. When Immich has no
-  thumbnail for a video, OneNAS makes one from the original.
-- Nightly backups of OneNAS itself (its database and `.env`), keeping the newest 14, with Back up
+  thumbnail for a video, Nasby makes one from the original.
+- Nightly backups of Nasby itself (its database and `.env`), keeping the newest 14, with Back up
   now on the Status page. Set `BACKUP_DIR` to put them on another disk. See Backups in the README.
 
 ### Fixes
 - Photos and Videos: a page of photos that continued the same month went outside the grid and
   showed huge, uneven thumbnails. Exact copies of a photo (and repeats across pages) show once.
 - "90%+ sure" filters kept suggestions that were exactly 90%.
-- `install.sh` replaces the code instead of copying over it, so files removed from OneNAS no longer
+- `install.sh` replaces the code instead of copying over it, so files removed from Nasby no longer
   linger. Settings, the database, cache, state and a `docker-compose.override.yml` are kept.
 - Camera RAW files that failed to read are retried once after an update, not on every start.
 - The release script makes a release branch for a pull request, with the commit message
@@ -1494,7 +1618,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 - "Only from these senders" for email import matches the sender's address, not the display
   name, and only imports mail your provider verified (DMARC, or DKIM/SPF for that domain). A
   look-alike name or a forged From line no longer gets attachments in.
-- OneNAS won't start with the example database password from `.env.example`.
+- Nasby won't start with the example database password from `.env.example`.
 
 ## 0.1.0 - 2026-12-20
 First public release.
@@ -1513,7 +1637,7 @@ First public release.
 - Connections: phone notifications, Home Assistant sensors, cloud drives copied onto the NAS, speech-to-text.
 - Updates from the web page, with rollback if a new version doesn't build.
 - Security: a password is required from the first page of setup, sign-ins are kept on the server
-  with a lockout after wrong guesses, and changes can only come from OneNAS's own page. The update
+  with a lockout after wrong guesses, and changes can only come from Nasby's own page. The update
   source can only be set in `.env`.
 - Everything is called OneNAS now: the code (`onenas`), the database and the `ONENAS_*` settings in
   `.env`. A test install from before this release is converted when `install.sh` runs, and keeps its data. Settings > Updates no longer shows

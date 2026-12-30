@@ -11,7 +11,7 @@ struct NasAppsView: View {
     /// The NAS was asked to read Docker again, and the page is waiting to see that it has.
     @State private var asked: Insight.Asked?
     @AccountOption("apps.hide_stopped") private var hidesStopped: Bool
-    @AccountOption("apps.hide_onenas") private var hidesNasby: Bool
+    @AccountOption("apps.hide_nasby") private var hidesNasby: Bool
     @AccountOption("apps.group") private var groups: Bool
     @AccountOption("apps.pins") private var pins: [String]
     /// The owner is told of a newer image wherever the NAS sends its alerts, and not only here. The NAS goes by the
@@ -24,7 +24,8 @@ struct NasAppsView: View {
     var body: some View {
         LoadedView(state: apps, retry: load) { a in
             Upkeep.Scroll {
-                header(a)
+                // With nobody reading Docker the count would be a made-up 0: the notice says it all
+                if a.online || asked != nil { header(a) }
                 notices(a)
                 let groups = Insight.arrange(a, hideStopped: hidesStopped, hideNasby: hidesNasby,
                                              grouped: groups, pins: pins)
@@ -105,7 +106,9 @@ struct NasAppsView: View {
 
     private func header(_ a: Insight.Apps) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            BigNumber(value: a.apps.count.formatted(), words: a.apps.count == 1 ? "container on this NAS" : "containers on this NAS")
+            if a.online {
+                BigNumber(value: a.apps.count.formatted(), words: a.apps.count == 1 ? "container on this NAS" : "containers on this NAS")
+            }
             if asked != nil {
                 Text("Refreshing…").font(.footnote).foregroundStyle(Theme.muted).padding(.top, 4)
             }
@@ -495,7 +498,7 @@ struct AppDetailView: View {
 
     /// What to say of a restart that nothing has been seen of. The updater may be busy, and get to it later.
     nonisolated static func notYet(_ app: NasApp) -> String {
-        "It hasn't \(app.state == "running" ? "restarted" : "started again") yet, as far as the NAS can tell. Pull down to look again."
+        "It hasn't \(app.state == "running" ? "restarted" : "started again") yet, as far as the NAS can tell. \(ThisDevice.PullDown) to look again."
     }
 
     /// Looks until the app is seen to have started again, for most of a minute.

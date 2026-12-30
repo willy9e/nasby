@@ -83,7 +83,6 @@ struct DueView: View {
             ScrollViewReader { page in
                 Upkeep.Scroll {
                     if !hasBarChoices { choices }
-                    PageWords(Self.about, at: .top)
                     let isList = showing == .list
                     TwoParts(share: isList ? 0.56 : 0.44) {
                         if isList { list(rows, emptied: rows.isEmpty && !inPeriod.isEmpty) } else { month(all) }
@@ -91,7 +90,7 @@ struct DueView: View {
                         if isList { month(all) } else { list(rows, emptied: rows.isEmpty && !inPeriod.isEmpty) }
                         leadTimes
                     }
-                    PageWords(Self.about, at: .foot)
+                    PageWords(Self.about)
                 }
                 .pulledDown { await load() }
                 .onChange(of: picked) { _, day in
@@ -141,6 +140,7 @@ struct DueView: View {
                 ForEach(Showing.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .frame(width: 210)
             .accessibilityIdentifier("dueView")
         }
@@ -166,7 +166,7 @@ struct DueView: View {
             .menuActionDismissBehavior(.disabled)
             Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("due")) }
         } label: {
-            Label("Options", systemImage: leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label("Options", systemImage: ThisDevice.isMac ? "ellipsis.circle" : leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityValue(leftOut.isEmpty ? "" : "\(leftOut.count) left out")
         .accessibilityIdentifier("dueOptions")
@@ -235,7 +235,7 @@ struct DueView: View {
                 }
                 .id(Self.dayID)
             } else if DuePieces.count(rows, in: month, calendar: calendar) > 0 {
-                Text("Tap a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("\(ThisDevice.Tap) a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .card()
@@ -416,7 +416,7 @@ struct DueLeadsView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if saving { ProgressView() } else {
-                    Button(saved && !changed ? "Saved" : "Save") { save() }
+                    BarButton(saved && !changed ? "Saved" : "Save") { save() }
                         .disabled(!changed)
                         .accessibilityIdentifier("dueLeadsSave")
                 }

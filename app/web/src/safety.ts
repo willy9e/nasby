@@ -55,7 +55,7 @@ export function safetyHTML(vs: VersionsSummary | null) {
     <div class="grid2"><div class="field"><label>Keep earlier versions</label>${yesNo("versions", "Yes, of PDFs and Office documents", "No")}</div>
       <div class="field"><label>Versions to keep of each file</label><input type="number" min="1" max="100" data-k="versions_keep" data-num="1" value="${V("versions_keep") ?? 10}"></div>
       <div class="field"><label>Leave out documents bigger than (MB)</label><input type="number" min="1" max="500" data-k="versions_max_mb" data-num="1" value="${V("versions_max_mb") ?? 25}"></div></div>
-    <p class="small muted">${vs ? `${vs.versions.toLocaleString()} versions of ${vs.files.toLocaleString()} files take ${fmtBytes(vs.bytes)}, in <code>.onenas-versions</code> in your NAS folder. ` : ""}Each content is stored once, so a file in two places or a version that comes back costs nothing extra. Open or put back a version from a file's details.</p>`;
+    <p class="small muted">${vs ? `${vs.versions.toLocaleString()} versions of ${vs.files.toLocaleString()} files take ${fmtBytes(vs.bytes)}, in <code>.nasby-versions</code> in your NAS folder. ` : ""}Each content is stored once, so a file in two places or a version that comes back costs nothing extra. Open or put back a version from a file's details.</p>`;
 }
 
 // What these buttons and links do (see events.ts)

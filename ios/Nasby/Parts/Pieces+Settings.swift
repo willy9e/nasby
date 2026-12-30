@@ -1,7 +1,7 @@
 import SwiftUI
 
 // What the settings pages are built from, beside the pieces every page shares (Pieces.swift): the
-// line under a page's name, rows with their icon in the accent, and rows that say how something
+// line under a page's name, rows with a quiet icon, and rows that say how something
 // is at a glance.
 
 /// The line under a page's name saying what the page holds, as the web app writes under each of
@@ -20,11 +20,10 @@ struct SettingsNote: View {
     }
 }
 
-/// What a page of settings is for, at its top: a section of its own, drawn close to the cards it
-/// introduces.
+/// What a page of settings is for, under its cards: a section of its own.
 struct SettingsIntro: View {
     var text: String
-    /// It's to be read before anything on the page is done: it stays at the top, also where room counts.
+    /// It's to be read before anything on the page is done: it stays at the top.
     var isFirst = false
 
     var body: some View {
@@ -32,7 +31,7 @@ struct SettingsIntro: View {
         // with one line of text lost in the middle of it.
         Section {} header: {
             Text(text)
-                .font(Space.shared.isTight ? .footnote : .subheadline)
+                .font(.footnote)
                 .foregroundStyle(Theme.muted)
                 .textCase(nil)
                 .fixedSize(horizontal: false, vertical: true)
@@ -46,7 +45,7 @@ struct SettingsIntro: View {
     }
 }
 
-/// A row's name with its icon in the accent, and a line under it when the row needs explaining.
+/// A row's name with its icon, and a line under it when the row needs explaining.
 /// It looks like a plain Label in a list wherever it sits: inside a button a Label would take the
 /// button's color.
 struct SettingsLabel: View {
@@ -60,11 +59,13 @@ struct SettingsLabel: View {
                 Text(title).foregroundStyle(Theme.ink)
                 if let detail, !detail.isEmpty {
                     Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .underline(false)                   // in a button under Button Shapes only the name is underlined
                 }
             }
             .multilineTextAlignment(.leading)               // in a button's label they'd stand in the middle
         } icon: {
-            Image(systemName: icon).foregroundStyle(Theme.shared.accent)
+            // Quiet: in a list of twenty the accent on each would say nothing
+            Image(systemName: icon).foregroundStyle(Theme.ink.opacity(0.62))
         }
     }
 }
@@ -95,7 +96,7 @@ struct SettingsValue: View {
 
     private var itsValue: some View {
         HStack(spacing: 8) {
-            Text(value).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+            Text(value).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing).underline(false)
             if leads { Chevron() }
         }
     }
@@ -332,13 +333,15 @@ struct InBrowserRow: View {
     var icon: String
     var detail: String
     /// The page in the web app: "settings/cloud".
-    var page: String
+    var page = ""
+    /// A page that isn't on the NAS.
+    var elsewhere: URL?
 
     var body: some View {
-        if let url = Self.url(base: session.address, page: page) {
+        if let url = elsewhere ?? Self.url(base: session.address, page: page) {
             Link(destination: url) { label }
                 // Once is enough, where the row says it itself
-                .accessibilityHint(detail == Self.opens ? "" : "Opens Nasby in a browser")
+                .accessibilityHint(detail == Self.opens ? "" : elsewhere == nil ? "Opens Nasby in a browser" : Self.opens)
         } else {
             label
         }

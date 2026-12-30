@@ -9,7 +9,7 @@ extension Options {
             Field(key: "home.greeting", label: "Greeting", help: "“Good morning” and the date at the top.", kind: .flag),
             Field(key: "home.recent", label: "Recently added: how many", help: "0 hides them.", kind: .number("files")),
             Field(key: "addons.home_hidden", label: "Add-ons' cards", kind: .some(.addonCards, hides: true)),
-            Field(key: "home.hidden", label: "The web app's cards", help: "The iPhone app has its own: Settings, Home.",
+            Field(key: "home.hidden", label: "The web app's cards", help: "This app has its own: Settings, Home.",
                   kind: .some(.homeCards, hides: true), onlyWeb: true),
             Field(key: "home.tip", label: "The keyboard tip at the bottom", kind: .flag, onlyWeb: true),
         ]),
@@ -58,20 +58,20 @@ extension Options {
             Field(key: "scan.color", label: "Look", kind: .pick([
                 Choice("bw", "Clean black and white"), Choice("gray", "Grayscale"), Choice("color", "Color, as photographed")])),
             Field(key: "scan.review", label: "Suggest where a scan goes, in Review", help: "Off leaves it in the scans folder.", kind: .flag),
-            Field(key: "scan.enhance", label: "Find the page's edges and flatten it", help: "For photos you choose. The iPhone's scanner always does.", kind: .flag),
+            Field(key: "scan.enhance", label: "Find the page's edges and flatten it", help: "For photos you choose. The \(ThisDevice.name)'s scanner always does.", kind: .flag),
             Field(key: "scan.multipage", label: "Offer to add another page", help: "Off saves a scan right away, without looking it over.", kind: .flag),
         ]),
         Section(id: "photos", title: "Photos & videos", icon: "photo", fields: [
             Field(key: "photos.sensitive", label: "Photos with nudity or sexual content",
                   help: "Found by the AI (it can miss some or flag others); mark any photo yourself from its details.", kind: .pick([
-                Choice("show", "Show them"), Choice("blur", "Blur them until tapped"), Choice("hide", "Hide them everywhere")])),
+                Choice("show", "Show them"), Choice("blur", "Blur them until \(ThisDevice.tapped)"), Choice("hide", "Hide them everywhere")])),
             Field(key: "photos.source", label: "Show photos from", kind: .pick([
                 Choice("both", "Immich, or the NAS's folders without it"), Choice("immich", "Immich"), Choice("nas", "The NAS's own folders")])),
             Field(key: "photos.group", label: "Group by", kind: .pick([Choice("day", "Day"), Choice("month", "Month"), Choice("year", "Year")])),
             Field(key: "photos.screenshots", label: "Show screenshots", kind: .flag),
             Field(key: "photos.live", label: "Play Live Photos' motion", kind: .flag),
             Field(key: "photos.exclude", label: "Folders to leave out of Photos", kind: .folders),
-            Field(key: "photos.tile", label: "Tile size", help: "This iPhone has its own, behind ••• in Photos.", kind: .number("pixels"), onlyWeb: true),
+            Field(key: "photos.tile", label: "Tile size", help: "This \(ThisDevice.name) has its own, behind ••• in Photos.", kind: .number("pixels"), onlyWeb: true),
             Field(key: "photos.autoplay", label: "Play a preview of videos when you point at them", help: "In this app, while you hold one.", kind: .flag),
         ], also: ["videos"]),
         Section(id: "map", title: "Map", icon: "map", fields: [
@@ -140,14 +140,14 @@ extension Options {
         ], also: ["form", "pdf"]),
         Section(id: "apps", title: "Apps", icon: "shippingbox", fields: [
             Field(key: "apps.hide_stopped", label: "Hide stopped apps", kind: .flag),
-            Field(key: "apps.hide_onenas", label: "Hide Nasby's own containers", kind: .flag),
+            Field(key: "apps.hide_nasby", label: "Hide Nasby's own containers", kind: .flag),
             Field(key: "apps.group", label: "Group by compose project", kind: .flag),
             Field(key: "apps.pins", label: "Pinned to the top", kind: .names),
             Field(key: "apps.alerts", label: "Send an alert when a newer image is published", kind: .flag, isOwners: true),
         ]),
         // Its pages, their order and the web app's tab bar are arranged on a page of its own (MenuOptionsView)
         Section(id: "menu", title: "Menu", icon: "line.3.horizontal", fields: [
-            Field(key: "menu.groups", label: "Headings", help: "Files, Media, Add-ons and System. In the Menu, a tap on one folds it.", kind: .flag),
+            Field(key: "menu.groups", label: "Headings", help: "Files, Media, Add-ons and System. In the Menu, a \(ThisDevice.tap) on one folds it.", kind: .flag),
             Field(key: "addons.group", label: "Add-ons' pages together, under “Add-ons”", help: "Off mixes them in with the rest.", kind: .flag),
             Field(key: "menu.badge_review", label: "Review's count", kind: .flag),
             Field(key: "menu.badge_review_min", label: "Only show Review's count from", help: "0 shows it always.", kind: .number("waiting")),
@@ -155,7 +155,7 @@ extension Options {
                 Choice("month", "Due in the next 30 days"), Choice("week", "Due in the next 7 days"), Choice("overdue", "Overdue only"), Choice("off", "No count")])),
             Field(key: "menu.saved", label: "Saved searches", kind: .pick([
                 Choice("show", "Under the pages"), Choice("top", "Above the pages"), Choice("hide", "Hidden")])),
-            Field(key: "menu.start", label: "Open Nasby on", help: "The iPhone app has its own: Settings, Tabs.", kind: .pick([
+            Field(key: "menu.start", label: "Open Nasby on", help: "This app has its own: Settings, Tabs.", kind: .pick([
                 Choice("home", "Home"), Choice("search", "Search"), Choice("browse", "Browse"), Choice("photos", "Photos"), Choice("deadlines", "Coming up"),
                 Choice("review", "Review"), Choice("status", "Status")]), onlyWeb: true),
             Field(key: "menu.foot", label: "Storage and backup card at the bottom", help: "Off leaves just what's running and the status line.", kind: .flag, onlyWeb: true),
@@ -166,15 +166,15 @@ extension Options {
         Section(id: "ui", title: "Spacing, dates and money", icon: "textformat", fields: [
             Field(key: "ui.density", label: "Spacing", kind: .pick([Choice("comfortable", "Comfortable"), Choice("compact", "Compact")])),
             Field(key: "ui.date", label: "Dates", kind: .pick([
-                Choice("auto", "This iPhone's way"), Choice("iso", "2026-12-21"), Choice("us", "12/21/2026"), Choice("eu", "21/12/2026")])),
-            Field(key: "ui.clock", label: "Times", kind: .pick([Choice("auto", "This iPhone's way"), Choice("12", "3:15 PM"), Choice("24", "15:15")])),
+                Choice("auto", "This \(ThisDevice.name)'s way"), Choice("iso", "2026-12-21"), Choice("us", "12/21/2026"), Choice("eu", "21/12/2026")])),
+            Field(key: "ui.clock", label: "Times", kind: .pick([Choice("auto", "This \(ThisDevice.name)'s way"), Choice("12", "3:15 PM"), Choice("24", "15:15")])),
             Field(key: "ui.week", label: "Weeks start on", kind: .pick([Choice("sun", "Sunday"), Choice("mon", "Monday")])),
             Field(key: "ui.currency", label: "Currency (3 letters)", kind: .words("USD, EUR, GBP, CAD…")),
             Field(key: "ui.confirm", label: "Ask “are you sure?”", help: "This app always asks before it deletes something.", kind: .pick([
                 Choice("always", "Always"), Choice("deletes", "Only before deleting or emptying"), Choice("never", "Never")]), onlyWeb: true),
-            Field(key: "ui.text", label: "Text size", help: "This app goes by the iPhone's own.", kind: .pick([
+            Field(key: "ui.text", label: "Text size", help: "This app goes by the \(ThisDevice.name)'s own.", kind: .pick([
                 Choice("small", "Small"), Choice("normal", "Normal"), Choice("large", "Large")]), onlyWeb: true),
-            Field(key: "ui.motion", label: "Reduce animations", help: "This app goes by the iPhone's own.", kind: .flag, onlyWeb: true),
+            Field(key: "ui.motion", label: "Reduce animations", help: "This app goes by the \(ThisDevice.name)'s own.", kind: .flag, onlyWeb: true),
             Field(key: "ui.toast", label: "Messages stay for", kind: .number("milliseconds"), onlyWeb: true),
             Field(key: "ui.tips", label: "A tip the first time a page is opened", kind: .flag, onlyWeb: true),
             Field(key: "ui.shortcuts", label: "Keyboard shortcuts", kind: .flag, onlyWeb: true),
@@ -189,7 +189,7 @@ extension Options {
         "menu.order": "Menu, the list of its pages",
         "menu.hidden": "Menu, the list of its pages",
         "menu.group_of": "Menu, the list of its pages",
-        "menu.collapsed": "the Menu itself, a tap on a heading",
+        "menu.collapsed": "the Menu itself, a \(ThisDevice.tap) on a heading",
         "menu.tabs": "Menu, the web app's tab bar",
     ]
 

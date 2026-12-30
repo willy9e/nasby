@@ -172,7 +172,7 @@ extension Upkeep {
     /// A page of cards that scrolls: the app's margins, and no wider than reads well on a wide screen.
     struct Scroll<Content: View>: View {
         /// The widest the cards go. The page itself still scrolls from edge to edge.
-        var most: CGFloat = 1180
+        var most: CGFloat = Space.widest
         @ViewBuilder var content: Content
 
         var body: some View {
@@ -680,6 +680,8 @@ extension Upkeep {
                     .contentShape(Rectangle())
                 }
             }
+            .wholeLabel()
+            .ownShape(isWords: bare)
             .padding(.vertical, bare ? -12 : -7)
             .accessibilityLabel(name)
             .accessibilityValue(chosen)

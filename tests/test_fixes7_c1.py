@@ -14,7 +14,7 @@ from test_last_look_eyes import _holds
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -25,7 +25,7 @@ def cl(tmp_path, monkeypatch):
 
 def _file(rel, body=b"a letter"):
     """A file on the NAS that Nasby knows. Its number."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -46,7 +46,7 @@ def _src(name):
 
 
 def _css():
-    with open(os.path.join(ROOT, "app", "onenas", "static", "app.css"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "app.css"), encoding="utf-8") as f:
         return f.read()
 
 
@@ -176,7 +176,7 @@ def test_nothing_is_asked_for_that_an_account_kept_to_folders_cant_have():
     """The lists of the filters, Immich's photos, the saved searches and what waits in Review come from everybody's files, and the NAS
     refuses them to an account that's kept to some folders. The page asked for them all the same: two of them with every search, two as
     it opened, and one of those again every minute. Nobody saw any of it. Search still has its boxes for a date, a size and a folder."""
-    from onenas import rights
+    from nasby import rights
     kept = {p: rights.need_for("GET", p).limited for p in ("/api/facets", "/api/photos", "/api/saved", "/api/stats", "/api/search", "/api/suggest", "/api/folders")}
     assert [p for p, may in kept.items() if not may] == ["/api/facets", "/api/photos", "/api/saved", "/api/stats"]
     search, main = _src("search.ts"), _src("main.ts")
@@ -291,7 +291,7 @@ def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
     assert "if (x.firstElementChild) nameFields(x);" in boxes                    # whatever is drawn, also a part that's drawn again by itself
     # the ones that stand on their own
     review, search = _src("review.ts"), _src("search.ts")
-    with open(os.path.join(ROOT, "app", "onenas", "static", "index.html"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "index.html"), encoding="utf-8") as f:
         page = f.read()
     assert '<input id="q" type="search" aria-label="Search everything" ' in page
     assert 'name="q" aria-label="Search ${what}" ' in _src("photos.ts") and 'data-act="actQ" aria-label="Filter by file, address or browser" ' in _src("security.ts")
@@ -479,7 +479,7 @@ def test_the_reminder_dialog_says_everybody_who_sees_the_file_sees_the_reminder(
 def test_a_playlist_can_be_rearranged_and_cut_with_up_to_20000_songs():
     """The list a playlist is sent back in was limited to 2,000 song ids, so a bigger playlist couldn't be rearranged or cut."""
     from fastapi import HTTPException
-    from onenas import music
+    from nasby import music
     assert music._ids(list(range(20000))) == list(range(20000))
     with pytest.raises(HTTPException):
         music._ids(list(range(20001)))
@@ -495,7 +495,7 @@ def _book(path):
 
 
 def test_an_ebooks_title_and_author_show_their_ampersand(tmp_path):
-    from onenas import formats
+    from nasby import formats
     _book(tmp_path / "b.epub")
     r = formats.read_epub(str(tmp_path / "b.epub"))
     assert r["meta"] == {"Title": "Tom & Jerry's Day", "Author": "Smith & Sons"}
@@ -504,7 +504,7 @@ def test_an_ebooks_title_and_author_show_their_ampersand(tmp_path):
 
 def test_ebooks_read_before_are_put_right_once():
     from psycopg.types.json import Jsonb
-    from onenas import db, formats
+    from nasby import db, formats
     reset_db()
     db.init()
     old = {"Title": "Tom &amp; Jerry", "Author": "Smith &amp; Sons"}

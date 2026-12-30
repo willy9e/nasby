@@ -15,9 +15,9 @@ OTHER = "Another-Strong-Pass-88"
 
 def _sweep():
     """What these tests put under the data folder (and the home folders other tests left there)."""
-    from onenas import config
+    from nasby import config
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
-        if n.startswith(("X6", "Users", "_to_delete", ".onenas-versions")):
+        if n.startswith(("X6", "Users", "_to_delete", ".nasby-versions")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
 
 
@@ -30,13 +30,13 @@ def cl():
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
 def _file(rel, body=b"x", **cols):
     """A file on the NAS and in the index, as a scan and the reader would leave it."""
-    from onenas import db, extract
+    from nasby import db, extract
     full = _full(rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -55,7 +55,7 @@ PAGE = b"<script xmlns='http://www.w3.org/1999/xhtml'>alert(document.domain)</sc
 def test_a_file_a_browser_would_run_is_only_ever_saved(cl):
     """The rule went by the end of the name, and what the browser is told by all of it: page.html.gz went out as a
     web page to be shown, and the scripts in it would have run as whoever opened it."""
-    from onenas import db, versions
+    from nasby import db, versions
     saved = {"page.html.gz": "text/html", "page.HTML.bz2": "text/html", "drawing.svgz": "image/svg+xml", "logo.svg.gz": "image/svg+xml",
              "sheet.xsl": "application/", "graph.rdf": "application/", "code.mjs": "text/javascript", "a.html": "text/html", "b.svg": "image/svg+xml"}
     shown = {"lease.pdf": "application/pdf", "notes.txt": "text/plain", "table.csv.gz": "text/csv", "photo.jpg": "image/jpeg", "clip.mp4": "video/mp4"}
@@ -123,8 +123,8 @@ def _kept(cl, item_id):
     return sorted(cl.get(f"/api/items/{item_id}/versions/{v['id']}/file").content for v in cl.get(f"/api/items/{item_id}/versions").json())
 
 
-def test_the_document_editor_keeps_a_file_onenas_hasnt_read_again_yet(ed, monkeypatch):
-    from onenas import db, scanner, versions
+def test_the_document_editor_keeps_a_file_nasby_hasnt_read_again_yet(ed, monkeypatch):
+    from nasby import db, scanner, versions
     doc = _file("X6/Docs/plan.txt", b"first draft")
     with db.connect() as c:
         assert versions.run_batch(c) == 1
@@ -137,7 +137,7 @@ def test_the_document_editor_keeps_a_file_onenas_hasnt_read_again_yet(ed, monkey
 
 
 def test_the_document_editor_doesnt_write_over_a_file_it_couldnt_keep(ed, monkeypatch):
-    from onenas import versions
+    from nasby import versions
     doc = _file("X6/Docs/plan.txt", b"an afternoon's work")
     now = lambda: (open(_full("X6/Docs/plan.txt"), "rb").read(), os.listdir(_full("X6/Docs")))
 
@@ -157,12 +157,12 @@ def test_a_save_of_the_document_editor_that_fails_leaves_nothing_behind(ed, monk
     """What was written of it stayed beside the document under a hidden name, which scans skip: nobody would ever
     have seen it, or cleared it."""
     from addon_docedit import docedit
-    from onenas import db
+    from nasby import db
     doc = _file("X6/Docs/plan.txt", b"as it was")
     real = os.replace
 
     def replace(src, dst, **k):
-        if os.path.basename(src).startswith(".onenas-edit-"):
+        if os.path.basename(src).startswith(".nasby-edit-"):
             raise OSError(28, "No space left on device")
         return real(src, dst, **k)
     monkeypatch.setattr(os, "replace", replace)
@@ -189,7 +189,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -197,7 +197,7 @@ def _signin(name):
 
 
 def _suggest(item_id, to, confidence=0.95, reason="It looks like it belongs there"):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence) SELECT id, path, %s, %s, %s FROM items WHERE id = %s RETURNING id",
                          (to, reason, confidence, item_id)).fetchone()["id"]
@@ -205,13 +205,13 @@ def _suggest(item_id, to, confidence=0.95, reason="It looks like it belongs ther
 
 def _waiting():
     """What waits in Review: each file, and where it would go."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["from_path"]: r["to_path"] for r in c.execute("SELECT from_path, to_path FROM suggestions WHERE status = 'pending' ORDER BY id")}
 
 
 def test_the_ai_hears_of_no_locked_or_private_folder_and_none_is_suggested(cl, monkeypatch):
-    from onenas import config, db, meaning, reading, scanner
+    from nasby import config, db, meaning, reading, scanner
     cl = client(addons=("ai",))
     from addon_ai import ollama
     for rel in ("X6/Bills", "X6Vault/Inner", "Users/Dad/Bills", "Users/Mom/Bills"):
@@ -261,7 +261,7 @@ def test_the_list_for_the_ai_is_made_without_places_that_arent_for_filing(cl, mo
     import inspect
     import json
 
-    from onenas import config, db, scanner, storage, worker
+    from nasby import config, db, scanner, storage, worker
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     for rel in ("X6/Bills", "X6Vault/Inner", "X6Vol/Shared", "X6Vol/@kvm", "X6Vol/Main/Taxes"):
         _folder(rel)
@@ -274,7 +274,7 @@ def test_the_list_for_the_ai_is_made_without_places_that_arent_for_filing(cl, mo
 
 
 def test_a_rule_or_an_automation_may_still_name_a_private_folder(cl):
-    from onenas import automations, db, rules
+    from nasby import automations, db, rules
     for rel in ("X6/Bills", "X6Vault/Inner", "Users/Dad/Bills"):
         _folder(rel)
     _account(cl, "Dad")
@@ -327,7 +327,7 @@ def test_the_list_of_rules_names_no_folder_that_isnt_there_for_the_account(cl):
 
 
 def test_nothing_is_filed_by_itself_into_a_folder_since_locked(cl, monkeypatch):
-    from onenas import config, db, intake, organize
+    from nasby import config, db, intake, organize
     monkeypatch.setattr(config, "AUTO_FILE", True)
     monkeypatch.setattr(config, "INBOX_FOLDER", "X6/Inbox")
     for rel in ("X6/Bills", "X6Vault/Inner", "Users/Dad/Bills"):
@@ -353,7 +353,7 @@ def test_nothing_is_filed_by_itself_into_a_folder_since_locked(cl, monkeypatch):
 def test_without_an_ai_private_folders_are_left_out_too(cl, monkeypatch):
     """Files are filed the way the ones most like them are, and music by its tags: neither into a private folder nor
     out of one. Dad's voice memos would have been for everybody to hear after one "Approve all"."""
-    from onenas import config, db, meaning, music, reading
+    from nasby import config, db, meaning, music, reading
     monkeypatch.setattr(config, "OLLAMA_URL", "")
     monkeypatch.setattr(config, "INBOX_FOLDER", "X6/Inbox")
     monkeypatch.setattr(meaning, "ready", lambda: True)
@@ -384,7 +384,7 @@ def test_without_an_ai_private_folders_are_left_out_too(cl, monkeypatch):
 
 def test_the_music_folder_in_settings_may_be_a_private_one(cl, monkeypatch):
     """The owner named it, as a rule names its folder: everybody's music may go there, but no one else's private music."""
-    from onenas import config, db, music
+    from nasby import config, db, music
     _account(cl, "Dad"); _account(cl, "Mom")
     _folder("Users/Dad/Music")
     monkeypatch.setattr(config, "MUSIC_FOLDER", "Users/Dad/Music")
@@ -405,7 +405,7 @@ def test_the_music_folder_in_settings_may_be_a_private_one(cl, monkeypatch):
 def test_only_the_owner_is_told_who_sent_the_imported_emails(cl):
     import json
 
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("INSERT INTO mail_imports (message_id, sender, subject, files) VALUES ('m1', 'Dr. Weiss <weiss@example.org>', 'Your test results', %s)",
                   (json.dumps(["Inbox/results.pdf", "Inbox/letter.pdf"]),))
@@ -460,7 +460,7 @@ def test_back_brings_no_page_and_no_answer_from_before_the_signing_out(cl):
     the answers the browser still has: the sign-in page heard "nobody is signed in" from before, and had this browser
     forget what it kept offline for the person who was."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     kept = lambda who, url: (lambda r: (r.status_code, r.headers.get("cache-control")))(who.get(url, follow_redirects=False))
     nobody = TestClient(api.app)
     assert kept(cl, "/") == kept(nobody, "/login") == (200, "no-store")
@@ -485,10 +485,10 @@ def test_back_brings_no_page_and_no_answer_from_before_the_signing_out(cl):
     assert 'const lookedAt = () => { if (!document.hidden && !forgotten && lastOut() !== opened && location.pathname !== "/login") location.reload(); };' in out
     assert 'document.addEventListener("visibilitychange", lookedAt); window.addEventListener("focus", lookedAt);' in out
     a = out.index("export async function signedOut(")
-    assert 'localStorage.setItem("onenas-signed-out", ' in out[a:out.index("\n}", a)] and 'getItem("onenas-signed-out")' in out
+    assert 'localStorage.setItem("nasby-signed-out", ' in out[out.index("async function forget()"):a] and 'getItem("nasby-signed-out")' in out
     # A settings file carries this browser's choices, by the start of their names. The mark isn't one.
     with open(os.path.join(ROOT, "app", "web", "src", "security.ts")) as f:
-        assert 'if (k?.startsWith("onenas."))' in f.read()
+        assert 'if (k?.startsWith("nasby."))' in f.read()
 
 
 # ---------------------------------------------------------------- pictures marked sensitive
@@ -529,7 +529,7 @@ def test_review_says_which_files_are_marked_sensitive(cl):
 
 def test_the_library_says_which_of_its_pictures_are_marked_sensitive(cl):
     """A movie, an episode or a cover beside an audiobook that's marked was shown sharp too, on every page of the Library."""
-    from onenas import db, library
+    from nasby import db, library
     harbor, road = _file("X6/Movies/Harbor (2021).mp4"), _file("X6/Movies/Road (2019).mp4")
     ferry, water = (_file(f"X6/TV Shows/Tide/Season 1/Tide S01E0{n}.mp4") for n in (1, 2))
     night = _file("X6/TV Shows/Lamps/Lamps S01E01.mp4")

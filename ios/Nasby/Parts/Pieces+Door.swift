@@ -161,6 +161,9 @@ struct DoorButton: View {
                 }
         }
         .buttonStyle(.primary)
+        #if os(macOS)
+        .keyboardShortcut(.defaultAction)          // Return
+        #endif
     }
 }
 

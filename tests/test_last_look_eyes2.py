@@ -15,7 +15,7 @@ SECRET = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -26,7 +26,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -38,7 +38,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x"):
     """A file on the disk that Nasby knows, as after a scan a minute ago. Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -47,13 +47,13 @@ def _file(rel, body=b"x"):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan(sub=None):
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c, sub)
 
@@ -65,7 +65,7 @@ def _listed():
 def _account(cl, name, level="editor"):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": SECRET, "level": level, "everything": True}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -78,7 +78,7 @@ def test_a_folder_locked_while_another_gets_its_new_place_stays_locked(cl, monke
     """After a restore, a folder with a locked one in it is said to have another name here. The lock went along, but the list was
     written back as it had been read a moment before: a folder that was locked right then, on the phone, was open to
     everybody again, and the next scan read it in."""
-    from onenas import accounts, db, locked
+    from nasby import accounts, db, locked
     for rel in ("Old/IDs/passport.txt", "Letters/a.txt", "Docs/b.txt"):
         _file(rel)
     assert cl.post("/api/locked", json={"path": "Old/IDs"}).status_code == 200
@@ -109,7 +109,7 @@ def test_a_folder_locked_while_another_gets_its_new_place_stays_locked(cl, monke
 def test_the_recycle_bin_page_names_nothing_thats_on_a_locked_drive(cl, monkeypatch, tmp_path_factory):
     """That page shows nothing of what was in a locked folder. It looked for that folder's path in Nasby along the path on the NAS. A drive
     has another name there, so when all of it was locked, its recycle bin was read out with the files' names, and gave them out."""
-    from onenas import analytics, db, locked
+    from nasby import analytics, db, locked
     nas = tmp_path_factory.mktemp("nas")                # all of the NAS, as it's measured. The pages have the added drives by the names they're given
     drives = [{"path": "/mnt/usb1", "name": "Letters"}, {"path": "/mnt/usb10", "name": "Films"}]
     for d in drives:
@@ -160,7 +160,7 @@ def test_the_recycle_bin_page_names_nothing_thats_on_a_locked_drive(cl, monkeypa
 def test_the_main_folders_own_recycle_bin_is_shown_though_the_drive_around_it_is_locked(cl, monkeypatch, tmp_path_factory):
     """The main folder can lie on a drive that's added too. With that drive locked as a whole the main folder is open all the same, but its own recycle
     bin was taken for the drive's: nothing in it was named, and it was said not to be there when it was opened. So was that of another drive on it."""
-    from onenas import analytics, config, db
+    from nasby import analytics, config, db
     nas = tmp_path_factory.mktemp("nas")
     monkeypatch.setattr(analytics, "VOLUME", str(nas)), monkeypatch.setattr(analytics, "VOLUME_HOST", "/")
     monkeypatch.setattr(config, "DATA_ROOT", str(nas / "volume2/nas"))
@@ -208,7 +208,7 @@ def test_the_main_folders_own_recycle_bin_is_shown_though_the_drive_around_it_is
 def test_what_the_last_scan_left_out_or_couldnt_read_in_a_folder_isnt_named_once_its_locked(cl):
     """Settings lists the folders that the last scan left out as programs' files, and Status those it couldn't read. Of a folder that was locked since,
     the ones in there were named without the password until the next full scan, an hour later, to an Admin as well."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     for f in ("Mac/.npm/a", "Private/.notes/b", *(f"Private/Old laptop/Library/{d}/c" for d in ("Application Support", "Caches", "Preferences")), "Private/d.txt"):
         _write(f)
     _scan()
@@ -343,7 +343,7 @@ def test_an_apps_folder_thats_indexed_anyway_is_so_in_its_new_place(cl, way):
     """Settings names the folders of apps that are to be indexed all the same. One that got another name or another place, or that's in
     one that did, was named there by its old path: the next scan took its files for a program's, and they were off the lists, with
     the reminders and the earlier versions they had."""
-    from onenas import db
+    from nasby import db
     files = [f"Backups/{f}" for f in ("Mac/Library/Application Support/Notes/list.txt", "Mac/Library/Caches/pic.png", "Mac/Library/Mail/letter.pdf",
                                       "Mac/Library/Preferences/a.plist", "app/config.json", "app/docker-compose.yml")]
     for f in files:
@@ -371,7 +371,7 @@ def test_an_apps_folder_thats_indexed_anyway_is_so_in_its_new_place(cl, way):
 
 def test_a_scan_goes_by_the_settings_of_the_moment_it_begins(cl, monkeypatch):
     """The worker reads the settings every ten seconds. A scan that was asked for right after a folder had got its new name went by those from before."""
-    from onenas import config, db, movein, scanner, worker
+    from nasby import config, db, movein, scanner, worker
 
     class Enough(BaseException):
         pass
@@ -385,7 +385,7 @@ def test_a_scan_goes_by_the_settings_of_the_moment_it_begins(cl, monkeypatch):
     def scan(conn):
         met.append(list(config.APP_FILES_KEEP))
         raise Enough
-    for started in ("threading.Thread.start", "onenas.tasks.start", "onenas.keeplog.start", "onenas.background.lower_priority"):
+    for started in ("threading.Thread.start", "nasby.tasks.start", "nasby.keeplog.start", "nasby.background.lower_priority"):
         monkeypatch.setattr(started, lambda *a: None)
     monkeypatch.setattr(movein, "waiting", a_moment_later)
     monkeypatch.setattr(scanner, "scan", scan)
@@ -398,7 +398,7 @@ def test_a_scan_goes_by_the_settings_of_the_moment_it_begins(cl, monkeypatch):
 @pytest.fixture()
 def usb(cl, monkeypatch):
     """A drive beside the main folder, which the scan comes to after it."""
-    from onenas import storage
+    from nasby import storage
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": "Usb", "path": "/mnt/Usb"}])
     monkeypatch.setattr(storage, "offline", lambda conn: [])
     _file("Usb/x.txt")
@@ -416,7 +416,7 @@ def _told(cl):
 def _scan_while_away(monkeypatch, *late, again=False):
     """A scan that finds the main folder empty. By the time it's at the drive all of it is back, but for what's `late`: that's back when it's through.
     `again`: it's away once more while the scan takes a second look."""
-    from onenas import scanner
+    from nasby import scanner
     walk, tops, aside = scanner.walk, set(os.listdir(_full(""))) - {"Usb"}, os.path.normpath(_full("")) + "-aside"
 
     def away():

@@ -1,5 +1,5 @@
 """Remote access: Nasby away from home, by Tailscale, Cloudflare Tunnel or Pangolin. Each runs in a container of its own (compose.<name>.json) that's there only while it's turned on."""
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import remote
 

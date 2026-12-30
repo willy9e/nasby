@@ -8,14 +8,14 @@ D = "/tmp/nas2/Kinds"
 
 
 def _fresh():
-    from onenas import db
+    from nasby import db
     reset_db()
     db.init()
 
 
 def _read(*names, text=b"\x00\x01 nothing to read"):
     """Index and read these, by the rules (none has anything in it for an AI)."""
-    from onenas import db, extract, reading, scanner
+    from nasby import db, extract, reading, scanner
     os.makedirs(D, exist_ok=True)
     with db.connect() as c:
         for name in names:
@@ -32,7 +32,7 @@ def _read(*names, text=b"\x00\x01 nothing to read"):
 
 
 def test_the_list_holds_together():
-    from onenas import config, filetypes as f
+    from nasby import config, filetypes as f
     ends = [e for _, _, x in f.TYPES for e in x.split()]
     assert len(ends) == len(set(ends)) == len(f._EXT) > 1000, sorted({e for e in ends if ends.count(e) > 1})
     names = [n for _, _, x in f.NAMES for n in x.split()]
@@ -46,7 +46,7 @@ def test_the_list_holds_together():
 
 
 def test_what_a_name_says():
-    from onenas import filetypes
+    from nasby import filetypes
     want = {"Windows11.ISO": "iso", "a.dmg": "disk image", "setup.exe": "installer", "feed.xml": "xml", "x.tmp": "temporary", "movie.mkv.part": "temporary", "~$Budget.xlsx": "temporary",
             "Dockerfile": "code", "main.py": "code", ".gitignore": "settings", "id_ed25519": "password or key", "Thumbs.db": "app data", "photos.db": "database", "a.r07": "archive",
             "big.7z.001": "archive", "a.part2.rar": "archive", "system.log.3": "log", "libx.so.1.2": "program file", "old.bak": "backup", "Inter.woff2": "font", "house.dwg": "cad",
@@ -67,7 +67,7 @@ def test_files_are_tagged_when_theyre_read():
 
 
 def test_your_own_rule_goes_before_it():
-    from onenas import db, rules
+    from nasby import db, rules
     _fresh()
     with db.connect() as c:
         c.execute("INSERT INTO rules (name, field, match_type, pattern, set_category, add_tags) VALUES ('mine', 'any', 'ext', 'iso', 'Archives', '{windows}')")
@@ -81,7 +81,7 @@ def test_your_own_rule_goes_before_it():
 
 
 def test_what_is_in_a_file_goes_before_its_name(monkeypatch):
-    from onenas import config, filetypes
+    from nasby import config, filetypes
     assert filetypes.fill("a.xml", {"tags": ["taxes"], "category": "Taxes & Finance"}) == {"tags": ["taxes", "xml"], "category": "Taxes & Finance"}
     assert filetypes.fill("a.xml", {"tags": ["xml"], "category": "Other"}) == {"tags": ["xml"], "category": "Projects & Code"}
     full = filetypes.fill("a.xml", {"tags": [str(i) for i in range(12)], "category": None})
@@ -91,7 +91,7 @@ def test_what_is_in_a_file_goes_before_its_name(monkeypatch):
 
 
 def test_the_files_from_before_are_tagged_once_and_yours_are_left(monkeypatch):
-    from onenas import db, filetypes
+    from nasby import db, filetypes
     _fresh()
     with db.connect() as c:
         c.execute("DELETE FROM state WHERE key = 'filetypes_seen'")
@@ -111,7 +111,7 @@ def test_the_files_from_before_are_tagged_once_and_yours_are_left(monkeypatch):
 
 
 def test_a_group_says_how_many_it_would_only_rename():
-    from onenas import db
+    from nasby import db
     _fresh()
     with db.connect() as c:
         for i, (a, b) in enumerate((("In/x.pdf", "Home/x.pdf"), ("Home/scan1.pdf", "Home/Lease.pdf"), ("Home/scan2.pdf", "Home/Bill.pdf"))):

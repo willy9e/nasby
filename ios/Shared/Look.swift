@@ -29,6 +29,7 @@ final class Theme {
             case .system: nil
             }
         }
+        #if os(iOS)
         /// The same for UIKit.
         var style: UIUserInterfaceStyle {
             switch self {
@@ -37,6 +38,16 @@ final class Theme {
             case .system: .unspecified
             }
         }
+        #else
+        /// The same for AppKit; nil follows the Mac.
+        var appearance: NSAppearance? {
+            switch self {
+            case .dark: NSAppearance(named: .darkAqua)
+            case .light: NSAppearance(named: .aqua)
+            case .system: nil
+            }
+        }
+        #endif
     }
 
     /// The web app's own accents, in its order. The first is the one it starts with.
@@ -174,11 +185,17 @@ final class Theme {
         func arms(_ paint: Paint) -> [UInt32] { Self.arms(on: paint.fill, deep: paint.ink != Paint.white) }
         return zip(arms(paints.light), arms(paints.dark)).map { Color(light: $0, dark: $1) }
     }
+    /// The same three arms without the tile, on the page itself: lighter than a tile's in light, and
+    /// further from the page for somebody who has turned on Increase Contrast. Those of a gray accent are
+    /// near gray.
+    var looseArms: [Color] {
+        let light = Self.arms(loose: paints.light.fill, dark: false), dark = Self.arms(loose: paints.dark.fill, dark: true)
+        let strongLight = Self.arms(loose: paints.light.fill, dark: false, strong: true)
+        let strongDark = Self.arms(loose: paints.dark.fill, dark: true, strong: true)
+        return (0..<3).map { Color(light: light[$0], dark: dark[$0], strongLight: strongLight[$0], strongDark: strongDark[$0]) }
+    }
     /// The accent, faint, on a card: selected rows and badges. The web app's --soft.
     var soft: Color { tint(0.12) }
-    /// `soft` for what stands on the page and not on a card. In the light look that tint can't be told from the page's gray, so
-    /// it's white there, as cards are.
-    var softOnPage: Color { Color(light: Self.cardLight, dark: Self.mix(paints.dark.text, into: Self.cardDark, share: 0.12)) }
     /// Fainter still, for chips. The web app's --chip.
     var chip: Color { tint(0.08) }
 
@@ -209,9 +226,16 @@ final class Theme {
         var color: Color { Color(light: light, dark: dark, strongLight: strongLight, strongDark: strongDark) }
     }
 
+    /// What a page stands on. A Mac's window is the web app's, whose pages stand on its canvas; a phone's on what's
+    /// behind that (--bg).
+    #if os(macOS)
+    nonisolated static let pageLight: UInt32 = 0xffffff, pageDark: UInt32 = 0x131216
+    #else
+    nonisolated static let pageLight: UInt32 = 0xecebee, pageDark: UInt32 = 0x09090b
+    #endif
     /// The web app's, by the names it has for them at the top of app.css.
     nonisolated static let bases = (
-        bg: Base(0xecebee, 0x09090b),
+        bg: Base(pageLight, pageDark),
         card: Base(cardLight, cardDark),
         ink: Base(0x18171c, 0xeeedf1),
         muted: Base(0x68666f, 0x94929c, strong: (0x4c4a53, 0xb8b6c0)),
@@ -260,6 +284,16 @@ final class Theme {
         return [-55.0, 0, 55].map {
             screen(lightness: deep ? 0.52 : 0.86, strength: min(strength * (deep ? 6 : 4), deep ? 0.17 : 0.12),
                    hue: hue + $0 * .pi / 180)
+        }
+    }
+
+    /// The arms of the squid that stands on a page: the hues of `arms(on:deep:)`, lightness .68 and strength
+    /// .14 in light, .86 and .12 in dark.
+    nonisolated static func arms(loose fill: UInt32, dark: Bool, strong: Bool = false) -> [UInt32] {
+        let (strength, hue) = strengthAndHue(of: fill)
+        return [-55.0, 0, 55].map {
+            screen(lightness: dark ? (strong ? 0.92 : 0.86) : (strong ? 0.52 : 0.68),
+                   strength: min(strength * (dark ? 4 : 6), dark ? 0.12 : 0.14), hue: hue + $0 * .pi / 180)
         }
     }
 
@@ -323,17 +357,31 @@ extension Color {
     /// One color for light and another for dark; it follows whichever is showing. The strong ones
     /// are for somebody who has turned on Increase Contrast.
     init(light: UInt32, dark: UInt32, strongLight: UInt32? = nil, strongDark: UInt32? = nil) {
+        #if os(iOS)
         self.init(uiColor: UIColor {
             let strong = $0.accessibilityContrast == .high
             return $0.userInterfaceStyle == .dark ? UIColor(hex: strong ? strongDark ?? dark : dark)
                                                   : UIColor(hex: strong ? strongLight ?? light : light)
         })
+        #else
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let shown = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let strong = shown == .accessibilityHighContrastAqua || shown == .accessibilityHighContrastDarkAqua
+            return shown == .darkAqua || shown == .accessibilityHighContrastDarkAqua
+                ? NSColor(hex: strong ? strongDark ?? dark : dark) : NSColor(hex: strong ? strongLight ?? light : light)
+        })
+        #endif
     }
 
     /// 0xRRGGBB of this color as it is right now (for the color picker).
     var hex: UInt32 {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        #if os(iOS)
         UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        #else
+        // AppKit throws for a color that isn't kept as red, green and blue
+        NSColor(self).usingColorSpace(.sRGB)?.getRed(&r, green: &g, blue: &b, alpha: &a)
+        #endif
         func byte(_ v: CGFloat) -> UInt32 { UInt32((min(1, max(0, v)) * 255).rounded()) }
         return byte(r) << 16 | byte(g) << 8 | byte(b)
     }
@@ -341,7 +389,12 @@ extension Color {
 
 extension UIColor {
     convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        let r = CGFloat(hex >> 16 & 255) / 255, g = CGFloat(hex >> 8 & 255) / 255, b = CGFloat(hex & 255) / 255
+        #if os(iOS)
+        self.init(red: r, green: g, blue: b, alpha: 1)
+        #else
+        self.init(srgbRed: r, green: g, blue: b, alpha: 1)
+        #endif
     }
 }
 
@@ -480,7 +533,7 @@ enum Words {
 
 /// The squid on its tile, as the web app draws it beside its name: the tile in the accent, the squid
 /// in what reads on the accent, and its three arms fading from the squid into colors made from the
-/// accent. The shapes are app/onenas/static/brand/mark.svg, number for number.
+/// accent. The shapes are app/nasby/static/brand/mark.svg, number for number.
 struct Mark: View {
     var size: CGFloat = 28
 
@@ -512,7 +565,7 @@ struct Mark: View {
 }
 
 /// One arm, left to right: the line, or the dot it ends in.
-private struct MarkArm: Shape {
+struct MarkArm: Shape {
     var arm: Int
     var tip = false
 
@@ -537,7 +590,7 @@ private struct MarkArm: Shape {
     }
 }
 
-private struct MarkBody: Shape {
+struct MarkBody: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: 256, y: 38))
@@ -554,7 +607,7 @@ private struct MarkBody: Shape {
     }
 }
 
-private struct MarkEyes: Shape {
+struct MarkEyes: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         for x in [229.0, 283] {

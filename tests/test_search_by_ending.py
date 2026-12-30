@@ -19,7 +19,7 @@ def cl():
 
 
 def _file(name, **cols):
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(f"{NAS}/Ends", exist_ok=True)
     with open(f"{NAS}/Ends/{name}", "wb") as f:
         f.write(b"x")
@@ -86,7 +86,7 @@ def test_what_the_box_offers_while_typing(cl):
 
 
 def test_the_bell_of_a_saved_search_counts_them_too(cl):
-    from onenas import db, notify
+    from nasby import db, notify
     with db.connect() as c:
         c.execute("INSERT INTO saved_searches (name, params, watch) VALUES ('Zips', %s, true)", (json.dumps({"q": ".zip"}),))
         assert notify.watch_alerts(c) == []
@@ -97,7 +97,7 @@ def test_the_bell_of_a_saved_search_counts_them_too(cl):
 
 def test_photos_that_look_like_an_ending_arent_looked_for(cl, monkeypatch):
     """".zip" was looked for as "a photo of .zip", and whatever photos came nearest stood over the files."""
-    from onenas import config, pictures
+    from nasby import config, pictures
     ids = _some()
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
     monkeypatch.setattr(pictures, "ready", lambda: True)
@@ -111,7 +111,7 @@ def test_photos_that_look_like_an_ending_arent_looked_for(cl, monkeypatch):
 
 
 def test_immich_is_asked_for_the_name_and_not_for_what_it_looks_like(cl, monkeypatch):
-    from onenas.connectors import immich
+    from nasby.connectors import immich
 
     def looked(*a, **k):
         raise AssertionError("looked for a photo of an ending")

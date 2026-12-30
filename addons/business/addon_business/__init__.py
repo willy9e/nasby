@@ -1,7 +1,7 @@
 """Small business: clients, invoices, mileage, expenses and a Schedule C year."""
 from pathlib import Path
 
-from onenas.addons import Addon
+from nasby.addons import Addon
 
 from . import business
 

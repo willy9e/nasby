@@ -17,7 +17,7 @@ OTHER = "Another-Strong-Pass-88"
 @pytest.fixture()
 def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own: the scans here list nothing of what other tests left."""
-    from onenas import config, memo
+    from nasby import config, memo
     reset_db()
     t = client(addons=())
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -28,7 +28,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -40,7 +40,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x", **cols):
     """A file on the disk that Nasby knows, as after a scan a minute ago, with what somebody gave it (tags, say). Its number."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     cols = {"status": "done", **cols}
     with db.connect() as c:
@@ -50,13 +50,13 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
 
 def _scan(sub=None):
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c, sub)
 
@@ -69,7 +69,7 @@ def _known():
 def _account(cl, name, role="editor", **more):
     """Another account, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": role, **more}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -81,11 +81,11 @@ def _account(cl, name, role="editor", **more):
 LEFT_OUT = "Apps data is one of the folders to leave out (Settings → Drives & folders), so a file that's moved there would lose its tags and drop out of search"
 
 
-def test_what_onenas_knows_isnt_moved_to_where_scans_dont_look(cl, monkeypatch):
+def test_what_nasby_knows_isnt_moved_to_where_scans_dont_look(cl, monkeypatch):
     """A file moved in Browse into one of the folders to leave out was gone from every list after the next scan, with its
     tags, its place in albums and its earlier versions, and nobody was told. So was a folder with such files in it, and
     one moved by asking, or in Review to a place picked there. "Move to…" offered those folders."""
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     will = _file("Docs/will.pdf", b"%PDF my will", tags=["will", "keep"])
     _file("Papers/Deeds/deed.pdf", tags=["house"])
     os.makedirs(_full("Apps data/Sync")), os.makedirs(_full("Media"))
@@ -122,7 +122,7 @@ def test_what_onenas_knows_isnt_moved_to_where_scans_dont_look(cl, monkeypatch):
 def test_a_folder_doesnt_get_the_place_of_one_thats_left_out(cl, monkeypatch):
     """One of the folders to leave out can be gone from the disk, and stay on the list in Settings. A folder that was renamed or
     moved to its very place in Browse, or put there in Review, was left out from then on, and the next scan forgot its files."""
-    from onenas import config
+    from nasby import config
     will = _file("Docs/will.pdf", tags=["will"])
     _file("Papers/Old/deed.pdf", tags=["house"]), _file("Media/film.mkv")
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["Old", "Media/Cache"])
@@ -157,12 +157,12 @@ def test_a_folder_doesnt_get_a_name_that_scans_pass_by(cl):
 def test_what_isnt_known_goes_into_a_folder_thats_left_out_and_comes_out_again(cl, monkeypatch):
     """A phone's folder or an upload link's can be one that's left out, an app's that everything sent is for: files go
     on landing there. A folder that nothing is known of can be put there, and what's in such a folder can be moved out."""
-    from onenas import config
+    from nasby import config
     _file("Docs/a.txt")
     _write("Apps data/Sync/state.db"), os.makedirs(_full("Empty"))
     monkeypatch.setattr(config, "EXCLUDE_FOLDERS", ["Apps data"])
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     link = cl.post("/api/upload-links", json={"folder": "Apps data"})
     assert link.status_code == 200, link.text
     sent = TestClient(api.app).put(f"/u/{link.json()['url'].rsplit('/', 1)[1]}/file", params={"name": "sent.txt"}, content=b"sent")
@@ -193,7 +193,7 @@ def test_nothing_is_moved_into_the_nas_own_recycle_bin(cl):
 @pytest.fixture()
 def usb(cl, monkeypatch):
     """A drive beside the main folder, which the scan comes to after it."""
-    from onenas import storage
+    from nasby import storage
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": "Usb", "path": "/mnt/Usb"}])
     monkeypatch.setattr(storage, "offline", lambda conn: [])
     _file("Usb/x.txt")
@@ -208,7 +208,7 @@ def _told(cl):
 def _scan_without(monkeypatch, *folders, sub=None):
     """A scan that doesn't find these folders: they're put aside before it starts on the files, and back when it has been through
     all of them. What it looked into after that, each time it listed the files again."""
-    from onenas import scanner
+    from nasby import scanner
     walk, aside, looks = scanner.walk, os.path.normpath(_full("")) + "-aside", []
 
     def later(root, skip_paths=(), *a, **k):
@@ -257,7 +257,7 @@ def test_nor_by_a_look_at_one_folder(cl, usb, monkeypatch):
 
 def test_what_a_scan_leaves_out_on_purpose_still_goes_when_a_folder_was_away(cl, usb, monkeypatch):
     """What's passed by for its name or as a program's own goes on leaving the index without a word, in the same scan."""
-    from onenas import config
+    from nasby import config
     for i in range(25):
         _file(f"Docs/{i:02d}.txt", tags=["tax"]), _file(f"Usb/Films/{i:02d}.mkv")
     _file("Docs/site/node_modules/a.js"), _file("Usb/Films/.cache/b.bin"), _file("Photos/a.jpg")
@@ -271,7 +271,7 @@ def test_what_a_scan_leaves_out_on_purpose_still_goes_when_a_folder_was_away(cl,
 # ---------------------------------------------------------------- a drive or an encrypted folder inside the main folder
 def _mounted(monkeypatch, *rels):
     """What's mounted inside the files, as Nasby's own container lists it: a stand-in for /proc/self/mountinfo."""
-    from onenas import config, storage
+    from nasby import config, storage
     at = lambda rel: os.path.join(config.DATA_ROOT, rel).rstrip("/").replace(" ", "\\040")
     lines = ["22 28 0:21 / /proc rw,nosuid - proc proc rw", f"30 29 8:1 / {at('')} rw,relatime - ext4 /dev/sda1 rw",
              *(f"{31 + n} 30 0:{50 + n} / {at(rel)} rw,relatime - ecryptfs /volume1/@share{n}@ rw" for n, rel in enumerate(rels))]
@@ -283,7 +283,7 @@ def _mounted(monkeypatch, *rels):
 
 def _reachable():
     """The files that the jobs open: not those that Nasby goes on knowing though they can't be got at."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return sorted(r["path"] for r in c.execute(f"SELECT path FROM items WHERE true{scanner.reachable_sql(c)}"))
 
@@ -298,7 +298,7 @@ def _aside(rel, back=False):
         os.rename(_full(rel), aside), os.mkdir(_full(rel))
 
 
-def test_an_encrypted_folder_that_isnt_unlocked_keeps_what_onenas_knows(cl, monkeypatch):
+def test_an_encrypted_folder_that_isnt_unlocked_keeps_what_nasby_knows(cl, monkeypatch):
     """An encrypted shared folder, or another disk, lies as a folder inside the main folder. After a restart it isn't unlocked
     yet, and comes up empty. The first scan forgot everything about its files: tags, albums, people and earlier versions.
     Back again, they were listed as new and bare, and with fewer than 200 of them nobody was even told."""
@@ -335,7 +335,7 @@ def test_an_encrypted_folder_that_isnt_unlocked_keeps_what_onenas_knows(cl, monk
 def test_a_drive_inside_the_main_folder_thats_gone_for_good_can_be_forgotten(cl, monkeypatch):
     """It's kept until the owner says otherwise: leaving the folder out in Settings forgets it, as Status says. And a folder
     that was a drive of its own once and is an ordinary one now is treated as one: what's deleted from it is gone."""
-    from onenas import config
+    from nasby import config
     for i in range(5):
         _file(f"Old disk/{i}.txt"), _write(f"Was a disk/{i}.txt")       # one of them is new: the scan that first finds it there lists its files
     _file("Docs/a.txt")
@@ -357,7 +357,7 @@ def test_a_drive_inside_the_main_folder_thats_gone_for_good_can_be_forgotten(cl,
 def test_a_big_encrypted_folder_is_asked_about_with_the_main_folder_as_ever(cl, monkeypatch):
     """Where it holds most of what's in the main folder, Nasby goes on hold with the question, as it did: that keeps the
     off-site copy of it too. Carrying on from there says that the files were taken out, and that holds for this folder too."""
-    from onenas import changes, db
+    from nasby import changes, db
     _rows("""INSERT INTO items (path, name, ext, size, mtime, seen_at, tags)
              SELECT 'Vault/' || n || '.txt', n || '.txt', '.txt', 1, now(), now() - interval '1 minute', '{tax}' FROM generate_series(1, 205) n RETURNING id""")
     _file("Docs/a.txt"), _file("Docs/b.txt")
@@ -380,16 +380,16 @@ def test_a_big_encrypted_folder_is_asked_about_with_the_main_folder_as_ever(cl, 
 
 def _started():
     """Nasby has just started: the worker's look before its first scan."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         scanner.look_first(c)
 
 
-def test_a_folder_at_the_top_thats_empty_when_onenas_starts_is_kept_for_two_scans(cl, usb, monkeypatch):
+def test_a_folder_at_the_top_thats_empty_when_nasby_starts_is_kept_for_two_scans(cl, usb, monkeypatch):
     """Where Nasby can't tell that a folder is a drive of its own (it was never there at a scan since this is written down),
     one at the top that has lost all its files when Nasby starts is kept for two scans' time. A drive that wasn't up yet
     is back by then. A folder that somebody emptied or deleted is forgotten after that, and What changed says so."""
-    from onenas import config, db
+    from nasby import config, db
     for i in range(25):
         _file(f"Share/{i:02d}.txt", tags=["tax"]), _file(f"Usb/Films/{i:02d}.mkv", tags=["film"]), _file(f"Docs/{i:02d}.txt")
     for i in range(3):
@@ -421,7 +421,7 @@ def test_a_folder_at_the_top_thats_empty_when_onenas_starts_is_kept_for_two_scan
         assert db.get_state(c, "folders_empty") is None
 
 
-def test_a_folder_emptied_while_onenas_runs_is_forgotten_by_the_next_scan(cl):
+def test_a_folder_emptied_while_nasby_runs_is_forgotten_by_the_next_scan(cl):
     """As ever: it sees what was mounted when it started, so a folder that loses its files later was emptied by somebody. The
     alarm for files deleted in bulk goes by what the scan says is gone, and isn't to hear of it two hours late."""
     for i in range(25):
@@ -447,7 +447,7 @@ def test_a_folder_renamed_over_the_network_isnt_waited_for(cl, usb, monkeypatch)
     assert _scan() == 76 and not [p for p in _known() if p.startswith(("Usb/Films/", "Private share/"))]
     hold, gone, said = _told(cl)
     assert (hold, len(gone), said) == (None, 50, [])
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert list(json.loads(db.get_state(c, "mounts_inside"))) == ["Papers"] and db.get_state(c, "folders_empty") is None
 
@@ -496,7 +496,7 @@ def test_nothing_takes_the_place_of_a_locked_folder_thats_gone(cl):
 
 def test_nor_in_other_capitals(cl, monkeypatch):
     """Some disks take vault for Vault, and there the lock would go along with whatever got the name."""
-    from onenas import db, files
+    from nasby import db, files
     _lock_left(cl, "Vault"), _lock_left(cl, "Archive/Deeds")
     _file("Papers/will.pdf", tags=["keep"]), _file("Other/deeds/house.pdf", tags=["keep"])
     before = _known()
@@ -533,7 +533,7 @@ def test_a_locked_folder_thats_there_takes_what_it_did(cl):
 def _drives(monkeypatch, *names):
     """The drives beside the main folder, in this order and all connected, as Settings → Drives & folders saves the list:
     what's locked on one that's taken off is remembered, and scans pass by its folder until Nasby has started without it."""
-    from onenas import db, locked, storage
+    from nasby import db, locked, storage
     with db.connect() as c:
         was, now = storage.configured(c), [{"name": n, "path": f"/mnt/{n}"} for n in names]
         with c.transaction():
@@ -566,7 +566,7 @@ def _shown(who, at=""):
 
 
 def _roads():
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.locked_roads(c), scanner.main_twice(c)
 
@@ -591,7 +591,7 @@ def test_a_drive_locked_as_a_folder_of_another_drive_is_shut_under_its_own_name(
         assert kim.get(f"/api/items/{was['Usb/passport.txt'][0]}").status_code == 404
         # nothing can be put there either, by the one name or by the other
         made = [who.post("/api/fs/folder", json={"path": at, "name": "New"}).status_code for who in (kim, cl) for at in ("Usb", "Volume1/usbshare")]
-        assert made == [404, 400, 400, 400] and not os.path.exists(_full("Usb/New")) and not os.path.exists(_full("Volume1/usbshare/New"))
+        assert made == [404, 409, 400, 400] and not os.path.exists(_full("Usb/New")) and not os.path.exists(_full("Volume1/usbshare/New"))
         # the owner has it where it was locked, and under its own name what Nasby knew there: nothing is forgotten for this
         assert _shown(cl) == {"Users": False, "Volume1": False} and _shown(cl, "Volume1") == {"usbshare": True}
         assert _known() == was and cl.get("/api/locked").json()["folders"] == ["Volume1/usbshare"] and _roads() == ({"Usb"}, {"Usb"})
@@ -723,7 +723,7 @@ def test_a_folder_that_isnt_locked_isnt_left_out_for_a_locked_ones_numbers(cl, m
 def test_what_was_known_at_a_second_place_outlives_a_scan_that_loses_it(cl, monkeypatch):
     """The NAS can stop showing a locked folder at its second place while a scan is on. What Nasby knew there isn't known
     anywhere else, so it isn't forgotten as something that's listed twice."""
-    from onenas import scanner
+    from nasby import scanner
     for at in ("Docs", "Second"):
         _write(f"{at}/Private/passport.txt", b"my passport")
     one = _one_folder(monkeypatch, "Second/Private", "Docs/Private")
@@ -776,7 +776,7 @@ def test_a_scan_comes_right_after_a_lock(cl):
 def test_an_import_knows_nothing_of_a_locked_folders_second_place(cl, monkeypatch):
     """An import looks for each of its photos on the NAS, also among the files the last scan didn't list, and brings none that's
     there already. One in a locked folder doesn't count, by whatever way there is to it."""
-    from onenas import db, importer
+    from nasby import db, importer
     for at in ("Docs/Private", "Second/Private"):
         _write(f"{at}/passport.jpg", b"a picture of it")
     _write("Photos/new.jpg", b"a picture")
@@ -835,7 +835,7 @@ def test_a_locked_folder_thats_renamed_or_moved_over_the_network_stays_locked(cl
 
 def test_an_import_doesnt_look_into_a_locked_folder_thats_renamed(cl):
     """An import goes through the NAS for photos that aren't on the list, and can come by before the next scan does."""
-    from onenas import db, importer
+    from nasby import db, importer
     _write("Docs/Private/passport.jpg", b"a picture of it"), _write("Photos/new.jpg", b"a picture"), _lock(cl, "Docs/Private")
     assert _scan() == 1
     _rows("DELETE FROM items RETURNING id")
@@ -890,7 +890,7 @@ def test_a_new_folder_by_the_old_name_is_locked_and_so_is_the_one_that_was_renam
 def _given(rel, had, other_disk=False):
     """The disk has given the folder at `rel` the number of the one that was locked as Docs/Private, which had these things in it: what's
     written down of that one is changed, in place of a disk that does so. Or it's a disk that has another number since the NAS was started."""
-    from onenas import db, locked
+    from nasby import db, locked
     st, had_it = os.stat(_full(rel)), f"{os.path.normpath(_full(''))}-had-{rel}"
     for name in had:
         os.makedirs(os.path.join(had_it, name), exist_ok=True)
@@ -904,7 +904,7 @@ def test_a_locked_folder_is_known_again_by_when_it_was_made(cl):
     """Also an empty one, and one whose files have other names by now. As far as the disk says when a folder was made."""
     import subprocess
     import sys
-    from onenas import locked
+    from nasby import locked
     os.makedirs(_full("Docs/Private"))
     at = locked.made("Docs/Private", os.lstat(_full("Docs/Private")))
     said = subprocess.run(["/usr/bin/stat", *(("-f", "%B") if sys.platform == "darwin" else ("-c", "%W")), _full("Docs/Private")],
@@ -924,7 +924,7 @@ def test_a_folder_that_gets_the_number_of_a_locked_one_thats_deleted_isnt_locked
     """A disk gives a folder's number out again once that's deleted. A new folder that has it by now isn't the locked one: it was made
     later. Where the disk doesn't say when, it isn't when it has other things in it. Nor is one that Nasby knew files in before,
     whatever is put into it later."""
-    from onenas import locked
+    from nasby import locked
     had = ["passport.txt", "2026", "will.txt", "deeds"]
     _write("Docs/Private/passport.txt"), _write("Docs/a.txt"), _file("Media/film.mkv", tags=["film"]), _lock(cl, "Docs/Private")
     assert _scan() == 2
@@ -970,7 +970,7 @@ def test_a_locked_folder_thats_put_over_one_that_was_listed_is_locked(cl):
 def test_a_locked_folder_thats_moved_into_the_inbox_is_left_alone(cl, monkeypatch):
     """Nasby makes the scans in the inbox searchable and files them, a few seconds after they came. It did so with those in a
     locked folder too, and put their originals outside of it."""
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(config, "OCR_INBOX", True)
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
@@ -1067,7 +1067,7 @@ def test_a_name_from_an_old_computer_doesnt_stop_the_scans(cl, monkeypatch):
 def test_a_disk_with_a_name_from_an_old_computer_doesnt_stop_the_scans(cl, monkeypatch, tmp_path_factory):
     """One that's mounted among the files: the system's own list of what's mounted has its name as it is."""
     import builtins
-    from onenas import scanner
+    from nasby import scanner
     _write("Docs/a.txt"), _write("Docs/proc/1/status")
     mounts, real = tmp_path_factory.mktemp("proc") / "mountinfo", open
     mounts.write_bytes(b"".join(b"36 35 8:1 / " + os.fsencode(_full(at)) + b" rw - " + kind + b" x rw\n" for at, kind in ((f"Usb/{OLD}", b"ext4"), ("Docs/proc", b"proc"))))
@@ -1078,7 +1078,7 @@ def test_a_disk_with_a_name_from_an_old_computer_doesnt_stop_the_scans(cl, monke
 
 def test_a_name_from_an_old_computer_doesnt_stop_the_inbox(cl, monkeypatch):
     """No scan in the inbox was filed any more, and no mail fetched: each round ended there."""
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "Inbox")
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
     _write("Inbox/OLD.txt"), _write("Inbox/OLD/letter.txt"), _write("Inbox/letter.txt")
@@ -1089,7 +1089,7 @@ def test_a_name_from_an_old_computer_doesnt_stop_the_inbox(cl, monkeypatch):
 
 def test_a_folder_with_a_name_from_an_old_computer_in_it_opens(cl, monkeypatch):
     """Browse gave an error for the folder it's in, "Move to..." had no folders at all, and so with the pages that name folders."""
-    from onenas import db, movein, scanner
+    from nasby import db, movein, scanner
     for rel in ("Docs/a.txt", "Docs/OLD/b.txt", "Docs/More/c.txt", "OLD/d.txt", "Docs/Private/OLD.txt", "Docs/Private/OLD/e.txt", "Docs/Private/will.txt", "Docs/.OLD/f.txt"):
         _write(rel)
     _an_old_computers(monkeypatch)
@@ -1138,7 +1138,7 @@ def test_the_jobs_leave_every_folder_alone_that_couldnt_be_read(cl, monkeypatch)
 # ---------------------------------------------------------------- two locks in the same moment
 def test_folders_locked_and_unlocked_in_the_same_moment_all_count(cl, monkeypatch):
     """From two tabs, or the web and the phone: each answer says that it's done, so each has to be on the list after."""
-    from onenas import db, locked
+    from nasby import db, locked
     for rel in ("Vault", "Papers", "Deeds"):
         os.makedirs(_full(rel))
     assert cl.post("/api/locked", json={"path": "Deeds"}).status_code == 200

@@ -23,7 +23,7 @@ def _pdf(pages=2):
 @pytest.fixture
 def nas(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
-    from onenas import accounts, api, auth, config, db, files, organize
+    from nasby import accounts, api, auth, config, db, files, organize
     reset_db()
     owner = client(("ai", "docedit"))
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
@@ -33,7 +33,7 @@ def nas(monkeypatch, tmp_path):
         api = owner
 
         def account(self, name, on=(), folders=(), level="viewer", **more):
-            from onenas import rights
+            from nasby import rights
             role, disabled = rights.legacy(level, on, folders, None, False)
             v = {"name": name, "pw_hash": auth.hash_password(PW), "level": level, "rights": list(on), "folders": list(folders), "role": role, "disabled": disabled, **more}
             with db.connect() as c:
@@ -79,7 +79,7 @@ def nas(monkeypatch, tmp_path):
 
 
 def _undoable(nas, place, trash=False):
-    from onenas import accounts, db, organize
+    from nasby import accounts, db, organize
     i = nas.file(f"{place}/m.txt")
     with db.connect() as c:
         if trash:
@@ -90,13 +90,13 @@ def _undoable(nas, place, trash=False):
 
 
 def _reminder(nas, place):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("INSERT INTO reminders (item_id, text, on_date) VALUES (%s, 'x', '2099-01-01') RETURNING id", (nas.ids[place],)).fetchone()["id"]
 
 
 def _version(nas, place):
-    from onenas import db, versions
+    from nasby import db, versions
     with db.connect() as c:
         it = c.execute("SELECT id, path, ext, hash, size, mtime FROM items WHERE id = %s", (nas.ids[place],)).fetchone()
         assert versions._keep_now(c, it)
@@ -106,7 +106,7 @@ def _version(nas, place):
 
 
 def _locked_pdf(nas, place):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET pdf_lock = 'ask' WHERE id = %s", (nas.ids[place],))
     return nas.ids[place]
@@ -194,7 +194,7 @@ def test_the_switch_and_no_other_opens_it(nas, what):
 def _again(nas, what, t):
     """Once more in Shared, where a try that was refused has left what it's about."""
     if what in ("undo a move", "undo a batch", "put back", "undo a trash"):
-        from onenas import db
+        from nasby import db
         for f in ("m.txt", "moved.txt"):
             (nas.root / "Shared" / f).unlink(missing_ok=True)
         with db.connect() as c:
@@ -251,7 +251,7 @@ def test_a_scan_goes_where_it_may(nas):
 
 def test_a_phone_sends_where_its_account_may(nas):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     bob = nas.signin("Bob")
     assert bob.get("/api/phone").json()["folder"] == "Users/Bob"
     assert bob.post("/api/phone", json={"folder": "Shared"}).status_code == 403
@@ -265,7 +265,7 @@ def test_a_phone_sends_where_its_account_may(nas):
 
 
 def test_passing_on_needs_the_switch(nas):
-    from onenas import db
+    from nasby import db
     bob, cat = nas.signin("Bob"), nas.account("Cat")
     share = lambda t, path: t.post("/api/shared/folders", json={"path": path, "users": [cat]}).status_code
     (nas.root / "Users/Bob/Own").mkdir()
@@ -291,7 +291,7 @@ def test_passing_on_needs_the_switch(nas):
 
 def test_a_link_stops_with_the_switch(nas):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     nas.give(nas.bob, "share")
     bob = nas.signin("Bob")
     url = bob.post("/api/shares", json={"item_id": nas.ids["Shared"], "days": 1}).json()["url"]
@@ -308,7 +308,7 @@ def test_a_link_stops_with_the_switch(nas):
 def test_an_open_document_isnt_saved_once_the_right_is_gone(nas, lost, monkeypatch):
     from datetime import date, timedelta
     from fastapi.testclient import TestClient
-    from onenas import api, db
+    from nasby import api, db
     from addon_docedit import docedit
     monkeypatch.setattr(docedit, "secret", lambda: "s" * 32)
     monkeypatch.setattr(docedit, "_fetch_edited", lambda url: b"new words")
@@ -346,7 +346,7 @@ def test_somebody_who_looks_doesnt_open_it_for_changing(nas, monkeypatch):
 
 
 def test_asking_for_a_change_needs_the_switch_for_it(nas):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET text_content = 'garden', title = 'garden' WHERE id = ANY(%s)", ([nas.ids["Shared"], nas.ids["Users/Bob"]],))
     nas.give(nas.bob, "ask")
@@ -364,7 +364,7 @@ def test_asking_for_a_change_needs_the_switch_for_it(nas):
 def test_every_file_address_asks(monkeypatch, nas):
     """An address that the table leaves to the files (rights.TABLE) and that never asks would be open to everybody."""
     import inspect
-    from onenas import api, rights
+    from nasby import api, rights
     asks = ("accounts.need(", "accounts.may(", "accounts.why_not(")
     helpers = {"replace(": "pdf", "save_new(": "pdf", "_goes_back": "trash", "plan(c": "rename", "undo_batch(": "rename", "_yours(": "ask", "_target(": "ask"}
     silent = []

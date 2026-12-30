@@ -31,7 +31,7 @@ def cl():
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -47,7 +47,7 @@ def _people(cl):
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -86,7 +86,7 @@ def test_mores_menu_has_every_page_the_tab_bar_leaves_out(cl):
 def test_an_account_kept_to_folders_only_reads_in_the_document_editor(tmp_path, monkeypatch):
     """Such an account can only search, browse and open files. An editor kept to folders was given an editing session
     all the same, and "Open in editor" stood in the details of its files though the page behind it sent it to Browse."""
-    from onenas import config
+    from nasby import config
     reset_db()
     monkeypatch.setenv("STATE_DIR", str(tmp_path))           # the add-on keeps its secret there
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "nas"))      # or the two files below stay where the next tests look
@@ -347,7 +347,7 @@ def test_two_devices_that_save_in_one_moment_both_keep_their_change(cl, monkeypa
     from concurrent.futures import ThreadPoolExecutor
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth, prefs
+    from nasby import api, auth, prefs
     kid = cl.post("/api/accounts", json={"name": "Kid", "role": "viewer", "password": OTHER}).json()["id"]
     url, k = f"/api/accounts/{kid}/prefs", _signin("Kid")
     auth.reset_limits()
@@ -429,7 +429,10 @@ def test_someone_elses_menu_offers_only_what_their_account_can_open(cl):
     rule = _part(web, "export const opens = ", "\n};")
     assert "if (SWITCHED[r]) return SWITCHED[r].every(x => who.rights.includes(x))" in rule and "(limited(who) ? PAGES : FULL_PAGES).includes(r)" in rule
     assert "export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);" in web
+    # nor a page that's the owner's alone (Assistants), which an Admin can't open either
+    assert "if (OWNER_PAGES.includes(r)) return !!who.owner;" in rule and rule.index("OWNER_PAGES") < rule.index("who.admin")
     kind = _part(form, "const formWho = (): Who => {", "\n};")
+    assert 'owner: "owner" in a && !!a.owner' in kind
     assert "(S.accts ?? []).find(x => x.id === t.id) : S.cfg.me;" in kind and "rights: a.rights, folders: a.folders" in kind
     assert "navAll().filter(n => opens(who, n[0]))" in _part(form, "const pages = () =>", "\n")
     assert "S.prefTarget ? navAll()" not in form
@@ -529,7 +532,7 @@ def test_the_largest_copy_isnt_offered_and_reads_as_the_oldest(cl):
     """Copies are the same file, so they're all one size: with "The largest" chosen Nasby kept the oldest, and the button
     on the page said so. It isn't offered any more. Where it was chosen, or is by an iPhone app that still has it, it says
     what it does: the oldest."""
-    from onenas import db
+    from nasby import db
     vera = _people(cl)["Vera"]
     r = cl.put("/api/prefs", json={"dupes.keep": "largest"})
     assert r.status_code == 200 and r.json()["prefs"]["dupes.keep"] == "oldest"          # still accepted
@@ -552,7 +555,7 @@ def test_the_largest_copy_isnt_offered_and_reads_as_the_oldest(cl):
 def test_the_trash_is_called_the_trash(cl, tmp_path, monkeypatch):
     """Duplicates' own page says where copies go. The activity log's line about it, and the question before an original
     PDF is put back, still gave the name of the folder on the disk: "_to_delete"."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     keep, extra = _file("Docs/deed.pdf", b"deed", hash="d" * 64), _file("Downloads/deed (1).pdf", b"deed", hash="d" * 64)
     assert cl.post("/api/duplicates/resolve", json={"keep_id": keep, "remove_ids": [extra]}).json() == {"moved": ["_to_delete/Downloads/deed (1).pdf"], "failed": []}
@@ -575,7 +578,7 @@ def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path
     """A viewer had a box for everything Nasby knows about a file, with Read with AI vision and Make searchable above
     them, and was refused whatever they typed or pressed. So was anyone kept to folders. An editor was refused the two
     buttons too, and Restore original: the NAS does those for the owner."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     who = _people(cl)
     fid = _file("Docs/policy.pdf", title="Policy")
@@ -607,7 +610,7 @@ def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path
     assert bar.index("${edit ? `<button") < min(bar.index(f'data-act="{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
     assert '${can("organize", S.current?.path) ? `<button class="sm" data-act="verRestore"' in _src("safety.ts")
     # what is read there now can be a long title: it goes on at a word, and only what has no spaces is cut where the line ends
-    css = open(os.path.join(ROOT, "app", "onenas", "static", "app.css")).read()
+    css = open(os.path.join(ROOT, "app", "nasby", "static", "app.css")).read()
     assert "\n.kv div{overflow-wrap:anywhere}\n" in css and ".kv div{word-break" not in css
 
 
@@ -616,9 +619,9 @@ def test_passkeys_are_said_to_be_missing_only_where_they_are(cl):
     """Settings said that passkeys aren't offered on this address, on every address: also on an https one, right above
     the button that adds a passkey there. It's said in one place now, instead of that button."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     assert cl.get("/api/passkeys").json()["usable"] is False                       # http, or a number for an address
-    https = TestClient(api.app, base_url="https://nas.tail1234.ts.net", cookies={"onenas_session": cl.cookies.get("onenas_session")})
+    https = TestClient(api.app, base_url="https://nas.tail1234.ts.net", cookies={"nasby_session": cl.cookies.get("nasby_session")})
     assert https.get("/api/passkeys").json()["usable"] is True
     keys = _part(_src("security.ts"), "export function passkeysHTML", "\n}\n")
     assert keys.index("p.usable ?") < keys.index("Add a passkey on this device") < keys.index("Passkeys need Nasby on an <b>https</b>")
@@ -670,7 +673,7 @@ def test_only_the_owner_is_sent_to_settings(cl):
 
 def test_a_drive_is_said_to_be_the_owners_to_change(cl, tmp_path, monkeypatch):
     """An editor who renamed, moved or deleted a drive's folder in Browse was told to change it in Settings, which an editor can't open."""
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     (tmp_path / "USB").mkdir(), (tmp_path / "Docs").mkdir()
     ed = _people(cl)["Ed"]
@@ -692,7 +695,7 @@ def test_a_recovery_code_can_be_typed_on_a_phone(cl):
     says to a wrong one, two sentences, was gone after four seconds."""
     import time
 
-    from onenas import twofa
+    from nasby import twofa
     secret = cl.post("/api/security/2fa/start", json={"password": TEST_PASSWORD}).json()["secret"]
     now = twofa.code_at(secret, int(time.time() // twofa.STEP))
     spaced = f"{now[:3]} {now[3:]}"                                                 # as an authenticator shows it, and some copy it
@@ -701,7 +704,7 @@ def test_a_recovery_code_can_be_typed_on_a_phone(cl):
     assert any(ch.isalpha() for ch in "".join(codes)) and re.fullmatch(r"[0-9a-f]{4}(-[0-9a-f]{4}){2}", codes[0])
     box = re.search(r'name="code"[^>]*maxlength="(\d+)"', _src("accounts-page.ts"))
     assert int(box[1]) >= len(spaced)
-    with open(os.path.join(ROOT, "app", "onenas", "static", "login.html")) as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", "login.html")) as f:
         page = f.read()
     tag = lambda i: re.search(rf'<input id="{i}"[^>]*>', page)[0]
     # signing in: the pad stays for the code of every day, and the line below the box brings the letters
@@ -727,7 +730,7 @@ def test_the_sign_in_page_isnt_kept_as_the_app(cl):
     installs by itself. With nobody signed in the NAS answers "go to the sign-in page" there; the browser did, and that
     page was kept as the app: without a connection there was nothing else until Nasby had been opened with one again."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     assert cl.get("/", follow_redirects=False).status_code == 200
     out = TestClient(api.app).get("/", follow_redirects=False)
     assert out.status_code == 307 and out.headers["location"] == "/login"           # what is asked for by hand (redirect: "manual") isn't ok, and isn't kept
@@ -743,7 +746,7 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
     page's own api(). With the sign-in run out each file was called one that couldn't be uploaded, read or kept, and
     nobody was sent to the sign-in page, which comes back to where they were."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     out = TestClient(api.app)
     for method, url in (("POST", "/api/fs/upload?path=&name=a.txt"), ("POST", "/api/capture/page"), ("GET", "/api/file/1"), ("GET", "/api/thumb/1"),
                         ("POST", "/api/items/1/archive/file"), ("POST", "/api/config-backup/export")):
@@ -785,7 +788,7 @@ def test_a_part_of_settings_is_drawn_again_only_where_it_is():
         assert f'drawPart("{part}", ' in _part(acts, f"  {act}: ", "\n"), act
     assert 'if (conn) drawPart("cloud", cloudHTML);' in _part(acts, "  cloudAdd: ", "\n  cloudRemove: ")
     # Updates: the select in it that says when the NAS's tools are refreshed only saves once it's watched again
-    assert 'const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); };' in up
+    assert 'const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); watchRename(); };' in up
     for start, end in (("  updCheck: ", "\n"), ("  updApply: ", "\n  }),"), ("export async function pollUpdate()", "\n}")):
         assert "redraw();" in _part(up, start, end), start
     assert "sel.onchange = " in _part(up, "export function watchSystem()", "\n}")
@@ -830,7 +833,7 @@ def test_the_setup_goes_on_only_from_the_step_that_was_saved():
 def test_a_feature_thats_turned_off_isnt_called_on(cl, monkeypatch):
     """The setup's last page said "Search by meaning: on" as soon as what it needs was on the NAS, also with the feature turned
     off. And Drives & folders, when it couldn't load the drives, said "The main folder is ." and named none."""
-    from onenas import meaning
+    from nasby import meaning
     monkeypatch.setattr(meaning, "ready", lambda: True)
     assert cl.put("/api/settings", json={"meaning_search": False}).status_code == 200
     try:

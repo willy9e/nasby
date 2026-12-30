@@ -1,9 +1,9 @@
-// Interface options: how each account wants the menu and each page (app/onenas/prefs.py). They come
+// Interface options: how each account wants the menu and each page (app/nasby/prefs.py). They come
 // with /api/config (S.cfg.ui), are changed with PUT /api/prefs, and are edited in Settings → Personalize, and each page's "⋯ Options" button.
 import type { PrefKey, PrefValues } from "./prefs-types";
 import { PREF_DEFAULTS, PREF_RANGES } from "./prefs-types";
 import type { Actions } from "./types";
-import { $, $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast } from "./dom";
+import { $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast } from "./dom";
 import { S } from "./state";
 
 export type { PrefKey, PrefValues };
@@ -150,7 +150,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
     { k: "photos.exclude", label: "Folders to leave out of Photos (one per line)", list: "lines" },
   ]],
   ["map", "Map", [
-    { k: "map.layer", label: "Map style", opts: [["street", "Streets"], ["satellite", "Satellite"], ["dark", "Dark"]] },
+    { k: "map.layer", label: "Map style", opts: [["street", "Streets"], ["dark", "Dark"]] },
     { k: "map.cluster", label: "Nearby pins", opts: yes("Group them", "Show each one") },
     { k: "map.show", label: "Show", opts: [["all", "Everything with a place"], ["media", "Photos and videos"], ["files", "Other files"]] },
   ]],
@@ -198,7 +198,7 @@ export const SECTIONS: [id: string, label: string, fields: Field[]][] = [
   ]],
   ["apps", "Apps", [
     { k: "apps.hide_stopped", label: "Stopped apps", opts: yes("Hide them", "Show them") },
-    { k: "apps.hide_onenas", label: "Nasby's own containers", opts: yes("Hide them", "Show them") },
+    { k: "apps.hide_nasby", label: "Nasby's own containers", opts: yes("Hide them", "Show them") },
     { k: "apps.group", label: "Group by", opts: yes("Their compose project", "Don't group") },
     { k: "apps.pins", label: "Pinned to the top (one name per line)", list: "lines" },
     { k: "apps.alerts", label: "A newer image is published", opts: yes("Send an alert", "Just show it here"), owner: true },
@@ -392,5 +392,3 @@ export const hiddenPart = (k: "status.hidden" | "analytics.hidden" | "home.hidde
 
 /** Prefill helper for the scan name. {date} is today's date where the person is, not the day it is in London. */
 export const scanName = () => { const p = pref("scan.name"); return p ? p.replace("{date}", localDay()) : ""; };
-
-export const prefsReady = () => !!$("#view");

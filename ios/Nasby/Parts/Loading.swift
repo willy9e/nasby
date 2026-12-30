@@ -91,6 +91,7 @@ extension Session {
 /// way: about half a minute, which is often enough to find it there on coming back.
 @MainActor
 final class Hold {
+    #if os(iOS)
     private var id = UIBackgroundTaskIdentifier.invalid
 
     init() {
@@ -102,6 +103,16 @@ final class Hold {
         UIApplication.shared.endBackgroundTask(id)
         id = .invalid
     }
+    #else
+    private var activity: (any NSObjectProtocol)?
+
+    init() { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Waiting for Nasby") }
+
+    func end() {
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+    }
+    #endif
 }
 
 /// Keeps the iPhone from locking by itself while somebody waits for what that would cut off: an answer
@@ -110,10 +121,22 @@ final class Hold {
 @MainActor
 enum Awake {
     private(set) static var reasons: Set<String> = []
+    #if os(macOS)
+    private static var activity: (any NSObjectProtocol)?
+    #endif
 
     static func stay(_ on: Bool, for reason: String) {
         if on { reasons.insert(reason) } else { reasons.remove(reason) }
+        #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
+        #else
+        if reasons.isEmpty {
+            if let activity { ProcessInfo.processInfo.endActivity(activity) }
+            activity = nil
+        } else if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Waiting for Nasby")
+        }
+        #endif
     }
 }
 
@@ -137,7 +160,7 @@ struct LoadedView<Value, Content: View>: View {
     @ViewBuilder private var states: some View {
         switch state {
         case .waiting:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            PageSquid()
         case .here(let value):
             content(value).modifier(CatchUp(isOn: catchesUp && !onItsOwn, load: retry))
         case .failed(let words):
@@ -169,10 +192,20 @@ private struct PulledDown: ViewModifier {
     var load: @MainActor () async -> Void
 
     func body(content: Content) -> some View {
-        content.refreshable {
-            if asks { Task { await session?.refreshConfig() } }
-            await Task { await load() }.value
-        }
+        content
+            #if os(macOS)
+            // A Mac has no pull: View > Refresh asks again
+            .focusedSceneValue(\.macRefresh, MacAction {
+                if asks { Task { await session?.refreshConfig() } }
+                Task { await load() }
+            })
+            #endif
+            .refreshable {
+                if asks { Task { await session?.refreshConfig() } }
+                await Task { await load() }.value
+            }
+            // The squid in the place of the system's circle
+            .background { PullFinder().accessibilityHidden(true) }
     }
 }
 
@@ -201,7 +234,7 @@ private struct WhenBack: ViewModifier {
 }
 
 /// A list on a page whose other parts (its tabs, a heading, the way to another list) stay where they
-/// are meanwhile: the list, or the spinner or what went wrong in its place. The page itself asks for
+/// are meanwhile: the list, or the squid or what went wrong in its place. The page itself asks for
 /// `catchesUp`.
 struct LoadedPart<Value, Content: View>: View {
     var state: Loaded<Value>
@@ -280,12 +313,12 @@ private struct Unloaded: View {
     @State private var wanted = false
 
     var body: some View {
-        // In the middle of the screen when it fits; large type on a small screen scrolls
+        // Where an empty page says so when it fits; large type on a small screen scrolls
         ViewThatFits(in: .vertical) {
             page
-            ScrollView { page }
+            ScrollView { page }.scrollIndicators(.never)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { session.saying += 1 }
         .onDisappear { session.saying -= 1 }
         .aloud(what)
@@ -305,30 +338,31 @@ private struct Unloaded: View {
         session.away ? "Your Nasby at \(session.shortAddress) isn't answering." : "Couldn't load this"
     }
 
+    /// As an `EmptyNote` stands, with the squid where that has its icon.
     private var page: some View {
-        VStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    IconTile(icon: session.away ? "wifi.exclamationmark" : "exclamationmark.triangle.fill", color: Theme.warn)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(what)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                        Text(session.away ? "It may be off, or this iPhone may be away from home without Tailscale. This loads by itself when it's back." : words)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.muted)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .accessibilityElement(children: .combine)
-                DoorButton(title: "Try again", busy: trying, action: again)
-                    .disabled(trying)
+        let isTight = Space.shared.isTight
+        return VStack(spacing: isTight ? 10 : 14) {
+            // It drifts only while Nasby really keeps asking by itself
+            Squid(size: isTight ? 64 : 84, travel: isTight ? 30 : 38, mood: trying ? .swimming : session.away ? .drifting : .still,
+                  period: trying ? 3 : nil)
+                .accessibilityHidden(true)          // the words say it
+            VStack(spacing: isTight ? 7 : 10) {
+                Text(what)
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                Text(session.away ? "It may be off, or this \(ThisDevice.name) may be away from home without Tailscale. This loads by itself when it's back." : words)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
             }
-            .card(padding: 20)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            DoorButton(title: "Try again", busy: trying, action: again)
+                .disabled(trying)
+                .padding(.top, 4)
             VStack(spacing: 0) {
                 if lost, showsFiles, !Offline.shared.items.isEmpty {
-                    NavigationLink("Files on this iPhone", value: Route.offline)
+                    NavigationLink("Files on this \(ThisDevice.name)", value: Route.offline)
                 }
                 if lost, showsWayOut {
                     NavigationLink("Change the address or sign out", value: Route.settings)
@@ -337,7 +371,9 @@ private struct Unloaded: View {
             .buttonStyle(.doorLink)
         }
         .frame(maxWidth: 420)
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, isTight ? 14 : 28)
+        .frame(maxWidth: .infinity)
     }
 
     private func again() {

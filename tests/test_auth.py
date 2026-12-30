@@ -19,7 +19,7 @@ INJECTIONS = [
 @pytest.fixture()
 def fresh():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init()
     auth.reset_limits()
     config.AUTH["hash"] = None
@@ -33,12 +33,12 @@ def fresh():
 
 def _tc(**kw):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app, **kw)
 
 
 def _tables():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["tablename"] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")}
 
@@ -82,7 +82,7 @@ def test_weak_passwords_are_refused(fresh, pw, why):
 
 @pytest.mark.parametrize("pw", ["correct horse battery staple", "Tr0ub4dor&3xample", "Blue-Kettle-Rain-7"])
 def test_good_passwords_are_accepted(fresh, pw):
-    from onenas import auth
+    from nasby import auth
     auth.check_strength(pw)
 
 
@@ -101,7 +101,7 @@ def test_sql_and_shell_in_passwords_are_just_text(fresh, pw):
     cl = _tc()
     assert cl.post("/api/setup/password", json={"password": pw}).status_code == 200
     assert _tables() == before
-    from onenas import config, db
+    from nasby import config, db
     stored = config.AUTH["hash"]
     assert stored.startswith("scrypt$") and pw not in stored
     with db.connect() as c:
@@ -113,14 +113,14 @@ def test_sql_and_shell_in_passwords_are_just_text(fresh, pw):
     for guess in INJECTIONS + ["' OR ''='", "admin'--", "%", "*"]:
         if guess != pw:
             assert anon.post("/api/login", json={"password": guess}).status_code in (401, 429)
-    from onenas import auth
+    from nasby import auth
     auth.reset_limits()
     assert anon.post("/api/login", json={"password": pw}).status_code == 200
     assert _tables() == before
 
 
 def test_wrong_passwords_lock_out_for_a_while(fresh):
-    from onenas import auth
+    from nasby import auth
     _tc().post("/api/setup/password", json={"password": GOOD})
     cl = _tc()
     for _ in range(auth.FAIL_LIMIT):
@@ -143,7 +143,7 @@ def test_sign_out_ends_the_session_on_the_server(fresh):
 
 
 def test_expired_sessions_dont_work(fresh):
-    from onenas import db
+    from nasby import db
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
     with db.connect() as c:
@@ -194,7 +194,7 @@ def test_first_password_only_at_a_local_address(fresh):
     for host in ("attacker.example.com", "nas.evil.io:8484"):
         r = _tc().post("/api/setup/password", headers={"host": host}, json={"password": GOOD})
         assert r.status_code == 403, host
-    from onenas import setup
+    from nasby import setup
     for host in ("192.168.1.10:8484", "[fe80::1]:8484", "nas", "nas.local:8484", "box.tail1234.ts.net", "localhost"):
         assert setup.local_host(host), host
     assert _tc().post("/api/setup/password", headers={"host": "192.168.1.10:8484"}, json={"password": GOOD}).status_code == 200
@@ -208,7 +208,7 @@ def test_security_headers_on_every_page(fresh):
         assert h["x-content-type-options"] == "nosniff"
 
     # files may be framed by Nasby's own preview drawer, and by nothing else
-    from onenas import config, db
+    from nasby import config, db
     cl.post("/api/setup/password", json={"password": GOOD})
     import os
     os.makedirs(f"{config.DATA_ROOT}/Frame", exist_ok=True)
@@ -222,7 +222,7 @@ def test_security_headers_on_every_page(fresh):
 
 
 def test_old_password_hashes_still_work():
-    from onenas import auth
+    from nasby import auth
     salt = bytes(16)
     old = "scrypt$" + salt.hex() + "$" + hashlib.scrypt(b"Old-Style-Pass-1", salt=salt, n=2 ** 14, r=8, p=1).hex()
     assert auth.check_password("Old-Style-Pass-1", old) and not auth.check_password("wrong", old)

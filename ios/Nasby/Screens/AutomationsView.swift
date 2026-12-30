@@ -14,12 +14,11 @@ struct AutomationsView: View {
     /// Automations with something on its way to the NAS.
     @State private var busy: Set<Int> = []
 
-    private static let about = "When a file arrives, Nasby does these by itself, once its text has been read. Unlike filing rules, they don't wait for the AI. Moves are in History, where you can undo them."
+    private static let about = "When a file arrives, Nasby does these by itself, once its text has been read. Unlike Rules, they don't wait for the AI. Moves are in History, where you can undo them."
 
     var body: some View {
         LoadedView(state: automations, retry: load) { list in
             Upkeep.Scroll {
-                PageWords(Self.about, at: .top)
                 if list.isEmpty { ideas }
                 FoldedCards(fits: true) {
                     ForEach(list) { automation in
@@ -28,11 +27,10 @@ struct AutomationsView: View {
                                        count: { await count(automation) }, run: { run(automation) }, delete: { delete(automation) })
                     }
                 }
-                PageWords(Self.about, at: .foot)
+                PageWords(Self.about)
                 // The web app's menu has History beside this page; here it's a step from it
-                NavigationLink("Open History", value: Page.moves.route)
-                    .buttonStyle(.doorLink)
-                    .padding(.horizontal, -6)
+                TextLink("Open History", to: Page.moves.route, small: true)
+                    .padding(.horizontal, 4)
                     .accessibilityIdentifier("automationsHistory")
             }
             .pulledDown { await load() }
@@ -47,7 +45,7 @@ struct AutomationsView: View {
                 }
             }
         }
-        .sheet(item: $editing) { automation in
+        .bareSheet(item: $editing) { automation in
             AutomationEditor(automation: automation) {
                 said = Said("Saved")
                 Task { await load() }
@@ -60,16 +58,24 @@ struct AutomationsView: View {
 
     /// With none made yet: the web app's three ideas, each of which opens the form filled in.
     private var ideas: some View {
-        EmptyNote(icon: "wand.and.stars", title: "None yet", text: "Some ideas:") {
-            VStack(spacing: 10) {
+        EmptyNote(icon: "wand.and.stars", title: "No automations yet", text: "Some ideas:") {
+            VStack(spacing: 0) {
                 ForEach(Filing.Automation.ideas, id: \.name) { idea in
+                    if idea.name != Filing.Automation.ideas.first?.name { CardDivider(inset: 46) }
                     Button { editing = idea } label: {
-                        Text(idea.name).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        HStack(spacing: 10) {
+                            Image(systemName: "wand.and.stars").foregroundStyle(Theme.muted).iconColumn(22).accessibilityHidden(true)
+                            Text(idea.name).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(minHeight: 30)
+                        .cardRow(chevron: true)
                     }
-                    .buttonStyle(.quiet)
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("automationsIdea")
                 }
             }
+            .card(padding: 0)
         }
     }
 
@@ -368,12 +374,12 @@ private struct AutomationEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: changed) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    BarButton("Save") { save() }
                         .disabled(working || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("automationsSave")
                 }
             }
-            .sheet(item: $choosing) { which in
+            .bareSheet(item: $choosing) { which in
                 FolderPicker(title: which == .goesTo ? "Move it to" : "In this folder") { folder in
                     if which == .goesTo { draft.actions.folder = folder } else { draft.match.folder = folder }
                 }

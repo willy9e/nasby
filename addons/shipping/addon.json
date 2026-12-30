@@ -1,14 +1,14 @@
 {
   "id": "shipping",
-  "version": "0.35.0",
+  "version": "0.44.2",
   "name": "Shipping",
   "icon": "truck",
   "summary": "Every package in one place: what you sent and received, a Track button for each carrier, and an address book made from your labels.",
   "description": "Gathers the shipping labels Nasby recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; Nasby itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
   "files": {
-    "addon_shipping/__init__.py": "1aba288ead73192087db147632c6d52e0627e9c573a9ff34a787182a2ebca78b",
-    "addon_shipping/packages.py": "3717ba44b3c07e87e8fb6cac434f5cfc45515eafc3fff66478d64599f5ade994",
+    "addon_shipping/__init__.py": "510ad82303f6f4f1cd9b3e0379b83cfb47f4d163ae6781e41f7b0e356d224556",
+    "addon_shipping/packages.py": "e6d6ca3549c6001feb714927d5f5f34c718b91d61d29cd616e69b9a19aa8f520",
     "addon_shipping/schema.sql": "f1e3c3b0d3c06fc9febca8bda9e770a4c151ef030a1b001db9168b3681e0c671",
-    "web.js": "4653e1819f40759ff65e97d2c950e7e7f6c138c040396fc9460f05742f0b9ebd"
+    "web.js": "2fedb620660e511148044b4ff583098df575945040e0176ed55ba96118ef8beb"
   }
 }

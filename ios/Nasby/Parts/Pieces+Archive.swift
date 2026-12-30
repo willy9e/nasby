@@ -77,6 +77,9 @@ enum Archives {
             if let state = all[key]?.job.state, state == "done" || state == "cancelled" { all[key] = nil }
         }
 
+        /// All of them, at a sign-out: they're known by where the client is in memory, and the next one can be at the same place.
+        func forgetAll() { all = [:] }
+
         func track(_ job: UnpackJob, paths: [String]?, item: Int, client: NasbyClient, session: Session) {
             let key = Key(nas: ObjectIdentifier(client), item: item)
             all[key] = Tracked(job: job, paths: paths)
@@ -340,7 +343,7 @@ enum Archives {
             }
             .onChange(of: tracked.map { "\($0.job.id) \($0.job.state)" }, initial: true) { look.heard(Jobs.shared.of(item.id, session.client)) }
             .onDisappear { if let c = session.client, !looking { Jobs.shared.forget(item.id, c) } }
-            .sheet(isPresented: $looking, onDismiss: {
+            .bareSheet(isPresented: $looking, onDismiss: {
                 look.close()
                 if let goingTo { router?.push(.folder(goingTo)) }
                 goingTo = nil
@@ -451,10 +454,10 @@ enum Archives {
                 .background(Theme.bg)
                 .navigationTitle("Inside")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) { if mayAdd, look.inside?.count ?? 0 > 0 { foot(running: tracked?.job.running == true) } }
                 .quickLookPreview($look.preview)
-                .sheet(item: Binding(get: { look.sharing.map(ItemView.Shared.init) }, set: { look.sharing = $0?.url })) { ShareSheet(file: $0.url) }
+                .bareSheet(item: Binding(get: { look.sharing.map(ItemView.Shared.init) }, set: { look.sharing = $0?.url })) { ShareSheet(file: $0.url) }
             }
             .task {
                 guard look.inside == nil, look.wanted == nil else { return }
@@ -516,6 +519,7 @@ enum Archives {
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Rectangle())
                     }
+                    .ownShape()
                     .accessibilityLabel("Actions for \(file.name)")
                 }
             }

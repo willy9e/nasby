@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a move to a new NAS stands, or a backup being put back (app/onenas/movein.py). The owner's only.
+/// How a move to a new NAS stands, or a backup being put back (app/nasby/movein.py). The owner's only.
 struct MoveState: Decodable, Sendable {
     struct Status: Decodable, Sendable, Equatable {
         /// "running", "swapped" (it's in place, and Nasby is still looking it over), "done" or "failed".
@@ -43,6 +43,8 @@ struct MoveState: Decodable, Sendable {
     /// Somebody has gone back to that since, so what's kept is the backup that was restored. A NAS that says
     /// whether it was offers the way back also while it's looking the backup over.
     var wentBack: Bool?
+    /// A restore, and going back, sign everyone out and end phones' keys. A newer NAS says it.
+    var endsAccess: Bool?
 
     /// A backup is taking its place. The NAS may not answer for a moment meanwhile.
     var isBusy: Bool { status?.state == "running" || isSettling }

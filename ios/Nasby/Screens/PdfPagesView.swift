@@ -66,12 +66,12 @@ struct PdfPagesView: View {
         .toolbar { saving }
         .pdfAsksBeforeLeaving(stack.touched, words: "What you did to these pages hasn't been saved.") { PdfTools.Left.shared[key] = nil }
         .onChange(of: stack) { _, now in PdfTools.Left.shared[key] = now.touched ? now : nil }
-        .fullScreenCover(item: $close) { leaf in
+        .bareCover(item: $close) { leaf in
             PdfTools.PageEditor(leaf: leaf, title: "Page \(stack.number(of: leaf.id))", keep: PdfTools.signatureKey(session),
                                 details: PdfTools.Details(config: session.config)) { done in edit { $0.put(done) } }
         }
-        .sheet(isPresented: $adding) { PdfTools.FilePicker(pick: add) }
-        .sheet(item: $naming) { which in
+        .bareSheet(isPresented: $adding) { PdfTools.FilePicker(pick: add) }
+        .bareSheet(item: $naming) { which in
             let leaves = which == .all ? stack.pages : stack.picked
             PdfTools.NameSheet(title: which == .all ? "Save as a new file" : leaves.count == 1 ? "Save this page" : "Save these pages",
                                start: which == .all ? stack.newName : stack.pagesName,
@@ -167,7 +167,7 @@ struct PdfPagesView: View {
                     }
                 }
             }
-            Text("Tap a page to sign it, type on it or black something out. Drag pages to reorder them. Tick pages to turn them, remove them or save them apart.")
+            Text("\(ThisDevice.Tap) a page to sign it, type on it or black something out. Drag pages to reorder them. Tick pages to turn them, remove them or save them apart.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
@@ -278,9 +278,11 @@ struct PdfPagesView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Group {
                     if mayReplace {
-                        Menu("Save") {
+                        Menu {
                             if mayAdd { Button("Save as a new file", systemImage: "doc.badge.plus") { naming = .all } }
                             Button("Replace the original", systemImage: "arrow.triangle.2.circlepath") { asksReplace = true }
+                        } label: {
+                            BarWord("Save")
                         }
                         .confirmationDialog("Replace \(stack.files.first?.name ?? "")?", isPresented: $asksReplace, titleVisibility: .visible) {
                             Button("Replace the original", role: .destructive, action: replace)
@@ -289,7 +291,7 @@ struct PdfPagesView: View {
                                  + (PdfTools.blacksOut(stack.pages) ? " That earlier version still has what you blacked out." : ""))
                         }
                     } else {
-                        Button("Save") { naming = .all }
+                        BarButton("Save") { naming = .all }
                     }
                 }
                 .disabled(!stack.changed || working != nil || opened.value == nil)
@@ -732,12 +734,12 @@ extension PdfTools {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: finish).disabled(!ready).accessibilityIdentifier("pdfNameSave")
+                        BarButton("Save", action: finish).disabled(!ready).accessibilityIdentifier("pdfNameSave")
                     }
                 }
-                .sheet(isPresented: $choosing) { FolderPicker(title: "Save it in", needs: .add) { place = $0 } }
+                .bareSheet(isPresented: $choosing) { FolderPicker(title: "Save it in", needs: .add) { place = $0 } }
                 // The keyboard would lie over the folder that's still to be chosen
                 .onAppear { typing = !folder.isEmpty }
             }
@@ -767,7 +769,7 @@ extension PdfTools {
                 CardList {
                     switch found {
                     case .waiting:
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        PageSquid().padding(.vertical, 36).listRowBackground(Color.clear).listRowSeparator(.hidden)
                     case .failed(let words):
                         SettingsNote(text: words)
                         Button("Try again", action: retry).buttonStyle(.quiet)
@@ -792,7 +794,7 @@ extension PdfTools {
                 .navigationTitle("Add a PDF or a picture")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                 }
                 .whenBack { if found.value == nil { retry() } }
                 .task(id: "\(again) \(text)") {

@@ -1,7 +1,7 @@
 import type { AskAction, AskApplied, Me } from "./api-types";
 import type { SettingValues } from "./settings-types";
 // Types the browser code shares. The shapes of the server's main replies come from
-// app/onenas/schemas.py (generated into api-types.ts, and checked against real replies in the
+// app/nasby/schemas.py (generated into api-types.ts, and checked against real replies in the
 // tests). The rest below are replies not yet in schemas.py, and the page's own types.
 export type * from "./api-types";
 import type { PrefValues } from "./prefs-types";
@@ -35,6 +35,8 @@ export interface Config {
   me?: Me;
   inbox?: string; inbox_off?: boolean;
   alerts?: boolean;
+  /** Browsers and phones can be told of things (push.py) */
+  push?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
   /** This account's interface options (prefs.ts), and what the owner locked on it */
@@ -90,7 +92,7 @@ export type SqlNum = number | string;
 export interface CfgCount { in_file: number; add?: number; /** With Replace: how many are here now, and go */ here?: number; /** The add-on the file's need, when it isn't added here: none of them is loaded */ needs?: string;
   /** Filing rules that aren't loaded, for the folder they file into, each with what Rules says of that folder */ left_out?: { name: string; why: string }[] }
 export interface ConfigPlan {
-  made: string | null; onenas: string | null; replace: boolean; has_secrets: boolean; secrets_opened: boolean;
+  made: string | null; nasby: string | null; replace: boolean; has_secrets: boolean; secrets_opened: boolean;
   settings: { in_file: number; change: string[]; skipped: string[] };
   rules: CfgCount; saved_searches: CfgCount; properties: CfgCount; playlists: CfgCount; review_views: CfgCount; play_positions: CfgCount;
   /** The folders the file says are locked, and how many of them aren't locked here yet. null: it doesn't say (a file from before, or an Admin's) */

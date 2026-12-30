@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, "/app")
-from onenas import archives  # noqa: E402
+from nasby import archives  # noqa: E402
 
 RAR = """
 UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAxnwFcFwCAzywBAT0A6SDAm6gNKOAAwENdG9wL3N1Yi9iLmJpbjABAAMPyIlfBPd/aQ/p6wRxwenx3WCjoJeeYM3+

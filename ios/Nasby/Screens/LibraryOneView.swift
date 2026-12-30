@@ -6,6 +6,7 @@ struct LibraryOneView: View {
     @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var isOpaque
     var ref: LibRef
     @State private var one: Loaded<LibOne> = .waiting
     /// The marks inside an audiobook that's one long file.
@@ -16,6 +17,8 @@ struct LibraryOneView: View {
     /// Seasons opened or closed by hand. The rest are open when they hold the next episode.
     @State private var opened: [Int: Bool] = [:]
     @State private var wholeStory = false
+    /// The cover, once the poster has it: blurred behind the top of the page.
+    @State private var art: UIImage?
     /// The name at the top of the page has scrolled under the bar, which then says it instead.
     @State private var nameInBar = false
     @State private var problem: String?
@@ -52,6 +55,8 @@ struct LibraryOneView: View {
                 .padding(.horizontal, Space.edge)
                 .padding(.top, 4)
                 .padding(.bottom, 28)
+                .background(alignment: .top) { backdrop }
+                .task(id: heroCover(one)) { await takeArt(from: heroCover(one)) }
             }
             .pulledDown { await load() }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 56 } action: { _, under in
@@ -72,10 +77,10 @@ struct LibraryOneView: View {
                 }
             }
         }
-        .fullScreenCover(item: $showing, onDismiss: watched) { it in
+        .bareCover(item: $showing, onDismiss: watched) { it in
             VideoScreen(what: it.what, startAt: it.at, remembers: true, queue: queue(for: it.what))
         }
-        .fullScreenCover(item: $reading) { file in
+        .bareCover(item: $reading) { file in
             if file.type == "epub" {
                 EpubReader(file: file, title: one.value?.title?.nilIfEmpty ?? file.title, appIsDark: scheme == .dark) { left(file, at: $0, kept: $1) }
             } else {
@@ -130,9 +135,10 @@ struct LibraryOneView: View {
                     }
                     let facts = Self.facts(one, tab: ref.tab)
                     if !facts.isEmpty {
+                        // Over the cover's colors, quiet words would be too faint to read
                         Text(facts.joined(separator: " · "))
                             .font(.footnote)
-                            .foregroundStyle(Theme.muted)
+                            .foregroundStyle(art == nil ? Theme.muted : Theme.ink.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel(Self.spoken(facts))
                     }
@@ -149,6 +155,41 @@ struct LibraryOneView: View {
             if !wide { actions(one, wide: false) }
         }
         .padding(.bottom, 4)
+    }
+
+    /// The cover to stand behind the top of the page. None where it's veiled, or where this iPhone asks for less transparency.
+    private func heroCover(_ one: LibOne) -> URL? {
+        guard !isOpaque, !LibCover.hides(one.sensitive, mode: session.config?.sensitiveMode ?? .blur, missed: false) else { return nil }
+        return session.client?.libraryCoverURL(one.cover)
+    }
+
+    /// The poster asks the NAS for the picture: this only waits for it to have it, so it isn't fetched twice.
+    private func takeArt(from url: URL?) async {
+        art = url.flatMap { Pictures.shared.cached($0) }
+        guard let url else { return }
+        for _ in 0..<100 where art == nil {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            art = Pictures.shared.cached(url)
+        }
+    }
+
+    /// The cover, blurred and washed toward the page's color, which it has become by its foot: words over it stay readable
+    /// in light and in dark. It reaches up under the bar.
+    @ViewBuilder private var backdrop: some View {
+        if let art, !isOpaque {
+            let above: CGFloat = 140
+            Color.clear
+                .frame(height: 340 + above)
+                .overlay { Image(uiImage: art).resizable().scaledToFill().blur(radius: 40, opaque: true) }
+                .overlay {
+                    LinearGradient(stops: [.init(color: Theme.bg.opacity(0.68), location: 0), .init(color: Theme.bg.opacity(0.76), location: 0.65),
+                                           .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+                .clipped()
+                .offset(y: -above)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder private func actions(_ one: LibOne, wide: Bool) -> some View {
@@ -261,7 +302,7 @@ struct LibraryOneView: View {
         default:
             if let file = Self.next(in: one), !Reading.reads(file) {
                 CardEmpty(icon: "square.and.arrow.up",
-                          text: "Nasby on iPhone doesn't read this kind of book (\(file.type.uppercased())) itself. Open it, then share it to an app that does, like Books.")
+                          text: "Nasby on \(ThisDevice.name) doesn't read this kind of book (\(file.type.uppercased())) itself. Open it, then share it to an app that does, like Books.")
                     .card()
             }
         }
@@ -316,6 +357,8 @@ struct LibraryOneView: View {
                         .frame(minWidth: 48, minHeight: 48)
                         .contentShape(Rectangle())
                 }
+                .wholeLabel()
+                .ownShape()
                 .accessibilityLabel("More for this season")
             }
             if open {

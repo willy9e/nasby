@@ -1,17 +1,42 @@
-# Nasby for iPhone: plan and notes
+# Nasby for iPhone, iPad and Mac: plan and notes
 
-Where the iPhone app stands and what was decided, so work can continue from here.
+Where the app stands and what was decided, so work can continue from here.
 
 **Where it stands** (2026-12-27, version 0.2.0): the app does what the web app does, page for page, in a look of its
-own. Nasby was called OneNAS until now, and servers up to now still say so: the app works with both, and what goes
-over the wire (headers, the cookie, option and field names) keeps the old name. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
+own. Since server 0.40.0 everything goes by Nasby's name. The app works with older servers too: the names
+they know (headers, the cookie, option and setting names) are in `Shared/Before.swift`. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
 was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open and closed) against
 `dev/test_server.py` and practice NASes with made-up files; nothing below was tried on a real iPhone since the rebuild.
+
+## The Mac
+
+The target `NasbyMac` is the same app, built from the same sources for macOS 15 and later (the plan:
+`docs/superpowers/plans/2026-12-29-mac-app.md`). The frame is the Mac's own: one window with the account's menu as
+a sidebar, a toolbar, compact file rows, a menu bar with keyboard shortcuts, a Settings window (⌘,), and dragging
+files in from Finder, out to it and onto a folder. What only the Mac does is in `NasbyMac/`; what stands in for the
+iPhone's own frameworks is in `Shared/OnAMac.swift`. iPhone-only code sits behind `#if os(iOS)`.
+
+To build it, open `Nasby.xcodeproj`, choose the `NasbyMac` scheme and press Run, or from `ios/`:
+
+    xcodebuild -project Nasby.xcodeproj -scheme NasbyMac -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- build
+
+`dev/typecheck_mac.sh` says in about a minute what in the shared code the Mac doesn't know. A Debug build can be
+started signed in, on a chosen page and size, and draw its own picture (the arguments are at the head of
+`NasbyMac/TryOut.swift`; the sidebar stays blank in such a picture).
+
+Later: the NAS in Finder and sharing into Nasby from other apps (both need an app group, which needs a signing
+profile from Apple), backing up this Mac's photos, and TestFlight.
 
 **The look.** Native SwiftUI, dark unless you choose otherwise (Settings, Appearance: Light, Dark or System, and
 the web app's accent colors). The colors and the shared pieces (cards, buttons, chips, the mark) are in
 `Shared/Look.swift` and `Nasby/Parts/Theme.swift`, `Pieces*.swift`. It follows Increase Contrast and the
-largest text sizes.
+largest text sizes. What keeps it calm:
+- The accent is only for what can be tapped or was chosen. Chips, a row's icon, a file's sign and a card's title are
+  in ink. Yellow and red are for what needs somebody.
+- What a page is for is said once, at its foot, and not again where a row or a title already says it.
+- A thing stands in one place: no second card with the same number, no name under itself.
+- Shelves of films, books and music stand on the page itself, not in cards.
+- There are no scroll bars, on any page, list or sheet (`themed` and `bareSheet` in `Parts/Theme.swift`).
 
 **How it's laid out.** Five tabs (Home, Browse, Photos, Movies & books, Search; which ones is yours to choose).
 At the top left of Home one block holds the web app's menu (Files, Media, Add-ons, System), + and Settings; beside it
@@ -33,7 +58,13 @@ measures (`Space` in `Parts/Theme.swift` says which it is).
   There are no large titles. A film's or an album's name stands there too, where all of it fits.
 - Lists and settings stand in two or three columns (`CardList`, `CardForm`, `CardPair`), cards beside each other
   (`CardColumns`), and the rest of a page beside its picture (`TwoParts`); rows of a long list too (`Upkeep.Rows`).
-  What a page is for is said at its foot. Folding or turning the iPhone lays it all out anew, on the page that's open.
+  Folding or turning the iPhone lays it all out anew, on the page that's open.
+
+**The iPad.** The same app, not one of its own: full screen, held any way, and in a window beside another app. An iPad
+has the open iPhone Duo's layout with more columns, as the layout goes by how wide a page is (`Space.widest` at the
+most) and not by which device it is. There's one window, of any size: the app keeps its width once. The device in the
+hand is called by its name (`Shared/ThisDevice.swift`), and the NAS is told when the app is on an iPad. It's looked at
+and tested on the largest and the smallest, the 13-inch Pro and the mini.
 
 **What's in it**
 - Sign-in with a name, password and two-step code; "Forgot password?"; a new NAS's first password and its owner's
@@ -152,11 +183,11 @@ The bundle ID, team ID and app group are in `Config/Base.xcconfig`. The bundle I
     ios/Config/            Info.plists, entitlements, .xcconfig (bundle ID, team ID, app group)
 
 The app and extensions share an app group and a Keychain group. Accent `#4f5ca7`; the mark is
-`app/onenas/static/brand/mark.svg`.
+`app/nasby/static/brand/mark.svg`.
 
 ## The API, as the app needs it
 
-Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`).
+Shapes: `app/nasby/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`).
 
 | What | Call |
 |---|---|
@@ -177,7 +208,7 @@ Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts
 
 ## Things to know
 
-- **Sessions are a cookie** (`onenas_session`, 30 days, renewed by use). Keep the token in the Keychain and send
+- **Sessions are a cookie** (`nasby_session`, 30 days, renewed by use). Keep the token in the Keychain and send
   it as a `Cookie` header. For video, pass it to `AVURLAsset` with `AVURLAssetHTTPCookiesKey`. Send no `Origin`
   header, or changes are refused as cross-site.
 - **The share extension suits a device key:** it can only add files, to one folder, doesn't expire, can be
@@ -213,16 +244,16 @@ Shapes: `app/onenas/schemas.py` (also as TypeScript in `app/web/src/api-types.ts
 
     python ios/dev/test_server.py        # http://localhost:8484, password Correct-Horse-42-Battery
 
-It wipes the database it's pointed at (the name must have "test" in it) and `/tmp/onenas-ios`. Its stand-ins for
+It wipes the database it's pointed at (the name must have "test" in it) and `/tmp/nasby-ios`. Its stand-ins for
 Tika and Immich listen on ports 19998 and 12283, not the usual 9998 and 2283, so the server's own tests (`tests/`)
 can run beside it. It needs Postgres
 with pgvector, ffmpeg, poppler, and `app/requirements.txt` plus `reportlab`. On a Mac (Homebrew's
 pgvector only fits Postgres 18 and 19, and Python 3.14 takes the requirements as they are):
 
     brew install postgresql@18 pgvector ffmpeg poppler && brew services start postgresql@18
-    $(brew --prefix postgresql@18)/bin/psql postgres -c "CREATE ROLE onenas SUPERUSER LOGIN PASSWORD 'onenas'" -c "CREATE DATABASE onenas_test OWNER onenas"
-    python3 -m venv ~/.venvs/onenas && ~/.venvs/onenas/bin/pip install -r app/requirements.txt -c app/constraints.txt reportlab
-    PATH=/opt/homebrew/bin:$PATH ~/.venvs/onenas/bin/python ios/dev/test_server.py
+    $(brew --prefix postgresql@18)/bin/psql postgres -c "CREATE ROLE nasby SUPERUSER LOGIN PASSWORD 'nasby'" -c "CREATE DATABASE nasby_test OWNER nasby"
+    python3 -m venv ~/.venvs/nasby && ~/.venvs/nasby/bin/pip install -r app/requirements.txt -c app/constraints.txt reportlab
+    PATH=/opt/homebrew/bin:$PATH ~/.venvs/nasby/bin/python ios/dev/test_server.py
 
 Things the replies do that the shapes don't say: a file's `ext` has its dot (`.pdf`), and so do `thumb_exts`;
 `kind` can be `pdf`; `/api/photos/nas` includes videos; `.m4a` files come as `audio/mp4a-latm`, which AVPlayer

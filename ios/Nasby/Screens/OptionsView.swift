@@ -88,7 +88,7 @@ extension View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { typing.wrappedValue = nil }
+                    BarButton("Done") { typing.wrappedValue = nil }
                 }
             }
     }
@@ -169,7 +169,7 @@ private struct OptionRow: View {
                         Button("Choose a folder…", systemImage: "folder") { choosing = true }
                     }
                 }
-                .sheet(isPresented: $choosing) { FolderPicker(title: field.label) { keeper.choose(field.key, $0) } }
+                .bareSheet(isPresented: $choosing) { FolderPicker(title: field.label) { keeper.choose(field.key, $0) } }
             case .number(let unit):
                 named { OptionNumber(field: field, unit: unit, keeper: keeper, typing: typing) }
             case .words(let example):
@@ -296,7 +296,7 @@ private struct OptionList: View {
                 }
                 Button { choosing = true } label: { SettingsLabel(title: "Add a folder", icon: "plus") }
                     .accessibilityIdentifier("add-\(field.key)")
-                    .sheet(isPresented: $choosing) {
+                    .bareSheet(isPresented: $choosing) {
                         FolderPicker(title: field.label) { folder in if !now.contains(folder) { keeper.choose(field.key, now + [folder]) } }
                     }
             case .names: lines(now, hint: "One name per line.").textInputAutocapitalization(.never)
@@ -317,7 +317,7 @@ private struct OptionList: View {
         } header: {
             Text(field.label)
         } footer: {
-            let small = [field.help, isFolders && !now.isEmpty ? "Swipe one to take it away." : ""].filter { !$0.isEmpty }.joined(separator: " ")
+            let small = [field.help, isFolders && !now.isEmpty ? "\(ThisDevice.Swipe) one to take it away." : ""].filter { !$0.isEmpty }.joined(separator: " ")
             if !small.isEmpty { Text(small) }
         }
         .disabled(keeper.isFixed(field.key))

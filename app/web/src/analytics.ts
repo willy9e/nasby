@@ -1,8 +1,9 @@
 import type { Actions, Analytics, FoundBackup, SqlNum } from "./types";
 import { $, $maybe, KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, toast } from "./dom";
 import { parseHash, renderNav } from "./router";
-import { hiddenPart } from "./prefs";
+import { hiddenPart, pref } from "./prefs";
 import { S, onPage, view } from "./state";
+import { squidWait } from "./squid";
 
 // Charts follow one rule set: single-hue ranked bars, a segmented bar for "what's using the space"
 // (fixed color per group), values in text ink beside the marks, hover tooltips, and a table view.
@@ -76,13 +77,30 @@ export const BACKUP_ICON: Record<string, string> = { "Time Machine": "🕘", "Wi
 /** The endings "Installers and disk images" counts (INSTALLER_EXT in analytics.py), so its link shows the files its number is of */
 const INSTALLERS = ".dmg,.pkg,.exe,.msi,.iso,.appimage,.deb,.rpm";
 
+// Asks again while the NAS is being measured. A tab that's out of sight asks nothing until it's shown, and after a missed answer the page stays as it is
+const later = (ms: number) => { clearTimeout(S.anPoll); S.anPoll = setTimeout(again, ms); };
+const again = () => {
+  if (parseHash().route !== "analytics") return;
+  if (document.hidden) { later(4000); return; }
+  polling = true;
+  viewAnalytics().catch(() => later(15000));
+};
+let polling = false, drawn = "";
+
 export async function viewAnalytics() {
+  const poll = polling; polling = false;
   const here = onPage("analytics");
   if (!here()) return;
   renderNav("analytics");
-  view().innerHTML = `<div class="empty">Crunching numbers…</div>`;
+  const open = $maybe("#anpage");
+  if (!open) view().innerHTML = squidWait();
   const a = await api<Analytics>("/api/analytics");
   if (!here()) return;
+  if (a.running) later(15000);
+  const text = JSON.stringify([a, pref("analytics.hidden")]);
+  // Asked by itself and nothing is new: an opened table and the chart under the pointer stay as they are
+  if (poll && open && text === drawn) return;
+  drawn = text;
   const ix = a.index, v = a.volume, t = ix.totals;
   const disk = v && v.disk;
   const hero = disk ? (() => { const used = pct(disk.used, disk.total);
@@ -138,7 +156,7 @@ export async function viewAnalytics() {
       ? `At this rate the NAS is full in about ${fc.days_left.toLocaleString()} day${fc.days_left === 1 ? "" : "s"}${fc.full_on ? ` (around ${fmtDate(fc.full_on + "T00:00:00")})` : ""}`
       : fc.per_day != null ? "The NAS isn't filling up noticeably" : "When will it be full?"}</b></div>
     <div class="small muted">${fc.per_day != null ? `Growing about ${fmtBytes(Math.max(0, fc.per_day))} a day, over the last ${fc.days} daily measurements.` : `Needs two weeks of daily measurements (${fc.days} so far).`}${fc.days_left != null && fc.days_left < 60 ? " Time to free up space or add a drive: Clean up and Duplicates can help." : ""}</div></div>`;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Analytics</h2></div>
+  view().innerHTML = `<div class="toolbar" id="anpage"><h2 style="margin:0">Analytics</h2></div>
     ${H("forecast") ? "" : forecast}
     ${H("hero") ? "" : hero}${H("tiles") ? "" : `<div class="stats two">${tiles}</div>`}
     <div class="vgrid">${H("backups") ? "" : backups}${H("cleanup") ? "" : cleanupCard}
@@ -153,7 +171,6 @@ export async function viewAnalytics() {
       ${H("largest") ? "" : vizCard("Largest files", "", `<div class="lf">${ix.largest.map(f => `<a href="javascript:void 0" data-act="open" data-id="${f.id}" class="lf-r"><span class="ellip" title="${esc(f.path)}">${esc(f.name)}<span class="muted small"> · ${esc(dirOf(f.path) || "/")}</span></span><b>${fmtBytes(f.size)}</b></a>`).join("")}</div>`)}
     </div>`;
   wireViz();
-  if (a.running) { clearTimeout(S.anPoll); S.anPoll = setTimeout(() => parseHash().route === "analytics" && viewAnalytics(), 15000); }
 }
 
 export function wireViz() {

@@ -49,7 +49,7 @@ final class DoorTests: XCTestCase {
         XCTAssertNil(Answering.asked.value.first?.value(forHTTPHeaderField: "Cookie"))
         // What's asked of a Nasby after that does
         _ = await problem { _ = try await c.config() }
-        XCTAssertEqual(Answering.asked.value.last?.value(forHTTPHeaderField: "Cookie"), "onenas_session=abc")
+        XCTAssertEqual(Answering.asked.value.last?.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc; \(Before.cookieName)=abc")
         // A router's own page, a missing one, one that wants a password
         for (status, body) in [(200, "<html></html>"), (404, ""), (401, "")] {
             let other = client(status, body)
@@ -138,10 +138,10 @@ final class DoorTests: XCTestCase {
             }
             return all
         }
-        let first = "This iPhone isn't connected to a network."
+        let first = "This \(ThisDevice.name) isn't connected to a network."
         for home in ["192.168.1.10:8484", "10.0.0.5", "172.20.1.1", "nas:8484", "NAS.local", "https://nas.lan", "[fe80::1]:8484", "[fd12:3456::1]:8484"] {
             let said = try await words(at: home)
-            XCTAssertEqual(said, Array(repeating: first + " If it is, allow Nasby in this iPhone's Settings → Apps → Nasby → Local Network.", count: 3), home)
+            XCTAssertEqual(said, Array(repeating: first + " If it is, allow Nasby in this \(ThisDevice.name)'s Settings → Apps → Nasby → Local Network.", count: 3), home)
         }
         // iOS asks nothing about these: they're reached over the internet, over Tailscale, or not over a network at all
         for other in ["https://nas.example.com", "8.8.8.8", "nas.tail1234.ts.net", "100.101.102.103:8484", "[fd7a:115c:a1e0::1]", "localhost:8484", "127.0.0.1"] {
@@ -151,7 +151,7 @@ final class DoorTests: XCTestCase {
     }
 
     func testThePageForANASThatIsNotAnsweringNamesItToo() {
-        XCTAssertTrue(ReachView.causes(atHome: true).hasSuffix(", or Local Network may be off for Nasby in this iPhone's Settings."))
+        XCTAssertTrue(ReachView.causes(atHome: true).hasSuffix(", or Local Network may be off for Nasby in this \(ThisDevice.name)'s Settings."))
         XCTAssertTrue(ReachView.causes(atHome: false).hasSuffix(", or the NAS's address may have changed."))
         // The same up to there
         XCTAssertTrue(ReachView.causes(atHome: true).hasPrefix(ReachView.causes(atHome: false).dropLast()))

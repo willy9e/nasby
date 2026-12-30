@@ -1,8 +1,8 @@
 """AI: summaries, details and folders for files in the AI's own words, hard scans read, and Ask. It runs in
 a container on this NAS (local.py) or in Ollama on another computer. Without it, Nasby reads files by
 rules (facts.py in the core)."""
-from onenas import config
-from onenas.addons import Addon
+from nasby import config
+from nasby.addons import Addon
 
 from . import ask, check, local, models, ollama
 

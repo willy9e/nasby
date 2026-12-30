@@ -58,7 +58,7 @@ def test_form_is_listed_and_filled(cl):
     again = {x["name"]: x["value"] for x in cl.get(f"/api/pdf/{r['id']}/form").json()["fields"]}
     assert again == {**ANSWERS, "pets": on}                                               # still a form, with the answers in it
     text = _texts("R20/done.pdf")[0]
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     im = pdf_tools._page_image(open(f"{NAS}/R20/done.pdf", "rb").read(), 0, 1224)
     ink = lambda x0, y0, x1, y1: sum(1 for p in im.crop((x0 * 2, y0 * 2, x1 * 2, y1 * 2)).convert("L").tobytes() if p < 90)
     assert ink(76, 116, 200, 130) > 150, text                                              # the name is drawn
@@ -73,7 +73,7 @@ def test_locked_form_has_no_fields_and_keeps_its_answers(cl):
     assert r["path"] == "R20/app.pdf" and cl.get(f"/api/pdf/{i}").json()["form"] == 0
     t = _texts("R20/app.pdf")
     assert "Pat O'Neil (Jr.)" in t[0] and "wrapped" in t[0] and "6789" in t[0] and "VA" in t[0]
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     im = pdf_tools._page_image(open(f"{NAS}/R20/app.pdf", "rb").read(), 1, 600)
     assert im.getpixel((int(.6 * im.width), int(.525 * im.height)))[0] > 240 and im.getpixel((int(.6 * im.width), int(.525 * im.height)))[1] < 20
     assert len(cl.get(f"/api/items/{i}/versions").json()) == 1
@@ -86,7 +86,7 @@ def test_form_boxes_on_a_turned_page(cl, rotate):
     d = cl.get(f"/api/pdf/{i}/form").json()
     x, y, w, h = {f["name"]: f for f in d["fields"]}["applicant.name"]["boxes"][0]["rect"]
     r = cl.post("/api/pdf/fill", json={"item": i, "values": {"applicant.name": "MMMMMMMMMMMMMMMMMMM"}, "name": "t"}).json()
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     before = pdf_tools._page_image(open(f"{NAS}/R20/turned.pdf", "rb").read(), 0, 1200)
     im = pdf_tools._page_image(open(f"{NAS}/{r['path']}", "rb").read(), 0, 1200)
     from PIL import ImageChops
@@ -101,7 +101,7 @@ def test_form_says_no_to_wrong_answers_and_draws_other_alphabets(cl):
     assert go({"state": "TX"}).status_code == 400 and go({"term": "ninety"}).status_code == 400 and go({"ssn4": "12345"}).status_code == 400
     r = go({"applicant.name": "Žofia Őry", "not there": "x"})
     assert r.status_code == 200
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     raw = open(f"{NAS}/{r.json()['path']}", "rb").read()
     im = pdf_tools._page_image(raw, 0, 1224)
     assert sum(1 for p in im.crop((152, 232, 400, 262)).convert("L").tobytes() if p < 90) > 100
@@ -124,7 +124,7 @@ def test_a_viewer_cant_fill_forms_or_run_the_check(cl):
 @pytest.fixture()
 def chip(tmp_path, monkeypatch):
     """An ffmpeg that says it can use a graphics chip. FAIL_WITH: a word that makes it give up."""
-    from onenas import player
+    from nasby import player
     if not FF:
         pytest.skip("no ffmpeg here")
     p = tmp_path / "bin" / "ffmpeg"
@@ -160,7 +160,7 @@ def _clip(name, *args):
 
 
 def test_chip_is_used_and_the_processor_takes_over(cl, chip):
-    from onenas import player
+    from nasby import player
     i = _clip("Old (1999).avi", "-c:v", "mpeg4")
     assert player.hw()["state"] == "ok" and player.hw()["mode"] == "vbr" and cl.get(f"/api/play/{i}").json()["most"] == 2160
     s = cl.post(f"/api/play/{i}/start", json={"at": 0}).json()
@@ -177,7 +177,7 @@ def test_chip_is_used_and_the_processor_takes_over(cl, chip):
 
 
 def test_chip_settings_are_tried_in_turn_and_can_be_off(chip, monkeypatch):
-    from onenas import config, player
+    from nasby import config, player
     (chip / "fail").write_text("rc_mode VBR")
     assert player.hw(fresh=True)["mode"] == "cqp"
     (chip / "fail").write_text("vaapi")
@@ -190,7 +190,7 @@ def test_chip_settings_are_tried_in_turn_and_can_be_off(chip, monkeypatch):
 
 
 def test_hdr_colors_are_fitted_to_ordinary_screens(chip):
-    from onenas import player
+    from nasby import player
     v = {"index": 0, "codec_type": "video", "codec_name": "hevc", "pix_fmt": "yuv420p10le", "height": 2160, "color_transfer": "smpte2084"}
     plans, how, _ = player._plans("/x.mkv", 5, 0, None, {"streams": [v]})
     vf = [p["args"][p["args"].index("-vf") + 1] for p in plans]
@@ -201,7 +201,7 @@ def test_hdr_colors_are_fitted_to_ordinary_screens(chip):
 
 @pytest.mark.skipif(not FF, reason="no ffmpeg here")
 def test_hdr_on_the_processor_really_runs(tmp_path):
-    from onenas import player
+    from nasby import player
     out = tmp_path / "o.png"
     r = subprocess.run([FF, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.1,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
                         "-vf", f"scale=-2:240,{player._TONEMAP},format=yuv420p", "-frames:v", "1", str(out)], capture_output=True, text=True, timeout=60)
@@ -210,7 +210,7 @@ def test_hdr_on_the_processor_really_runs(tmp_path):
 
 @pytest.mark.skipif(not FF, reason="no ffmpeg here")
 def test_speed_test_measures_the_processor(monkeypatch):
-    from onenas import player
+    from nasby import player
     monkeypatch.setattr(player, "DRI", "/nonexistent")
     player._hw.clear()
     s = player.speed_test()
@@ -219,10 +219,10 @@ def test_speed_test_measures_the_processor(monkeypatch):
 
 # ---------------------------------------------------------------- the system check
 def test_every_check_runs_and_is_remembered(cl, monkeypatch):
-    from onenas import player, selfcheck
+    from nasby import player, selfcheck
     monkeypatch.setattr(player, "speed_test", lambda: {"cpu": 3.0, "chip": None})
     monkeypatch.setattr(player, "DRI", "/nonexistent")
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "IMMICH_URL", "")
     player._hw.clear()
     d = cl.get("/api/selfcheck").json()
@@ -231,7 +231,7 @@ def test_every_check_runs_and_is_remembered(cl, monkeypatch):
     assert set(got) == set(selfcheck.CHECKS) and all(g["state"] in ("ok", "warn", "fail", "off") and g["said"] for g in got.values())
     assert not [g for g in got.values() if "itself stopped" in g["said"]], got
     assert got["files"]["state"] == "ok" and got["database"]["state"] == "ok" and got["workers"]["state"] == "fail" and got["immich"]["state"] == "off" and got["video"]["state"] == "ok"
-    assert not [n for n in os.listdir(NAS) if n.startswith(".onenas-check")]
+    assert not [n for n in os.listdir(NAS) if n.startswith(".nasby-check")]
     again = {c["key"]: c for c in cl.get("/api/selfcheck").json()["checks"]}
     assert again["files"]["said"] == got["files"]["said"] and again["files"]["at"]
     assert cl.post("/api/selfcheck/nope").status_code == 404
@@ -242,7 +242,7 @@ def test_ai_check_says_whats_wrong(cl, monkeypatch):
     from conftest import add_addons
     add_addons(("ai",))
     from addon_ai import check
-    from onenas import config, meaning, targets
+    from nasby import config, meaning, targets
     monkeypatch.setattr(config, "OLLAMA_URL", "http://user:secret@192.168.1.9:11434")
     monkeypatch.setattr(config, "OLLAMA_MODEL", "gemma4:26b"); monkeypatch.setattr(config, "EMBED_MODEL", "nomic-embed-text"); monkeypatch.setattr(config, "VISION_MODEL", "")
     monkeypatch.setattr(targets, "check", lambda *a, **k: None)
@@ -269,7 +269,7 @@ def test_ai_check_says_whats_wrong(cl, monkeypatch):
 
 
 def test_video_check_explains_a_chip_it_cant_use(monkeypatch):
-    from onenas import player, selfcheck
+    from nasby import player, selfcheck
     monkeypatch.setattr(player, "speed_test", lambda: {"cpu": 0.7, "chip": None})
     monkeypatch.setattr(player, "hw", lambda fresh=False: {"state": "denied", "device": "/dev/dri/renderD128", "mode": None, "said": "group 105"})
     r = selfcheck.video()

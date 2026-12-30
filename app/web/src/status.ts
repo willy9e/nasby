@@ -3,7 +3,7 @@ import { integrityCard } from "./safety";
 import type { Integrity, Storage } from "./api-types";
 import { poolsCard } from "./storage";
 import type { Actions, Backups, DriveHealth, Intake, Move, Stats } from "./types";
-import { $$, KIND_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
+import { $$, KIND_LABEL, Refused, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
 import { atWork, nFiles } from "./items";
 import { can, mayOpen, parseHash, renderNav, renderSideFoot } from "./router";
 import { backupsReload } from "./settings";
@@ -71,14 +71,34 @@ function batchRow(m: Move, all: Move[], open: number, shown: boolean) {
     <td>${open ? `<button class="sm" data-act="undoBatch" data-b="${esc(m.batch)}" data-n="${open}"${moved ? ' data-moved="1"' : ""}>Undo${open > 1 ? ` all ${open.toLocaleString()}` : ""}</button>` : '<span class="muted small">undone</span>'}</td></tr>`;
 }
 
+/** What each card was last told. One request that fails (the NAS is busy, the Wi-Fi blinked) leaves its card as it was, with
+ *  when that was; one that's refused takes it away. */
+const known = new Map<string, { v: unknown; at: number }>();
+async function lastKnown<T>(url: string): Promise<{ v: T | null; at?: number }> {
+  try {
+    const v = await api<T>(url);
+    known.set(url, { v, at: Date.now() });
+    return { v };
+  } catch (e) {
+    if (e instanceof Refused) known.delete(url);
+    const was = known.get(url);
+    return was ? { v: was.v as T, at: was.at } : { v: null };
+  }
+}
+const aged = (card: string, at?: number) => at && card ? card.replace(/<\/div>\s*$/, `<div class="small warnt" style="margin-top:6px">Couldn't be refreshed just now: this is as of ${fmtDateTime(at)}.</div></div>`) : card;
+
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 export async function viewStatus() {
   clearTimeout(statusTimer);
   const here = onPage("status"), every = pref("status.refresh");
-  if (every) statusTimer = setTimeout(() => { if (parseHash().route === "status" && !document.hidden) guard(viewStatus); }, Math.max(15, every) * 1000);
-  const [s, ib, bk, hl, ig] = await Promise.all([api<Stats>("/api/stats"), api<Intake>("/api/intake").catch(() => null), api<Backups>("/api/backups").catch(() => null), api<DriveHealth>("/api/drives").catch(() => null),
-    api<Integrity>("/api/integrity").catch(() => null)]);
-  const stor = await api<Storage>("/api/storage").catch(() => null);
+  const again = () => {
+    if (parseHash().route !== "status") return;
+    if (document.hidden) { statusTimer = setTimeout(again, 4000); return; }      // nothing is asked until the tab is shown
+    viewStatus().catch(() => {});                    // the next one is set already, and the page stays as it is meanwhile
+  };
+  if (every) statusTimer = setTimeout(again, Math.max(15, every) * 1000);
+  const [s, ib, bk, hl, ig, stor] = await Promise.all([api<Stats>("/api/stats"), lastKnown<Intake>("/api/intake"), lastKnown<Backups>("/api/backups"), lastKnown<DriveHealth>("/api/drives"),
+    lastKnown<Integrity>("/api/integrity"), lastKnown<Storage>("/api/storage")]);
   if (!here()) return;
   const by = Object.fromEntries(s.status.map(x => [x.status, x.n]));
   const total = s.status.reduce((t: number, x) => t + x.n, 0), bytes = Number(s.totals.bytes);
@@ -93,11 +113,11 @@ export async function viewStatus() {
       <div class="card stat"><div class="muted">${hasAddon("ai") ? `<a href="#/ai">AI</a>` : "Reading files"}</div><div class="v">${s.state.ai_ok === "0" ? stateChip("warn", "Offline") : "OK"}</div><div class="muted small">Last scan ${s.state.last_scan ? fmtDateTime(s.state.last_scan) : "never"}${s.state.scan_running === "1" ? " · scanning" : ""}</div></div>
     </div>`}
     ${H("connections") ? "" : `<div class="card"><b>Connections</b><div style="margin-top:4px">Immich: ${s.immich ? stateChip("good", "connected") : stateChip("off", "not configured")}</div></div>`}
-    ${ib && !H("inbox") ? intakeCard(ib) : ""}
-    ${ig && !H("integrity") ? integrityCard(ig) : ""}
-    ${H("pools") ? "" : poolsCard(stor)}
-    ${hl && !H("drives") ? drivesCard(hl) : ""}
-    ${bk && !H("backups") ? backupCard(bk) : ""}
+    ${ib.v && !H("inbox") ? aged(intakeCard(ib.v), ib.at) : ""}
+    ${ig.v && !H("integrity") ? aged(integrityCard(ig.v), ig.at) : ""}
+    ${H("pools") ? "" : aged(poolsCard(stor.v), stor.at)}
+    ${hl.v && !H("drives") ? aged(drivesCard(hl.v), hl.at) : ""}
+    ${bk.v && !H("backups") ? aged(backupCard(bk.v), bk.at) : ""}
     ${H("details") ? "" : `<div class="card"><b>Key details</b> <span class="muted small">(title, type, sender, amount, dates)</span>
       <div class="small" style="margin-top:4px">${s.due_30 ? `<a href="#/deadlines">${s.due_30} things due or ending in the next 30 days</a> · ` : ""}${s.missing_details ? `${s.missing_details.toLocaleString()} documents were read before key details existed. <button class="sm" data-act="reprocess" data-scope="missing_details">Extract them now</button>` : "All documents have key details."}
       ${s.uncategorized ? ` · ${s.uncategorized.toLocaleString()} ${s.uncategorized === 1 ? "file has" : "files have"} no document type. <button class="sm" data-act="reprocess" data-scope="uncategorized">Sort them again</button>` : ""}

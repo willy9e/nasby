@@ -80,12 +80,8 @@ struct VideoScreen: View {
                     if let skipped { Watching.Nudge(forward: skipped.forward).transition(.opacity) }
                 }
                 if deck.waits {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PageSquid(white: true, under: .black)
                         .ignoresSafeArea()
-                        .allowsHitTesting(false)
                 }
                 controls
                 offer
@@ -515,7 +511,9 @@ extension Watching {
         @ObservationIgnored private var playerWatch: [NSKeyValueObservation] = []
         @ObservationIgnored private var itemWatch: [NSKeyValueObservation] = []
         @ObservationIgnored private var itemNotes: [any NSObjectProtocol] = []
+        #if os(iOS)
         @ObservationIgnored private var awake = UIBackgroundTaskIdentifier.invalid
+        #endif
         @ObservationIgnored private let remote = Remote()
 
         private var client: NasbyClient? { session?.client }
@@ -539,12 +537,16 @@ extension Watching {
             self.remembers = remembers
             self.queue = queue
             MusicPlayer.shared.standAside(true)
+            #if os(iOS)
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            #endif
             remote.take(for: self)
+            #if os(iOS)
             pip.whenClosed = { [weak self] in
                 // Closed over the app itself, the film is still there, on the screen
                 if UIApplication.shared.applicationState == .background { self?.wentAway() }
             }
+            #endif
             if remembers, queue.isEmpty {
                 looking = true
                 Task { await findQueue(for: what) }
@@ -645,7 +647,7 @@ extension Watching {
             default: return false
             }
             copy = here
-            standsIn = one.note ?? "Playing the copy on this iPhone"
+            standsIn = one.note ?? "Playing the copy on this \(ThisDevice.name)"
             isOlder = one.isOlder
             // What's in it, only the NAS could say: there's nothing to choose from
             (film, length) = (nil, nil)
@@ -672,7 +674,7 @@ extension Watching {
             works = (height, audio)
             if let pickedSubs {
                 show(subtitles: film.info.subs.first { $0.label == pickedSubs }?.id ?? "")
-            } else if option("library.subs", unset: false) || UIAccessibility.isClosedCaptioningEnabled {
+            } else if option("library.subs", unset: false) || Spoken.wantsCaptions {
                 show(subtitles: Watching.firstSubtitles(film.info.subs, language: Watching.language)?.id ?? "")
             }
         }
@@ -1090,9 +1092,9 @@ extension Watching {
                 session?.wentQuiet()
                 giveUp(why.localizedDescription)
             } else if film == nil, copy != nil {
-                giveUp("This iPhone can't play this video without your Nasby.")
+                giveUp("This \(ThisDevice.name) can't play this video without your Nasby.")
             } else {
-                giveUp("This iPhone can't play this video." + (why.map { " (\($0.localizedDescription))" } ?? ""))
+                giveUp("This \(ThisDevice.name) can't play this video." + (why.map { " (\($0.localizedDescription))" } ?? ""))
             }
         }
 
@@ -1153,22 +1155,28 @@ extension Watching {
                 tv = nil
                 return
             }
+            #if os(iOS)
             let screen = AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }
             tv = screen?.portName ?? "your TV"
+            #else
+            tv = "your TV"
+            #endif
         }
 
         // MARK: The next episode
 
         private func countDown() {
+            #if os(iOS)
             if UIApplication.shared.applicationState == .background {
                 // With the app left, the next one starts by itself only where this one was watched:
                 // in the small window, or on a TV. "Next" is there on coming back
                 guard isWatchedElsewhere else { return }
                 stayAwake()
             }
+            #endif
             counting?.cancel()
             // Longer for those who look for "Stop here" by listening or with a switch
-            let wait = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning ? 20 : 8
+            let wait = Spoken.isVoiceOverOn || Spoken.isSwitchControlOn ? 20 : 8
             left = wait
             if let next { AccessibilityNotification.Announcement("Next in \(wait) seconds: \(next.line)").post() }
             counting = Task { [weak self] in
@@ -1178,7 +1186,9 @@ extension Watching {
                     self?.left = left - 1
                 }
                 // The iPhone may have been locked with the small window on it
+                #if os(iOS)
                 if UIApplication.shared.applicationState == .background { self?.wentAway() }
+                #endif
                 if self?.left != nil { self?.playNext() }
             }
         }
@@ -1202,14 +1212,18 @@ extension Watching {
         /// Between two episodes nothing plays, and iOS would put the app to sleep behind the small
         /// window before the next one starts. This asks it for the moment that takes.
         private func stayAwake() {
+            #if os(iOS)
             guard awake == .invalid else { return }
             awake = UIApplication.shared.beginBackgroundTask { [weak self] in self?.rest() }
+            #endif
         }
 
         private func rest() {
+            #if os(iOS)
             guard awake != .invalid else { return }
             UIApplication.shared.endBackgroundTask(awake)
             awake = .invalid
+            #endif
         }
 
         /// Goes on to the next episode, from its start as the web's player does.
@@ -1318,7 +1332,9 @@ extension Watching {
             guard session != nil, MusicPlayer.shared.current == nil, !MusicPlayer.shared.isAside else { return }
             // iOS takes the sound back only from an app that has nothing left to play
             player?.replaceCurrentItem(with: nil)
+            #if os(iOS)
             Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            #endif
         }
 
         // MARK: What the lock screen shows
@@ -1419,7 +1435,7 @@ extension NasbyClient {
     /// having no ending, and Nasby names some that iOS doesn't know (audio/mp4a-latm for .m4a).
     func asset(_ url: URL, type: String? = nil) -> AVURLAsset {
         var options: [String: Any] = [:]
-        if let c = sessionCookie { options[AVURLAssetHTTPCookiesKey] = [c] }
+        if !sessionCookies.isEmpty { options[AVURLAssetHTTPCookiesKey] = sessionCookies }
         if let type, let mime = Self.mime(type) { options[AVURLAssetOverrideMIMETypeKey] = mime }
         return AVURLAsset(url: url, options: options)
     }

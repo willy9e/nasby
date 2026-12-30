@@ -43,7 +43,7 @@ def test_a_chosen_folder_that_comes_up_empty_keeps_its_copy(cl, there):  # noqa:
 def test_diagnostics_names_nothing_in_a_private_or_a_locked_folder(cl):  # noqa: F811
     """It's made to be sent to somebody else. It listed the folders in an account's private one, four levels deep, and named the files in it that
     couldn't be read; and the last warnings name files from before their folder was locked."""
-    from onenas import db
+    from nasby import db
     assert cl.post("/api/accounts", json={"name": "Vera", "role": "viewer", "password": "a long made-up one"}).status_code == 200
     assert cl.put("/api/settings", json={"exclude_folders": ["Downloads", "Users/Vera/Health/Old", "Vault/will.odt files"]}).status_code == 200
     with db.connect() as c:
@@ -59,7 +59,7 @@ def test_diagnostics_names_nothing_in_a_private_or_a_locked_folder(cl):  # noqa:
         db.set_state(c, "locked_folders", json.dumps(["Vault"]))
         db.set_state(c, "safety_hold", json.dumps({"by": "changes", "at": "2026-12-26T01:00:00+00:00", "text": "12 files got odd names in the last hour (like Vault/will.odt). Check that computer."}))
         for said in ("couldn't read Users/Vera/Health/Blood test.pdf: it's cut off", "couldn't read Vault/the will.odt: took too long", "couldn't read X15/Docs/big one.pdf: took too long"):
-            c.execute("INSERT INTO log_lines (proc, level, name, text) VALUES ('worker', 'WARNING', 'onenas.extract', %s)", (said,))
+            c.execute("INSERT INTO log_lines (proc, level, name, text) VALUES ('worker', 'WARNING', 'nasby.extract', %s)", (said,))
     t = cl.get("/api/diagnostics").text
     assert "couldn't be read: " not in t                                # each part is in it
     assert not [w for w in ("Vera", "Health", "Therapy", "Lawyer", "Divorce", "Blood", "test.pdf", "will.odt") if w in t]
@@ -73,7 +73,7 @@ def test_a_settings_file_brings_the_folder_for_private_ones_to_another_nas(nas):
     """The files were copied there first, and it has accounts already, with nothing in their folders yet: what's private in the file's
     folder is private from then on. But nobody got one in there, and a link of Bob's to the folder around it showed everybody's
     private files, until Nasby started again; typed into Settings, both are seen to at once."""
-    from onenas import config
+    from nasby import config
     x2._account(nas, "Ann"), x2._account(nas, "Bob")
     diary, ann, bob = x2._file("Family/Private/Ann/diary.txt"), x2._signin("Ann"), x2._signin("Bob")
     share = x2._links(bob, "Family")[0]
@@ -91,7 +91,7 @@ def test_sentences_name_the_parts_of_settings_as_they_are_called():
     web = [f"app/web/src/{n}" for n in sorted(os.listdir(os.path.join(ROOT, "app/web/src"))) if n.endswith(".ts")]
     page = src("app/web/src/settings.ts")
     parts = re.findall(r'\["\w+", "([^"]+)", \[', page[page.index("export const SET_GROUPS"):page.index("const OLD_GROUPS")])
-    assert len(parts) == 11 and {"Accounts", "Sharing"} <= set(parts)
+    assert len(parts) == 12 and {"Accounts", "Sharing"} <= set(parts)
     others = ("API Keys", "Calendar", "General", "Developer settings")          # Immich's, an iPhone's, a Mac's and GitHub's own
     for name in ("README.md", ".env.example", *web):
         said = " ".join(line for line in src(name).split("\n") if not line.lstrip().startswith(("//", "/*", "*")))

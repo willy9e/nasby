@@ -141,7 +141,7 @@ extension FilesExtra {
 
     /// What the web says once copies are on the device: all of them, or how many of how many.
     static func kept(_ kept: Int, of all: Int) -> String {
-        kept == all ? "Kept \(kept.formatted()) on this iPhone" : "Kept \(kept.formatted()) of \(all.formatted()) on this iPhone"
+        kept == all ? "Kept \(kept.formatted()) on this \(ThisDevice.name)" : "Kept \(kept.formatted()) of \(all.formatted()) on this \(ThisDevice.name)"
     }
 
     /// Where Nasby is told its public address, which links are made with: in the settings, which are for whoever runs it.
@@ -263,6 +263,7 @@ extension FilesExtra {
         try? FileManager.default.removeItem(at: lockedLooks)
     }
 
+#if os(iOS)
     /// Nasby's mark on a plain page, over the whole app while it's put away. iOS takes a picture of
     /// the app for the app switcher as it goes, and a preview that's open can't be closed in time to
     /// be out of it. A window of its own is over every sheet and preview at once. It goes by itself
@@ -297,6 +298,7 @@ extension FilesExtra {
             window = nil
         }
     }
+#endif
 }
 
 // MARK: - Changes the NAS is still at
@@ -539,7 +541,7 @@ extension FilesExtra {
                     try? await Task.sleep(for: .seconds(2))
                     continue
                 } catch let full as CocoaError where full.code == .fileWriteOutOfSpace {
-                    why = "There's no room left on this iPhone."
+                    why = "There's no room left on this \(ThisDevice.name)."
                     break
                 } catch {
                     why = "\(file.name): \(error.localizedDescription)"
@@ -585,10 +587,10 @@ extension FilesExtra {
                 strip(tall: false) {
                     ProgressView(value: min(Double(keeper.done) + keeper.part, Double(keeper.total)), total: Double(max(keeper.total, 1)))
                         .tint(Theme.shared.fill).frame(width: 60)
-                    words(keeper.total == 1 ? "Keeping 1 file on this iPhone…"
-                                            : "Keeping \(min(keeper.done + 1, keeper.total).formatted()) of \(keeper.total.formatted()) on this iPhone…")
+                    words(keeper.total == 1 ? "Keeping 1 file on this \(ThisDevice.name)…"
+                                            : "Keeping \(min(keeper.done + 1, keeper.total).formatted()) of \(keeper.total.formatted()) on this \(ThisDevice.name)…")
                     button("Stop") { keeper.stop() }
-                        .accessibilityLabel("Stop keeping files on this iPhone")
+                        .accessibilityLabel("Stop keeping files on this \(ThisDevice.name)")
                         .accessibilityIdentifier("browseKeepStop")
                 }
             } else if let outcome = keeper.outcome, keeper.client === session.client {
@@ -701,10 +703,10 @@ extension FilesExtra {
                 .navigationTitle("Share “\(FilesExtra.name(path))”")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     if page.value?.users.isEmpty == false {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") { save() }
+                            BarButton("Save") { save() }
                                 .disabled(chosen.isEmpty || busy)
                                 .accessibilityIdentifier("sharedFolderSave")
                         }
@@ -821,15 +823,15 @@ extension FilesExtra {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if made == nil {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                        ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(busy) }
                         ToolbarItem(placement: .confirmationAction) {
                             if busy { ProgressView() } else {
-                                Button("Make link") { make() }
+                                BarButton("Make link") { make() }
                                     .accessibilityIdentifier("sharedLinkMake")
                             }
                         }
                     } else {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .problem($problem)
@@ -926,16 +928,16 @@ extension FilesExtra {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if made == nil {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                        ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() }.disabled(busy) }
                         ToolbarItem(placement: .confirmationAction) {
                             if busy { ProgressView() } else {
-                                Button("Make link") { make() }
+                                BarButton("Make link") { make() }
                                     .disabled(title.isEmpty)
                                     .accessibilityIdentifier("sharedDropMake")
                             }
                         }
                     } else {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) { BarButton("Done") { dismiss() } }
                     }
                 }
                 .problem($problem)
@@ -1173,7 +1175,7 @@ extension FilesExtra {
                     ShareLink(item: link) { SettingsLabel(title: "Send the link", icon: "square.and.arrow.up") }
                 }
                 Button {
-                    UIPasteboard.general.string = made.url
+                    Clipboard.copy(made.url)
                     copied = true
                 } label: {
                     SettingsLabel(title: copied ? "Copied" : "Copy the link", icon: copied ? "checkmark" : "doc.on.doc")

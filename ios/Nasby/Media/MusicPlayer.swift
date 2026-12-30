@@ -43,6 +43,10 @@ final class MusicPlayer {
     var veilsPicture: Bool { picture != nil && sensitives.veils(current?.sensitive, tapped: showsCover) }
 
     @ObservationIgnored private let player = AVPlayer()
+    #if os(macOS) && DEBUG
+    /// For a long try on a Mac that somebody else sits at.
+    func hush() { player.isMuted = true }
+    #endif
     @ObservationIgnored private var client: NasbyClient?
     @ObservationIgnored private var ready = false
     /// A film is on screen: the lock screen and the headphones' buttons are its, not the music's.
@@ -63,6 +67,9 @@ final class MusicPlayer {
     @ObservationIgnored private var seeking: UUID?
     /// Since when it has been paused, while it is.
     @ObservationIgnored private var paused: Date?
+    /// Paused by somebody here, not by iOS. And a call or an alarm has cut into what was playing.
+    @ObservationIgnored private var held = false
+    @ObservationIgnored private var cutOff = false
     /// When the place was last kept, and the last word to the NAS about it.
     @ObservationIgnored private var kept = Date.now
     @ObservationIgnored private var telling: Task<Void, Never>?
@@ -141,17 +148,21 @@ final class MusicPlayer {
     }
 
     func pause() {
+        held = true
         player.pause()
         follow()
     }
 
     func resume() {
         guard current != nil else { return }
+        (held, cutOff) = (false, false)
         // A song that failed never plays again as it is: it's asked for afresh, from where it had got to
         if problem != nil { return load(index, at: position) }
         catchUp()
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         player.play()
         follow()
     }
@@ -384,6 +395,14 @@ final class MusicPlayer {
                 if let item { self?.failed(item, words) }
             }
         }
+        #if os(iOS)
+        // A call or an alarm stops the player, and nothing but this starts it again
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            MainActor.assumeIsolated { self?.interrupted(type, options) }
+        }
+        #endif
         let remote = MPRemoteCommandCenter.shared()
         remote.playCommand.addTarget { [weak self] _ in Self.answer(self) { $0.resume() } }
         remote.pauseCommand.addTarget { [weak self] _ in Self.answer(self) { $0.pause() } }
@@ -403,6 +422,21 @@ final class MusicPlayer {
             return Self.answer(self) { $0.seek(to: to) }
         }
     }
+
+#if os(iOS)
+    /// iOS may have paused the player before it says why, so a pause of its own just now counts as playing.
+    private func interrupted(_ type: UInt?, _ options: UInt) {
+        switch type.flatMap(AVAudioSession.InterruptionType.init) {
+        case .began:
+            cutOff = !held && (isPlaying || paused.map { Date.now.timeIntervalSince($0) < 2 } == true)
+        case .ended:
+            if cutOff, !held, AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) { resume() }
+            cutOff = false
+        default:
+            break
+        }
+    }
+#endif
 
     /// The lock screen has one button at each side of Play: a book's go a little back and a little on,
     /// music's to the song before and the next.
@@ -463,12 +497,12 @@ final class MusicPlayer {
     /// Why a song isn't playing. A NAS that didn't answer is no fault of the file's, and Play may well
     /// work the next time it's pressed.
     nonisolated static func words(for error: Error?) -> String {
-        guard let error else { return "This iPhone can't play this file." }
+        guard let error else { return "This \(ThisDevice.name) can't play this file." }
         switch (error as? URLError)?.code {
         case .cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet, .timedOut, .cannotFindHost, .dnsLookupFailed:
             return "Your Nasby isn't answering."
         default:
-            return "This iPhone can't play this file. (\(error.localizedDescription))"
+            return "This \(ThisDevice.name) can't play this file. (\(error.localizedDescription))"
         }
     }
 
@@ -539,7 +573,7 @@ struct MiniPlayer: View {
             .footStrip()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniplayer")
-            .sheet(isPresented: $showing, onDismiss: closed) { NowPlaying(closes: $closes) }
+            .bareSheet(isPresented: $showing, onDismiss: closed) { NowPlaying(closes: $closes) }
             // Tapped to show in the full player, the cover is sharp in this strip too, on every page
             .coveredWhenPutAway(music.sensitives.unveils(track.sensitive, tapped: music.showsCover))
         }
@@ -593,7 +627,7 @@ struct Cover: View {
             .overlay(alignment: .bottom) {
                 if veiled, reveal != nil {
                     // As Photos says it, white on a dark strip
-                    Text("Sensitive · tap to show")
+                    Text("Sensitive · \(ThisDevice.tap) to show")
                         .font(.footnote).foregroundStyle(.white)
                         .padding(8)
                         .frame(maxWidth: .infinity)
@@ -636,6 +670,7 @@ struct NowPlaying: View {
                 } label: {
                     glyph("ellipsis")
                 }
+                .ownShape()
                 .accessibilityLabel("More")
             }
             .padding(.horizontal, 10)

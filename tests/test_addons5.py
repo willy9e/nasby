@@ -21,7 +21,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -71,7 +71,7 @@ def test_vehicles(cl):
 
 # ---------------------------------------------------------------- 9. subscriptions
 def test_subscriptions(cl):
-    from onenas import db
+    from nasby import db
     today = date.today()
     # monthly from receipts, with a price rise
     for i, amt in enumerate([15.49, 15.49, 15.49, 17.99]):
@@ -193,7 +193,7 @@ Cook the beef with the onion, fill the tortillas, and serve hot with salsa.
 
 
 def test_recipes(cl):
-    from onenas import db, addons
+    from nasby import db, addons
     a = _file("A5/Recipes/chili.pdf", b"c", text_content=RECIPE)
     b = _file("A5/Recipes/tacos.jpg", b"\xff\xd8t", text_content=RECIPE2)
     _file("A5/Docs/letter.pdf", b"l", text_content="Dear Tyler, the ingredients of a good plan are patience and time.")

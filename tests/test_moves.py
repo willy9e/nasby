@@ -15,7 +15,7 @@ CHILD = """
 import os, sys
 sys.path[:0] = [sys.argv[1], sys.argv[2]]
 import conftest, test_moves
-from onenas import config, db, intake, organize
+from nasby import config, db, intake, organize
 at, do = sys.argv[3], sys.argv[4]
 c = db.connect()
 test_moves.other_drive(lambda k, v: setattr(organize, k, v))
@@ -41,7 +41,7 @@ os._exit(0)
 
 
 def other_drive(put):
-    from onenas import config, organize
+    from nasby import config, organize
     real, top = organize._rename, os.path.join(config.DATA_ROOT, DRIVE) + os.sep
 
     def rename(src, dst):
@@ -60,7 +60,7 @@ def crash(at, do):
 @pytest.fixture
 def nas(monkeypatch):
     reset_db()
-    from onenas import config, db, organize
+    from nasby import config, db, organize
     db.init()
     config.invalidate()
     shutil.rmtree(config.DATA_ROOT, ignore_errors=True)
@@ -71,7 +71,7 @@ def nas(monkeypatch):
 
 
 def full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -97,13 +97,13 @@ def path_of(c, i):
 def tidy(c):
     """Nothing half-done is left: no note, no partial copy."""
     assert not c.execute("SELECT * FROM moving").fetchall()
-    from onenas import config
-    left = [n for _, ds, fs in os.walk(config.DATA_ROOT) for n in ds + fs if n.startswith(".onenas-")]
+    from nasby import config
+    left = [n for _, ds, fs in os.walk(config.DATA_ROOT) for n in ds + fs if n.startswith(".nasby-")]
     assert not left
 
 
 def test_to_another_drive_and_back(nas):
-    from onenas import organize
+    from nasby import organize
     i = put(nas, "A/x.txt")
     os.chmod(full("A/x.txt"), 0o640)
     assert organize.move(nas, "A/x.txt", f"{DRIVE}/B/x.txt", item_id=i, batch="b1") == f"{DRIVE}/B/x.txt"
@@ -119,7 +119,7 @@ def test_to_another_drive_and_back(nas):
 
 
 def test_a_copy_that_differs_keeps_the_original(nas, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     i = put(nas, "A/x.txt")
     monkeypatch.setattr(organize, "_digest", lambda p: "something else")
     with pytest.raises(organize.MoveError, match="didn't match"):
@@ -134,7 +134,7 @@ def test_a_copy_that_differs_keeps_the_original(nas, monkeypatch):
 
 
 def test_a_file_that_changes_meanwhile_stays(nas, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     put(nas, "A/x.txt")
     real = organize._digest
 
@@ -150,7 +150,7 @@ def test_a_file_that_changes_meanwhile_stays(nas, monkeypatch):
 
 
 def test_a_full_drive_keeps_the_original(nas, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     put(nas, "A/x.txt")
 
     def full_up(*a):
@@ -163,7 +163,7 @@ def test_a_full_drive_keeps_the_original(nas, monkeypatch):
 
 
 def test_an_original_that_cant_be_removed_isnt_doubled(nas, monkeypatch):
-    from onenas import organize
+    from nasby import organize
     put(nas, "A/x.txt")
     real = os.unlink
 
@@ -180,7 +180,7 @@ def test_an_original_that_cant_be_removed_isnt_doubled(nas, monkeypatch):
 
 @pytest.mark.parametrize("to", ["B/x.txt", f"{DRIVE}/x.txt"])
 def test_never_over_something_else(nas, monkeypatch, to):
-    from onenas import organize
+    from nasby import organize
     put(nas, "A/x.txt"), put(nas, to, "another")
     two = to.replace("x.txt", "x (2).txt")
     assert organize.move(nas, "A/x.txt", to) == two and read(to) == "another" and read(two) == "hello"
@@ -225,7 +225,7 @@ def test_folders_trash_and_back_through_the_pages(nas):
 
 # ---------------------------------------------------------------- cut short
 def test_a_crash_before_or_while_copying_changes_nothing(nas):
-    from onenas import organize
+    from nasby import organize
     i = put(nas, "A/x.txt")
     for at in ("before", "copying"):
         crash(at, f"organize.move(c, 'A/x.txt', '{DRIVE}/x.txt', item_id={i})")
@@ -237,7 +237,7 @@ def test_a_crash_before_or_while_copying_changes_nothing(nas):
 
 
 def test_a_crash_after_the_move_is_recorded(nas):
-    from onenas import organize, scanner
+    from nasby import organize, scanner
     i, u, q = put(nas, "A/x.txt"), put(nas, "A/u.txt"), put(nas, "A/q.txt")
     f = put(nas, "F/in/f.txt")
     nas.execute("UPDATE items SET summary = 'mine' WHERE id = %s", (i,))
@@ -265,7 +265,7 @@ def test_a_crash_after_the_move_is_recorded(nas):
 
 
 def test_when_both_or_neither_are_there_nothing_is_touched(nas):
-    from onenas import organize
+    from nasby import organize
     i = put(nas, "A/x.txt")
     crash("both", f"organize.move(c, 'A/x.txt', '{DRIVE}/x.txt', item_id={i})")
     assert organize.recover(nas) == 1
@@ -279,7 +279,7 @@ def test_when_both_or_neither_are_there_nothing_is_touched(nas):
 
 
 def test_a_folder_cut_short_while_the_originals_go(nas):
-    from onenas import organize
+    from nasby import organize
     ids = [put(nas, f"F/{n}.txt", n) for n in "abc"]
     crash("halfway", f"organize.move(c, 'F', '{DRIVE}/F', 'folder')")
     left = [n for n in "abc" if os.path.exists(full(f"F/{n}.txt"))]
@@ -290,7 +290,7 @@ def test_a_folder_cut_short_while_the_originals_go(nas):
 
 
 def test_a_move_still_running_is_left_alone(nas, monkeypatch):
-    from onenas import db, organize
+    from nasby import db, organize
     i = put(nas, "A/x.txt")
     real, seen = organize._transfer, []
 
@@ -305,7 +305,7 @@ def test_a_move_still_running_is_left_alone(nas, monkeypatch):
 
 
 def test_a_drive_that_isnt_there_is_waited_for(nas, monkeypatch):
-    from onenas import organize, storage
+    from nasby import organize, storage
     i = put(nas, "A/x.txt")
     crash("moved", f"organize.move(c, 'A/x.txt', '{DRIVE}/x.txt', item_id={i})")
     monkeypatch.setattr(storage, "offline", lambda c: [DRIVE])
@@ -317,7 +317,7 @@ def test_a_drive_that_isnt_there_is_waited_for(nas, monkeypatch):
 # ---------------------------------------------------------------- originals of searchable PDFs
 @pytest.mark.parametrize("target", ["Scans/a.pdf", "Scans/b.pdf"])
 def test_an_original_goes_back_if_its_replacement_never_came(nas, target):
-    from onenas import organize
+    from nasby import organize
     i = put(nas, "Scans/a.pdf", "scan")
     aside = f"with organize.set_aside(c, 'Scans/a.pdf', '_originals/Scans/a.pdf', '{target}'):\n    "
     with pytest.raises(OSError):
@@ -332,7 +332,7 @@ def test_an_original_goes_back_if_its_replacement_never_came(nas, target):
     assert organize.recover(nas) == 1 and read(target) == "searchable" and read("_originals/Scans/a.pdf") == "scan"
     v = nas.execute("SELECT * FROM conversions").fetchone()
     assert v["path"] == target and v["original"] == "_originals/Scans/a.pdf"
-    from onenas import intake
+    from nasby import intake
     assert intake.restore(nas, v["id"]) == "Scans/a.pdf" and read("Scans/a.pdf") == "scan"
     assert read(f"_to_delete/{target}") == "searchable"
     assert nas.execute("SELECT restored_at FROM conversions").fetchone()["restored_at"]

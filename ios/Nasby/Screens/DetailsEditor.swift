@@ -94,7 +94,7 @@ struct DetailsEditor: View {
                     Text("Tags")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("A comma or Return adds a tag. Tap one to take it off.")
+                        Text("A comma or Return adds a tag. \(ThisDevice.Tap) one to take it off.")
                         if item.locked == true {
                             Text("You've edited this file, so the AI won't overwrite its tags or category.")
                         }
@@ -106,14 +106,14 @@ struct DetailsEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     // Cancel, like a swipe down, doesn't throw away what was typed without asking
-                    Button("Cancel") { if changed { discarding = true } else { dismiss() } }
+                    BarButton("Cancel") { if changed { discarding = true } else { dismiss() } }
                         // On the button itself: iOS draws the question beside what it's attached to
                         .confirmationDialog("Discard your changes?", isPresented: $discarding, titleVisibility: .visible) {
                             Button("Discard changes", role: .destructive) { dismiss() }
                             Button("Keep editing", role: .cancel) {}
                         }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(working) }
+                ToolbarItem(placement: .confirmationAction) { BarButton("Save") { save() }.disabled(working) }
             }
             .problem($problem)
             .onAppear(perform: fill)

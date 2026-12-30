@@ -1,6 +1,6 @@
 import Foundation
 
-// Nasby's own updates, its restart, and the programs it works with (app/onenas/updates.py). A small
+// Nasby's own updates, its restart, and the programs it works with (app/nasby/updates.py). A small
 // updater on the NAS does the work: the app asks for it, and reads how it's going.
 
 extension NasbyClient {
@@ -13,6 +13,8 @@ extension NasbyClient {
     func installUpdate() async throws { try await act("/api/updates/apply") }
     /// Restarts Nasby's own pages, worker and inbox. It answers first, and is gone a moment later.
     func restartNasby() async throws { try await act("/api/updates/restart") }
+    /// Gives Nasby's folder on the NAS its new name. That's asked for, not waited for: `updates()` says how it goes.
+    func renameFolder() async throws { try await act("/api/updates/rename") }
     /// Fetches the programs Nasby works with afresh, now.
     func refreshTools() async throws -> Updates.Tools { try await ask("/api/updates/system", ["now": .b(true)]) }
     /// Whether they're fetched afresh about once a month, or only when asked for.
@@ -33,6 +35,20 @@ struct Updates: Codable, Sendable {
         var auto: Bool
         /// When that last worked.
         var done: String?
+        var state: String?
+        var message: String?
+
+        var isBusy: Bool { state == "queued" || state == "running" }
+    }
+    /// An install from before that still has the old name on the NAS, and how giving it the new one goes. Only the owner is told, and
+    /// only by a server that can do it.
+    struct Rename: Codable, Sendable {
+        var folder: String
+        /// Other containers that use that folder: the person changes those.
+        var apps: [String]?
+        /// The person's own docker-compose.override.yml names it, and is changed along.
+        var override: Bool?
+        /// "queued", "running" or "failed", and empty before.
         var state: String?
         var message: String?
 
@@ -62,6 +78,7 @@ struct Updates: Codable, Sendable {
     var repo: String?
     var branch: String?
     var system: Tools?
+    var rename: Rename?
     /// Only in the answer to asking GitHub.
     var check: Check?
 
@@ -100,7 +117,7 @@ extension Updates {
         }
     }
 
-    /// What the build's own lines tell: "#12 [web 4/9] RUN …", "#12 DONE 3.1s", "Container onenas-web-1  Started".
+    /// What the build's own lines tell: "#12 [web 4/9] RUN …", "#12 DONE 3.1s", "Container nasby-web-1  Started".
     private struct Build {
         /// The highest step it has named so far.
         var steps = 0

@@ -1,7 +1,7 @@
 import Foundation
 
 // Copies kept somewhere that isn't the NAS, as the web app's Settings has them under Backups:
-// Nasby's own backups sent off-site (app/onenas/offsite.py), the folders of files that go there too
+// Nasby's own backups sent off-site (app/nasby/offsite.py), the folders of files that go there too
 // (offsite_files.py), and the one file of settings to keep or to load (configbackup.py). The NAS
 // answers whoever runs Nasby. Trying the storage, putting files back and loading settings are the owner's.
 
@@ -126,7 +126,7 @@ struct SettingsFilePlan: Decodable, Sendable, Equatable {
 
     /// When the file was made and by which Nasby, as the file itself says: anything may stand there.
     var made: J?
-    var onenas: J?
+    var nasby: J?
     /// It has passwords and keys in it, locked with a passphrase.
     var hasSecrets: Bool?
     /// The passphrase that was sent along opens them.
@@ -225,11 +225,12 @@ extension NasbyClient {
         let (data, http) = try await send(req)
         try Self.check(http, data)
         // It's kept for the day the NAS is gone: what isn't a settings file is better not kept as one
-        guard (try? Self.decoder.decode(Marked.self, from: data))?.format == "onenas-settings" else { throw APIError.notNasby }
+        let format = (try? Self.decoder.decode(Marked.self, from: data))?.format
+        guard format == "nasby-settings" || format == Before.settingsFormat else { throw APIError.notNasby }
         return SettingsFile(name: Self.fileName(in: http.value(forHTTPHeaderField: "Content-Disposition")), data: data)
     }
 
-    /// The name a reply wants its file kept under (`attachment; filename="onenas-settings-2026-12-24.json"`),
+    /// The name a reply wants its file kept under (`attachment; filename="nasby-settings-2026-12-24.json"`),
     /// without what a file's name can't have. A reply that names none gets the web app's name for it.
     static func fileName(in disposition: String?, orElse unnamed: String = "nasby-settings.json") -> String {
         guard let disposition, let start = disposition.range(of: "filename=\""),
@@ -245,7 +246,8 @@ extension NasbyClient {
     func settingsFilePlan(_ file: String, replace: Bool, passphrase: String = "") async throws -> SettingsFilePlan {
         // The file is private, and its passphrase more so: neither is for somebody else's device
         try await knock(again: !passphrase.isEmpty)
-        return try await ask("/api/config-backup/preview", .o(Self.settingsFileBody(file, replace: replace, passphrase: passphrase)))
+        let reply: PlanReply = try await ask("/api/config-backup/preview", .o(Self.settingsFileBody(file, replace: replace, passphrase: passphrase)))
+        return reply.plan
     }
 
     /// Loads a settings file into this Nasby, as `settingsFilePlan` said it would. The NAS wants the
@@ -274,6 +276,16 @@ private struct Nights: Decodable {
 
 private struct PutBackBegun: Decodable {
     var to: String?
+}
+
+/// The plan, with the file's version also where it's under the name from before the rename.
+private struct PlanReply: Decodable {
+    var plan: SettingsFilePlan
+
+    init(from decoder: Decoder) throws {
+        plan = try SettingsFilePlan(from: decoder)
+        plan.nasby = try plan.nasby ?? Before.Made(from: decoder).version
+    }
 }
 
 /// Every settings file says that it is one.

@@ -7,10 +7,11 @@ import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
 import { $, $$, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, localDay, need, toast } from "./dom";
 import { wireDrag } from "./menu-settings";
+import { signedInAnew } from "./push";
 import { askAnyway } from "./prefs";
 import { go, isOwner, parseHash, runsIt } from "./router";
 import { askPassword, passkeysHTML, showCodes } from "./security";
-import { SET_SUB, STEP_LABEL, WZ } from "./settings";
+import { PRIVACY, SET_SUB, STEP_LABEL, WZ } from "./settings";
 import { nameFor } from "./signin-name";
 import { S, onPage, sameAddress, view } from "./state";
 
@@ -80,7 +81,7 @@ export async function viewMe() {
   S.prefTarget = null;
   const part = (p: string, inner: string) => `<section class="card" style="padding:18px;margin-bottom:16px"><h3 class="wsech">${STEP_LABEL[p]}</h3><p class="muted small wsecsub">${SET_SUB[p]}</p>${inner}</section>`;
   view().innerHTML = `<div style="max-width:640px"><h2>Your account</h2>${youHTML()}${mayHTML(need(mine).me)}
-    ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<button data-act="signOut">Sign out</button></div>`;
+    ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<div class="row"><button data-act="signOut">Sign out</button><span class="small muted right">${PRIVACY}</span></div></div>`;
   wireDrag();
 }
 
@@ -110,6 +111,7 @@ function meMenu() {
   m.innerHTML = `${me ? `<div class="mewho">${face(me.name)}<div><b>${esc(me.name)}</b><div class="small muted">${LEVEL[me.level]}</div></div></div>` : ""}
     ${runsIt() ? to("#/settings", "gear", "Settings", at.route === "settings" && at.rest !== "accounts") : ""}
     ${to(runsIt() ? "#/settings/accounts" : "#/me", "user", "Your account", at.route === "me" || at.rest === "accounts")}
+    ${runsIt() ? "" : to("#/settings/notifications", "bell", "Notifications", at.route === "settings")}
     <button data-act="themeMenu">${icon("palette")}Appearance</button>
     <button data-act="signOut">${icon("logout")}Sign out</button>`;
   $(".top-actions").appendChild(m); $("#meBtn").setAttribute("aria-expanded", "true");
@@ -245,7 +247,7 @@ export const actions = {
   mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too." : "Your other browsers are signed out."}</p>`, "Change password", async f => {
     const pw = twice(f), owner = need(mine).me.owner;
     await api(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
-    toast(owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.", 4000); await mineAgain(); }); },
+    toast(owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.", 4000); void signedInAnew(); await mineAgain(); }); },
   me2fa: () => guard(async () => {
     const pw = await askPassword("Turn on two-step sign-in"); if (!pw) return;
     const here = sameAddress("over"), r = await api<{ qr: string; secret: string }>("/api/me/2fa/start", { method: "POST", body: { password: pw } });

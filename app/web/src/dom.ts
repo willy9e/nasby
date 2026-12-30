@@ -39,10 +39,10 @@ export const fmtDateTime = (d: string | number | Date | null | undefined): strin
 
 export const isPhone = () => matchMedia("(max-width:820px)").matches;
 
-// Saved in the browser. Before 0.1.0 the keys started with "hub.", so those are still read.
+// Saved in the browser (what was saved under older names is carried over first: before.ts).
 export function ls(k: string): string | null;
 export function ls(k: string, v: string): void;
-export function ls(k: string, v?: string): string | null | void { try { if (v === undefined) return localStorage.getItem("onenas." + k) ?? localStorage.getItem("hub." + k); localStorage.setItem("onenas." + k, v); } catch { return null; } }
+export function ls(k: string, v?: string): string | null | void { try { if (v === undefined) return localStorage.getItem("nasby." + k); localStorage.setItem("nasby." + k, v); } catch { return null; } }
 
 export const debounce = <A extends unknown[]>(fn: (...a: A) => unknown, ms: number) => {
   let t: ReturnType<typeof setTimeout> | undefined;
@@ -53,16 +53,22 @@ export const dirOf = (p: string) => p.includes("/") ? p.slice(0, p.lastIndexOf("
 
 export interface ApiOpts { method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH"; body?: unknown; headers?: Record<string, string> }
 
+/** Told apart from a refusal by its kind: a page that got no answer is opened again by itself (pageload.ts) */
+export class NoAnswer extends Error {}
+
+/** This account may not have that: what a page kept of it goes (status.ts) */
+export class Refused extends Error {}
+
 /** For fetch(…).catch(noAnswer), here and in a page that asks the NAS by itself. A request that gets no answer at all (the NAS is restarting,
  *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
-export const noAnswer = (): never => { throw new Error("The NAS didn't answer. Check the connection and try again."); };
+export const noAnswer = (): never => { throw new NoAnswer("The NAS didn't answer. Check the connection and try again."); };
 
 /** Calls Nasby's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
 export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const body = opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
-  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new Error(m); }
+  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
   return (await r.json()) as T;
 }
 
@@ -180,6 +186,7 @@ export const ICONS: Record<string, string> = {
   book: '<path d="M12 6.5C10 5 7 4.5 3 5v13.5c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5V20"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5"/>',
   shelf: '<path d="M4 4v16M8 4v16M12 4v16M4 20h17M4 4h8"/><path d="m15.5 5.5 4.5 14"/>',
+  bot: '<rect x="4.5" y="8.5" width="15" height="11" rx="3"/><path d="M12 8.5V5M9.5 13v1.5M14.5 13v1.5M2 13v2.5M22 13v2.5"/><circle cx="12" cy="3.8" r="1.2"/>',
   wand: '<path d="m4 20 11-11"/><path d="M15 4v3M19 8h-3M18.5 4.5 17 6M20 12v2M9 3v2"/>',
   pen: '<path d="M4 20c2-5 4-9 6-9s0 5 2 5 3-3 4-3 1 2 4 2"/><path d="M4 20h16"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',

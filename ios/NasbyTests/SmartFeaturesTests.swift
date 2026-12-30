@@ -58,7 +58,7 @@ final class SmartFeaturesTests: XCTestCase {
     private static let meaningBytes: Int64 = 137_527_800
     private static let picturesBytes: Int64 = 153_621_508
 
-    /// What the NAS says of one of them, as app/onenas/meaning.py and pictures.py write it.
+    /// What the NAS says of one of them, as app/nasby/meaning.py and pictures.py write it.
     private static func reply(on: Bool = false, ready: Bool = false, downloading: Bool = false, percent: Int? = nil,
                               error: String? = nil, left: Int? = nil, bytes: Int64 = meaningBytes) -> String {
         """
@@ -83,7 +83,7 @@ final class SmartFeaturesTests: XCTestCase {
     private static func said(_ body: String) -> Reply { (200, body) }
     /// What FastAPI says at an address it doesn't know: an older Nasby, which hasn't got the route.
     private static let notFound: Reply = (404, #"{"detail": "Not Found"}"#)
-    /// What the NAS says to an account that isn't the owner's (the Guard in app/onenas/api.py).
+    /// What the NAS says to an account that isn't the owner's (the Guard in app/nasby/api.py).
     private static let notTheOwner: Reply = (403, #"{"detail": "Your account can't do that. Ask the owner."}"#)
     private static let busy: Reply = (500, #"{"detail": "The database is busy"}"#)
 
@@ -410,7 +410,7 @@ final class SmartFeaturesTests: XCTestCase {
         for owner in [true, false] {
             XCTAssertEqual(SmartFeaturesView.note(for: .missing, runsIt: owner), "Your Nasby doesn't have this yet. It comes with an update.")
             XCTAssertEqual(SmartFeaturesView.note(for: .refused, runsIt: owner), "This account can't see whether it's on. The owner can.")
-            XCTAssertEqual(SmartFeaturesView.note(for: .unread, runsIt: owner), "Couldn't be read just now. Pull down to try again.")
+            XCTAssertEqual(SmartFeaturesView.note(for: .unread, runsIt: owner), "Couldn't be read just now. \(ThisDevice.PullDown) to try again.")
         }
         XCTAssertEqual(SmartFeaturesView.ownersWords(), "Smart features are the owner's to turn on and off.")
         XCTAssertTrue(SmartFeaturesView.behindWords.hasPrefix("Couldn't be read just now: this is from before."))

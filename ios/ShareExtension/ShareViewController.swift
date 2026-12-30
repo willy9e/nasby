@@ -18,7 +18,7 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = UIColor(Theme.bg)
 
         let page = ShareView(model: model, again: { [weak self] in self?.send() }, close: { [weak self] in self?.finish() })
-        let host = UIHostingController(rootView: page)
+        let host = UIHostingController(rootView: page.scrollIndicators(.never))
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -125,7 +125,7 @@ final class ShareModel {
                 // The key was removed on the NAS. The app makes a new one the next time it's opened, or has
                 // while this was on its way: somebody else may have signed in.
                 if SharedStore().sending?.key == sending.key { SharedStore().sending = nil }
-                return stage = .failed("This iPhone's key for sending was removed on the NAS. Open Nasby to set it up again.", again: false)
+                return stage = .failed("This \(ThisDevice.name)'s key for sending was removed on the NAS. Open Nasby to set it up again.", again: false)
             } catch let folder as IsFolder {
                 // Another try wouldn't make a file of it, so it isn't kept for one
                 failures.append(folder.localizedDescription)
@@ -145,7 +145,7 @@ final class ShareModel {
         }
     }
 
-    private static let notThere = "Your Nasby isn't answering. It may be off, or this iPhone may be away from home without Tailscale."
+    private static let notThere = "Your Nasby isn't answering. It may be off, or this \(ThisDevice.name) may be away from home without Tailscale."
 
     private static func isThere(_ client: NasbyClient, again: Bool) async -> Bool { (try? await client.knock(again: again)) != nil }
 

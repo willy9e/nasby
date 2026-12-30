@@ -1,6 +1,6 @@
 import Foundation
 
-// What Nasby sends back, as the app reads it. The full shapes are in app/onenas/schemas.py.
+// What Nasby sends back, as the app reads it. The full shapes are in app/nasby/schemas.py.
 // Nearly everything is optional: lists send some of a file's fields, and an older or newer
 // Nasby may leave one out or add one.
 
@@ -99,6 +99,8 @@ struct ServerConfig: Codable, Sendable {
     var addons: [AddonOn]?
     /// The other drives in the NAS, by the names of their folders at the top.
     var drives: [String]?
+    /// The NAS sends notifications to phones. Older ones don't say.
+    var push: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String
@@ -125,7 +127,9 @@ struct ServerConfig: Codable, Sendable {
 
     /// Whether the NAS runs this Nasby or a later one ("0.23.18"). One whose version isn't a number (made
     /// from the source by hand) is taken for the newest.
-    func isAtLeast(_ wanted: String) -> Bool {
+    func isAtLeast(_ wanted: String) -> Bool { Self.isAtLeast(version, wanted) }
+
+    static func isAtLeast(_ version: String, _ wanted: String) -> Bool {
         func parts(_ text: String) -> [Int]? {
             let all = text.drop { $0 == "v" }.prefix { $0.isNumber || $0 == "." }.split(separator: ".").map { Int($0) }
             return all.isEmpty || all.contains(nil) ? nil : all.compactMap { $0 }

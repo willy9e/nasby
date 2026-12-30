@@ -6,7 +6,9 @@ import Foundation
 /// as a `Cookie` header. No `Origin` header is ever sent: Nasby refuses changes that carry one from
 /// another site.
 final class NasbyClient: Sendable {
-    static let cookieName = "onenas_session"
+    static let cookieName = "nasby_session"
+    /// The session goes under both names: a NAS from before the rename knows the old one.
+    static let cookieNames = [cookieName, Before.cookieName]
 
     /// Another only once the NAS has sent on to https: see `answeringAddress`.
     var base: URL { baseBox.value }
@@ -19,6 +21,8 @@ final class NasbyClient: Sendable {
     private let patience: TimeInterval
     private let tokenBox: Locked<String?>
 
+    /// The NAS sent a setting or an option under its name from before the rename, so that's what it's saved as.
+    let hasOldSettings = Locked(false), hasOldOptions = Locked(false)
     /// An option that was just changed is on its way to the NAS.
     let sendsOptions = Locked(false)
     /// The owner's new password is on its way to the NAS. For that it signs everybody out, this iPhone too, and only then answers with a new sign-in.
@@ -60,7 +64,7 @@ final class NasbyClient: Sendable {
 
     static let userAgent: String = {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return "Nasby-iOS/\(v)"
+        return "Nasby-iOS/\(v)" + (ThisDevice.isPad ? " (iPad)" : ThisDevice.isMac ? " (Mac)" : "")
     }()
 
     /// Turns what a person types ("192.168.1.10:8484", "nas.local", "https://nas.example.com/") into
@@ -163,12 +167,18 @@ final class NasbyClient: Sendable {
 
     static func sessionToken(in http: HTTPURLResponse) -> String? {
         guard let url = http.url, let fields = http.allHeaderFields as? [String: String] else { return nil }
-        return HTTPCookie.cookies(withResponseHeaderFields: fields, for: url).first { $0.name == cookieName }?.value
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+        return cookieNames.lazy.compactMap { name in cookies.first { $0.name == name }?.value }.first
     }
 
     // ---------------------------------------------------------------- reading
 
-    func config() async throws -> ServerConfig { try await get("/api/config") }
+    func config() async throws -> ServerConfig {
+        var config: ServerConfig = try await get("/api/config")
+        config.ui = config.ui.map(heard(options:))
+        config.uiLocked = config.uiLocked.map(heard(options:))
+        return config
+    }
     func sidebar() async throws -> Sidebar { try await get("/api/sidebar") }
     func suggestionGroups() async throws -> SuggestionGroups { try await get("/api/suggestions/groups") }
 
@@ -210,14 +220,19 @@ final class NasbyClient: Sendable {
     /// anything else read as bytes.
     func authorized(_ url: URL) -> URLRequest {
         var req = URLRequest(url: url)
-        if let token { req.setValue("\(Self.cookieName)=\(token)", forHTTPHeaderField: "Cookie") }
+        if let token { req.setValue(Self.cookieNames.map { "\($0)=\(token)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
         return req
     }
 
     /// The session as a cookie, for `AVURLAsset`'s `AVURLAssetHTTPCookiesKey`.
-    var sessionCookie: HTTPCookie? {
-        guard let token, let host = base.host else { return nil }
-        return HTTPCookie(properties: [.name: Self.cookieName, .value: token, .domain: host, .path: "/"])
+    var sessionCookies: [HTTPCookie] {
+        guard let token, let host = base.host else { return [] }
+        return Self.cookieNames.compactMap { HTTPCookie(properties: [.name: $0, .value: token, .domain: host, .path: "/"]) }
+    }
+
+    /// What the NAS says a file it sent was like, by which it tells whether it has changed since.
+    static func state(in reply: HTTPURLResponse) -> String? {
+        reply.value(forHTTPHeaderField: "X-Nasby-State") ?? reply.value(forHTTPHeaderField: Before.state)
     }
 
     func data(_ url: URL) async throws -> Data {
@@ -259,45 +274,131 @@ final class NasbyClient: Sendable {
         do {
             var req = asking ?? authorized(url)
             if sparing { (req.allowsExpensiveNetworkAccess, req.allowsConstrainedNetworkAccess) = (false, false) }
-            let (bytes, http) = try await bytes(for: req)
-            if !(200..<300).contains(http.statusCode) {
-                // Not the file but why there isn't one, in a few words
-                var why = Data()
-                for try await byte in bytes.prefix(1 << 12) { why.append(byte) }
-                try Self.check(http, why)
-            }
-            answered?(http)
-            let total = size ?? (http.expectedContentLength > 0 ? http.expectedContentLength : nil)
-            let tmp = (folder ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
-            FileManager.default.createFile(atPath: tmp.path, contents: nil)
-            let out = try FileHandle(forWritingTo: tmp)
-            defer { try? out.close() }
-            do {
-                var buffer = Data(capacity: 1 << 16)
-                var done: Int64 = 0
-                var told = 0.0
-                for try await byte in bytes {
-                    buffer.append(byte)
-                    if buffer.count >= 1 << 16 {
-                        try out.write(contentsOf: buffer)
-                        done += Int64(buffer.count)
-                        buffer.removeAll(keepingCapacity: true)
-                        if let total, total > 0, let progress, Double(done) / Double(total) - told >= 0.02 {
-                            told = Double(done) / Double(total)
-                            await progress(min(told, 1))
-                        }
-                    }
-                }
-                try out.write(contentsOf: buffer)
-            } catch {
-                try? FileManager.default.removeItem(at: tmp)
-                throw error
-            }
-            return tmp
+            return try await receive(req, expecting: size, into: folder, progress: progress, answered: answered)
         } catch let e as URLError {
             if e.code == .cancelled { throw CancellationError() }
             if sparing, e.networkUnavailableReason != nil { throw WaitsForWiFi() }
             throw APIError.unreachable(words(for: e))
+        }
+    }
+
+    /// `download`'s transfer. The answer is looked at first, and only then is what follows let through.
+    private func receive(_ req: URLRequest, expecting size: Int64?, into folder: URL?, progress: (@MainActor @Sendable (Double) -> Void)?,
+                         answered: (@Sendable (HTTPURLResponse) -> Void)?) async throws -> URL {
+        let line = Receiver()
+        let task = session.dataTask(with: req)
+        task.delegate = line
+        // Also when this is called off: there are no more events then, and the transfer is to stop at once
+        defer { task.cancel() }
+        var tmp: URL?, whole = false
+        defer { if let tmp, !whole { try? FileManager.default.removeItem(at: tmp) } }
+        var refused: HTTPURLResponse?, again: URLRequest?
+        var events = line.events.makeAsyncIterator()
+        task.resume()
+        receiving: while let event = await events.next() {
+            switch event {
+            case .answer(let reply, let go):
+                // Said on every way out: unanswered, the transfer would hang on to what it holds
+                var verdict = URLSession.ResponseDisposition.cancel
+                defer { go(verdict) }
+                guard let http = reply as? HTTPURLResponse else { throw APIError.notNasby }
+                if http.statusCode == 401 {
+                    again = try await renewed(req)
+                    if again != nil { break receiving }
+                }
+                if (200..<300).contains(http.statusCode) {
+                    answered?(http)
+                    let file = (folder ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+                    FileManager.default.createFile(atPath: file.path, contents: nil)
+                    tmp = file
+                    line.write(to: try FileHandle(forWritingTo: file), of: size ?? (http.expectedContentLength > 0 ? http.expectedContentLength : nil))
+                } else {
+                    refused = http
+                }
+                verdict = .allow
+            case .progress(let part):
+                await progress?(part)
+            case .ended(let error):
+                // Not the file but why there isn't one, in a few words. Once there's enough of them the rest is cut off.
+                if let error, refused == nil || line.why.count < Receiver.mostWhy { throw error }
+                if let refused { try Self.check(refused, line.why) }
+                guard let tmp else { throw APIError.notNasby }
+                whole = true
+                return tmp
+            }
+        }
+        guard let again else { throw CancellationError() }
+        task.cancel()
+        return try await receive(again, expecting: size, into: folder, progress: progress, answered: answered)
+    }
+
+    /// Writes what a download brings into its file, a piece at a time as it comes. The write is done before the next
+    /// piece is taken, so a slow disk holds the transfer back.
+    private final class Receiver: NSObject, URLSessionDataDelegate {
+        enum Event: Sendable {
+            case answer(URLResponse, @Sendable (URLSession.ResponseDisposition) -> Void)
+            case progress(Double)
+            case ended(Error?)
+        }
+
+        private struct State: Sendable {
+            var file: FileHandle?
+            var total: Int64?
+            var done: Int64 = 0
+            var told = 0.0
+            var why = Data()
+            var failed: Error?
+        }
+
+        static let mostWhy = 1 << 12
+
+        let events: AsyncStream<Event>
+        private let tell: AsyncStream<Event>.Continuation
+        private let state = Locked(State())
+
+        override init() {
+            (events, tell) = AsyncStream.makeStream()
+        }
+
+        /// The first of what was said instead of the file.
+        var why: Data { state.value.why }
+
+        func write(to file: FileHandle, of total: Int64?) {
+            (state.value.file, state.value.total) = (file, total)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+            tell.yield(.answer(response, completionHandler))
+        }
+
+        // The session calls these one after another, so nothing changes the state in between
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            var now = state.value
+            defer { state.value = now }
+            guard let file = now.file else {
+                now.why.append(data.prefix(Self.mostWhy - now.why.count))
+                if now.why.count >= Self.mostWhy { dataTask.cancel() }
+                return
+            }
+            guard now.failed == nil else { return }
+            do {
+                try file.write(contentsOf: data)
+            } catch {
+                now.failed = error
+                return dataTask.cancel()
+            }
+            now.done += Int64(data.count)
+            if let total = now.total, total > 0, Double(now.done) / Double(total) - now.told >= 0.02 {
+                now.told = Double(now.done) / Double(total)
+                tell.yield(.progress(min(now.told, 1)))
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            try? state.value.file?.close()
+            tell.yield(.ended(state.value.failed ?? error))
+            tell.finish()
         }
     }
 
@@ -534,7 +635,9 @@ final class NasbyClient: Sendable {
     func request(_ path: String, _ params: [String: String] = [:], method: String = "GET") -> URLRequest {
         var req = authorized(url(path, params))
         req.httpMethod = method
-        if Self.isAskedByItself, method == "GET" { req.setValue("1", forHTTPHeaderField: "X-OneNAS-By-Itself") }
+        if Self.isAskedByItself, method == "GET" {
+            for header in ["X-Nasby-By-Itself", Before.byItself] { req.setValue("1", forHTTPHeaderField: header) }
+        }
         return req
     }
 
@@ -705,8 +808,8 @@ final class NasbyClient: Sendable {
     /// iOS finds no way to the NAS. It says the same when Nasby may not use the network at home: it asks about that
     /// once, and after a no it just lets nothing through.
     var noNetwork: String {
-        "This iPhone isn't connected to a network."
-            + (isAtHome ? " If it is, allow Nasby in this iPhone's Settings → Apps → Nasby → Local Network." : "")
+        "This \(ThisDevice.name) isn't connected to a network."
+            + (isAtHome ? " If it is, allow Nasby in this \(ThisDevice.name)'s Settings → Apps → Nasby → Local Network." : "")
     }
 
     private func words(for e: URLError) -> String {
@@ -850,7 +953,7 @@ struct SearchQuery: Sendable, Hashable {
         set { tag = newValue.joined(separator: ",") }
     }
 
-    /// The tags or the senders in one line, as the NAS parts them (`_csv` in app/onenas/routes/common.py). One
+    /// The tags or the senders in one line, as the NAS parts them (`_csv` in app/nasby/routes/common.py). One
     /// can hold a comma of its own ("Acme, Inc."): a comma with a space after it, or nothing, is part of the
     /// name, and only a bare one stands between two. A long name is cut to fit when the NAS keeps it, and
     /// what's left can end in a space, so they stay just as they came.

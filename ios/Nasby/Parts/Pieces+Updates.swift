@@ -23,6 +23,10 @@ final class Updating {
     private(set) var began: Date?
     /// Goes up when something was started here: there's news to ask for again.
     private(set) var round = 0
+    /// Nasby's folder got its new name while this page looked on.
+    private(set) var renamed = false
+    /// Since when Nasby has been away because of that.
+    private(set) var away: Date?
     /// The version there was when the update began. Another one means it's done.
     @ObservationIgnored private var before: String?
     /// How long it waits between one look and the next, as a share of what's usual. The tests don't.
@@ -32,7 +36,9 @@ final class Updating {
 
     /// An update is being installed, or the programs are being fetched: Nasby restarts at the end of
     /// either, and nothing else can be started meanwhile.
-    var isBusy: Bool { now?.isBusy == true || now?.system?.isBusy == true || restart == .going }
+    var isBusy: Bool { isGoing || restart == .going }
+    /// Something the NAS says how it's going with.
+    private var isGoing: Bool { now?.isBusy == true || now?.system?.isBusy == true || now?.rename?.isBusy == true }
     /// There is a new version, or word of how installing one went.
     var hasNews: Bool { now.map { $0.available || $0.status?.state != nil } ?? false }
 
@@ -42,9 +48,9 @@ final class Updating {
     func follow(_ session: Session) async {
         guard let client = session.client else { return }
         await ask(client, session)
-        while !Task.isCancelled, session.client === client, let now, now.isBusy || now.system?.isBusy == true {
+        while !Task.isCancelled, session.client === client, let now, isGoing {
             // A few minutes for an update, up to twenty for the programs
-            try? await Task.sleep(for: .seconds((now.isBusy ? 2 : 5) * pace))
+            try? await Task.sleep(for: .seconds((now.system?.isBusy == true && !now.isBusy ? 5 : 2) * pace))
             guard !Task.isCancelled else { return }
             await ask(client, session)
         }
@@ -58,14 +64,20 @@ final class Updating {
         } catch APIError.notSignedIn {
             session.ended(for: client)
         } catch {
-            guard !Task.isCancelled, let now, now.isBusy || now.system?.isBusy == true else { return }
+            guard !Task.isCancelled, let now, isGoing else { return }
             offline = true
+            if now.rename?.isBusy == true, away == nil { away = .now }
             if now.isBusy { furthest = max(furthest, now.progress(offline: true).percent) }
         }
     }
 
     private func take(_ got: Updates, _ session: Session) {
         offline = false
+        away = nil
+        if now?.rename?.isBusy == true, got.rename == nil {
+            renamed = true
+            Task { await session.refreshConfig() }
+        }
         if let before, got.current != before {
             self.before = nil
             var done = got
@@ -109,6 +121,16 @@ final class Updating {
             going.log = nil
             now = going
         }
+        wake()
+        return nil
+    }
+
+    /// Has Nasby's folder on the NAS renamed. Nasby is away for a while, and `follow` waits for it.
+    func rename(_ session: Session) async -> String? {
+        if let problem = await session.attempt({ try await $0.renameFolder() }) { return problem }
+        restart = nil
+        now?.rename?.state = "queued"
+        now?.rename?.message = "Waiting for the updater"
         wake()
         return nil
     }
@@ -478,6 +500,68 @@ enum UpdatePieces {
                 SettingsWarning(text: "Nasby hasn't come back yet. If it stays away, look at the NAS itself.")
             default: EmptyView()
             }
+        }
+    }
+
+    /// An install from before still has the old name on the NAS: its folder, its Docker project and its database get the new one.
+    struct Rename: View {
+        var updating: Updating
+        @Binding var problem: String?
+        @Environment(Session.self) private var session
+
+        var body: some View {
+            if let its = updating.now?.rename {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Rename Nasby's folder").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Nasby's folder, containers and database on your NAS are still called \(its.folder). This gives them the name nasby.")
+                        .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    small(Self.after(its))
+                }
+                .padding(.vertical, 6)
+                let offline = updating.now?.updaterOnline == false
+                let still = offline || updating.isBusy
+                AskingButton(question: "Rename Nasby's folder now?",
+                             detail: "A backup is made first, then Nasby is away for about a minute. If anything goes wrong, it all goes back to how it was.",
+                             yes: "Rename") {
+                    Task { problem = await updating.rename(session) }
+                } label: {
+                    HStack(spacing: 8) {
+                        SettingsLabel(title: its.isBusy ? "Renaming…" : its.state == "failed" ? "Try again" : "Rename", icon: "folder",
+                                      detail: offline ? "Needs the updater, which isn't running on the NAS." : nil)
+                        Spacer(minLength: 8)
+                        if its.isBusy { ProgressView() }
+                    }
+                }
+                .disabled(still)
+                .opacity(still && !its.isBusy ? 0.55 : 1)
+                if its.isBusy {
+                    TimelineView(.periodic(from: .now, by: 5)) { at in small(Self.going(its.message, away: updating.away.map { at.date.timeIntervalSince($0) })) }
+                } else if its.state == "failed", let words = its.message, !words.isEmpty {
+                    SettingsWarning(text: words)
+                }
+            } else if updating.renamed {
+                Label {
+                    Text("Nasby's folder has its new name.").font(.footnote).foregroundStyle(Theme.ink)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
+                }
+            }
+        }
+
+        /// What's left for the person to do, in one piece.
+        nonisolated static func after(_ its: Updates.Rename) -> String {
+            var says: [String] = []
+            if its.override == true { says.append("Your docker-compose.override.yml is changed for you.") }
+            if let apps = its.apps, !apps.isEmpty { says.append("Once it's done, change the old name yourself in \(apps.joined(separator: ", ")).") }
+            says.append("If your NAS's own Docker app lists Nasby as a project, delete that project there afterwards: it keeps the old folder.")
+            return says.joined(separator: " ")
+        }
+
+        /// What it's at, or that Nasby is away because of it, and after ten minutes what to do.
+        nonisolated static func going(_ message: String?, away: TimeInterval?) -> String {
+            guard let away else { return (message?.isEmpty == false ? message! : "Waiting for the updater") + "…" }
+            return away < 600 ? "Nasby is away. This page goes on by itself when it's back."
+                : "Nasby isn't back yet. Restart your NAS: the renaming is finished then, or undone. If Nasby still doesn't come back, run install.sh on the NAS."
         }
     }
 

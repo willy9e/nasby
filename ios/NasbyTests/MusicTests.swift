@@ -12,8 +12,8 @@ final class MusicTests: XCTestCase {
         XCTAssertEqual(MusicPlayer.words(for: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost)), "Your Nasby isn't answering.")
         // A kind of file this iPhone doesn't know, with iOS's own reason
         let kind = NSError(domain: "AVFoundationErrorDomain", code: -11828, userInfo: [NSLocalizedDescriptionKey: "Cannot Open"])
-        XCTAssertEqual(MusicPlayer.words(for: kind), "This iPhone can't play this file. (Cannot Open)")
-        XCTAssertEqual(MusicPlayer.words(for: nil), "This iPhone can't play this file.")
+        XCTAssertEqual(MusicPlayer.words(for: kind), "This \(ThisDevice.name) can't play this file. (Cannot Open)")
+        XCTAssertEqual(MusicPlayer.words(for: nil), "This \(ThisDevice.name) can't play this file.")
     }
 
     func testHowManySongsAnAlbumHas() {

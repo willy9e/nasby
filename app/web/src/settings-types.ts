@@ -1,4 +1,4 @@
-// Made by web/tools/gen_settings.py from app/onenas/config.py. Don't edit by hand.
+// Made by web/tools/gen_settings.py from app/nasby/config.py. Don't edit by hand.
 
 /** A secret setting: the server only says whether it has been filled in. */
 export interface SecretSetting { set: boolean }
@@ -94,8 +94,9 @@ export interface SettingValues {
   media_tabs: string;
   volume_scan: boolean;
   backup_warn_days: number;
-  onenas_url: string;
+  nasby_url: string;
   share_url: string;
+  push_relay: string;
   notify_provider: string;
   notify_url: string;
   notify_token: SecretSetting;

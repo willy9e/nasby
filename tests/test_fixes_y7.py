@@ -19,7 +19,7 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own and nothing kept from the test before."""
     reset_db()
     t = client(addons=())
-    from onenas import config, integrity, memo
+    from nasby import config, integrity, memo
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "TRASH_DAYS", 30)
     monkeypatch.setattr(config, "INTEGRITY_DAYS", 30)
@@ -31,7 +31,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -44,7 +44,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x", days=0, **cols):
     """A file on disk and in the index, read already (with its checksum), first seen `days` ago. Its id."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -56,7 +56,7 @@ def _file(rel, body=b"x", days=0, **cols):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, a)]
 
@@ -68,7 +68,7 @@ def _item(i):
 # ---------------------------------------------------------------- the bit-rot check: a file the disk doesn't give back
 def _cant_read(monkeypatch, *endings):
     """Files on a failing disk: they're there, they open, and reading all of one fails. Undone by the one it gives back."""
-    from onenas import extract
+    from nasby import extract
     real = extract.file_hash
 
     def file_hash(path, size):
@@ -83,7 +83,7 @@ def _drive_gone(monkeypatch, folder, drive=True):
     """A drive that was pulled out while Nasby runs: its folders and files still look as if they were there, and
     nothing on it can be read. Undone by the one it gives back. With drive=False it's a folder on the NAS's own disk
     in which every file is damaged."""
-    from onenas import extract, integrity
+    from nasby import extract, integrity
     real, opened, looks = extract.file_hash, open, os.stat
 
     def file_hash(path, size):
@@ -112,19 +112,19 @@ def _drive_gone(monkeypatch, folder, drive=True):
 
 
 def _check(n=1):
-    from onenas import db, integrity
+    from nasby import db, integrity
     with db.connect() as c:
         return [integrity.run_batch(c) for _ in range(n)]
 
 
 def _a_day_later():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET verify_tried = verify_tried - interval '25 hours'")
 
 
 def _alerts(title):
-    from onenas import db, notify
+    from nasby import db, notify
     with db.connect() as c:
         return [m for m in notify.alerts(c) if m[0] == title]
 
@@ -172,7 +172,7 @@ def test_a_file_that_reads_again_but_isnt_what_it_was_is_a_changed_one(cl, monke
 
 def test_a_drive_pulled_out_in_the_middle_of_a_read_is_passed_over(cl, monkeypatch):
     """Its files aren't damaged: nothing on the drive answers. And they don't keep the check from the other drives."""
-    from onenas import extract
+    from nasby import extract
     for n in range(5):
         _file(f"USB/film{n}.mkv", b"a film %d" % n, days=90)
     mine = _file("Docs/will.txt", b"my last will", days=60)
@@ -197,7 +197,7 @@ def test_a_drive_pulled_out_in_the_middle_of_a_read_is_passed_over(cl, monkeypat
 def test_a_drive_thats_still_gone_the_next_day_is_passed_over_too(cl, monkeypatch):
     """By then each of its files has been tried, and there was no other left to tell by: every one of them became a
     file that can't be read, with an alert for each round of the check."""
-    from onenas import integrity
+    from nasby import integrity
     films = [_file(f"USB/film{n}.mkv", b"a film %d" % n, days=90) for n in range(5)]
     _file("Docs/will.txt", b"my last will", days=60)
     back = _drive_gone(monkeypatch, "USB")
@@ -231,9 +231,9 @@ def test_a_folder_in_which_every_file_is_damaged_is_reported(cl, monkeypatch):
 
 
 @pytest.mark.parametrize("no", [errno.EACCES, errno.EBUSY])
-def test_a_file_onenas_may_not_read_any_more_is_no_sign_of_a_failing_disk(cl, monkeypatch, no):
+def test_a_file_nasby_may_not_read_any_more_is_no_sign_of_a_failing_disk(cl, monkeypatch, no):
     """Its rights were taken away, or it's on another computer's share, where a program has it open."""
-    from onenas import extract
+    from nasby import extract
     will = _file("Docs/will.txt", b"my last will", days=60)
     _file("Docs/list.txt", b"a shopping list", days=50)
     real = extract.file_hash
@@ -265,7 +265,7 @@ def test_the_copy_that_cant_be_read_isnt_the_one_duplicates_keeps(cl, monkeypatc
 
 def test_its_fine_doesnt_settle_a_file_that_still_cant_be_read(cl, monkeypatch):
     """Settled, it would be a good copy again for Duplicates. It's settled when it reads, or when the good copy is back."""
-    from onenas import db, versions
+    from nasby import db, versions
     beach, lease = _file("Docs/beach.jpg", b"\xff\xd8 a day at the beach", days=60), _file("Docs/lease.pdf", b"%PDF-1.4 the lease", days=60)
     with db.connect() as c:
         assert versions.run_batch(c) == 1                       # Nasby keeps a copy of the PDF, and none of the photo
@@ -304,14 +304,14 @@ def _under(rel):
 
 def _ocr(monkeypatch):
     """Every PDF is a scan without text, and making one searchable takes no time."""
-    from onenas import intake
+    from nasby import intake
     monkeypatch.setattr(intake, "pdf_needs_ocr", lambda full: True)
     monkeypatch.setattr(intake, "_ocrmypdf", lambda src, dst, image=False: _write(os.path.relpath(dst, _full("")), b"%PDF-1.7 with text"))
 
 
 def _no_room(monkeypatch):
     """The disk is full at the moment the searchable copy is to get its name. Undone by the one it gives back."""
-    from onenas import organize
+    from nasby import organize
     real = organize.place
 
     def place(tmp, want):
@@ -324,7 +324,7 @@ def test_a_scan_whose_searchable_copy_cant_get_its_place_stays_where_it_was(cl, 
     """The original went to _originals, and then its searchable copy couldn't take its place: the disk was full just
     then. The scan was gone from its folder, and nothing said where it was: no line to put it back by, and the index
     forgot it at the next scan."""
-    from onenas import db, intake, scanner
+    from nasby import db, intake, scanner
     scan = _file("Docs/scan.pdf", b"%PDF-1.4 a scan without text")
     _ocr(monkeypatch)
     room_again = _no_room(monkeypatch)
@@ -347,7 +347,7 @@ def test_a_scan_whose_searchable_copy_cant_get_its_place_stays_where_it_was(cl, 
 
 def test_a_scan_in_the_inbox_stays_there_when_its_searchable_copy_cant_be_saved(cl, monkeypatch):
     """The same for a scan that has just come: it's still in the inbox, as it came, and listed."""
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     monkeypatch.setattr(config, "OCR_INBOX", True)
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
@@ -367,7 +367,7 @@ def test_a_scan_that_cant_go_back_either_is_said_to_be_in_originals(cl, monkeypa
     back, and the hidden folder the copy was made in can't be cleared away, which was all that was said then. The scan is
     kept where it is, and the reason that's shown with the file says where that is. So does the activity log. The index
     doesn't forget the file meanwhile, and once its folder can be written to again the scan goes back there (organize.recover)."""
-    from onenas import db, intake, organize, scanner
+    from nasby import db, intake, organize, scanner
     scan = _file("Docs/scan.pdf", b"%PDF-1.4 a scan without text")
     _ocr(monkeypatch)
 
@@ -394,7 +394,7 @@ def test_a_scan_that_cant_go_back_either_is_said_to_be_in_originals(cl, monkeypa
 
 def test_a_scan_that_went_back_is_still_known_to_a_scan_of_the_nas_that_was_under_way(cl, monkeypatch):
     """The NAS was being looked through just when the scan was in _originals: it isn't forgotten, with its tags."""
-    from onenas import config, db, intake, organize, scanner
+    from nasby import config, db, intake, organize, scanner
     scan = _file("Docs/scan.pdf", b"%PDF-1.4 a scan without text", tags=["rent"])
     _file("Docs/list.txt", b"a shopping list")
     _ocr(monkeypatch)
@@ -420,7 +420,7 @@ def test_a_scan_that_went_back_is_still_known_to_a_scan_of_the_nas_that_was_unde
 
 def _the_next_scan_comes(monkeypatch):
     """Once In/scan.pdf has gone to _originals, there's another one of that name. Over when the function it gives back is called."""
-    from onenas import organize
+    from nasby import organize
     keep = organize._transfer
 
     def slow(src, dst, tmp):
@@ -434,7 +434,7 @@ def _the_next_scan_comes(monkeypatch):
 def test_a_scan_that_goes_back_doesnt_go_over_the_one_that_took_its_name(cl, monkeypatch):
     """A scanner that names every scan the same has put the next one there by the time the first can't be made
     searchable: the first goes back beside it."""
-    from onenas import db, intake, organize
+    from nasby import db, intake, organize
     _write("In/scan.pdf", b"%PDF-1.4 a scan without text")
     _ocr(monkeypatch)
     _no_room(monkeypatch)
@@ -447,7 +447,7 @@ def test_a_scan_that_goes_back_doesnt_go_over_the_one_that_took_its_name(cl, mon
 
 def test_the_next_scan_in_the_inbox_has_its_turn_when_the_one_before_it_couldnt_be_saved(cl, monkeypatch):
     """It has the name of the one that was tried, and was taken for that one: looked at already, and left without text."""
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     monkeypatch.setattr(config, "OCR_INBOX", True)
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
@@ -471,7 +471,7 @@ NEXT = b"%PDF-1.7 the next scan: another page of somebody's"
 def _searchable_before_the_update(rel, original, days=30):
     """A scan that Nasby made searchable `days` ago, when it didn't write down how big the copy was: the copy at
     `rel`, its original kept. The file's id and the conversion's."""
-    from onenas import db
+    from nasby import db
     i = _file(rel, b"%PDF-1.7 with text", days=days)
     made = time.time() - days * 86400
     os.utime(_full(rel), (made - 3, made - 3))                  # written, and then given its place and its line
@@ -486,7 +486,7 @@ def test_the_next_scan_isnt_thrown_out_for_the_original_of_a_copy_from_before_th
     """The copy was taken out of the inbox over the network, and the scanner saved the next scan under its name before
     Nasby looked again: for the index that's the same file. For a copy made since the update its size tells them
     apart. For one from before, "Put the original back" sent the new scan to the Trash."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     doc, conv = _searchable_before_the_update("Inbox/scan.pdf", "Inbox/scan.jpg")
     os.rename(_full("Inbox/scan.pdf"), _full("In/Lease.pdf"))
     _write("Inbox/scan.pdf", NEXT)
@@ -515,7 +515,7 @@ def test_a_copy_from_before_the_update_still_goes_for_its_original(cl):
 
 def test_a_file_older_than_the_copy_isnt_taken_for_it_either(cl):
     """Nor a paper from last year that was put where the copy was, with the date it has: a copy is written when it's made."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     doc, conv = _searchable_before_the_update("Inbox/scan.pdf", "Inbox/scan.jpg")
     os.rename(_full("Inbox/scan.pdf"), _full("In/Lease.pdf"))
     _write("Inbox/scan.pdf", b"%PDF-1.4 last year's tax return")
@@ -529,7 +529,7 @@ def test_a_file_older_than_the_copy_isnt_taken_for_it_either(cl):
 # ---------------------------------------------------------------- the bit-rot check, while a drive is unplugged
 def _films(folder, n=205):
     """A folder of `n` files, in the index and read, there since before every other file."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     for k in range(n):
         _write(f"{folder}/film{k:03}.mkv", b"a film")
     with db.connect() as c:
@@ -539,7 +539,7 @@ def _films(folder, n=205):
 
 
 def _waiting_in_tasks():
-    from onenas import db, tasks
+    from nasby import db, tasks
     with db.connect() as c:
         return tasks._waiting(c)["verify"]
 
@@ -547,7 +547,7 @@ def _waiting_in_tasks():
 def test_an_unplugged_drive_doesnt_hold_up_the_bitrot_check(cl, monkeypatch, tmp_path_factory):
     """A drive's files stay in the index while it's unplugged. To the check each of them was gone, and it didn't note
     that it had looked: they stayed first in line, 200 a round, and no file on another drive got its turn."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     _films("USB")
     will = _file("Docs/will.txt", b"my last will", days=60)
     monkeypatch.setattr(storage, "configured", lambda conn: [{"path": "/volume9", "name": "USB"}])
@@ -572,7 +572,7 @@ def test_an_unplugged_drive_doesnt_hold_up_the_bitrot_check(cl, monkeypatch, tmp
 def test_files_that_cant_be_checked_go_to_the_back_of_the_line(cl, tmp_path_factory):
     """The same for files that were deleted since the last scan, or on a drive Nasby doesn't know to be away: looked
     at once, they wait a day, and the others have their turn. So does one that was saved since the index last saw it."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _films("Old")
     will, notes = _file("Docs/will.txt", b"my last will", days=60), _file("Docs/notes.txt", b"notes", days=60)
     _write("Docs/notes.txt", b"notes, and a line more")
@@ -593,7 +593,7 @@ def test_files_that_cant_be_checked_go_to_the_back_of_the_line(cl, tmp_path_fact
 # ---------------------------------------------------------------- auto-filing, and an automation that asks first
 def _suggested(i, folder, reason, confidence=0.95):
     """A suggestion in Review for a file, from a rule or from the AI. Its id."""
-    from onenas import db, organize
+    from nasby import db, organize
     with db.connect() as c:
         return organize.propose(c, _item(i), {"confidence": confidence, "suggested_folder": folder, "suggested_name": "", "tags": [],
                                               "reason": reason, "named": reason.startswith("Rule: ")})
@@ -602,7 +602,7 @@ def _suggested(i, folder, reason, confidence=0.95):
 def test_an_automation_that_asks_first_isnt_carried_out_by_auto_filing(cl, monkeypatch):
     """"Ask me first, in Review" on an automation, and "File inbox items without asking" on in Settings: what the
     automation left in Review is as sure as can be (1.0), so auto-filing carried it out, without asking."""
-    from onenas import automations, config, db, intake
+    from nasby import automations, config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     monkeypatch.setattr(config, "AUTO_FILE", True)
     invoice = _file("In/invoice-acme.pdf", b"%PDF-1.4 an invoice")
@@ -622,7 +622,7 @@ def test_an_automation_that_asks_first_isnt_carried_out_by_auto_filing(cl, monke
 
 
 def test_auto_filing_still_files_what_a_rule_or_the_ai_is_sure_of(cl, monkeypatch):
-    from onenas import config, db, intake
+    from nasby import config, db, intake
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     monkeypatch.setattr(config, "AUTO_FILE", True)
     for folder in ("Bills", "Letters", "Taxes"):
@@ -640,7 +640,7 @@ def ai(tmp_path, monkeypatch):
     """Signed in as the owner, with the AI add-on."""
     reset_db()
     t = client(addons=("ai",))
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     return t
 
@@ -659,8 +659,8 @@ class Photos:
     `trouble`: what Immich answers to all that's asked of one photo, and the AI (`no_model`) to all it's asked."""
     def __init__(self, monkeypatch, names, per=3, no_picture=(), no_words=(), stops=()):
         from addon_ai import ollama
-        from onenas import config, db, media_text
-        from onenas.connectors import immich
+        from nasby import config, db, media_text
+        from nasby.connectors import immich
         self.names, self.per, self.no_picture, self.no_words, self.stops = list(names), per, set(no_picture), set(no_words), set(stops)
         self.asked: list[str] = []
         self.away, self.trouble, self.no_model = "", 0, 0
@@ -713,13 +713,13 @@ class Photos:
 
 
 def _turns(n=1, batch=4):
-    from onenas import db, media_text
+    from nasby import db, media_text
     with db.connect() as c:
         return [media_text.captions_next(c, batch=batch) for _ in range(n)]
 
 
 def _photos_later(minutes):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE photo_captions_aside SET at = at - make_interval(mins => %(m)s), tried = tried - make_interval(mins => %(m)s)", {"m": minutes})
 
@@ -823,7 +823,7 @@ def test_the_number_of_photos_left_counts_those_set_aside(ai, monkeypatch):
     """By ones and by the dozen, with some that can't be described among them, and Immich or the AI away at times: a
     number that Tasks has is the number of photos without a description. (The same each time it's run.)"""
     import random
-    from onenas import db, media_text
+    from nasby import db, media_text
     said = {"none": 0, "some": 0}
     with db.connect() as c:
         for seed in range(12):
@@ -875,7 +875,7 @@ def probed(monkeypatch, tmp_path):
     this date (long after it was taken, if none is given): a time on the clock in New York."""
     from datetime import datetime
     from types import SimpleNamespace
-    from onenas import formats
+    from nasby import formats
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"a video")
 
@@ -923,7 +923,7 @@ def test_a_camera_that_calls_the_time_on_its_clock_utc_keeps_its_evening(new_yor
 def test_a_video_from_a_camera_stands_under_its_evening_in_photos(cl, new_york):
     """The same with a real video, read as the worker reads it, where Photos and Import have it."""
     from datetime import datetime
-    from onenas import db, extract, importer, scanner
+    from nasby import db, extract, importer, scanner
     rel = "Clips/VID_20240704_213000.mp4"           # as such a phone names it, by its clock
     os.makedirs(_full("Clips"))
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=16x16:d=0.2",
@@ -951,7 +951,7 @@ def _log(word):
 
 
 def _a_month_later():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("UPDATE items SET verified_at = verified_at - interval '31 days', verify_tried = verify_tried - interval '31 days'")
 
@@ -993,7 +993,7 @@ def test_a_file_with_a_problem_is_looked_at_again_the_next_day(cl):
 def test_a_damaged_file_thats_only_saved_again_stays_a_problem(cl):
     """Opened and saved as it is now, or its date set anew by some tool: the index reads it again and the check finds
     what the index has. That isn't the file as it was, and whether it's fine is for a person to say."""
-    from onenas import db, extract, scanner
+    from nasby import db, extract, scanner
     will = _file("Docs/will.txt", b"my last will", days=60)
     _rot("Docs/will.txt", b"my lost will")
     assert _check() == [1]
@@ -1012,7 +1012,7 @@ def test_a_damaged_file_thats_only_saved_again_stays_a_problem(cl):
 # ---------------------------------------------------------------- the Library: where a book was left off
 def _book(rel):
     """A book in the Library. Its id."""
-    from onenas import db
+    from nasby import db
     book = _file(rel, b"a book")
     with db.connect() as c:
         c.execute("INSERT INTO library (item_id, kind, path, title, grp) SELECT id, 'book', path, 'Long', path FROM items WHERE id = %s", (book,))
@@ -1069,7 +1069,7 @@ def test_a_place_in_a_recording_that_isnt_a_number_is_refused(cl, body):
 @pytest.mark.parametrize("body", NO_PLACES)
 def test_a_place_in_a_film_that_isnt_a_number_is_refused(cl, body):
     """The Library's "Continue watching" takes its places the same way."""
-    from onenas import db
+    from nasby import db
     film = _file("Films/Heat (1995).mkv", b"a film")
     with db.connect() as c:
         c.execute("INSERT INTO library (item_id, kind, path, title, grp) SELECT id, 'movie', path, 'Heat', path FROM items WHERE id = %s", (film,))
@@ -1090,9 +1090,9 @@ def tmdb(cl, monkeypatch, tmp_path):
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import parse_qs, urlparse
-    from onenas import config, library
+    from nasby import config, library
     asked: list[str] = []
-    mood = {"status": 0, "poster": None}
+    mood = {"status": 0, "poster": None, "film": {}, "none": False}
 
     class Fake(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -1104,12 +1104,15 @@ def tmdb(cl, monkeypatch, tmp_path):
             status, said = 200, {"genres": [{"id": 1, "name": "Animation"}]}
             if mood["status"]:
                 status, said = mood["status"], {"success": False}
+            elif u.path.startswith("/img/there"):
+                said = {"picture": u.path}
             elif u.path.startswith("/img/"):
                 status, said = 404 if "gone" in u.path else 503, {}
             elif parse_qs(u.query).get("api_key") != [GOOD_KEY]:
                 status, said = 401, {"status_code": 7, "status_message": "Invalid API key: You must be granted a valid key.", "success": False}
             elif "search" in u.path:
-                said = {"results": [{"id": 7, "title": "Up", "release_date": "2009-05-28", "overview": "Balloons.", "genre_ids": [1], "poster_path": mood["poster"]}]}
+                said = {"results": [] if mood["none"] else
+                        [{"id": 7, "title": "Up", "release_date": "2009-05-28", "overview": "Balloons.", "genre_ids": [1], "poster_path": mood["poster"], **mood["film"]}]}
             body = json.dumps(said).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -1132,7 +1135,7 @@ def tmdb(cl, monkeypatch, tmp_path):
 
 def _film(rel="Movies/Up (2009).mp4"):
     """A film the Library has sorted and themoviedb.org hasn't been asked about. Its id."""
-    from onenas import db, library
+    from nasby import db, library
     i = _file(rel)
     with db.connect() as c:
         library._swept = 0
@@ -1142,7 +1145,7 @@ def _film(rel="Movies/Up (2009).mp4"):
 
 def _looked_up():
     """One turn of the Library's job, as the worker gives it. How many films it got from themoviedb.org."""
-    from onenas import db, library
+    from nasby import db, library
     with db.connect() as c:
         return library.next_batch(c)
 
@@ -1154,7 +1157,7 @@ def _said(cl):
 def test_the_library_says_that_themoviedb_didnt_accept_the_key(cl, tmdb, monkeypatch):
     """A key that themoviedb.org refuses was said in the log and nowhere else: posters and descriptions never came, and
     the Library gave no reason."""
-    from onenas import config, library
+    from nasby import config, library
     film = _film()
     assert _said(cl) is None and _looked_up() == 0 and tmdb.asked == []         # without a key nobody is asked, and nothing is said
     monkeypatch.setattr(config, "TMDB_KEY", BAD_KEY)
@@ -1165,7 +1168,7 @@ def test_the_library_says_that_themoviedb_didnt_accept_the_key(cl, tmdb, monkeyp
     # the other accounts can't change the key: they aren't told about it
     assert cl.post("/api/accounts", json={"name": "Kid", "password": "Another-Horse-43-Battery", "role": "viewer"}).status_code == 200
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     kid = TestClient(api.app)
     assert kid.post("/api/login", json={"name": "Kid", "password": "Another-Horse-43-Battery"}).status_code == 200
     assert "tmdb_said" not in kid.get("/api/library").json() and _said(cl)
@@ -1177,7 +1180,7 @@ def test_the_library_says_that_themoviedb_didnt_accept_the_key(cl, tmdb, monkeyp
 
 
 def test_the_library_says_that_themoviedb_didnt_answer(cl, tmdb, monkeypatch):
-    from onenas import config, library
+    from nasby import config, library
     _film()
     monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
     tmdb.mood["status"] = 503
@@ -1199,7 +1202,7 @@ def test_the_library_says_that_themoviedb_didnt_answer(cl, tmdb, monkeypatch):
 def test_a_poster_that_isnt_there_any_more_doesnt_hold_up_the_other_films(cl, tmdb, monkeypatch):
     """themoviedb.org can name a poster it no longer has. The newest film is asked about first, so with one of those the
     same film was asked about every half hour, that was the end of it each time, and no other film ever had its turn."""
-    from onenas import config, library
+    from nasby import config, library
     _film("Movies/Heat (1995).mkv")
     up = _film()
     monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
@@ -1213,10 +1216,86 @@ def test_a_poster_that_isnt_there_any_more_doesnt_hold_up_the_other_films(cl, tm
     assert _rows("SELECT title FROM library WHERE looked_up IS NULL OR cover IS NOT NULL") == []
 
 
+def _months_ago(tmp_path, days, where="true"):
+    """themoviedb.org was asked that many days ago, and the posters are as old."""
+    from nasby import db
+    with db.connect() as c:
+        c.execute(f"UPDATE library SET looked_up = now() - make_interval(days => %s) WHERE {where}", (days,))
+    for p in (tmp_path / "posters").glob("*.jpg"):
+        os.utime(p, (time.time() - days * 86400 - 1,) * 2)
+
+
+def test_what_themoviedb_gave_is_asked_for_again_before_its_half_year_is_over(cl, tmdb, monkeypatch, tmp_path):
+    """Its terms let nobody keep a poster or a description for longer than six months. Both were kept for good."""
+    from nasby import config
+    film = _film()
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    tmdb.mood["poster"] = "/there-1.jpg"
+    assert _looked_up() == 1
+    poster = tmp_path / "posters" / "tmdb-movie-7.jpg"
+    assert "there-1" in poster.read_text()
+    tmdb.mood.update(poster="/there-2.jpg", film={"overview": "A house with balloons.", "vote_average": 8.0})
+    _months_ago(tmp_path, 149)
+    assert _looked_up() == 0 and "there-1" in poster.read_text()                # not yet
+    _months_ago(tmp_path, 151)
+    tmdb.mood["status"] = 503                                                   # it's down just now: what there is stays
+    assert _looked_up() == 0
+    assert _rows("SELECT overview, cover FROM library") == [{"overview": "Balloons.", "cover": poster.name}] and "there-1" in poster.read_text()
+    tmdb.mood["status"] = 0
+    monkeypatch.setattr("nasby.library._wait_until", 0.0)
+    assert _looked_up() == 1 and _looked_up() == 0
+    assert _rows("SELECT item_id, overview, rating, cover, genres FROM library WHERE looked_up > now() - interval '1 minute'") == [
+        {"item_id": film, "overview": "A house with balloons.", "rating": 8.0, "cover": poster.name, "genres": ["Animation"]}]
+    assert "there-2" in poster.read_text()
+    _months_ago(tmp_path, 151)
+    tmdb.mood["none"] = True                                                    # it doesn't know the film any more
+    assert _looked_up() == 1
+    assert _rows("SELECT overview, rating, cover, genres FROM library") == [{"overview": None, "rating": None, "cover": None, "genres": []}]
+
+
+def test_what_the_files_say_themselves_stays_when_themoviedb_is_asked_again(cl, tmdb, monkeypatch, tmp_path):
+    """The description beside the film and the poster in its folder are the person's own. On a drive that's away they can't be
+    read, so it waits: nothing is taken for gone."""
+    from nasby import config, scanner
+    _write("Movies/Up (2009)/Up (2009).nfo", b"<movie><title>Up</title><year>2009</year><plot>My own words.</plot></movie>")
+    _write("Movies/Up (2009)/poster.jpg", b"mine")
+    _film("Movies/Up (2009)/Up (2009).mp4")
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    tmdb.mood.update(poster="/there-1.jpg", film={"vote_average": 7.0})
+    now = "SELECT overview, rating, cover FROM library"
+    mine = {"overview": "My own words.", "cover": "nas:Movies/Up (2009)/poster.jpg"}
+    assert _looked_up() == 1 and _rows(now) == [{**mine, "rating": 7.0}]
+    _months_ago(tmp_path, 151)
+    tmdb.mood["film"] = {"vote_average": 8.0}
+    with monkeypatch.context() as away:
+        away.setattr(scanner, "reachable_sql", lambda conn, at="": " AND false")
+        asked = len(tmdb.asked)
+        assert _looked_up() == 0 and len(tmdb.asked) == asked and _rows(now) == [{**mine, "rating": 7.0}]
+    assert _looked_up() == 1 and _rows(now) == [{**mine, "rating": 8.0}]
+
+
+def test_a_new_episode_doesnt_put_off_the_day_for_the_whole_show(cl, tmdb, monkeypatch, tmp_path):
+    """The whole show counted as asked about today with each new episode: one that comes every week was never asked about again."""
+    from nasby import config
+    tmdb.mood.update(poster="/there-1.jpg", film={"name": "Dark", "first_air_date": "2017-12-01", "title": None})
+    monkeypatch.setattr(config, "TMDB_KEY", GOOD_KEY)
+    _file("TV/Dark/Season 1/Dark S01E01.mkv")
+    from nasby import library
+    library._swept = 0
+    assert _looked_up() == 1 and _looked_up() == 1                                # sorted, then asked about
+    _months_ago(tmp_path, 140)
+    _file("TV/Dark/Season 1/Dark S01E02.mkv")
+    assert _looked_up() == 1 and _looked_up() == 1
+    assert [r["d"] for r in _rows("SELECT date_part('day', now() - looked_up)::int AS d FROM library ORDER BY episode")] == [140, 0]
+    assert _rows("SELECT count(DISTINCT cover) AS n FROM library WHERE cover IS NOT NULL") == [{"n": 1}]
+    poster = tmp_path / "posters" / "tmdb-tv-7.jpg"
+    assert time.time() - poster.stat().st_mtime < 60                            # the poster is new with it: five months from now it's not older than six
+
+
 def test_nothing_is_said_of_themoviedb_when_nothing_waits_for_it(cl, tmdb, monkeypatch):
     """The film it couldn't be asked about is gone since: there's nothing to ask, so nothing would ever take the
     sentence away again."""
-    from onenas import config, db, library
+    from nasby import config, db, library
     film = _film()
     monkeypatch.setattr(config, "TMDB_KEY", BAD_KEY)
     assert _looked_up() == 0 and _said(cl)
@@ -1242,7 +1321,7 @@ def _needs_drawing(item):
 def test_lock_is_refused_when_a_form_has_more_boxes_than_are_shown(cl, monkeypatch):
     """The page shows the first 3,000 boxes and says to fill in the others in Adobe Reader. "Lock the answers" closed
     every box all the same, those never shown too: they couldn't be filled in afterwards in that copy."""
-    from onenas import pdf_forms
+    from nasby import pdf_forms
     from test_round21 import _form
     form = _file("Forms/application.pdf", _form())
     before = open(_full("Forms/application.pdf"), "rb").read()
@@ -1261,7 +1340,7 @@ def test_lock_is_refused_when_a_form_has_more_boxes_than_are_shown(cl, monkeypat
 
 
 def test_lock_still_closes_a_form_whose_boxes_are_all_shown(cl, monkeypatch):
-    from onenas import pdf_forms
+    from nasby import pdf_forms
     from test_round21 import _form
     form = _file("Forms/application.pdf", _form(need=True))
     for most in (3000, 6):                                      # six is as many as it has
@@ -1277,7 +1356,7 @@ def test_lock_still_closes_a_form_whose_boxes_are_all_shown(cl, monkeypatch):
 def test_answers_in_boxes_that_arent_shown_are_still_drawn_by_whoever_opens_the_copy(cl, monkeypatch):
     """A form can leave the drawing of its answers to the viewer. Nasby draws those of the boxes it lists and took
     that request away: an answer already in a box past the last one listed was then drawn by nobody."""
-    from onenas import pdf_forms
+    from nasby import pdf_forms
     from test_round21 import _form
     form = _file("Forms/application.pdf", _form(need=True))
     monkeypatch.setattr(pdf_forms, "MAX_FIELDS", 5)
@@ -1289,7 +1368,7 @@ def test_answers_in_boxes_that_arent_shown_are_still_drawn_by_whoever_opens_the_
 def _live_photos(n, folder="Phone", first=1):
     """Live Photos as a phone's copy leaves them until Nasby has read the videos: each photo is dated by its camera,
     and each one's short video by the day it was copied, which is after every photo."""
-    from onenas import db
+    from nasby import db
     name = "'IMG_' || lpad(n::text, 6, '0')"
     with db.connect() as c:
         c.execute(f"""INSERT INTO items (path, name, ext, size, mtime, status, meta)
@@ -1332,7 +1411,7 @@ def test_photos_reads_on_only_for_so_long_for_one_page(cl, monkeypatch):
     """A slow NAS, and more short videos in a row than it gets through in a few seconds: the page is short or empty and
     names the next, as before, and whoever asks on gets every photo once. A request that went on for as long as it takes
     would be given up by the iPhone app after half a minute, each time anew."""
-    from onenas.routes import photos
+    from nasby.routes import photos
     real, now = photos._live_halves, [0.0]
 
     def slowly(c, rows):
@@ -1355,7 +1434,7 @@ def test_photos_reads_on_only_for_so_long_for_one_page(cl, monkeypatch):
 def test_a_page_of_photos_read_while_files_come_in_has_each_photo_once(cl, monkeypatch, change):
     """The page is read in two goes here, and the copy is still going on: a file that came in between the two moved all the
     others along by one, so the last photos of the first go were the first of the second as well."""
-    from onenas.routes import photos
+    from nasby.routes import photos
     real, reads = photos._live_halves, []
     monkeypatch.setattr(photos, "NAS_READS", (600, 1200))
     _live_photos(700)
@@ -1379,7 +1458,7 @@ def test_a_page_of_photos_read_while_files_come_in_has_each_photo_once(cl, monke
 # ---------------------------------------------------------------- earlier versions: one that can't be put back
 def _a_version(cl, rel="Papers/lease.txt", first=b"the first lease", now=b"the lease as it is now"):
     """A document with one earlier version kept, changed since. Its id, and a call that puts the version back."""
-    from onenas import db, versions
+    from nasby import db, versions
     doc = _file(rel, first, days=60)
     with db.connect() as c:
         assert versions.run_batch(c) == 1
@@ -1392,7 +1471,7 @@ def _store_on_another_drive(monkeypatch, cant_remove=False):
     """The copy that's moved over the file finds no room, and the store of earlier versions is on another drive than the
     file, so what was written can't be moved there either."""
     real_replace, real_rename, real_unlink = os.replace, os.rename, os.unlink
-    ours = lambda p: os.path.basename(str(p)).startswith(".onenas-restore-")
+    ours = lambda p: os.path.basename(str(p)).startswith(".nasby-restore-")
 
     def replace(src, dst, **k):
         if ours(src):
@@ -1417,12 +1496,12 @@ def test_nothing_is_left_beside_a_file_whose_version_couldnt_be_put_back(cl, mon
     """The copy written beside the file went to the store of earlier versions when putting it in place failed. With that
     store on another drive or share it couldn't, and stayed in the folder under a hidden name that only the log told."""
     doc, put_back = _a_version(cl)
-    _write("Papers/.onenas-restore-notes.txt", b"a person's own file, whatever it's called")
+    _write("Papers/.nasby-restore-notes.txt", b"a person's own file, whatever it's called")
     with monkeypatch.context() as m:
         _store_on_another_drive(m)
         r = put_back()
     assert r.status_code == 500 and r.json()["detail"] == "Couldn't put that version back: No space left on device. The file is as it was."
-    assert sorted(os.listdir(_full("Papers"))) == [".onenas-restore-notes.txt", "lease.txt"]      # Nasby's own unfinished copy, and nothing else
+    assert sorted(os.listdir(_full("Papers"))) == [".nasby-restore-notes.txt", "lease.txt"]      # Nasby's own unfinished copy, and nothing else
     assert _read("Papers/lease.txt") == b"the lease as it is now" and "still beside it" not in caplog.text
     # the file as it was then is kept as a version all the same, and with room again the first one goes back
     assert len(cl.get(f"/api/items/{doc}/versions").json()) == 2
@@ -1431,17 +1510,17 @@ def test_nothing_is_left_beside_a_file_whose_version_couldnt_be_put_back(cl, mon
 
 def test_a_copy_that_cant_be_removed_either_is_named_in_the_log(cl, monkeypatch, caplog):
     doc, put_back = _a_version(cl)
-    with monkeypatch.context() as m, caplog.at_level("WARNING", logger="onenas.versions"):
+    with monkeypatch.context() as m, caplog.at_level("WARNING", logger="nasby.versions"):
         _store_on_another_drive(m, cant_remove=True)
         r = put_back()
     assert r.status_code == 500 and r.json()["detail"].endswith("The file is as it was.") and _read("Papers/lease.txt") == b"the lease as it is now"
     left = [n for n in os.listdir(_full("Papers")) if n != "lease.txt"]
-    assert len(left) == 1 and left[0].startswith(".onenas-restore-") and f"still beside it: {left[0]}" in caplog.text and doc
+    assert len(left) == 1 and left[0].startswith(".nasby-restore-") and f"still beside it: {left[0]}" in caplog.text and doc
 
 
 def _two_versions(cl, rel="Papers/lease.txt"):
     """A document that was read, kept, changed and read and kept again. Its id, and its first version's."""
-    from onenas import db, versions
+    from nasby import db, versions
     with db.connect() as c:
         _file(rel, b"the first lease", days=60)
         assert versions.run_batch(c) == 1
@@ -1474,7 +1553,7 @@ def test_a_version_goes_back_over_a_file_that_cant_be_read_and_wasnt_found_yet(c
 def test_a_file_that_may_be_somebodys_work_isnt_written_over_when_it_cant_be_kept(cl, monkeypatch):
     """Saved since Nasby last read it, or not Nasby's to read, or no room for the copy: the check for damaged files
     doesn't say it's damaged, so it stays, and the answer says what can be done instead."""
-    from onenas import versions
+    from nasby import versions
     doc, first = _two_versions(cl)
     put_back = lambda: cl.post(f"/api/items/{doc}/versions/{first}/restore")
     advice = "You can still open the earlier version and save it under another name"
@@ -1498,7 +1577,7 @@ def test_a_file_that_may_be_somebodys_work_isnt_written_over_when_it_cant_be_kep
     # as Nasby last read it, but not Nasby's to read any more
     _file("Papers/lease.txt", b"the lease with what I wrote in today", days=60)
     with monkeypatch.context() as m:
-        from onenas import extract
+        from nasby import extract
         real = extract.file_hash
         m.setattr(extract, "file_hash", lambda p, n: (_ for _ in ()).throw(PermissionError(errno.EACCES, "Permission denied")) if str(p).endswith("lease.txt") else real(p, n))
         refused("Permission denied")
@@ -1527,7 +1606,7 @@ NOT_TRIED = {**MEASURED, "use": False, "cpu_ms": None, "chip_ms": None, "same": 
 def chip(cl, monkeypatch, tmp_path):
     """A NAS with an Intel graphics chip, and the folder where the updater says how the worker was built. Nothing is
     downloaded here."""
-    from onenas import pictures
+    from nasby import pictures
     (tmp_path / "state").mkdir()
     monkeypatch.setattr(pictures, "STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(pictures, "_chip_there", lambda: True)
@@ -1540,7 +1619,7 @@ def chip(cl, monkeypatch, tmp_path):
 def test_the_answers_about_search_by_meaning_and_the_chip_are_checked_like_the_others(cl, chip, monkeypatch):
     """Every answer the apps read is held against its shape in schemas.py while the tests run. These two weren't: a
     change to either could break the iPhone app's Smart features page without a test noticing."""
-    from onenas import db, pictures, responses, schemas
+    from nasby import db, pictures, responses, schemas
     both = {("GET", "/api/meaning"), ("GET", "/api/pictures/chip")}
     assert both <= set(schemas.ROUTES)
     responses.CHECKED.difference_update(both)

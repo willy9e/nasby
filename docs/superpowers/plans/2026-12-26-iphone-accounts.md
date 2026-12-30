@@ -14,17 +14,17 @@ the compiler finds every place that has to choose a switch. A NAS that sends no 
 
 ## Global Constraints
 
-- Coordinate with the session "OneNAS iPhone app build" before the first edit to `ios/`. Work on a new branch `accounts-ios`
+- Coordinate with the session "Nasby iPhone app build" before the first edit to `ios/`. Work on a new branch `accounts-ios`
   in its own worktree. Never touch `ios-app`, `merge/all`, their worktrees, simulators or databases.
 - Ask the owner before every push, merge, release or install. The repo is public: made-up names only, no NAS addresses.
 - At most five agents and four test runs at once on this Mac.
-- Works with OneNAS 0.23.4 and later. New behavior depends on `me.rights != nil`, never on a version number.
+- Works with Nasby 0.23.4 and later. New behavior depends on `me.rights != nil`, never on a version number.
 - iOS 18 is the oldest supported. Copy that the web has (`accounts-page.ts`, `profile.ts`, `login.ts`) is used word for word.
 - The NAS has the last word: when it refuses, the app shows the NAS's own sentence.
-- Tests: `cd ios && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project OneNAS.xcodeproj -scheme OneNAS
-  -destination 'platform=iOS Simulator,name=<own simulator>' -derivedDataPath build test -only-testing:OneNASTests/<Class>`,
+- Tests: `cd ios && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Nasby.xcodeproj -scheme Nasby
+  -destination 'platform=iOS Simulator,name=<own simulator>' -derivedDataPath build test -only-testing:NasbyTests/<Class>`,
   run in the background. Below, "run X" means this with that class; a new test fails first, then passes.
-- Each task ends with all of `OneNASTests` passing and one commit named "iPhone app: …".
+- Each task ends with all of `NasbyTests` passing and one commit named "iPhone app: …".
 
 ## Review Focus
 
@@ -40,18 +40,18 @@ the compiler finds every place that has to choose a switch. A NAS that sends no 
 | File | Holds |
 |---|---|
 | Create `ios/Shared/Models/Rights.swift` | `Right`, `Level`, `Me`'s questions. Compiled into the app and both extensions |
-| Create `ios/OneNAS/Screens/MyAccountView.swift` | Your account, own details, where you're signed in |
-| Create `ios/OneNAS/Screens/FinishAccountView.swift` | the one-time question and the shared name fields |
-| Create `ios/OneNAS/Screens/PeopleAccountsView.swift` | Other people, one person, Add someone |
-| Create `ios/OneNASTests/RightsTests.swift`, `AccountsTests.swift` | tests for the above |
-| Modify `Models.swift`, `SharedStore.swift`, `OneNASClient+Settings.swift`, `+Door.swift`, `+Addons.swift` | shapes and calls |
+| Create `ios/Nasby/Screens/MyAccountView.swift` | Your account, own details, where you're signed in |
+| Create `ios/Nasby/Screens/FinishAccountView.swift` | the one-time question and the shared name fields |
+| Create `ios/Nasby/Screens/PeopleAccountsView.swift` | Other people, one person, Add someone |
+| Create `ios/NasbyTests/RightsTests.swift`, `AccountsTests.swift` | tests for the above |
+| Modify `Models.swift`, `SharedStore.swift`, `NasbyClient+Settings.swift`, `+Door.swift`, `+Addons.swift` | shapes and calls |
 | Modify the screens that use `canEdit`, `me.owner`, `isLimited` | which switch each thing needs |
 
 ---
 
 ### Task 1: A branch, and what an account may do
 
-**Files:** Create `ios/Shared/Models/Rights.swift`, `ios/OneNASTests/RightsTests.swift`; modify `ios/Shared/Models/Models.swift`, `ios/dev/test_server.py`
+**Files:** Create `ios/Shared/Models/Rights.swift`, `ios/NasbyTests/RightsTests.swift`; modify `ios/Shared/Models/Models.swift`, `ios/dev/test_server.py`
 
 **Produces:**
 ```swift
@@ -72,11 +72,11 @@ extension Me {
 ```
 
 - [ ] **Step 1: Branch.** From `ios-app`: `git worktree add .claude/worktrees/accounts-ios -b accounts-ios ios-app`, then merge
-  `origin/main` there. The one conflict is `app/onenas/static/app.css`, a built file: take `origin/main`'s. `app/` must end
+  `origin/main` there. The one conflict is `app/nasby/static/app.css`, a built file: take `origin/main`'s. `app/` must end
   up equal to `origin/main`'s: `git diff origin/main -- app` prints nothing, or only what `ios-app` added on purpose; list that in the commit.
 - [ ] **Step 2: Room for a second test server.** In `test_server.py`, `WORK`, `TIKA_PORT` and `IMMICH_PORT` come from the
-  environment with today's values as defaults. Use a database `onenas_test_accounts`, `PORT=8494`,
-  `WORK=/tmp/onenas-accounts`, `TIKA_PORT=19999`, `IMMICH_PORT=12284`, and `ONENAS_TEST_URL=http://localhost:8494` for the tests.
+  environment with today's values as defaults. Use a database `nasby_test_accounts`, `PORT=8494`,
+  `WORK=/tmp/nasby-accounts`, `TIKA_PORT=19999`, `IMMICH_PORT=12284`, and `NASBY_TEST_URL=http://localhost:8494` for the tests.
 - [ ] **Step 3: Write the failing tests** in `RightsTests`:
 ```swift
 private func me(_ rights: [String]?, folders: [String] = [], home: String? = "Users/mira", role: String = "viewer", admin: Bool? = false) -> Me
@@ -114,7 +114,7 @@ func testTheRulesFollowTheNAS() async                // one Session: config with
 - [ ] **Step 4: Implement.** `rights` and `level` are decoded as plain strings so an unknown one can't fail. Without
   switches: owner everything; an unlimited editor everything; an unlimited viewer `ask` and `addons`; limited nothing. Paths
   compare by whole parts and bytes, as `onDisk` does elsewhere. Keep `canEdit` until Task 3 removes it.
-- [ ] **Step 5: Run `RightsTests` and all of `OneNASTests`; commit.**
+- [ ] **Step 5: Run `RightsTests` and all of `NasbyTests`; commit.**
 
 ### Task 2: A person is known by the name they sign in with
 
@@ -134,7 +134,7 @@ func testTheRulesFollowTheNAS() async                // one Session: config with
 
 ### Task 3: Each action goes by its own switch
 
-**Files:** Modify every user of `canEdit` in `ios/OneNAS` (list: `git grep -n canEdit -- ios`); test `RightsTests.swift`, `PhotosMoreTests.swift`
+**Files:** Modify every user of `canEdit` in `ios/Nasby` (list: `git grep -n canEdit -- ios`); test `RightsTests.swift`, `PhotosMoreTests.swift`
 
 **Consumes:** `Session.may(_:at:)`, `mayEverywhere(_:)`, `placeToAdd(_:)`.
 
@@ -161,7 +161,7 @@ func testTheRulesFollowTheNAS() async                // one Session: config with
 
 ### Task 4: Pages, Admins, and what stays the owner's
 
-**Files:** Modify `Screens/MoreView.swift` (`Page.isOpen`), `Shared/API/OneNASClient+Addons.swift` (`Entry.isOpen`), `Parts/MenuPlan.swift`,
+**Files:** Modify `Screens/MoreView.swift` (`Page.isOpen`), `Shared/API/NasbyClient+Addons.swift` (`Entry.isOpen`), `Parts/MenuPlan.swift`,
 `Screens/AccountOptionsView.swift:48`, `NASSettingsView.swift`, `SettingsFileView.swift`, and every user of `me.owner`; test `ModelTests.swift`, `AccountsTests.swift`
 
 **Produces:** `SettingGroup.shown(to me: Me?) -> [SettingGroup]`, used by the settings pages and by "Find a setting".
@@ -182,7 +182,7 @@ XCTAssertEqual(pages(admin), Set(Page.allCases))
   `LockedFolderView`), `RecoveryEmailView`, `SecurityView` (an Admin's Security group has only Activity), `OffsiteViews`,
   `MoveInView`, first setup (`SetUp.isNew`), the owner's password call, the mail fields of Inbox & email and "Test connection", and in
   `SettingsFileView` loading a file and "Include passwords and keys".
-- [ ] **Step 3:** With switches, texts that send somebody to "the owner" for what an Admin can do too say "whoever runs OneNAS".
+- [ ] **Step 3:** With switches, texts that send somebody to "the owner" for what an Admin can do too say "whoever runs Nasby".
   `AccountOptions.me` is made with the account's level, rights and folders.
 - [ ] **Step 4: Run all; commit.**
 
@@ -207,7 +207,7 @@ XCTAssertEqual(pages(admin), Set(Page.allCases))
 ### Task 6: Signing in, a new NAS, and the question asked once
 
 **Files:** Create `Screens/FinishAccountView.swift`; modify `Models.swift` (`AuthState.named: Bool?`), `SignInView.swift`,
-`SignInPasswordViews.swift`, `OneNASClient+Door.swift`, `OneNASClient+Settings.swift`, `OneNASApp.swift`, `Session.swift`; test `AccountsTests.swift`
+`SignInPasswordViews.swift`, `NasbyClient+Door.swift`, `NasbyClient+Settings.swift`, `NasbyApp.swift`, `Session.swift`; test `AccountsTests.swift`
 
 **Produces:**
 ```swift
@@ -233,7 +233,7 @@ var Session.asksProfile: Bool                                                   
 ### Task 7: Your account
 
 **Files:** Create `Screens/MyAccountView.swift` (moved out of `NASSettingsView.swift`); modify `SettingsView.swift`, `SecurityViews.swift`,
-`OneNASClient+Settings.swift`, `Pieces+Settings.swift` (`AccountWords`); test `AccountsTests.swift`
+`NasbyClient+Settings.swift`, `Pieces+Settings.swift` (`AccountWords`); test `AccountsTests.swift`
 
 **Produces:** client calls `mySessions() -> [Security.Row]` (`/api/me/sessions`), `endMySession(_ id: String) -> Int` (`"others"` for all but this one);
 the two-step calls take `/api/me/2fa/…` when `me.hasSwitches`, else `/api/security/2fa/…`. `AccountWords.level(_ level: String, rights: [String]) -> String`
@@ -241,17 +241,17 @@ gives "Editor" or "Editor, changed"; `AccountWords.may(_ me: Me) -> (can: String
 
 - [ ] **Step 1: Failing tests:** the words for Mira of the mockup (`Photos`, `House`; add, ask) are: "You can open and search Photos and House. There
   you can also add files and use Ask."; "You can't organize and edit, delete, share or open add-on pages there. Ask whoever runs
-  OneNAS if you need it."; "Users/mira is your private folder. You can do everything there, and only you and whoever runs OneNAS can open it."
-  An Admin: "You run this OneNAS along with its owner." Two-step addresses for both kinds of NAS.
+  Nasby if you need it."; "Users/mira is your private folder. You can do everything there, and only you and whoever runs Nasby can open it."
+  An Admin: "You run this Nasby along with its owner." Two-step addresses for both kinds of NAS.
 - [ ] **Step 2: The page** as in mockups 3 and 4; Settings' profile row opens it. Two-step shows for `runsIt` or `twofa == true`. Everybody but the
-  owner edits only the name shown, with "You sign in as mira. Whoever runs OneNAS can change that."
+  owner edits only the name shown, with "You sign in as mira. Whoever runs Nasby can change that."
 - [ ] **Step 3: An older NAS** keeps today's page: no sessions, no Edit.
 - [ ] **Step 4: Run all; look at it as owner, Admin and Contributor; commit.**
 
 ### Task 8: Other people
 
 **Files:** Create `Screens/PeopleAccountsView.swift` (moves `AccountsView` and `AccountEditor` there; the old form stays for older NASes); modify
-`OneNASClient+Settings.swift` (`Account`), `SecurityViews.swift`; test `AccountsTests.swift`
+`NasbyClient+Settings.swift` (`Account`), `SecurityViews.swift`; test `AccountsTests.swift`
 
 **Produces:** `Account` gains `display: String?`, `level: String?`, `rights: [String]?`, `endsOn: String?` (as sent, YYYY-MM-DD), `ended`, `twofa: Bool?`, `shownName`. Client:
 `accountSessions(_ id:) -> [Security.Row]`, `signOutAccount(_ id:) -> Int`.
@@ -305,7 +305,7 @@ struct AccountDraft: Equatable {
 
 ### Task 9: Tried as everybody, on both kinds of NAS
 
-**Files:** Modify `OneNASTests/ServerTests.swift`, `ios/PLAN.md`, `CHANGELOG.md`
+**Files:** Modify `NasbyTests/ServerTests.swift`, `ios/PLAN.md`, `CHANGELOG.md`
 
 - [ ] **Step 1: Server tests** that make an Admin, a Contributor, an Editor without Delete, and one kept to `Documents`, then sign in as each. For
   every action in Task 3's table, compare `may` with what the NAS answers for one file in `Documents`, one in the own folder and one

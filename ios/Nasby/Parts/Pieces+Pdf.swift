@@ -25,6 +25,7 @@ extension PdfTools {
         return made
     }
 
+    #if os(iOS)
     /// How every stamp is drawn: on nothing, in plain 8-bit color, which is what the NAS reads.
     @MainActor private static func clear(scale: CGFloat) -> UIGraphicsImageRendererFormat {
         let format = UIGraphicsImageRendererFormat.preferred()
@@ -33,11 +34,13 @@ extension PdfTools {
         format.preferredRange = .standard
         return format
     }
+    #endif
 
-    private static func stamp(_ picture: UIImage) -> String? {
+    static func stamp(_ picture: UIImage) -> String? {
         picture.pngData().map { "data:image/png;base64," + $0.base64EncodedString() }
     }
 
+    #if os(iOS)
     /// Words as a picture with a clear background, the way the web app draws them: Helvetica,
     /// `points` tall, four dots to the point. Its size is in points.
     @MainActor static func words(_ text: String, points: Double) -> (image: String, w: Double, h: Double)? {
@@ -53,6 +56,7 @@ extension PdfTools {
         }
         return stamp(picture).map { ($0, w, h) }
     }
+    #endif
 
     /// The parts of these strokes that lie on a pad of this size. A finger that runs off it is still
     /// followed, and ink nobody saw would go on the page and make the rest of the name small.
@@ -91,6 +95,7 @@ extension PdfTools {
         return all
     }
 
+    #if os(iOS)
     /// A signature as a picture with a clear background, cut to what was drawn with a little room
     /// around it. `ratio` is its width over its height.
     @MainActor static func signature(_ strokes: [[CGPoint]], line: CGFloat) -> (image: String, ratio: Double)? {
@@ -118,6 +123,7 @@ extension PdfTools {
         }
         return stamp(picture).map { ($0, box.width / box.height) }
     }
+    #endif
 
     /// This account on this NAS: what a person's own things are kept under on this iPhone, so
     /// whoever signs in next isn't shown somebody else's.
@@ -388,7 +394,7 @@ extension PdfTools {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { if leaf == start { dismiss() } else { asksCancel = true } }
+                        BarButton("Cancel") { if leaf == start { dismiss() } else { asksCancel = true } }
                             .accessibilityIdentifier("pdfPageCancel")
                             .confirmationDialog("Leave the page as it was?", isPresented: $asksCancel, titleVisibility: .visible) {
                                 Button("Leave it as it was", role: .destructive) { dismiss() }
@@ -397,7 +403,7 @@ extension PdfTools {
                             }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
+                        BarButton("Done") {
                             done(leaf)
                             dismiss()
                         }
@@ -406,13 +412,13 @@ extension PdfTools {
                 }
                 .onChange(of: drawing) { _, now in if !now { settle() } }
                 .whenBack { again += 1 }
-                .sheet(isPresented: $typing) {
+                .bareSheet(isPresented: $typing) {
                     TypeSheet(points: points, details: details) { text, size in
                         points = size
                         write(text)
                     }
                 }
-                .fullScreenCover(isPresented: $signing) {
+                .bareCover(isPresented: $signing) {
                     SignaturePad(keep: keep) { image, ratio in stamp(image, ratio: ratio, width: 0.28, label: "Signature") }
                 }
             }
@@ -429,8 +435,8 @@ extension PdfTools {
 
         private var hint: String {
             blacking
-                ? "Drag over what should go. Tap a box to change it. When you save, this page becomes a picture, so what's underneath is really gone (and its text can't be searched)."
-                : "Drag what you add to move it, or its corner to resize it. Tap × to take it off."
+                ? "Drag over what should go. \(ThisDevice.Tap) a box to change it. When you save, this page becomes a picture, so what's underneath is really gone (and its text can't be searched)."
+                : "Drag what you add to move it, or its corner to resize it. \(ThisDevice.Tap) × to take it off."
         }
 
         @ViewBuilder private var buttons: some View {
@@ -503,7 +509,7 @@ extension PdfTools {
                     Text("This page couldn't be loaded").font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     Button("Try again") { again += 1 }.buttonStyle(.quiet).accessibilityIdentifier("pdfPageAgain")
                 } else {
-                    ProgressView()
+                    PageSquid(under: .white)
                 }
             }
             .padding(12)
@@ -740,9 +746,9 @@ extension PdfTools {
                 .navigationTitle("Type on the page")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Add it") {
+                        BarButton("Add it") {
                             add(text.trimmingCharacters(in: .whitespaces), points)
                             dismiss()
                         }
@@ -790,7 +796,7 @@ extension PdfTools {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Toggle(isOn: $remembers) {
-                                Text("Remember it on this iPhone (never sent anywhere except onto pages you sign)")
+                                Text("Remember it on this \(ThisDevice.name) (never sent anywhere except onto pages you sign)")
                                     .font(.footnote).foregroundStyle(Theme.ink)
                             }
                             .tint(Theme.shared.track)
@@ -815,10 +821,10 @@ extension PdfTools {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }.accessibilityIdentifier("pdfSignCancel")
+                        BarButton("Cancel") { dismiss() }.accessibilityIdentifier("pdfSignCancel")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Use it", action: use).disabled(strokes.isEmpty).accessibilityIdentifier("pdfSignUse")
+                        BarButton("Use it", action: use).disabled(strokes.isEmpty).accessibilityIdentifier("pdfSignUse")
                     }
                 }
             }
@@ -969,9 +975,9 @@ extension PdfTools {
                 .navigationTitle("Your details")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save).disabled(working).accessibilityIdentifier("pdfFormDetailsSave")
+                        BarButton("Save", action: save).disabled(working).accessibilityIdentifier("pdfFormDetailsSave")
                     }
                 }
                 .problem($problem)

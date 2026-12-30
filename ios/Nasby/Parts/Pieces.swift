@@ -14,13 +14,14 @@ struct CardDivider: View {
 
 extension View {
     /// A row on a card: room around it, the whole width tappable, a chevron when it leads somewhere.
-    func cardRow(chevron: Bool = false, tight: Bool = false) -> some View {
+    /// `thin` is a Mac's row of one line.
+    func cardRow(chevron: Bool = false, tight: Bool = false, thin: Bool = false) -> some View {
         HStack(spacing: 8) {
             self.frame(maxWidth: .infinity, alignment: .leading)
             if chevron { Chevron() }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, tight ? 7 : 10)
+        .padding(.vertical, thin ? 4 : tight ? 7 : 10)
         .contentShape(Rectangle())
     }
 }
@@ -32,7 +33,14 @@ struct Chevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.muted.opacity(0.7))
             .accessibilityHidden(true)
+            .preference(key: DrawsChevron.self, value: true)
     }
+}
+
+/// Says that there's an arrow already, to what would draw one itself.
+struct DrawsChevron: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// An icon on a small tinted square.
@@ -143,7 +151,7 @@ enum Tone: Sendable, Equatable {
 
     @MainActor var back: Color {
         switch self {
-        case .quiet: Theme.shared.chip
+        case .quiet: Theme.field
         case .soon: Color(light: 0xf6e3b3, dark: 0x4d3b10)
         case .over: Color(light: 0xf5d2c4, dark: 0x4a2516)
         }
@@ -154,7 +162,7 @@ extension EnvironmentValues {
     /// The row is ticked, and stands on the accent's tint. What's quiet on it takes the card's color, and
     /// an edge a stronger one, or they'd be gone.
     @Entry var isTicked = false
-    /// Chips to tap that stand on the page itself, not on a card (`softOnPage`).
+    /// Chips to tap that stand on the page itself, not on a card.
     @Entry var isOnPage = false
 }
 
@@ -242,6 +250,12 @@ struct OutlineChip: View {
     }
 }
 
+/// How what's on a card is doing. Quiet for what's well or turned off: only trouble has a color.
+struct CardState {
+    var words: String
+    var tone = Tone.quiet
+}
+
 /// A card with its name at the top, as the web app draws its Home cards. The name leads to the
 /// page behind the card when there is one.
 struct TitledCard<Link: Hashable, Content: View>: View {
@@ -249,13 +263,22 @@ struct TitledCard<Link: Hashable, Content: View>: View {
     /// A few words beside the arrow: how many there are.
     var note: String?
     var to: Link?
+    /// How it's doing, on a chip at the other end of the name's line.
+    var state: CardState?
     /// Something on it needs looking at: its edge says so.
     var warn = false
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.isWebCard) private var isWeb
+    #else
+    private var isWeb: Bool { false }
+    #endif
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
-        let edge = Space.edge, gap: CGFloat = Space.shared.isTight ? 9 : 12
+        // The web app's card: 20 above and below what's on it, 22 at the sides
+        let edge: CGFloat = isWeb ? 20 : Space.edge, sides: CGFloat = isWeb ? 22 : Space.edge
+        let gap: CGFloat = Space.shared.isTight && !isWeb ? 9 : 12
         VStack(alignment: .leading, spacing: gap) {
             if let to {
                 // The name is the way to the page behind the card, and a line of small type is too
@@ -271,20 +294,34 @@ struct TitledCard<Link: Hashable, Content: View>: View {
             }
             content
         }
-        .padding(edge)
+        .padding(.vertical, edge)
+        .padding(.horizontal, sides)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(0.5) : Theme.line.opacity(0.7)))
+        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(isWeb ? 0.45 : 0.5) : Theme.line.opacity(isWeb ? 1 : 0.7)))
     }
 
     private func head(leads: Bool) -> some View {
-        HStack(spacing: 6) {
-            // Quiet, as the web app's card names are: what's on the card is what's read first.
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Spacer(minLength: 8)
-            if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
-            if leads { Chevron() }
+        let name = Text(title).font(isWeb ? .system(size: 16, weight: .semibold) : .subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        return HStack(spacing: 6) {
+            if let state {
+                Upkeep.NameAndChips { name } chips: {
+                    if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+                    ToneChip(text: state.words, tone: state.tone)
+                }
+            } else {
+                name
+                Spacer(minLength: 8)
+                if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            if leads {
+                if isWeb {
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                } else {
+                    Chevron()
+                }
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -294,8 +331,8 @@ struct TitledCard<Link: Hashable, Content: View>: View {
 
 extension TitledCard where Link == Route {
     /// A card whose name leads nowhere.
-    init(title: String, note: String? = nil, warn: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, note: note, to: nil, warn: warn, content: content)
+    init(title: String, note: String? = nil, state: CardState? = nil, warn: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, to: nil, state: state, warn: warn, content: content)
     }
 }
 
@@ -422,6 +459,9 @@ struct CardColumns: Layout {
         static let defaultValue = 1
     }
 
+    /// For `spansColumns`: the columns that the other cards leave beside them, and never fewer than so many.
+    nonisolated static func rest(atLeast columns: Int) -> Int { -columns }
+
     nonisolated static func count(in width: CGFloat, least: CGFloat, spacing: CGFloat) -> Int {
         // A width with no end (inside something that scrolls sideways) has no count: one column
         guard width.isFinite, least + spacing > 0 else { return 1 }
@@ -469,7 +509,10 @@ struct CardColumns: Layout {
     /// Where each card goes, by how many columns it runs over and how high it is at the width it gets there.
     nonisolated static func frames(_ spans: [Int], lanes: [ClosedRange<CGFloat>], spacing: CGFloat, height: (_ card: Int, _ width: CGFloat) -> CGFloat) -> [CGRect] {
         var tops = [CGFloat](repeating: 0, count: lanes.count), next = 0
-        return spans.enumerated().map { card, span in
+        // A card that asks for the rest counts what stands beside it. One as wide as the page stands beside nothing
+        let others = spans.filter { $0 > 0 && $0 < lanes.count }.reduce(0, +)
+        return spans.enumerated().map { card, asked in
+            let span = asked < 0 ? max(-asked, lanes.count - others) : asked
             let over: Range<Int>
             if span > 1 || lanes.count == 1 {
                 over = stretch(over: min(span, lanes.count), tops: tops)
@@ -562,19 +605,14 @@ struct TwoParts<First: View, Second: View>: View {
     }
 }
 
-/// What a page is for, in a sentence or two. It opens the page or, where room counts, stands at its foot: a page gives it in
-/// both places, and it shows in one.
+/// What a page is for, in a sentence or two. It stands at the page's foot: what's on the page comes first.
 struct PageWords: View {
-    enum Place { case top, foot }
     var text: String
-    var place: Place
 
-    init(_ text: String, at place: Place) { (self.text, self.place) = (text, place) }
+    init(_ text: String) { self.text = text }
 
     var body: some View {
-        if (place == .foot) == Space.shared.isTight {
-            Text(text).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
-        }
+        Text(text).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 4).padding(.top, 2).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -587,8 +625,12 @@ extension GeometryProxy {
     var foldAcross: ClosedRange<CGFloat>? { division.flatMap { Fold.across($0, in: size) } }
 
     private var division: CGRect? {
+        #if os(iOS)
         guard #available(iOS 27.1, *) else { return nil }
         return reservedRegions(kind: .division).first(where: \.isActive)?.frame
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -641,6 +683,7 @@ extension AskingButton where Label == Text {
     }
 }
 
+#if os(iOS)
 /// Where something of SwiftUI's is among iOS's own views, for what only those can say. A `ViewFinder` with it goes in its
 /// background.
 @MainActor final class ViewSpot {
@@ -691,6 +734,7 @@ struct ViewFinder: UIViewRepresentable {
     /// Puts it away, whoever types where.
     static func away() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
+#endif
 
 /// See `keepsChanges`.
 private struct KeepsChanges: ViewModifier {
@@ -704,7 +748,7 @@ private struct KeepsChanges: ViewModifier {
             .toolbar {
                 if changed {
                     ToolbarItem(placement: .cancellationAction) {
-                        AskingButton("Cancel", question: "Discard your changes?", yes: "Discard changes", role: .destructive) { dismiss() }
+                        AskingButton(question: "Discard your changes?", yes: "Discard changes", role: .destructive, action: { dismiss() }) { BarWord("Cancel") }
                             .disabled(isBusy)
                     }
                 }
@@ -770,11 +814,10 @@ struct BigNumber: View {
     var words: String
 
     var body: some View {
-        let isTight = Space.shared.isTight
-        let way = isTight ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 7)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-        way {
-            Text(value).font((isTight ? Font.title2 : .largeTitle).weight(.semibold)).tracking(isTight ? -0.4 : -1).foregroundStyle(Theme.ink)
-            Text(words).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        // One line: a number over its words would take a band of the page for itself
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(value).font(.title2.weight(.semibold)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(words).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -897,21 +940,44 @@ struct ChoiceMenu<Choices: View>: View {
         (self.name, self.now, self.fixed, self.choices) = (name, now, fixed, choices())
     }
 
+    @Environment(\.accessibilityShowButtonShapes) private var isShaped
+
     var body: some View {
-        Menu { choices } label: {
-            HStack(spacing: 8) {
-                Text(now).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Image(systemName: fixed ? "lock" : "chevron.up.chevron.down").font(.footnote.weight(.semibold))
-                    .foregroundStyle(fixed ? Theme.muted : Theme.shared.accent)
-                    .accessibilityHidden(true)
+        Group {
+            if isShaped {
+                // iOS would draw its capsule round all of the finger's room, over the name above: a box like the app's fields instead
+                Menu { choices } label: {
+                    words
+                        .underline(false)                           // the box says it's a button
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .frame(minHeight: 44)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Menu { choices } label: {
+                    words
+                        .padding(.vertical, Self.reach)
+                        .contentShape(Rectangle())
+                }
+                .wholeLabel()
+                .padding(.vertical, -Self.reach)
             }
-            .padding(.vertical, Self.reach)
-            .contentShape(Rectangle())
         }
-        .padding(.vertical, -Self.reach)
         .accessibilityLabel(name)
         .accessibilityValue(now)
+    }
+
+    private var words: some View {
+        HStack(spacing: 8) {
+            Text(now).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Image(systemName: fixed ? "lock" : "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                .foregroundStyle(fixed ? Theme.muted : Theme.shared.accent)
+                .accessibilityHidden(true)
+        }
     }
 
     /// How far above and below the words a tap counts: together 44 points, for a finger. With small

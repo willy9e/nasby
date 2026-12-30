@@ -1,8 +1,11 @@
+#if os(iOS)
 import BackgroundTasks
+#endif
 import CryptoKit
 import Network
 import Photos
 import SwiftUI
+import UserNotifications
 
 /// Copies the iPhone's photos to a folder on the NAS, as `<folder>/2026/2026-12/IMG_0001.HEIC`.
 ///
@@ -64,7 +67,13 @@ final class PhotoBackup {
     @ObservationIgnored private var choices = Choices()
 
     var isOn: Bool {
-        get { choice.isOn }
+        get {
+            #if os(iOS)
+            choice.isOn
+            #else
+            false
+            #endif
+        }
         set { choice.isOn = newValue; changed() }
     }
     var folder: String {
@@ -105,8 +114,10 @@ final class PhotoBackup {
     /// On mobile data, or on somebody's hotspot.
     @ObservationIgnored private var costs = false
     @ObservationIgnored private let network = NWPathMonitor()
+    #if os(iOS)
     /// The little while iOS lets the app run on after it was put away.
     @ObservationIgnored private var overtime = UIBackgroundTaskIdentifier.invalid
+    #endif
     /// One connection for all of it, for as long as the address and the sign-in stay the same.
     @ObservationIgnored private var line: NasbyClient?
     /// Asks now and then whether the NAS is back.
@@ -248,12 +259,16 @@ final class PhotoBackup {
     /// all the same, so that its row can say what it needs. Returns whether the photos may be read.
     @discardableResult
     func turnOn() async -> Bool {
+        #if os(macOS)
+        return false
+        #else
         asking = true
         isOn = true
         let access = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         asking = false
         look()
         return access == .authorized || access == .limited
+        #endif
     }
 
     /// iOS asks for the library only once: after that it's a matter for the Settings app.
@@ -428,7 +443,7 @@ final class PhotoBackup {
         var flying = tasks.filter { $0.state == .running || $0.state == .suspended }.count
         var bytes = tickets.reduce(0) { $0 + $1.size }
 
-        while Self.isRoom(flying, bytes: bytes, putAway: UIApplication.shared.applicationState == .background), let next = pending?.first {
+        while Self.isRoom(flying, bytes: bytes, putAway: Self.isPutAway), let next = pending?.first {
             pending?.removeFirst()
             guard !done.contains(next) else { continue }        // heard of only now
             do {
@@ -460,7 +475,7 @@ final class PhotoBackup {
                     break
                 }
             } catch {
-                setbacks.skip(next, "This iPhone couldn't read it from the library, or fetch it from iCloud.")
+                setbacks.skip(next, "This \(ThisDevice.name) couldn't read it from the library, or fetch it from iCloud.")
             }
             guard stands(mine) else { return }
             guard !setbacks.areEnough else { return status = .stopped(setbacks.why) }
@@ -478,13 +493,21 @@ final class PhotoBackup {
         return new
     }
 
+    private static var isPutAway: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
     /// The NAS isn't answering. While the app is open it's asked now and then, as the pages do, and
     /// the backup goes on by itself when it's back.
     private func wait(for mine: Aim, with client: NasbyClient, _ words: String) {
         status = .away(words)
         knocking?.cancel()
         knocking = Task {
-            while UIApplication.shared.applicationState != .background {
+            while !Self.isPutAway {
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled, case .away = status, aim == mine else { return }
                 if (try? await Session.within(8) { try await client.health() }) != nil, !Task.isCancelled { return run() }
@@ -631,6 +654,7 @@ final class PhotoBackup {
         wake()
     }
 
+#if os(iOS)
     /// The app is put away. iOS lets it run for a little while yet: long enough to line up a good few,
     /// which then go with the app closed.
     func putAway() {
@@ -649,6 +673,7 @@ final class PhotoBackup {
         UIApplication.shared.endBackgroundTask(overtime)
         overtime = .invalid
     }
+#endif
 
     /// Waits until the next ones are lined up, but no longer than that.
     private func linedUp(within seconds: Double) async {
@@ -656,6 +681,7 @@ final class PhotoBackup {
         while pumping, .now < end { try? await Task.sleep(for: .milliseconds(200)) }
     }
 
+#if os(iOS)
     /// A nightly nudge from iOS (charging, on Wi-Fi) to look for new photos. Heard on the main queue:
     /// this belongs to the main actor, and Swift ends an app that calls it from anywhere else.
     static func registerNudge() {
@@ -682,12 +708,13 @@ final class PhotoBackup {
         r.earliestBeginDate = Date(timeIntervalSinceNow: 4 * 3600)
         try? BGTaskScheduler.shared.submit(r)
     }
+#endif
 
     /// What it copies and what it doesn't, under its switch: somebody may delete photos here on the strength of it.
     nonisolated static func about(videos: Bool) -> String {
-        "Copies this iPhone's photos\(videos ? " and videos" : "") to the folder as they were taken, sorted by year and month. "
-            + "The motion of Live Photos, your edits, hidden photos and the other shots of a burst aren't copied: they're only on this iPhone. "
-            + "Nothing is removed from the iPhone, and what was copied stays on the NAS when you delete it here."
+        "Copies your photos\(videos ? " and videos" : "") as they were taken. "
+            + "Not copied: edits, hidden photos, extra burst shots and the motion of Live Photos. Nothing is removed here, "
+            + "and a copy stays on the NAS if you delete its photo."
     }
 
     var words: String { Self.words(status, isLimited: isLimited, sent: sent) }
@@ -860,7 +887,7 @@ extension PhotoBackup {
         /// a copy here until it has arrived. Answers whether it's to wait for that.
         mutating func noRoom(for id: String, beside flying: Int) -> Bool {
             guard flying == 0 else { return true }
-            skip(id, "This iPhone has no room left for the copy that's sent.")
+            skip(id, "This \(ThisDevice.name) has no room left for the copy that's sent.")
             unfit += 1
             goesLast(id)
             return false
@@ -1191,11 +1218,14 @@ final class BackupWire: NSObject, URLSessionDataDelegate, Sendable {
     }
 }
 
+#if os(iOS)
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         PhotoBackup.registerNudge()
         PhotoBackup.shared.wake()
         ExactWords.shared.begin()
+        // Before the launch is over, or a tap that started the app is lost
+        UNUserNotificationCenter.current().delegate = self
         return true
     }
 
@@ -1203,3 +1233,4 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PhotoBackup.shared.backgroundEvents(completionHandler)
     }
 }
+#endif

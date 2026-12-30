@@ -1,6 +1,6 @@
 // Add-ons in the browser: an installed add-on's web.js (built from addons/<id>/web) calls
-// OneNAS.register with its menu entries, pages, buttons and the cards it adds to core pages.
-// Its imports of core modules (@core/dom, …) are read from window.OneNAS.mods, so it shares this
+// Nasby.register with its menu entries, pages, buttons and the cards it adds to core pages.
+// Its imports of core modules (@core/dom, …) are read from window.Nasby.mods, so it shares this
 // page's state instead of bundling a copy (see app/web/build.mjs).
 import type { ActEl, Actions, Item, Params } from "./types";
 

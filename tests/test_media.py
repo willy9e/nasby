@@ -7,7 +7,7 @@ from conftest import LIVE, PIC, VID, reset_db, client
 def test_media_tabs_video_and_map():
     reset_db()
     from fastapi.testclient import TestClient
-    from onenas import api, config, db, scanner
+    from nasby import api, config, db, scanner
     db.init(); config.invalidate(); config.MEDIA_TABS = "separate"
     os.makedirs("/tmp/nas2/Jobs", exist_ok=True); os.makedirs("/tmp/nas2/Photos", exist_ok=True)
     for p in ("Jobs/roof.jpg", "Photos/beach.jpg", "Jobs/notes.txt"):
@@ -21,7 +21,7 @@ def test_media_tabs_video_and_map():
     cl = client()
 
     assert cl.get("/api/config").json()["media_tabs"] == "separate"
-    from onenas.connectors.immich import _duration
+    from nasby.connectors.immich import _duration
     assert [_duration(x) for x in (65120, 3723000, "0:01:05.120000", "1:02:03.5", 0, None, "junk", 400, True)] == \
         ["1:05", "1:02:03", "1:05", "1:02:03", None, None, None, None, None]
     both = cl.get("/api/photos/timeline").json()["items"]
@@ -77,7 +77,7 @@ def test_media_tabs_video_and_map():
 def test_live_photos_on_the_nas_are_paired():
     """IMG_0068.HEIC with IMG_0068.MOV next to it (an iPhone export) is a Live Photo in search."""
     reset_db()
-    from onenas import config, db, scanner
+    from nasby import config, db, scanner
     db.init(); config.invalidate()
     import shutil
     shutil.rmtree("/tmp/nas2/LiveTest", ignore_errors=True); os.makedirs("/tmp/nas2/LiveTest")
@@ -97,7 +97,7 @@ def test_immich_videos_without_a_thumbnail_get_one(monkeypatch, tmp_path):
     """When Immich has no thumbnail for a video (a codec it couldn't read), Nasby makes one
     from the original with ffmpeg, caches it, and doesn't retry a failure right away."""
     reset_db()
-    from onenas import thumbs
+    from nasby import thumbs
     from PIL import Image
     monkeypatch.setattr(thumbs, "CACHE_DIR", str(tmp_path))
     calls = []

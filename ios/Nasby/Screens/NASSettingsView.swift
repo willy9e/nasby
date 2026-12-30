@@ -75,6 +75,8 @@ struct SettingBlock: Identifiable {
         case tools
         /// Nasby's own restart.
         case restart
+        /// A new name for an install from before. The card is there only while it has the old one.
+        case rename
         /// Where new versions come from.
         case source
         /// A button that looks for Immich on the NAS itself and fills in its address, and one that tries the connection.
@@ -168,6 +170,24 @@ struct SettingGroup: Identifiable {
         func title(for me: Me?) -> String { self == .access && me?.hasSwitches == true ? "Security" : rawValue }
     }
 
+    /// What its row in the list says, on one line. `note` is the web app's own, longer.
+    var brief: String {
+        switch id {
+        case "drives": "Indexed folders, rescans and the Trash."
+        case "filing": "How files are sorted, and your rules."
+        case "photos": "Immich, photos, music, movies and books."
+        case "ai": "What Nasby recognizes, and the AI add-on."
+        case "connections": "Inbox, calendars and remote access."
+        case "people": "Accounts, and links that share."
+        case "accounts": "Who else uses Nasby, and private folders."
+        case "sharing": "Links to share or get files, and phones."
+        case "security": title == "Activity" ? "Sign-ins and what happened." : "Password, sign-in and history."
+        case "backups": "Backups, off-site copies and old versions."
+        case "updates": "New versions of Nasby."
+        default: note
+        }
+    }
+
     /// Those that were split up or renamed: where links to them go, from an older NAS or a newer one.
     static let old = ["general": "filing", "rules": "filing"]
 
@@ -189,8 +209,8 @@ struct SettingGroup: Identifiable {
                      note: "What Nasby recognizes by itself, and the AI add-on.",
                      parts: [.smart, .ai]),
         SettingGroup(id: "connections", heading: .access, title: "Connections", icon: "point.3.connected.trianglepath.dotted",
-                     note: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening Nasby away from home.",
-                     parts: [.inbox, .alerts, .connect],
+                     note: "The inbox and email, calendars and other apps, cloud drives, and opening Nasby away from home.",
+                     parts: [.inbox, .connect],
                      web: [WebOnly(title: "Cloud drives", icon: "icloud", detail: "Copy cloud drives onto the NAS.", page: "settings/cloud"),
                            WebOnly(title: "Remote access", icon: "globe", detail: "Open Nasby away from home, without opening ports on your router.",
                                    page: "remote", addon: "remote")]),
@@ -267,6 +287,7 @@ extension SettingPart {
             block.note = block.note.replacingOccurrences(of: "account in Security, Password reset by email",
                                                          with: me.owner ? "account under Your account, If you forget your password" : "account the owner set up for resetting the password")
             guard !me.owner else { return block }
+            block.note = block.note.replacingOccurrences(of: "go to your browsers", with: "go to the owner's browsers")
             block.fields.removeAll(where: \.isOwners)
             if block.extra == .mailTest { block.extra = nil }
             return block.fields.isEmpty && block.extra == nil ? nil : block
@@ -290,8 +311,9 @@ extension SettingPart {
 }
 
 extension SettingField {
-    /// Only the owner may change it (OWNER_KEYS in setup.py): the owner's password can be reset with these.
-    var isOwners: Bool { ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
+    /// Only the owner may change it (OWNER_KEYS in setup.py): the owner's password can be reset with these, and
+    /// everybody's app notifications go through the relay.
+    var isOwners: Bool { key == "push_relay" || ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
 }
 
 extension SettingPart {
@@ -420,15 +442,15 @@ extension SettingPart {
                 SettingField("mail_from", "Only from these senders (optional)", .list("power-company.com\nstatements@bank.com\nduke"),
                              note: "Addresses, domains, or a word in the address. Matched against the sender's address, not their name, and only when your mail provider has verified the sender, so a fake look-alike can't get attachments in.", more: true),
                 SettingField("mail_after", "After importing an email", .choice([("read", "Mark it as read"), ("move", "Move it to a folder"), ("none", "Leave it alone")]), more: true),
-                SettingField("mail_move_to", "Folder to move it to", .text("OneNAS"), when: ("mail_after", ["move"]), more: true),
+                SettingField("mail_move_to", "Folder to move it to", .text("Nasby"), when: ("mail_after", ["move"]), more: true),
                 SettingField("mail_interval_min", "Check every (minutes)", .number(2...SettingField.anyMore), more: true),
             ]),
         ])
 
     static let alerts = SettingPart(id: "alerts", title: "Alerts", icon: "bell",
         note: "Notifications on your phone or anywhere else.", blocks: [
-            SettingBlock(note: "Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say.", fields: [
-                SettingField("notify_provider", "Send notifications with",
+            SettingBlock(note: "Alerts go to your browsers and phones that have notifications on, and to what's filled in here, with one short summary a day. Nothing is sent when there's nothing to say.", fields: [
+                SettingField("notify_provider", "Another service for alerts",
                              .choice([("off", "Off"), ("ntfy", "ntfy (free phone app)"), ("pushover", "Pushover"), ("telegram", "Telegram"), ("webhook", "Webhook (Home Assistant, Discord, …)")])),
                 SettingField("notify_provider", "Free, no account needed. Install the ntfy app on your phone, subscribe to a hard-to-guess topic name, and put https://ntfy.sh/that-topic below (or your own ntfy server).",
                              .words, when: ("notify_provider", ["ntfy"])),
@@ -460,7 +482,9 @@ extension SettingPart {
             SettingBlock(extra: .alertTest, fields: [
                 SettingField("notify_digest_hour", "Daily summary at (hour, 0–23, NAS time)", .number(0...23)),
                 SettingField("notify_due_days", "“Coming due” means within (days)", .number(1...90)),
-                SettingField("onenas_url", "Address you open Nasby at (for tap-to-open links)", .text("{address}")),
+                SettingField("nasby_url", "Address you open Nasby at (for tap-to-open links)", .text("{address}")),
+                SettingField("push_relay", "Relay for the iPhone and iPad app", .text("https://push.nasby.app"),
+                             note: "Passes the app's notifications to Apple and can't read them. Leave empty and the app gets none, and nothing goes there."),
             ]),
             SettingBlock("Weekly email", note: "Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Security, Password reset by email.", extra: .weekly, fields: [
                 SettingField("weekly_email", "Send me the weekly email", .toggle),
@@ -519,7 +543,7 @@ extension SettingPart {
                 SettingField("book_folders", "Books and comics (PDFs count only in here)", .list("Any folder named Books or Comics", lines: 2)),
                 SettingField("audiobook_folders", "Audiobooks", .list("Any folder named Audiobooks", lines: 2)),
             ]),
-            SettingBlock(note: "Posters: the key is free from themoviedb.org. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and .nfo files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses the TMDB API but is not endorsed or certified by TMDB.", fields: [
+            SettingBlock(note: "Posters: the key is free from themoviedb.org. Only a movie's or show's title and year are sent. Without a key, Nasby uses posters and .nfo files beside your videos (Jellyfin, Plex and Kodi can save them), or a frame of the video. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.", fields: [
                 SettingField("tmdb_key", "TMDB key, for posters and descriptions (optional)", .secret),
                 SettingField("video_hw", "Converting videos that can't be played as they are",
                              .either(on: "On the graphics chip when there is one (faster)", off: "Always on the processor"), more: true),
@@ -530,7 +554,7 @@ extension SettingPart {
 
     static let reset = SettingPart(id: "reset", title: "Password reset by email", icon: "envelope",
         note: "If you forget your password, “Forgot password?” on the sign-in page emails a one-time code to your recovery address. Every browser is signed out after a reset, and you're told by email.", blocks: [
-            SettingBlock("Sending email", note: "Any email account can send the codes. Gmail, iCloud and Outlook need an app password, not your normal one. Blank fields use your email-import account, when there is one.", fields: [
+            SettingBlock("Sending email", note: "Any email account can send the codes. Gmail, iCloud and Outlook need an app password, not your normal one. Blank fields use your email-import account, when there is one. To send from your own domain with Cloudflare, use server smtp.mx.cloudflare.net, port 465, user name api_token, an API token as the password, and fill in Send as.", fields: [
                 SettingField("smtp_host", "Server", .text("smtp.gmail.com")),
                 SettingField("smtp_port", "Port", .number(1...65535)),
                 SettingField("smtp_user", "User name", .text("you@gmail.com")),
@@ -561,12 +585,14 @@ extension SettingPart {
         note: "New versions of Nasby, and how often to look for them.", blocks: [
             SettingBlock(extra: .version),
             SettingBlock(extra: .newVersion),
-            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you tap Update now.", fields: [
+            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you \(ThisDevice.tap) Update now.", fields: [
                 SettingField("update_check", "Check for updates automatically",
-                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I tap Check now)")])),
+                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I \(ThisDevice.tap) Check now)")])),
             ]),
             SettingBlock("System tools", note: "The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.", extra: .tools),
             SettingBlock("Restart", note: "Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.", extra: .restart),
+            // (no heading of its own, or a search would find it on a NAS where there's nothing to rename)
+            SettingBlock(extra: .rename),
             SettingBlock("Update source", extra: .source, fields: [
                 SettingField("github_token", "GitHub token (needed for a private repo)", .secret,
                              note: "On GitHub: Settings, Developer settings, Fine-grained tokens, Generate. Repository access: only this repo. Permissions: Contents, Read-only."),
@@ -663,7 +689,7 @@ enum SettingPlace {
 struct SettingHit: Identifiable {
     var id: String
     var label: String
-    /// Where it is: "Connections › Alerts".
+    /// Where it is: "Connections › Inbox & email".
     var path: String
     var icon: String
     /// Everything it can be found by, in small letters.
@@ -683,7 +709,7 @@ struct SettingHit: Identifiable {
         "ai": "ai smart faces tags meaning semantic", "aiaddon": "ollama llm gpu gemma chatgpt ai smart", "twofa": "2fa mfa otp authenticator google",
         "reset": "forgot forgotten password recover smtp", "phones": "iphone ipad shortcut camera roll upload",
         "offsite": "s3 backblaze b2 dropbox cloud backup rclone", "offfiles": "s3 backblaze b2 cloud backup rclone",
-        "cloud": "google drive dropbox onedrive icloud sync", "alerts": "ntfy pushover notifications telegram discord push",
+        "cloud": "google drive dropbox onedrive icloud sync", "alerts": "ntfy pushover notifications telegram discord push relay",
         "immich": "photos api key", "inbox": "scanner imap gmail email", "sessions": "devices logged in sign out", "accounts": "users family members",
         "links": "share public", "uploads": "file request drop", "move": "migrate restore new hardware", "cfgfile": "export import json",
         "drives": "raid volumes exclude folders index smart", "scanning": "exclude ignore tika interval", "trashdays": "deleted empty purge", "photoset": "ocr pictures",
@@ -774,6 +800,8 @@ struct SettingHit: Identifiable {
             // First where the codes go. The account that sends them is a page further on
             if let reset = SettingPart.reset.shown(to: me) { add(reset, in: own, SettingPart.reset.web.first.map(SettingPlace.web)) }
         }
+        // The alerts are on the Notifications page, and not in one of these groups
+        if let alerts = SettingPart.alerts.shown(to: me) { add(alerts, in: "Notifications") }
         for group in groups {
             switch group.id {
             case "accounts": addAccounts(in: group.title)
@@ -885,7 +913,7 @@ struct NASSettingsView: View {
     var body: some View {
         if session.config?.me.runsIt == true {
             CardList {
-                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { found }
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { SettingHits(query: query, countsReview: session.option("menu.badge_review")) }
             }
             // The web app's box at the top of Settings.
             .pageBar("NAS settings", search: BarSearch(text: $query, prompt: "Find a setting"))
@@ -905,7 +933,7 @@ struct NASSettingsView: View {
         if me?.hasSwitches == true {
             Section {
                 PageLink { MyAccountView() } label: {
-                    SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Your name, password, two-step sign-in, passkeys, and where you're signed in.")
+                    SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Password, passkeys and where you're signed in.")
                 }
                 .accessibilityIdentifier("nasSettings-me")
             }
@@ -914,7 +942,7 @@ struct NASSettingsView: View {
             Section(heading.title(for: me)) {
                 ForEach(shown.filter { $0.heading == heading }) { group in
                     PageLink { SettingPageView(name: group.id) } label: {
-                        SettingGroupLabel(title: group.title, icon: group.icon, note: group.note,
+                        SettingGroupLabel(title: group.title, icon: group.icon, note: group.brief,
                                           chip: group.id == "updates" && session.config?.updateAvailable == true ? session.config?.updateLatest : nil)
                     }
                     .accessibilityIdentifier("nasSettings-\(group.id)")
@@ -924,25 +952,32 @@ struct NASSettingsView: View {
         Section {
             // On the web, Add-ons is a page of its own in the menu.
             PageLink { AddonsView() } label: {
-                SettingGroupLabel(title: "Add-ons", icon: "puzzlepiece.extension", note: "Pages for particular jobs, like rentals or taxes. Add only what you'll use.")
+                SettingGroupLabel(title: "Add-ons", icon: "puzzlepiece.extension", note: "Extra pages, like rentals or taxes.")
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("The web app's Personalize isn't here: how you like the menu and each page is one step back, in Settings, under Your options, and how this app looks is under This iPhone.")
+                if !ThisDevice.isMac { Text("How the menu, the pages and this app look is one step back, in Settings.") }
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }
     }
+}
 
-    /// What the box found: each setting with the page and part it's in.
-    @ViewBuilder private var found: some View {
+/// What "Find a setting" found: each setting with the page and part it's in.
+struct SettingHits: View {
+    var query: String
+    var countsReview: Bool
+    @Environment(Session.self) private var session
+
+    var body: some View {
         // The NAS's settings first, then what's this account's own, as the web app's search has them
-        let counts: Bool = session.option("menu.badge_review")
-        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: counts))
+        // A NAS that sends nothing to phones has no relay to set
+        let theirs = SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) && (session.config?.push == true || $0.field?.hasPrefix("push_relay|") != true) }
+        let hits = SettingHit.find(query, in: theirs + SettingHit.own(for: session.config, reviewCount: countsReview))
         if hits.isEmpty {
             Section {
                 EmptyNote(icon: "magnifyingglass", title: "No setting matches that",
-                              text: "How this app looks, its tabs and Home's cards are one step back, in Settings.")
+                              text: ThisDevice.isMac ? "Try another word." : "How this app looks, its tabs and Home's cards are one step back, in Settings.")
             }
         } else {
             Section {
@@ -962,6 +997,7 @@ struct NASSettingsView: View {
 
     @ViewBuilder private func page(_ hit: SettingHit) -> some View {
         switch hit.place {
+        case .part(let part) where part.id == "alerts": NotificationsView(opening: hit.field, block: hit.block)
         case .part(let part): SettingsForm(part: part, opening: hit.field, at: hit.block)
         case .security: SecurityPage()
         case .password: PasswordView()
@@ -988,6 +1024,8 @@ struct SettingPageView: View {
     /// What a name leads to.
     enum Way: Equatable {
         case me, accounts, sharing, security
+        /// For everybody: what this iPhone and the others get, and the alerts for whoever runs Nasby.
+        case notifications
         /// Where the codes for a forgotten password go. The account that sends them is a page further on.
         case recovery
         /// A page of the list, or one part of such a page.
@@ -1004,11 +1042,12 @@ struct SettingPageView: View {
         case .accounts: AccountsView()
         case .sharing: PeopleSharingView()
         case .security: SecurityPage()
+        case .notifications: NotificationsView()
         case .recovery: RecoveryEmailView()
         case .group(let id):
             if let group = Self.group(id, for: me) {
                 if group.parts.count == 1, group.pages.isEmpty, group.web.isEmpty, let only = group.parts.first {
-                    SettingsForm(part: only)
+                    SettingsForm(part: only, saidBefore: group.note)
                 } else {
                     SettingGroupView(group: group)
                 }
@@ -1037,7 +1076,10 @@ struct SettingPageView: View {
         case "password", "twofa", "passkeys": return me.map { $0.hasSwitches || !$0.runsIt } == true ? .me : .security
         case "accounts": return .accounts
         case "sharing", "people": return .sharing
-        case "security", "sessions": return .security
+        // A sign-in alert leads here, and only whoever runs Nasby has this page: anybody else's sign-ins are on their own
+        case "security", "sessions": return me?.runsIt == false ? .me : .security
+        // The web's name for it, and the one the alerts had
+        case "notifications", "alerts": return .notifications
         case _ where runner?.owner == false && isOwners(name): return .shut
         case "reset" where runner?.hasSwitches == true: return .recovery
         default:
@@ -1062,8 +1104,7 @@ struct SettingPageView: View {
     }
 }
 
-/// One of the web app's Settings pages in the list of them: its icon on a tile, its name, and the
-/// web app's line about it.
+/// One of the web app's Settings pages in the list of them: its icon, its name, and a line about it.
 private struct SettingGroupLabel: View {
     var title: String
     var icon: String
@@ -1072,17 +1113,13 @@ private struct SettingGroupLabel: View {
     var chip: String?
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconTile(icon: icon, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(title).foregroundStyle(Theme.ink)
-                    if let chip { Chip(text: chip) }
-                }
-                Text(note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            SettingsLabel(title: title, icon: icon, detail: note)
+            if let chip {
+                Spacer(minLength: 0)
+                Chip(text: chip)
             }
         }
-        .padding(.vertical, 3)
     }
 }
 
@@ -1094,10 +1131,10 @@ struct SettingGroupView: View {
 
     var body: some View {
         CardList {
-            SettingsIntro(text: group.note)
+            // The row that led here has said what the page is for
             Section {
                 ForEach(group.parts) { part in
-                    PageLink { SettingsForm(part: part) } label: { SettingsLabel(title: part.title, icon: part.icon, detail: part.brief ?? part.note) }
+                    PageLink { SettingsForm(part: part, saidBefore: part.brief ?? part.note) } label: { SettingsLabel(title: part.title, icon: part.icon, detail: part.brief ?? part.note) }
                 }
                 ForEach(group.pages, id: \.0) { SettingsPageRow(page: $0.0, detail: $0.1) }
                 ForEach(group.web) { web in
@@ -1225,6 +1262,12 @@ struct UnsavedSettings {
 /// One part of a page of settings. Nothing is sent until Save, and only what changed.
 struct SettingsForm: View {
     var part: SettingPart
+    /// The page's name, where it isn't the part's: the alerts stand on the page called Notifications.
+    var titled: String?
+    /// Cards that act at once, above the ones that are saved.
+    var top: AnyView?
+    /// What the row that led here said about the page: it isn't said a second time.
+    private var saidBefore: String?
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -1270,8 +1313,10 @@ struct SettingsForm: View {
     /// `opening` is a setting that was found by name: the "More options" it's folded under start
     /// open, and the page comes up with it in the middle, lit for a moment, as on the web. `at` is
     /// the card of a heading that was found.
-    init(part: SettingPart, opening: String? = nil, at block: String? = nil) {
+    init(part: SettingPart, opening: String? = nil, at block: String? = nil, saidBefore: String? = nil, titled: String? = nil, top: AnyView? = nil) {
         self.part = part
+        (self.titled, self.top) = (titled, top)
+        self.saidBefore = saidBefore
         target = opening ?? part.blocks.first { $0.id == block }?.start
         lights = opening != nil
         _more = State(initialValue: Set(part.blocks.filter { block in block.fields.contains { $0.more && $0.id == opening } }.map(\.id)))
@@ -1293,19 +1338,20 @@ struct SettingsForm: View {
         LoadedView(state: loaded, retry: again, showsWayOut: false, catchesUp: false) { settings in
             // The settings of a page's only card stand in both columns, or half of a wide screen would be empty
             CardForm(flows: part.blocks.count == 1) {
-                if !part.note.isEmpty { SettingsIntro(text: part.note) }
+                if let top { top }
+                if !part.note.isEmpty, part.note != saidBefore, titled == nil { SettingsIntro(text: part.note) }
                 if lacks { without } else { cards(settings) }
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle(part.heading(isLarge: type.isAccessibilitySize))
+        .navigationTitle(titled ?? part.heading(isLarge: type.isAccessibilitySize))
         .navigationBarTitleDisplayMode(.inline)
         .keepsChanges(changed, isBusy: saving)
         .toolbar {
             if !lacks {
                 ToolbarItem(placement: .confirmationAction) {
                     if saving { ProgressView() } else {
-                        Button(saved && !changed ? "Saved" : "Save") { save() }.disabled(!changed || halfTyped)
+                        BarButton(saved && !changed ? "Saved" : "Save") { save() }.disabled(!changed || halfTyped)
                     }
                 }
             }
@@ -1350,7 +1396,8 @@ struct SettingsForm: View {
     private func shows(_ extra: SettingBlock.Extra) -> Bool {
         switch extra {
         case .newVersion: updating.hasNews
-        case .versionsRoom: versionsRoom?.words != nil
+        case .rename: updating.now?.rename != nil || updating.renamed
+        case .versionsRoom: (versionsRoom?.versions ?? 0) > 0
         default: true
         }
     }
@@ -1623,11 +1670,12 @@ struct SettingsForm: View {
         case .newVersion: UpdatePieces.New(updating: updating, problem: $problem)
         case .tools: UpdatePieces.Tools(updating: updating, anchor: what.anchor, problem: $problem)
         case .restart: UpdatePieces.Restart(updating: updating, anchor: what.anchor, problem: $problem)
+        case .rename: UpdatePieces.Rename(updating: updating, problem: $problem)
         case .source: UpdatePieces.Source(updating: updating)
         case .calendar:
             link(around?.calendarUrl, send: "Send or copy the link").id(what.anchor)
             if let subscribe = Self.subscription(around?.calendarUrl) {
-                Link(destination: subscribe) { SettingsLabel(title: "Add to this iPhone's calendar", icon: "calendar.badge.plus") }
+                Link(destination: subscribe) { SettingsLabel(title: "Add to this \(ThisDevice.name)'s calendar", icon: "calendar.badge.plus") }
             }
             newLink(.calendar)
         case .homeAssistant:
@@ -1658,7 +1706,7 @@ struct SettingsForm: View {
             .accessibilityIdentifier("findImmich")
             tester(what)
         case .versionsRoom:
-            if let words = versionsRoom?.words {
+            if let words = versionsRoom?.words(in: Before.versionsFolder(on: session.config?.version)) {
                 Text(words).font(.footnote).foregroundStyle(Theme.muted)
             }
         }

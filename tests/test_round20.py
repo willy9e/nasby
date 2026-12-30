@@ -18,19 +18,19 @@ FF = shutil.which("ffmpeg")
 
 @pytest.fixture()
 def cl():
-    from onenas import tasks
+    from nasby import tasks
     reset_db()
     tasks._control = dict(tasks.CONTROL)
     for d in ("R20", "Movies", "TV Shows", "Books", "Audiobooks", "_to_delete/R20"):
         shutil.rmtree(f"{NAS}/{d}", ignore_errors=True)
     os.makedirs(f"{NAS}/R20", exist_ok=True)
-    os.makedirs("/tmp/onenas-state", exist_ok=True)
+    os.makedirs("/tmp/nasby-state", exist_ok=True)
     yield client(addons=())
     tasks._control = dict(tasks.CONTROL)
 
 
 def _put(rel, data=b"x", **cols):
-    from onenas import db, scanner
+    from nasby import db, scanner
     os.makedirs(os.path.dirname(f"{NAS}/{rel}"), exist_ok=True)
     with open(f"{NAS}/{rel}", "wb") as f:
         f.write(data)
@@ -42,20 +42,20 @@ def _put(rel, data=b"x", **cols):
 
 
 def _one(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchone()
 
 
 def _anon():
     from fastapi.testclient import TestClient
-    from onenas.api import app
+    from nasby.api import app
     return TestClient(app)
 
 
 # ---------------------------------------------------------------- picture search
 def test_words_become_the_numbers_clip_expects():
-    from onenas import pictures
+    from nasby import pictures
     assert pictures.tokens("a photo of a cat") == [49406, 320, 1125, 539, 320, 2368, 49407]
     assert pictures.tokens("Hello  World!") == [49406, 3306, 1002, 256, 49407]
     assert len(pictures.tokens("word " * 200)) == 77
@@ -63,7 +63,7 @@ def test_words_become_the_numbers_clip_expects():
 
 def test_photos_are_found_by_whats_in_them(cl, monkeypatch):
     from PIL import Image
-    from onenas import config, db, pictures
+    from nasby import config, db, pictures
     monkeypatch.setattr(config, "PICTURE_SEARCH", True)
     monkeypatch.setattr(pictures, "ready", lambda: True)
     axis = {"red": 0, "green": 1, "blue": 2}
@@ -91,7 +91,7 @@ def test_photos_are_found_by_whats_in_them(cl, monkeypatch):
 
 
 def test_picture_model_must_match_its_checksum(monkeypatch, tmp_path):
-    from onenas import pictures
+    from nasby import pictures
 
     class R:
         def raise_for_status(self): pass
@@ -162,7 +162,7 @@ def test_accounts_have_their_own_limits(cl):
 
 # ---------------------------------------------------------------- lots changed at once
 def test_a_mass_change_holds_the_offsite_copy_until_you_say(cl, monkeypatch):
-    from onenas import changes, config, db, files, offsite, offsite_files, versions
+    from nasby import changes, config, db, files, offsite, offsite_files, versions
     ran = []
     monkeypatch.setattr(offsite_files, "configured", lambda: True)
     monkeypatch.setattr(offsite_files, "folders", lambda: ["R20"])
@@ -186,7 +186,7 @@ def test_a_mass_change_holds_the_offsite_copy_until_you_say(cl, monkeypatch):
 
 # ---------------------------------------------------------------- pause, night, CPU
 def test_pause_night_and_single_jobs(cl):
-    from onenas import db, tasks
+    from nasby import db, tasks
     did = []
     job = lambda: did.append(1) or 1
 
@@ -207,7 +207,7 @@ def test_pause_night_and_single_jobs(cl):
 
 
 def test_cpu_limit_reaches_every_thread_and_its_helpers():
-    code = ("import os,threading,time,subprocess,sys\nsys.path.insert(0, sys.argv[1])\nfrom onenas import tasks\nout={}\n"
+    code = ("import os,threading,time,subprocess,sys\nsys.path.insert(0, sys.argv[1])\nfrom nasby import tasks\nout={}\n"
             "def f():\n time.sleep(.6); out['t']=len(os.sched_getaffinity(0)); out['p']=int(subprocess.check_output([sys.executable,'-c','import os;print(len(os.sched_getaffinity(0)))']))\n"
             "t=threading.Thread(target=f); t.start(); w=tasks.limit_cpu(50); t.join(); print(w, out['t'], out['p'])")
     if (os.cpu_count() or 1) < 2:
@@ -219,7 +219,7 @@ def test_cpu_limit_reaches_every_thread_and_its_helpers():
 
 # ---------------------------------------------------------------- automations and reminders
 def test_automation_files_tags_and_reminds(cl):
-    from onenas import automations, db, expiry
+    from nasby import automations, db, expiry
     before = _put("R20/old lease.pdf", text_content="Residential lease agreement")
     body = {"name": "Leases", "match": {"field": "text", "match_type": "contains", "pattern": "lease agreement"},
             "actions": {"folder": "R20/Leases/{year}", "category": "Home", "add_tags": ["Lease"], "remind_before": 60, "note": "Send the renewal letter"}}
@@ -265,7 +265,7 @@ def test_reminder_on_one_file(cl):
     i = _put("R20/passport.jpg")
     assert cl.post(f"/api/items/{i}/reminders", json={"before_days": 30}).status_code == 400       # it has no end date
     r = cl.post(f"/api/items/{i}/reminders", json={"on_date": "2020-01-01", "text": "Renew"}).json()
-    from onenas import automations, db
+    from nasby import automations, db
     with db.connect() as c:
         assert automations.alerts(c)[0][0] == "Renew"
     cl.delete(f"/api/reminders/{r[0]['id']}")
@@ -330,7 +330,7 @@ def test_pdf_blackout_really_removes_whats_under_it(cl):
                 assert b"6789" not in o.read_bytes()
         assert "/Author" not in p.docinfo
     assert _texts(r["path"]) == ["", "keep me"]
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     im = pdf_tools._page_image(raw, 0, 612)
     assert im.getpixel((120, 90)) == (0, 0, 0) and im.getpixel((120, 400)) == (255, 255, 255)
 
@@ -360,7 +360,7 @@ def test_pdf_blackout_leaves_no_way_back_to_the_page(cl):
 
 @pytest.mark.parametrize("rotate", [0, 90, 180, 270])
 def test_pdf_signature_lands_where_it_was_put(cl, rotate):
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     a = _put("R20/form.pdf", _pdf("Sign here", rotate=rotate))
     r = cl.post("/api/pdf/save", json={"replace": a, "pages": [{"item": a, "page": 0, "marks": [{"kind": "stamp", "image": _png((255, 0, 0, 255)), "x": 0.6, "y": 0.8, "w": 0.2, "h": 0.05}]}]})
     assert r.status_code == 200, r.text
@@ -394,22 +394,22 @@ def _pg_env(tmp_path, db):
 
 @pytest.mark.skipif(not PG, reason="no PostgreSQL tools here")
 def test_restore_swaps_the_database_and_can_be_undone(cl, tmp_path):
-    env = _pg_env(tmp_path, "onenas_test_move")
-    sql = lambda q, d="onenas_test_move": subprocess.run(["psql", "-d", d, "-qAtc", q], env=env, capture_output=True, text=True, timeout=30)
+    env = _pg_env(tmp_path, "nasby_test_move")
+    sql = lambda q, d="nasby_test_move": subprocess.run(["psql", "-d", d, "-qAtc", q], env=env, capture_output=True, text=True, timeout=30)
     if sql("SELECT 1", "postgres").returncode:
         pytest.skip("can't reach the server with psql")
-    for d in ("onenas_test_move", "onenas_test_move_before_restore", "onenas_test_move_restoring"):
+    for d in ("nasby_test_move", "nasby_test_move_before_restore", "nasby_test_move_restoring"):
         sql(f'DROP DATABASE IF EXISTS "{d}" WITH (FORCE)', "postgres")
-    if sql("CREATE DATABASE onenas_test_move", "postgres").returncode:
+    if sql("CREATE DATABASE nasby_test_move", "postgres").returncode:
         pytest.skip("may not make databases here")
     try:
         sql("CREATE TABLE items (id int); INSERT INTO items VALUES (1), (2), (3); CREATE TABLE state (key text primary key, value text)")
         run = lambda: subprocess.run(["sh", os.path.join(ROOT, "backup", "backup.sh")], env=env, check=True, timeout=60)
         run()
-        dump = next((tmp_path / "out").glob("onenas-*.dump")).name
+        dump = next((tmp_path / "out").glob("nasby-*.dump")).name
         assert open(tmp_path / "out" / dump, "rb").read(5) == b"PGDMP"
         sql("DELETE FROM items")                                              # the "new NAS": nothing in it
-        held = subprocess.Popen(["psql", "-d", "onenas_test_move", "-qAtc", "SELECT pg_sleep(20)"], env=env, stderr=subprocess.DEVNULL)
+        held = subprocess.Popen(["psql", "-d", "nasby_test_move", "-qAtc", "SELECT pg_sleep(20)"], env=env, stderr=subprocess.DEVNULL)
         time.sleep(0.5)
         (tmp_path / "st" / "restore-request").write_text(dump); run()
         st = json.load(open(tmp_path / "st" / "restore-status.json"))
@@ -426,16 +426,16 @@ def test_restore_swaps_the_database_and_can_be_undone(cl, tmp_path):
         (tmp_path / "st" / "restore-request").write_text("../../etc/passwd"); run()
         assert json.load(open(tmp_path / "st" / "restore-status.json"))["state"] == "failed"
     finally:
-        for d in ("onenas_test_move", "onenas_test_move_before_restore", "onenas_test_move_restoring"):
+        for d in ("nasby_test_move", "nasby_test_move_before_restore", "nasby_test_move_restoring"):
             sql(f'DROP DATABASE IF EXISTS "{d}" WITH (FORCE)', "postgres")
 
 
 def test_after_a_restore_it_waits_for_the_files(cl, monkeypatch, tmp_path):
     from conftest import client as _c  # noqa: F401
-    from onenas import backups, changes, db, movein
+    from nasby import backups, changes, db, movein
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     monkeypatch.setattr(backups, "BACKUP_DIR", str(tmp_path / "b")); os.makedirs(tmp_path / "b")
-    (tmp_path / "b" / "onenas-2026-12-01_0300.dump").write_bytes(b"PGDMP all of it")
+    (tmp_path / "b" / "nasby-2026-12-01_0300.dump").write_bytes(b"PGDMP all of it")
     (tmp_path / "backup-alive").write_text(str(int(time.time())))
     pw = __import__("conftest").__dict__.get("PASSWORD") or "Correct-Horse-42-Battery"
     assert cl.post("/api/move/ticket", json={"password": "wrong-one-here"}).status_code == 403
@@ -477,7 +477,7 @@ def test_after_a_restore_it_waits_for_the_files(cl, monkeypatch, tmp_path):
     ("Movies/Home Alone.mp4", ("Home Alone", None)),
 ])
 def test_movie_names(path, want):
-    from onenas import library
+    from nasby import library
     d = library.parse_video(path, "movie")
     assert (d["title"], d["year"]) == want
 
@@ -490,7 +490,7 @@ def test_movie_names(path, want):
     ("TV Shows/Sherlock/Specials/The Abominable Bride.mkv", ("Sherlock", 0, None, "The Abominable Bride")),
 ])
 def test_episode_names(path, want):
-    from onenas import library
+    from nasby import library
     d = library.parse_video(path, "episode")
     assert (d["series"], d["season"], d["episode"], d["title"]) == want
 
@@ -508,7 +508,7 @@ def _epub(title="Emma", author="Jane Austen"):
 
 
 def _sort():
-    from onenas import db, library
+    from nasby import db, library
     library._swept = 0
     with db.connect() as c:
         while library.next_batch(c):
@@ -571,7 +571,7 @@ def test_epub_reads_without_running_anything(cl):
 
 
 def test_tmdb_is_asked_only_with_a_key(cl, monkeypatch):
-    from onenas import config, library
+    from nasby import config, library
     asked = []
 
     def fake(path, **q):
@@ -590,7 +590,7 @@ def test_tmdb_is_asked_only_with_a_key(cl, monkeypatch):
 
 
 def test_subtitles_convert_and_shift():
-    from onenas import player
+    from nasby import player
     v = player._vtt("1\r\n00:00:05,500 --> 00:00:07,000\r\nHi, all\r\n\r\n2\r\n01:00:00,000 --> 01:00:02,000\r\nBye\r\n")
     assert v.startswith("WEBVTT\n\n") and "00:00:05.500 --> 00:00:07.000\nHi, all" in v
     s = player._shift(v, 3590)
@@ -622,7 +622,7 @@ def test_player_makes_pieces_from_where_you_are(cl):
     assert cl.get(s["url"].replace("list.m3u8", "log.txt")).status_code == 404
     s2 = cl.post(f"/api/play/{i}/start", json={"at": 5, "height": 480}).json()              # skipping: the first one ends
     assert s2["how"] == "convert" and cl.get(s["url"]).status_code == 404
-    from onenas import player
+    from nasby import player
     folder = player._sessions[s2["session"]]["dir"]
     cl.post(f"/api/play/s/{s2['session']}", json={"stop": True})
     assert not os.path.exists(folder) and not player._sessions

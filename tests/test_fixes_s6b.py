@@ -30,7 +30,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import db
+    from nasby import db
     os.makedirs(os.path.dirname(f"{NAS}/{rel}"), exist_ok=True)
     with open(f"{NAS}/{rel}", "wb") as f:
         f.write(body)
@@ -45,7 +45,7 @@ def _accounts(cl):
 
 def _signin(name, pw=OTHER):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     r = t.post("/api/login", json={"name": name, "password": pw})
@@ -55,7 +55,7 @@ def _signin(name, pw=OTHER):
 
 # ---------------------------------------------------------------- accounts
 def test_two_accounts_never_get_one_private_folder(cl):
-    from onenas import auth, db
+    from nasby import auth, db
     add = lambda name: cl.post("/api/accounts", json={"name": name, "password": OTHER})
     assert add("Ann").status_code == 200
     # a dot or a space at either end isn't part of the folder's name, so these would all be Users/Ann too
@@ -92,13 +92,13 @@ def test_two_accounts_never_get_one_private_folder(cl):
 
 
 def _path_of(iid):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute("SELECT path FROM items WHERE id = %s", (iid,)).fetchone()["path"]
 
 
 def test_a_folder_that_only_looks_shared_goes_along_with_a_new_name(cl):
-    from onenas import auth, db
+    from nasby import auth, db
     with db.connect() as c:                            # from before names were looked at
         for name in ("Ann.", "ann"):
             c.execute("INSERT INTO users (name, pw_hash) VALUES (%s, %s)", (name, auth.hash_password(OTHER)))
@@ -187,7 +187,7 @@ def _refused(e):
 
 def test_two_backup_files_at_once_dont_mix(cl, monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from onenas import backups, movein
+    from nasby import backups, movein
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     kept = tmp_path / "restore" / "upload.dump"
     parts = lambda: [p.name for p in (tmp_path / "restore").iterdir() if p.name != "upload.dump"]
@@ -213,7 +213,7 @@ def test_two_backup_files_at_once_dont_mix(cl, monkeypatch, tmp_path):
 
 def test_a_sender_that_went_away_doesnt_hold_the_place(cl, monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from onenas import backups, movein
+    from nasby import backups, movein
     monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path))
     os.makedirs(tmp_path / "restore")
     for left in (".upload.part", ".upload-dead1.part"):       # from a send that never ended, before a restart
@@ -238,7 +238,7 @@ def test_a_sender_that_went_away_doesnt_hold_the_place(cl, monkeypatch, tmp_path
 
 
 def test_at_a_shown_95_percent_the_files_are_here(cl, monkeypatch):
-    from onenas import db, movein
+    from nasby import db, movein
     with db.connect() as c:
         db.set_state(c, "move_waiting", "1")
     # 94.7% of the files are found: the page is told 95, shows "They're here: start scanning", and that has to work
@@ -265,7 +265,7 @@ def test_at_a_shown_95_percent_the_files_are_here(cl, monkeypatch):
 
 def _restored(*rows):
     """The index as a backup brought it (path and one tag each), waiting to hear that the files are here."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute("DELETE FROM items")
         for path, tag in rows:
@@ -282,13 +282,13 @@ def _on_disk(*rels):
 
 
 def _index():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return {r["path"]: (r["id"], r["tags"]) for r in c.execute("SELECT id, path, tags FROM items").fetchall()}
 
 
 def test_folders_that_changed_places_keep_their_tags(cl):
-    from onenas import db, scanner
+    from nasby import db, scanner
     # the backup knew P1 and P2; on this NAS each is where the other was, and both hold a file of the same name
     ids = _restored(("S6b/P1/a.txt", "one"), ("S6b/P1/same.txt", "one"), ("S6b/P2/b.txt", "two"), ("S6b/P2/same.txt", "two"))
     _on_disk("S6b/P2/a.txt", "S6b/P2/same.txt", "S6b/P1/b.txt", "S6b/P1/same.txt")
@@ -363,7 +363,7 @@ def test_folders_told_again_are_not_moved_again(cl, files, here, pairs):
 def test_folders_told_twice_at_once_are_moved_once(cl, monkeypatch):
     import threading
     from fastapi.testclient import TestClient
-    from onenas import api, organize
+    from nasby import api, organize
     moving = organize.move_rows
     monkeypatch.setattr(organize, "move_rows", lambda *a: (moving(*a), time.sleep(0.2))[0])      # a big index takes its time
     for rows, here, pairs in (SWAP, CHAIN):
@@ -448,13 +448,13 @@ def test_a_restore_cut_short_says_so_when_the_service_starts(tmp_path):
         assert _starts(env) == {"state": ended, "message": "Restored", "items": 3, "at": "2026-12-01T03:00:00Z"}
     # asked for and not begun isn't cut short: the first turn takes it, and what it says stands
     st.write_text(json.dumps({"state": "running", "message": "Waiting for the backup service", "items": 0}))
-    (tmp_path / "st" / "restore-request").write_text("onenas-2026-01-01_0300.dump")
+    (tmp_path / "st" / "restore-request").write_text("nasby-2026-01-01_0300.dump")
     now = _starts(dict(env, PGDATABASE="x"))
     assert now["state"] == "failed" and now["message"] == "The backup file isn't there." and not (tmp_path / "st" / "restore-request").exists()
 
 
 def test_after_a_restore_was_cut_short_it_can_be_started_again(cl, monkeypatch, tmp_path):
-    from onenas import backups
+    from nasby import backups
     env = _service(tmp_path)
     monkeypatch.setattr(backups, "STATE_DIR", env["ST"])
     monkeypatch.setattr(backups, "BACKUP_DIR", env["OUT"])
@@ -477,7 +477,7 @@ def test_after_a_restore_was_cut_short_it_can_be_started_again(cl, monkeypatch, 
 
 
 def test_a_backup_cut_short_says_so_and_can_be_made_again(cl, monkeypatch, tmp_path):
-    from onenas import backups
+    from nasby import backups
     env, st = _service(tmp_path), tmp_path / "st"
     monkeypatch.setattr(backups, "STATE_DIR", env["ST"])
     monkeypatch.setattr(backups, "BACKUP_DIR", env["OUT"])

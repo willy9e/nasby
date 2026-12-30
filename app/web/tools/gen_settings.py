@@ -1,4 +1,4 @@
-"""Write app/web/src/settings-types.ts from the server's settings table (app/onenas/config.py).
+"""Write app/web/src/settings-types.ts from the server's settings table (app/nasby/config.py).
 
 The web code reads settings by name; this keeps the names and value types in step with the server.
 tests/test_web_settings_types.py fails when the file is out of date: run
@@ -15,8 +15,8 @@ TS = {str: "string", bool: "boolean", int: "number", float: "number", list: "str
 
 def render() -> str:
     sys.path.insert(0, APP)
-    from onenas import config
-    lines = ["// Made by web/tools/gen_settings.py from app/onenas/config.py. Don't edit by hand.",
+    from nasby import config
+    lines = ["// Made by web/tools/gen_settings.py from app/nasby/config.py. Don't edit by hand.",
              "",
              "/** A secret setting: the server only says whether it has been filled in. */",
              "export interface SecretSetting { set: boolean }",

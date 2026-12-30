@@ -23,7 +23,7 @@ def _paths():
 def _files():
     """Every file on the disk, but for those in the Trash and what Nasby keeps for itself."""
     top = _full("")
-    return sorted(rel for d, _, fs in os.walk(top) for f in fs if not (rel := os.path.relpath(os.path.join(d, f), top)).startswith((".onenas-", "_to_delete/")))
+    return sorted(rel for d, _, fs in os.walk(top) for f in fs if not (rel := os.path.relpath(os.path.join(d, f), top)).startswith((".nasby-", "_to_delete/")))
 
 
 def _about(i):
@@ -40,7 +40,7 @@ def _news():
 @pytest.fixture()
 def disks(cl, monkeypatch):  # noqa: F811
     """With a second drive: what goes from one to the other has to be copied."""
-    from onenas import organize
+    from nasby import organize
     two_drives(lambda k, v: monkeypatch.setattr(organize, k, v))
     _write(f"{DISK}/here.txt")
     return cl
@@ -52,7 +52,7 @@ def disks(cl, monkeypatch):  # noqa: F811
 def test_a_scan_that_ends_in_the_middle_of_a_move_forgets_nothing(cl, monkeypatch, what, sees):  # noqa: F811
     """A scan that came to its end between a move on the disk and the change of the rows forgot what was moved, and found it
     again as something new: its tags, albums, people and earlier versions were gone, and the answer said that all went well."""
-    from onenas import scanner
+    from nasby import scanner
     one, two = _known("A/one.jpg"), _known("B/two.jpg")
     _run("DELETE FROM suggestions")
     before, beside = _about(one), _about(two)
@@ -129,7 +129,7 @@ def test_a_scan_lists_nothing_at_a_place_that_was_left_while_it_ran(cl, monkeypa
 def test_a_folder_on_its_way_to_another_drive_keeps_whats_known_while_scans_run(disks, monkeypatch):
     """A big folder takes an hour to another drive, and scans run meanwhile. They listed what had arrived as new, the old
     entries couldn't follow the files then, the move ended in an error, and the next scan forgot all that was known of them."""
-    from onenas import organize
+    from nasby import organize
     ids = {n: _known(f"Big/In/{n}.jpg") for n in "abc"}
     alone = _known("Big one.jpg")
     _run("DELETE FROM suggestions")
@@ -263,7 +263,7 @@ def test_a_folder_that_may_only_be_read_isnt_copied_for_nothing(disks):
 def test_a_file_that_cant_leave_its_place_leaves_no_copy_at_the_new_one(disks, monkeypatch):
     """A file was to go to another drive out of a place it can be read in but not taken from (a protected file, a drive that turned
     read-only). The move failed, and a whole copy stayed at the new place: one more with every try, "name (2)", "name (3)"."""
-    from onenas import organize
+    from nasby import organize
     i = _known("Docs/a.jpg")
     os.makedirs(_full(f"{DISK}/Else"))
     os.makedirs(_full("Near"))
@@ -354,7 +354,7 @@ def _both(first, second, at, go):
 def test_two_moves_of_one_file_at_once_leave_it_in_one_place(disks, monkeypatch):
     """Two moves of one file at the very same moment, to two folders on another drive, both said they had worked, and left a copy
     in each folder. Nasby knew one of them."""
-    from onenas import organize
+    from nasby import organize
     i = _known("Docs/a.jpg")
     _run("DELETE FROM suggestions")
     before = _about(i)
@@ -378,7 +378,7 @@ def test_two_moves_of_one_file_at_once_leave_it_in_one_place(disks, monkeypatch)
 def test_undo_pressed_twice_at_once_takes_a_folder_back_once_and_says_so_in_words(cl, monkeypatch):  # noqa: F811
     """Undo pressed twice for a whole folder (two devices, or again on a slow NAS): the folder went back once, and the one that came
     too late was shown the disk's own text, with the folder's place on the NAS's disk in it."""
-    from onenas import organize
+    from nasby import organize
     i = _known("Box/a.jpg")
     _trash(cl, folders=["Box"])
     mid = _rows("SELECT id FROM moves ORDER BY id DESC LIMIT 1")[0]["id"]
@@ -402,7 +402,7 @@ def test_undo_pressed_twice_at_once_takes_a_folder_back_once_and_says_so_in_word
 
 def test_a_second_undo_while_the_first_is_being_written_down_is_told_the_same(cl, monkeypatch):  # noqa: F811
     """The folder is back already then, and that's what was in the way: "something already exists at the original location"."""
-    from onenas import organize
+    from nasby import organize
     _known("Box/a.jpg")
     assert cl.post("/api/fs/rename", json={"path": "Box", "name": "Case"}).status_code == 200
     mid = _rows("SELECT id FROM moves ORDER BY id DESC LIMIT 1")[0]["id"]
@@ -420,7 +420,7 @@ def test_a_second_undo_while_the_first_is_being_written_down_is_told_the_same(cl
 
 def test_what_the_disk_answers_to_an_undo_is_said_in_words(cl, monkeypatch):  # noqa: F811
     """What the disk had answered was passed on as it came, with the folder's place on the NAS's own disk in it twice."""
-    from onenas import organize
+    from nasby import organize
     one = _known("Docs/one.jpg")
     _known("Box/a.jpg")
     _trash(cl, one, folders=["Box"])
@@ -439,7 +439,7 @@ def test_what_the_disk_answers_to_an_undo_is_said_in_words(cl, monkeypatch):  # 
 
 
 def test_what_the_disk_answers_to_a_yes_in_review_is_said_in_words(cl, monkeypatch):  # noqa: F811
-    from onenas import organize
+    from nasby import organize
     one = _known("In/one.jpg")
     _run("DELETE FROM suggestions")
     _run("INSERT INTO suggestions (item_id, from_path, to_path, confidence) VALUES (%s, 'In/one.jpg', 'Docs/one.jpg', 0.9)", one)
@@ -513,7 +513,7 @@ def test_a_folder_goes_back_from_history_after_it_was_elsewhere_for_a_while(cl):
 
 
 def test_the_move_of_a_folder_that_was_cut_short_is_in_history_once(cl, monkeypatch):  # noqa: F811
-    from onenas import db, organize
+    from nasby import db, organize
     one = _known("Docs/Old/a.jpg")
     with monkeypatch.context() as m:
         m.setattr(organize, "_record_surely", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stopped")))
@@ -566,7 +566,7 @@ def test_a_folder_that_is_somebodys_private_one_by_now_stays(cl):  # noqa: F811
 
 
 def test_everybodys_private_folders_are_private_when_their_folder_goes_back_too(cl):  # noqa: F811
-    from onenas import config
+    from nasby import config
     from test_last_look_eyes2 import _account
     ann, bob = _account(cl, "Ann"), _account(cl, "Bob")
     _write("Users/Ann/a.txt")
@@ -591,8 +591,8 @@ def _waiting(cl):  # noqa: F811
 def test_what_waits_in_review_goes_by_where_its_file_is_after_a_move_by_hand(cl):  # noqa: F811
     """A suggestion whose file somebody had moved or renamed meanwhile stayed in Review as it was, also after a scan: Approve
     always answered "file has moved since this suggestion was made", and only Reject got rid of it."""
-    from onenas import db
-    from onenas.routes import review
+    from nasby import db
+    from nasby.routes import review
     ids = {name: _known(f"In/{name}.jpg") for name in ("moved", "renamed", "named", "done", "back")}
     _run("DELETE FROM suggestions")
     for name, to in (("moved", "Docs/moved.jpg"), ("renamed", "Docs/renamed.jpg"), ("named", "Docs/A better name.jpg"), ("done", "Docs/done.jpg"), ("back", "Docs/back.jpg")):
@@ -781,7 +781,7 @@ class _Usb:
 
 @pytest.fixture()
 def usb(cl, monkeypatch, tmp_path_factory):  # noqa: F811
-    from onenas import storage
+    from nasby import storage
     monkeypatch.setattr(storage, "STATE_DIR", str(tmp_path_factory.mktemp("state")))
     return _Usb(monkeypatch, tmp_path_factory.mktemp("aside") / "Usb")
 
@@ -792,7 +792,7 @@ TOKEN = '{"access_token": "abc", "token_type": "Bearer", "refresh_token": "r", "
 def _asked(cl, way):  # noqa: F811
     """What puts something on Usb in this way, asked for while it's there: a function to ask with, as often as one likes."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     from test_fixes_s1 import _pdf
     post = lambda to, /, **body: lambda: cl.post(to, json=body)
     if way == "a new folder":
@@ -926,7 +926,7 @@ def test_a_drive_that_isnt_connected_stays_that_when_something_got_into_its_plac
 
 def _set(cl, monkeypatch, **values):  # noqa: F811
     """What's in the settings after these were sent, as the pages send them. They stay in this process, so they're put back when the test is over."""
-    from onenas import config
+    from nasby import config
     for key in values:
         monkeypatch.setattr(config, config.SETTINGS[key][0], config.current(key))
     r = cl.put("/api/settings", json=values)
@@ -937,7 +937,7 @@ def _set(cl, monkeypatch, **values):  # noqa: F811
 
 def _round(way):
     """A round of what runs by itself in the inbox's container."""
-    from onenas import automations, cloud, config, db, intake
+    from nasby import automations, cloud, config, db, intake
     with db.connect() as c:
         config.refresh(c, max_age=0)
         return {"inbox": intake.process_inbox, "filing": intake.auto_file, "automations": automations.next_batch, "cloud": cloud.sync_all}[way](c)
@@ -946,7 +946,7 @@ def _round(way):
 def test_the_inbox_on_a_drive_that_isnt_connected_waits_and_says_so(cl, usb, monkeypatch):  # noqa: F811
     """Its folder isn't made anew in the drive's place, and the emails' attachments don't go there. Status said so of the emails,
     and nothing of the files that wait in the inbox itself."""
-    from onenas import config, db, intake, mail
+    from nasby import config, db, intake, mail
     from test_intake import FakeIMAP, _mail
     monkeypatch.setattr(config, "OCR_INBOX", False)
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
@@ -973,7 +973,7 @@ def test_the_inbox_on_a_drive_that_isnt_connected_waits_and_says_so(cl, usb, mon
 
 
 def test_a_cloud_drive_on_a_drive_that_isnt_connected_waits_and_the_next_one_is_copied(cl, usb, monkeypatch):  # noqa: F811
-    from onenas import cloud
+    from nasby import cloud
     for name, dest in (("One", "Usb/Cloud"), ("Two", "Cloud/Two")):
         assert cl.post("/api/cloud", json={"name": name, "type": "drive", "token": TOKEN, "dest": dest}).status_code == 200
 
@@ -998,7 +998,7 @@ def test_a_cloud_drive_on_a_drive_that_isnt_connected_waits_and_the_next_one_is_
 @pytest.mark.parametrize("way", ["filing", "automations"])
 def test_what_is_filed_by_itself_waits_for_a_drive_that_isnt_connected(cl, usb, monkeypatch, way):  # noqa: F811
     """A move that can't be made is given up otherwise: a suggestion is in History then, and an automation has had its turn."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "AUTO_FILE", True)
     monkeypatch.setattr(config, "INBOX_FOLDER", "In")
     if way == "automations":
@@ -1023,7 +1023,7 @@ def test_what_is_filed_by_itself_waits_for_a_drive_that_isnt_connected(cl, usb, 
 def test_an_import_puts_nothing_in_the_place_of_a_drive(cl, usb, photos):  # noqa: F811
     """Its folders are in the main folder as a rule. But Photos can be a link to a folder on another drive, or be that drive."""
     import zipfile
-    from onenas import db, importer
+    from nasby import db, importer
     if photos == "the drive itself":
         _run("UPDATE state SET value = %s WHERE key = 'drives'", json.dumps([{"path": "/mnt/Usb", "name": "Photos"}]))
         os.rename(usb.top, _full("Photos"))
@@ -1055,7 +1055,7 @@ LISTS = ("exclude_folders", "app_files_keep", "files_offsite", "movie_folders", 
 
 def _load(monkeypatch, f):
     """A settings file's settings, on a NAS that has none of its own for them yet."""
-    from onenas import config, configbackup, db
+    from nasby import config, configbackup, db
     with db.connect() as c:
         for key in f["settings"]:
             c.execute("DELETE FROM settings WHERE key = %s", (key,))
@@ -1113,7 +1113,7 @@ def test_every_setting_that_names_a_folder_keeps_its_name_to_the_letter(cl, monk
     saved = "Pics " if one else ["Pics ", "Not there"]
     assert _set(cl, monkeypatch, **{key: saved}) == saved
     # read back from the settings file, on this NAS or another one
-    from onenas import config, configbackup, db
+    from nasby import config, configbackup, db
     with db.connect() as c:
         f = configbackup.gather(c)[0]["settings"]
     _load(monkeypatch, {"settings": {key: f[key]}})
@@ -1182,7 +1182,7 @@ def test_private_folders_stay_private_whatever_ends_their_folders_name(cl, monke
     _account(cl, "Ann")
     _known("Users/Ann/diary.jpg")
     os.makedirs(_full("Users "))
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)
     r = cl.put("/api/settings", json={"homes_folder": "Users "})
     assert r.status_code == 409 and r.json()["detail"].startswith("Ann has files in Users,"), r.text
@@ -1197,7 +1197,7 @@ def test_private_folders_stay_private_whatever_ends_their_folders_name(cl, monke
 
 def test_the_copy_that_comes_back_is_of_the_folder_thats_chosen(cl, monkeypatch):  # noqa: F811
     """With "Old" and "Old " both copied off-site, "Old " chosen under Put back brought the copy of "Old"."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     asked = []
     monkeypatch.setattr(offsite_files, "configured", lambda: True)
     monkeypatch.setattr(offsite_files, "_begun", lambda c, one: asked.append((one["folder"], one["to"].split("/", 2)[2])) or {"to": "under way"})
@@ -1213,7 +1213,7 @@ def test_the_copy_that_comes_back_is_of_the_folder_thats_chosen(cl, monkeypatch)
 def test_the_inbox_is_the_one_thats_named(cl, monkeypatch, tmp_path_factory):  # noqa: F811
     """With an inbox called "In ", the files in "In" were taken for what waits in it, and what was sent to it went there."""
     from PIL import Image
-    from onenas import intake, phone
+    from nasby import intake, phone
     monkeypatch.setenv("CACHE_DIR", str(tmp_path_factory.mktemp("cache")))
     os.makedirs(_full("In")), os.makedirs(_full("In "))
     assert _set(cl, monkeypatch, inbox_folder="In ") == "In "
@@ -1228,7 +1228,7 @@ def test_the_inbox_is_the_one_thats_named(cl, monkeypatch, tmp_path_factory):  #
 
 def test_what_was_left_out_already_stays_that_when_a_volume_is_added(cl, monkeypatch, tmp_path_factory):  # noqa: F811
     """The main folder is a part of the volume that's added, and so that part is left out by itself: the list was saved without the spaces."""
-    from onenas import config, storage
+    from nasby import config, storage
     state = tmp_path_factory.mktemp("state")
     (state / "storage").mkdir()
     (state / "storage" / "checked").write_text("2026-12-24T09:00:00Z")
@@ -1282,7 +1282,7 @@ def test_the_folder_an_account_starts_in_stays_the_one_thats_named(cl):  # noqa:
 
 
 def test_a_cloud_drive_is_copied_into_the_folder_thats_named(cl, monkeypatch):  # noqa: F811
-    from onenas import cloud
+    from nasby import cloud
     os.makedirs(_full("Pics ")), os.makedirs(_full("Pics"))
     for name, sent in (("One", "Pics "), ("Two", "Pics /Two "), ("Three", " Else\\Three/")):
         assert cl.post("/api/cloud", json={"name": name, "type": "drive", "token": TOKEN, "dest": sent}).status_code == 200
@@ -1303,7 +1303,7 @@ SHUT = "The main folder isn't there right now. If it's encrypted, it has to be u
 @pytest.fixture()
 def locked_main(cl, monkeypatch, tmp_path_factory):  # noqa: F811
     """The main folder is encrypted and not unlocked: an empty folder but for the drive that's added, and Nasby is on hold with that."""
-    from onenas import changes, db, storage
+    from nasby import changes, db, storage
     monkeypatch.setattr(storage, "_is_mounted", lambda full: True)
     _write(f"{DISK}/here.txt")
     with db.connect() as c:
@@ -1322,7 +1322,7 @@ def locked_main(cl, monkeypatch, tmp_path_factory):  # noqa: F811
 
 
 def test_nothing_is_put_back_from_off_site_into_a_locked_main_folder(locked_main, monkeypatch):
-    from onenas import config, offsite, offsite_files
+    from nasby import config, offsite, offsite_files
 
     def rclone(args, timeout=0):
         if args[0] == "copy":
@@ -1350,7 +1350,7 @@ def test_an_import_doesnt_start_while_the_main_folder_is_locked(locked_main):
 # ---------------------------------------------------------------- a drive inside a chosen folder that isn't connected, and the copy off-site
 def _copy_of(monkeypatch, chosen: list[str]) -> list[list[str]]:
     """Makes the night's copy of these folders, and hands back what rclone was asked to do."""
-    from onenas import config, db, offsite, offsite_files
+    from nasby import config, db, offsite, offsite_files
     calls: list[list[str]] = []
     monkeypatch.setattr(offsite, "_rclone", lambda args, timeout=0: calls.append(args) or "")
     monkeypatch.setattr(config, "FILES_OFFSITE", chosen)
@@ -1362,7 +1362,7 @@ def _copy_of(monkeypatch, chosen: list[str]) -> list[list[str]]:
 
 
 def test_what_a_drive_inside_a_chosen_folder_has_off_site_stays_while_the_drive_is_away(cl, monkeypatch):  # noqa: F811
-    from onenas import db, storage
+    from nasby import db, storage
     _write("Media/here.txt")
     os.makedirs(_full("Media/usb[1]"))                  # what the drive leaves behind: an empty folder
     with db.connect() as c:                             # as a scan notes it while the drive is there
@@ -1380,7 +1380,7 @@ def test_what_a_drive_inside_a_chosen_folder_has_off_site_stays_while_the_drive_
 
 
 def test_a_folder_that_came_up_empty_keeps_its_copy_off_site(cl, monkeypatch):  # noqa: F811
-    from onenas import db
+    from nasby import db
     _write("Media/here.txt")
     os.makedirs(_full("Media/vault"))
     with db.connect() as c:                             # as the first scan after a start notes it
@@ -1395,21 +1395,21 @@ def test_a_folder_that_came_up_empty_keeps_its_copy_off_site(cl, monkeypatch):  
 # ---------------------------------------------------------------- a folder that's locked while something is on its way into it
 def _lock_folder(folder: str) -> None:
     """What locking a folder does, at the moment a test asks for it."""
-    from onenas import db, locked
+    from nasby import db, locked
     with db.connect() as c:
         locked._change(c, lambda now: {*now, folder})
         locked.forget(c, folder)
 
 
 def _listed(folder: str) -> list[str]:
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [r["path"] for r in c.execute("SELECT path FROM items WHERE path LIKE %s", (f"{folder}/%",))]
 
 
 @pytest.mark.parametrize("what", ["folder", "file"])
 def test_what_arrives_in_a_folder_that_was_locked_on_the_way_isnt_listed(cl, monkeypatch, what):  # noqa: F811
-    from onenas import organize
+    from nasby import organize
     _write("Papers/passport.txt")
     os.makedirs(_full("Vault"))
     _scan()
@@ -1424,7 +1424,7 @@ def test_what_arrives_in_a_folder_that_was_locked_on_the_way_isnt_listed(cl, mon
     assert cl.post("/api/fs/move", json={**body, "to": "Vault"}).json() == {"moved": 1, "errors": []}
     assert os.path.isfile(_full("Vault/Papers/passport.txt" if what == "folder" else "Vault/passport.txt"))
     assert _listed("Vault") == []
-    from onenas import db
+    from nasby import db
     with db.connect() as c:                             # History keeps its line, for when the folder is open, and Undo goes by that
         assert [(m["to_path"], m["undone_at"]) for m in c.execute("SELECT * FROM moves")] == [("Vault/Papers" if what == "folder" else "Vault/passport.txt", None)]
 
@@ -1432,7 +1432,7 @@ def test_what_arrives_in_a_folder_that_was_locked_on_the_way_isnt_listed(cl, mon
 @pytest.mark.parametrize("how", ["split", "save"])
 def test_a_pdf_made_in_a_folder_that_was_locked_meanwhile_isnt_listed(cl, monkeypatch, how):  # noqa: F811
     import pikepdf
-    from onenas import pdf_tools
+    from nasby import pdf_tools
     pdf = pikepdf.new()
     pdf.add_blank_page(page_size=(200, 200))
     pdf.add_blank_page(page_size=(200, 200))
@@ -1458,7 +1458,7 @@ def test_a_pdf_made_in_a_folder_that_was_locked_meanwhile_isnt_listed(cl, monkey
 def test_an_automation_files_into_a_locked_folder_one_after_the_other(cl):  # noqa: F811
     """One that moves files by itself may go on filing into a folder that's locked by now. What it files there is off the lists at
     once, and the ones after it have their turn in the same round."""
-    from onenas import automations, db
+    from nasby import automations, db
     os.makedirs(_full("Vault"))
     for n in ("one", "two"):
         _write(f"Post/{n} bill.txt")
@@ -1477,7 +1477,7 @@ def test_a_pdf_of_yours_among_a_programs_files_is_read_again_when_its_changed(cl
     """One that you did something with stays in the index among a program's files, which scans pass by. Nothing but the saving
     itself says that it's another file by now."""
     import pikepdf
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "APP_FILES", False)
     pdf = pikepdf.new()
     pdf.add_blank_page(page_size=(200, 200))
@@ -1504,7 +1504,7 @@ STICK = "X15Disk"
 def stick(cl, monkeypatch, tmp_path):  # noqa: F811
     """A USB stick that was added in Drives & folders, as test_fixes_y3.py has it. With .swapped() somebody else's is in its socket."""
     import test_fixes_x15
-    from onenas import config, storage
+    from nasby import config, storage
     from test_fixes_y3 import _another_stick, _stick
     monkeypatch.setattr(test_fixes_x15, "NAS", config.DATA_ROOT)
     (tmp_path / "state" / "storage").mkdir(parents=True)
@@ -1517,7 +1517,7 @@ def stick(cl, monkeypatch, tmp_path):  # noqa: F811
 def _in_container(m, name, state):
     """From here on it's this container's process, with what docker-compose.yml lets it see of the state folder."""
     import yaml
-    from onenas import storage
+    from nasby import storage
     from test_fixes_y3 import _only_read
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "docker-compose.yml"), encoding="utf-8") as f:
@@ -1533,7 +1533,7 @@ def _on_it():
 
 
 def _cloud_to(cl, monkeypatch, dest):  # noqa: F811
-    from onenas import cloud
+    from nasby import cloud
     assert cl.post("/api/cloud", json={"name": "One", "type": "drive", "token": TOKEN, "dest": dest}).status_code == 200
 
     def rclone(args, conf, timeout):
@@ -1547,7 +1547,7 @@ def _cloud_to(cl, monkeypatch, dest):  # noqa: F811
 def test_nothing_of_yours_goes_onto_somebody_elses_stick_by_itself(cl, stick, monkeypatch, way):  # noqa: F811
     """The pages said "not connected", as another stick was in the drive's socket. The container that copies cloud drives, saves
     the emails' attachments and files the inbox couldn't see which stick it was, and put them onto that one."""
-    from onenas import config, db, intake, mail, storage
+    from nasby import config, db, intake, mail, storage
     from test_intake import FakeIMAP, _mail
     monkeypatch.setattr(config, "OCR_INBOX", False)
     monkeypatch.setattr(intake, "SETTLE_SECONDS", 0)
@@ -1587,7 +1587,7 @@ def test_a_drive_isnt_said_to_be_away_while_its_only_not_known_yet(cl, stick, mo
     """Right after a start it takes the health service a moment to say which disks are there. What copies cloud drives and fetches
     emails waits for that, or it would say "not connected" and only try again in a few hours. Where nobody looks, as drive
     health is off, it goes on after three minutes. And what goes elsewhere doesn't wait for a drive at all."""
-    from onenas import cloud, config, db, intake, storage
+    from nasby import cloud, config, db, intake, storage
     monkeypatch.setattr(config, "MAIL_ENABLED", True)
     _cloud_to(cl, monkeypatch, STICK + "/Cloud")
     monkeypatch.setattr(storage, "_BORN", time.time() + 5)
@@ -1612,7 +1612,7 @@ def test_a_drive_isnt_said_to_be_away_while_its_only_not_known_yet(cl, stick, mo
 def test_drives_the_inboxs_scan_passed_by_are_looked_at_again_soon(cl, stick, monkeypatch):  # noqa: F811
     """It lists what's in the inbox while it isn't known yet which disks are there, and until a full scan says that they are,
     nothing on them is read."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     _write("In/a.txt")
     monkeypatch.setattr(storage, "_BORN", time.time() + 5)
     monkeypatch.setattr(storage, "_asked", 0.0)

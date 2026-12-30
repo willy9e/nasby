@@ -88,7 +88,7 @@ def test_none_thats_picked_takes_a_hidden_resume_off_the_application(tmp_path, m
     set sends "none" for it, with each Save, and may have been open since before an update: the NAS keeps the resume then
     (test_fixes_y1.py). The form of today says that it was offered, so that None can be picked for such a one too."""
     reset_db()
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     ad = client(addons=("resumes",))
     resume, cover = _file("CV/Pat resume.pdf", sensitive=True), _file("CV/Pat cover letter.pdf", sensitive=True)
@@ -137,7 +137,7 @@ def test_a_form_shows_what_is_set_and_its_save_keeps_it():
 
 # ---------------------------------------------------------------- Household: receipts that are hidden from an account
 def _file(rel, **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -151,7 +151,7 @@ def test_a_receipt_thats_hidden_from_an_account_is_no_missing_receipt(tmp_path, 
     """A thing in the inventory whose receipt or photo this account isn't shown was marked "no receipt" and counted among
     those without one, and the claim pack went without the file and said nothing of it."""
     reset_db()
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     ad = client(addons=("household",))
     bill, ring, gone = _file("Papers/tv.pdf"), _file("Papers/ring.jpg", sensitive=True), _file("Papers/gone.pdf")
@@ -279,7 +279,7 @@ def test_whats_picked_one_after_another_is_kept_and_shows(tmp_path, monkeypatch)
     reset_db()
     from datetime import date, timedelta
 
-    from onenas import config, db
+    from nasby import config, db
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     ad = client(addons=("subscriptions",))
     for i in range(3):

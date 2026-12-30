@@ -9,6 +9,10 @@ final class Pictures {
     /// How often it has been emptied: a picture asked for before that isn't kept after it.
     private var emptied = 0
     private var hiding = false
+    private var lines = [Task<Void, Never>?](repeating: nil, count: 6)
+    /// How many of those lines the NAS can take.
+    private var atOnce = 1
+    private var turn = 0
 
     init() { cache.totalCostLimit = 80 << 20 }
 
@@ -21,12 +25,17 @@ final class Pictures {
         self.hiding = hiding
     }
 
-    /// `oneAtATime` is for thumbnails Nasby draws from a document. Up to 0.23.4 it draws PDFs with
-    /// a library that can't do two at once: asking for two together can stop the whole NAS's web page.
+    /// Before 0.23.9 two PDF pictures at once can stop the whole NAS's web page. From then on they needn't
+    /// wait in one line, but still in a few: over https nothing else keeps a long list from asking for all at once.
+    func drawsSideBySide(_ can: Bool) { atOnce = can ? lines.count : 1 }
+
+    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns.
     func image(_ url: URL, from client: NasbyClient, oneAtATime: Bool = false) async -> UIImage? {
         if let hit = cached(url) { return hit }
         guard oneAtATime else { return await fetch(url, from: client) }
-        let before = line
+        turn += 1
+        let lane = turn % atOnce
+        let before = lines[lane]
         // A cover scrolled past while it waited in line isn't asked for, so what's on the screen has
         // its turn. One that was asked for runs its course: the NAS draws on, whoever still listens.
         let gone = Locked(false)
@@ -34,11 +43,9 @@ final class Pictures {
             await before?.value
             return gone.value ? nil : await self.fetch(url, from: client)
         }
-        line = Task { _ = await mine.value }
+        lines[lane] = Task { _ = await mine.value }
         return await withTaskCancellationHandler { await mine.value } onCancel: { gone.value = true }
     }
-
-    private var line: Task<Void, Never>?
 
     private func fetch(_ url: URL, from client: NasbyClient) async -> UIImage? {
         if let hit = cached(url) { return hit }
@@ -54,6 +61,7 @@ final class Pictures {
     func clear() {
         cache.removeAllObjects()
         emptied += 1
+        PinPictures.shared.clear()
     }
 }
 
@@ -156,17 +164,19 @@ struct ItemThumb: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 RemoteImage(url: waits ? nil : url, oneAtATime: drawn, paper: drawn, missed: $missed) {
-                    // As the web app marks a file it has no picture of: its ending, in the accent.
-                    // A picture that's on its way gets the bare tile.
-                    Text(url == nil || missed ? Self.badge(for: item) : "")
-                        .font(.system(size: max(9, (size ?? 78) * 0.23), weight: .bold))
-                        .tracking(0.3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(Theme.shared.accent)
-                        .padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.shared.chip)
+                    // A file there's no picture of: the sign for its kind over its ending, both quiet, or a page of
+                    // songs would shout "MP3" from every tile. A picture that's on its way gets the bare tile.
+                    let side = size ?? 100, isBare = url != nil && !missed
+                    VStack(spacing: side * 0.06) {
+                        Image(systemName: Kind.icon(item.kind, type: item.type)).font(.system(size: side * 0.3, weight: .regular))
+                            .foregroundStyle(Theme.ink.opacity(0.7))
+                        Text(Self.badge(for: item)).font(.system(size: max(8, side * 0.12), weight: .semibold)).tracking(0.4)
+                            .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Theme.muted)
+                    }
+                    .opacity(isBare ? 0 : 1)
+                    .padding(.horizontal, 3)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.field)
                 }
                 .veiled(hides, size: size)
             }
@@ -437,10 +447,24 @@ struct ItemRow: View {
     var showsFolder = false
     /// What Nasby read in it, as the web app's rows show: the kind of document, an amount, a date coming up.
     var chips = false
+    /// The account asked for its fuller rows: a Mac's are one line otherwise.
+    var full = false
 
     var body: some View {
+        #if os(macOS)
+        if !full {
+            MacFileFace(item: item, note: showsFolder ? AnyView(Text(Upkeep.place(item.folder))) : nil, wide: chips)
+        } else {
+            lines
+        }
+        #else
+        lines
+        #endif
+    }
+
+    private var lines: some View {
         let compact = Prefs.shared.compact
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             ItemThumb(item: item, size: compact ? 38 : 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).foregroundStyle(Theme.ink).lineLimit(compact ? 1 : 2)

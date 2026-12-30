@@ -29,14 +29,14 @@ final class ModelTests: XCTestCase {
     func testTheSessionGoesAsACookieAndNothingElse() {
         let c = NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc")
         let req = c.authorized(c.fileURL(1))
-        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "onenas_session=abc")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc; \(Before.cookieName)=abc")
         XCTAssertNil(req.value(forHTTPHeaderField: "Origin"))
-        XCTAssertEqual(c.sessionCookie?.value, "abc")
+        XCTAssertEqual(c.sessionCookies.first?.value, "abc")
     }
 
     func testReadsTheTokenFromSignIn() {
         let http = HTTPURLResponse(url: URL(string: "http://nas:8484/api/login")!, statusCode: 200, httpVersion: nil,
-                                   headerFields: ["Set-Cookie": "onenas_session=tok123; HttpOnly; Max-Age=2592000; Path=/; SameSite=strict"])!
+                                   headerFields: ["Set-Cookie": "nasby_session=tok123; HttpOnly; Max-Age=2592000; Path=/; SameSite=strict"])!
         XCTAssertEqual(NasbyClient.sessionToken(in: http), "tok123")
     }
 
@@ -699,6 +699,26 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(HomeView.sure(SuggestionGroup(key: "", n: 3, avgConf: nil, examples: [])), "3")
     }
 
+    /// A suggestion from an assistant that's connected on the web (its Assistants add-on) says whose it is.
+    func testAnAssistantsSuggestionSaysWhoseItIs() {
+        typealias Card = Filing.SuggestionCard
+        let full = "Assistant (Claude on my Mac): A clearer name (it's a recipe)."
+        XCTAssertEqual(Card.source(full), "Assistant")
+        XCTAssertEqual(Card.words(full), "A clearer name (it's a recipe). (Claude on my Mac)")
+        XCTAssertEqual(Card.words("Assistant (Claude (work)): Bills go there."), "Bills go there. (Claude (work))")
+        // What an account that doesn't run Nasby gets
+        XCTAssertEqual(Card.source("Assistant (Claude on my Mac): "), "Assistant")
+        XCTAssertEqual(Card.words("Assistant (Claude on my Mac): "), "(Claude on my Mac)")
+        XCTAssertEqual(Card.order(full), "Assistants’ first, then the most confident")
+
+        for other in ["Rule: Bills", "Assistant manager's contract, so it goes to Work", "files like this one are in Bills", ""] {
+            XCTAssertNotEqual(Card.source(other), "Assistant", other)
+            XCTAssertEqual(Card.order(other), "Most confident first", other)
+        }
+        XCTAssertEqual(Card.order(nil), "Most confident first")
+        XCTAssertEqual(Card.words("Rule: Bills"), "Matched rule Bills")
+    }
+
     @MainActor
     func testDatesComingUp() throws {
         let day = Date(timeIntervalSince1970: 1_798_000_000)
@@ -894,6 +914,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(LibraryOneView.seasonNote(count: 3, left: 2), "3 episodes · 2 left")
         XCTAssertEqual(LibraryOneView.seasonNote(count: 3, left: 0), "3 episodes · watched")
         XCTAssertEqual(LibraryOneView.seasonNote(count: 1, left: 1), "1 episode")
+    }
+
+    /// A file is one kind, in the singular, and its ending isn't said after it.
+    func testWhatAFileIsInWords() {
+        XCTAssertEqual(ItemView.typeWords(kind: "pdf", ext: ".pdf"), "PDF")
+        XCTAssertEqual(ItemView.typeWords(kind: "image", ext: ".JPG"), "JPEG picture")
+        XCTAssertEqual(ItemView.typeWords(kind: "document", ext: ".docx"), "Word document")
+        XCTAssertEqual(ItemView.typeWords(kind: "other", ext: ".xyz"), "XYZ file")
+        XCTAssertEqual(ItemView.typeWords(kind: "image", ext: nil), "Picture")
+        XCTAssertEqual(ItemView.typeWords(kind: nil, ext: nil), "")
     }
 
     func testHowFarTheNASIsWithAFileIsSaidInPlainWords() {

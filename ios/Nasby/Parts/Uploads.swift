@@ -283,7 +283,7 @@ final class Uploads {
     var unsentPDFs: [URL] { failed.compactMap(\.job.scan).map(scans.file) }
     /// What becomes of them when they're kept for later.
     var keeping: String {
-        failed.contains { $0.job.asksFirst } ? "What you keep stays on this iPhone and comes up again the next time you open Nasby."
+        failed.contains { $0.job.asksFirst } ? "What you keep stays on this \(ThisDevice.name) and comes up again the next time you open Nasby."
             : "What you keep is sent the next time you open Nasby."
     }
 
@@ -312,8 +312,8 @@ final class Uploads {
     nonisolated static func staying(_ scans: Int) -> String? {
         switch scans {
         case 0: nil
-        case 1: "A scan that isn't on the NAS yet stays on this iPhone until you sign in again."
-        default: "\(scans.formatted()) scans that aren't on the NAS yet stay on this iPhone until you sign in again."
+        case 1: "A scan that isn't on the NAS yet stays on this \(ThisDevice.name) until you sign in again."
+        default: "\(scans.formatted()) scans that aren't on the NAS yet stay on this \(ThisDevice.name) until you sign in again."
         }
     }
 
@@ -474,7 +474,7 @@ final class Uploads {
     private struct Trouble: LocalizedError {
         var errorDescription: String?
 
-        static let notFetched = Trouble(errorDescription: "This iPhone couldn't fetch it from your photos. If it's in iCloud, that needs an internet connection.")
+        static let notFetched = Trouble(errorDescription: "This \(ThisDevice.name) couldn't fetch it from your photos. If it's in iCloud, that needs an internet connection.")
         static let notAFile = Trouble(errorDescription: "Nasby can't keep this kind of file.")
         static let notWhole = Trouble(errorDescription: "It didn't arrive whole.")
         static let noFolder = Trouble(errorDescription: "That folder isn't there any more. It may have been moved or renamed.")
@@ -634,9 +634,15 @@ struct PickedFile: Transferable {
     @Sendable private static func copy(of received: ReceivedTransferredFile) throws -> PickedFile {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let copy = dir.appendingPathComponent(received.file.lastPathComponent)
+        let copy = dir.appendingPathComponent(name(received.file.lastPathComponent))
         try FileManager.default.copyItem(at: received.file, to: copy)
         return PickedFile(url: copy)
+    }
+
+    /// What it's called in the library. While iOS's own copy of another picture with that name is still there, it
+    /// hands this one over as "IMG_1-<a long code>.HEIC". On the NAS a name that's taken gets a "(2)".
+    static func name(_ given: String) -> String {
+        given.replacingOccurrences(of: #"(?<=.)-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}(?=(\.[^.]*)?$)"#, with: "", options: .regularExpression)
     }
 }
 
@@ -716,7 +722,7 @@ private struct AddSheets: ViewModifier {
                 }
                 adding = nil
             }
-            .fullScreenCover(item: $desk) { ScanView(desk: $0) }
+            .bareCover(item: $desk) { ScanView(desk: $0) }
             .problem($problem)
     }
 }
@@ -744,8 +750,8 @@ struct UploadBar: View {
             if let words = Uploads.words(Uploads.shared.lost) { lost(words) }
             if let words = Uploads.shared.summary { strip(words) }
         }
-        .fullScreenCover(item: $desk) { ScanView(desk: $0) }
-        .sheet(item: $sharing) { ShareSheet(files: $0.files).presentationDetents([.medium, .large]) }
+        .bareCover(item: $desk) { ScanView(desk: $0) }
+        .bareSheet(item: $sharing) { ShareSheet(files: $0.files).presentationDetents([.medium, .large]) }
         // The app is opened again, or the NAS is back
         .onChange(of: scenePhase) { before, _ in
             guard before == .background else { return }
@@ -846,7 +852,7 @@ struct UploadBar: View {
         return TextButton("OK") {
             if uploads.unsentScans > 0 { asking = true } else { uploads.dismissFailures() }
         }
-        .confirmationDialog(one ? "This scan is only on this iPhone" : "These scans are only on this iPhone", isPresented: $asking, titleVisibility: .visible) {
+        .confirmationDialog(one ? "This scan is only on this \(ThisDevice.name)" : "These scans are only on this \(ThisDevice.name)", isPresented: $asking, titleVisibility: .visible) {
             Button("Keep for later") { uploads.dismissFailures() }
             // Where it's meant for may not take it any more: this is the way out then
             Button(one ? "Share or save a copy…" : "Share or save copies…") { sharing = Shared(files: uploads.unsentPDFs) }

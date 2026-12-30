@@ -15,9 +15,9 @@ from typing import Any
 
 import requests
 
-from onenas import addon_services, config, db, meaning, setup
+from nasby import addon_services, config, db, meaning, setup
 
-log = logging.getLogger("onenas.ai")
+log = logging.getLogger("nasby.ai")
 URL = "http://ai-ollama:11434"
 MODEL = "gemma4:e2b"
 KEYS = ("ollama_url", "ollama_model", "vision_model")

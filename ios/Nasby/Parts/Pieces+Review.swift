@@ -581,12 +581,12 @@ extension Upkeep {
                 .toolbar {
                     if picks.isOn {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button(picks.hasAll(all) ? "Deselect all" : "Select all") { picks.tapAll(all) }
+                            BarButton(picks.hasAll(all) ? "Deselect all" : "Select all") { picks.tapAll(all) }
                                 .disabled(all.isEmpty)
                                 .accessibilityIdentifier(id + "SelectAll")
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { picks.stop() }
+                            BarButton("Done") { picks.stop() }
                                 .fontWeight(.semibold)
                                 .accessibilityIdentifier(id + "SelectDone")
                         }
@@ -837,15 +837,18 @@ extension Filing {
         private var reasons: some View {
             NameAndAmount(spacing: 22) {
                 Upkeep.SideBySide {
-                    let said = Self.source(row.reason), source = said == "Rule" ? said : row.found.map { $0 == "show" ? "TV show" : "Movie" } ?? said
+                    let said = Self.source(row.reason), source = said == "Rule" || said == "Assistant" ? said : row.found.map { $0 == "show" ? "TV show" : "Movie" } ?? said
                     if source == "Rule" { Chip(text: "Rule") } else { ToneChip(text: source ?? (session.has(addon: "ai") ? "AI" : "Read")) }
                     if showsReasons { reason.font(.footnote).lineLimit(4, large: nil).multilineTextAlignment(.leading) }
                 }
             } amount: {
-                Text("\(Int((row.confidence * 100).rounded()))% sure")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(row.confidence < 0.7 ? Theme.warn : Theme.muted)
-                    .lineLimit(1)
+                // A connected assistant's has no certainty: a number it made up would mean nothing
+                if Self.source(row.reason) != "Assistant" {
+                    Text("\(Int((row.confidence * 100).rounded()))% sure")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(row.confidence < 0.7 ? Theme.warn : Theme.muted)
+                        .lineLimit(1)
+                }
             }
             .accessibilityElement(children: .combine)
         }
@@ -862,16 +865,32 @@ extension Filing {
             return Text("\(words) \(Text("(\(facts))").foregroundStyle(Theme.muted))")
         }
 
-        /// Where a suggestion came from, when its reason says so: a filing rule, or where files like it are.
+        /// Where a suggestion came from, when its reason says so: a filing rule, an assistant connected on the web,
+        /// or where files like it are.
         nonisolated static func source(_ reason: String?) -> String? {
             guard let reason else { return nil }
             if reason.hasPrefix("Rule: ") { return "Rule" }
+            if assistant(reason) != nil { return "Assistant" }
             if reason.contains("files like this one are in") { return "Match" }
             return nil
         }
 
+        /// What the list goes by. The server puts an assistant's first: somebody has just asked for it in a chat.
+        nonisolated static func order(_ first: String?) -> String {
+            assistant(first) == nil ? "Most confident first" : "Assistants’ first, then the most confident"
+        }
+
+        /// "Assistant (Claude on my Mac): why", taken apart as the web does. The why is missing for an account that
+        /// doesn't run Nasby, as it may name files that account can't see.
+        nonisolated static func assistant(_ reason: String?) -> (name: String, why: String)? {
+            guard let reason, reason.hasPrefix("Assistant ("), let end = reason.range(of: "):") else { return nil }
+            let name = reason[reason.index(reason.startIndex, offsetBy: 11)..<end.lowerBound]
+            return name.isEmpty ? nil : (String(name), reason[end.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
         nonisolated static func words(_ reason: String?) -> String {
             guard let reason, !reason.isEmpty else { return "No reason given" }
+            if let (name, why) = assistant(reason) { return why.isEmpty ? "(\(name))" : "\(why) (\(name))" }
             return reason.hasPrefix("Rule: ") ? "Matched rule " + reason.dropFirst(6) : reason
         }
     }

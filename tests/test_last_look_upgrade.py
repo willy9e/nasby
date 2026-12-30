@@ -14,13 +14,13 @@ def cl(tmp_path, monkeypatch):
     """Signed in as the owner, with a NAS folder of its own."""
     reset_db()
     t = client(addons=())
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     return t
 
 
 def _write(rel, body=b"x"):
-    from onenas import config
+    from nasby import config
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "wb") as f:
@@ -29,7 +29,7 @@ def _write(rel, body=b"x"):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         cur = c.execute(sql, args)
         return cur.fetchall() if cur.description else []
@@ -40,7 +40,7 @@ def test_an_original_that_was_going_back_as_0_26_0_was_stopped_keeps_its_tags(cl
     """The update came just as the photo of a letter had gone back in place of its searchable copy. 0.26.0's note of that
     names no row of the index: whose it is, only the copy's own record says. Without it the photo was listed as a new
     file, and the tags went with the copy."""
-    from onenas import db, organize, scanner
+    from nasby import db, organize, scanner
     _write("Docs/Letter.pdf", b"the searchable copy")
     with db.connect() as c:
         iid = scanner.index_one(c, "Docs/Letter.pdf")
@@ -58,7 +58,7 @@ def test_an_original_that_was_going_back_as_0_26_0_was_stopped_keeps_its_tags(cl
 
 
 def cl_root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
@@ -69,7 +69,7 @@ def test_a_search_that_finds_nothing_does_not_read_every_file_for_an_account_kep
     import psycopg
     from fastapi.testclient import TestClient
 
-    from onenas import api
+    from nasby import api
     _rows("""INSERT INTO items (path, name, ext, size, status, text_content)
              SELECT (ARRAY['Documents/', 'Photos/2019/', 'Music/'])[1 + g %% 3] || 'File ' || g || '.pdf', 'File ' || g || '.pdf', '.pdf', 1000, 'done',
                     (SELECT string_agg('w' || (g * k) %% 4999, ' ') FROM generate_series(1, 90) k) FROM generate_series(1, 20000) g""")
@@ -103,7 +103,7 @@ def test_a_file_that_goes_does_not_have_every_decision_and_every_move_read_for_i
 def test_private_folders_under_a_long_path_stay_private_after_the_update(cl, said):
     """0.26.0 went by the first 80 letters of where the private folders are to be, whatever was typed, and that's where they are.
     This version read all of it: what each had in there was in a folder like any other from the update on, open to every account."""
-    from onenas import accounts, config, db, scanner, setup
+    from nasby import accounts, config, db, scanner, setup
     was = said[:80]                                                                 # the second one with a space at its end
     ann, vic = _account(cl, "Ann"), _account(cl, "Vic", "viewer")
     with db.connect() as c:
@@ -129,7 +129,7 @@ def test_what_was_made_of_a_private_paper_stays_private_after_a_backup_from_befo
     """What this version keeps in the database for its add-ons is made when they're loaded, as Nasby starts. A backup from before the
     update takes the database's place while Nasby runs: until its next start, everybody was shown the recipe of a private paper that
     went into the Trash."""
-    from onenas import backups, movein
+    from nasby import backups, movein
     kid = _account(ad, "Kid")
     doc, rec, trip = _made_of(ad, "Users/Dad")
     for t in ("recipes", "travel_bookings"):                    # as 0.26.0 had them
@@ -148,7 +148,7 @@ def test_a_volume_whose_files_are_in_a_plain_folder_on_the_new_nas_is_a_folder_t
     """The old NAS had a second volume, added as Films. The new one is a single big one, and the files were copied into the same folders
     as before, as the page says. Films counted as a volume that isn't connected all the same, for good: what was put in there from then
     on was never found, and the way out of that, taking the volume off the list, forgot its files with their tags."""
-    from onenas import db, scanner, storage
+    from nasby import db, scanner, storage
     for n in range(3):
         _write(f"Films/{n}.mkv")
     _write("Letters/a.txt")

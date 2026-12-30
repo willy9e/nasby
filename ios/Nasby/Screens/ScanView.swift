@@ -28,7 +28,12 @@ struct ScanView: View {
 
     init(desk: ScanDesk) {
         _desk = Bindable(desk)
+        #if os(iOS)
         _isTaking = State(initialValue: desk.start == .camera)
+        #else
+        // A Mac has no camera to begin with: the page opens on what there is
+        _isTaking = State(initialValue: false)
+        #endif
     }
 
     /// This account wants its scans saved without looking them over. One that was kept for later is there to
@@ -38,7 +43,9 @@ struct ScanView: View {
     var body: some View {
         Group {
             if isTaking {
+                #if os(iOS)
                 DocumentScanner(done: taken).ignoresSafeArea()
+                #endif
             } else {
                 NavigationStack {
                     content
@@ -69,8 +76,8 @@ struct ScanView: View {
                     picked = []
                     take { try await desk.take(photos) }
                 }
-                .fullScreenCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
-                .sheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
+                .bareCover(item: $cutting) { ScanCorners(desk: desk, page: $0) }
+                .bareSheet(isPresented: $isChoosing) { FolderPicker(title: "Save in", needs: .add) { desk.place = .folder($0) } }
                 .quickLookPreview($closeUp)
                 .problem($problem)
                 .task {
@@ -87,6 +94,7 @@ struct ScanView: View {
 
     // ---------------------------------------------------------------- pages coming in
 
+    #if os(iOS)
     private func taken(_ scan: Result<VNDocumentCameraScan, Error>?) {
         switch scan {
         case .success(let scan):
@@ -99,6 +107,7 @@ struct ScanView: View {
             if desk.pages.isEmpty { close() } else { isTaking = false }
         }
     }
+    #endif
 
     private func take(_ work: @escaping @MainActor () async throws -> Void) {
         Task {
@@ -128,7 +137,7 @@ struct ScanView: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { if desk.pages.isEmpty { close() } else { isLeaving = true } }
+            BarButton("Cancel") { if desk.pages.isEmpty { close() } else { isLeaving = true } }
                 // What the camera found is on its way to being kept, or all of it to the NAS
                 .disabled(desk.isTaking || desk.isSaving)
                 .accessibilityIdentifier("scanCancel")
@@ -139,11 +148,11 @@ struct ScanView: View {
                         dismiss()
                     }
                 } message: {
-                    Text("What you keep stays on this iPhone, and you can go on with it later.")
+                    Text("What you keep stays on this \(ThisDevice.name), and you can go on with it later.")
                 }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(desk.isSaving ? "Saving…" : "Save PDF") {
+            BarButton(desk.isSaving ? "Saving…" : "Save PDF") {
                 Task {
                     do { try await save() } catch { problem = error.localizedDescription }
                 }
@@ -156,7 +165,7 @@ struct ScanView: View {
     @ViewBuilder private var content: some View {
         if desk.isBusy, desk.pages.isEmpty || savesAtOnce {
             VStack(spacing: 12) {
-                ProgressView()
+                Squid(size: 72, travel: 46).accessibilityHidden(true)
                 Text(underway).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)
@@ -245,7 +254,7 @@ struct ScanView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if page.isLost {
                     Button { cutting = page } label: {
-                        SoftNote(icon: "exclamationmark.triangle", warn: true, leads: true) { Text("Couldn't find the page's edges. Tap to drag the corners onto them.") }
+                        SoftNote(icon: "exclamationmark.triangle", warn: true, leads: true) { Text("Couldn't find the page's edges. \(ThisDevice.Tap) to drag the corners onto them.") }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("scanLost")
@@ -467,14 +476,14 @@ private struct ScanCorners: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if corners == start { dismiss() } else { asksCancel = true } }
+                    BarButton("Cancel") { if corners == start { dismiss() } else { asksCancel = true } }
                         .accessibilityIdentifier("scanEdgesCancel")
                         .confirmationDialog("Leave the page as it was?", isPresented: $asksCancel, titleVisibility: .visible) {
                             Button("Leave it as it was", role: .destructive) { dismiss() }
                         }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    BarButton("Done") {
                         desk.cut(page, corners.map { ScanPicture.turning($0, by: (360 - page.turned) % 360) })
                         dismiss()
                     }

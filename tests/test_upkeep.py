@@ -21,7 +21,7 @@ def _add(c, name, **cols):
 
 
 def test_failed_files_get_three_more_tries(cl):
-    from onenas import db, extract
+    from nasby import db, extract
     with db.connect() as c:
         a = _add(c, "a.pdf", status="error", error="extract: timed out")
         b = _add(c, "b.pdf", status="error", error="ai: bad answer")
@@ -38,7 +38,7 @@ def test_failed_files_get_three_more_tries(cl):
 
 
 def test_a_file_that_stops_the_worker_twice_is_given_up_on(cl, monkeypatch):
-    from onenas import db, extract
+    from nasby import db, extract
     with db.connect() as c:
         ids = [_add(c, f"{n}.pdf", status="new") for n in "abc"]
         db.set_state(c, "reading_now", json.dumps(ids))                      # it stopped while reading these three
@@ -60,7 +60,7 @@ def test_a_file_that_stops_the_worker_twice_is_given_up_on(cl, monkeypatch):
 
 
 def test_the_document_reader_rests_and_wakes(cl, tmp_path, monkeypatch):
-    from onenas import config, db, reader
+    from nasby import config, db, reader
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     monkeypatch.setattr(config, "READER_RESTS", True)
     ask = tmp_path / "reader-request"
@@ -88,7 +88,7 @@ def test_the_document_reader_rests_and_wakes(cl, tmp_path, monkeypatch):
 def test_system_check_waits_for_a_reader_that_is_starting(cl, tmp_path, monkeypatch):
     import requests
 
-    from onenas import db, extract, selfcheck
+    from nasby import db, extract, selfcheck
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     ask, slept, up = tmp_path / "reader-request", [], [False]
 
@@ -120,8 +120,15 @@ def test_system_check_waits_for_a_reader_that_is_starting(cl, tmp_path, monkeypa
         c.execute("DELETE FROM state WHERE key LIKE 'reader_%'")
 
 
+def test_the_players_loop_isnt_counted_among_a_tests_own_pauses(monkeypatch):
+    """It wakes every ten seconds, also in the middle of a test that counts: that one saw 224,614 pauses in place of 6."""
+    from nasby import player, selfcheck
+    monkeypatch.setattr(selfcheck.time, "sleep", lambda s: None)
+    assert player.time.sleep is not selfcheck.time.sleep and player.time.time is time.time
+
+
 def test_loops_go_quiet_and_wake(cl, monkeypatch):
-    from onenas import db, tasks
+    from nasby import db, tasks
     slept = []
     monkeypatch.setattr(tasks.time, "sleep", lambda s: slept.append(s))
     with db.connect() as c:
@@ -149,7 +156,7 @@ def test_loops_go_quiet_and_wake(cl, monkeypatch):
 
 
 def test_models_give_memory_back(monkeypatch):
-    from onenas import faces, pictures
+    from nasby import faces, pictures
     pictures._sessions["text"] = object(); pictures._used = time.time()
     faces._models = (1, 2); faces._used = time.time()
     pictures.rest(); faces.rest()
@@ -160,7 +167,7 @@ def test_models_give_memory_back(monkeypatch):
 
 
 def test_rules_take_over_when_the_ai_add_on_cant_be_fetched(cl, monkeypatch):
-    from onenas import addons, config, db, reading
+    from nasby import addons, config, db, reading
     monkeypatch.setattr(addons, "load_installed", lambda conn: None)
     with db.connect() as c:
         c.execute("DELETE FROM state WHERE key = 'ai_adopted'")
@@ -175,7 +182,7 @@ def test_rules_take_over_when_the_ai_add_on_cant_be_fetched(cl, monkeypatch):
 
 
 def test_household_moves_to_its_own_id(cl, tmp_path, monkeypatch):
-    from onenas import addons, db
+    from nasby import addons, db
     with db.connect() as c:
         d = addons.addons_dir() / "inventory"
         d.mkdir(parents=True, exist_ok=True); (d / "old.txt").write_text("x")
@@ -194,7 +201,7 @@ def test_household_moves_to_its_own_id(cl, tmp_path, monkeypatch):
 
 def test_restarts_and_pangolin_hint(cl, tmp_path, monkeypatch):
     from datetime import datetime, timedelta, timezone
-    from onenas import selfcheck
+    from nasby import selfcheck
     monkeypatch.setenv("STATE_DIR", str(tmp_path))
     assert selfcheck.restarts()["state"] == "ok"
     now = datetime.now(timezone.utc)
@@ -231,7 +238,7 @@ def test_alive(tmp_path):
     import subprocess
     import sys
     env = {**os.environ, "ALIVE_FILE": str(tmp_path / "a"), "PYTHONPATH": os.path.join(ROOT, "app")}
-    run = lambda: subprocess.run([sys.executable, "-m", "onenas.alive"], env=env, capture_output=True).returncode
+    run = lambda: subprocess.run([sys.executable, "-m", "nasby.alive"], env=env, capture_output=True).returncode
     assert run() == 1
     (tmp_path / "a").write_text("")
     assert run() == 0
@@ -241,7 +248,7 @@ def test_alive(tmp_path):
 
 def test_the_map_is_ready_written(cl, monkeypatch):
     from fastapi.testclient import TestClient
-    from onenas import api, config, db
+    from nasby import api, config, db
     monkeypatch.setattr(config, "IMMICH_URL", "")
     with db.connect() as c:
         for n, d in (("a.jpg", "Trips"), ("b.jpg", "Private"), ("ride.gpx", "Trips")):
@@ -264,7 +271,7 @@ def test_an_update_isnt_offered_before_its_published_and_add_ons_catch_up(cl, mo
     """0.23.1 was offered for the few minutes before its add-ons were published; a NAS updated then lost its AI."""
     import shutil
     from conftest import GH_ADDONS
-    from onenas import addons, db
+    from nasby import addons, db
     try:
         GH_ADDONS["published"] = False
         u = cl.post("/api/updates/check").json()
@@ -280,13 +287,13 @@ def test_an_update_isnt_offered_before_its_published_and_add_ons_catch_up(cl, mo
         was = man.read_text()
         man.write_text(was.replace(f'"version": "{addons.__version__}"', '"version": "0.0.1"'))      # an older version's files
         assert addons.behind(c) == ["taxes"]
-        src = os.environ["ONENAS_ADDONS_SRC"]
-        monkeypatch.setenv("ONENAS_ADDONS_SRC", "/nowhere")                    # can't be fetched yet
+        src = os.environ["NASBY_ADDONS_SRC"]
+        monkeypatch.setenv("NASBY_ADDONS_SRC", "/nowhere")                    # can't be fetched yet
         addons._tried = 0.0
         addons.catch_up()
         assert addons.behind(c) == ["taxes"] and "taxes" in addons.FAILED
         addons.catch_up()                                                      # not again within five minutes
-        monkeypatch.setenv("ONENAS_ADDONS_SRC", src)
+        monkeypatch.setenv("NASBY_ADDONS_SRC", src)
         addons._tried = time.time() - 400
         addons.catch_up()
         assert addons.behind(c) == [] and "taxes" not in addons.FAILED
@@ -294,7 +301,7 @@ def test_an_update_isnt_offered_before_its_published_and_add_ons_catch_up(cl, mo
 
 def test_the_nas_own_folders_inside_a_volume_are_left_out(cl, tmp_path, monkeypatch):
     """A UGREEN's /volume1 holds @docker: a million files of containers' systems, which were indexed and read."""
-    from onenas import changes, config, db, scanner, storage
+    from nasby import changes, config, db, scanner, storage
     root = config.DATA_ROOT
     made = []
 
@@ -334,7 +341,7 @@ def test_the_nas_own_folders_inside_a_volume_are_left_out(cl, tmp_path, monkeypa
 
 
 def test_restart_from_settings(cl, tmp_path, monkeypatch):
-    from onenas import updates
+    from nasby import updates
     monkeypatch.setattr(updates, "STATE_DIR", str(tmp_path))
     assert cl.post("/api/updates/restart").status_code == 409 and not (tmp_path / "restart-request").exists()      # no updater: says how to by hand
     (tmp_path / "updater-alive").write_text(str(int(time.time())))

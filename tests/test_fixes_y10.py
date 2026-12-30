@@ -44,7 +44,7 @@ class Storage(Rclone):
 @pytest.fixture()
 def there(tmp_path, monkeypatch):
     """Where copies go to: a folder, with the stand-in for rclone in front of it (as test_fixes_x15's, which cl asks for by this name)."""
-    from onenas import offsite
+    from nasby import offsite
     (tmp_path / "there").mkdir()
     stands_in = Storage(tmp_path / "there")
     stands_in.real = offsite._rclone
@@ -94,7 +94,7 @@ def test_another_disk_under_a_volumes_name_keeps_the_copy_of_the_one_before(cl, 
     """The disk broke, and the new one got its folder name. What's gone with the old one no longer counts as deleted, so nothing
     held the copy any more: the night's copy followed the new disk, all of the old one's files off-site became that night's
     deleted files, and 30 days later they were gone. They were the only copy left."""
-    from onenas import changes, config, db, scanner
+    from nasby import changes, config, db, scanner
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     for i in range(30):
         _file(f"X15Disk/Photos/{i:02}.jpg")
@@ -146,7 +146,7 @@ def test_another_disk_under_a_volumes_name_keeps_the_copy_of_the_one_before(cl, 
     assert there.has("files:current/X15") == ["Docs/a.txt"]
 
 
-def test_until_onenas_has_started_with_the_other_place_nothing_is_decided(cl, there, monkeypatch, tmp_path):
+def test_until_nasby_has_started_with_the_other_place_nothing_is_decided(cl, there, monkeypatch, tmp_path):
     """The updater starts Nasby with the new choice a moment later, or not at all when Docker refuses it. Until then the disk
     from before is what's there: looked at now, its files would all be found, and the next night's copy would follow the new one."""
     disk = _nas_with_volumes(monkeypatch, tmp_path)
@@ -209,7 +209,7 @@ def test_a_stick_with_its_files_deep_down_is_told_to_be_the_same(cl, there, monk
 
 def test_a_volume_thats_new_on_the_list_is_copied_as_ever(cl, there, monkeypatch, tmp_path):
     """Nothing of it is off-site yet, so there's nothing to keep: its copy is as the volume is from the first night on."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     shutil.rmtree(disk.top)
     with db.connect() as c:
@@ -317,7 +317,7 @@ def test_a_copy_with_nothing_but_hidden_files_is_kept_too(cl, there, monkeypatch
 def test_a_file_of_the_old_disk_that_the_new_ones_took_the_place_of_is_kept_as_well(cl, there, monkeypatch, tmp_path):
     """A camera begins at IMG_0001 again, and a letter comes back from an older backup: the old disk's own go to that night's earlier
     versions then. Those were gone after the days set, while the page said that nothing is cleared out of the copy."""
-    from onenas import config, offsite_files
+    from nasby import config, offsite_files
     monkeypatch.setattr(config, "FILES_OFFSITE_DAYS", 30)
     later = [0]
 
@@ -369,7 +369,7 @@ def test_while_it_looks_whose_copy_it_is_the_page_says_so(cl, there, monkeypatch
 
 def test_a_copy_that_cant_be_looked_at_is_only_added_to_and_the_others_are_copied(cl, there, monkeypatch, tmp_path):
     """The storage answers, but not for this one volume: the round ended there, and no folder was copied that night."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _choose(cl, "X15Disk", "X15/Docs")
     assert _night(cl)[0]
@@ -395,7 +395,7 @@ def test_a_copy_that_cant_be_looked_at_is_only_added_to_and_the_others_are_copie
 def _at_its_place(monkeypatch, tmp_path, uuid, number=0, source="/dev/sdb1", fstype="ext4", majmin="8:17"):
     """X15Disk as Nasby's own container has it mounted, from the device `source`, and what the NAS says of its devices (health.sh):
     the filesystem on that one has this UUID. None: the NAS doesn't say. number: the one that the kernel has for that filesystem."""
-    from onenas import config, storage
+    from nasby import config, storage
     top, real = f"{os.path.realpath(config.DATA_ROOT)}/X15Disk", os.statvfs
     (tmp_path / "mounts").write_text("650 600 0:52 / / rw - overlay overlay rw\n" + (f"701 650 {majmin} / {top} rw,relatime - {fstype} {source} rw\n" if source else ""))
     monkeypatch.setattr(storage, "MOUNTS", str(tmp_path / "mounts"))
@@ -415,7 +415,7 @@ def test_another_disk_at_the_very_same_place_is_told_by_its_filesystem(cl, there
     """The disk broke, and the NAS calls the one that was put in for it /volume2 again: so there was nothing to choose in Drives &
     folders. And it had fewer files than the alarm takes for a lot at once: nobody was asked anything, and the night's copy followed the
     new disk. (Where the NAS tells which disk it is, the new one is left alone until the owner says that it's the one to go on with.)"""
-    from onenas import changes, db, scanner
+    from nasby import changes, db, scanner
     is_now = lambda n: _at_its_place(monkeypatch, tmp_path, *((f"the UUID of disk {n}", 0) if told_by == "its UUID" else (None, n)))
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _goes_to(cl, tmp_path, "/volume2")                       # where it is already
@@ -469,7 +469,7 @@ def test_another_disk_at_the_very_same_place_is_told_by_its_filesystem(cl, there
 def test_a_disk_said_to_be_the_new_one_is_asked_about_whatever_the_nas_said_last_night(cl, there, monkeypatch, tmp_path):
     """On the night of the last copy the NAS didn't say which disk was there, and the stick that was put in for it has the kernel's
     number of the old one. The owner pressed "It's the new one", so it is another disk: the copy followed it all the same."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _goes_to(cl, tmp_path, "/volume2")
     for i in range(30):
@@ -523,7 +523,7 @@ def test_the_same_disk_at_its_place_is_copied_as_ever(cl, there, monkeypatch, tm
 
 def test_a_disk_thats_asked_about_already_keeps_the_day_it_came(cl, there, monkeypatch, tmp_path):
     """The nights since then are kept with its copy. That it's another filesystem too, seen on a later night, doesn't make it a later day."""
-    from onenas import db
+    from nasby import db
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _goes_to(cl, tmp_path, "/volume2")
     _choose(cl, "X15Disk")
@@ -548,7 +548,7 @@ def test_a_disk_thats_asked_about_already_keeps_the_day_it_came(cl, there, monke
 
 def test_which_filesystem_a_volume_is(cl, monkeypatch, tmp_path):
     """By what it has of its own. (What else is told of it is in test_fixes_z2.)"""
-    from onenas import storage
+    from nasby import storage
     _file("X15Disk/Film/a.mkv")
     is_now = lambda *a, **k: _at_its_place(monkeypatch, tmp_path, *a, **k) or storage.filesystem("X15Disk")[:2]
     assert is_now("0c1d", 7) == ["0c1d", "7"]
@@ -565,7 +565,7 @@ def test_which_filesystem_a_volume_is(cl, monkeypatch, tmp_path):
 
 def test_another_account_cant_say_that_the_old_disks_files_may_go(cl, there, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
-    from onenas import api, auth, db, offsite_files
+    from nasby import api, auth, db, offsite_files
     disk = _nas_with_volumes(monkeypatch, tmp_path)
     _choose(cl, "X15Disk")
     assert _night(cl)[0]
@@ -597,7 +597,7 @@ def _args(there, what=("sync", "copy")):
 def test_the_nas_own_folders_in_a_chosen_volume_arent_copied_off_site(cl, there, monkeypatch):
     """A whole added volume was chosen: Docker's storage with its million files, the recycle bins, the snapshots and Synology's
     thumbnails in every folder went off-site with it, to be paid for there. Scans have always left them out."""
-    from onenas import db, offsite_files, scanner
+    from nasby import db, offsite_files, scanner
     monkeypatch.setattr(offsite_files, "CHECK_FILES", 50)
     Volume(monkeypatch)                                     # X15Disk, with Film/a.mkv and Photos/b.jpg
     for rel in OWN:
@@ -639,7 +639,7 @@ def test_an_at_folder_counts_as_the_nas_own_only_at_the_top_of_a_volume(cl, ther
 def test_what_a_copy_leaves_out_is_only_cleared_out_there_when_nothing_else_is_kept_by_it(cl, there, monkeypatch):
     """A chosen folder that's inside another by a link is left out of that one's copy so that its own copy stays there, and the copy
     of a volume that's off the list is only added to: neither may be told to clear out what it leaves out."""
-    from onenas import db
+    from nasby import db
     _file("X15Disk/Trips/b.jpg")
     os.symlink("../X15Disk/Trips", f"{NAS}/X15/2019")
     _choose(cl, "X15", "X15/2019")
@@ -681,7 +681,7 @@ CANT_READ = "Failed to sync: failed to open source object: open /data/X15/A firs
 
 def _three_folders(cl, there, monkeypatch):
     """Three chosen folders, a night kept there that's older than the days set, and the alerts that go out."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     alerts: list[str] = []
     monkeypatch.setattr(offsite_files, "_alert", lambda conn, text: alerts.append(text))
     for d in ("A first", "B second", "C third"):
@@ -700,7 +700,7 @@ def _fails(there, why):
 
 
 def _day():
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return db.get_state(c, "files_offsite_day")
 
@@ -756,7 +756,7 @@ def test_a_storage_that_has_gone_away_ends_the_round_at_the_first_folder(cl, the
     assert [a[2] for a in _args(there)] == ["files:current/X15/A first"] * 3 and len(alerts) == 1
     # when it was away already at that look, which would wait for it in the same way, that's the end of the round too
     there.asked.clear()
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         db.set_state(c, "files_offsite_other", None)
         db.set_state(c, "files_offsite_status", None)
@@ -766,7 +766,7 @@ def test_a_storage_that_has_gone_away_ends_the_round_at_the_first_folder(cl, the
 
 
 def test_a_hold_still_ends_the_round_after_a_folder_that_couldnt_be_copied(cl, there, monkeypatch):
-    from onenas import changes, db
+    from nasby import changes, db
     alerts = _three_folders(cl, there, monkeypatch)
 
     def cant_and_then_a_hold(args):
@@ -799,7 +799,7 @@ def test_a_folder_whose_drive_went_away_isnt_one_that_couldnt_be_copied(cl, ther
 def _read_back(cl, there, monkeypatch, meanwhile, files=("a.txt", "b.txt", "c.txt", "d.txt")):
     """The night's copy of X15/Docs with these files in it. meanwhile(what): what happens on the NAS or there once the folder is
     copied ("copied": before anything is read back) and each time a file is read back (its name)."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     alerts: list[str] = []
     monkeypatch.setattr(offsite_files, "_alert", lambda conn, text: alerts.append(text))
     for n in files:
@@ -826,7 +826,7 @@ def _saved_again(name, says="with the paragraph that was added at half past one"
 def test_a_file_saved_again_after_it_was_copied_isnt_one_that_reads_back_differently(cl, there, monkeypatch, when):
     """The copy takes hours, and somebody goes on working: the file on the NAS differs from its copy then, as it should. The night
     was called failed for it, and the alert that the copy didn't read back the same went out."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     monkeypatch.setattr(offsite_files, "CHECK_FILES", 4)               # all of them: whichever comes first, that one is asked for
     again: list[str] = []
 
@@ -865,7 +865,7 @@ def test_files_in_a_folder_thats_renamed_after_it_was_copied_arent_called_out(cl
 
 @pytest.mark.parametrize("buckets", [False, True])
 def test_a_file_that_isnt_there_at_all_is_still_called_out(cl, there, monkeypatch, buckets):
-    from onenas import offsite_files
+    from nasby import offsite_files
     monkeypatch.setattr(offsite_files, "CHECK_FILES", 20)              # all of them are read back
     there.buckets = buckets
 
@@ -892,7 +892,7 @@ def test_a_file_that_didnt_change_here_and_reads_back_differently_is_still_calle
 
 def test_files_that_change_all_the_time_dont_have_the_storage_read_all_night(cl, there, monkeypatch):
     """Every file is saved again while it's read back: a few are tried, and then it's left at that."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     names = [f"{i:02}.log" for i in range(40)]
     went, st, alerts = _read_back(cl, there, monkeypatch, lambda what: what != "copied" and _saved_again(what, f"more of {what}"), names)
     assert (went, st["state"], alerts) == (True, "done", []) and st["check"] == {"ok": True, "checked": 0, "bad": []}
@@ -970,7 +970,7 @@ def test_a_link_in_a_folder_thats_chosen_twice_is_counted_once(cl, there):
 def test_a_link_in_a_locked_folder_is_told_by_the_folder_alone(cl, there):
     """What's in a locked folder is shown for the password only, and Nasby writes nothing of it down: a name in it wasn't to be on
     this page, nor in the database (and with that in every backup of it)."""
-    from onenas import db
+    from nasby import db
     _file("X15/Archive/will.pdf", "the will")
     for link in ("Private/the divorce.pdf", "Private/more/the other will.pdf", "will.pdf"):
         os.makedirs(os.path.dirname(f"{NAS}/X15/Docs/{link}"), exist_ok=True)
@@ -985,7 +985,7 @@ def test_a_link_in_a_locked_folder_is_told_by_the_folder_alone(cl, there):
 def test_an_entry_the_disk_cant_tell_about_doesnt_fail_a_night_that_went_well(cl, monkeypatch):
     """Everything was copied and read back by then. And a name from an old computer, in letters that are no text today, is one the
     page can show: sent as it is, it kept the whole page from opening."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     real, at = os.scandir, os.path.realpath(f"{NAS}/X15/Docs")
 
     def unknown():
@@ -1004,7 +1004,7 @@ def test_an_entry_the_disk_cant_tell_about_doesnt_fail_a_night_that_went_well(cl
 def test_a_backup_that_failed_is_on_tasks_while_your_folders_are_on_hold(cl):
     """A hold is for what could clear out good copies: your folders wait, and the newest backup still goes there. One that failed
     stood behind "on hold" on Tasks for as long as the hold lasted, which can be days."""
-    from onenas import changes, db, offsite, offsite_files
+    from nasby import changes, db, offsite, offsite_files
     row = lambda: next((t["state"], t["why"]) for t in cl.get("/api/tasks").json()["tasks"] if t["key"] == "offsite")
     a_lot = "On hold: a lot of files changed at once. Say it's fine on What changed, and it carries on."
 
@@ -1079,7 +1079,7 @@ def test_two_folders_put_back_are_both_on_the_page_once_they_ended(cl, there):
 
 def test_the_page_tells_of_the_last_few_folders_put_back_and_of_none_from_long_ago(cl, there, monkeypatch):
     """What ended long before the next one was asked for was on the page then, for as long as anybody cared to look."""
-    from onenas import db, offsite_files
+    from nasby import db, offsite_files
     at = lambda day, hour: f"2026-12-{day:02d}T{hour:02d}:00:00+00:00"
 
     def put_back(folder, began, ended, error=""):
@@ -1100,9 +1100,9 @@ def test_the_page_tells_of_the_last_few_folders_put_back_and_of_none_from_long_a
     assert cl.get("/api/offsite/files").json()["status"]["restored"]["folder"] == "D6"
 
 
-def test_what_an_older_onenas_wrote_down_of_a_folder_put_back_is_listed_too(cl, there):
+def test_what_an_older_nasby_wrote_down_of_a_folder_put_back_is_listed_too(cl, there):
     """It kept the last one alone, and one before that inside the copy's status, with the status's time as its own."""
-    from onenas import db
+    from nasby import db
     one = {"folder": "X15/Docs", "night": "current", "to": "_restored/2026-12-20 101500 current/X15/Docs", "at": "2026-12-20T10:20:00+00:00", "ok": True}
     with db.connect() as c:
         db.set_state(c, "files_offsite_put_backs", json.dumps({"going": [], "last": one}))
@@ -1119,7 +1119,7 @@ def test_what_an_older_onenas_wrote_down_of_a_folder_put_back_is_listed_too(cl, 
 # ---------------------------------------------------------------- one file, two files
 def test_what_a_copy_says_has_the_number_with_the_right_word(cl, there, monkeypatch):
     """"1 file(s) read back differently" on the page, and "Copied 1 folder(s) off-site" in History: the number was known."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     monkeypatch.setattr(offsite_files, "CHECK_FILES", 20)            # all of them are read back
     differ = ["b.txt"]
 
@@ -1195,7 +1195,7 @@ class Program:
 @pytest.fixture()
 def program(cl, there, monkeypatch, tmp_path):
     """Nasby's own way of running rclone (not test_fixes_x15's stand-in for it), with a program of that name to run."""
-    from onenas import offsite, offsite_files
+    from nasby import offsite, offsite_files
     monkeypatch.setattr(offsite, "_rclone", there.real)
     monkeypatch.setattr(offsite, "ASKS_EVERY", 0.05, raising=False)
     monkeypatch.setattr(offsite_files, "restore_check", lambda fs: {"ok": True, "checked": 0, "bad": []})
@@ -1204,7 +1204,7 @@ def program(cl, there, monkeypatch, tmp_path):
 
 def _copy_in_the_background():
     """Tonight's copy, in a thread of its own. Gives back the thread and where its answer goes."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     went: list = []
     t = threading.Thread(target=lambda: went.append(offsite_files.run(None, force=True)), daemon=True)
     t.start()
@@ -1215,7 +1215,7 @@ A_LOT = "300 files changed or disappeared in the last hour (0 gone)."
 
 
 def _hold(on=True):
-    from onenas import changes, db
+    from nasby import changes, db
     with db.connect() as c:
         changes.hold(c, A_LOT) if on else changes.release(c)
 
@@ -1223,7 +1223,7 @@ def _hold(on=True):
 def test_a_hold_that_comes_while_a_folder_is_copied_ends_the_copying(cl, program):
     """A big folder takes hours. The hold was looked for before each folder, so the one under way went on to its end, replacing
     good copies by what had just changed all at once; only the next one waited."""
-    from onenas import db
+    from nasby import db
     program.does(takes=6)
     t, went = _copy_in_the_background()
     try:
@@ -1251,7 +1251,7 @@ def test_a_hold_that_comes_while_a_folder_is_copied_ends_the_copying(cl, program
 def test_a_hold_thats_lifted_again_at_once_doesnt_leave_the_folder_half_copied(cl, program, monkeypatch):
     """rclone was ended for a hold, and by the time Nasby looks, somebody has said that it's fine: the folder is copied after all,
     and the page doesn't go on saying that it's being copied with nobody at it."""
-    from onenas import offsite_files
+    from nasby import offsite_files
     held, looks = offsite_files._held, []
 
     def lifted_by_then(conn):
@@ -1275,7 +1275,7 @@ def test_a_hold_thats_lifted_again_at_once_doesnt_leave_the_folder_half_copied(c
 
 def test_over_sftp_the_folder_under_way_is_copied_to_its_end(cl, program, monkeypatch):
     """There rclone writes straight into the file: one that's cut off in the middle would stay in the copy as half of itself."""
-    from onenas import config
+    from nasby import config
     for k, v in (("OFFSITE_KIND", "sftp"), ("OFFSITE_HOST", "nas.example"), ("OFFSITE_USER", "me")):
         monkeypatch.setattr(config, k, v)
     program.does(takes=1.5)
@@ -1293,7 +1293,7 @@ def test_over_sftp_the_folder_under_way_is_copied_to_its_end(cl, program, monkey
 
 def test_an_rclone_that_may_be_stopped_answers_as_any_other(cl, program):
     """What it says, why it failed and that it took too long come out the same whichever way it's run."""
-    from onenas import offsite
+    from nasby import offsite
     never = lambda: False
     with offsite.stopped_when(never):
         program.does(takes=0, out="2026-12-23/\n2026-12-24/\n")

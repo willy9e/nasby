@@ -328,7 +328,7 @@ extension FilesExtra {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Filing.CancelButton(changed: !all.isEmpty) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        BarButton("Save") {
                             save(all)
                             dismiss()
                         }
@@ -361,7 +361,7 @@ extension FilesExtra {
                 } header: {
                     Text("Their tags")
                 } footer: {
-                    Text("Tap one to take it off all of them.")
+                    Text("\(ThisDevice.Tap) one to take it off all of them.")
                 }
             }
         }
@@ -391,6 +391,8 @@ extension FilesExtra {
                 .foregroundStyle(Theme.ink)
                 .contentShape(Rectangle())
             }
+            .wholeLabel()
+            .ownShape(isWords: true)
             if case .on(let date) = day.wrappedValue {
                 DatePicker(name, selection: Binding(get: { date }, set: { day.wrappedValue = .on($0) }), in: Self.days, displayedComponents: .date)
                     .labelsHidden()
@@ -440,7 +442,7 @@ extension FilesExtra {
                         .background(Theme.bg.ignoresSafeArea())
                         .navigationTitle("Share or save copies")
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
                     }
                     .sheetAcross(isWhole: false)
                     .task(id: again) { await bring() }
@@ -509,7 +511,7 @@ extension FilesExtra {
                     why = words
                     break fetching
                 } catch let full as CocoaError where full.code == .fileWriteOutOfSpace {
-                    why = "There's no room left on this iPhone."
+                    why = "There's no room left on this \(ThisDevice.name)."
                     break fetching
                 } catch {
                     guard !Task.isCancelled else { return }

@@ -3,9 +3,16 @@
 // anything already on the NAS skipped.
 import type { Actions, ImportState } from "./types";
 import { $$, api, esc, fmtBytes, guard, icon, toast } from "./dom";
+import { parseHash } from "./router";
 import { S, onPage, view } from "./state";
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+const later = (ms: number) => { clearTimeout(timer); timer = setTimeout(again, ms); };
+const again = () => {
+  if (parseHash().route !== "import") return;
+  if (document.hidden) { later(3000); return; }
+  viewImport().catch(() => later(3000));                  // a missed answer leaves the page as it is
+};
 
 export async function viewImport() {
   const here = onPage("import");
@@ -30,7 +37,7 @@ export async function viewImport() {
         <div class="row wrap" style="margin-top:10px"><button class="primary" data-act="impStart">Import the ticked ones</button><span class="small muted">Takes a while for a big export; you can leave this page.</span></div>`
         : `<div class="small muted" style="margin-top:4px">None found yet. Nasby looks for files named <code>takeout-….zip</code> or <code>iCloud ….zip</code>, and the folders they were unpacked into (<code>Takeout</code>, <code>iCloud Photos Part 1 of 3</code>). They show up here after the next scan.</div>`}
       <div class="field" style="margin-top:12px"><label>Or type the path of an export (a .zip, .tgz or a folder, from the top of the NAS)</label><div class="row"><input id="impPath" class="grow" placeholder="Downloads/takeout-20261201T000000Z-001.zip"><button data-act="impStartPath">Import</button></div><div class="small muted" style="margin-top:4px">For an unpacked folder that's only called <code>iCloud Photos</code> or <code>iCloud Drive</code>, too: those aren't listed, since a computer that keeps up with iCloud has folders of the same names.</div></div></div>`}`;
-  if (running) timer = setTimeout(() => { if (location.hash.startsWith("#/import")) guard(viewImport); }, 3000);
+  if (running) later(3000);
 }
 
 async function start(paths: string[]) {
@@ -43,5 +50,5 @@ export const actions: Actions = {
   goImport: () => { location.hash = "#/import"; },
   impStart: () => guard(() => start($$<HTMLInputElement>("input[data-imp]").filter(c => c.checked).map(c => c.dataset.imp ?? ""))),
   impStartPath: () => guard(() => start([(document.getElementById("impPath") as HTMLInputElement).value.trim()].filter(Boolean))),
-  impCancel: () => guard(async () => { await api("/api/import/cancel", { method: "POST" }); toast("Stopping after the current file…"); setTimeout(() => guard(viewImport), 1500); }),
+  impCancel: () => guard(async () => { await api("/api/import/cancel", { method: "POST" }); toast("Stopping after the current file…"); later(1500); }),
 };

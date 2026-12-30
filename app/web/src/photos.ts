@@ -3,6 +3,7 @@ import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPho
 import { go, render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref } from "./prefs";
+import { squidWait } from "./squid";
 
 export async function viewPhotos(params: Params) {
   const here = onPage("photos", "videos"), kind = params.kind || "";             // "photos" | "videos" | "" (both)
@@ -25,7 +26,7 @@ export async function viewPhotos(params: Params) {
   if (pf) pf.onsubmit = e => { e.preventDefault(); const v = String(new FormData(e.target as HTMLFormElement).get("q") ?? "").trim(); go(base, { ...(together && kind ? { kind } : {}), ...(v ? { q: v } : {}) }); };
   if (nas) {
     if (!q) return nasTimeline(kind, what);
-    const r = await api<PictureHits>(`/api/pictures/search?limit=200&kind=${kind}&q=${encodeURIComponent(q)}`);
+    const r = await firstOnes(api<PictureHits>(`/api/pictures/search?limit=200&kind=${kind}&q=${encodeURIComponent(q)}`));
     if (!here()) return;
     $("#pbody").innerHTML = r.items.length ? `<div class="pgrid">${r.items.map(nasTile).join("")}</div>` : `<div class="empty">No ${what} look like that. Try simpler words, like the main thing in the picture.</div>`;
     return;
@@ -33,7 +34,7 @@ export async function viewPhotos(params: Params) {
   S.photoList = [];
   const k = kind ? "&kind=" + kind : "";
   if (q) {
-    const r = await api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q) + k);
+    const r = await firstOnes(api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q) + k));
     if (!here()) return;
     const seenQ = new Set<string>();
     S.photoList = (r.results || []).filter(a => { const key = a.checksum || a.id; if (seenQ.has(key) || !showIt(a)) return false; seenQ.add(key); return true; });
@@ -66,6 +67,18 @@ export async function viewPhotos(params: Params) {
   });
 }
 
+/** The squid under the heading while the first pictures are on their way, until what this gives back is called. It stands
+ *  beside #pbody, which counts what it has got. */
+function waitHere(): () => void {
+  const body = $maybe("#pbody"), box = document.createElement("div");
+  if (body && !body.childElementCount) { box.innerHTML = squidWait(); body.after(box); }
+  return () => box.remove();
+}
+async function firstOnes<T>(asked: Promise<T>): Promise<T> {
+  const done = waitHere();
+  try { return await asked; } finally { done(); }
+}
+
 /** A timeline gets a page at a time: the next one when the marker at its end comes near the screen. `load` draws one, and
  *  says whether there are more. A page can be short (screenshots, repeats and the videos of Live Photos are left out), or
  *  the screen large, and the marker still be near after it. So it's watched anew after each: that says where it is, and
@@ -74,7 +87,9 @@ async function byPages(what: string, load: () => Promise<boolean>) {
   const end = $("#psent");
   const more = async () => {
     io.unobserve(end);
+    const done = waitHere();
     const r = await load().catch((e: unknown) => ({ why: errText(e) }));
+    done();
     if (!end.isConnected) return;                // another page was opened meanwhile
     $maybe("#pfail")?.remove();
     if (r === true) io.observe(end);
@@ -167,17 +182,19 @@ export async function viewMap(params: Params) {
       <div class="segl" id="mapseg" style="flex-wrap:wrap;gap:4px 0">${[["all", "Everything"], ["media", "Photos & videos"], ["files", "Other files"]].map(([k, l]) => `<a href="#/map?show=${k}" class="${show === k ? "on" : ""}">${l}</a>`).join("")}</div>
       <span class="right row">${optsButton("map")}</span></div>
     <p class="muted small" id="mapnone"></p>
-    <div id="map" class="mapbox"><div class="empty">Loading map…</div></div>`;
+    <div id="map" class="mapbox">${squidWait()}</div>`;
   let pts: MapPoints;
   try { [, pts] = await Promise.all([loadMapLib(), api<MapPoints>("/api/map/points")]); }
   catch (e) { if (here()) $("#map").innerHTML = `<div class="empty">${esc(errText(e))}</div>`; return; }
   if (!here()) return;
   $("#map").innerHTML = "";
   const map = L.map("map", { worldCopyJump: true, zoomControl: !isPhone() });
-  const layer = pref("map.layer");
-  if (layer === "satellite") L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }).addTo(map);
-  else if (layer === "dark") L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; CARTO' }).addTo(map);
-  else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+  // OpenStreetMap has to be told which site asks, and may stop answering one that doesn't say. Nasby's pages tell others nothing (Referrer-Policy
+  // in api.py), so these pictures have a rule of their own: Nasby's address, never the page. The dark map is the same one, darkened (app.css).
+  // "satellite" is the iPhone's, which has Apple's: here it's the street map, as those pictures want a key of whoever shows them.
+  $("#map").classList.toggle("darkmap", pref("map.layer") === "dark");
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   // Pins are little photo thumbnails; a group shows one of its photos with a count badge.
   const thumbHTML = (src: string | undefined, cls: string, veil: boolean, n?: number) => `<div class="mthumb ${cls}${veil ? " veil" : ""}${n ? " stack" : ""}">${src ? `<img src="${src}" alt="" loading="lazy" onerror="this.remove()">` : ""}${n ? `<span class="mbadge">${n > 999 ? Math.round(n / 100) / 10 + "k" : n}</span>` : ""}</div>`;
   const pin = (src: string, cls: string, veil: boolean) => L.divIcon({ html: thumbHTML(src, cls, veil), className: "mpin", iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -20] });

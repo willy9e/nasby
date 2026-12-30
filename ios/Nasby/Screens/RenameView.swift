@@ -59,7 +59,7 @@ struct RenameView: View {
         .toolbar {
             if result == nil, session.may(.organize, at: items.map(\.path)) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(changes > 0 ? "Rename \(changes.formatted())" : "Rename", action: rename)
+                    BarButton(changes > 0 ? "Rename \(changes.formatted())" : "Rename", action: rename)
                         // The names on the page are what it does: not while others are being worked out
                         .disabled(changes == 0 || planned != pattern || working)
                         .accessibilityIdentifier("renameGo")
@@ -89,7 +89,7 @@ struct RenameView: View {
                 .disabled(working)
                 .accessibilityLabel("New name")
                 .accessibilityIdentifier("renamePattern")
-            Text("Files stay in their folders and keep their extension. Tap to add:")
+            Text("Files stay in their folders and keep their extension. \(ThisDevice.Tap) to add:")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if let tokens = (plan ?? sent?.plan)?.tokens.map(RenamePlan.list) {
                 Flow(spacing: 8, lineSpacing: 8) {

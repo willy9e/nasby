@@ -84,7 +84,7 @@ struct AskView: View {
                 }
             }
         }
-        .sheet(isPresented: $choosing) {
+        .bareSheet(isPresented: $choosing) {
             FolderPicker(title: "Ask about which folder?") { talk.keep(to: $0, was: scope) }
         }
         .opens($cited) { Route.item($0) }
@@ -211,6 +211,7 @@ struct AskView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
+            .ownShape()
             .padding(.vertical, -1)
             .accessibilityLabel("Only in \(scope)")
             .accessibilityIdentifier("askFolder")

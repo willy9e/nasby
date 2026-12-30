@@ -8,6 +8,11 @@ final class SearchMoreTests: XCTestCase {
     private let usual = SearchWays(sort: .relevance, limit: 50, exact: false)
     private let german = Locale(identifier: "de_DE"), english = Locale(identifier: "en_US")
 
+    func testOtherIsTheLastKindOfFile() {
+        XCTAssertEqual(SearchView.otherLast(["image", "audio", "other", "video"]) { $0 }, ["image", "audio", "video", "other"])
+        XCTAssertEqual(SearchView.otherLast(["pdf"]) { $0 }, ["pdf"])
+    }
+
     // ---------------------------------------------------------------- the account's options
 
     func testASearchGoesByTheAccountsOptions() {
@@ -197,6 +202,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(kinds(counted, ["video"], ["image"]), ["image 5", "pdf 90", "video 9"], "taken off, and still where it was")
         XCTAssertEqual(kinds(counted, ["image"]), ["pdf 90", "video 9", "image 5"], "most files first, where there's room")
         XCTAssertEqual(kinds(counted, ["audio"]), ["audio 0", "pdf 90", "video 9", "image 5"], "it left nothing, and can be taken off")
+        XCTAssertEqual(kinds([FacetRow(v: "other", n: 200)] + counted, []), ["pdf 90", "video 9", "image 5", "other 200"], "what's left over comes last")
     }
 
     // ---------------------------------------------------------------- searches that were kept
@@ -256,7 +262,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(SavedSearchesCard.said(on: true, name: "Bills", sends: true, runsIt: true).words, sent)
         XCTAssertEqual(SavedSearchesCard.said(on: true, name: "Bills", sends: nil, runsIt: true).words, sent)
         let owner = SavedSearchesCard.said(on: true, name: "Bills", sends: false, runsIt: true)
-        XCTAssertEqual(owner.words, "\(sent). Turn on Alerts in Settings → Connections to get it")
+        XCTAssertEqual(owner.words, "\(sent). Turn on Alerts in Settings → Notifications to get it")
         XCTAssertEqual(owner.to, .setting("alerts"))
         XCTAssertNil(SavedSearchesCard.said(on: true, name: "Bills", sends: false, runsIt: false).to)
     }
@@ -288,7 +294,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(found("d", owner), [])                       // one letter is too little to go by
         let alerts = try XCTUnwrap(GoTo.find("alerts", for: owner).first)
         XCTAssertEqual(alerts.words, "Alerts")
-        XCTAssertEqual(alerts.path, "Settings › Connections")
+        XCTAssertEqual(alerts.path, "Settings › Notifications")
         XCTAssertFalse(found("alerts", viewer).contains("Alerts"))
         XCTAssertEqual(GoTo.find("se", for: owner, most: 2).count, 2)
         // By their old names, and once each. The Trash and when it empties are two things

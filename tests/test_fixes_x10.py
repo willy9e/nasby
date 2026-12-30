@@ -17,7 +17,7 @@ OTHER = "Another-Strong-Pass-88"
 def cl():
     """A signed-in client on an empty library, with a folder of its own on the NAS (X10). Nothing of it is left
     afterwards: the test files after this one scan the whole NAS."""
-    from onenas import config, memo
+    from nasby import config, memo
     mine = [os.path.join(config.DATA_ROOT, d) for d in ("X10", "_to_delete/X10")]
 
     def clear():
@@ -38,7 +38,7 @@ def _page(name):
 
 def _static(name):
     """A file the web app is served with as it is (its styles, the map's library)."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", name), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", name), encoding="utf-8") as f:
         return f.read()
 
 
@@ -49,14 +49,14 @@ def _between(text, start, end):
 
 
 def _one(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchone()
 
 
 def _file(rel, **cols):
     """A file on the NAS and in the index, as if it had been read."""
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(b"x")
@@ -68,7 +68,7 @@ def _file(rel, **cols):
 
 def _suggest(rel, to, conf=0.9, **cols):
     """A file waiting in Review, to go to `to`. Returns the suggestion's number."""
-    from onenas import db
+    from nasby import db
     iid = _file(rel, **cols)
     with db.connect() as c:
         return c.execute("INSERT INTO suggestions (item_id, from_path, to_path, confidence, reason) VALUES (%s, %s, %s, %s, 'x') RETURNING id",
@@ -76,7 +76,7 @@ def _suggest(rel, to, conf=0.9, **cols):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -205,7 +205,7 @@ def test_the_page_knows_which_group_a_file_is_counted_in(cl):
 def _account(cl, name, role, **more):
     """Somebody else on this NAS, signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     assert cl.post("/api/accounts", json={"name": name, "password": OTHER, "role": role, **more}).status_code == 200
     auth.reset_limits()
     t = TestClient(api.app)
@@ -215,7 +215,7 @@ def _account(cl, name, role, **more):
 
 def test_whoever_may_search_a_persons_photos_may_read_whose_they_are(cl):
     """What the results page asks to name the person a search is kept to: the owner, a viewer, and somebody kept to a folder."""
-    from onenas import db
+    from nasby import db
     photos = [_file(f"X10/family/{n}.jpg") for n in "ab"]
     _file("X10/family/c.jpg")
     with db.connect() as c:
@@ -293,7 +293,7 @@ def test_starting_another_file_keeps_the_place_in_the_one_playing():
 def test_a_paused_books_place_isnt_told_again_when_the_player_is_left(cl):
     """Pausing a book tells the NAS its place. Told once more when a song was started or the player closed, it took back a "Mark as
     finished" that had been pressed in between: any place but the end says that the book isn't finished."""
-    from onenas import db
+    from nasby import db
     book = _file("X10/Audiobooks/Night Ferry.m4b")
     with db.connect() as c:
         c.execute("INSERT INTO library (item_id, kind, path, title, grp) SELECT id, 'audiobook', path, 'Night Ferry', path FROM items WHERE id = %s", (book,))
@@ -318,7 +318,7 @@ def test_a_paused_books_place_isnt_told_again_when_the_player_is_left(cl):
 def test_a_book_marked_as_finished_while_it_plays_stays_finished(cl):
     """The player tells the NAS the place every 15 seconds and when it's closed, and a place says that the book isn't finished:
     "Mark as finished", pressed on the page of a book that played on below, was gone again seconds later."""
-    from onenas import db
+    from nasby import db
     book = _file("X10/Audiobooks/Credits.m4b")
     with db.connect() as c:
         c.execute("INSERT INTO library (item_id, kind, path, title, grp) SELECT id, 'audiobook', path, name, 'x10/credits' FROM items WHERE id = %s", (book,))
@@ -357,7 +357,7 @@ def test_listen_goes_on_where_the_book_is_by_now():
 def test_the_other_ways_to_go_on_ask_where_it_is_by_now_too(cl):
     """The Library's front page and Music's "Continue listening" started where the file was when they were drawn as well: an
     audiobook's first part from its beginning again, though the second was playing in the player below."""
-    from onenas import db
+    from nasby import db
     parts = [_file(f"X10/Audiobooks/Tides/{n}.mp3") for n in (1, 2)]
     with db.connect() as c:
         for n, i in enumerate(parts, 1):
@@ -378,7 +378,7 @@ def test_the_other_ways_to_go_on_ask_where_it_is_by_now_too(cl):
 def test_a_film_an_episode_or_a_book_goes_on_where_it_is_by_now(cl):
     """The same for what's watched and read: with the page left open and the film watched on on the phone, "Resume" went back to
     the place from when the page was drawn, and the NAS had that one again from then on."""
-    from onenas import db
+    from nasby import db
     parts = [_file(f"X10/TV/Tides/S01E0{n}.mp4") for n in (1, 2)]
     with db.connect() as c:
         for n, i in enumerate(parts, 1):
@@ -422,8 +422,8 @@ def test_a_conversation_about_one_folder_is_there_after_a_reload_too():
     js = _page("ask.ts")
     ask = _between(js, "export async function sendAsk(", "\n}\n")
     assert '{ role: "user", content: text, folder: S.askFolder || undefined }' in ask and ask.count("S.chat.push(asked);") == 2
-    read = next(line for line in js.splitlines() if "S.chat = JSON.parse(" in line)
-    assert read.index("S.chat = JSON.parse(") < read.index("S.askFolder = S.chat.find(m => m.folder)?.folder;") < read.index("catch")
+    read = _between(js, "export function restoreChat()", "\n}\n")
+    assert read.index("S.chat = kept.chat") < read.index("S.askFolder = S.chat.find(m => m.folder)?.folder;") < read.index("catch")
     assert "params.folder !== S.askFolder" in _between(js, "export async function viewAsk(", "\n}\n")
 
 
@@ -479,7 +479,7 @@ def test_history_doesnt_give_a_number_it_cant_know(cl):
     """The page got the newest 300 moves. Of 305 files renamed in one go it said "Renamed 300 files" and offered "Undo all 300",
     and Undo takes all of them back. It asks for what was done in one go whole now, however many files that was, so the
     number it names is the rename's own."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         for i in range(305):
             c.execute("INSERT INTO moves (from_path, to_path, batch) VALUES (%s, %s, 'rename-x10')", (f"X10/{i}.txt", f"X10/{i} b.txt"))
@@ -581,7 +581,7 @@ def test_a_similar_photos_card_says_what_its_button_frees_by_now():
 
 def test_what_a_card_frees_is_what_the_nas_says(cl):
     """The page adds that up itself now, from the sizes it's sent."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         for n, size in (("a", 900), ("b", 500), ("c", None)):
             iid = _file(f"X10/Trip/{n}.jpg", size=size, hash=n * 8)

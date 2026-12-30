@@ -218,10 +218,10 @@ final class NewerWebTests: XCTestCase {
     // ---------------------------------------------------------------- the system check
 
     func testTheDiagnosticsFile() async throws {
-        let headers = ["Content-Type": "text/plain; charset=utf-8", "Content-Disposition": #"attachment; filename="onenas-diagnostics-2026-12-24-1605.txt""#]
+        let headers = ["Content-Type": "text/plain; charset=utf-8", "Content-Disposition": #"attachment; filename="nasby-diagnostics-2026-12-24-1605.txt""#]
         let client = nas(["GET /api/diagnostics": (200, "Nasby 0.23.13\n", headers)])
         let file = try await client.diagnostics()
-        XCTAssertEqual(file, Diagnostics(name: "onenas-diagnostics-2026-12-24-1605.txt", data: Data("Nasby 0.23.13\n".utf8)))
+        XCTAssertEqual(file, Diagnostics(name: "nasby-diagnostics-2026-12-24-1605.txt", data: Data("Nasby 0.23.13\n".utf8)))
 
         let unnamed = nas(["GET /api/diagnostics": (200, "x", ["Content-Type": "text/plain"])])
         let plain = try await unnamed.diagnostics()

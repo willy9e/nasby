@@ -33,8 +33,8 @@ def _src(name):
         return f.read()
 
 
-def test_there_are_fifteen_addons_with_pages():
-    assert len(IDS) == 15 and all(os.path.isfile(os.path.join(ADDONS, x, "web.js")) for x in IDS)
+def test_there_are_sixteen_addons_with_pages():
+    assert len(IDS) == 16 and all(os.path.isfile(os.path.join(ADDONS, x, "web.js")) for x in IDS)
 
 
 # ---------------------------------------------------------------- today's date in a date box
@@ -47,7 +47,7 @@ def test_an_addons_date_box_is_filled_in_with_the_day_it_is_here():
     # Nasby it was made for (addons.py's load() and _download() refuse another version's), so its page can count on it
     assert "export const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;" in _src("dom.ts")
     assert "mods: { browse, deadlines, dom," in _src("main.ts")
-    with open(os.path.join(ROOT, "app", "onenas", "addons.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "addons.py"), encoding="utf-8") as f:
         assert f.read().count('.get("version") != __version__') >= 4
     # no page of any add-on makes a day out of the clock in London, as written and as built
     for xid in IDS:

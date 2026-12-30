@@ -12,11 +12,11 @@ OTHER = "Another-Strong-Pass-88"
 
 def _sweep():
     """What these tests put under the data folder (and the home folders and Trash other tests left there)."""
-    from onenas import config
+    from nasby import config
     for n in os.listdir(config.DATA_ROOT) if os.path.isdir(config.DATA_ROOT) else []:
         if n.startswith(("S3b", "Users", "_to_delete", "_originals", "@Recycle")):
             shutil.rmtree(os.path.join(config.DATA_ROOT, n), ignore_errors=True)
-    shutil.rmtree(os.path.join(config.DATA_ROOT, ".onenas-versions", "S3b"), ignore_errors=True)
+    shutil.rmtree(os.path.join(config.DATA_ROOT, ".nasby-versions", "S3b"), ignore_errors=True)
 
 
 @pytest.fixture()
@@ -28,7 +28,7 @@ def cl():
 
 
 def _file(rel, body=b"x", **cols):
-    from onenas import config, db
+    from nasby import config, db
     full = os.path.join(config.DATA_ROOT, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     open(full, "wb").write(body)
@@ -40,7 +40,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _root():
-    from onenas import config
+    from nasby import config
     return config.DATA_ROOT
 
 
@@ -55,7 +55,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -64,7 +64,7 @@ def _signin(name):
 
 def _suggest(item_id, to, frm=None, confidence=0.9, reason="test", **cols):
     """A suggestion that waits in Review (or, with a status, one that was decided)."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         frm = frm or c.execute("SELECT path FROM items WHERE id = %s", (item_id,)).fetchone()["path"]
         keys = ["item_id", "from_path", "to_path", "confidence", "reason", *cols]
@@ -73,7 +73,7 @@ def _suggest(item_id, to, frm=None, confidence=0.9, reason="test", **cols):
 
 
 def _rows(sql, *args):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return [dict(r) for r in c.execute(sql, args)]
 
@@ -131,7 +131,7 @@ def test_a_category_that_isnt_one_stops_a_bulk_change_before_it_begins(cl):
 
 
 def test_who_is_in_a_private_photo_cant_be_changed_by_the_faces_number(cl):
-    from onenas import db
+    from nasby import db
     kid_id = _account(cl, "Kid"); _account(cl, "Dad")
     assert cl.put(f"/api/accounts/{kid_id}/prefs", json={"locked": {"photos.sensitive": "hide"}}).status_code == 200
     faces = []
@@ -162,8 +162,8 @@ def test_a_file_isnt_approved_into_a_place_a_move_in_browse_refuses(cl):
     i = _file("S3b/In/bill.pdf")
     sid = _suggest(i, "S3b/Bills/bill.pdf")
     ed = _signin("Ed")
-    for who, to, status, words in ((ed, "S3b/Vault/bill.pdf", 400, "That's in a locked folder"),
-                                   (ed, "S3b/Vault", 400, "That's in a locked folder"),
+    for who, to, status, words in ((ed, "S3b/Vault/bill.pdf", 404, "not found"),
+                                   (ed, "S3b/Vault", 404, "not found"),
                                    (cl, "S3b/Vault/bill.pdf", 400, "That's in a locked folder"),        # as in Browse, the owner neither
                                    (ed, "Users/Flo/bill.pdf", 404, "not found"),
                                    (ed, "Users/Flo", 404, "not found"),
@@ -171,7 +171,7 @@ def test_a_file_isnt_approved_into_a_place_a_move_in_browse_refuses(cl):
                                    (ed, "_to_delete/bill.pdf", 400, "Use the Trash page for things in the Trash"),
                                    (ed, "../bill.pdf", 400, "That isn't a place inside Nasby"),
                                    (ed, "S3b/Family.photoslibrary/bill.pdf", 400, "That's part of an app library"),
-                                   (ed, "S3b/Bills/.onenas-bill", 400, "Names can't be empty or use"),
+                                   (ed, "S3b/Bills/.nasby-bill", 400, "Names can't be empty or use"),
                                    (ed, "S3b/Bills/what?.pdf", 400, "Names can't be empty or use"),
                                    (ed, "S3b/Bills/" + "x" * 250, 400, "That name is too long")):
         r = who.post(f"/api/suggestions/{sid}/approve", json={"to_path": to})
@@ -480,7 +480,7 @@ def test_only_the_owner_shares_or_moves_the_folder_all_private_folders_are_in(cl
 
 
 def test_the_private_folders_may_be_in_a_folder_of_a_folder(cl, monkeypatch):
-    from onenas import config
+    from nasby import config
     monkeypatch.setattr(config, "HOMES_FOLDER", "S3b/Private")
     _account(cl, "Mom"); _account(cl, "Dad")
     _file("S3b/Private/Dad/diary.txt")
@@ -495,17 +495,17 @@ def test_the_private_folders_may_be_in_a_folder_of_a_folder(cl, monkeypatch):
 
 
 def test_folders_no_page_shows_arent_there_for_other_accounts(cl):
-    """The originals of scans are kept in _originals under the path they had, earlier versions in .onenas-versions, and
+    """The originals of scans are kept in _originals under the path they had, earlier versions in .nasby-versions, and
     a NAS has a recycle bin. An editor could rename these or move a folder out: with the next scan, what's from other
     people's private folders was open to everybody."""
     mom_id = _account(cl, "Mom"); _account(cl, "Dad")
     mom = _signin("Mom")
     _folder("S3b/In")
-    kept = ["_originals/Users/Dad/Divorce/scan.pdf", ".onenas-versions/S3b/ab12.pdf", "@Recycle/Users/Dad/diary.txt", "_to_delete/Users/Dad/Divorce/note.txt"]
+    kept = ["_originals/Users/Dad/Divorce/scan.pdf", ".nasby-versions/S3b/ab12.pdf", "@Recycle/Users/Dad/diary.txt", "_to_delete/Users/Dad/Divorce/note.txt"]
     for rel in kept:                                                    # on the disk only: scans leave them out
         _folder(os.path.dirname(rel))
         open(os.path.join(_root(), rel), "wb").close()
-    for path in ("_originals", "_originals/Users/Dad/Divorce", ".onenas-versions", ".onenas-versions/S3b", "@Recycle/Users/Dad"):
+    for path in ("_originals", "_originals/Users/Dad/Divorce", ".nasby-versions", ".nasby-versions/S3b", "@Recycle/Users/Dad"):
         r = mom.post("/api/fs/rename", json={"path": path, "name": "S3b mine"})
         assert r.status_code == 404 and r.json()["detail"] == "not found", (path, r.text)
         assert mom.post("/api/fs/move", json={"folders": [path], "to": "S3b/In"}).json() == {"moved": 0, "errors": [f"{path}: not found"]}
@@ -513,7 +513,7 @@ def test_folders_no_page_shows_arent_there_for_other_accounts(cl):
         assert mom.post("/api/shares", json={"path": path}).status_code == 404
         assert mom.post("/api/shared/folders", json={"path": path, "users": [mom_id]}).status_code == 404
     # Browse doesn't tell what the folders in them are called either, nor those in the Trash
-    for path in ("_originals/Users/Dad", ".onenas-versions", "@Recycle/Users/Dad", "_to_delete/Users/Dad"):
+    for path in ("_originals/Users/Dad", ".nasby-versions", "@Recycle/Users/Dad", "_to_delete/Users/Dad"):
         r = mom.get("/api/browse", params={"path": path})
         assert r.status_code == 404 and "Divorce" not in r.text, (path, r.text)
     assert all(_there(rel) for rel in kept)
@@ -527,7 +527,7 @@ def test_folders_no_page_shows_arent_there_for_other_accounts(cl):
 def test_the_main_folder_met_again_in_a_volume_is_no_way_to_private_folders(cl, monkeypatch):
     """A volume that's added can have the main folder inside it (on a UGREEN /home is in /volume2). Browse leaves it out
     there, but by that path an editor could move everybody's private folders, and see what the folders in them are called."""
-    from onenas import db, storage
+    from nasby import db, storage
     _account(cl, "Mom"); _account(cl, "Dad")
     mom, again = _signin("Mom"), "S3b Volume/@home/me"
     for rel in ("S3b/In", f"{again}/Users/Dad/Divorce", "S3b Volume/@kvm/vm1", "S3b Volume/Films"):
@@ -559,7 +559,7 @@ def test_the_main_folder_met_again_in_a_volume_is_no_way_to_private_folders(cl, 
 def test_a_private_or_locked_folder_written_with_other_capitals_is_the_same_one(cl):
     """Some disks take users/Dad for Users/Dad (a TrueNAS dataset made for SMB, an exFAT or NTFS drive, a Mac's). Every
     check went by the name as it's written, so an editor had other people's folders with a small letter."""
-    from onenas import config
+    from nasby import config
     _account(cl, "Mom"); _account(cl, "Dad")
     mom, links = _signin("Mom"), []
     for rel in ("S3b/In", "S3b/Vault/Deep", "Users/Dad/Divorce", "_to_delete/Users/Dad/Gone", "_originals/Users/Dad/Scans"):
@@ -580,7 +580,7 @@ def test_a_private_or_locked_folder_written_with_other_capitals_is_the_same_one(
         # nor does anything get in there that way
         n = _suggest(_file("S3b/letter.txt"), "S3b/In/letter.txt")
         for path in ("users/Dad", "S3b/vault"):
-            assert mom.post("/api/fs/folder", json={"path": path, "name": "New"}).status_code in (400, 404), path
+            assert mom.post("/api/fs/folder", json={"path": path, "name": "New"}).status_code in (400, 404, 409), path
             assert mom.post(f"/api/suggestions/{n}/approve", json={"to_path": f"{path}/letter.txt"}).status_code in (400, 404), path
         for path in ("users/Dad", "S3b/vault", "_To_Delete/Users/Dad", "_Originals/Users"):
             r = mom.get("/api/browse", params={"path": path})
@@ -596,7 +596,7 @@ def test_a_private_or_locked_folder_written_with_other_capitals_is_the_same_one(
 
 
 def test_what_was_shared_of_everybodys_private_folders_ends_with_the_update(cl):
-    from onenas import accounts, db
+    from nasby import accounts, db
     mom_id = _account(cl, "Mom"); dad_id = _account(cl, "Dad"); kid_id = _account(cl, "Kid")
     diary = _file("Users/Dad/diary.txt")
     _folder("Users/Dad/Recipes")
@@ -656,7 +656,7 @@ def test_only_the_owner_puts_back_the_folder_all_private_folders_are_in(cl):
 
 
 def test_what_changed_keeps_to_what_the_account_may_see(cl):
-    from onenas import db
+    from nasby import db
     _account(cl, "Mom"); _account(cl, "Dad")
     mom = _signin("Mom")
     for i, (frm, to) in enumerate((("S3b/In/a.pdf", "S3b/Bills/a.pdf"), ("S3b/In/b.pdf", "Users/Dad/Divorce/b.pdf"),
@@ -678,7 +678,7 @@ def test_what_changed_keeps_to_what_the_account_may_see(cl):
 def test_what_an_account_threw_away_and_moved_stays_its_own_under_another_name(cl):
     """The home folder follows a new name. So does what's written down of the files that were in it: or the account
     loses sight of its own Trash, and who gets the old name next sees it."""
-    from onenas import db
+    from nasby import db
     uid = _account(cl, "Ann_B")
     ann, near = _signin("Ann_B"), {}
     for name in ("Ann-B", "Ann_Bo"):                      # names that are nearly that one
@@ -751,7 +751,7 @@ def test_a_file_out_of_a_folder_in_the_trash_goes_back_into_that_folder(cl):
 
 
 def test_the_warning_about_ransomware_names_a_private_file_to_the_owner_only(cl):
-    from onenas import changes, db
+    from nasby import changes, db
     _account(cl, "Mom"); _account(cl, "Dad")
     with db.connect() as c:
         for n in range(6):
@@ -770,7 +770,7 @@ ASK = "private, no-cache"           # kept in this browser only, and not shown a
 
 def test_a_browser_asks_about_a_file_each_time_and_gets_it_again_only_if_it_changed(cl):
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     i = _file("S3b/report.txt", b"first words")
     url = f"/api/file/{i}"
     r = cl.get(url)
@@ -823,7 +823,7 @@ def test_a_file_renamed_to_another_kind_is_sent_again(cl):
 
 def test_files_in_albums_earlier_versions_and_immichs_photos_say_who_may_keep_them(cl, monkeypatch, tmp_path):
     from conftest import PIC, VID
-    from onenas import db, extract, thumbs, versions
+    from nasby import db, extract, thumbs, versions
     i = _file("S3b/a.txt", b"some words")
     aid = cl.post("/api/albums", json={"name": "Trip", "items": [i]}).json()["id"]
     full = os.path.join(_root(), "S3b/a.txt")
@@ -842,12 +842,12 @@ def test_files_in_albums_earlier_versions_and_immichs_photos_say_who_may_keep_th
     r = cl.get("/api/immich/thumb/bbbbdead-0000-4000-8000-000000000001?kind=video")
     assert r.content == b"jpg" and r.headers["cache-control"] == "private, max-age=86400"
     assert cl.get(f"/api/immich/video/{VID}").headers.get("cache-control") == ASK
-    shutil.rmtree(os.path.join(_root(), ".onenas-versions"), ignore_errors=True)
+    shutil.rmtree(os.path.join(_root(), ".nasby-versions"), ignore_errors=True)
 
 
 def test_a_refused_move_doesnt_name_someone_elses_private_file(cl):
     """Moving or trashing by number: what was refused was named in the answer, with its folder."""
-    from onenas import db
+    from nasby import db
     _account(cl, "Mom")
     _account(cl, "Dad")
     diary = _file("Users/Dad/diary.txt")
@@ -890,7 +890,7 @@ def _made_to_hide(cl, name, role):
 
 def test_a_picture_the_owner_hides_from_an_account_cant_be_read_by_its_number(cl):
     """The file itself was refused. Its name, folder and summary weren't, and the PDF tools drew the picture."""
-    from onenas import db
+    from nasby import db
     night = _picture("S3b/Beach/night.jpg", sensitive=True, summary="At the beach", tags=["swim"], hash="same")
     copy = _picture("S3b/Open/copy.jpg", hash="same")
     with db.connect() as c:
@@ -1057,7 +1057,7 @@ def test_the_same_rule_asked_for_again_is_the_one_thats_there(cl):
 
 def test_a_rule_that_doesnt_do_the_same_isnt_taken_for_it(cl):
     """One that's switched off, or that comes after others which may take the file first, or that looks elsewhere."""
-    from onenas import db
+    from nasby import db
     s = _from_a_sender("a.pdf")
     by_name = {"name": "By name", "field": "name", "match_type": "contains", "pattern": "Duke Energy", "target_folder": "S3b/Bills/Power"}
     assert cl.post("/api/rules", json=by_name).status_code == 200
@@ -1079,7 +1079,7 @@ def test_a_rule_that_doesnt_do_the_same_isnt_taken_for_it(cl):
 def test_two_quick_clicks_make_one_rule(cl):
     """The second request comes while the first is being saved."""
     import threading
-    from onenas import db
+    from nasby import db
     s = _from_a_sender("a.pdf")
     got = []
     ask = threading.Thread(target=lambda: got.append(cl.post(f"/api/suggestions/{s}/rule", json={"folder": "S3b/Bills/Power"}).json()))

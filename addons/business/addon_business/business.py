@@ -17,8 +17,8 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from onenas import accounts, activity, db, prefs, sensitive, shipping
-from onenas.addon_kit import day, money, number, text
+from nasby import accounts, activity, db, prefs, sensitive, shipping
+from nasby.addon_kit import day, money, number, text
 
 router = APIRouter()
 # Schedule C lines, and words that put a document on one (first match wins; anything else is "Other expenses")
@@ -51,7 +51,7 @@ def settings(c) -> dict[str, Any]:
 
 @router.put("/api/business/settings")
 def save_settings(body: dict = Body(...)):
-    from onenas import organize
+    from nasby import organize
     with db.connect() as c:
         kept = settings(c)["folders"]
         folders = [f for f in (organize.picked(str(x), kept) for x in (body.get("folders") or [])[:20]) if f]
@@ -153,9 +153,14 @@ def add_client(body: dict = Body(...)):
 
 @router.put("/api/business/clients/{cid}")
 def edit_client(cid: int, body: dict = Body(...)):
+    # Only what's sent is changed: the page sends the name and the email, and there may be notes besides
+    v = {k: text(body.get(k), n) for k, n in (("name", 120), ("email", 200), ("notes", 2000)) if k in body}
+    if not v:
+        raise HTTPException(400, "nothing to change")
+    if v.get("name") == "":
+        raise HTTPException(400, "A client needs a name")
     with db.connect() as c:
-        r = c.execute("UPDATE biz_clients SET name = coalesce(nullif(%s, ''), name), email = %s, notes = %s WHERE id = %s RETURNING *",
-                      (text(body.get("name"), 120), text(body.get("email"), 200), text(body.get("notes"), 2000), cid)).fetchone()
+        r = c.execute(f"UPDATE biz_clients SET {', '.join(f'{k} = %s' for k in v)} WHERE id = %s RETURNING *", (*v.values(), cid)).fetchone()
     if not r:
         raise HTTPException(404, "No such client")
     return r

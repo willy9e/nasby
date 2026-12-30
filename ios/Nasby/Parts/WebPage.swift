@@ -48,6 +48,11 @@ struct WebPageView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)      // a page can't be pulled down with a mouse
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Reload", systemImage: "arrow.clockwise", action: page.reload)
+                }
+                #endif
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         if page.canGoBack {
@@ -151,18 +156,20 @@ extension WebPages {
         question.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix("password:")
     }
 
-    /// The session as the NAS sets it in a browser (set_cookie in app/onenas/auth.py): for that one
+    /// The session as the NAS sets it in a browser (set_cookie in app/nasby/auth.py): for that one
     /// host and no other, out of reach of the page's scripts, not sent along with what another site
-    /// asks for, and only over https where that's how the NAS is reached. Nil for anything that
+    /// asks for, and only over https where that's how the NAS is reached. Under both its names. None for anything that
     /// isn't a token the NAS makes, so nothing else can be written into the cookie's line.
-    nonisolated static func cookie(token: String, for base: URL) -> HTTPCookie? {
+    nonisolated static func cookies(token: String, for base: URL) -> [HTTPCookie] {
         guard !token.isEmpty, token.utf8.allSatisfy({ byte in
             (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
                 || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
-        }) else { return nil }
+        }) else { return [] }
         let secure = base.scheme?.lowercased() == "https"
-        let line = "\(NasbyClient.cookieName)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
-        return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base).first
+        return NasbyClient.cookieNames.flatMap { name in
+            let line = "\(name)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
+            return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base)
+        }
     }
 
     /// Whether the web app sent the account away from the page it asked for: it shows Home, or
@@ -182,6 +189,9 @@ extension WebPages {
     /// to go to an address of no site, which is taken to mean "print this" and goes nowhere. It
     /// tells the page nothing.
     nonisolated static let printing = "window.print=function(){location.href='nasby-app:print'}"
+
+    /// The app has no scroll bars. The web view turns off a page's own, this the ones of the lists and boxes on it.
+    nonisolated static let barless = "var s=document.createElement('style');s.textContent='::-webkit-scrollbar{display:none}';document.documentElement.appendChild(s)"
 
     /// How the web app looks in here: dark or light and the accent as chosen in this app, and its
     /// words as large as the iPhone's text is set.
@@ -215,10 +225,8 @@ extension WebPages {
               var root = document.documentElement, mode = "\(name)";
               var accent = { light: \(colors(paints.light)), dark: \(colors(paints.dark)) };
               try {
-                localStorage.setItem("onenas.mode", mode);
-                localStorage.setItem("onenas.accent", "\(Theme.hex(pick))");
-                localStorage.setItem("onenas.accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
-                sessionStorage.setItem("onenas.profileLater", "1");
+                \(kept(under: "nasby"))
+                \(kept(under: Before.storage))
               } catch (e) {}
               if (mode === "auto") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
               root.dataset.mode = mode;
@@ -232,6 +240,16 @@ extension WebPages {
               if (!sheet.parentNode) root.appendChild(sheet);
               \(growing)
             })();
+            """
+        }
+
+        /// The lines that put the look in the web app's storage, under the names it goes by: a NAS from before the rename has the old ones.
+        private nonisolated func kept(under name: String) -> String {
+            """
+            localStorage.setItem("\(name).mode", mode);
+            localStorage.setItem("\(name).accent", "\(Theme.hex(pick))");
+            localStorage.setItem("\(name).accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
+            sessionStorage.setItem("\(name).profileLater", "1");
             """
         }
 
@@ -279,7 +297,7 @@ extension WebPages {
                 .map { "--\($0.0):\(Theme.hex(dark ? $0.1.dark : $0.1.light))!important" }.joined(separator: ";")
         }
 
-        /// The web app's own names for its frame, from app/onenas/static/index.html and app.css. What
+        /// The web app's own names for its frame, from app/nasby/static/index.html and app.css. What
         /// it leaves room for (its top bar, its tabs) isn't there, so what kept clear of them moves up
         /// or down. Its page is the color of this app's, and its cards lie on it as this app's do. A
         /// field with letters under 16 points makes iOS zoom the page in when it's tapped, and leave
@@ -363,15 +381,22 @@ extension WebPages {
         /// When iOS last took the page away, or it broke down.
         @ObservationIgnored private var lost = Date.distantPast
         /// The question the page is waiting on, and the way to answer it.
-        @ObservationIgnored private var asking: (alert: UIAlertController, answer: CheckedContinuation<String?, Never>)?
+        #if os(iOS)
+        private typealias Question = UIAlertController
+        #else
+        private typealias Question = NSAlert
+        #endif
+        @ObservationIgnored private var asking: (alert: Question, answer: CheckedContinuation<String?, Never>)?
         @ObservationIgnored private var download: WKDownload?
         @ObservationIgnored private var downloading: NSKeyValueObservation?
         @ObservationIgnored private var saved: URL?
         /// What's on its way is to be kept, not only looked at.
         @ObservationIgnored private var keeps = false
         @ObservationIgnored private var came: URL?
+        #if os(iOS)
         /// The iPhone's own page for where to save, while it's open, and what it was opened for.
         @ObservationIgnored private weak var picker: UIDocumentPickerViewController?
+        #endif
         @ObservationIgnored private var offered: [URL] = []
         /// The folders files were saved in, to be cleared away with the page.
         @ObservationIgnored private var folders: [URL] = []
@@ -398,7 +423,9 @@ extension WebPages {
         /// file on its way, not a question nobody will answer.
         func close() {
             letGo()
+            #if os(iOS)
             picker?.dismiss(animated: false)
+            #endif
             came = nil
             unsaved = []
             for folder in folders { try? FileManager.default.removeItem(at: folder) }
@@ -410,8 +437,9 @@ extension WebPages {
             loading?.cancel()
             settling?.cancel()
             stopFile()
-            asking?.alert.dismiss(animated: false)
+            let question = asking
             answer(nil)
+            dismiss(question?.alert)
             watching = []
             progress = nil
             canGoBack = false
@@ -449,9 +477,13 @@ extension WebPages {
             guard let address, let base else { return }
             let setup = WKWebViewConfiguration()
             setup.websiteDataStore = .nonPersistent()
+            #if os(iOS)
             // "Mobile" is what an iPhone's browser says, and what a document editor looks for
             setup.applicationNameForUserAgent = "Mobile/15E148 \(NasbyClient.userAgent)"
             setup.allowsInlineMediaPlayback = true
+            #else
+            setup.applicationNameForUserAgent = NasbyClient.userAgent
+            #endif
             // The page is asked for just where the app finds the NAS: http at home stays http
             setup.upgradeKnownHostsToHTTPS = false
             let web = WKWebView(frame: .zero, configuration: setup)
@@ -461,11 +493,16 @@ extension WebPages {
             // nothing to go back to, and the swipe is the app's own (see Holder)
             web.allowsBackForwardNavigationGestures = true
             web.allowsLinkPreview = false
+            #if os(iOS)
             web.accessibilityIdentifier = "webPage"
             web.scrollView.alwaysBounceVertical = true
+            web.scrollView.hidesScrollBars()
             let pull = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.reload() })
             pull.tintColor = UIColor(Theme.muted)
             web.scrollView.refreshControl = pull
+            #else
+            web.setAccessibilityIdentifier("webPage")
+            #endif
             self.web = web
             dress(look)
             watching = [
@@ -480,13 +517,13 @@ extension WebPages {
                 let isThere = await session.isBack()
                 guard !Task.isCancelled else { return }
                 guard isThere else { self?.failed("Your Nasby isn't answering."); return }
-                guard let client = session.client, client.base == base, let token = client.token,
-                      let cookie = WebPages.cookie(token: token, for: base) else {
+                let client = session.client, cookies = WebPages.cookies(token: client?.token ?? "", for: base)
+                guard client?.base == base, !cookies.isEmpty else {
                     self?.failed("This page couldn't be signed in.")
                     return
                 }
                 // The session first and the page after it: the page is only ever asked for signed in
-                await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+                for cookie in cookies { await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) }
                 guard !Task.isCancelled else { return }
                 web.load(URLRequest(url: address, timeoutInterval: 20))
             }
@@ -501,6 +538,7 @@ extension WebPages {
             let scripts = web.configuration.userContentController
             scripts.removeAllUserScripts()
             scripts.addUserScript(WKUserScript(source: look.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+            scripts.addUserScript(WKUserScript(source: WebPages.barless, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
             scripts.addUserScript(WKUserScript(source: WebPages.printing, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
             if web.url != nil { web.evaluateJavaScript(look.script, in: nil, in: .defaultClient) }
         }
@@ -513,6 +551,7 @@ extension WebPages {
 
         func back() { web?.goBack() }
 
+        #if os(iOS)
         func printOut() {
             guard let web, stage == .shown, isOnScreen else { return }
             let info = UIPrintInfo(dictionary: nil)
@@ -523,11 +562,25 @@ extension WebPages {
             printer.printFormatter = web.viewPrintFormatter()
             printer.present(animated: true)
         }
+        #else
+        func printOut() {
+            guard let web, stage == .shown, isOnScreen, let window = web.window else { return }
+            let job = web.printOperation(with: .shared)
+            job.jobTitle = title
+            // Without a size of its own it prints empty sheets
+            job.view?.frame = web.bounds
+            job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        }
+        #endif
 
         /// The browser opens where the person has got to, not where they started.
         func openInBrowser() {
             guard let base, let url = place ?? InBrowserRow.url(base: base.absoluteString, page: route) else { return }
+            #if os(iOS)
             UIApplication.shared.open(url)
+            #else
+            NSWorkspace.shared.open(url)
+            #endif
         }
 
         /// The page of the web app that's open now.
@@ -586,7 +639,9 @@ extension WebPages {
 
         private func ended() {
             progress = nil
+            #if os(iOS)
             web?.scrollView.refreshControl?.endRefreshing()
+            #endif
         }
 
         private func failed(_ error: Error) {
@@ -631,7 +686,7 @@ extension WebPages {
         /// another is told to wait.
         private func take(_ new: WKDownload, toKeep: Bool) {
             if let download {
-                if new.originalRequest?.url != download.originalRequest?.url { problem = "One file at a time. Tap it again once the first one is here." }
+                if new.originalRequest?.url != download.originalRequest?.url { problem = "One file at a time. \(ThisDevice.Tap) it again once the first one is here." }
                 new.cancel()
                 return
             }
@@ -668,9 +723,14 @@ extension WebPages {
             came = nil
             guard unsaved.contains(ready) else { return file = ready }
             // Not over something that was opened meanwhile: the strip at the foot offers it as well
+            #if os(iOS)
             if let front, web?.isDescendant(of: front.view) == true { save() }
+            #else
+            if let window = web?.window, window.attachedSheet == nil { Task { save() } }
+            #endif
         }
 
+        #if os(iOS)
         /// Asks where to save what isn't saved yet: on this iPhone, in iCloud Drive or in another app.
         func save() {
             guard !unsaved.isEmpty, let front else { return }
@@ -681,6 +741,18 @@ extension WebPages {
             offered = unsaved
             front.present(picker, animated: true)
         }
+        #else
+        /// Asks where on this Mac to save what isn't saved yet. Each is let go of only once its copy is there.
+        func save() {
+            let offered = unsaved
+            guard !offered.isEmpty else { return }
+            do {
+                if try Saving.save(offered) { unsaved.removeAll { offered.contains($0) } }
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+        #endif
 
         func lookAtUnsaved() { file = unsaved.last }
 
@@ -690,6 +762,7 @@ extension WebPages {
             unsaved = []
         }
 
+        #if os(iOS)
         /// What's in front of everything else, to show something over it.
         private var front: UIViewController? {
             var front = web?.window?.rootViewController
@@ -732,6 +805,44 @@ extension WebPages {
                 }
             }
         }
+
+        private func dismiss(_ question: Question?) { question?.dismiss(animated: false) }
+        #else
+        /// Puts the page's own question on a sheet and waits for the answer: what was typed, ""
+        /// for a plain OK, nil for Cancel. The page stands still until it has one, so it always
+        /// gets one: with nobody looking at it, that's Cancel.
+        private func ask(_ words: String, canCancel: Bool, field: String? = nil) async -> String? {
+            // A window holds one sheet at a time
+            guard isOnScreen, asking == nil, let window = web?.window, window.attachedSheet == nil else { return nil }
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = words
+            var box: NSTextField?
+            if let field {
+                let made = WebPages.wantsPassword(words) ? NSSecureTextField(string: field) : NSTextField(string: field)
+                made.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+                alert.accessoryView = made
+                alert.window.initialFirstResponder = made
+                box = made
+            }
+            // The web app's questions say what "OK" and "Cancel" will do, so those are the words
+            alert.addButton(withTitle: "OK")
+            if canCancel { alert.addButton(withTitle: "Cancel") }
+            return await withCheckedContinuation { answer in
+                asking = (alert, answer)
+                alert.beginSheetModal(for: window) { [weak self] pressed in
+                    // One that was taken away has had its answer
+                    guard let self, asking?.alert === alert else { return }
+                    self.answer(pressed == .alertFirstButtonReturn ? box?.stringValue ?? "" : nil)
+                }
+            }
+        }
+
+        private func dismiss(_ question: Question?) {
+            guard let sheet = question?.window else { return }
+            sheet.sheetParent?.endSheet(sheet, returnCode: .cancel)
+        }
+        #endif
 
         private func answer(_ said: String?) {
             let waiting = asking
@@ -776,7 +887,11 @@ extension WebPages.Shown: WKNavigationDelegate, WKUIDelegate {
     /// that's been said. Nothing opens over what the person has gone on to meanwhile.
     private func leave(for url: URL) {
         guard isOnScreen else { return }
-        Task { if await !UIApplication.shared.open(url) { problem = "Nothing on this iPhone opens that link." } }
+        #if os(iOS)
+        Task { if await !UIApplication.shared.open(url) { problem = "Nothing on this \(ThisDevice.name) opens that link." } }
+        #else
+        if !NSWorkspace.shared.open(url) { problem = "Nothing on this \(ThisDevice.name) opens that link." }
+        #endif
     }
 
     /// Before anything has been shown, it isn't a link that was tapped: the NAS answers from another
@@ -847,6 +962,18 @@ extension WebPages.Shown: WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame frame: WKFrameInfo) async -> String? {
         await ask(prompt, canCancel: true, field: defaultText ?? "")
     }
+
+    #if os(macOS)
+    /// The page's "choose a file": on a Mac the web view asks the app for the panel.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard webView === web, let window = webView.window, window.attachedSheet == nil else { return nil }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+    #endif
 }
 
 extension WebPages.Shown: WKDownloadDelegate {
@@ -903,15 +1030,18 @@ extension WebPages.Shown: WKDownloadDelegate {
     }
 }
 
+#if os(iOS)
 extension WebPages.Shown: UIDocumentPickerDelegate {
     func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt places: [URL]) {
         unsaved.removeAll { offered.contains($0) }
     }
 }
+#endif
 
 // MARK: - The web view among the app's own views
 
 extension WebPages {
+    #if os(iOS)
     /// Holds the page's web view. When this goes from the screen for good, the page is closed.
     struct Host: UIViewRepresentable {
         let web: WKWebView?
@@ -975,6 +1105,36 @@ extension WebPages {
             if #available(iOS 26.0, *) { stack?.interactiveContentPopGestureRecognizer?.isEnabled = toStack }
         }
     }
+    #else
+    /// Holds the page's web view. When this goes from the screen for good, the page is closed.
+    struct Host: NSViewRepresentable {
+        let web: WKWebView?
+        let page: Shown
+
+        func makeCoordinator() -> Shown { page }
+        func makeNSView(context: Context) -> Holder { Holder() }
+        func updateNSView(_ holder: Holder, context: Context) { holder.hold(web) }
+        static func dismantleNSView(_ holder: Holder, coordinator: Shown) {
+            holder.hold(nil)
+            coordinator.close()
+        }
+    }
+
+    final class Holder: NSView {
+        private weak var web: WKWebView?
+
+        func hold(_ new: WKWebView?) {
+            guard web !== new else { return }
+            web?.removeFromSuperview()
+            web = new
+            if let new {
+                new.frame = bounds
+                new.autoresizingMask = [.width, .height]
+                addSubview(new)
+            }
+        }
+    }
+    #endif
 
     /// The thin line under the title bar while a page is on its way.
     struct ProgressLine: View {
@@ -1051,7 +1211,12 @@ extension WebPages {
                     .accessibilityIdentifier("webPageDropFiles")
                 }
                 Flow(spacing: 10) {
-                    Button("Save to Files", action: save).buttonStyle(.primary).accessibilityIdentifier("webPageSaveFiles")
+                    #if os(iOS)
+                    let saves = "Save to Files"
+                    #else
+                    let saves = "Save…"
+                    #endif
+                    Button(saves, action: save).buttonStyle(.primary).accessibilityIdentifier("webPageSaveFiles")
                     if one { Button("Look at it", action: look).buttonStyle(.quiet) }
                 }
             }

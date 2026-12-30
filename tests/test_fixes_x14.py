@@ -19,7 +19,7 @@ def _src(name):
 
 def _static(name):
     """A file the web app is served with as it is (its styles)."""
-    with open(os.path.join(ROOT, "app", "onenas", "static", name), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "app", "nasby", "static", name), encoding="utf-8") as f:
         return f.read()
 
 
@@ -39,7 +39,7 @@ def cl():
 def nas(tmp_path, monkeypatch):
     """Signed in as the owner of a NAS with folders of its own (as in test_fixes_v5.py). Its main folder is on /volume1."""
     reset_db()
-    from onenas import config, storage
+    from nasby import config, storage
     (tmp_path / "files").mkdir()
     (tmp_path / "state" / "storage").mkdir(parents=True)
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path / "files"))
@@ -53,7 +53,7 @@ def nas(tmp_path, monkeypatch):
 
 def _mounted(*paths):
     """What the NAS has mounted right now besides /volume1, as health.sh writes it down: a drive at each of these."""
-    from onenas import storage
+    from nasby import storage
     lines = ["22 1 179:1 / / rw,relatime - ext4 /dev/mmcblk0p1 rw", "40 22 0:37 / /volume1 rw,relatime - btrfs /dev/mapper/vg1-volume_1 rw"]
     lines += [f"{50 + n} 22 8:{33 + 16 * n} / {p} rw,relatime - exfat /dev/disk/by-id/usb-{n} rw" for n, p in enumerate(paths)]
     with open(os.path.join(storage.STATE_DIR, "storage", "mountinfo"), "w") as f:
@@ -62,7 +62,7 @@ def _mounted(*paths):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -75,7 +75,7 @@ def test_a_smart_album_that_cant_be_read_still_has_a_page_to_delete_it_from(cl):
     the reason. The web app showed that as a line over the list of albums and drew no page: Rename and Delete album
     are only on that page, so the album could neither be put right nor got rid of."""
     from psycopg.types.json import Jsonb
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         aid = c.execute("INSERT INTO albums (name, owner, smart) VALUES ('Old receipts', 'owner', %s) RETURNING id",
                         (Jsonb({"q": "receipt", "date_from": "2026-13-40"}),)).fetchone()["id"]
@@ -111,7 +111,7 @@ def test_only_an_album_whose_search_cant_be_read_is_said_to_be_one_to_delete(cl)
     restarting, or that hit a mistake of the NAS's, got "Delete it and make it again" too. Only the NAS's own refusal of
     the search it was kept with brings that page now, with the filter in words."""
     from psycopg.types.json import Jsonb
-    from onenas import db
+    from nasby import db
     web = _src("albums.ts")
     words = dict(re.findall(r'(\w+): "([^"]+)"', _part(web, "const UNREAD: Record<string, string> = {", "};")))
     assert "const cantRead = (e: unknown) => { const m = /^(\\w+) (isn't .+)$/.exec(errText(e)); return m && UNREAD[m[1]] ? `${UNREAD[m[1]]} ${m[2]}` : \"\"; };" in web
@@ -212,7 +212,7 @@ def test_home_has_a_card_only_for_whoever_can_open_its_page(cl):
         assert f'mine("{card}") ? {asked}' in home, asked
     assert home.count('api<') == home.count('.catch(')                         # and each still has its answer for when the NAS says no
     assert ".filter(c => mine(c) && !hide.has(c) && " in home
-    assert 'if (mine("review") && !lost.review) S.pending = g.total;' in home                  # the menu's count of what waits in Review is theirs who have it
+    assert 'if (!hide.has("review") && mine("review") && !lost.review) S.pending = g.total;' in home                  # the menu's count of what waits in Review is theirs who have it
 
     # Options: the boxes that hide a card are the cards that account has, whoever's form it is (its own, or the owner's for it)
     assert "choices: () => HOME_CARDS.filter(([c]) => !HOME_LEADS[c] || formOpens(HOME_LEADS[c]))" in prefs
@@ -246,7 +246,7 @@ def test_two_devices_that_each_lock_a_page_off_in_one_moment_both_keep_theirs(cl
     from concurrent.futures import ThreadPoolExecutor
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth, prefs
+    from nasby import api, auth, prefs
     kid = cl.post("/api/accounts", json={"name": "Kid", "role": "viewer", "password": OTHER}).json()["id"]
     url, k = f"/api/accounts/{kid}/prefs", _signin("Kid")
     auth.reset_limits()
@@ -329,8 +329,9 @@ def test_a_start_page_the_account_cant_open_is_marked_as_a_tab_is(cl):
     # and the page it opens on in its place is said beside it, by the router's own rule
     assert 'lands = limited(formWho()) ? "browse" : "home"' in form
     assert 'F({ k: "menu.start", label: "Open Nasby on", opts: starts, help: has(start) ? "" : `Nasby opens on ${there.find(n => n[0] === lands)?.[1] ?? lands} instead.` })' in form
-    # the owner's own form has every page: nothing is marked there
-    assert "export const opens = (who: Who, r: string): boolean => {\n  if (who.admin) return true;" in router
+    # the owner's own form has every page: nothing is marked there. An Admin's has all but those that are the owner's alone
+    assert ("export const opens = (who: Who, r: string): boolean => {\n  if (OWNER_PAGES.includes(r)) return !!who.owner;\n"
+            "  if (who.admin) return true;") in router
 
 
 def test_someone_elses_menu_shows_each_item_in_the_group_it_is_in_for_them(cl):
@@ -398,16 +399,16 @@ def test_testing_stays_on_the_button_until_the_offsite_test_has_answered(cl):
 
 
 # ---------------------------------------------------------------- when the NAS can't be reached
-def test_a_request_that_gets_no_answer_is_said_in_onenas_words(cl):
+def test_a_request_that_gets_no_answer_is_said_in_nasby_words(cl):
     """While the NAS restarts, or with the Wi-Fi gone, a request gets no answer at all, and the browser says so in
     its own words: "Failed to fetch" in Chrome, "Load failed" in Safari. Those were what the pages showed."""
     dom = _src("dom.ts")
-    assert 'export const noAnswer = (): never => { throw new Error("The NAS didn\'t answer. Check the connection and try again."); };' in dom
+    assert 'export const noAnswer = (): never => { throw new NoAnswer("The NAS didn\'t answer. Check the connection and try again."); };' in dom
     api = _part(dom, "export async function api<T>(", "\n}\n")
     assert re.search(r"const r = await fetch\(path, \{[^\n]*\}\)\.catch\(noAnswer\);\n", api)
     # an answer is taken as before: a sign-in that ran out goes to the sign-in page, and the NAS's refusals keep their words
     assert 'if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }' in api
-    assert "m = refusal(((await r.json()) as { detail?: unknown }).detail, m);" in api and "throw new Error(m); }" in api
+    assert "m = refusal(((await r.json()) as { detail?: unknown }).detail, m);" in api and "throw new (r.status === 403 ? Refused : Error)(m); }" in api
     r = cl.get("/api/albums/987654")
     assert r.status_code == 404 and r.json() == {"detail": "not found"}          # such words, in "detail"
     # the pages that ask by themselves, where the browser's words went into a line on the page or into the chat
@@ -530,7 +531,7 @@ def test_a_tick_is_saved_into_the_list_as_the_nas_has_it_now(cl):
     tick in one took back a tick made in the other since, and a tip closed there came back."""
     from fastapi.testclient import TestClient
     from conftest import TEST_PASSWORD
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     phone = TestClient(api.app)                                  # the same account, on another device
     assert phone.post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200

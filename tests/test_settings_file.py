@@ -11,14 +11,14 @@ GOOD = "Correct-Horse-42-Battery"
 @pytest.fixture()
 def cl():
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init(); add_addons(); auth.reset_limits()
     config.AUTH.update({"hash": None, "totp": None, "recovery": []})
     config.SETUP_DONE = False; config.invalidate()
     with db.connect() as c:
         config.refresh(c, max_age=0)
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     t = TestClient(api.app)
     t.post("/api/setup/password", json={"password": GOOD})
     yield t
@@ -26,7 +26,7 @@ def cl():
 
 
 def _fill(cl):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         song = c.execute("INSERT INTO items (path, name, ext, status, meta) VALUES ('Music/a.mp3','a.mp3','.mp3','done','{\"Title\":\"A\"}') RETURNING id").fetchone()["id"]
     cl.put("/api/settings", json={"music_folder": "Tunes", "mail_password": "hunter2-secret", "music_menu": False})
@@ -47,13 +47,13 @@ def _export(cl, **body):
 
 def test_whats_in_the_file(cl):
     _fill(cl)
-    text = _export(cl, browser={"onenas.accent": "#5b5bd6", "other": "x"})
+    text = _export(cl, browser={"nasby.accent": "#5b5bd6", "other": "x"})
     f = json.loads(text)
-    assert f["format"] == "onenas-settings" and f["settings"]["music_folder"] == "Tunes"
+    assert f["format"] == "nasby-settings" and f["settings"]["music_folder"] == "Tunes"
     assert [r["name"] for r in f["rules"]] == ["Taxes"] and f["saved_searches"][0]["params"] == {"q": "lease"}
     assert f["review_views"][0]["name"] == "Sure ones" and f["properties"][0]["address"] == "1 Oak St"
     assert f["playlists"] == [{"name": "Mix", "songs": ["Music/a.mp3"]}] and f["play_positions"][0]["position"] == 120
-    assert f["browser"] == {"onenas.accent": "#5b5bd6"}
+    assert f["browser"] == {"nasby.accent": "#5b5bd6"}
     # no secrets unless asked, and never the sign-in password or the two-step secret
     for bad in ("hunter2-secret", "password_hash", "scrypt$", "totp", "calendar_token"):
         assert bad not in text
@@ -76,12 +76,12 @@ def test_loading_into_a_fresh_install(cl):
     text = _export(cl, passphrase="long enough phrase", password=GOOD)
     # a new install: empty, different password
     reset_db()
-    from onenas import auth, config, db
+    from nasby import auth, config, db
     db.init(); add_addons(); auth.reset_limits(); config.AUTH.update({"hash": None}); config.invalidate()
     with db.connect() as c:
         config.refresh(c, max_age=0)
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     new = TestClient(api.app)
     new.post("/api/setup/password", json={"password": "Another-Good-Pass-77"})
     with db.connect() as c:
@@ -111,14 +111,14 @@ def test_replace_and_bad_files(cl):
     cl.post("/api/rules", json={"name": "Addon", "pattern": "zzz"})
     r = cl.post("/api/config-backup/restore", json={"file": text, "password": GOOD, "replace": True}).json()
     assert [x["name"] for x in cl.get("/api/rules").json()] == ["Taxes"]
-    for bad in ("not json", json.dumps({"format": "other"}), json.dumps({"format": "onenas-settings", "version": 99}), "[]"):
+    for bad in ("not json", json.dumps({"format": "other"}), json.dumps({"format": "nasby-settings", "version": 99}), "[]"):
         assert cl.post("/api/config-backup/preview", json={"file": bad}).status_code == 400
     # unknown or bad settings are skipped, not saved
     f = json.loads(text); f["settings"].update({"evil_key": "x", "scan_interval_min": "lots", "password_hash": "x"})
     p = cl.post("/api/config-backup/preview", json={"file": json.dumps(f)}).json()
     assert "evil_key" in p["settings"]["skipped"] and "password_hash" not in json.dumps(p)
     cl.post("/api/config-backup/restore", json={"file": json.dumps(f), "password": GOOD})
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         assert not c.execute("SELECT 1 FROM settings WHERE key='evil_key'").fetchone()
     assert any(a["detail"].startswith("Loaded a settings file") for a in cl.get("/api/activity").json()["rows"])
@@ -126,9 +126,9 @@ def test_replace_and_bad_files(cl):
 
 
 def test_snapshot_for_backups(cl, tmp_path, monkeypatch):
-    from onenas import configbackup
+    from nasby import configbackup
     _fill(cl)
-    monkeypatch.setattr(configbackup, "SNAPSHOT", str(tmp_path / "onenas-settings.json"))
+    monkeypatch.setattr(configbackup, "SNAPSHOT", str(tmp_path / "nasby-settings.json"))
     configbackup.write_snapshot()
-    f = json.loads((tmp_path / "onenas-settings.json").read_text())
+    f = json.loads((tmp_path / "nasby-settings.json").read_text())
     assert f["rules"][0]["name"] == "Taxes" and "secrets" not in f and "hunter2" not in json.dumps(f)

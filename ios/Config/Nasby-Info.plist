@@ -10,6 +10,14 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- One window, of any size: how wide a page is, and the like, is kept once for the app -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict/>
+	</dict>
 	<!-- Music keeps playing with the screen off -->
 	<key>UIBackgroundModes</key>
 	<array>

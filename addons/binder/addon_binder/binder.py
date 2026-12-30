@@ -31,8 +31,8 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from onenas import activity, config, db, locked, organize, versions
-from onenas.addon_kit import number, text
+from nasby import activity, config, db, locked, organize, versions
+from nasby.addon_kit import number, text
 
 router = APIRouter()
 FOLDER = "Emergency binder"
@@ -97,7 +97,7 @@ def gather(c) -> dict[str, Any]:
         top = c.execute("SELECT name, price, room FROM inventory WHERE price IS NOT NULL ORDER BY price DESC LIMIT 8").fetchall()
         home = {"items": t["n"], "total": float(t["total"]), "top": [{**r, "price": float(r["price"])} for r in top]}
     linked = {r["item_id"] for r in rows if r["item_id"]}
-    from onenas import accounts
+    from nasby import accounts
     sc, sp = accounts.scope_sql()
     sugg = c.execute(f"""SELECT id, path, name, title, doc_type FROM items
                          WHERE (coalesce(title, '') || ' ' || name || ' ' || coalesce(doc_type, '')) ~* %s
@@ -299,7 +299,7 @@ def _copy(src: str, copies: str, name: str, item: int, mine: dict[str, list[Any]
     stem, ext = os.path.splitext(name)
     # Its copy may have a number, or other capitals: to some disks will.pdf and Will.pdf are one file, and it stays as it's spelled there
     named = re.compile(re.escape(stem) + r"( \(\d+\))?" + re.escape(ext), re.I)
-    fd, tmp = tempfile.mkstemp(dir=copies, prefix=".onenas-binder-")
+    fd, tmp = tempfile.mkstemp(dir=copies, prefix=".nasby-binder-")
     os.close(fd)
     try:
         shutil.copy2(src, tmp)

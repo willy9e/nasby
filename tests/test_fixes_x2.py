@@ -6,7 +6,7 @@ import os
 import pytest
 
 from conftest import client, reset_db
-from test_fixes_x4 import JPEG, _link, _page, _pdf, _phone, _ways_in
+from test_fixes_x4 import JPEG, _link, _page, _pdf, _phone, _ways_in, NOT_THERE
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -15,7 +15,7 @@ OTHER = "Another-Strong-Pass-88"
 def cl(tmp_path, monkeypatch):
     reset_db()
     t = client(addons=())
-    from onenas import config, memo
+    from nasby import config, memo
     monkeypatch.setattr(config, "DATA_ROOT", str(tmp_path))
     monkeypatch.setattr(config, "HOMES_FOLDER", config.HOMES_FOLDER)        # some here move it, and the next test finds it where it was
     memo.forget()
@@ -24,7 +24,7 @@ def cl(tmp_path, monkeypatch):
 
 
 def _full(rel):
-    from onenas import config
+    from nasby import config
     return os.path.join(config.DATA_ROOT, rel)
 
 
@@ -40,7 +40,7 @@ def _write(rel, body=b"x"):
 
 def _file(rel, body=b"x", **cols):
     """A file on disk and in the index, read already, with whatever else is known about it. Its id."""
-    from onenas import db, scanner
+    from nasby import db, scanner
     _write(rel, body)
     with db.connect() as c:
         i = scanner.index_one(c, rel)
@@ -51,7 +51,7 @@ def _file(rel, body=b"x", **cols):
 
 
 def _rows(sql, *a):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, a).fetchall()
 
@@ -62,7 +62,7 @@ def _known():
 
 
 def _scan(sub=None):
-    from onenas import db, scanner
+    from nasby import db, scanner
     with db.connect() as c:
         return scanner.scan(c, sub)
 
@@ -75,7 +75,7 @@ def _account(cl, name, role="editor", **more):
 
 def _signin(name):
     from fastapi.testclient import TestClient
-    from onenas import api, auth
+    from nasby import api, auth
     auth.reset_limits()
     t = TestClient(api.app)
     assert t.post("/api/login", json={"name": name, "password": OTHER}).status_code == 200
@@ -85,7 +85,7 @@ def _signin(name):
 def _anyone():
     """Somebody who isn't signed in."""
     from fastapi.testclient import TestClient
-    from onenas import api
+    from nasby import api
     return TestClient(api.app)
 
 
@@ -136,7 +136,7 @@ def test_the_links_of_an_account_stop_with_it(cl):
 def _as_linux(monkeypatch):
     """Linux, on a disk that doesn't tell capitals from small letters: asked to give something the other spelling of its own
     name it says yes, and does nothing, since both are names of the same one."""
-    from onenas import organize
+    from nasby import organize
     real = os.rename
 
     def rename(a, b):
@@ -194,7 +194,7 @@ def test_only_the_capitals_of_a_files_name_change(cl, monkeypatch):
 
 def _refuses(monkeypatch, *n, error="Permission denied", errno=13):
     """The disk says no to a rename, each of the times that `n` says (all of them, without)."""
-    from onenas import organize
+    from nasby import organize
     real, asked = organize._rename, []
 
     def rename(a, b):
@@ -224,7 +224,7 @@ def test_a_new_spelling_that_the_disk_refuses_changes_nothing(cl, monkeypatch):
 def test_a_folder_left_between_two_names_gets_the_new_one(cl, monkeypatch):
     """Neither the new spelling nor the old one can be had (a drive that stopped answering): it's hidden then, its files are
     kept in the index, and it gets its name as soon as that can be done."""
-    from onenas import accounts, db, organize
+    from nasby import accounts, db, organize
     if not _one_for_both():
         pytest.skip("this disk tells capitals from small letters")
     uid = _account(cl, "kim")
@@ -248,7 +248,7 @@ def test_a_folder_left_between_two_names_gets_the_new_one(cl, monkeypatch):
 
 def test_a_private_folder_that_an_earlier_version_left_with_its_old_spelling(cl, monkeypatch):
     """As v0.23.19 left them: the account is Kim, the folder still kim, and so are its files in the index."""
-    from onenas import accounts
+    from nasby import accounts
     if not _one_for_both():
         pytest.skip("this disk tells capitals from small letters")
     uid, bob = _account(cl, "Kim"), _account(cl, "Bob")
@@ -266,7 +266,7 @@ def test_a_private_folder_that_an_earlier_version_left_with_its_old_spelling(cl,
 def test_a_folder_that_two_old_accounts_have_keeps_its_name(cl):
     """Ann and "ann.", both from before such a name was refused, on a disk that takes their two folders for one. At each start
     it was called after whoever came last, and the files in it were out of the other's sight."""
-    from onenas import accounts
+    from nasby import accounts
     if not _one_for_both():
         pytest.skip("this disk tells capitals from small letters")
     _account(cl, "Ann")
@@ -392,7 +392,7 @@ def test_what_is_shared_of_a_folder_follows_it(cl, ask, body, now):
 def test_a_move_that_is_recorded_twice_ends_no_link(cl, monkeypatch):
     """When the database restarts right after something moved, both who moved it and who finds the note (organize.recover) record
     it. What had gone along to the new place isn't what was there before, the second time."""
-    from onenas import organize
+    from nasby import organize
     record, done = organize._record, organize._home_done
     monkeypatch.setattr(organize, "_record", lambda *a, **more: (record(*a, **more), record(*a, **more)))
     monkeypatch.setattr(organize, "_home_done", lambda *a: (done(*a), done(*a)))
@@ -409,7 +409,7 @@ def test_a_move_that_is_recorded_twice_ends_no_link(cl, monkeypatch):
 def test_what_is_shared_follows_a_folder_whose_move_was_called_off_and_went_all_the_same(cl, monkeypatch):
     """The database restarted right before the folder got its new name. Its note was found, and nothing had moved yet (organize.recover):
     that ended it, and what hangs on the folder stayed with the old name, for the next folder that gets it."""
-    from onenas import organize
+    from nasby import organize
     go = organize._go
     monkeypatch.setattr(organize, "_go", lambda conn, m, *a: organize._call_off(conn, m) or go(conn, m, *a))
     uid = _account(cl, "Kid")
@@ -425,6 +425,7 @@ def test_a_link_to_an_earlier_folder_is_none_to_the_next_of_its_name(cl):
     _file("Family/Travel/old.txt")
     kid = _account(cl, "Kid", "viewer", folders=["Kids"])
     share, upload = _links(cl, "Family/Travel")
+    _folder("Family/Travel/Sub")
     assert cl.post("/api/shared/folders", json={"path": "Family/Travel/Sub", "users": [kid]}).status_code == 200
     os.rename(_full("Family/Travel"), _full("elsewhere"))
     _scan()
@@ -470,7 +471,7 @@ def test_what_goes_into_a_private_folder_is_private(cl):
 def test_a_folder_goes_out_of_sight_of_who_shared_it(cl):
     """What an account passed on of a folder ends with its own sight of it, and its phone doesn't get to send where it may not
     itself. What it had made when it could, and can't see any more, is kept as it was, and open to nobody meanwhile."""
-    from onenas import db
+    from nasby import db
     trip, song = _file("Family/Trips/boat.txt"), _file("Attic/Songs/song.txt")
     _folder("Archive"), _file("Users/Vic/Camera/a.jpg")
     kid = _account(cl, "Kid", "viewer", folders=["Kids"])
@@ -541,7 +542,7 @@ def test_what_waits_in_review_follows_a_folder(cl):
 
 def test_a_cloud_drive_goes_on_in_its_folder(cl, monkeypatch):
     """Its next copy made the old folder again, with everything that's on the drive once more."""
-    from onenas import cloud, db
+    from nasby import cloud, db
     _file("Cloud/Drive/a.txt"), _folder("Family")
     drives = [{"name": n, "type": "drive", "token": {"access_token": n}, "folder": "", "dest": f"Cloud/{n}", "id": n} for n in ("Drive", "Work")]
     into = []
@@ -594,7 +595,7 @@ def test_a_link_to_one_file_follows_it(cl):
 def test_what_is_locked_and_shared_goes_along_to_a_new_nas(cl):
     """After a restore on another NAS, folders are told to be somewhere else there. Their files went along, but what was locked in
     one was open to every account with the next scan, and the links to it were links to the other."""
-    from onenas import db
+    from nasby import db
     for rel in ("P1/one.txt", "P1/Safe/will.txt", "P2/two.txt", "Docs/three.txt"):
         _file(rel)
     kid = _account(cl, "Kid", "viewer", folders=["P1"])
@@ -618,7 +619,7 @@ def test_what_is_locked_and_shared_goes_along_to_a_new_nas(cl):
 def test_what_was_private_on_the_old_nas_is_private_on_the_new_one(cl):
     """Users is People there, and what was People is Old people. What had been moved or deleted in Users went on to Old people
     with the rest: History and the Trash showed everybody the names of Ann's private files."""
-    from onenas import config, db
+    from nasby import config, db
     _account(cl, "Ann"), _account(cl, "Bob")
     ann, bob = _signin("Ann"), _signin("Bob")
     diary, old = _file("Users/Ann/diary.txt"), _file("Users/Ann/old.txt")
@@ -657,7 +658,7 @@ def test_what_goes_by_a_private_folder_follows_its_accounts_new_name(cl):
 def test_private_folders_stay_private_when_the_folder_they_are_in_gets_another_name(cl, monkeypatch):
     """Users is a folder like any other to the owner, who called it People in Browse. The setting that says where the private
     folders are kept the old name: all accounts found everything in all of them."""
-    from onenas import accounts, config
+    from nasby import accounts, config
     _account(cl, "Ann"), _account(cl, "Bob"), _account(cl, "Vic", "viewer")
     diary, old = _file("Users/Ann/Diary/may.txt"), _file("Users/Ann/Diary/april.txt")
     ann, bob = _signin("Ann"), _signin("Bob")
@@ -722,7 +723,7 @@ def test_without_accounts_users_is_a_folder_like_the_others(cl):
     """On a NAS with nobody else on it, Users can be from an old computer. What went into a folder in there lost its links, and
     phones and rules made the old one again. Renamed to Old laptop, Users was the folder for the private ones: the first account
     got its own in there, and saw nothing of what else is in it."""
-    from onenas import config
+    from nasby import config
     _file("Users/Dad/letter.txt"), _file("Family/Trips/boat.txt")
     links, key, waits = _links(cl, "Family/Trips"), _key(cl, "Family/Trips/Phone"), _waiting(_file("Scans/ticket.pdf"), "Family/Trips/Tickets/ticket.pdf")
     assert cl.post("/api/rules", json={"name": "Tickets", "pattern": "ticket", "target_folder": "Family/Trips/Tickets"}).status_code == 200
@@ -739,7 +740,7 @@ def test_without_accounts_users_is_a_folder_like_the_others(cl):
 
 def test_the_folder_for_the_private_ones_is_in_one_that_gets_another_name(cl):
     """Chosen in Settings before there's any account: with the first one, the folder it was in was there again."""
-    from onenas import config
+    from nasby import config
     assert cl.put("/api/settings", json={"homes_folder": "Family/Private"}).status_code == 200
     _file("Family/plan.txt")
     assert cl.post("/api/fs/rename", json={"path": "Family", "name": "Home"}).status_code == 200
@@ -792,7 +793,7 @@ def test_a_shared_smart_album_names_no_folder_that_isnt_there_for_the_account(cl
 def road(cl, monkeypatch):
     """Another path to all that's in the main folder, by way of a volume that was added and has it inside (a UGREEN's /home is
     a part of /volume2). A link stands in for that, and nothing says that it is one: of a mount the system doesn't tell either."""
-    from onenas import storage
+    from nasby import storage
     monkeypatch.setattr(storage, "configured", lambda conn: [{"name": n, "path": f"/{n.lower()}"} for n in ("Volume2", "Volume3")])
     monkeypatch.setattr(storage, "offline", lambda conn: [])
     _folder("Volume2/@home"), _folder("Volume2/Films"), _folder("Volume3")
@@ -832,11 +833,13 @@ def test_the_main_folder_in_a_volume_is_no_way_into_private_and_locked_folders(c
     link, key = _link(ed, f"{road}/In/Drop"), _phone(ed, f"{road}/In/Drop")
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200
     was, sid = _all_there(), _waiting(doc, "In/Drop/a.txt")
-    private, shut = (404, {"detail": "not found"}), (400, {"detail": "That's in a locked folder"})
-    for folder, no in (("Users/Ann", private), ("Users/Ann/Diary", private), ("Vault/Taxes", shut)):
-        at = f"{road}/{folder}"
+    private = (404, {"detail": "not found"})
+    hers = dict.fromkeys(NOT_THERE, private)
+    # to anybody but the owner a locked folder is one that isn't there
+    for folder, ways, renamed in (("Users/Ann", hers, 404), ("Users/Ann/Diary", hers, 404), ("Vault/Taxes", NOT_THERE, 400)):
+        at, no = f"{road}/{folder}", private
         for way, r in _ways_in(ed, at, page, doc, pdf).items():
-            assert (r.status_code, r.json()) == no, (way, at)
+            assert (r.status_code, r.json()) == ways[way], (way, at)
         r = ed.post(f"/api/suggestions/{sid}/approve", json={"to_path": f"{at}/a.txt"})
         assert (r.status_code, r.json()) == no, at
         r = ed.post("/api/suggestions/bulk", json={"action": "approve", "ids": [sid], "places": {str(doc): f"{at}/a.txt"}}).json()
@@ -846,7 +849,7 @@ def test_the_main_folder_in_a_volume_is_no_way_into_private_and_locked_folders(c
         for r in (_anyone().put(link, params={"name": "c.txt"}, content=b"c"), _anyone().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=key)):
             assert r.status_code in (400, 404, 409), (at, r.text)
         # nor does what's in there get another name or place
-        assert ed.post("/api/fs/rename", json={"path": at, "name": "Open"}).status_code == no[0]
+        assert ed.post("/api/fs/rename", json={"path": at, "name": "Open"}).status_code == renamed
         assert ed.post("/api/fs/move", json={"folders": [at], "to": "In"}).json()["moved"] == 0
         assert ed.post("/api/fs/trash", json={"folders": [at]}).json()["trashed"] == 0
     # nor right in the folder of the private folders, nor where Nasby keeps its own
@@ -880,15 +883,16 @@ def test_the_other_path_to_a_locked_drive_doesnt_say_what_drive_it_is(cl, road, 
     assert cl.post("/api/locked", json={"path": "Volume3"}).status_code == 200
     was, shut, gone = _all_there(), (400, {"detail": "That's in a locked folder"}), (404, {"detail": "not found"})
     nothing = {"folders": [], "files": []}
-    for scanned, no in ((False, shut), (True, gone)):
+    for scanned in (False, True):
         for folder in (at, f"{at}/Taxes"):
             # no scan has met it: like a folder that never was. Then it isn't there, as before
             assert _shown(ed, folder) == (gone if scanned else (200, {**nothing, "missing": True}))
             assert _shown(kid, folder) == gone and _shown(cl, folder)[0] == 200 and nothing.items() <= _shown(cl, folder)[1].items()
-            for who, answer in ((ed, no), (cl, shut)):
+            # to the others it's a folder that isn't there, both before a scan has met it and after
+            for who, answers in ((ed, dict.fromkeys(NOT_THERE, gone) if scanned else NOT_THERE), (cl, dict.fromkeys(NOT_THERE, shut))):
                 for way, r in _ways_in(who, folder, page, doc, pdf).items():
-                    assert (r.status_code, r.json()) == answer, (scanned, way, folder)
-            assert ed.post("/api/phone", json={"name": "Phone", "folder": folder}).json() == no[1]
+                    assert (r.status_code, r.json()) == answers[way], (scanned, way, folder)
+            assert ed.post("/api/phone", json={"name": "Phone", "folder": folder}).json() == gone[1]
         assert _anyone().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=key).status_code in (400, 404, 409)
         assert _all_there() == was and not any(p.startswith("Volume") for p in _known())
         _scan()
@@ -897,7 +901,7 @@ def test_the_other_path_to_a_locked_drive_doesnt_say_what_drive_it_is(cl, road, 
 def test_what_comes_in_by_that_path_is_indexed_where_it_is(cl, road, monkeypatch, tmp_path_factory):
     """Where the place is allowed all of it goes on, as a phone's backup that was set up by that path once: the file is known by
     the folder's own path from the start. By the other one the next scan forgot it again, with its tags."""
-    from onenas import db, organize
+    from nasby import db, organize
     _account(cl, "Ed")
     ed = _signin("Ed")
     _folder("In/Drop"), _folder("In/Old/Deep")
@@ -997,7 +1001,7 @@ def test_private_files_are_private_on_a_disk_that_calls_the_folder_users(cl):
     """Some disks take users for Users (a TrueNAS dataset made for SMB, an exFAT or NTFS drive, a Mac's). Where the folder was
     there as users already, scans listed what's in it by that name, and the lists only kept private what's in Users: every
     account's search had everybody's private files, with a line of their text."""
-    from onenas import accounts, config
+    from nasby import accounts, config
     if not _one_for_both():
         pytest.skip("this disk tells users from Users")
     _folder("users")
@@ -1038,7 +1042,7 @@ def test_private_files_are_private_on_a_disk_that_calls_the_folder_users(cl):
 def test_a_file_that_was_listed_by_both_names_keeps_its_tags(cl):
     """Up to v0.23.19 what Ann put into her folder by the page was listed as Users/Ann/... there, and as users/Ann/... by the scans.
     At the first start with one name for both, the row that stayed was the page's, and what was known by the other was lost."""
-    from onenas import accounts, config
+    from nasby import accounts, config
     if not _one_for_both():
         pytest.skip("this disk tells users from Users")
     _folder("users")
@@ -1060,7 +1064,7 @@ def test_a_file_that_was_listed_by_both_names_keeps_its_tags(cl):
 def test_a_folder_thats_only_called_nearly_the_same_is_everybodys(cl):
     """(As it was before the fix above, which goes by what the disk says.) To a disk that tells them apart, a folder with nearly
     the name of the one that private folders are in is another folder, there first or beside it."""
-    from onenas import accounts, config
+    from nasby import accounts, config
     _write("Users./b.txt")                                  # alike as users is, and another folder on every disk but a Windows one
     accounts.ensure_homes()
     _scan()
@@ -1117,7 +1121,7 @@ def test_a_private_folder_keeps_its_place_and_its_accounts_name(cl):
 def test_a_private_folder_from_the_trash_stays_private_when_theres_a_new_one(cl):
     """Whose private folder went to the Trash gets a new one at the next start. The one from the Trash then came back beside it, as
     "Users/Ed (2)": nobody's, and Ed saw nothing of it. The one they're all in came back as "Users (2)", open to everybody."""
-    from onenas import accounts, config
+    from nasby import accounts, config
     _account(cl, "Ed"), _account(cl, "Bob")
     ed, bob = _signin("Ed"), _signin("Bob")
     diary = _file("Users/Ed/diary.txt")
@@ -1215,7 +1219,7 @@ def test_only_the_owner_puts_things_right_into_the_folder_of_the_private_ones(cl
 def test_the_first_answer_after_a_start_knows_that_there_is_a_password(cl, monkeypatch):
     """Whoever opened the sign-in page right after a start would be asked to create a password, as on a new NAS, it was noted.
     That can't happen: the settings are read before the first page is answered (api.Guard)."""
-    from onenas import config
+    from nasby import config
     monkeypatch.setitem(config.AUTH, "hash", None)
     monkeypatch.setattr(config, "_refreshed", 0.0)
     assert _anyone().get("/api/auth/state").json()["needs_password"] is False

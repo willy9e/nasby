@@ -19,7 +19,7 @@ awk '/^## Unreleased/{f=1;next} /^## /{exit} f && /[^[:space:]]/{n++} END{exit !
   || { echo "Nothing under '## Unreleased' in CHANGELOG.md yet."; exit 1; }
 
 git switch -c "release/v$V"
-perl -pi -e "s/^__version__ = \".*\"/__version__ = \"$V\"/" app/onenas/__init__.py
+perl -pi -e "s/^__version__ = \".*\"/__version__ = \"$V\"/" app/nasby/__init__.py app/onenas/__init__.py   # installs up to 0.39.0 read the second
 perl -0pi -e "s/## Unreleased\n/## Unreleased\n\n## $V - $(date +%F)\n/" CHANGELOG.md
 python3 scripts/build_addons.py >/dev/null      # the add-ons carry the version they're for
 git add -A addons

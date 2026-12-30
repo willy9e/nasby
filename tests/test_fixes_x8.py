@@ -30,7 +30,7 @@ def rentals():
 
 
 def _rows(sql, *params):
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         return c.execute(sql, params).fetchall()
 
@@ -107,7 +107,7 @@ def test_replace_says_what_goes_also_where_the_file_has_nothing(rentals):
 def test_replace_leaves_alone_what_the_file_says_nothing_about(rentals):
     """Without its playlists (taken out by hand, or from a NAS that doesn't have the Rentals add-on and so knows of no
     properties), a file says nothing about them. That was taken for: there are none."""
-    from onenas import db
+    from nasby import db
     cl = rentals
     _fill(cl)
     whole, all_here = _export(cl), _here(cl)
@@ -199,13 +199,13 @@ def test_the_page_has_a_line_for_what_a_settings_file_removes():
 
 def _made(**parts):
     """A settings file with these parts only, as if written by hand."""
-    return {"format": "onenas-settings", "version": 1, **parts}
+    return {"format": "nasby-settings", "version": 1, **parts}
 
 
 def test_one_review_view_that_cant_be_used_doesnt_empty_the_list(cl):
     """One view in the file that Nasby refuses (no name, or a grouping from a newer version) removed every Review view,
     the ones already here too, also with "Add to the ones here"."""
-    from onenas import db
+    from nasby import db
     mine = [{"name": "Sure ones", "min": 0.9}, {"name": "By folder", "by": "to"}]
     good = {"name": "From the file", "max": 0.5}
     views = lambda: cl.get("/api/review/views").json()
@@ -272,21 +272,21 @@ def test_a_number_beyond_all_bounds_in_a_settings_file_costs_only_itself(cl):
 def test_a_settings_file_carries_how_a_browser_looks_and_nothing_of_a_person(cl):
     """It took along the recent searches, and the saved signature cut off at 2,000 characters: loaded, that broken one
     went over the good one."""
-    from onenas import configbackup
+    from nasby import configbackup
     sign = "data:image/png;base64," + "iVBORw0KGgo" * 500
-    kept = {"onenas.accent": "#5b5bd6", "onenas.layout": "list"}
-    theirs = {"onenas.sign": sign, "onenas.recentSearches": '["divorce lawyer"]', "onenas.renamePattern": "Smith {date}"}
-    f = _export(cl, browser={**theirs, "onenas.accentCss": "x" * 3000, **kept, "other": "x"})
+    kept = {"nasby.accent": "#5b5bd6", "nasby.layout": "list"}
+    theirs = {"nasby.sign": sign, "nasby.recentSearches": '["divorce lawyer"]', "nasby.renamePattern": "Smith {date}"}
+    f = _export(cl, browser={**theirs, "nasby.accentCss": "x" * 3000, **kept, "other": "x"})
     assert f["browser"] == kept                         # and what's too long is left out, not cut
     # one that an older version made doesn't bring them back either
-    old = {**f, "browser": {**theirs, "onenas.sign": sign[:2000], **kept}}
+    old = {**f, "browser": {**theirs, "nasby.sign": sign[:2000], **kept}}
     assert _preview(cl, old)["browser"] is True and _load(cl, old)["browser"] == kept
-    old["browser"] = {**theirs, "onenas.sign": sign[:2000]}
+    old["browser"] = {**theirs, "nasby.sign": sign[:2000]}
     assert _preview(cl, old)["browser"] is False and not _load(cl, old)["browser"]
     assert not _load(cl, {k: v for k, v in f.items() if k != "browser"})["browser"]
     # the same three that a browser forgets when somebody signs out there
     three = _src("signed-out.ts").split("const THEIRS = ", 1)[1].split(";", 1)[0]
-    assert {f"onenas.{k}" for k in json.loads(three)} == configbackup.THEIRS == set(theirs)
+    assert {f"nasby.{k}" for k in json.loads(three)} == configbackup.THEIRS == set(theirs)
 
 
 def test_a_passphrase_that_isnt_text_doesnt_open_the_file(cl):
@@ -343,7 +343,7 @@ def test_each_account_has_its_own_place_in_a_recording(cl):
 
 def test_the_places_of_the_whole_household_go_to_everybody_once(cl):
     """Those from before are nobody's in particular. Everybody gets them, so that nobody loses theirs."""
-    from onenas import db
+    from nasby import db
     cl, ann, bob, book = _listeners(cl)
     with db.connect() as c:                             # as the version before leaves it
         c.execute("DROP TABLE IF EXISTS listen_progress")
@@ -382,14 +382,14 @@ def _watch(cl, name, **params):
 
 def _set(item, **cols):
     """What the reader, the AI or a person fills in later."""
-    from onenas import db
+    from nasby import db
     with db.connect() as c:
         c.execute(f"UPDATE items SET {', '.join(f'{k} = %s' for k in cols)} WHERE id = %s", [*cols.values(), item])
 
 
 def _look():
     """One look, as the worker takes every five minutes: what it tells, by title and names."""
-    from onenas import db, notify
+    from nasby import db, notify
     with db.connect() as c:
         return [m[:2] for m in notify.watch_alerts(c)]
 
@@ -420,7 +420,7 @@ def test_a_watched_search_tells_of_a_file_that_only_matches_later(cl):
 
 def test_a_watched_search_gives_a_file_thirty_days_to_match(cl):
     """Tagging the papers of last spring today isn't news. What was told of is only remembered for as long, too."""
-    from onenas import db
+    from nasby import db
     sid = _watch(cl, "Bills", category="Bills")
     told = lambda: [r["item_id"] for r in _rows("SELECT item_id FROM watch_told WHERE search_id = %s ORDER BY 1", sid)]
     mark = lambda: _rows("SELECT watch_last_id AS m FROM saved_searches WHERE id = %s", sid)[0]["m"]
@@ -462,7 +462,7 @@ def test_the_bell_starts_afresh_when_its_switched_on_again(cl):
 
 # ---------------------------------------------------------------- automations
 def _batch():
-    from onenas import automations, db
+    from nasby import automations, db
     with db.connect() as c:
         return automations.next_batch(c)
 
@@ -550,8 +550,8 @@ def test_a_count_made_while_a_change_lands_isnt_kept(cl, monkeypatch):
     """The counter moves with a change to the files, and the change is there for others a moment later, when it's all
     in. A count made in between was kept under the new number: Duplicates, the clean-up plan and the folders' sizes went
     on showing it until something else changed."""
-    from onenas import db, memo
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    from nasby import db, memo
+    monkeypatch.setenv("NASBY_MEMO", "1")
     memo.forget()
     made = []
     new = lambda n: f"INSERT INTO items (path, name, ext, status) VALUES ('X8/{n}.txt', '{n}.txt', '.txt', 'done')"
@@ -580,8 +580,8 @@ def test_tasks_counts_down_the_jobs_that_keep_their_place_elsewhere(cl, monkeypa
     """Making thumbnails, learning what's in photos and sorting the library don't note in a file's own row that it's done,
     and Tasks kept its count until such a row changed: it went on saying "57 waiting" after the last one was done, up to
     the next scan, an hour on a quiet NAS."""
-    from onenas import background, db, library, memo, pictures, tasks
-    monkeypatch.setenv("ONENAS_MEMO", "1")
+    from nasby import background, db, library, memo, pictures, tasks
+    monkeypatch.setenv("NASBY_MEMO", "1")
     memo.forget()
     tasks._counts.clear()           # what another test finished and nobody wrote down yet
     monkeypatch.setattr(background, "_make", lambda rows: 0)

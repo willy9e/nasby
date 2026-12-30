@@ -6,7 +6,7 @@ import pytest
 from conftest import client, reset_db
 from test_lighter import _add
 
-pytestmark = pytest.mark.skipif(not os.environ.get("ONENAS_TESTS"), reason="needs the test database")
+pytestmark = pytest.mark.skipif(not os.environ.get("NASBY_TESTS"), reason="needs the test database")
 
 
 def test_which_questions_are_about_whats_in_photos():
@@ -37,7 +37,7 @@ def test_ask_shows_the_photos(monkeypatch):
     reset_db()
     cl = client(addons=("ai",))
     from addon_ai import ask
-    from onenas import config, db, pictures
+    from nasby import config, db, pictures
     monkeypatch.setattr(ask.requests, "post", lambda *a, **k: pytest.fail("the AI isn't needed for this"))
     monkeypatch.setattr(config, "refresh", lambda c: None)
     monkeypatch.setattr(config, "PICTURE_SEARCH", False)
@@ -65,6 +65,6 @@ def test_ask_shows_the_photos(monkeypatch):
     assert _ask(cl, "show me photos of a tractor") == ([], "No photos look like “a tractor”.")
 
     # another account's private photo isn't among them
-    from onenas import accounts
+    from nasby import accounts
     monkeypatch.setattr(accounts, "scope_sql", lambda col="path": (f" AND {col} NOT LIKE %s", ["Private/%"]))
     assert _ask(cl, "photos of a dog")[0] == ["rex.jpg", "fido.jpg"]

@@ -47,7 +47,7 @@ struct ImportView: View {
         .navigationTitle("Import from Google or iCloud")
         .navigationBarTitleDisplayMode(.inline)
         .problem($problem)
-        .sheet(isPresented: $picking) {
+        .bareSheet(isPresented: $picking) {
             FolderPicker(title: "An unpacked export") { path = $0 }
         }
         // With a round done, the ticks are on what's left: here, and when the page is opened again
@@ -176,7 +176,7 @@ struct ImportView: View {
     // ---------------------------------------------------------------- the exports to import
 
     /// How many exports an older NAS takes at a time. It leaves out the rest without saying so (start() in
-    /// app/onenas/importer.py), so a longer list goes to it in rounds. A newer one takes them all, and has to
+    /// app/nasby/importer.py), so a longer list goes to it in rounds. A newer one takes them all, and has to
     /// have them all at once: a photo's date can be in another part of the export than the photo.
     nonisolated static let most = 50
 
