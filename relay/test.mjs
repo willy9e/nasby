@@ -4,9 +4,9 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("./worker.js", import.meta.url), "utf8");
 let copies = 0;
-// A fresh copy each time, so one test's remembered signature can't help another. Loading the text works without a package.json.
-const load = async () =>
-  (await import("data:text/javascript," + encodeURIComponent(`${source}\n// ${copies++}`))).default;
+// A fresh copy each time, so one test's signature and counts can't help another. Loading the text works without a package.json.
+const fresh = (more = "") => import("data:text/javascript," + encodeURIComponent(`${source}\n${more}\n// ${copies++}`));
+const load = async () => (await fresh()).default;
 
 async function makeKey() {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
@@ -44,6 +44,37 @@ async function send(worker, body, settings = env, ...rest) {
   const text = await response.text();
   assert(!text.includes(token) && !text.includes(data), "a reply echoed what was sent");
   return { status: response.status, body: JSON.parse(text) };
+}
+
+const device = (n) => n.toString(16).padStart(64, "0");
+const from = (ip) => ({ "cf-connecting-ip": ip });
+const sendFrom = (worker, ip, body = good, settings = env) => send(worker, body, settings, "/v1/send", "POST", from(ip));
+
+// Stands the clock still, and lets a test move it on.
+async function clock(test) {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try {
+    await test((ms) => (now += ms));
+  } finally {
+    Date.now = real;
+  }
+}
+
+// A refusal for coming too often: what the NAS and whoever called is told.
+async function tooMany(worker, body, ip = "192.0.2.1", settings = env) {
+  const sent = request(body, "/v1/send", "POST", from(ip));
+  const response = await worker.fetch(sent, settings);
+  const text = await response.text();
+  assert.equal(response.status, 429);
+  assert(!text.includes(body.token) && !text.includes(ip), "a refusal echoed the device or the address");
+  assert.match(JSON.parse(text).error, /^Too many .+\.$/);
+  assert(text.length <= 120, "the NAS shows only 120 letters of it");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const wait = response.headers.get("retry-after");
+  assert(/^\d+$/.test(wait) && wait >= 1 && wait <= 60, `retry-after: ${wait}`);
+  return { sent, wait: Number(wait) };
 }
 
 const unpack = (jwt) => {
@@ -265,6 +296,82 @@ const tests = {
     } finally {
       AbortSignal.timeout = real;
     }
+  },
+
+  async "one device gets 20 a minute, however its code is written"() {
+    const worker = await load();
+    for (let i = 0; i < 20; i++) assert.equal((await send(worker, good)).status, 200);
+    await tooMany(worker, good);
+    await tooMany(worker, { ...good, token: token.toUpperCase() });
+    await tooMany(worker, { ...good, env: "sandbox" }, "192.0.2.2"); // whoever asks
+    assert.equal(calls.length, 20, "Apple was asked");
+    assert.equal((await send(worker, { ...good, token: device(1) })).status, 200);
+  },
+
+  async "one sender gets 120 a minute, and the rest is not even read"() {
+    const worker = await load();
+    for (let i = 0; i < 120; i++) assert.equal((await sendFrom(worker, "192.0.2.1", { ...good, token: device(i) })).status, 200);
+    const { sent } = await tooMany(worker, { ...good, token: device(120) });
+    assert.equal(sent.bodyUsed, false, "the body was read");
+    assert.equal(calls.length, 120);
+    assert.equal((await sendFrom(worker, "192.0.2.2")).status, 200);
+  },
+
+  async "a household's IPv6 addresses count as one"() {
+    const worker = await load();
+    const same = ["2001:db8:0:1::1", "2001:0DB8:0000:0001:ffff:ffff:ffff:ffff"];
+    for (let i = 0; i < 120; i++) assert.equal((await sendFrom(worker, same[i % 2], "[]")).status, 400);
+    await tooMany(worker, good, "2001:db8:0:1:2:3:4:5");
+    for (const other of ["2001:db8:0:2::1", "2001:db8::1", "::ffff:192.0.2.9"])
+      assert.equal((await sendFrom(worker, other)).status, 200, other);
+  },
+
+  async "it works again after the minute"() {
+    await clock(async (later) => {
+      const worker = await load();
+      for (let i = 0; i < 20; i++) await send(worker, good);
+      later(45 * 1000);
+      assert.equal((await tooMany(worker, good)).wait, 15);
+      later(15 * 1000);
+      assert.equal((await send(worker, good)).status, 200);
+    });
+  },
+
+  async "Cloudflare's own counters are asked when they are there"() {
+    const asked = [];
+    const counter = (name, success) => ({ limit: async ({ key }) => (asked.push([name, key]), { success }) });
+    const yes = { ...env, SENDER_LIMIT: counter("sender", true), DEVICE_LIMIT: counter("device", true) };
+    assert.equal((await sendFrom(await load(), "192.0.2.1", { ...good, token: token.toUpperCase() }, yes)).status, 200);
+    assert.deepEqual(asked, [["sender", "from 192.0.2.1"], ["device", "to " + token]]);
+
+    calls = [];
+    await tooMany(await load(), good, "192.0.2.1", { ...env, DEVICE_LIMIT: counter("device", false) });
+    const { sent } = await tooMany(await load(), good, "192.0.2.1", { ...env, SENDER_LIMIT: counter("sender", false) });
+    assert.equal(sent.bodyUsed, false, "the body was read");
+    assert.equal(calls.length, 0);
+  },
+
+  async "a counter that fails stops no message, and the own count still holds"() {
+    const broken = {
+      limit: async () => {
+        throw new Error("no counter today");
+      },
+    };
+    const settings = { ...env, SENDER_LIMIT: broken, DEVICE_LIMIT: broken };
+    const worker = await load();
+    for (let i = 0; i < 20; i++) assert.equal((await send(worker, good, settings)).status, 200);
+    await tooMany(worker, good, "192.0.2.1", settings);
+  },
+
+  async "what is counted stays small and is forgotten"() {
+    await clock(async (later) => {
+      const { default: worker, counts } = await fresh("export { counts };");
+      for (let i = 0; i < 5100; i++) await sendFrom(worker, `198.18.${i >> 8}.${i & 255}`, "[]");
+      assert.equal(counts.size, 5000);
+      later(60 * 1000);
+      await sendFrom(worker, "192.0.2.1", "[]");
+      assert.equal(counts.size, 1);
+    });
   },
 
   async "nothing is written to a log"() {
