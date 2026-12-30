@@ -1,7 +1,7 @@
 // The sign-in page (login.html): sign in, make the owner's account, two-step codes, passkeys, and password reset by email.
 // Kept apart from the app so it loads fast and works before anyone is signed in.
 import { b64u, unb64u } from "./b64";
-import { signedOut } from "./signed-out";
+import { signedIn, signedOut } from "./signed-out";
 import { suggestName } from "./signin-name";
 import type { RequestOptionsJSON } from "./types";
 
@@ -67,7 +67,7 @@ const postJSON = (url: string, body?: unknown) =>
     if (field("rp1").value !== field("rp2").value) { say("The new passwords don't match"); return; }
     const r = await postJSON("/api/reset/finish", { code: field("rc").value, second: field("r2").value.trim() || undefined, password: field("rp1").value, confirm: field("rp2").value });
     const d = await reply(r);
-    if (r.ok) { location.href = "/" + back; return; }
+    if (r.ok) { await signedIn(); location.href = "/" + back; return; }
     if (d.needs_twofa) { el("rsTwofa").hidden = false; field("r2").focus(); }
     say(d.detail || "That didn't work");
   }
@@ -85,7 +85,7 @@ const postJSON = (url: string, body?: unknown) =>
       const credential = { id: c.id, rawId: b64u(c.rawId), type: c.type, clientExtensionResults: {}, response: { clientDataJSON: b64u(r0.clientDataJSON),
         authenticatorData: b64u(r0.authenticatorData), signature: b64u(r0.signature), userHandle: r0.userHandle ? b64u(r0.userHandle) : null } };
       const r = await postJSON("/api/passkeys/login/finish", { handle: s0.handle, credential });
-      if (r.ok) { location.href = "/" + back; return; }
+      if (r.ok) { await signedIn(); location.href = "/" + back; return; }
       say((await reply(r)).detail || "That passkey didn't work");
     } catch (err) { if (!(err instanceof DOMException && err.name === "NotAllowedError")) say("Couldn't use a passkey here"); }
   };
@@ -118,7 +118,7 @@ const postJSON = (url: string, body?: unknown) =>
     go.disabled = true;
     try {
       const r = await postJSON(url, body);
-      if (r.ok) { location.href = creating ? "/#/setup" : "/" + back; return; }
+      if (r.ok) { await signedIn(); location.href = creating ? "/#/setup" : "/" + back; return; }
       const d = await reply(r), m = d.detail || (r.status === 401 ? "Wrong password" : "Something went wrong");
       if (d.needs_code) {          // the password was right: now the second step
         const first = el("codebox").hidden;

@@ -1,6 +1,6 @@
 import type { Actions, Config, RuleApplied, SavedSearch } from "./types";
 import "./analytics";
-import "./ask";
+import { restoreChat } from "./ask";
 import "./boxes";
 import "./browse";
 import "./connections";
@@ -75,6 +75,7 @@ window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; clo
   applyTheme();   // also moves an older saved theme to the new accent colors
   startOffline();  // the service worker, for files kept offline (offline.ts)
   S.cfg = await api<Config>("/api/config").catch(() => S.cfg);
+  restoreChat();    // the Ask conversation this tab kept, if it's this account's (ask.ts)
   if (!navigator.onLine && !location.hash.startsWith("#/offline")) location.hash = "#/offline";
   applyUi();      // density, text size, date style… (prefs.ts)
   await loadAddons(S.cfg.addons);
