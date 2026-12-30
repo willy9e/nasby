@@ -1902,6 +1902,7 @@ export interface MoveState {
   went_back: boolean;
   uploaded: boolean;
   data_root: string;
+  ends_access: boolean;
 }
 
 /** A movie, show, book or audiobook in a list. */

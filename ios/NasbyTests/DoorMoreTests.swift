@@ -164,6 +164,15 @@ final class DoorMoreTests: XCTestCase {
         """#)
     }
 
+    /// The words about everyone signing in again are only for a NAS that says a restore there does that.
+    func testWhetherARestoreEndsAccessIsTheNASsToSay() throws {
+        func move(_ more: String) throws -> MoveState {
+            try decode(#"{"online": true, "backups": [], "status": null, "waiting": false, "folders": [], "found": 0, "here": [], "uploaded": false, "data_root": "/data"\#(more)}"#)
+        }
+        XCTAssertEqual(try move(#", "ends_access": true"#).endsAccess, true)
+        XCTAssertNil(try move("").endsAccess)
+    }
+
     /// What was here before a restore is kept for longer than the restore's own message is: a newer NAS says so.
     func testTheWayBackIsOfferedForAsLongAsItIsKept() throws {
         func move(_ state: String, _ message: String, kept: String = "") throws -> MoveState {

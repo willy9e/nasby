@@ -4,6 +4,9 @@ import { $, $maybe, api, errText, esc, fmtBytes, guard, icon, toast } from "./do
 import { render } from "./router";
 import { toSignIn } from "./signed-out";
 
+// A restore, and going back, ends what let anybody in (backup/backup.sh): said before and after
+const ENDS = "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again.";
+
 let mv: MoveState | null = null, timer: ReturnType<typeof setTimeout> | undefined, telling = false;
 export const loadMove = async () => { mv = await api<MoveState>("/api/move").catch(() => null); };
 
@@ -24,6 +27,7 @@ function waitingHTML(d: MoveState): string {
   const shown = d.folders.filter((f, n) => n < 40 || f.found < 50), more = d.folders.length - shown.length;
   return `<div class="card note"><b>${icon("box")} Restored. Are your files on this NAS too?</b>
     <p class="small">Nasby isn't scanning yet, because it would forget the tags of every file it can't find. About <b>${d.found}%</b> of them are here now. Copy your files into the same folders as before (inside <code>${esc(d.data_root)}</code>), then press the button.</p>
+    <p class="small">${ENDS}</p>
     <div class="list">${shown.map(f => `<div class="it"><div class="grow"><div class="name">${esc(f.folder || "Files at the top")}</div><div class="path">${f.files.toLocaleString()} files · ${f.found >= 99 ? "here" : f.found ? `about ${f.found}% here` : "not found"}</div></div>
       ${f.found < 50 && f.folder ? `<label class="small">Now in <select data-was="${esc(f.folder)}"><option value="">the same place</option>${d.here.filter(h => h !== f.folder).map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>${more ? `<p class="small muted">And ${more} more folder${more === 1 ? "" : "s"}</p>` : ""}
     <div class="row wrap" style="margin-top:12px"><button data-act="mvLook">Look again</button><button class="primary" data-act="mvReady">${d.found >= 95 ? "They're here: start scanning" : "Start scanning anyway"}</button></div></div>`;
@@ -62,7 +66,7 @@ export function followMove() {
 }
 
 async function put(file: string, title: string, text: string) {
-  const p = await askPw(title, text, "Put it back"); if (p === null) return;
+  const p = await askPw(title, `${text} ${ENDS}`, "Put it back"); if (p === null) return;
   await api("/api/move/restore", { method: "POST", body: { file, password: p } }); toast("Started"); await redraw();
 }
 

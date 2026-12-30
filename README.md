@@ -249,6 +249,11 @@ know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last 
 Settings → Backups → Move to a new NAS lists the backups on this NAS, each with **Put back**. What
 Nasby has now is kept, so you can go back to it. Backups from before 0.40.0 are called `onenas-<date>.dump` and are restored the same way.
 
+A backup doesn't bring back access that has ended since it was made. After a restore, and after going back, everyone signs in
+again on every device, Shortcuts that send files from a phone and assistants have to be added again, and share and upload
+links that were turned off stay off. If what was there can't be read, every share and upload link is turned off. Passwords,
+accounts and what they may do are as they were on the backup's day, so look them over in Settings → Accounts.
+
 If you can't get to that page, ask the backup service for it yourself, with the name the backup has in
 `backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
