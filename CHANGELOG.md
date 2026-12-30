@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.44.1 - 2026-12-30
+
 ### Repaired
 - Privacy: only the owner is told that a folder is locked. For Admins and everybody else a share link, an upload link, a move, an upload, a rule or an automation answers as if that folder weren't there. Sharing a folder that isn't there with accounts is refused now, for the owner too.
 - Putting a backup back, or going back from one, no longer lets anyone in whose access has ended since: everyone signs in again, links that were turned off stay off, and Shortcuts that send files from a phone and assistants have to be added again. Nasby says so before and after.
