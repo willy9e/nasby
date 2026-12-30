@@ -43,6 +43,10 @@ final class MusicPlayer {
     var veilsPicture: Bool { picture != nil && sensitives.veils(current?.sensitive, tapped: showsCover) }
 
     @ObservationIgnored private let player = AVPlayer()
+    #if os(macOS) && DEBUG
+    /// For a long try on a Mac that somebody else sits at.
+    func hush() { player.isMuted = true }
+    #endif
     @ObservationIgnored private var client: NasbyClient?
     @ObservationIgnored private var ready = false
     /// A film is on screen: the lock screen and the headphones' buttons are its, not the music's.

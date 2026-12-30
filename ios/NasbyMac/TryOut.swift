@@ -10,11 +10,12 @@ import SwiftUI
 ///     -folder House          and that folder opened over it
 ///     -file "Roof.jpg"       and that file of it chosen
 ///     -keys down,trash       keys sent to the window (up, down, left, right, space, return, escape, trash) a question's buttons
-///                            "cmd+r" goes to the menu bar, "do:Refresh" chooses that item, "text:abc" is typed, "menus" prints the menus
+///                            "wait" is eight seconds, "music" plays every song muted, "cmd+r" goes to the menu bar, "do:Refresh" chooses that item, "text:abc" is typed, "menus" prints the menus
 ///     -sheet filters         that sheet of the page opened
 ///     -settings account      the Settings window at that tab, and its picture
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
+///     -contrast 1            as with Increase Contrast
 ///     -size 1180x760         the window's size
 ///     -picture 6             after so many seconds, writes the window into window.png, says where, and quits
 @MainActor
@@ -41,6 +42,8 @@ enum TryOut {
         dropping = session
         let look = Theme.shared.mode
         if let mode = word("look").flatMap(Theme.Mode.init(rawValue:)) { Theme.shared.mode = mode }
+        // As with Increase Contrast, for this app alone
+        if word("contrast") != nil { NSApplication.shared.appearance = NSAppearance(named: Theme.shared.mode == .dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua) }
         let window = NSApplication.shared.windows.first { $0.isVisible }
         let sides = word("size")?.split(separator: "x").compactMap { Double($0) } ?? []
         if sides.count == 2 { window?.setContentSize(NSSize(width: sides[0], height: sides[1])) }
@@ -80,7 +83,17 @@ enum TryOut {
         for key in keys {
             guard let window else { return }
             let sheet = window.attachedSheet
-            if key.hasPrefix("drop:") {
+            if key == "music", let client = dropping?.client {
+                // Muted, and every song five times over: long enough to watch the memory
+                MusicPlayer.shared.hush()
+                let songs = (try? await client.songs()) ?? []
+                MusicPlayer.shared.play(Array(Array(repeating: songs, count: 5).joined()), at: 0, from: client)
+                say("TryOut: music, \(songs.count) songs")
+                continue
+            } else if key == "wait" {
+                try? await Task.sleep(for: .seconds(8))
+                continue
+            } else if key.hasPrefix("drop:") {
                 await drop(String(key.dropFirst(5)))
                 try? await Task.sleep(for: .seconds(2))
                 say("TryOut: dropped, \(MacDrop.shared.problem ?? "no problem")")
