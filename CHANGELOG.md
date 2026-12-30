@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- A photo or video opens full screen with its details beside it: zoom, swipe, a strip of neighbors, Live Photos, a slideshow, and Move to Trash with Undo. It's the same in albums, on a person's page and in Photos.
+- A video this browser can't play itself (often HEVC from an iPhone) is converted and plays in place, in the viewer and in Browse's and Search's file panel.
+
 ### Changed
 - Photos is one timeline of photos and videos, month by month, with each picture in its own shape. A strip of years at the side jumps to any date, and it stays smooth with a very large library.
 - Videos is a filter on Photos rather than a page of its own.

@@ -33,6 +33,70 @@ const vid = () => $<IVideo>("#vpv");
 const now = () => P ? P.off + (vid()?.currentTime || 0) : 0;
 const total = () => P?.info.duration || (P ? P.off + (vid()?.duration || 0) : 0);
 
+// ---------------------------------------------------------------- a video that plays where it stands (the photo viewer, a file's details)
+/** idle: ready to be played as it is. convert: this browser can't, the NAS will convert it when it's asked to play. */
+export type PlayState = "idle" | "convert" | "wait" | "playing" | "failed";
+export interface InPlace { play: () => void; stop: () => void }
+const BOXES: Record<string, string> = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm" };
+
+/** The file itself first. When the browser can't play it (an iPhone's HEVC: it gives up, or plays the sound and shows nothing), the NAS converts it
+ *  as for the Library's player, from where it was. `id` is null for what only plays as it is (Immich's own playable copy, a shared album's).
+ *  Nothing waits for ever: what hasn't started in time says so, and play() tries again. */
+export function inPlace(v: HTMLVideoElement, o: { id: number | null; src: string; ext?: string; say: (s: PlayState, why?: string) => void }): InPlace {
+  let direct = true, broken = false, wanted = false, over = false, started = false, ses: PlaySession | null = null, hls: HlsPlayer | null = null, beat = 0, wait = 0, tries = 0, run = 0;
+  const fail = (why: string) => { clearTimeout(wait); if (!over) { wanted = false; o.say("failed", why); } };
+  const limit = (ms: number) => { clearTimeout(wait); wait = window.setTimeout(() => fail(navigator.onLine ? "The video hasn't started. The NAS may be busy." : "You're offline."), ms); };
+  const drop = () => { run++; hls?.destroy(); hls = null; clearInterval(beat); if (ses) { stopSession(ses.session); ses = null; } };
+  const cant = () => {
+    if (over || broken) return;
+    broken = true; v.removeAttribute("src"); v.load();
+    if (o.id === null) fail("This browser can't play this video.");
+    else if (wanted) void convert(); else o.say("convert");
+  };
+  async function convert() {
+    drop(); direct = false; o.say("wait"); limit(70000);
+    const me = run, at = started ? (v.currentTime || 0) : 0, late = () => over || me !== run;
+    try {
+      const info = await api<PlayInfo>(`/api/play/${o.id}`);
+      if (late()) return;
+      // A short one is converted from its start and then skipped to where it was, so that one can still go back
+      const s = await api<PlaySession>(`/api/play/${o.id}/start`, { method: "POST", body: { at: at < 30 ? 0 : at, height: 0, audio: info.audio[0]?.id ?? null } });
+      if (late()) { stopSession(s.session); return; }
+      ses = s;
+      const from = Math.max(0, at - s.at);
+      if (apple()) { v.src = s.url; if (from) v.addEventListener("loadedmetadata", () => { v.currentTime = from; }, { once: true }); }
+      else {
+        await loadHls();
+        if (late()) return;
+        const H = window.Hls; if (!H?.isSupported()) throw new Error("This browser can't play that video. Try another, or download it.");
+        const h = hls = new H({ startPosition: from, maxBufferLength: 40, manifestLoadingMaxRetry: 3 });
+        h.on("hlsError", (_e, d) => { if (d.fatal && !late()) again(); });
+        h.loadSource(s.url); h.attachMedia(v);
+      }
+      beat = window.setInterval(() => { if (ses) api(`/api/play/s/${ses.session}`, { method: "POST", body: { paused: v.paused } }).catch(() => {}); }, 30000);
+      // The browser may want a tap first: the video is shown with its own buttons then
+      v.play().catch(() => { if (!late()) { clearTimeout(wait); o.say("playing"); } });
+    } catch (e) { if (!late()) fail(errText(e)); }
+  }
+  const again = () => { if (++tries > 2) { drop(); fail("The video stopped, and couldn't be started again."); } else void convert(); };
+  v.onloadedmetadata = () => { if (direct && !v.videoWidth) cant(); };
+  v.onerror = () => { if (!v.getAttribute("src")) return; if (direct) cant(); else again(); };
+  v.onplaying = () => { started = true; clearTimeout(wait); o.say("playing"); };
+  const play = () => {
+    if (over) return;
+    wanted = true; tries = 0;
+    if (broken) { if (o.id === null) { broken = false; direct = true; v.src = o.src; } else { void convert(); return; } }
+    o.say("wait"); limit(20000);
+    v.play().catch((e: unknown) => { if (!over && !broken && e instanceof Error && e.name === "NotAllowedError") { clearTimeout(wait); o.say("playing"); } });
+  };
+  const box = BOXES[(o.ext ?? "").toLowerCase()];
+  if (o.ext !== undefined && o.id !== null && (!box || !v.canPlayType(box))) { broken = true; o.say("convert"); }
+  else { v.preload = "metadata"; v.src = o.src; o.say("idle"); }
+  const leaving = () => drop();
+  addEventListener("pagehide", leaving);
+  return { play, stop: () => { if (over) return; over = true; clearTimeout(wait); drop(); removeEventListener("pagehide", leaving); v.pause(); v.removeAttribute("src"); v.load(); } };
+}
+
 export async function openPlayer(what: PlayWhat) {
   $("#player audio") && $<HTMLAudioElement>("#player audio").pause();
   const here = sameAddress("over"), info = await api<PlayInfo>(`/api/play/${what.id}`);

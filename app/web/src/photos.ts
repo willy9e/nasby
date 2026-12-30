@@ -3,6 +3,8 @@ import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPho
 import { render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref } from "./prefs";
+import { immichShot } from "./shots";
+import { backTo, openViewer } from "./viewer";
 import { squidWait } from "./squid";
 import { photoBox, showTimeline } from "./timeline";
 
@@ -207,7 +209,7 @@ export function liveStop(el: HTMLElement | null) {
     document.addEventListener("mouseover", e => { const el = (e.target as Element).closest<HTMLElement>(".islive:not(.lbmedia), .hoverplay"); if (el && !el.contains(e.relatedTarget as Node | null)) { clearTimeout(hoverT); hoverT = setTimeout(() => livePlay(el, false), 220); } });
     document.addEventListener("mouseout", e => { const el = (e.target as Element).closest<HTMLElement>(".islive:not(.lbmedia), .hoverplay"); if (el && !el.contains(e.relatedTarget as Node | null)) { clearTimeout(hoverT); liveStop(el); } });
   }
-  // Press and hold (touch, or a mouse held down in the lightbox): plays with sound until released.
+  // Press and hold (touch, or a mouse held down): plays with sound until released.
   let timer: ReturnType<typeof setTimeout> | undefined, held: HTMLElement | null = null;
   document.addEventListener("pointerdown", e => {
     const el = (e.target as Element).closest<HTMLElement>(".islive, .hoverplay");
@@ -254,49 +256,15 @@ export function cameraRows(m: Record<string, unknown> | null | undefined) {
   return rows.filter(r => r[1]).map(([k, v]) => `<div>${k}</div><div>${k === "GPS" ? v : esc(v)}</div>`).join("");
 }
 
-export function lightbox(id: string) {
-  const list = S.photoList || [];
-  let i = Math.max(0, list.findIndex(a => a.id === id));
-  // The photo that was opened is shown, sensitive or not: the tap on it asked for that. One that Next or Prev comes to is
-  // blurred until it's tapped, as in the grid, and nothing of it plays before.
-  const asked = new Set([id]);
-  const lb = document.createElement("div"); lb.className = "lightbox";
-  const show = () => {
-    const a: Photo = list[i] || { id, url: "#" };
-    // Opened from the map, a photo arrives without its details: fetch them once (Live or not)
-    if (a.live === undefined && a.type === undefined && a.id) {
-      a.live = null;
-      api<Partial<Photo>>(`/api/immich/asset/${encodeURIComponent(a.id)}`).then(d => { Object.assign(a, d); if (list[i] === a && document.body.contains(lb)) show(); }).catch(() => {});
-    }
-    const veil = blurred(a.sensitive) && !asked.has(a.id), live = veil ? null : a.live;
-    // What a picture without a preview says is script in its own onerror: the apostrophe is written \\' so that it gets there as \'
-    const media = a.type === "VIDEO"
-      ? `<video controls${veil ? "" : " autoplay"} playsinline preload="metadata" poster="/api/immich/thumb/${esc(a.id)}?size=preview" src="/api/immich/video/${esc(a.id)}"></video>`
-      : `<div class="lbmedia${live ? " islive" : ""}" ${live ? `data-live="${esc(live)}"` : ""}><img src="/api/immich/thumb/${esc(a.id)}?size=preview" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'lb-missing',textContent:'Immich hasn\\'t made a preview for this yet.'}))">${live ? `<span class="livebadge">LIVE</span>` : ""}</div>`;
-    lb.innerHTML = `${veil ? `<div class="lbmedia sens">${media}</div>` : media}${a.caption ? `<div class="lb-cap">${esc(a.caption)}</div>` : ""}<div class="bar">
-      <button data-lb="prev" ${i <= 0 ? "disabled" : ""}>‹ Prev</button><a class="primary" href="${esc(a.url)}" target="_blank" rel="noopener"><button class="primary">Open in Immich</button></a>
-      <button data-lb="next" ${i >= list.length - 1 ? "disabled" : ""}>Next ›</button>${live ? `<button data-lb="live" title="Or press and hold the photo">Play Live</button>` : ""}<button data-lb="close">Close</button></div>`;
-    // Like the iPhone: a Live Photo moves once, quietly, when you land on it. With the option for stills it waits for its button.
-    if (live && pref("photos.live")) livePlay(lb.querySelector<HTMLElement>(".lbmedia"), false);
-  };
-  lb.addEventListener("unsens", () => { asked.add((list[i] ?? { id }).id); show(); });
-  lb.onclick = e => {
-    const b = (e.target as Element).closest<HTMLElement>("[data-lb]");
-    if (e.target === lb || (b && b.dataset.lb === "close")) return close();
-    if (b && b.dataset.lb === "prev" && i > 0) { i--; show(); }
-    if (b && b.dataset.lb === "next" && i < list.length - 1) { i++; show(); }
-    if (b && b.dataset.lb === "live") { const m = lb.querySelector<HTMLElement>(".lbmedia"); liveStop(m); livePlay(m, true); }
-  };
-  const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); if (e.key === "ArrowLeft" && i > 0) { i--; show(); } if (e.key === "ArrowRight" && i < list.length - 1) { i++; show(); } };
-  const close = () => { lb.remove(); document.removeEventListener("keydown", key); };
-  document.addEventListener("keydown", key);
-  show(); document.body.appendChild(lb);
+/** Immich's photos of the page, in the viewer (viewer.ts) */
+function showImmich(id: string) {
+  openViewer({ shots: () => S.photoList.map(immichShot), at: `i${id}`, closed: key => backTo(`[data-act="lightbox"][data-id="${key.slice(1)}"]`) });
 }
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   picOn: () => guard(async () => { await api("/api/pictures/setup", { method: "POST" }); await pictureNote(); }),
   picNo: () => { ls("picno", "1"); $maybe("#picnote")?.remove(); },
-  lightbox: el => lightbox(el.dataset.id ?? ""),
-  mapPhoto: el => { const id = el.dataset.id ?? ""; S.photoList = [{ id, url: `${S.cfg.immich_url}/photos/${id}` }]; lightbox(id); },
+  lightbox: el => showImmich(el.dataset.id ?? ""),
+  mapPhoto: el => { const id = el.dataset.id ?? ""; S.photoList = [{ id, url: `${S.cfg.immich_url}/photos/${id}` }]; showImmich(id); },
 } satisfies Actions;

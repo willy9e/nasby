@@ -3,10 +3,10 @@
 // them, as they come onto the page and leave it.
 import { $$ } from "./dom";
 
-/** What lies over the page: a box, a photo on the whole screen, a page's options, a folder's menu, the colors */
-const OVER = ".modal-bg, .lightbox, .optpop, .popmenu, .themepop";
+/** What lies over the page: a box, a photo on the whole screen (viewer.ts), a page's options, a folder's menu, the colors */
+const OVER = ".modal-bg, .vw, .optpop, .popmenu, .themepop";
 /** The ones that have to be closed before anything behind them can be pressed, and the one on top, where one lies over another */
-const SHUT = ".modal-bg, .lightbox";
+const SHUT = ".modal-bg, .vw";
 export const onTop = () => $$(SHUT).pop();
 
 /** Where the focus was before it went into each of them, and the page's address then */
@@ -25,7 +25,7 @@ document.addEventListener("focusin", e => {
 function comes(over: HTMLElement) {
   const box = over.matches(".modal-bg") ? over.firstElementChild : over; if (!(box instanceof HTMLElement)) return;
   if (!box.hasAttribute("role")) { box.setAttribute("role", "dialog"); if (over.matches(SHUT)) box.setAttribute("aria-modal", "true"); }
-  const name = box.querySelector("h1, h2, h3, b")?.textContent?.trim() || (over.matches(".lightbox") ? "Photo" : "");
+  const name = box.querySelector("h1, h2, h3, b")?.textContent?.trim();
   if (name && !box.hasAttribute("aria-label")) box.setAttribute("aria-label", name);
   if (over.contains(document.activeElement)) return;
   box.tabIndex = -1; box.focus({ preventScroll: true });

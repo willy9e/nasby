@@ -20,9 +20,17 @@ export interface Shot {
   place: string | null;
   /** What Immich says of it, for its details */
   photo: Photo | null;
+  /** Other addresses than the usual ones: an album shared with this account lends its pictures through the album's own */
+  thumb?: string;
+  large?: string;
+  file?: string;
+  /** The album it was opened from. One of this account's own can have it as its cover */
+  album?: { id: number; name: string; mine: boolean };
+  /** For what isn't a photo or a video (an album can hold any file): where it opens */
+  open?: string;
 }
 
-type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "live_id" | "ratio" | "length">> & { kind: string | null; sensitive?: boolean | null; mtime?: string | null };
+type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length">> & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
 
 export const nasShot = (p: OnNas): Shot => ({
   key: `n${p.id}`, home: "nas", id: String(p.id), name: p.name, taken: p.taken ?? p.mtime ?? null, video: p.kind === "video", length: p.length ?? null, ratio: p.ratio ?? null,
@@ -33,8 +41,8 @@ export const immichShot = (p: Photo): Shot => ({
   live: p.live ? `/api/immich/video/${encodeURIComponent(p.live)}` : null, sensitive: !!p.sensitive, path: null, place: p.place ?? null, photo: p,
 });
 
-export const thumbOf = (s: Shot, large = false) => s.home === "nas" ? `/api/thumb/${s.id}${large ? "?size=large" : ""}`
-  : `/api/immich/thumb/${encodeURIComponent(s.id)}?size=${large ? "preview" : "thumbnail"}${s.video ? "&kind=video" : ""}`;
+export const thumbOf = (s: Shot, large = false) => (large ? s.large : s.thumb) ?? (s.home === "nas" ? `/api/thumb/${s.id}${large ? "?size=large" : ""}`
+  : `/api/immich/thumb/${encodeURIComponent(s.id)}?size=${large ? "preview" : "thumbnail"}${s.video ? "&kind=video" : ""}`);
 
 /** Marked sensitive, and this account wants those blurred until they're tapped */
 export const veiled = (s: Shot) => s.sensitive && pref("photos.sensitive") === "blur";

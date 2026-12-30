@@ -7,7 +7,7 @@ import { S, onPage, view } from "./state";
 import { optsButton, pref, askAnyway } from "./prefs";
 import { PREF_DEFAULTS } from "./prefs-types";
 import { immichShot, nasShot, thumbOf, veiled, type Shot } from "./shots";
-import { openViewer, type Viewing } from "./viewer";
+import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
 import { squidWait } from "./squid";
 
@@ -499,7 +499,7 @@ export async function showTimeline(o: TimelineOpts) {
     while (z < blocks.length - 1 && (!blocks[z]!.n || blocks[z]!.done) && (!blocks[z + 1]!.n || blocks[z + 1]!.items.length)) z++;
     return [a, z];
   }
-  function open(key: string, slideshow = false) {
+  function open(key: string, slides = false) {
     const at = find(key); if (!at) return;
     const start = at[0];
     const shots = () => { const [a, z] = run(start); return blocks.slice(a, z + 1).flatMap(b => b.items); };
@@ -531,8 +531,8 @@ export async function showTimeline(o: TimelineOpts) {
       current = -1; heading(); drawRail();
       if (!live().length) none();
     };
-    const v: Viewing & { slideshow?: boolean } = { shots, at: key, more, closed, gone, slideshow };
-    openViewer(v);
+    const v: Viewing = { shots, at: key, more, closed, gone };
+    if (slides) slideshow(v); else openViewer(v);
   }
 
   // ------------------------------------------------------------ what's pressed
@@ -573,7 +573,7 @@ export async function showTimeline(o: TimelineOpts) {
   body.addEventListener("contextmenu", e => { if (held || (e as PointerEvent).pointerType === "touch") e.preventDefault(); }, on);
   // Before the Escape in events.ts, which would take a menu away first and then look no different from nothing being open
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && picking && !$maybe(".modal-bg, .lightbox, .bmore[open], .optpop, .popmenu, .palette")) setPicking(false);
+    if (e.key === "Escape" && picking && !$maybe(".modal-bg, .bmore[open], .optpop, .popmenu, .palette")) setPicking(false);
   }, { capture: true, signal: stop.signal });
   page.addEventListener("input", e => { if ((e.target as HTMLElement).dataset.act === "ptile") requestAnimationFrame(redo); }, on);
 
