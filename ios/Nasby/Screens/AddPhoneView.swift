@@ -276,7 +276,7 @@ struct AddPhoneView: View {
     nonisolated static let about = "For a phone that doesn't have this app. It sends a photo, video or file to Nasby from its share menu, without opening Nasby. Each phone gets its own key, which can only add files to one folder."
 
     /// The NAS's own words for it, and where to do that.
-    nonisolated static let full = "This account has \(PhoneSetup.most) phones, as many as it can have. Remove a device you don't use first: swipe it in the list of phones."
+    nonisolated static let full = "This account has \(PhoneSetup.most) phones, as many as it can have. Remove a device you don't use first: \(ThisDevice.swipe) it in the list of phones."
 
     /// As long as a name gets on the NAS.
     nonisolated static let longest = 60
@@ -460,12 +460,13 @@ struct AddPhoneView: View {
     }
 
     private func copy(_ value: String) {
-        UIPasteboard.general.string = value
+        Clipboard.copy(value)
         if let made, value.contains(made.key.key) { kept = true }
         said = Said("Copied")
     }
 }
 
+#if os(iOS)
 /// iOS's share sheet for the steps as plain words: Messages, Mail, AirDrop, Notes. It says whether they
 /// went anywhere, which a ShareLink doesn't.
 private struct StepsSheet: UIViewControllerRepresentable {
@@ -484,3 +485,4 @@ private struct StepsSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
 }
+#endif

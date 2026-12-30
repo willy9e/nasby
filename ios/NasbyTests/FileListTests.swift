@@ -37,7 +37,9 @@ final class FileListTests: XCTestCase {
     func testOnlyAnOpenDuoHasAFileBesideTheList() {
         XCTAssertTrue(SideFile.fits(width: 951, across: .regular, height: .regular))
         XCTAssertFalse(SideFile.fits(width: 466, across: .compact, height: .regular), "folded")
+        #if os(iOS)      // a Mac's window has no height to be short of
         XCTAssertFalse(SideFile.fits(width: 956, across: .regular, height: .compact), "an iPhone on its side")
+        #endif
         XCTAssertFalse(SideFile.fits(width: 440, across: .compact, height: .regular), "an iPhone")
         let list = SideFile.listWidth(in: 951)
         XCTAssertLessThan(list, FileListRow.wide, "the list beside a file has its narrow rows")

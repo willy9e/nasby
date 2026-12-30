@@ -125,6 +125,8 @@ struct SearchView: View {
                     }
                 }
             }
+            .tryOut("filters") { filterFirst() }
+            .tryOut("results") { search(for: "bill") }
             .bareSheet(item: $saving) { AlbumSheets(sheet: $0) { album, _ in made = album } }
             .opens($made) { $0 }
             .autocorrectionDisabled()
@@ -471,7 +473,7 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 ForEach(offered.files) { item in
                     NavigationLink(value: Route.item(item)) {
-                        ItemRow(item: item, showsFolder: true).cardRow(chevron: true, tight: prefs.compact)
+                        ItemRow(item: item, showsFolder: true).cardRow(chevron: true, tight: prefs.compact, thin: ThisDevice.isMac)
                     }
                     .buttonStyle(.plain)
                     if item.id != offered.files.last?.id { CardDivider(inset: prefs.compact ? 64 : 74) }
@@ -651,6 +653,7 @@ struct SearchView: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+        .wholeLabel()
         .ownShape(isWords: true)
         // As tall to the finger as a button should be, and no taller on the page than its words
         .padding(.vertical, -4)
@@ -749,7 +752,7 @@ struct SearchView: View {
     private func list(_ found: SearchResult, _ asked: Asked) -> some View {
         // Rows of two lines have the width to themselves; the roomy ones stand beside each other
         let columns = min(Space.shared.width, Space.widest) - edge * 2 >= wide
-        let inset: CGFloat = roomy ? (prefs.compact ? 64 : 74) : (prefs.compact ? 58 : 66)
+        let inset: CGFloat = roomy ? (prefs.compact ? 64 : 74) : ThisDevice.isMac ? 42 : (prefs.compact ? 58 : 66)
         return Upkeep.Rows(items: found.results, inset: inset + (picks.isOn ? 36 : 0), least: roomy ? 320 : .greatestFiniteMagnitude,
                     more: found.results.count < found.total ? AnyView(rest(found, asked)) : nil,
                     isTicked: { picks.isOn && picks.ids.contains($0.id) }) { item in
@@ -768,12 +771,12 @@ struct SearchView: View {
                             PickMark(picked: on ? .yes : .no).padding(.top, prefs.compact ? 8 : 12)
                             row
                         }
-                        .cardRow(tight: prefs.compact)
+                        .cardRow(tight: prefs.compact, thin: ThisDevice.isMac && !roomy)
                         .environment(\.isTicked, on)
                     }
                     .accessibilityAddTraits(on ? .isSelected : [])
                 } else {
-                    NavigationLink(value: Route.item(item)) { row.cardRow(chevron: roomy, tight: prefs.compact) }
+                    NavigationLink(value: Route.item(item)) { row.cardRow(chevron: roomy, tight: prefs.compact, thin: ThisDevice.isMac && !roomy) }
                         .contextMenu { fileMenu(item) }
                         .modifier(SearchTrashQuestion(item: item, picks: picks))
                 }
@@ -835,7 +838,7 @@ struct SearchView: View {
             // The rest couldn't be had. Said, with a way to ask again: a list that just
             // stopped here would read as all there is.
             Button { stalled = false } label: {
-                Label("Couldn't load more. Tap to try again.", systemImage: "arrow.clockwise")
+                Label("Couldn't load more. \(ThisDevice.Tap) to try again.", systemImage: "arrow.clockwise")
                     .font(.subheadline)
                     .foregroundStyle(Theme.shared.accent)
                     .frame(maxWidth: .infinity, minHeight: 48)

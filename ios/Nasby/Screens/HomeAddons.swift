@@ -173,10 +173,12 @@ struct HoldNotice<Seeing: View>: View {
 /// nobody would look for it. It's gone when the backup goes on.
 struct BackupNotice: View {
     var body: some View {
+        #if os(iOS)
         if let words = PhotoBackup.notice(PhotoBackup.shared.settled) {
             Upkeep.NoticeLink(icon: "exclamationmark.triangle.fill", text: words, to: .photoBackup, warn: true)
                 .accessibilityIdentifier("homeBackup")
         }
+        #endif
     }
 }
 

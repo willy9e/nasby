@@ -43,6 +43,10 @@ final class MusicPlayer {
     var veilsPicture: Bool { picture != nil && sensitives.veils(current?.sensitive, tapped: showsCover) }
 
     @ObservationIgnored private let player = AVPlayer()
+    #if os(macOS) && DEBUG
+    /// For a long try on a Mac that somebody else sits at.
+    func hush() { player.isMuted = true }
+    #endif
     @ObservationIgnored private var client: NasbyClient?
     @ObservationIgnored private var ready = false
     /// A film is on screen: the lock screen and the headphones' buttons are its, not the music's.
@@ -155,8 +159,10 @@ final class MusicPlayer {
         // A song that failed never plays again as it is: it's asked for afresh, from where it had got to
         if problem != nil { return load(index, at: position) }
         catchUp()
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         player.play()
         follow()
     }
@@ -389,12 +395,14 @@ final class MusicPlayer {
                 if let item { self?.failed(item, words) }
             }
         }
+        #if os(iOS)
         // A call or an alarm stops the player, and nothing but this starts it again
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             MainActor.assumeIsolated { self?.interrupted(type, options) }
         }
+        #endif
         let remote = MPRemoteCommandCenter.shared()
         remote.playCommand.addTarget { [weak self] _ in Self.answer(self) { $0.resume() } }
         remote.pauseCommand.addTarget { [weak self] _ in Self.answer(self) { $0.pause() } }
@@ -415,6 +423,7 @@ final class MusicPlayer {
         }
     }
 
+#if os(iOS)
     /// iOS may have paused the player before it says why, so a pause of its own just now counts as playing.
     private func interrupted(_ type: UInt?, _ options: UInt) {
         switch type.flatMap(AVAudioSession.InterruptionType.init) {
@@ -427,6 +436,7 @@ final class MusicPlayer {
             break
         }
     }
+#endif
 
     /// The lock screen has one button at each side of Play: a book's go a little back and a little on,
     /// music's to the song before and the next.
@@ -617,7 +627,7 @@ struct Cover: View {
             .overlay(alignment: .bottom) {
                 if veiled, reveal != nil {
                     // As Photos says it, white on a dark strip
-                    Text("Sensitive · tap to show")
+                    Text("Sensitive · \(ThisDevice.tap) to show")
                         .font(.footnote).foregroundStyle(.white)
                         .padding(8)
                         .frame(maxWidth: .infinity)

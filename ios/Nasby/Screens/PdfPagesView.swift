@@ -167,7 +167,7 @@ struct PdfPagesView: View {
                     }
                 }
             }
-            Text("Tap a page to sign it, type on it or black something out. Drag pages to reorder them. Tick pages to turn them, remove them or save them apart.")
+            Text("\(ThisDevice.Tap) a page to sign it, type on it or black something out. Drag pages to reorder them. Tick pages to turn them, remove them or save them apart.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }

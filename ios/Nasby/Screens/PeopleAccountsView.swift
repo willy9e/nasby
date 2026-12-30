@@ -1273,6 +1273,7 @@ struct LastDayView: View {
     }
 }
 
+#if os(iOS)
 /// A calendar with the one day that's picked in it, or none: SwiftUI's own always has one.
 private struct DayCalendar: UIViewRepresentable {
     @Binding var day: String?
@@ -1313,6 +1314,7 @@ private struct DayCalendar: UIViewRepresentable {
                                               verticalFittingPriority: .fittingSizeLevel)
     }
 }
+#endif
 
 // MARK: - On an older NAS
 
@@ -1336,7 +1338,7 @@ struct OlderAccountsView: View {
                             if account.level == nil {
                                 PageLink { AccountEditor(account: account) { await load() } } label: { row(account) }
                                 // Not the destructive role: the list would take the row away before the answer
-                                .swipeActions { Button("Delete") { removing = account }.tint(Theme.critical) }
+                                .rowActions { Button("Delete") { removing = account }.tint(Theme.critical) }
                                 .confirmationDialog("Delete \(account.name)? Their files stay on the NAS.", isPresented: $removing.isAbout(account), titleVisibility: .visible) {
                                     Button("Delete the account", role: .destructive) {
                                         Task {
@@ -1437,7 +1439,7 @@ struct AccountEditor: View {
             } footer: {
                 Text(folders.isEmpty
                      ? "Leave empty for every folder. With folders, they can only search, browse and open files inside them, besides their own home folder."
-                     : "They can only search, browse and open files inside these, besides their own home folder. Swipe one to take it away.")
+                     : "They can only search, browse and open files inside these, besides their own home folder. \(ThisDevice.Swipe) one to take it away.")
             }
             Section {
                 SecureField("Password", text: $password, prompt: .standIn(account == nil ? "Password" : "New password (leave empty to keep it)"))

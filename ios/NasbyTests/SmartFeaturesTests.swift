@@ -410,7 +410,7 @@ final class SmartFeaturesTests: XCTestCase {
         for owner in [true, false] {
             XCTAssertEqual(SmartFeaturesView.note(for: .missing, runsIt: owner), "Your Nasby doesn't have this yet. It comes with an update.")
             XCTAssertEqual(SmartFeaturesView.note(for: .refused, runsIt: owner), "This account can't see whether it's on. The owner can.")
-            XCTAssertEqual(SmartFeaturesView.note(for: .unread, runsIt: owner), "Couldn't be read just now. Pull down to try again.")
+            XCTAssertEqual(SmartFeaturesView.note(for: .unread, runsIt: owner), "Couldn't be read just now. \(ThisDevice.PullDown) to try again.")
         }
         XCTAssertEqual(SmartFeaturesView.ownersWords(), "Smart features are the owner's to turn on and off.")
         XCTAssertTrue(SmartFeaturesView.behindWords.hasPrefix("Couldn't be read just now: this is from before."))

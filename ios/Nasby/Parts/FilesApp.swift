@@ -72,6 +72,7 @@ class FilesApp {
 
     // ------------------------------------------------------------ what's asked of iOS
 
+#if os(iOS)
     func put(_ name: String) async {
         let place = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("nasby"), displayName: name)
         try? await NSFileProviderManager.add(place)
@@ -83,6 +84,15 @@ class FilesApp {
         FilesMemory.forget()
         return true
     }
+#else
+    // There's no place in Finder yet, so there is nothing to put there and nothing can wait in one
+    func put(_ name: String) async {}
+
+    func takeAway() async -> Bool {
+        FilesMemory.forget()
+        return true
+    }
+#endif
 
     /// What to say before somebody signs out, which takes the place away: that something added there may
     /// not have been sent yet. Nil when all of it has.
@@ -115,6 +125,7 @@ class FilesApp {
         return true
     }
 
+#if os(iOS)
     func waits() async -> Bool {
         // A folder that waits for its name isn't among what iOS has still to send, nor is what's in it. So that goes on first
         FoldersUnnamed().nobodyTypes()
@@ -143,4 +154,9 @@ class FilesApp {
         }
         manager?.signalEnumerator(for: .workingSet) { _ in }
     }
+#else
+    func waits() async -> Bool { false }
+
+    nonisolated static func refresh() {}
+#endif
 }

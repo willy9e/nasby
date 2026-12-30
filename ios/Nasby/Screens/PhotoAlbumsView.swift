@@ -22,7 +22,7 @@ struct PhotoAlbumsView: View {
     @State private var round = 0
     @State private var asking = Round()
 
-    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). Hold an album to share it with the other accounts on this NAS."
+    private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). \(ThisDevice.Hold) an album to share it with the other accounts on this NAS."
 
     /// Room for a name's first words, whatever size the type is.
     @ScaledMetric(relativeTo: .subheadline) private var nameWidth: CGFloat = 98
@@ -773,10 +773,13 @@ struct AlbumPlayer: View {
         guard !begun else { return }
         begun = true
         MusicPlayer.shared.standAside(true)
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #endif
         player.play()
     }
 
+#if os(iOS)
     /// iOS's own player, with its own buttons. It stops when it's taken away for good, and not each time
     /// it goes from the screen: see `begun`.
     private struct SystemPlayer: UIViewControllerRepresentable {
@@ -798,9 +801,12 @@ struct AlbumPlayer: View {
             // Another app's podcast, which this made stop, hears that it may go on. Not while there's
             // music in this app, which waits to be played on.
             guard MusicPlayer.shared.current == nil else { return }
+            #if os(iOS)
             Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            #endif
         }
     }
+#endif
 }
 
 /// A file on its way out of an album that somebody else shared, one at a time: another takes its

@@ -653,6 +653,7 @@ extension Insight {
 
 // MARK: - A log
 
+#if os(iOS)
 extension Insight {
     /// A log: small fixed-width type that can be selected and copied a line or a screen at a
     /// time, opened at its newest lines, which are at the bottom. It scrolls by itself, so it
@@ -707,3 +708,4 @@ extension Insight {
         }
     }
 }
+#endif

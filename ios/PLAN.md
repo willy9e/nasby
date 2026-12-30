@@ -1,4 +1,4 @@
-# Nasby for iPhone and iPad: plan and notes
+# Nasby for iPhone, iPad and Mac: plan and notes
 
 Where the app stands and what was decided, so work can continue from here.
 
@@ -7,6 +7,25 @@ own. Since server 0.40.0 everything goes by Nasby's name. The app works with old
 they know (headers, the cookie, option and setting names) are in `Shared/Before.swift`. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
 was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open and closed) against
 `dev/test_server.py` and practice NASes with made-up files; nothing below was tried on a real iPhone since the rebuild.
+
+## The Mac
+
+The target `NasbyMac` is the same app, built from the same sources for macOS 15 and later (the plan:
+`docs/superpowers/plans/2026-12-29-mac-app.md`). The frame is the Mac's own: one window with the account's menu as
+a sidebar, a toolbar, compact file rows, a menu bar with keyboard shortcuts, a Settings window (⌘,), and dragging
+files in from Finder, out to it and onto a folder. What only the Mac does is in `NasbyMac/`; what stands in for the
+iPhone's own frameworks is in `Shared/OnAMac.swift`. iPhone-only code sits behind `#if os(iOS)`.
+
+To build it, open `Nasby.xcodeproj`, choose the `NasbyMac` scheme and press Run, or from `ios/`:
+
+    xcodebuild -project Nasby.xcodeproj -scheme NasbyMac -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- build
+
+`dev/typecheck_mac.sh` says in about a minute what in the shared code the Mac doesn't know. A Debug build can be
+started signed in, on a chosen page and size, and draw its own picture (the arguments are at the head of
+`NasbyMac/TryOut.swift`; the sidebar stays blank in such a picture).
+
+Later: the NAS in Finder and sharing into Nasby from other apps (both need an app group, which needs a signing
+profile from Apple), backing up this Mac's photos, and TestFlight.
 
 **The look.** Native SwiftUI, dark unless you choose otherwise (Settings, Appearance: Light, Dark or System, and
 the web app's accent colors). The colors and the shared pieces (cards, buttons, chips, the mark) are in

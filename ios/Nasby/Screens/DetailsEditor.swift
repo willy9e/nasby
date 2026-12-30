@@ -94,7 +94,7 @@ struct DetailsEditor: View {
                     Text("Tags")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("A comma or Return adds a tag. Tap one to take it off.")
+                        Text("A comma or Return adds a tag. \(ThisDevice.Tap) one to take it off.")
                         if item.locked == true {
                             Text("You've edited this file, so the AI won't overwrite its tags or category.")
                         }

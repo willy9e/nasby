@@ -581,9 +581,9 @@ extension SettingPart {
         note: "New versions of Nasby, and how often to look for them.", blocks: [
             SettingBlock(extra: .version),
             SettingBlock(extra: .newVersion),
-            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you tap Update now.", fields: [
+            SettingBlock(note: "Nasby only tells you about a new version; nothing installs until you \(ThisDevice.tap) Update now.", fields: [
                 SettingField("update_check", "Check for updates automatically",
-                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I tap Check now)")])),
+                             .choice([("daily", "Once a day"), ("weekly", "Once a week"), ("monthly", "Once a month"), ("off", "Never (only when I \(ThisDevice.tap) Check now)")])),
             ]),
             SettingBlock("System tools", note: "The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.", extra: .tools),
             SettingBlock("Restart", note: "Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.", extra: .restart),
@@ -907,7 +907,7 @@ struct NASSettingsView: View {
     var body: some View {
         if session.config?.me.runsIt == true {
             CardList {
-                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { found }
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { SettingHits(query: query, countsReview: session.option("menu.badge_review")) }
             }
             // The web app's box at the top of Settings.
             .pageBar("NAS settings", search: BarSearch(text: $query, prompt: "Find a setting"))
@@ -950,21 +950,26 @@ struct NASSettingsView: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("How the menu, the pages and this app look is one step back, in Settings.")
+                if !ThisDevice.isMac { Text("How the menu, the pages and this app look is one step back, in Settings.") }
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }
     }
+}
 
-    /// What the box found: each setting with the page and part it's in.
-    @ViewBuilder private var found: some View {
+/// What "Find a setting" found: each setting with the page and part it's in.
+struct SettingHits: View {
+    var query: String
+    var countsReview: Bool
+    @Environment(Session.self) private var session
+
+    var body: some View {
         // The NAS's settings first, then what's this account's own, as the web app's search has them
-        let counts: Bool = session.option("menu.badge_review")
-        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: counts))
+        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: countsReview))
         if hits.isEmpty {
             Section {
                 EmptyNote(icon: "magnifyingglass", title: "No setting matches that",
-                              text: "How this app looks, its tabs and Home's cards are one step back, in Settings.")
+                              text: ThisDevice.isMac ? "Try another word." : "How this app looks, its tabs and Home's cards are one step back, in Settings.")
             }
         } else {
             Section {

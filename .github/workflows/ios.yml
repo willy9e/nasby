@@ -1,4 +1,4 @@
-# Builds the iPhone app and runs the tests that need no Nasby server (the ones against a server skip themselves).
+# Builds the iPhone and Mac apps and runs the tests that need no Nasby server (the ones against a server skip themselves).
 name: iOS
 
 on:
@@ -39,3 +39,19 @@ jobs:
           print(next((d for d in phones if d["name"] == "iPhone 18 Pro Max"), phones[0])["udid"])')
           xcodebuild -project Nasby.xcodeproj -scheme Nasby -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath build -only-testing:NasbyTests test-without-building
+
+  # A job of its own, so that it neither slows the iPhone's nor keeps it from running
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - name: Pick the newest Xcode on the runner
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Build and test
+        run: |
+          xcodebuild -project Nasby.xcodeproj -scheme NasbyMac -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build/mac CODE_SIGN_IDENTITY=- -only-testing:NasbyMacTests test

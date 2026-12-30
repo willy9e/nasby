@@ -139,6 +139,9 @@ struct ItemView: View {
             Text(copy.words)
         }
         .quickLookPreview($preview)
+        .tryOut("play") { play() }
+        .tryOut("keep") { keep(true) }
+        .tryOut("pages") { router?.push(.pdfPages([it])) }
         .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)
@@ -427,35 +430,22 @@ struct ItemView: View {
     /// whole file to open it is the quieter choice under that.
     private var actions: some View {
         VStack(spacing: 10) {
-            if Archives.isOne(it, session.config) {
-                Archives.Actions(item: it)
-            } else if it.kind == "video" || it.kind == "audio" {
-                Button { play() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.primary)
-                    .accessibilityIdentifier("play")
-                Button {
-                    fetchFile(toShare: false)
-                } label: {
-                    Label(offline.file(for: it) == nil ? "Download and open" : "Open", systemImage: "eye")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.shared.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+            #if os(macOS)
+            // In one line, each as large as its words: nobody has to reach for them with a thumb
+            HStack(spacing: 8) {
+                fileButtons
+                if !Archives.isOne(it, session.config) {
+                    Button { fetchFile(toShare: true) } label: { Label("Share or save…", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.quiet)
+                        .disabled(opening)
+                        .accessibilityIdentifier("shareOrSave")
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -4)
-                .disabled(opening)
-                .accessibilityIdentifier("open")
-            } else {
-                Button {
-                    fetchFile(toShare: false)
-                } label: {
-                    Label("Open", systemImage: "eye").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.primary)
-                .disabled(opening)
-                .accessibilityIdentifier("open")
+                Spacer(minLength: 0)
             }
+            .controlSize(.small)
+            #else
+            fileButtons
+            #endif
             // A file that's being fetched: how far it has come once the NAS has said how big it is,
             // and a way to stop it. A film can be gigabytes.
             if opening {
@@ -469,6 +459,41 @@ struct ItemView: View {
                 }
                 .padding(.vertical, 6)
             }
+        }
+    }
+
+    /// How wide a button's words are asked to be: the whole line on an iPhone.
+    private var across: CGFloat? { ThisDevice.isMac ? nil : .infinity }
+
+    @ViewBuilder private var fileButtons: some View {
+        if Archives.isOne(it, session.config) {
+            Archives.Actions(item: it)
+        } else if it.kind == "video" || it.kind == "audio" {
+            Button { play() } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: across) }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("play")
+            Button {
+                fetchFile(toShare: false)
+            } label: {
+                Label(offline.file(for: it) == nil ? "Download and open" : "Open", systemImage: "eye")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.shared.accent)
+                    .frame(maxWidth: across, minHeight: ThisDevice.isMac ? 30 : 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -4)
+            .disabled(opening)
+            .accessibilityIdentifier("open")
+        } else {
+            Button {
+                fetchFile(toShare: false)
+            } label: {
+                Label("Open", systemImage: "eye").frame(maxWidth: across)
+            }
+            .buttonStyle(.primary)
+            .disabled(opening)
+            .accessibilityIdentifier("open")
         }
     }
 
@@ -530,7 +555,7 @@ struct ItemView: View {
                         unread = false
                         Task { await load(again: true) }
                     } label: {
-                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. Tap to try again.") }
+                        SoftNote(icon: "arrow.clockwise", warn: true) { Text("Couldn't load all of this file's details. \(ThisDevice.Tap) to try again.") }
                     }
                     .buttonStyle(.plain)
                 }
@@ -1166,6 +1191,7 @@ actor Opened {
     }
 }
 
+#if os(iOS)
 /// The system's share sheet for a file, or for several: AirDrop, Save to Files, other apps.
 struct ShareSheet: UIViewControllerRepresentable {
     var files: [URL]
@@ -1190,3 +1216,4 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+#endif
