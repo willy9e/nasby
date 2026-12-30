@@ -226,7 +226,7 @@ extension NasbyClient {
         try Self.check(http, data)
         // It's kept for the day the NAS is gone: what isn't a settings file is better not kept as one
         let format = (try? Self.decoder.decode(Marked.self, from: data))?.format
-        guard format == "nasby-settings" || format == Before.settingsFormat else { throw APIError.notNasby }
+        guard format == "nasby-settings" else { throw APIError.notNasby }
         return SettingsFile(name: Self.fileName(in: http.value(forHTTPHeaderField: "Content-Disposition")), data: data)
     }
 
@@ -246,8 +246,7 @@ extension NasbyClient {
     func settingsFilePlan(_ file: String, replace: Bool, passphrase: String = "") async throws -> SettingsFilePlan {
         // The file is private, and its passphrase more so: neither is for somebody else's device
         try await knock(again: !passphrase.isEmpty)
-        let reply: PlanReply = try await ask("/api/config-backup/preview", .o(Self.settingsFileBody(file, replace: replace, passphrase: passphrase)))
-        return reply.plan
+        return try await ask("/api/config-backup/preview", .o(Self.settingsFileBody(file, replace: replace, passphrase: passphrase)))
     }
 
     /// Loads a settings file into this Nasby, as `settingsFilePlan` said it would. The NAS wants the
@@ -276,16 +275,6 @@ private struct Nights: Decodable {
 
 private struct PutBackBegun: Decodable {
     var to: String?
-}
-
-/// The plan, with the file's version also where it's under the name from before the rename.
-private struct PlanReply: Decodable {
-    var plan: SettingsFilePlan
-
-    init(from decoder: Decoder) throws {
-        plan = try SettingsFilePlan(from: decoder)
-        plan.nasby = try plan.nasby ?? Before.Made(from: decoder).version
-    }
 }
 
 /// Every settings file says that it is one.

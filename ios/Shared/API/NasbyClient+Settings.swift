@@ -33,19 +33,11 @@ extension J {
 /// The NAS's own settings, and the pages around them: security, accounts, add-ons, links, phones.
 /// Who may ask for which of it is the NAS's to say (rights.py).
 extension NasbyClient {
-    func nasSettings() async throws -> NasSettings { heard(try await get("/api/settings")) }
+    func nasSettings() async throws -> NasSettings { try await get("/api/settings") }
 
     /// Saves only what's given. A secret left out is kept; "__clear__" empties one.
     func save(settings: [String: J]) async throws -> NasSettings {
-        heard(try await ask("/api/settings", method: "PUT", .o(hasOldSettings.value ? Before.asOlder(settings, Before.settings) : settings)))
-    }
-
-    /// Settings as the app calls them, whatever the NAS calls them.
-    private func heard(_ reply: NasSettings) -> NasSettings {
-        var reply = reply
-        if let old = Before.isOld(reply.values, Before.settings) { hasOldSettings.value = old }
-        reply.values = Before.renaming(reply.values, Before.settings)
-        return reply
+        try await ask("/api/settings", method: "PUT", .o(settings))
     }
 
     // Whatever holds a password asks first whether it's a Nasby that's there (`knock`): on another network the

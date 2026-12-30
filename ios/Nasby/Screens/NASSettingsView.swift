@@ -75,8 +75,6 @@ struct SettingBlock: Identifiable {
         case tools
         /// Nasby's own restart.
         case restart
-        /// A new name for an install from before. The card is there only while it has the old one.
-        case rename
         /// Where new versions come from.
         case source
         /// A button that looks for Immich on the NAS itself and fills in its address, and one that tries the connection.
@@ -591,8 +589,6 @@ extension SettingPart {
             ]),
             SettingBlock("System tools", note: "The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.", extra: .tools),
             SettingBlock("Restart", note: "Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.", extra: .restart),
-            // (no heading of its own, or a search would find it on a NAS where there's nothing to rename)
-            SettingBlock(extra: .rename),
             SettingBlock("Update source", extra: .source, fields: [
                 SettingField("github_token", "GitHub token (needed for a private repo)", .secret,
                              note: "On GitHub: Settings, Developer settings, Fine-grained tokens, Generate. Repository access: only this repo. Permissions: Contents, Read-only."),
@@ -1396,7 +1392,6 @@ struct SettingsForm: View {
     private func shows(_ extra: SettingBlock.Extra) -> Bool {
         switch extra {
         case .newVersion: updating.hasNews
-        case .rename: updating.now?.rename != nil || updating.renamed
         case .versionsRoom: (versionsRoom?.versions ?? 0) > 0
         default: true
         }
@@ -1670,7 +1665,6 @@ struct SettingsForm: View {
         case .newVersion: UpdatePieces.New(updating: updating, problem: $problem)
         case .tools: UpdatePieces.Tools(updating: updating, anchor: what.anchor, problem: $problem)
         case .restart: UpdatePieces.Restart(updating: updating, anchor: what.anchor, problem: $problem)
-        case .rename: UpdatePieces.Rename(updating: updating, problem: $problem)
         case .source: UpdatePieces.Source(updating: updating)
         case .calendar:
             link(around?.calendarUrl, send: "Send or copy the link").id(what.anchor)
@@ -1706,7 +1700,7 @@ struct SettingsForm: View {
             .accessibilityIdentifier("findImmich")
             tester(what)
         case .versionsRoom:
-            if let words = versionsRoom?.words(in: Before.versionsFolder(on: session.config?.version)) {
+            if let words = versionsRoom?.words(in: ".nasby-versions") {
                 Text(words).font(.footnote).foregroundStyle(Theme.muted)
             }
         }

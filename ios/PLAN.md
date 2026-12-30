@@ -3,8 +3,7 @@
 Where the app stands and what was decided, so work can continue from here.
 
 **Where it stands** (2026-12-27, version 0.2.0): the app does what the web app does, page for page, in a look of its
-own. Since server 0.40.0 everything goes by Nasby's name. The app works with older servers too: the names
-they know (headers, the cookie, option and setting names) are in `Shared/Before.swift`. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
+own. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.40.0 and later; what a NAS is too old for isn't offered. All of it
 was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open and closed) against
 `dev/test_server.py` and practice NASes with made-up files; nothing below was tried on a real iPhone since the rebuild.
 
