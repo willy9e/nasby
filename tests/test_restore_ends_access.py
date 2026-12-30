@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, client, reset_db
 from test_fixes_t3 import nas  # noqa: F401  (nas is a fixture: a small Nasby database, and backup/backup.sh working on it)
 
 SHARES, UPLOADS = ("off", "live"), ("off", "live")
@@ -170,3 +170,8 @@ def test_a_database_without_those_tables_still_restores(nas):
     """A backup from before there were links, phones or notifications."""
     assert nas.script(nas.dump)[0]["state"] == "swapped" and _ended(nas)
     assert nas.script("undo")[0]["state"] == "swapped" and _ended(nas)
+
+
+def test_the_page_and_the_app_are_told_that_a_restore_ends_access():
+    reset_db()
+    assert client(addons=()).get("/api/move").json()["ends_access"] is True

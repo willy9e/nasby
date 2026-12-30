@@ -34,9 +34,9 @@ struct MoveInView: View {
     @State private var problem: String?
     @State private var said: Said?
 
-    /// What a restore, and going back, ends. Nil for a NAS that's too old to end it.
+    /// What a restore, and going back, ends. Nil for a NAS that doesn't say it ends it.
     private var ends: String? {
-        session.config?.isAtLeast("0.43.0") == true
+        move.value?.endsAccess == true
             ? "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again." : nil
     }
 

@@ -319,7 +319,7 @@ def info():
         kept = _kept(c)
     return {"online": bk["online"], "backups": bk["files"], "status": shown(), "waiting": w, "folders": fs,
             "found": _found(fs), "here": here, "kept": kept is not None, "went_back": kept == "backup",
-            "uploaded": os.path.isfile(_p("restore/upload.dump")), "data_root": config.DATA_ROOT}
+            "uploaded": os.path.isfile(_p("restore/upload.dump")), "data_root": config.DATA_ROOT, "ends_access": True}
 
 
 # One backup file arrives at a time: the page says "Received" for the one that is then restored, so a
