@@ -1,7 +1,9 @@
 import CryptoKit
 import FileProvider
 import XCTest
+#if os(iOS)
 import UIKit
+#endif
 @testable import Nasby
 
 /// The client against a real Nasby: ios/dev/test_server.py, which the simulator reaches at

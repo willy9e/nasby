@@ -29,6 +29,7 @@ final class Theme {
             case .system: nil
             }
         }
+        #if os(iOS)
         /// The same for UIKit.
         var style: UIUserInterfaceStyle {
             switch self {
@@ -37,6 +38,16 @@ final class Theme {
             case .system: .unspecified
             }
         }
+        #else
+        /// The same for AppKit; nil follows the Mac.
+        var appearance: NSAppearance? {
+            switch self {
+            case .dark: NSAppearance(named: .darkAqua)
+            case .light: NSAppearance(named: .aqua)
+            case .system: nil
+            }
+        }
+        #endif
     }
 
     /// The web app's own accents, in its order. The first is the one it starts with.
@@ -215,9 +226,16 @@ final class Theme {
         var color: Color { Color(light: light, dark: dark, strongLight: strongLight, strongDark: strongDark) }
     }
 
+    /// What a page stands on. A Mac's window is the web app's, whose pages stand on its canvas; a phone's on what's
+    /// behind that (--bg).
+    #if os(macOS)
+    nonisolated static let pageLight: UInt32 = 0xffffff, pageDark: UInt32 = 0x131216
+    #else
+    nonisolated static let pageLight: UInt32 = 0xecebee, pageDark: UInt32 = 0x09090b
+    #endif
     /// The web app's, by the names it has for them at the top of app.css.
     nonisolated static let bases = (
-        bg: Base(0xecebee, 0x09090b),
+        bg: Base(pageLight, pageDark),
         card: Base(cardLight, cardDark),
         ink: Base(0x18171c, 0xeeedf1),
         muted: Base(0x68666f, 0x94929c, strong: (0x4c4a53, 0xb8b6c0)),
@@ -339,17 +357,31 @@ extension Color {
     /// One color for light and another for dark; it follows whichever is showing. The strong ones
     /// are for somebody who has turned on Increase Contrast.
     init(light: UInt32, dark: UInt32, strongLight: UInt32? = nil, strongDark: UInt32? = nil) {
+        #if os(iOS)
         self.init(uiColor: UIColor {
             let strong = $0.accessibilityContrast == .high
             return $0.userInterfaceStyle == .dark ? UIColor(hex: strong ? strongDark ?? dark : dark)
                                                   : UIColor(hex: strong ? strongLight ?? light : light)
         })
+        #else
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let shown = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let strong = shown == .accessibilityHighContrastAqua || shown == .accessibilityHighContrastDarkAqua
+            return shown == .darkAqua || shown == .accessibilityHighContrastDarkAqua
+                ? NSColor(hex: strong ? strongDark ?? dark : dark) : NSColor(hex: strong ? strongLight ?? light : light)
+        })
+        #endif
     }
 
     /// 0xRRGGBB of this color as it is right now (for the color picker).
     var hex: UInt32 {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        #if os(iOS)
         UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        #else
+        // AppKit throws for a color that isn't kept as red, green and blue
+        NSColor(self).usingColorSpace(.sRGB)?.getRed(&r, green: &g, blue: &b, alpha: &a)
+        #endif
         func byte(_ v: CGFloat) -> UInt32 { UInt32((min(1, max(0, v)) * 255).rounded()) }
         return byte(r) << 16 | byte(g) << 8 | byte(b)
     }
@@ -357,7 +389,12 @@ extension Color {
 
 extension UIColor {
     convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        let r = CGFloat(hex >> 16 & 255) / 255, g = CGFloat(hex >> 8 & 255) / 255, b = CGFloat(hex & 255) / 255
+        #if os(iOS)
+        self.init(red: r, green: g, blue: b, alpha: 1)
+        #else
+        self.init(srgbRed: r, green: g, blue: b, alpha: 1)
+        #endif
     }
 }
 

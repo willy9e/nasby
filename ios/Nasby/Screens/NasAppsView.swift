@@ -498,7 +498,7 @@ struct AppDetailView: View {
 
     /// What to say of a restart that nothing has been seen of. The updater may be busy, and get to it later.
     nonisolated static func notYet(_ app: NasApp) -> String {
-        "It hasn't \(app.state == "running" ? "restarted" : "started again") yet, as far as the NAS can tell. Pull down to look again."
+        "It hasn't \(app.state == "running" ? "restarted" : "started again") yet, as far as the NAS can tell. \(ThisDevice.PullDown) to look again."
     }
 
     /// Looks until the app is seen to have started again, for most of a minute.

@@ -70,13 +70,27 @@ struct LockedFolderView: View {
         // The app is put away. Nothing of the folder is in the picture iOS takes of the app then, nor
         // there for whoever opens the app next, until the NAS has said that the folder is still open.
         // The door stays as it is: the password may be on its way from another app.
+        #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification)) { note in
             if isAtDoor { return }
             if let scene = note.object as? UIWindowScene { FilesExtra.Curtain.shared.draw(over: scene) }
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) { cover() }
+            putAway()
         }
+        #else
+        // Hidden or in the Dock: nothing of the folder stays on the page, and it asks again when it's back
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
+            if !isAtDoor { putAway() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in
+            if !isAtDoor { putAway() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in
+            if !isAtDoor { Task { await look() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
+            if !isAtDoor { Task { await look() } }
+        }
+        #endif
         .onChange(of: scenePhase) { _, now in
             if now == .active, !isAtDoor { Task { await look() } }
         }
@@ -184,6 +198,13 @@ struct LockedFolderView: View {
     private func cover(with now: Loaded<FilesExtra.LockedState> = .waiting) {
         _ = round.ask()
         show(now)
+    }
+
+    /// Covers the folder at once, without the fade: it's going out of sight.
+    private func putAway() {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { cover() }
     }
 
     /// Coming back to the page: a list whose time is up doesn't wait on the screen for the answer.

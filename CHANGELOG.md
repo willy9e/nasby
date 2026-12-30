@@ -9,6 +9,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Notifications on the iPhone and iPad app, from its next version. They need the relay at push.nasby.app to be running.
 - Settings has a Notifications tab with everything about alerts, moved there from Connections. The owner gets every alert. Other accounts get only new sign-ins and wrong passwords on their own account, and files sent to their own upload links.
 - Alerts to browsers and the app are encrypted, so neither the relay nor Apple, Google or Mozilla can read them. ntfy, Pushover, Telegram, webhooks and email work as before.
+
+## 0.43.0 - 2026-12-29
+
+- Nasby is a Mac app too: the same pages as on the iPhone and iPad in a window with a sidebar, laid out like the web page, with a menu bar and keyboard shortcuts, Settings as a page like the web's, and files you can drag in from the Finder and out to it. For now you build it yourself with Xcode (`ios/PLAN.md`).
 - iPhone and iPad app: "Sign out" reacts wherever you tap its row, in Settings and in Your account. Only its words and its icon did.
 
 ## 0.42.1 - 2026-12-29

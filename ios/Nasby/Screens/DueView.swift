@@ -140,6 +140,7 @@ struct DueView: View {
                 ForEach(Showing.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .frame(width: 210)
             .accessibilityIdentifier("dueView")
         }
@@ -165,7 +166,7 @@ struct DueView: View {
             .menuActionDismissBehavior(.disabled)
             Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("due")) }
         } label: {
-            Label("Options", systemImage: leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label("Options", systemImage: ThisDevice.isMac ? "ellipsis.circle" : leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityValue(leftOut.isEmpty ? "" : "\(leftOut.count) left out")
         .accessibilityIdentifier("dueOptions")
@@ -234,7 +235,7 @@ struct DueView: View {
                 }
                 .id(Self.dayID)
             } else if DuePieces.count(rows, in: month, calendar: calendar) > 0 {
-                Text("Tap a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("\(ThisDevice.Tap) a day to see what falls on it.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .card()

@@ -72,6 +72,7 @@ final class VideoFixTests: XCTestCase {
         return offline
     }
 
+    #if os(iOS)      // it serves the file itself, which the Mac app's sandbox doesn't let it
     /// The NAS doesn't say how long a file stays as it is. iOS then takes one that hasn't been changed
     /// for a while to be good for some time yet, and would give it from memory the next time.
     func testAFileThatHasJustChangedComesAsItIsNow() async throws {
@@ -85,6 +86,7 @@ final class VideoFixTests: XCTestCase {
             XCTAssertEqual(try String(contentsOf: came, encoding: .utf8), words)
         }
     }
+    #endif
 
     private let anna = Me(name: "Anna", role: "editor", owner: false)
     private let ben = Me(name: "Ben", role: "viewer", owner: false)

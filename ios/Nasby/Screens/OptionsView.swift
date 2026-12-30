@@ -317,7 +317,7 @@ private struct OptionList: View {
         } header: {
             Text(field.label)
         } footer: {
-            let small = [field.help, isFolders && !now.isEmpty ? "Swipe one to take it away." : ""].filter { !$0.isEmpty }.joined(separator: " ")
+            let small = [field.help, isFolders && !now.isEmpty ? "\(ThisDevice.Swipe) one to take it away." : ""].filter { !$0.isEmpty }.joined(separator: " ")
             if !small.isEmpty { Text(small) }
         }
         .disabled(keeper.isFixed(field.key))

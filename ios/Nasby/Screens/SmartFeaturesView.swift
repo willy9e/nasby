@@ -345,8 +345,8 @@ struct SmartFeaturesView: View {
     nonisolated static func offWords(_ who: String) -> String { "Off. \(who.atStart) can turn it on." }
     nonisolated static let missingWords = "Your Nasby doesn't have this yet. It comes with an update."
     nonisolated static func refusedWords(_ who: String) -> String { "This account can't see whether it's on. \(who.atStart) can." }
-    nonisolated static let unreadWords = "Couldn't be read just now. Pull down to try again."
-    nonisolated static let behindWords = "Couldn't be read just now: this is from before. Pull down to try again."
+    nonisolated static let unreadWords = "Couldn't be read just now. \(ThisDevice.PullDown) to try again."
+    nonisolated static let behindWords = "Couldn't be read just now: this is from before. \(ThisDevice.PullDown) to try again."
     /// Under a download: it's the NAS that downloads, so nobody has to stay and watch.
     nonisolated static let goesOn = "You can leave this page: the NAS goes on downloading."
     /// Before one is turned off: what that doesn't undo.

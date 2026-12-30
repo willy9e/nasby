@@ -868,7 +868,7 @@ struct StatusView: View {
 
     /// The line that names what couldn't be read. Nil when everything was.
     nonisolated static func unread(_ parts: [String]) -> String? {
-        parts.isEmpty ? nil : "Couldn't be read just now: \(parts.joined(separator: ", ")). Pull down to try again."
+        parts.isEmpty ? nil : "Couldn't be read just now: \(parts.joined(separator: ", ")). \(ThisDevice.PullDown) to try again."
     }
 
     private func load() async {

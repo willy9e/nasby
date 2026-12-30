@@ -135,7 +135,7 @@ struct SimilarPhotosView: View {
     private func nothing(_ found: Found) -> some View {
         Group {
             if !found.groups.isEmpty {
-                EmptyNote(icon: "checkmark.circle", title: "That's all of them", text: "Pull down to see the ones you left again.")
+                EmptyNote(icon: "checkmark.circle", title: "That's all of them", text: "\(ThisDevice.PullDown) to see the ones you left again.")
             } else if let looks = looks(found) {
                 EmptyNote(icon: "square.on.square", title: "Still looking at your photos", text: "Check back in a while: \(looks) to go.")
             } else {
@@ -509,7 +509,7 @@ private struct SimilarViewer: View {
         .onTapGesture { tap() }
         .overlay {
             if veiled {
-                Label("Sensitive · tap to show", systemImage: "eye.slash.fill")
+                Label("Sensitive · \(ThisDevice.tap) to show", systemImage: "eye.slash.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)

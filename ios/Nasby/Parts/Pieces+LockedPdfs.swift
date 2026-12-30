@@ -44,15 +44,17 @@ enum LockedPdfs {
         /// They're being skipped.
         var busy: Bool
         var skip: () -> Void
+        /// On a Mac both buttons of the card are filled, as the web app's are.
+        private var isFilled: Bool { ThisDevice.isMac }
 
         var body: some View {
             Group {
                 if files.count == 1 {
-                    Button(action: skip) { NeedsButton.Face(title: "Skip it", filled: false) }
+                    Button(action: skip) { NeedsButton.Face(title: "Skip it", filled: isFilled) }
                         .accessibilityLabel("Skip \(files[0].name)")
                 } else {
                     AskingButton(question: LockedPdfs.question(files.count), detail: LockedPdfs.skippedStay, yes: "Skip all", action: skip) {
-                        NeedsButton.Face(title: "Skip all", filled: false)
+                        NeedsButton.Face(title: "Skip all", filled: isFilled)
                     }
                     .accessibilityLabel("Skip all of them")
                 }

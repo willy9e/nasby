@@ -303,6 +303,12 @@ final class FilesNoted: FilesApp {
     }
 }
 
+/// A Mac backs no photos up: there the switch reads off whatever was chosen.
+@MainActor
+func assertBackupOn(_ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(PhotoBackup.shared.isOn, !ThisDevice.isMac, message, file: file, line: line)
+}
+
 /// An app by itself: nothing of the one that the tests run in is touched.
 @MainActor
 struct FakeApp {
@@ -371,6 +377,7 @@ struct FakeApp {
     }
 }
 
+#if os(iOS)
 extension XCTestCase {
     /// Has a page on the screen until the test is over.
     @MainActor
@@ -386,6 +393,7 @@ extension XCTestCase {
         return window
     }
 }
+#endif
 
 /// Going to another address, and what goes along.
 @MainActor
@@ -550,7 +558,7 @@ final class AddressChangeTests: XCTestCase {
         try await signIn(to: session)
         XCTAssertEqual(session.address, "http://away.lan")
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(app.scans.all(of: who, signIn: nil).map(\.asksFirst), [nil], "It goes by itself")
 
         // Home again, and the session has ended once more: both addresses are known for one NAS
@@ -558,7 +566,7 @@ final class AddressChangeTests: XCTestCase {
         session.changeServer()
         try await session.connect(to: "home.lan")
         try await signIn(to: session)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
     }
 
     /// Nobody's photos go to another NAS than the one they turned the backup on for.
@@ -580,7 +588,7 @@ final class AddressChangeTests: XCTestCase {
             try await session.connect(to: address)
             try await signIn(to: session)
             XCTAssertEqual(PhotoBackup.shared.who, account)
-            XCTAssertEqual(PhotoBackup.shared.isOn, account == who)
+            XCTAssertEqual(PhotoBackup.shared.isOn, !ThisDevice.isMac && account == who)
         }
     }
 
@@ -611,7 +619,7 @@ final class AddressChangeTests: XCTestCase {
         try await session.connect(to: "away.lan", despite: [.sameNAS])
         try await signIn(to: session)
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
 
         // Something is kept for that one, so it's another
         let two = FakeApp(for: self)
@@ -647,7 +655,7 @@ final class AddressChangeTests: XCTestCase {
             asks = await doubt { try await session.connect(to: address) }
             XCTAssertNil(asks, address)
             try await signIn(to: session)
-            XCTAssertEqual(PhotoBackup.shared.isOn, address == "home.lan")
+            XCTAssertEqual(PhotoBackup.shared.isOn, !ThisDevice.isMac && address == "home.lan")
         }
     }
 
@@ -673,7 +681,7 @@ final class AddressChangeTests: XCTestCase {
         XCTAssertEqual(session.address, "https://home.lan")
         try await signIn(to: session)
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
     }
 
     /// The app takes itself for signed in and is given the other address, where the NAS says that the session is over. Nobody

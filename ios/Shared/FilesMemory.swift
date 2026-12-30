@@ -384,9 +384,16 @@ final class NamesAwaited: Sendable {
 
     private let isOn = OSAllocatedUnfairLock(initialState: false)
 
+    #if os(iOS)
+    nonisolated static var fromTheSystem: Time { { ProcessInfo.processInfo.performExpiringActivity(withReason: "New folders wait for their name", using: $0) } }
+    #else
+    /// A Mac doesn't put the app to sleep, so there's no time to ask for. The work blocks while it waits: a thread of its own.
+    nonisolated static var fromTheSystem: Time { { work in Thread.detachNewThread { work(false) } } }
+    #endif
+
     /// Once is enough, for however many folders wait. `ask` has iOS come with them again.
     func start(_ unnamed: FoldersUnnamed = .init(),
-               time: Time = { ProcessInfo.processInfo.performExpiringActivity(withReason: "New folders wait for their name", using: $0) },
+               time: Time = fromTheSystem,
                ask: @escaping @Sendable () -> Void) {
         guard isOn.withLock({ isOn in defer { isOn = true }; return !isOn }) else { return }
         let end = DispatchSemaphore(value: 0)

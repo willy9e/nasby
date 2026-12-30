@@ -14,13 +14,14 @@ struct CardDivider: View {
 
 extension View {
     /// A row on a card: room around it, the whole width tappable, a chevron when it leads somewhere.
-    func cardRow(chevron: Bool = false, tight: Bool = false) -> some View {
+    /// `thin` is a Mac's row of one line.
+    func cardRow(chevron: Bool = false, tight: Bool = false, thin: Bool = false) -> some View {
         HStack(spacing: 8) {
             self.frame(maxWidth: .infinity, alignment: .leading)
             if chevron { Chevron() }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, tight ? 7 : 10)
+        .padding(.vertical, thin ? 4 : tight ? 7 : 10)
         .contentShape(Rectangle())
     }
 }
@@ -32,7 +33,14 @@ struct Chevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.muted.opacity(0.7))
             .accessibilityHidden(true)
+            .preference(key: DrawsChevron.self, value: true)
     }
+}
+
+/// Says that there's an arrow already, to what would draw one itself.
+struct DrawsChevron: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// An icon on a small tinted square.
@@ -260,10 +268,17 @@ struct TitledCard<Link: Hashable, Content: View>: View {
     /// Something on it needs looking at: its edge says so.
     var warn = false
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.isWebCard) private var isWeb
+    #else
+    private var isWeb: Bool { false }
+    #endif
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
-        let edge = Space.edge, gap: CGFloat = Space.shared.isTight ? 9 : 12
+        // The web app's card: 20 above and below what's on it, 22 at the sides
+        let edge: CGFloat = isWeb ? 20 : Space.edge, sides: CGFloat = isWeb ? 22 : Space.edge
+        let gap: CGFloat = Space.shared.isTight && !isWeb ? 9 : 12
         VStack(alignment: .leading, spacing: gap) {
             if let to {
                 // The name is the way to the page behind the card, and a line of small type is too
@@ -279,15 +294,16 @@ struct TitledCard<Link: Hashable, Content: View>: View {
             }
             content
         }
-        .padding(edge)
+        .padding(.vertical, edge)
+        .padding(.horizontal, sides)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(0.5) : Theme.line.opacity(0.7)))
+        .overlay(shape.strokeBorder(warn ? Theme.warn.opacity(isWeb ? 0.45 : 0.5) : Theme.line.opacity(isWeb ? 1 : 0.7)))
     }
 
     private func head(leads: Bool) -> some View {
-        let name = Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        let name = Text(title).font(isWeb ? .system(size: 16, weight: .semibold) : .subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
         return HStack(spacing: 6) {
             if let state {
                 Upkeep.NameAndChips { name } chips: {
@@ -299,7 +315,13 @@ struct TitledCard<Link: Hashable, Content: View>: View {
                 Spacer(minLength: 8)
                 if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
             }
-            if leads { Chevron() }
+            if leads {
+                if isWeb {
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                } else {
+                    Chevron()
+                }
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -603,8 +625,12 @@ extension GeometryProxy {
     var foldAcross: ClosedRange<CGFloat>? { division.flatMap { Fold.across($0, in: size) } }
 
     private var division: CGRect? {
+        #if os(iOS)
         guard #available(iOS 27.1, *) else { return nil }
         return reservedRegions(kind: .division).first(where: \.isActive)?.frame
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -657,6 +683,7 @@ extension AskingButton where Label == Text {
     }
 }
 
+#if os(iOS)
 /// Where something of SwiftUI's is among iOS's own views, for what only those can say. A `ViewFinder` with it goes in its
 /// background.
 @MainActor final class ViewSpot {
@@ -707,6 +734,7 @@ struct ViewFinder: UIViewRepresentable {
     /// Puts it away, whoever types where.
     static func away() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
+#endif
 
 /// See `keepsChanges`.
 private struct KeepsChanges: ViewModifier {
@@ -934,6 +962,7 @@ struct ChoiceMenu<Choices: View>: View {
                         .padding(.vertical, Self.reach)
                         .contentShape(Rectangle())
                 }
+                .wholeLabel()
                 .padding(.vertical, -Self.reach)
             }
         }

@@ -23,7 +23,7 @@ struct Said: Equatable {
     /// Long enough to read: four seconds, as the web app gives its longer ones, up to eight. With
     /// somewhere to go, six at least, and long enough to be found when it's heard and not seen.
     @MainActor var seconds: Double {
-        if to != nil, UIAccessibility.isVoiceOverRunning { return 30 }
+        if to != nil, Spoken.isVoiceOverOn { return 30 }
         return min(8, max(to == nil ? 4 : 6, Double(words.count) / 14))
     }
 }

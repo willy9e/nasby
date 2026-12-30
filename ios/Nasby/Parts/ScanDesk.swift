@@ -113,10 +113,12 @@ final class ScanDesk: Identifiable {
     /// As many as the NAS puts in one PDF.
     static let most = 60
 
+    #if os(iOS)
     /// Takes in what the camera found.
     func take(_ taken: VNDocumentCameraScan) async throws {
         try await take(taken.pageCount) { taken.imageOfPage(at: $0) }
     }
+    #endif
 
     /// One page at a time: twenty of them at once are more than the app may hold. One that can't be kept
     /// doesn't take the others with it.

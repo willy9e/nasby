@@ -31,6 +31,20 @@ struct HomeView: View {
     /// What's gone on with from "Carry on".
     @State private var desk = GoingDesk()
     @State private var problem: String?
+    #if os(macOS)
+    @Environment(\.macShell) private var shell
+    // A Mac's Home has the cards of the account's Home, as the web page does
+    @AccountOption("home.cards") private var cardOrder: [String]
+    @AccountOption("home.hidden") private var cardsOut: [String]
+    @AccountOption("home.recent") private var recentCount: Int
+    private var shownCards: [HomeCard] { MacHomeCards.shown(order: cardOrder, hidden: cardsOut) }
+    /// The ones that aren't there aren't asked for either; the iPhone's own never are.
+    private var hiddenCards: Set<HomeCard> { Set(cardsOut.compactMap(HomeCard.init(rawValue:))).union([.going, .photos, .shortcuts]) }
+    #else
+    private var shownCards: [HomeCard] { prefs.shown }
+    private var hiddenCards: Set<HomeCard> { prefs.hidden }
+    private var recentCount: Int { prefs.recent }
+    #endif
 
     struct Home {
         var due: [Due]
@@ -56,32 +70,49 @@ struct HomeView: View {
     /// Room for the first letters of a file's name, whatever size the type is.
     @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 64
     private var edge: CGFloat { Space.edge }
+    #if os(macOS)
+    private var gap: CGFloat { MacWeb.gap }
+    #else
     private var gap: CGFloat { Space.gap }
+    #endif
 
     var body: some View {
         LoadedView(state: home, retry: loadAll) { home in
-            let cards = prefs.shown.filter { has($0, home) }
+            let cards = shownCards.filter { has($0, home) }
             // Review leads the page while something waits, unless it was moved down among the cards. That goes by
             // the order that was chosen: a card that has nothing to show today is still above it.
-            let leads = home.review.total > 0 && prefs.shown.first(where: gets) == .review
+            let leads = home.review.total > 0 && shownCards.first(where: gets) == .review
             let needs = NeedsYou.rows(hold: hold != nil, leads: leads, locked: locked.count)
             ScrollView {
                 VStack(alignment: .leading, spacing: gap) {
                     SetUpCard()
                     if !needs.isEmpty {
+                        #if os(macOS)
+                        MacNeedsYou(rows: needs, hold: hold, review: home.review, locked: locked, carryingOn: carryingOn,
+                                    skipping: skipping, me: session.config?.me, carryOn: carryOn, skip: skipLocked)
+                        #else
                         NeedsYou(rows: needs, hold: hold, review: home.review, locked: locked, carryingOn: carryingOn,
                                  skipping: skipping, me: session.config?.me, carryOn: carryOn, skip: skipLocked)
+                        #endif
                     }
                     BackupNotice()
                     UpdatePieces.Out()
                     // As the web app lays it out: side by side once there's room (an iPhone on its
                     // side, a foldable's inner screen), with what's new running the full width.
+                    #if os(macOS)
+                    // As the web app's: one grid of equal columns, and under it what's new across the page
+                    WebGrid {
+                        ForEach(cards.filter { $0 != .recent && !($0 == .review && leads) }) { card(for: $0, home) }
+                    }
+                    if cards.contains(.recent) { card(for: .recent, home) }
+                    #else
                     FoldedCards {
                         // While something waits and Review leads, it's a row on the card above, not a card here
                         ForEach(cards.filter { !($0 == .review && leads) }) { one in
                             card(for: one, home).spansColumns(one == .recent ? .max : 1)
                         }
                     }
+                    #endif
                     PageLink { HomeCardsView() } label: {
                         Label("Customize Home", systemImage: "slider.horizontal.3").font(.footnote.weight(.medium))
                             .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
@@ -89,10 +120,17 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("customizeHomeHere")
                 }
+                #if os(macOS)
+                .padding(.horizontal, MacWeb.edge)
+                .padding(.top, 18)
+                .padding(.bottom, 40)
+                .environment(\.isWebCard, true)
+                #else
                 .padding(.horizontal, edge)
                 .padding(.top, 4)
                 .padding(.bottom, 28)
                 .pageWidth()
+                #endif
             }
             .pulledDown(itself: true) {
                 // Who this is and what they chose first: which cards there are goes by it
@@ -102,17 +140,33 @@ struct HomeView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Home")
+        #if os(macOS)
+        .toolbar(removing: .title)
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The page's buttons are one block, and the greeting stands right beside it, where a page's name does. "Home"
             // is still what the back button calls it.
+            #if os(iOS)
             ToolbarItem(placement: .topBarLeading) { HomeBlock(adding: $adding) }
             ToolbarItem(placement: .principal) {
                 HomeHeading(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
                     .id(Space.shared.bar)            // see `PageBar`: iOS measures it once
             }
+            #else
+            // The web app's bar: the greeting at the left, and at the right search and who's signed in
+            ToolbarItem(placement: .navigation) {
+                MacGreeting(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
+            }
+            .bare()
+            pushApart()
+            MacTopActions(shell: shell, name: session.config?.me.firstName)
+            #endif
         }
         .addSheets($adding, folder: session.ownPlaceToAdd)
+        #if os(macOS)
+        .focusedSceneValue(\.macUpload, session.placeToAdd(session.config?.inbox ?? "your NAS") == nil ? nil : MacAction { adding = .files })
+        #endif
         .task(id: scenePhase) {
             // Left open overnight, it would still wish a good evening at breakfast
             while scenePhase == .active, !Task.isCancelled {
@@ -127,7 +181,7 @@ struct HomeView: View {
         // folder's own page, opened from here, leaves word of what was done as it closes.
         .follows(.of(.review, session), by: String(dueDays), problem: $problem, said: $said) { await load() }
         .task(id: Beside(addons: addons, runsIt: me?.runsIt == true, mayEdit: me?.mayEverywhere(.organize) == true, asks: asks,
-                         tellsSpace: !prefs.hidden.contains(.storage))) {
+                         tellsSpace: !hiddenCards.contains(.storage))) {
             async let held: Void = askAboutHold()
             async let waiting: Void = askAboutLocked()
             async let taken: Void = askAboutSpace()
@@ -166,8 +220,8 @@ struct HomeView: View {
         case .due: Page.due.isOpen(to: me)
         case .going: !home.going.isEmpty && Page.library.isOffered(by: session.config)
         case .photos: !photos(in: home).isEmpty
-        case .shortcuts: !shortcuts.isEmpty
-        case .recent: prefs.recent > 0
+        case .shortcuts: !shortcuts.isEmpty && !ThisDevice.isMac        // the sidebar has them all
+        case .recent: recentCount > 0
         case .storage: home.sidebar != nil
         case .addons: !addonCards.isEmpty
         }
@@ -180,7 +234,7 @@ struct HomeView: View {
         case .due: Page.due.isOpen(to: me)
         case .going: Page.library.isOffered(by: session.config)
         case .photos: Page.photos.isOpen(to: me)
-        case .recent: prefs.recent > 0
+        case .recent: recentCount > 0
         case .storage: me?.isLimited != true
         case .shortcuts, .addons: true
         }
@@ -189,7 +243,7 @@ struct HomeView: View {
     /// The add-ons to ask for a card. They share one place among Home's cards, so they're moved and hidden
     /// together; each by itself is left out in the account's options. None are asked while it's hidden.
     private var addons: [String] {
-        prefs.hidden.contains(.addons) ? [] : AddonCard.wanted(on: session.config, hiding: quietAddons)
+        hiddenCards.contains(.addons) ? [] : AddonCard.wanted(on: session.config, hiding: quietAddons)
     }
 
     private var addonCards: [AddonCard] { addons.compactMap { heard[$0] } }
@@ -205,7 +259,7 @@ struct HomeView: View {
         case .going: goingCard(home.going)
         case .photos: photosCard(photos(in: home))
         case .shortcuts: shortcutsCard
-        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) && Self.isNews($0) }.prefix(prefs.recent)))
+        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) && Self.isNews($0) }.prefix(recentCount)))
         case .storage:
             if let side = home.sidebar {
                 StorageCard(side: side, drives: home.drives, integrity: home.integrity, space: space, leads: Page.status.isOpen(to: me))
@@ -342,7 +396,11 @@ struct HomeView: View {
 
     private func recentCard(_ items: [Item]) -> some View {
         // Three across an iPhone held upright, and two with very large type
-        let least = min(150, max(96, nameWidth))
+        #if os(macOS)
+        let least: CGFloat = 110, lines = 1          // .hthumbs: squares of at least 110, a name of one line under each
+        #else
+        let least = min(150, max(96, nameWidth)), lines = typeSize.isAccessibilitySize ? 3 : 2
+        #endif
         return TitledCard(title: "Recently added", to: Route.search(SearchQuery(sort: .newest))) {
             if items.isEmpty {
                 CardEmpty(icon: "folder", text: "Nothing indexed yet. Nasby looks for new files every few minutes.")
@@ -353,7 +411,7 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 ItemThumb(item: item, size: nil)
                                 Text(item.displayName).font(.caption).foregroundStyle(Theme.ink)
-                                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: false).multilineTextAlignment(.leading)
+                                    .lineLimit(lines, reservesSpace: false).multilineTextAlignment(.leading)
                             }
                             .contentShape(Rectangle())
                             .accessibilityElement(children: .combine)
@@ -423,7 +481,7 @@ struct HomeView: View {
 
     /// Asks what takes the space, which is for whoever runs the NAS.
     private func askAboutSpace() async {
-        guard me?.runsIt == true, !prefs.hidden.contains(.storage) else { return space = [] }
+        guard me?.runsIt == true, !hiddenCards.contains(.storage) else { return space = [] }
         guard await session.isBack(), let client = session.client else { return }
         let mine = asks
         do {
@@ -494,7 +552,7 @@ struct HomeView: View {
     private func load() async {
         let days = dueDays
         // A card that's switched off isn't asked for
-        let hidden = prefs.hidden
+        let hidden = hiddenCards
         await session.load($home, round: $round) { c in
             // Read in here: when the app was opened without the NAS, who this is comes in as the
             // NAS is found again, which `load` waits for first
@@ -923,7 +981,11 @@ private struct StorageCard: View {
     var body: some View {
         TitledCard(title: "Storage & backups", to: leads ? Page.status.route : nil, warn: ailing > 0 || damaged > 0 || unchecked) {
             VStack(alignment: .leading, spacing: 12) {
+                #if os(macOS)
+                MacSpace(shares: space, disk: side.disk.flatMap { $0.total > 0 ? $0 : nil })
+                #else
                 SpaceBar(shares: space, disk: side.disk.flatMap { $0.total > 0 ? $0 : nil })
+                #endif
                 line(side.backup.isBad ? "icloud.slash" : "icloud") {
                     Text(side.backup.label).foregroundStyle(side.backup.isBad ? Theme.warn : Theme.ink)
                     Spacer(minLength: 6)

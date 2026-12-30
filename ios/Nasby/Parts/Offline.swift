@@ -512,7 +512,7 @@ struct OfflineView: View {
                 Section {
                     ForEach(list) { one in row(one) }
                 } footer: {
-                    Text("Hold a file to remove its copy here; it stays on the NAS. Pull down to fetch again what changed there."
+                    Text("\(ThisDevice.Hold) a file to remove its copy here; it stays on the NAS. \(ThisDevice.PullDown) to fetch again what changed there."
                          + (list.contains(where: \.gone) ? "\n\nA file that's no longer found there may have been deleted, or renamed or moved without Nasby. Its copy stays until you remove it." : ""))
                 }
             }
