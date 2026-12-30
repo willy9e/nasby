@@ -599,9 +599,9 @@ def test_a_small_picture_a_browser_kept_isnt_shown_for_another_file_after_a_rest
     kept = cl.get(f"/api/thumb/{pic}")
     assert kept.status_code == 200 and kept.headers["cache-control"] == "private, max-age=604800"
     assert [v.strip().lower() for v in kept.headers["vary"].split(",")] == ["cookie"]
-    # A restore puts the whole database of the backup in this one's place, sign-ins and all: it carries none over
+    # A restore puts the whole database of the backup in this one's place and ends the sign-ins that one had: it carries none over
     with open(os.path.join(ROOT, "backup", "backup.sh"), encoding="utf-8") as f:
-        assert "sessions" not in f.read()
+        assert "INSERT INTO sessions" not in f.read()
     before = cl.cookies.get(auth.COOKIE)
     assert before and [r["n"] for r in _rows("SELECT count(*) AS n FROM sessions")] == [1]
     _rows("DELETE FROM sessions RETURNING 1")                               # the other NAS never knew this browser

@@ -1880,6 +1880,7 @@ class MoveState(TypedDict):
     went_back: bool                # somebody has: what's kept is the backup that was restored
     uploaded: bool
     data_root: str
+    ends_access: bool              # a restore here ends sign-ins and keys: the app, newer or older than this NAS, says so only then
 
 
 class LibCard(TypedDict):

@@ -482,6 +482,11 @@ def _checks(rel_folder: str, name: str, is_folder: bool) -> str:
     files._not_ours(there)
     with db.connect() as c:
         files._no_lock_left(c, there)           # nothing takes the name of a locked folder that's gone, as with a new folder
+        if rel:
+            def away() -> None:
+                accounts.need("add", there)
+                raise HTTPException(409, AWAY)
+            files._guard(c, rel, missing=away)
         files._guard(c, there)
         files._not_the_nas(c, there, folder=is_folder)
         accounts.need("add", there)

@@ -568,9 +568,9 @@ def test_what_isnt_there_for_an_account_isnt_put_in_an_album_or_shared_by_it(cl)
     assert [i["id"] for i in bobs.get(f"/api/albums/{aid}").json()["items"]] == [lake]
     _file("Apart/IDs/passport.txt")
     assert cl.post("/api/locked", json={"path": "Apart/IDs"}).status_code == 200
-    for who in (cl, teens):
+    for who, said in ((cl, "Locked folders can't be shared"), (teens, "Pick a folder inside Nasby")):      # as of a missing one
         r = who.post("/api/shared/folders", json={"path": "Apart/IDs", "users": [bob]})
-        assert (r.status_code, r.json()["detail"]) == (400, "Locked folders can't be shared")
+        assert (r.status_code, r.json()["detail"]) == (400, said)
     assert bobs.get("/api/shared").json()["folders"] == [] and cl.post("/api/shared/folders", json={"path": "Apart", "users": [bob]}).status_code == 200
 
 

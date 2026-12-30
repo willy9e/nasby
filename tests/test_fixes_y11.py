@@ -274,11 +274,11 @@ def _nobody_gets_at_the_vault(cl, ed, *ways_in):
     """Vault is locked, and stays so after a scan: nothing of it is listed or found, and no way leads into it."""
     for _ in range(2):
         assert cl.get("/api/locked").json()["folders"] == ["Vault"] and _listed() == ["In/note.txt"]
-        for who in (cl, ed):
+        for who, said in ((cl, "That's in a locked folder"), (ed, "Upload into an existing folder")):      # to ed it isn't there
             assert who.get("/api/search", params={"q": "plans"}).json()["results"] == []
             for path in ("Vault", *ways_in):
                 r = who.post("/api/fs/upload", params={"path": path, "name": "new.txt"}, content=b"x")
-                assert (r.status_code, r.json()["detail"]) == (400, "That's in a locked folder"), path
+                assert (r.status_code, r.json()["detail"]) == (400, said), path
         assert ed.get("/api/browse", params={"path": "Vault"}).json()["missing"] is True
         _scan()
 
@@ -472,7 +472,8 @@ def test_sharing_by_the_address_of_a_link_tells_and_gives_no_more_than_by_the_fo
     ways = {"by a link": lambda who, f: who.post("/api/shares", json={"path": f}),
             "with an account": lambda who, f: who.post("/api/shared/folders", json={"path": f, "users": [dad]})}
     locked, none = (400, "Locked folders can't be shared"), (404, "not found")
-    asked = [(way, *no) for way in ways for no in ((cl, "Short", locked), (ed, "Short", locked), (ed, "Dads", none), (ed, "Kept", none))]
+    missing = (400, "Pick a folder inside Nasby")          # what all but the owner read of a locked one
+    asked = [(way, *no) for way in ways for no in ((cl, "Short", locked), (ed, "Short", missing), (ed, "Dads", none), (ed, "Kept", none))]
     for way, who, name, no in [*asked, *(("with an account", kept, name, none) for name in inside)]:        # one kept to some folders makes no links
         for path in (f"In/{name}", f"In/{name}/{inside[name]}", f"In/{name}/Nothing"):
             r = ways[way](who, path)

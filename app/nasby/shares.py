@@ -72,7 +72,9 @@ def make(request: Request, body: dict = Body(...)):
         (accounts.check_whole if is_dir else accounts.check_path)(path)
         accounts.check_own(path)
         if locked.is_locked(c, path):
-            raise HTTPException(400, "Locked folders can't be shared")
+            if not is_dir and not accounts.is_owner():
+                raise HTTPException(404, "no such file")
+            raise files._not_shared()
         if is_dir:
             files.check_shared(c, path)
             if not os.path.isdir(os.path.join(config.DATA_ROOT, path)):       # last: it would tell of folders this account may not see

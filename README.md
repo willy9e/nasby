@@ -250,6 +250,11 @@ know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last 
 Settings → Backups → Move to a new NAS lists the backups on this NAS, each with **Put back**. What
 Nasby has now is kept, so you can go back to it. Backups from before 0.40.0 are called `onenas-<date>.dump` and are restored the same way.
 
+A backup doesn't bring back access that has ended since it was made. After a restore, and after going back, everyone signs in
+again on every device, Shortcuts that send files from a phone and assistants have to be added again, and share and upload
+links that were turned off stay off. If what was there can't be read, every share and upload link is turned off. Passwords,
+accounts and what they may do are as they were on the backup's day, so look them over in Settings → Accounts.
+
 If you can't get to that page, ask the backup service for it yourself, with the name the backup has in
 `backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
@@ -596,7 +601,7 @@ others for something without you having connected them. Like every website, they
 | The list of add-ons | GitHub | When you open Add-ons | Don't open it |
 | Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
 | Notifications in a browser you turned them on in | The browser's push service: Google, Mozilla, Apple or Microsoft. It learns that browser's push address, and the time and size of each message. The message itself is encrypted for the browser | When Nasby has an alert for you | Remove the browser with × under Settings → Notifications → Your devices |
-| Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and keeps nothing; Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
+| Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and writes nothing down (to stop floods it counts, in memory and briefly, the addresses and tokens it has just seen); Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
 
 App notifications go through the relay named in Settings → Notifications, **Relay for the iPhone and iPad app** (only the owner sees it). Leave it empty and the app gets none, and nothing goes there. Until it has been saved there, it is `PUSH_RELAY` from `.env`, or `https://push.nasby.app` when that line is blank or missing.
 

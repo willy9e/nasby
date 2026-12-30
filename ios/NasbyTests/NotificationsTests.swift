@@ -189,6 +189,18 @@ final class NotificationsTests: XCTestCase {
         }
     }
 
+    /// A browser keeps its globe; an iPad gets the iPad's picture, an iPhone or a nameless app the iPhone's.
+    func testADeviceGetsItsOwnPicture() throws {
+        func device(_ kind: String, _ name: String) throws -> PushDevices.Row {
+            let list: PushDevices = try NasbyClient.decode(Data(#"{"relay": true, "devices": [{"id": 1, "kind": "\#(kind)", "name": "\#(name)", "here": false}]}"#.utf8))
+            return try XCTUnwrap(list.devices.first)
+        }
+        XCTAssertEqual(NotificationsView.icon(try device("apns", "iPad")), "ipad")
+        XCTAssertEqual(NotificationsView.icon(try device("apns", "iPhone")), "iphone")
+        XCTAssertEqual(NotificationsView.icon(try device("apns", "")), "iphone")
+        XCTAssertEqual(NotificationsView.icon(try device("web", "Safari on iPad")), "globe")
+    }
+
     func testATapIsHeldUntilItsTaken() {
         let pushes = pushes()
         pushes.tapped("#/settings/alerts")

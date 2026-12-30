@@ -56,9 +56,11 @@ def make(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "A link lasts 1 to 365 days and takes up to 200 GB")
     title = (str(body.get("title") or "").strip() or "Send files")[:120]
     token = secrets.token_urlsafe(32)
+    def not_one() -> None:
+        raise HTTPException(400, "Pick a folder inside Nasby")
     with db.connect() as c:
-        if not os.path.isdir(files._into(c, folder)):
-            raise HTTPException(400, "Pick a folder inside Nasby")
+        if not os.path.isdir(files._into(c, folder, missing=not_one)):
+            not_one()
         r = c.execute("""INSERT INTO upload_links (token, folder, title, note, ask_name, max_bytes, expires_at, created_by)
                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, folder, title, expires_at""",
                       (token, folder, title, str(body.get("note") or "")[:500], body.get("ask_name", True) is not False, mb << 20,
@@ -169,9 +171,13 @@ async def receive(token: str, request: Request, name: str = Query(...), who: str
                 there = os.path.join(config.DATA_ROOT, link["folder"])
                 if not os.path.isdir(there):
                     files._its_there(c, os.path.realpath(there))        # gone with its drive, it's back once that is
+                gone = HTTPException(409, "The folder this link points to isn't there any more")
                 if not os.path.isdir(there) or not _reaches(link["maker"], rel):
-                    raise HTTPException(409, "The folder this link points to isn't there any more")
-                full = files._comes_into(c, rel)
+                    raise gone
+                try:
+                    full = files._comes_into(c, rel)
+                except files.Locked:        # whoever has the link isn't the owner, whatever the request counts as
+                    raise gone from None
             fname = files._name(name.translate(organize.UNSEEN))
             files._fits(there, fname)           # said now, not after all of the file has been sent
             with files._disk():

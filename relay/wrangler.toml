@@ -9,5 +9,20 @@ routes = [{ pattern = "push.nasby.app", custom_domain = true }]
 [vars]
 APNS_TOPIC = "app.nasby.ios"
 
+# Cloudflare's own counters, the same limits as in worker.js. They need Wrangler 4.36.0 or newer and don't show in the dashboard.
+[[ratelimits]]
+name = "SENDER_LIMIT"
+namespace_id = "1001"
+[ratelimits.simple]
+limit = 120
+period = 60
+
+[[ratelimits]]
+name = "DEVICE_LIMIT"
+namespace_id = "1002"
+[ratelimits.simple]
+limit = 20
+period = 60
+
 [observability]
 enabled = false

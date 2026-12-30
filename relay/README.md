@@ -12,13 +12,31 @@ lives here, in one small Cloudflare Worker at `push.nasby.app`. A NAS asks the r
 
 ## What it isn't given
 
-File names, folder names, accounts, passwords, or the key to the message. It stores nothing and writes no log of what it gets.
+File names, folder names, accounts, passwords, or the key to the message. It writes nothing down and keeps no log of what it gets.
+To stop floods it counts, in memory only, how often each internet address has sent and each device's code has been sent to.
+A count is forgotten with the first request after its minute is over, or when Cloudflare drops that copy of the Worker.
 Apple receives the device's code, the words "Nasby / Something new on your NAS", and the encrypted message.
+
+## Limits
+
+- One internet address (for IPv6, one /64, which is one household) may send 120 messages a minute.
+- One device may be sent 20 messages a minute.
+
+More than that is answered with status 429 and a sentence, and Apple isn't asked. The NAS shows it as that device not
+getting the message.
+
+The Worker counts this itself, so it also works when pasted into the dashboard. Each running copy of the Worker counts on
+its own, so the real number can be higher. A deploy with Wrangler (4.36.0 or newer) also sets up Cloudflare's own rate
+limit counters from `wrangler.toml`, which count across the copies in one Cloudflare location, approximately.
 
 ## What it doesn't stop
 
-It asks nobody who they are. Someone who has a device's code could make that device show "Something new on your NAS".
-They could not put their own words there.
+It asks nobody who they are. Someone who has a device's code could make that device show "Something new on your NAS", up to
+the limits above, over and over. They could not put their own words there.
+
+The free plan answers 100,000 requests a day (counted from midnight UTC), then shows error 1027 and no notification gets
+through. A refusal by the Worker still uses up one of them. The rule below stops the fastest floods, but someone who stays
+just under it, or comes from many addresses, can still use up the day.
 
 ## Putting it on Cloudflare
 
@@ -34,6 +52,15 @@ Key ID and your Team ID.
    - `APNS_TEAM_ID`: the Team ID
 4. In **Settings**, under **Domains & Routes**, add a **Custom domain**: `push.nasby.app`. Turn the `workers.dev` address off.
 5. In **Settings**, under **Observability**, make sure logs are off.
+6. Add the one rate limiting rule the free plan has, which is meant to turn a flood away before it reaches the Worker. Open
+   the `nasby.app` domain, then **Security rules**, **Create rule**, **Rate limiting rules**, and set:
+   - **Rule name**: `Relay flood`
+   - **Field** `URI Path`, **Operator** `equals`, **Value** `/v1/send`
+   - **With the same characteristics**: IP
+   - **When rate exceeds**: 50 requests per 10 seconds
+   - **Choose action**: *Block*, **Duration**: 10 seconds
+
+   Then press **Deploy**.
 
 Never put the key or the two IDs into a file in this repository.
 
@@ -47,7 +74,9 @@ curl -X POST https://push.nasby.app/v1/send -d '[]'
 ## Not verified
 
 - That Cloudflare reaches Apple over HTTP/2, which Apple demands. It shows at the first real notification.
-- The relay has only been tried with a stand-in for Apple, never on Cloudflare.
+- The relay has only been tried with a stand-in for Apple, never on Cloudflare. Neither have the limits.
+- That what the rate limiting rule blocks doesn't count against the 100,000 a day: Cloudflare's documentation doesn't say.
+- That the `wrangler.toml` counters work on the free plan: the documentation doesn't name the plan.
 - The names of the dashboard's buttons are from memory and Cloudflare moves them now and then.
 
 ## Checking the code

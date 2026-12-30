@@ -137,8 +137,10 @@ def add(conn, body):
     # since scans pass those by, and in the Trash's folder cleared away with it. Asked when a drive is added: one that's
     # on the list goes on as it did.
     from . import files
+    def not_yours() -> None:
+        raise HTTPException(403, "Your account can't put files there")
     try:
-        files._into(conn, dest)
+        files._into(conn, dest, missing=not_yours)
     except HTTPException as e:
         raise CloudError(f"The NAS folder can't be {dest}. {e.detail}")
     tok = parse_token(body.get("token"))

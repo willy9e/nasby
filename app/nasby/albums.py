@@ -11,13 +11,14 @@
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from psycopg.types.json import Jsonb
 
-from . import accounts, db, delivery, files, locked, organize, scanner, sensitive, thumbs
+from . import accounts, config, db, delivery, files, locked, organize, scanner, sensitive, thumbs
 from .routes.common import _ids, _live_pairs
 
 router = APIRouter()
@@ -409,8 +410,10 @@ def share_folder(body: dict = Body(...)):
     uid = my_id()
     with db.connect() as c:
         if locked.is_locked(c, path):
-            raise HTTPException(400, "Locked folders can't be shared")
+            raise files._not_shared()
         files.check_shared(c, path)
+        if not os.path.isdir(os.path.join(config.DATA_ROOT, path)):       # last, as for a link (shares.make)
+            raise HTTPException(400, "Pick a folder inside Nasby")
         valid = {r["id"] for r in c.execute(f"SELECT id FROM users WHERE id = ANY(%s) AND {accounts.live_sql()}", (list(users),))}
         valid.discard(uid if uid is not None else -1)
         for u in valid:         # what the owner has shared stays the owner's: it would end with the account of whoever shares it once more

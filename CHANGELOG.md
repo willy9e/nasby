@@ -5,6 +5,15 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.44.1 - 2026-12-30
+
+### Repaired
+- Privacy: only the owner is told that a folder is locked. For Admins and everybody else a share link, an upload link, a move, an upload, a rule or an automation answers as if that folder weren't there. Sharing a folder that isn't there with accounts is refused now, for the owner too.
+- Putting a backup back, or going back from one, no longer lets anyone in whose access has ended since: everyone signs in again, links that were turned off stay off, and Shortcuts that send files from a phone and assistants have to be added again. Nasby says so before and after.
+- Wrong passwords tried slowly, one every few minutes or hours, raise an alert too: one for each run of tries on an account, at the third.
+- The relay for app notifications takes 120 messages a minute from one address and 20 for one phone, so nobody can keep a phone ringing.
+- iPhone and iPad app: an iPad has an iPad's icon among the devices that get notifications.
+
 ## 0.44.0 - 2026-12-29
 
 - Notifications in your browser: Nasby asks once, and only on an https address (Remote access gives one). They arrive even with the tab closed.

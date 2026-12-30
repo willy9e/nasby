@@ -10,6 +10,7 @@ The intake container does the work (the only background one that may write to yo
 from __future__ import annotations
 
 import logging
+import os
 import posixpath
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -28,6 +29,39 @@ EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------- what one looks like
+def _not_into_locked(conn, folder: str) -> None:
+    """Refuses all but the owner a target whose files would end up in a locked folder: by its name, by a link, or once
+    {year} and {month} are filled in (every year and month that's there, on the disk or among the locked folders). An
+    automation moves files in there by itself, which only the owner may set up. In the words of a folder the account may
+    not use: to it a locked one isn't there."""
+    if accounts.is_owner() or not (shut := [*locked.folders(conn), *scanner.locked_roads(conn)]):
+        return
+    from . import files
+    places = [""]
+    for n, part in enumerate(folder.split("/")):
+        if "{year}" not in part and "{month}" not in part:
+            places = [posixpath.join(at, part) for at in places]
+            continue
+        like = re.compile(re.escape(part).replace(re.escape("{year}"), r"\d{4}").replace(re.escape("{month}"), r"\d{2}"), re.IGNORECASE)
+        today = date.today()
+        names = {part.replace("{year}", f"{today:%Y}").replace("{month}", f"{today:%m}"), *(f.split("/")[n] for f in shut if f.count("/") >= n)}
+        found = []
+        for at in places:
+            try:
+                there = os.listdir(os.path.join(config.DATA_ROOT, at))
+            except OSError:
+                there = []
+            found += [posixpath.join(at, name) for name in names.union(there) if like.fullmatch(name)]
+        places = found
+    for at in places:
+        try:
+            files._guard(conn, posixpath.join(at, "x"))
+        except files.Locked:
+            raise HTTPException(404, "not found") from None
+        except HTTPException:                   # anything else is said as it is to everybody (_clean)
+            pass
+
+
 def _clean(body: dict[str, Any], kept: tuple[str, ...] = ()) -> tuple[str, bool, dict[str, Any], dict[str, Any]]:      # kept: the folders it has already
     m, a = body.get("match") or {}, body.get("actions") or {}
     looks = str(m.get("folder") or "")
@@ -52,6 +86,8 @@ def _clean(body: dict[str, Any], kept: tuple[str, ...] = ()) -> tuple[str, bool,
             with db.connect() as c:
                 if why := organize.refused(c, posixpath.join(folder, "x"), itself=True) or organize.cant_make(c, folder):
                     raise HTTPException(400, why)
+        with db.connect() as c:
+            _not_into_locked(c, folder)
         act.update(folder=folder, review=bool(a.get("review")))
     for cat in (match["category"], a.get("category")):
         if cat and cat not in config.CATEGORIES:
@@ -159,6 +195,11 @@ def _make_way(conn, it: dict[str, Any], taken: list[dict[str, Any]]) -> None:
         raise Later()
 
 
+# Said of a run whose folder is locked, and what all but the owner read there instead: to them a locked folder isn't there
+LOCKED = "that folder is locked, and Review can't put anything there"
+UNUSABLE = "nothing can be put in that folder"
+
+
 def _why_not(conn, act: dict[str, Any], it: dict[str, Any], target: str, to: str | None) -> str:
     """What stood in the way of a move that organize.propose didn't suggest."""
     if why := organize.missing(target):
@@ -166,7 +207,7 @@ def _why_not(conn, act: dict[str, Any], it: dict[str, Any], target: str, to: str
     if not to:                                    # what it lies in has gone since: a folder in there would be made, that one isn't
         return organize.not_there(target.split("/")[0])
     if act.get("review") and locked.is_locked(conn, target):
-        return "that folder is locked, and Review can't put anything there"
+        return LOCKED
     if why := organize.refused(conn, posixpath.join(target, it["name"]), itself=True):
         return why
     if config.in_library(it["path"]):
@@ -339,6 +380,8 @@ def list_automations():
         for a in rows:
             a["recent"] = c.execute("""SELECT r.at, r.said, i.id, i.name FROM automation_runs r JOIN items i ON i.id = r.item_id
                                        WHERE r.automation_id = %s AND r.matched ORDER BY r.at DESC LIMIT 5""", (a["id"],)).fetchall()
+            if not accounts.is_owner():
+                a["recent"] = [{**r, "said": (r["said"] or "").replace(LOCKED, UNUSABLE)} for r in a["recent"]]
         # An Admin isn't told of a locked folder: without the whole automation that names one. With the folder left empty it
         # would be about every file, once it's saved again
         shut = locked.folders(c)
@@ -369,11 +412,18 @@ def change(aid: int, request: Request, body: dict = Body(...)):
             was = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
             if not was or not _told(c, was, locked.folders(c)):
                 raise HTTPException(404)
+            if body["enabled"] is not False and (target := was["actions"].get("folder")):
+                _not_into_locked(c, target)
         name, on, match, act = was["name"], body["enabled"] is not False, None, None
     else:
         with db.connect() as c:
-            had = c.execute("SELECT match->>'folder' AS folder, actions->>'folder' AS target FROM automations WHERE id = %s", (aid,)).fetchone()
-        name, on, match, act = _clean(body, tuple((had or {}).values()))
+            had = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
+            hidden = bool(had) and not _told(c, had, locked.folders(c))
+        # One that's hidden is as one that isn't there: what's sent is looked at the same way, and nothing is changed
+        kept = () if hidden or not had else (had["match"].get("folder"), had["actions"].get("folder"))
+        name, on, match, act = _clean(body, kept)
+        if hidden:
+            raise HTTPException(404)
     with db.connect() as c:
         # "Run on files already here" put `since` back to the year 2000 (run_existing). It stops counting
         # with the next change: otherwise the changed automation would go over every file on the NAS,
@@ -393,6 +443,9 @@ def change(aid: int, request: Request, body: dict = Body(...)):
 def remove(aid: int, request: Request):
     _owner()
     with db.connect() as c:
+        was = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
+        if was and not _told(c, was, locked.folders(c)):
+            return {"ok": True}                 # as for one that isn't there
         r = c.execute("DELETE FROM automations WHERE id = %s RETURNING name", (aid,)).fetchone()
     if r:
         activity.log("settings", f"Deleted the automation “{r['name']}”", request)
@@ -406,6 +459,9 @@ def test(body: dict = Body(...)):
     with db.connect() as c:                               # a saved one keeps its folder while that's away (change), and nobody says here which one it is
         kept = tuple(r["folder"] for r in c.execute("SELECT DISTINCT match->>'folder' AS folder FROM automations"))
     match = _clean({**body, "actions": {"notify": True}}, kept)[2]
+    if target := organize.picked(str((body.get("actions") or {}).get("folder") or "")):
+        with db.connect() as c:
+            _not_into_locked(c, target)
     w, p = _where(match)
     with db.connect() as c:
         try:
@@ -423,12 +479,16 @@ def run_existing(aid: int, request: Request):
     """Do it for the files already here too."""
     _owner()
     with db.connect() as c:
+        was = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
+        if was and not _told(c, was, locked.folders(c)):
+            raise HTTPException(404)
+        if was and (target := was["actions"].get("folder")):
+            _not_into_locked(c, target)
         r = c.execute("UPDATE automations SET since = %s WHERE id = %s AND enabled RETURNING name", (EPOCH, aid)).fetchone()
         if not r:                                     # one that's off does nothing, and turning it on starts from then (change)
-            off = c.execute("SELECT name FROM automations WHERE id = %s", (aid,)).fetchone()
-            if not off:
+            if not was:
                 raise HTTPException(404)
-            raise HTTPException(409, f"“{off['name']}” is switched off. Turn it on first, then run it on the files already here.")
+            raise HTTPException(409, f"“{was['name']}” is switched off. Turn it on first, then run it on the files already here.")
         c.execute("DELETE FROM automation_runs WHERE automation_id = %s AND NOT matched", (aid,))
     activity.log("move", f"Started the automation “{r['name']}” on the files already here", request)
     return {"ok": True}
