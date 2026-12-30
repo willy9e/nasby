@@ -428,7 +428,7 @@ class Nas:
     """A small Nasby database of its own, and the backup script working on it as it does on the NAS."""
     def __init__(self, folder):
         u = urlsplit(os.environ["DATABASE_URL"])
-        self.db, self.out, self.st = f"onenas_fix_{os.getpid()}", folder / "out", folder / "st"
+        self.db, self.out, self.st = f"nasby_fix_{os.getpid()}", folder / "out", folder / "st"
         self.names = (self.db, f"{self.db}_before_restore", f"{self.db}_restoring")
         self.env = {**os.environ, "PGHOST": u.hostname, "PGPORT": str(u.port or 5432), "PGUSER": u.username, "PGPASSWORD": u.password or "", "PGDATABASE": self.db,
                     "OUT": str(self.out), "ST": str(self.st), "ENVF": "/nonexistent", "ONCE": "1", "BACKUP_HOUR": "0", "BACKUP_VERIFY_DAYS": "0"}

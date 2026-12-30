@@ -373,7 +373,7 @@ def test_restoring_by_hand_as_the_readme_says_gives_no_number_out_twice(nas, tmp
     others had, with their thumbnails."""
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         (by_hand,) = [block for block in re.findall(r"```bash\n(.*?)```", f.read(), re.S) if "nasby-2026-12-20_0300.dump" in block]
-    there, bin_ = tmp_path / "onenas", tmp_path / "typed"
+    there, bin_ = tmp_path / "nasby", tmp_path / "typed"
     there.mkdir()
     bin_.mkdir()
     (there / "backups").symlink_to(nas.out)
@@ -401,7 +401,7 @@ def test_with_puid_the_backups_belong_to_the_user_that_nasby_runs_as(tmp_path):
     (tmp_path / "bin" / "chown").write_text(f'#!/bin/sh\nfor f; do echo "$f"; done >> {given}\n')       # only root can give a file away
     (tmp_path / "bin" / "chown").chmod(0o755)
     (tmp_path / "st").mkdir()
-    (tmp_path / "st" / "onenas-settings.json").write_text("{}")
+    (tmp_path / "st" / "nasby-settings.json").write_text("{}")
     dump = _run(env)["file"]
     asked = given.read_text().splitlines()
     assert "1026:100" in asked and {f"{out}/{dump[:-5]}.{end}" for end in ("dump", "env", "settings.json")} <= set(asked), asked
@@ -447,7 +447,7 @@ def test_why_it_failed_can_be_read_whatever_postgres_said(tmp_path, monkeypatch)
     from nasby import backups, movein
     st, out, says = tmp_path / "st", tmp_path / "out", tmp_path / "says"
     monkeypatch.setattr(backups, "STATE_DIR", str(st))
-    env = _env(tmp_path, PGDATABASE="onenas_x1")
+    env = _env(tmp_path, PGDATABASE="nasby_x1")
     for tool in ("pg_dump", "createdb", "dropdb", "psql"):
         (tmp_path / "bin" / tool).write_text(f"#!/bin/sh\ncat {says} >&2\nexit 1\n")
         (tmp_path / "bin" / tool).chmod(0o755)

@@ -35,8 +35,6 @@ else
   setting() { printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0"\n'; }
   sudo mkdir -p "$CONF_DIR"
   setting | sudo tee "$CONF_DIR/nasby.conf" >/dev/null
-  # Before 0.40.0 this script called the file onenas.conf: taken away if it says the same, so there aren't two
-  if setting | cmp -s - "$CONF_DIR/onenas.conf"; then sudo rm "$CONF_DIR/onenas.conf"; fi
   sudo systemctl daemon-reload && sudo systemctl restart ollama
   sleep 3
 fi

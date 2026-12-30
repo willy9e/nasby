@@ -1,19 +1,13 @@
 #!/bin/sh
-# Brings an older Nasby .env up to date. install.sh and the updater run it before every
-# (re)build, so it must be safe to run again and again. Usage: sh upgrade-env.sh /path/to/nasby
+# Brings Nasby's .env up to date. install.sh and the updater run it before every (re)build, so it
+# must be safe to run again and again. Usage: sh upgrade-env.sh /path/to/nasby
 #
-# - Settings named HUB_* before 0.1.0 are renamed to ONENAS_* (same value).
-# - Every ONENAS_* setting (the names before 0.40.0) also gets a NASBY_* line with the same value. The
-#   ONENAS_* line stays, so that an update that fails can go back to the version before. NASBY_* counts.
-# - An install from before 0.40.0 keeps its folder, Docker project and database, called onenas (or
-#   "hub", before 0.1.0): they're written down here, as docker-compose.yml's defaults are nasby now.
-#   Postgres only reads the name from docker-compose the first time it starts, so without this an
-#   update couldn't connect.
+# - The folder, Docker project and database names are written down where .env doesn't say.
 # - BACKUP_DIR is written out in full (APPDATA/<folder>/backups unless it's set). docker-compose
 #   paths must be absolute: the in-app updater runs compose from inside its own container, where
 #   a relative path would point somewhere else on the NAS.
-# - Run by the in-app updater of an install from before 0.2.0, it also starts the backup
-#   service, which that updater doesn't know about.
+# - Run by the in-app updater, it also brings the database, Tika, backup, drive health and the
+#   updater itself up to date.
 set -eu
 DIR=${1:-.}
 ENVF="$DIR/.env"
@@ -29,58 +23,18 @@ add() { printf '%s=%s\n' "$1" "$2" >> "$ENVF"; }
 
 [ -z "$(tail -c 1 "$ENVF")" ] || echo >> "$ENVF"      # a last line without its end would run into what's added
 
-# From before 0.40.0? Then docker-compose.yml took the name onenas for granted wherever .env doesn't say.
-# A NASBY_* line alone doesn't make it a new one: somebody may have added it by hand before the update, or
-# this was cut off after writing it. NASBY_FOLDER does: it's in .env from the start, or written last of all.
-APPDATA_V=$(get APPDATA)
-old=""
-if grep -qE '^(ONENAS_|HUB_|COMPOSE_PROJECT_NAME=onenas$)' "$ENVF"; then old=1
-elif ! says NASBY_FOLDER; then
-  if has COMPOSE_FILE || [ -f "$DIR/postgres/PG_VERSION" ] || [ -f "$APPDATA_V/onenas/postgres/PG_VERSION" ]; then old=1; fi
-fi
-
-# A database from before 0.1.0 is called "hub": .env had HUB_* settings then, or nothing from since.
-db=nasby
-if [ -n "$old" ]; then
-  db=onenas
-  if [ -f "$DIR/postgres/PG_VERSION" ] && ! says DB_USER && ! says DB_NAME; then
-    if grep -q '^HUB_' "$ENVF" || ! grep -qE '^(ONENAS_|NASBY_FOLDER=)' "$ENVF"; then db=hub; fi
-  fi
-fi
-says DB_USER || add DB_USER "$db"
-says DB_NAME || add DB_NAME "$db"
-
-for k in PORT BIND FOLDER URL; do
-  if has "HUB_$k"; then
-    has "ONENAS_$k" || add "ONENAS_$k" "$(get "HUB_$k")"
-    edit "/^HUB_$k=/d"
-  fi
-done
-
-NOTE="# NASBY_* is the name that counts. The ONENAS_* line with the same ending is only for going back to a version before 0.40.0."
-for k in $(sed -n 's/^ONENAS_\([A-Z0-9_]*\)=.*/\1/p' "$ENVF"); do
-  if ! has "NASBY_$k"; then
-    grep -qxF "$NOTE" "$ENVF" || printf '%s\n' "$NOTE" >> "$ENVF"
-    add "NASBY_$k" "$(get "ONENAS_$k")"
-  fi
-done
-
-# The folder and the Docker project, so that no default ever decides where an install's data is
-if ! says COMPOSE_PROJECT_NAME; then
-  if [ -n "$old" ]; then add COMPOSE_PROJECT_NAME onenas; else add COMPOSE_PROJECT_NAME nasby; fi      # onenas: from before 0.40.0
-fi
+# The names, so that no default ever decides where an install's data is
+says DB_USER || add DB_USER nasby
+says DB_NAME || add DB_NAME nasby
+says COMPOSE_PROJECT_NAME || add COMPOSE_PROJECT_NAME nasby
 FOLDER=$(get NASBY_FOLDER)
 if [ -z "$FOLDER" ]; then
-  FOLDER=$(get ONENAS_FOLDER)
-  [ -n "$FOLDER" ] || if [ -n "$old" ]; then FOLDER=onenas; else FOLDER=nasby; fi      # onenas: from before 0.40.0
+  FOLDER=nasby
   add NASBY_FOLDER "$FOLDER"
 fi
 
-if ! has BACKUP_DIR; then
-  if [ -n "$APPDATA_V" ]; then add BACKUP_DIR "$APPDATA_V/$FOLDER/backups"
-  elif [ -n "$old" ]; then add BACKUP_DIR /volume1/docker/onenas/backups      # where an install from before 0.40.0 put them
-  fi
-fi
+APPDATA_V=$(get APPDATA)
+if ! has BACKUP_DIR && [ -n "$APPDATA_V" ]; then add BACKUP_DIR "$APPDATA_V/$FOLDER/backups"; fi
 
 # Running as the share's owner (PUID)? Then the group that may use the graphics chip (it converts
 # video for the Library) has to be named. Only seen from the NAS itself, not from the updater.
