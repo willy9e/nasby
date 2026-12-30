@@ -1003,6 +1003,7 @@ Right = Literal["add", "organize", "delete", "share", "ask", "addons"]
 
 class Me(TypedDict):
     """Who is signed in. `role` is one that an app from before there were switches knows; what counts is `rights`."""
+    id: int                     # the account's number, never given to another; 0: the owner
     name: str
     login: str
     email: str
