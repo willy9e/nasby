@@ -591,7 +591,7 @@ def test_a_drive_locked_as_a_folder_of_another_drive_is_shut_under_its_own_name(
         assert kim.get(f"/api/items/{was['Usb/passport.txt'][0]}").status_code == 404
         # nothing can be put there either, by the one name or by the other
         made = [who.post("/api/fs/folder", json={"path": at, "name": "New"}).status_code for who in (kim, cl) for at in ("Usb", "Volume1/usbshare")]
-        assert made == [404, 400, 400, 400] and not os.path.exists(_full("Usb/New")) and not os.path.exists(_full("Volume1/usbshare/New"))
+        assert made == [404, 409, 400, 400] and not os.path.exists(_full("Usb/New")) and not os.path.exists(_full("Volume1/usbshare/New"))
         # the owner has it where it was locked, and under its own name what Nasby knew there: nothing is forgotten for this
         assert _shown(cl) == {"Users": False, "Volume1": False} and _shown(cl, "Volume1") == {"usbshare": True}
         assert _known() == was and cl.get("/api/locked").json()["folders"] == ["Volume1/usbshare"] and _roads() == ({"Usb"}, {"Usb"})

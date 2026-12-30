@@ -6,7 +6,7 @@ import os
 import pytest
 
 from conftest import client, reset_db
-from test_fixes_x4 import JPEG, _link, _page, _pdf, _phone, _ways_in
+from test_fixes_x4 import JPEG, _link, _page, _pdf, _phone, _ways_in, NOT_THERE
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -425,6 +425,7 @@ def test_a_link_to_an_earlier_folder_is_none_to_the_next_of_its_name(cl):
     _file("Family/Travel/old.txt")
     kid = _account(cl, "Kid", "viewer", folders=["Kids"])
     share, upload = _links(cl, "Family/Travel")
+    _folder("Family/Travel/Sub")
     assert cl.post("/api/shared/folders", json={"path": "Family/Travel/Sub", "users": [kid]}).status_code == 200
     os.rename(_full("Family/Travel"), _full("elsewhere"))
     _scan()
@@ -832,11 +833,13 @@ def test_the_main_folder_in_a_volume_is_no_way_into_private_and_locked_folders(c
     link, key = _link(ed, f"{road}/In/Drop"), _phone(ed, f"{road}/In/Drop")
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200
     was, sid = _all_there(), _waiting(doc, "In/Drop/a.txt")
-    private, shut = (404, {"detail": "not found"}), (400, {"detail": "That's in a locked folder"})
-    for folder, no in (("Users/Ann", private), ("Users/Ann/Diary", private), ("Vault/Taxes", shut)):
-        at = f"{road}/{folder}"
+    private = (404, {"detail": "not found"})
+    hers = dict.fromkeys(NOT_THERE, private)
+    # to anybody but the owner a locked folder is one that isn't there
+    for folder, ways, renamed in (("Users/Ann", hers, 404), ("Users/Ann/Diary", hers, 404), ("Vault/Taxes", NOT_THERE, 400)):
+        at, no = f"{road}/{folder}", private
         for way, r in _ways_in(ed, at, page, doc, pdf).items():
-            assert (r.status_code, r.json()) == no, (way, at)
+            assert (r.status_code, r.json()) == ways[way], (way, at)
         r = ed.post(f"/api/suggestions/{sid}/approve", json={"to_path": f"{at}/a.txt"})
         assert (r.status_code, r.json()) == no, at
         r = ed.post("/api/suggestions/bulk", json={"action": "approve", "ids": [sid], "places": {str(doc): f"{at}/a.txt"}}).json()
@@ -846,7 +849,7 @@ def test_the_main_folder_in_a_volume_is_no_way_into_private_and_locked_folders(c
         for r in (_anyone().put(link, params={"name": "c.txt"}, content=b"c"), _anyone().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=key)):
             assert r.status_code in (400, 404, 409), (at, r.text)
         # nor does what's in there get another name or place
-        assert ed.post("/api/fs/rename", json={"path": at, "name": "Open"}).status_code == no[0]
+        assert ed.post("/api/fs/rename", json={"path": at, "name": "Open"}).status_code == renamed
         assert ed.post("/api/fs/move", json={"folders": [at], "to": "In"}).json()["moved"] == 0
         assert ed.post("/api/fs/trash", json={"folders": [at]}).json()["trashed"] == 0
     # nor right in the folder of the private folders, nor where Nasby keeps its own
@@ -880,15 +883,16 @@ def test_the_other_path_to_a_locked_drive_doesnt_say_what_drive_it_is(cl, road, 
     assert cl.post("/api/locked", json={"path": "Volume3"}).status_code == 200
     was, shut, gone = _all_there(), (400, {"detail": "That's in a locked folder"}), (404, {"detail": "not found"})
     nothing = {"folders": [], "files": []}
-    for scanned, no in ((False, shut), (True, gone)):
+    for scanned in (False, True):
         for folder in (at, f"{at}/Taxes"):
             # no scan has met it: like a folder that never was. Then it isn't there, as before
             assert _shown(ed, folder) == (gone if scanned else (200, {**nothing, "missing": True}))
             assert _shown(kid, folder) == gone and _shown(cl, folder)[0] == 200 and nothing.items() <= _shown(cl, folder)[1].items()
-            for who, answer in ((ed, no), (cl, shut)):
+            # to the others it's a folder that isn't there, both before a scan has met it and after
+            for who, answers in ((ed, dict.fromkeys(NOT_THERE, gone) if scanned else NOT_THERE), (cl, dict.fromkeys(NOT_THERE, shut))):
                 for way, r in _ways_in(who, folder, page, doc, pdf).items():
-                    assert (r.status_code, r.json()) == answer, (scanned, way, folder)
-            assert ed.post("/api/phone", json={"name": "Phone", "folder": folder}).json() == no[1]
+                    assert (r.status_code, r.json()) == answers[way], (scanned, way, folder)
+            assert ed.post("/api/phone", json={"name": "Phone", "folder": folder}).json() == gone[1]
         assert _anyone().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=key).status_code in (400, 404, 409)
         assert _all_there() == was and not any(p.startswith("Volume") for p in _known())
         _scan()

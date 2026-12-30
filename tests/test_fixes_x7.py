@@ -112,7 +112,9 @@ def test_a_move_asked_for_goes_only_where_a_move_by_hand_does(cl, tmp_path):
                         ("Cat.lrdata", app), ("Cat.lrdata/previews", app), ("Taxes/link", out), ("Taxes/link/x", out)):
             text = f"move everything from State Farm into {to}"
             for r in (who.post("/api/ask/plan", json={"text": text}), who.post("/api/ask/apply", json={"text": text, "ids": [sf]})):
-                assert r.status_code == 400 and why in r.json()["detail"], (to, r.text)
+                # to anybody but the owner a locked folder is one that isn't there, or one they may not use
+                said = why if who is cl or why != shut else "no folder called “Vault”" if to.startswith("Vault") else why
+                assert r.status_code == 400 and said in r.json()["detail"], (to, r.text)
             assert _path(sf) == "In/policy.pdf" and os.path.exists(_full("In/policy.pdf")), to
     assert _rows("SELECT * FROM moves") == [] and not os.path.exists(_full("Vault/New")) and os.listdir(tmp_path / "elsewhere") == []
     # what was said before still is, before any of that
@@ -149,7 +151,8 @@ def test_a_move_asked_for_keeps_the_files_where_scans_look(cl):
                         ("Taxes/readme.txt/x", not_one), ("Vault/plans.txt", shut), ("Vault/plans.txt/x", shut), ("Taxes/x.lrcat", app), ("Taxes/x.lrcat/y", app)):
             text = f"move everything from State Farm into {to}"
             for r in (who.post("/api/ask/plan", json={"text": text}), who.post("/api/ask/apply", json={"text": text, "ids": [sf]})):
-                assert r.status_code == 400 and why in r.json()["detail"], (to, r.text)
+                said = why if who is cl or why != shut else "no folder called “Vault”"      # to the others it isn't there
+                assert r.status_code == 400 and said in r.json()["detail"], (to, r.text)
                 assert config.DATA_ROOT not in r.text, to
     assert _path(sf) == "In/policy.pdf" and _rows("SELECT * FROM moves") == [] and sorted(os.listdir(_full("Taxes"))) == ["#recycle", "readme.txt"]
     for to in ("Taxes/recycle", '"Taxes/@kvm"', "Taxes/readme"):           # like those, and none of them

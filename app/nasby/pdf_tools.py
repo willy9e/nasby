@@ -396,7 +396,7 @@ def replace(c, it: dict[str, Any], data: bytes) -> None:
     made from the file as it was read (it["state"], from _source): if somebody else has saved it
     since, nothing is written."""
     from . import extract, versions
-    files._guard(c, it["path"])
+    files._guard(c, it["path"], missing=files._no_such_file)
     accounts.check_path(it["path"])
     accounts.need("organize", it["path"])
     if it["ext"] != ".pdf":
@@ -438,7 +438,9 @@ def save_new(c, folder: str, name: str, data: bytes) -> str:
     and what nobody sees in that one becomes a space here: it isn't refused for it, as a name that's typed is."""
     rel_dir, full_dir = files._abs(folder)
     accounts.need("add", organize.posixpath.join(rel_dir, "x"))
-    files._guard(c, organize.posixpath.join(rel_dir, "x"))
+    def not_one() -> None:
+        raise HTTPException(400, "Pick an existing folder")
+    files._guard(c, organize.posixpath.join(rel_dir, "x"), missing=not_one)
     files._not_ours(organize.posixpath.join(rel_dir, "x"))
     files._its_there(c, full_dir)
     if not os.path.isdir(full_dir):
@@ -494,7 +496,7 @@ def split(request: Request, body: dict = Body(...)):
             raise HTTPException(400, f"A PDF made here can have {MAX_PAGES:,} pages at most. Put fewer pages in each file")
         rel_dir, full_dir = files._abs(organize.posixpath.dirname(it["path"]))
         accounts.need("add", organize.posixpath.join(rel_dir, "x"))
-        files._guard(c, it["path"])
+        files._guard(c, it["path"], missing=files._no_such_file)
         stem, made = os.path.splitext(it["name"])[0].translate(organize.UNSEEN), []         # as in save_new
         for i, p in enumerate(parts, 1):
             data, _, _ = build(c, [{"item": it["id"], "page": x} for x in p])

@@ -1927,14 +1927,15 @@ def _take_back(conn, m):
     return final
 
 
-def _not_locked(conn, m) -> None:
+def _not_locked(conn, m, gone: str = "move not found or already undone") -> None:
     """Nasby moves nothing in a locked folder. So Undo takes nothing out of one, also when the move `m` took it there before
     that was locked, and puts nothing into one. Only what's in the Trash goes back to where it was, as from the Trash page.
-    Asked before anything else: any other answer says something about what's in there."""
+    Asked before anything else: any other answer says something about what's in there.
+    To all but the owner a locked folder isn't there, so they read `gone`: what's said of a move that isn't."""
     from . import files, locked
     shut = [] if _trashed(m["to_path"]) else locked.folders(conn)
     if shut and any(locked.is_locked(conn, at, shut) for rel in (m["to_path"], m["from_path"]) for at in (rel, files._leads(rel, shut))):
-        raise MoveError("That's in a locked folder")
+        raise MoveError("That's in a locked folder" if accounts.is_owner() else gone)
 
 
 def _not_undone(conn, m) -> None:
@@ -2073,7 +2074,7 @@ def reopen(conn, suggestion_id):
     s = conn.execute("SELECT * FROM suggestions WHERE id=%s", (suggestion_id,)).fetchone()
     if not s or s["status"] == "pending":
         raise MoveError("nothing to undo: this suggestion is already waiting in Review")
-    _not_locked(conn, s)        # nor does anything wait in Review to go into a locked folder, or it would be named there (locked.forget)
+    _not_locked(conn, s, gone="nothing to undo: this suggestion is already waiting in Review")        # nor does anything wait in Review to go into a locked folder, or it would be named there (locked.forget)
     if conn.execute("SELECT 1 FROM suggestions WHERE item_id=%s AND status='pending' AND id<>%s",
                     (s["item_id"], suggestion_id)).fetchone():
         raise MoveError("this file already has another suggestion waiting in Review")

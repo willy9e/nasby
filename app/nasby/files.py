@@ -23,7 +23,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 from functools import partial
-from typing import Any, AsyncIterator, Iterable, Iterator
+from typing import Any, AsyncIterator, Callable, Iterable, Iterator
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
@@ -85,7 +85,33 @@ def check_shared(conn, rel: str) -> None:
     if not _in_reach(at) or accounts.put_away(at):
         raise HTTPException(404, "not found")
     if locked.is_locked(conn, at):
-        raise HTTPException(400, "Locked folders can't be shared")
+        raise _not_shared()
+
+
+def _not_shared() -> HTTPException:
+    """Why a locked folder is shared with nobody. To all but the owner it reads as one that isn't there (_locked_refusal)."""
+    if accounts.is_owner():
+        return HTTPException(400, "Locked folders can't be shared")
+    return HTTPException(400, "Pick a folder inside Nasby")
+
+
+class Locked(HTTPException):
+    """What was asked for is in a locked folder (_locked_refusal). Its words depend on who asks, so it's told by its kind."""
+
+
+def _locked_refusal(missing: Callable[[], object] | None = None) -> Locked:
+    """Why nothing is changed in a locked folder. The owner is told that it's locked. To anybody else a locked folder isn't
+    there: `missing` raises what that request says of one that isn't. Where it takes one that isn't (and would make it),
+    the answer is that of a folder the account may not use."""
+    if accounts.is_owner():
+        return Locked(400, "That's in a locked folder")
+    if missing:
+        missing()
+    return Locked(404, "not found")
+
+
+def _no_such_file() -> None:
+    raise HTTPException(404, "no such file")
 
 
 def _refusal(e: Exception) -> HTTPException | None:
@@ -257,7 +283,7 @@ def _not_the_nas(conn, rel: str, folder: bool = False) -> None:
             raise HTTPException(400, "The NAS keeps that name for itself")
 
 
-def _guard(conn, rel, locks=True, into=False):
+def _guard(conn, rel, locks=True, into=False, missing=None):
     """Refuses what Nasby changes nothing in: its own folder, an app's library, a locked folder. A library can be moved as a
     whole, so nothing is said of its own top folder, unless something is to come `into` it."""
     shut = locked.folders(conn) if locks else []
@@ -268,11 +294,11 @@ def _guard(conn, rel, locks=True, into=False):
         if config.in_library(posixpath.join(at, "x") if into else at):
             raise HTTPException(400, "That's part of an app library (like a Lightroom catalog); changing it would break the app")
         if locked.is_locked(conn, at, shut):
-            raise HTTPException(400, "That's in a locked folder")
+            raise _locked_refusal(missing)
     # Nor by another road to a locked drive. While that one isn't connected the disk can't say where the road leads, but the last scan
     # wrote it down. A file would come into the empty folder at the drive's place, and be out of sight once the drive is back
     if locks and locked.is_locked(conn, leads, scanner.locked_roads(conn)):
-        raise HTTPException(400, "That's in a locked folder")
+        raise _locked_refusal(missing)
 
 
 def _no_lock_left(conn, rel: str) -> None:
@@ -297,13 +323,13 @@ def _no_lock_left(conn, rel: str) -> None:
                                      "that name there from your computer, then choose “Stop locking” in its menu in Browse.")
 
 
-def _into(conn, folder: str) -> str:
+def _into(conn, folder: str, missing: Callable[[], object] | None = None) -> str:
     """The real path of a folder that files are to come into by themselves: a phone's, an upload link's, a scan's. It
     may still have to be made. Whether the account may have that folder is for the caller to look at (_abs does)."""
     inside = posixpath.join(folder, "x")
     _not_ours(inside)
     _not_the_nas(conn, inside)
-    _guard(conn, inside)
+    _guard(conn, inside, missing=missing)
     full = there = os.path.normpath(os.path.join(_root(), _leads(folder)))
     if not full.startswith(_root() + os.sep):
         raise HTTPException(400, "That isn't a place inside Nasby")
@@ -314,9 +340,9 @@ def _into(conn, folder: str) -> str:
     return full
 
 
-def _comes_into(conn, folder: str) -> str:
+def _comes_into(conn, folder: str, missing: Callable[[], object] | None = None) -> str:
     """_into, for a file that's here now. A folder on a drive that isn't connected can be chosen for later, but takes nothing."""
-    full = _into(conn, folder)
+    full = _into(conn, folder, missing)
     _its_there(conn, full)
     return full
 
@@ -371,6 +397,13 @@ def _like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _gone_for(right: str, rel: str) -> None:
+    """As a move or a delete goes on with a folder that isn't there: what stands in the way of the account first."""
+    accounts.check_whole(rel)
+    accounts.need(right, rel)
+    raise organize.Gone(f"source no longer exists: {rel}")
+
+
 def _still(conn, rel: str, full: str, to: str = "") -> None:
     """Asked again for a folder in its turn, right before it goes: whether the path still leads to the one that was looked
     at (a link on the way can lead elsewhere by now), whether it, one in it, or where it goes, was locked while this
@@ -394,14 +427,21 @@ def new_folder(request: Request, body: dict = Body(...)):
     rel, full = _abs(body.get("path"))
     name = _name(body.get("name"))
     _not_ours(posixpath.join(rel, name))
+    on_the_way = body["parents"] is True if "parents" in body else request.headers.get("user-agent", "").startswith(("Nasby-iOS/", before.USER_AGENT + "/"))
+    there_only = body.get("there") or not on_the_way and rel           # only in a folder that's there already
+
+    def away() -> None:
+        accounts.need("add", posixpath.join(rel, name))
+        raise HTTPException(*AWAY)
     with db.connect() as c:
         _no_lock_left(c, posixpath.join(rel, name))
+        if rel and there_only:
+            _guard(c, rel, missing=away)
         _guard(c, posixpath.join(rel, name))
         _not_the_nas(c, posixpath.join(rel, name), folder=True)
         accounts.need("add", posixpath.join(rel, name))
         _its_there(c, os.path.join(full, name))         # on a drive that isn't connected it would be made in the NAS's own folder at its place
-    on_the_way = body["parents"] is True if "parents" in body else request.headers.get("user-agent", "").startswith(("Nasby-iOS/", before.USER_AGENT + "/"))
-    if (body.get("there") or not on_the_way and rel) and not os.path.isdir(full):
+    if there_only and not os.path.isdir(full):
         raise HTTPException(*AWAY)
     dest = os.path.join(full, name)
     if os.path.exists(dest):
@@ -460,7 +500,7 @@ def rename(request: Request, body: dict = Body(...)):
                 raise HTTPException(404, "no such file")
             rel, _ = _abs(it["path"])
             sensitive.check_details(c, it["id"])        # the answer says which folder it's in
-            _guard(c, rel)
+            _guard(c, rel, missing=_no_such_file)
             accounts.need("organize", rel)
             dst = posixpath.join(posixpath.dirname(rel), name)
             _not_ours(dst)
@@ -477,7 +517,7 @@ def rename(request: Request, body: dict = Body(...)):
                 for new in (os.path.splitext(there)[0] + e for e in (posixpath.splitext(clip["path"])[1], ".mov", ".MOV", ".mp4", ".MP4")):
                     if os.path.exists(new) and not organize._respelled(was, new):
                         raise HTTPException(409, "There's already something with that name here")
-                _guard(c, clip["path"])
+                _guard(c, clip["path"], missing=_no_such_file)
             final = _renamed(c, rel, dst, "That file isn't there any more", item_id=it["id"])
             if clip and (to := posixpath.splitext(final)[0] + posixpath.splitext(clip["path"])[1]) != clip["path"]:
                 _renamed(c, clip["path"], to, "That file isn't there any more", item_id=clip["id"])
@@ -485,7 +525,11 @@ def rename(request: Request, body: dict = Body(...)):
             rel, full = _abs(body.get("path"))
             if not rel:
                 raise HTTPException(400, "Pick a folder")
-            _guard(c, rel)          # these two first: the next answer says whether the folder is there
+            def not_one() -> None:
+                accounts.check_whole(rel)
+                accounts.need("organize", rel)
+                raise HTTPException(400, "Pick a folder")
+            _guard(c, rel, missing=not_one)          # these two first: the next answer says whether the folder is there
             _whole(c, rel)
             accounts.need("organize", rel)
             if not os.path.isdir(full):
@@ -520,7 +564,11 @@ def move(request: Request, body: dict = Body(...)):
     refused: HTTPException | None = None
     with db.connect() as c:
         _not_the_nas(c, posixpath.join(to, "x"))        # first: a NAS's recycle bin is one of the libraries too, and this says it better
-        _guard(c, to, into=True)
+        def nowhere() -> None:
+            if _leads(to) != config.HOMES_FOLDER:
+                accounts.need("organize", posixpath.join(to, "x"))
+            raise HTTPException(400, "Move into an existing folder")
+        _guard(c, to, into=True, missing=nowhere)
         if _leads(to) != config.HOMES_FOLDER:                   # right in there is nobody's place, which _not_ours says of each below
             accounts.need("organize", posixpath.join(to, "x"))
         if not os.path.isdir(to_full):
@@ -574,7 +622,7 @@ def move(request: Request, body: dict = Body(...)):
                 rel, full = _abs(f)
                 if not rel:                                 # the top of the NAS stays
                     continue
-                _guard(c, rel)
+                _guard(c, rel, missing=partial(_gone_for, "organize", rel))
                 _whole(c, rel)
                 accounts.need("organize", rel)
                 if not os.path.isdir(full):
@@ -645,7 +693,7 @@ def to_trash(request: Request, body: dict = Body(...)):
                 if not rel:
                     continue
                 # Before its turn, as in rename and move: `full` is where the path led a moment ago (_abs). And once more in it
-                _guard(c, rel)
+                _guard(c, rel, missing=partial(_gone_for, "delete", rel))
                 _whole(c, rel)
                 accounts.need("delete", rel)
                 if not os.path.isdir(full):
@@ -738,8 +786,12 @@ async def upload(request: Request, path: str = Query("", max_length=4000), name:
         rel, full = _abs(path)
         fname = _name(name.translate(organize.UNSEEN))
         _not_ours(posixpath.join(rel, fname))
+        def not_one() -> None:
+            accounts.need("add", posixpath.join(rel, fname))
+            if config.INBOX_FOLDER or rel != accounts.phone_folder():       # that one would be made, further down
+                raise HTTPException(400, "Upload into an existing folder")
         with db.connect() as c:
-            _guard(c, posixpath.join(rel, fname))
+            _guard(c, posixpath.join(rel, fname), missing=not_one)
             _not_the_nas(c, posixpath.join(rel, fname))
             accounts.need("add", posixpath.join(rel, fname))
             _its_there(c, full)
@@ -808,7 +860,7 @@ def _changeable(c, iid: int) -> tuple[dict[str, Any], str]:
         raise HTTPException(404, "no such file")
     sensitive.check_item(c, iid)
     rel, full = _abs(it["path"])
-    _guard(c, rel)
+    _guard(c, rel, missing=_no_such_file)
     accounts.need("organize", rel)
     _its_there(c, full)
     if not os.path.isfile(full):

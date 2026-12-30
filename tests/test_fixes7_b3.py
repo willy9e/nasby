@@ -430,7 +430,7 @@ def test_an_upload_link_into_a_locked_folder_says_so_in_the_list(cl, monkeypatch
             _unplug(tmp_path, monkeypatch, one)
         no = (False, "That's in a locked folder. Nobody can use it.")
         assert listed() == {"Volume1/usb/Camera": no, "Volume1/Vault": no, "Volume1/Inbox": (True, None)}
-        assert send("Volume1/Inbox") == 200 and send("Volume1/Vault") == 400 and send("Volume1/usb/Camera") in (400, 409)
+        assert send("Volume1/Inbox") == 200 and send("Volume1/Vault") == 409 and send("Volume1/usb/Camera") == 409     # a stranger isn't told why
     # one that has ended says that, as before
     gone = next(r["id"] for r in cl.get("/api/upload-links").json() if r["title"] == "Volume1/Vault")
     assert cl.post(f"/api/upload-links/{gone}/end").status_code == 200 and listed()["Volume1/Vault"] == (False, None)

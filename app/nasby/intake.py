@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from . import activity, automations, cloud, config, db, keeplog, mail, movein, organize, scanner, storage, tasks
+from . import accounts, activity, automations, cloud, config, db, keeplog, mail, movein, organize, scanner, storage, tasks
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("nasby.intake")
@@ -213,7 +213,8 @@ def restore(conn, conv_id):
         stem = now          # the copy was given another name, or the number is from _originals: there was one of its name there
     back = posixpath.join(posixpath.dirname(at), stem + ext)
     if locked.is_locked(conn, back):            # since then: the copy isn't known any more, and would stay in there beside it
-        raise organize.MoveError("That's in a locked folder")
+        # to all but the owner a locked folder isn't there, nor what would go into it
+        raise organize.MoveError("That's in a locked folder" if accounts.is_owner() else "nothing to restore")
     if locked.is_locked(conn, back, storage.offline(conn)):
         raise organize.MoveError("The drive it's on isn't connected right now")
     there = _stat(at) if it else None

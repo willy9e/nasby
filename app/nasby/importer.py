@@ -1505,7 +1505,8 @@ def at_start() -> None:
 def get_import():
     with db.connect() as c:
         st = settle(c)
-        return {"candidates": candidates(c), "status": st}
+        # What an import says it left out names locked folders: not to an Admin
+        return {"candidates": candidates(c), "status": locked.unsaid(c, st)}
 
 
 @router.post("/api/import")
@@ -1532,6 +1533,8 @@ def start(request: Request, body: dict = Body(...)):
         if leads == ".":
             raise HTTPException(400, f"{rel} is a link that leads to all of the NAS. Choose the export itself")
         if locked.is_locked(None, rel, shut) or locked.is_locked(None, leads, shut):
+            if not accounts.is_owner():         # to anybody else it isn't there
+                raise HTTPException(400, f"Not an export Nasby can read: {p}")
             raise HTTPException(400, f"{rel} is in a locked folder. Move the export out of it first")
         if _apart(leads) and not _apart(rel):
             raise HTTPException(400, f"{rel} is a link that leads to {leads}, and what's in there isn't for everybody. Choose the export itself")
@@ -1543,6 +1546,8 @@ def start(request: Request, body: dict = Body(...)):
             # One of the folders an import fills: what's in there is imported already. It was copied once more, into Imports/Imports.
             # Somebody can have put an export there, though
             ones += [one for n in _dirs(full) if re.fullmatch(FOLDER, n, re.I) and (one := f"{rel}/{n}") not in ones]
+            if not accounts.is_owner():         # to anybody else a locked one isn't there
+                ones = [one for one in ones if not locked.is_locked(None, one, shut)]
             if away := next((one for one in ones if locked.is_locked(None, one, shut)), None):
                 raise HTTPException(400, f"{away} is in a locked folder. Move the export out of it first, or choose the others by themselves")
             packed = [f"{rel}/{n}" for n in _archives(full)]
