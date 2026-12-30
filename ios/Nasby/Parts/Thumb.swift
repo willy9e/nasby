@@ -447,10 +447,24 @@ struct ItemRow: View {
     var showsFolder = false
     /// What Nasby read in it, as the web app's rows show: the kind of document, an amount, a date coming up.
     var chips = false
+    /// The account asked for its fuller rows: a Mac's are one line otherwise.
+    var full = false
 
     var body: some View {
+        #if os(macOS)
+        if !full {
+            MacFileFace(item: item, note: showsFolder ? AnyView(Text(Upkeep.place(item.folder))) : nil, wide: chips)
+        } else {
+            lines
+        }
+        #else
+        lines
+        #endif
+    }
+
+    private var lines: some View {
         let compact = Prefs.shared.compact
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             ItemThumb(item: item, size: compact ? 38 : 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).foregroundStyle(Theme.ink).lineLimit(compact ? 1 : 2)

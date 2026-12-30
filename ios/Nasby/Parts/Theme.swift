@@ -93,6 +93,12 @@ private struct ReadableWidth: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // A Mac's list takes no margin for what it scrolls: the list itself keeps clear of the sides
+        content
+            .padding(.horizontal, ReadableRoom.margin(in: room.width, most: most, inset: 0) ?? margin ?? 0)
+            .onGeometryChange(for: Room.self) { Room(width: $0.size.width) } action: { room = $0 }
+        #else
         // A list takes the larger of its margin and the safe area at each side, not both together. With
         // iOS's bars down one side, a margin that leaves those out was lost to them there, and the cards
         // ran up to the bars with their corners cut off.
@@ -102,6 +108,7 @@ private struct ReadableWidth: ViewModifier {
             .onGeometryChange(for: Room.self) {
                 Room(width: $0.size.width, leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing)
             } action: { room = $0 }
+        #endif
     }
 }
 
@@ -134,6 +141,7 @@ private struct FilledSwitch: ToggleStyle {
 /// SwiftUI's sheets and covers, without scroll bars: what's on one doesn't take that on from the page it opens over. The app
 /// opens all of them with these.
 extension View {
+#if os(iOS)
     func bareSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
         sheet(isPresented: isPresented, onDismiss: onDismiss) { content().scrollIndicators(.never) }
     }
@@ -151,8 +159,28 @@ extension View {
                                                       @ViewBuilder content: @escaping (Item) -> Content) -> some View {
         fullScreenCover(item: item, onDismiss: onDismiss) { content($0).scrollIndicators(.never) }
     }
+#else
+    func bareSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { MacSheet { content() } }
+    }
+
+    func bareSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { one in MacSheet { content(one) } }
+    }
+
+    func bareCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { MacCover { content() } }
+    }
+
+    func bareCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                      @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { one in MacCover { content(one) } }
+    }
+#endif
 }
 
+#if os(iOS)
 extension UIScrollView {
     /// What `themed` does for the rest of the app, for what UIKit scrolls by itself: books, comics, web pages and logs.
     func hidesScrollBars() {
@@ -160,6 +188,7 @@ extension UIScrollView {
         showsHorizontalScrollIndicator = false
     }
 }
+#endif
 
 private struct Themed: ViewModifier {
     @State private var theme = Theme.shared
@@ -179,6 +208,7 @@ private struct Themed: ViewModifier {
     /// preference has left apps in the old look until they were opened again.
     private func paintWindows() {
         theme.tellExtensions()
+        #if os(iOS)
         let accent = UIColor(theme.accent), style = theme.mode.style
         for scene in UIApplication.shared.connectedScenes {
             guard let scene = scene as? UIWindowScene else { continue }
@@ -187,6 +217,9 @@ private struct Themed: ViewModifier {
                 window.overrideUserInterfaceStyle = style
             }
         }
+        #else
+        NSApplication.shared.appearance = theme.mode.appearance
+        #endif
     }
 }
 
@@ -233,7 +266,19 @@ private struct SideBySide<Content: View>: View {
     /// From this width on there are two columns. Larger type needs more for it.
     @ScaledMetric(relativeTo: .body) private var least = ListColumns.least
 
+    #if os(macOS)
+    @Environment(\.settingsCards) private var isCards
+    #endif
+
     var body: some View {
+        #if os(macOS)
+        if isCards { MacCards(content: content).background(Theme.bg) } else { columns }
+        #else
+        columns
+        #endif
+    }
+
+    private var columns: some View {
         // The rows' own style has to be put on them where they're written: taken apart and put on a list, they don't get the list's
         Group(sections: content.modifier(RowShapes())) { sections in
             // What a page is for is said under what it's for
@@ -267,7 +312,18 @@ private struct SideBySide<Content: View>: View {
     private func all(_ section: SectionConfiguration) -> some View {
         // Row by row: put in as a whole, they lose what the page hung on them, such as that one can be taken away, or the
         // color of a button that fills its row
-        Section { ForEach(section.content) { $0 } } header: { section.header.modifier(CloseHeading()) } footer: { section.footer }
+        Section {
+            ForEach(section.content) { $0 }
+            #if os(macOS)
+            footerRow(of: section)
+            #endif
+        } header: {
+            section.header.modifier(CloseHeading())
+        } footer: {
+            #if os(iOS)
+            section.footer
+            #endif
+        }
             .modifier(OwnGap(gap: section.containerValues.gap))
     }
 
@@ -276,6 +332,9 @@ private struct SideBySide<Content: View>: View {
         let rows = part.rows ?? 0..<section.content.count
         return Section {
             ForEach(section.content[rows]) { $0 }
+            #if os(macOS)
+            if rows.upperBound == section.content.count { footerRow(of: section) }
+            #endif
         } header: {
             if rows.lowerBound == 0 {
                 section.header.modifier(CloseHeading())
@@ -285,10 +344,23 @@ private struct SideBySide<Content: View>: View {
                 section.header.modifier(CloseHeading()).opacity(isAlone ? 0 : 1).allowsHitTesting(!isAlone).accessibilityHidden(true)
             }
         } footer: {
+            #if os(iOS)
             if rows.upperBound == section.content.count { section.footer }
+            #endif
         }
         .modifier(OwnGap(gap: section.containerValues.gap))
     }
+
+    #if os(macOS)
+    /// What's said under a section, as a row of its own: a Mac's list gives a footer one line and cuts off the rest.
+    @ViewBuilder private func footerRow(of section: SectionConfiguration) -> some View {
+        if !section.footer.isEmpty {
+            VStack(alignment: .leading) { section.footer }
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+    }
+    #endif
 
     private func styled(@ViewBuilder _ part: () -> some View) -> some View { CardRows(isForm: isForm, rows: part) }
 }
@@ -403,7 +475,7 @@ private extension View {
     /// Where room counts, rows as high as a finger needs, and no higher. They stay the same rows when an iPhone is turned:
     /// made anew, the one that's typed in would lose the keyboard.
     @ViewBuilder func closeRows() -> some View {
-        if #available(iOS 26.0, *) { listRowInsets(Space.shared.isTight ? .vertical : [], 7) } else { self }
+        if #available(iOS 26.0, macOS 26.0, *) { listRowInsets(Space.shared.isTight ? .vertical : [], 7) } else { self }
     }
 }
 
@@ -568,3 +640,54 @@ struct Chip: View {
             .modifier(ChipGround(back: filled ? theme.fill : isTicked ? Theme.card : Theme.field))
     }
 }
+
+extension View {
+    /// What a swipe on a row shows. A Mac has it in the row's right-click menu too.
+    func rowActions(@ViewBuilder _ actions: () -> some View) -> some View {
+        let actions = actions()
+        #if os(macOS)
+        return swipeActions { actions }.contextMenu { actions }
+        #else
+        return swipeActions { actions }
+        #endif
+    }
+}
+
+extension View {
+    /// For looking at a Debug build on a Mac: does what a click would, when the app was started asking for this sheet.
+    func tryOut(_ sheet: String, _ act: @escaping @MainActor () -> Void) -> some View {
+        #if os(macOS) && DEBUG
+        task {
+            guard TryOut.sheet == sheet else { return }
+            try? await Task.sleep(for: .seconds(2))
+            act()
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// For a menu whose label is more than a word: a Mac cuts it down to one, unless the menu is a plain button.
+    func wholeLabel() -> some View {
+        #if os(macOS)
+        buttonStyle(.plain)
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS) && DEBUG
+/// The same for a page that only a click leads to.
+struct TryOutPage<Page: View>: ViewModifier {
+    var sheet: String
+    @ViewBuilder var page: Page
+    @State private var isOpen = false
+
+    func body(content: Content) -> some View {
+        content.tryOut(sheet) { isOpen = true }.navigationDestination(isPresented: $isOpen) { page }
+    }
+}
+#endif

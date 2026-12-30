@@ -88,7 +88,9 @@ final class LivePlayer {
         // Over another app's music, not in place of it, and silent when the iPhone is. The app's own song
         // needs the sound the way it has it while it plays, to go on when the iPhone is locked. One that's
         // paused takes it again when it goes on: another app's may be playing by now.
+        #if os(iOS)
         if !MusicPlayer.shared.isPlaying { try? AVAudioSession.sharedInstance().setCategory(.ambient) }
+        #endif
         player.isMuted = !aloud
         player.play()
     }
@@ -143,6 +145,7 @@ final class LivePlayer {
     }
 }
 
+#if os(iOS)
 /// The clip, over the picture it belongs to and just as big. There's nothing to see of it until the first
 /// of it is there.
 struct LiveClip: UIViewRepresentable {
@@ -162,6 +165,7 @@ struct LiveClip: UIViewRepresentable {
 
     static func dismantleUIView(_ view: Watching.Surface, coordinator: ()) { view.playerLayer.player = nil }
 }
+#endif
 
 /// What a tile shows while it's held, over its menu: the whole picture, where the tile has only the middle
 /// of it. A Live Photo moves there, with its sound, as on the web while a finger is on it. So does a video,
@@ -205,6 +209,7 @@ struct ShotPeek: View {
     }
 }
 
+#if os(iOS)
 /// A finger held on a picture, and lifted again. iOS's own recognizer and not SwiftUI's, which keeps the
 /// pages under it from being swiped, and doesn't say when the finger is lifted.
 struct HoldGesture: UIGestureRecognizerRepresentable {
@@ -231,3 +236,4 @@ struct HoldGesture: UIGestureRecognizerRepresentable {
         }
     }
 }
+#endif

@@ -174,6 +174,8 @@ extension NasbyClient {
 /// folders. A picture the NAS marked sensitive is blurred until tapped, shown or left out, as the
 /// account chose.
 struct PhotosView: View {
+    /// "videos" where it's opened on them, as the web app has an address for those.
+    var starts: String?
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router: Router?
     @State private var shots: [Shot] = []
@@ -271,7 +273,7 @@ struct PhotosView: View {
     private var together: Bool { config?.mediaTabs != "separate" }
     /// The web's "kind": "photos", "videos", or "" for both, which is only on offer when they're together.
     private var kind: String {
-        let chosen = picked ?? ""
+        let chosen = picked ?? starts ?? ""
         return chosen.isEmpty && !together ? "photos" : chosen
     }
     private var tile: PhotoTile.Size { .nearest(tileChoice) }
@@ -323,11 +325,16 @@ struct PhotosView: View {
         .pageBar(search: canSearch ? BarSearch(text: $text, prompt: nas ? "Dog on the beach, red car at night…" : "Beach, birthday, a person's name…", submit: {
             picks.stop()
             Task { await search() }
-        }) : nil, isOff: picks.on) { kindSwitch }
+        }) : nil, isOff: picks.on) {
+            // On a Mac the sidebar has Videos under Photos, as the web's menu does
+            #if os(iOS)
+            kindSwitch
+            #endif
+        }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
         .shotDesk(deeds, $picks, of: onPage, heard)
-        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : "Photos")
+        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
         .toolbar {
             if picks.on {
                 PicksTools(picks: $picks, all: onPage.map(\.id))
@@ -351,6 +358,7 @@ struct PhotosView: View {
         // time there's nothing here yet, and the end of it asks (above).
         .task { if first.value != nil { await renew() } }
         .catchesUp { await catchUp() }
+        .tryOut("viewer") { if let first = shots.first { viewing = Viewing(id: first.id, searching: false) } }
         .bareCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
             PhotoViewer(shots: v.searching ? found ?? [] : shots, start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
                         onNearEnd: { if !v.searching { Task { await more() } } },
@@ -990,6 +998,9 @@ struct PhotoViewer: View {
         .shotAsks(deeds, heard)
         .problem($live.problem)
         .statusBarHidden(!chrome)
+        #if os(macOS)
+        .modifier(MacViewerKeys(step: step, close: { dismiss() }))
+        #endif
         .onAppear {
             if at == nil {
                 at = start
@@ -1011,6 +1022,14 @@ struct PhotoViewer: View {
         .bareCover(item: $clip) { AlbumPlayer(file: $0) }
     }
 
+    #if os(macOS)
+    private func step(_ by: Int) {
+        guard let i = shots.firstIndex(where: { $0.id == at }), shots.indices.contains(i + by) else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { at = shots[i + by].id }
+        settled = shots[i + by].id
+    }
+    #endif
+
     /// One of the round marks over the picture.
     private static func mark(_ icon: String) -> some View {
         Image(systemName: icon).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
@@ -1023,6 +1042,7 @@ struct PhotoViewer: View {
         } label: {
             Self.mark("ellipsis")
         }
+        .wholeLabel()
         .accessibilityLabel("More")
         .accessibilityIdentifier("photoMore")
         .asksToTrash(shot, deeds, session, heard)
@@ -1436,7 +1456,7 @@ struct ZoomablePhoto: View {
         .onAppear { onZoom(scale > 1.01) }
         .overlay {
             if veiled {
-                Label("Sensitive · tap to show", systemImage: "eye.slash.fill")
+                Label("Sensitive · \(ThisDevice.tap) to show", systemImage: "eye.slash.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)

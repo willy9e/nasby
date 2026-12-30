@@ -42,6 +42,7 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
 - **Notifications** (Settings → Notifications): alerts in your browser and on your iPhone or iPad, and to
   ntfy, Pushover, Telegram, a webhook or email.
 - **Updates from the web page**, eight themes with light and dark modes, and it works on a phone.
+- **Apps for iPhone, iPad and Mac** are in [`ios/`](ios/PLAN.md). For now you build them yourself with Xcode.
 
 **Add-ons** add pages for particular jobs, only if you want them (**Manage add-ons** in the menu, or
 during setup): Rentals, Taxes, Household, Vehicles, Subscriptions, Small business, Family & pets,

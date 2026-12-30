@@ -1027,7 +1027,7 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(said.words, "Added. Starting the first copy.")
         // It answers, and then the NAS couldn't be asked for the first copy: that isn't said to have started
         XCTAssertEqual(CloudDrivesView.added(butNotCopied: "Nasby didn't answer at that address."),
-                       "Added, but the first copy didn't start: Nasby didn't answer at that address. Tap Copy now to start it.")
+                       "Added, but the first copy didn't start: Nasby didn't answer at that address. \(ThisDevice.Tap) Copy now to start it.")
     }
 
     func testTheFormToAddOne() {

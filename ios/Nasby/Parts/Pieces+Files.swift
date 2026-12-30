@@ -263,6 +263,7 @@ extension FilesExtra {
         try? FileManager.default.removeItem(at: lockedLooks)
     }
 
+#if os(iOS)
     /// Nasby's mark on a plain page, over the whole app while it's put away. iOS takes a picture of
     /// the app for the app switcher as it goes, and a preview that's open can't be closed in time to
     /// be out of it. A window of its own is over every sheet and preview at once. It goes by itself
@@ -297,6 +298,7 @@ extension FilesExtra {
             window = nil
         }
     }
+#endif
 }
 
 // MARK: - Changes the NAS is still at
@@ -1173,7 +1175,7 @@ extension FilesExtra {
                     ShareLink(item: link) { SettingsLabel(title: "Send the link", icon: "square.and.arrow.up") }
                 }
                 Button {
-                    UIPasteboard.general.string = made.url
+                    Clipboard.copy(made.url)
                     copied = true
                 } label: {
                     SettingsLabel(title: copied ? "Copied" : "Copy the link", icon: copied ? "checkmark" : "doc.on.doc")

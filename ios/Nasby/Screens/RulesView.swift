@@ -58,6 +58,7 @@ struct RulesView: View {
                 }
             }
         }
+        .tryOut("new") { editing = .blank }
         .bareSheet(item: $editing) { rule in
             RuleEditor(rule: rule) { kept in
                 applied[kept.id] = nil

@@ -40,6 +40,14 @@ struct BrowseView: View {
     @State private var problem: String?
     @State private var adding: Adding?
     @State private var moving: Naming?
+    #if os(macOS)
+    /// A file dragged onto a folder, until the question about it is answered.
+    @State private var dropped: Dropped?
+    private struct Dropped {
+        var item: Item
+        var folder: String
+    }
+    #endif
     @State private var prefs = Prefs.shared
     @State private var width: CGFloat = 0
     /// Files are being selected: a tap picks a file, and the bar of what to do with them is up.
@@ -198,7 +206,8 @@ struct BrowseView: View {
             Group {
                 // Rows or a grid of pictures is the reader's choice in the View menu. On a wide screen the rows stand
                 // beside each other.
-                if prefs.grid || standBeside { tiles(now.here) } else { list(now.here) }
+                // A Mac's rows stand on one rounded card however narrow the list is
+                if prefs.grid || standBeside || ThisDevice.isMac { tiles(now.here) } else { list(now.here) }
             }
             .pulledDown { await load() }
         }
@@ -215,6 +224,18 @@ struct BrowseView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        #if os(macOS)
+        .modifier(MacBrowse(files: files, folder: path, beside: $beside, selecting: $selecting, picked: $picked,
+                            rename: { newName = $0.name; naming = .file($0) }, trash: { trashing = .file($0) },
+                            trashPicked: { trashingPicked = true },
+                            newFolder: powersHere.adds ? { newName = ""; naming = .newFolder } : nil,
+                            upload: powersHere.adds ? { adding = .files } : nil))
+        .modifier(MacDropTarget(send: powersHere.adds ? { MacDrop.send($0, to: path, with: session) } : nil))
+        .confirmationDialog(dropped.map { "Move “\($0.item.name)” to “\(FilesExtra.name($0.folder))”?" } ?? "",
+                            isPresented: Binding(get: { dropped != nil }, set: { if !$0 { dropped = nil } }), titleVisibility: .visible, presenting: dropped) { one in
+            Button("Move") { Task { await move(.file(one.item), to: one.folder) } }
+        }
+        #endif
         .padding(.trailing, isSplit ? whole - SideFile.listWidth(in: whole) : 0)
         .accessibilityHidden(isCovered)
         .overlay(alignment: .trailing) { filePane }
@@ -222,7 +243,12 @@ struct BrowseView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
         .navigationTitle(selecting ? FilesExtra.selected(picked.count) : isCovered ? beside?.name ?? "" : FilesExtra.name(path))
         .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
         .pageBar(search: nil, isOff: selecting || isCovered) { FolderHead(path: path) }
+        #else
+        // The window shows the folder's name already. Only the way down to a folder that lies deeper says more
+        .folderBar(isOff: selecting || isCovered || !path.contains("/"), buttonsFollow: isSplit) { FolderHead(path: path) }
+        #endif
         // While files are being selected the way back is Done, as in the system's own lists. Over the list, a file has a Back of its own
         .hidesBack(selecting || isCovered)
         .toolbar { bars }
@@ -296,6 +322,10 @@ struct BrowseView: View {
     // ---------------------------------------------------------------- the bars
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
+        #if os(macOS)
+        // In a folder under another the path stands in the window's name's place, and nothing keeps the buttons at the end
+        if path.contains("/"), !isSplit, !selecting, !isCovered { pushApart() }
+        #endif
         if selecting {
             ToolbarItem(placement: .topBarLeading) {
                 BarButton(allPicked ? "Deselect all" : "Select all") { picked = allPicked ? [] : Set(free.map(\.id)) }
@@ -312,6 +342,7 @@ struct BrowseView: View {
                     .accessibilityIdentifier("besideBack")
             }
         } else {
+            #if os(iOS)
             if powersHere.adds {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -325,6 +356,28 @@ struct BrowseView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) { viewMenu }
+            #else
+            // In the web's order: its three dots, New folder, Upload
+            ToolbarItem(placement: .automatic) { viewMenu }
+            if powersHere.adds {
+                ToolbarItem(placement: .automatic) {
+                    Button("New folder", systemImage: "folder.badge.plus") { newName = ""; naming = .newFolder }
+                        .help("New folder")
+                        .accessibilityIdentifier("newFolderHere")
+                }
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        AddMenu(adding: $adding)
+                    } label: {
+                        Label("Upload", systemImage: "square.and.arrow.up")
+                    } primaryAction: {
+                        adding = .files
+                    }
+                    .help("Upload")
+                    .accessibilityIdentifier("addHere")
+                }
+            }
+            #endif
             if isSplit {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close the file", systemImage: "xmark") { beside = nil }
@@ -505,7 +558,7 @@ struct BrowseView: View {
     /// Two lines, or the fuller row with the account's "Roomy rows".
     @ViewBuilder private func rowFace(_ item: Item) -> some View {
         if roomy {
-            ItemRow(item: item, chips: true)
+            ItemRow(item: item, chips: true, full: true)
         } else {
             FileListRow(item: item, columns: hasColumns)
         }
@@ -528,6 +581,7 @@ struct BrowseView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
         } else if canSplit {
+            #if os(iOS)
             Button { beside = item } label: {
                 HStack(spacing: 0) {
                     rowFace(item)
@@ -537,8 +591,15 @@ struct BrowseView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(beside?.id == item.id ? .isSelected : [])
+            #else
+            MacFileRow(item: item, isOpen: beside?.id == item.id) { rowFace(item) }
+                .macDrags(item)
+            #endif
         } else {
             NavigationLink(value: Route.item(item)) { rowFace(item) }
+                #if os(macOS)
+                .macDrags(item)
+                #endif
         }
     }
 
@@ -612,14 +673,19 @@ struct BrowseView: View {
     /// The files' two-line rows, one under the other on one card.
     private func lines(_ files: [Item]) -> some View {
         LazyVStack(spacing: 0) {
+            #if os(macOS)
+            MacFileHeading().padding(.horizontal, 12)
+            #endif
             ForEach(files, id: \.spot) { item in
                 let away = isOnItsWay(item.id)
                 fileRow(item)
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, prefs.compact ? 6 : 8)
+                    .padding(.vertical, ThisDevice.isMac ? 4 : prefs.compact ? 6 : 8)
                     .background(isMarked(item) ? Theme.shared.soft : .clear)
-                    .overlay(alignment: .top) { if item.id != files.first?.id { CardDivider(inset: prefs.compact ? 56 : 64) } }
+                    .overlay(alignment: .top) {
+                        if ThisDevice.isMac || item.id != files.first?.id { CardDivider(inset: ThisDevice.isMac ? 40 : prefs.compact ? 56 : 64) }
+                    }
                     .contextMenu { if !selecting, !away { fileMenu(item) } }
                     .accessibilityActions { if !selecting, !away { fileChanges(item) } }
                     .modifier(StepsBack(away: away))
@@ -640,7 +706,7 @@ struct BrowseView: View {
                       text: "It may have been moved, renamed or deleted.")
         } else {
             EmptyNote(icon: "folder", title: "Nothing here yet",
-                      text: powersHere.adds ? "Tap + to add photos, files or a scan." : "Files show here once Nasby has indexed them.")
+                      text: powersHere.adds ? "\(ThisDevice.Tap) + to add photos, files or a scan." : "Files show here once Nasby has indexed them.")
         }
     }
 
@@ -673,7 +739,12 @@ struct BrowseView: View {
         let rows = stride(from: 0, to: all.count, by: per).map { FolderRow(id: .folders(group.id, $0), folders: all[$0..<min($0 + per, all.count)]) }
         return ForEach(rows) { row in
             HStack(alignment: .top, spacing: 10) {
-                ForEach(row.folders, id: \.name.onDisk) { folder in folderTile(folder) }
+                ForEach(row.folders, id: \.name.onDisk) { folder in
+                    folderTile(folder)
+                        #if os(macOS)
+                        .modifier(takes(folder))
+                        #endif
+                }
                 ForEach(0..<(per - row.folders.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -683,6 +754,21 @@ struct BrowseView: View {
             .modifier(StepsBack(away: selecting))
         }
     }
+
+    #if os(macOS)
+    /// What can be dropped on a folder's tile: files from outside, and one of the files listed here.
+    private func takes(_ folder: BrowseFolder) -> MacDropTarget {
+        let full = join(folder.name)
+        let adds = folder.locked != true && !selecting && session.config?.me.mayAdd(to: full) != false
+        return MacDropTarget(
+            send: adds ? { MacDrop.send($0, to: full, with: session) } : nil,
+            move: adds ? { id in
+                if let item = files.first(where: { $0.id == id }), !isOnItsWay(id), session.may(.organize, at: [item.path]) {
+                    dropped = Dropped(item: item, folder: full)
+                }
+            } : nil)
+    }
+    #endif
 
     private struct FolderRow: Identifiable {
         var id: Spot
@@ -795,6 +881,9 @@ struct BrowseView: View {
                     }
                         .buttonStyle(.plain)
                         .modifier(StepsBack(away: away))
+                        #if os(macOS)
+                        .macDrags(item)
+                        #endif
                         .contextMenu { if !away { fileMenu(item) } }
                         .modifier(TrashQuestion(what: .file(item), trashing: $trashing, trash: trash))
                 }
@@ -1246,7 +1335,7 @@ private struct FolderHead: View {
 /// What iOS puts its own bar buttons on: glass where it has it, else the ground of the bar's field.
 private struct BarGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: Capsule())
         } else {
             content.background(Theme.field, in: Capsule()).overlay { Capsule().stroke(Theme.line, lineWidth: 0.5) }

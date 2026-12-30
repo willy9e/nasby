@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import VisionKit
 
@@ -77,3 +78,4 @@ struct DocumentScanner: UIViewControllerRepresentable {
         static func dots(_ across: CGFloat) -> CGFloat { min(400, max(150, (across / 8.5).rounded(.down))) }
     }
 }
+#endif

@@ -6,19 +6,11 @@ import SwiftUI
 struct MenuView: View {
     @Environment(Session.self) private var session
     @State private var counts = MenuCounts.shared
-    /// The add-ons' pages as the NAS gave them, for an add-on this app has no list for.
-    @State private var asked: [WebPages.Entry]?
+    /// The saved searches, and the pages of an add-on newer than this app.
+    @State private var beside = SideMenu()
     /// The pages this account hid are shown as well.
     @State private var showsHidden = false
     @AccountOption("menu.saved") private var savedGo: SavedGo
-    @State private var searches: Loaded<[SavedSearch]> = .waiting
-    @State private var round = Round()
-    /// The saved searches something is being done with.
-    @State private var busy: Set<Int> = []
-    @State private var removing: SavedSearch?
-    @State private var said: Said?
-    @State private var problem: String?
-
     /// Where the saved searches go, by the web app's names for it.
     enum SavedGo: String, OptionValue { case show, top, hide }
 
@@ -28,8 +20,7 @@ struct MenuView: View {
     var body: some View {
         let config = session.config
         let plan = MenuPlan(session)
-        let all = MenuItem.all(for: config, added: asked ?? WebPages.entries(on: config))
-            .filter { config?.isLockedOff($0.name) != true && $0.page.map(Prefs.shared.isTab) != true }
+        let all = MenuItem.offered(on: config, added: beside.asked).filter { $0.page.map(Prefs.shared.isTab) != true }
         let hidden = all.count(where: plan.isHidden)
         CardList(most: 3, flows: true) {
             if savedGo == .top { saved }
@@ -66,8 +57,8 @@ struct MenuView: View {
         .catchesUp(load)
         // Again when the saved searches are shown after all
         .task(id: savedGo == .hide) { await load() }
-        .problem($problem)
-        .said($said)
+        .problem($beside.problem)
+        .said($beside.said)
     }
 
     // ---------------------------------------------------------------- the pages
@@ -79,9 +70,7 @@ struct MenuView: View {
                 if !isFolded { ForEach(part.items) { row($0) } }
             } header: {
                 heading(group, isFolded: isFolded) {
-                    var new = plan
-                    if isFolded { new.folded.removeAll { $0 == group.saved } } else { new.folded.append(group.saved) }
-                    withAnimation { session.choose(new.changes(from: plan)) }
+                    withAnimation { session.choose(plan.folding(group, !isFolded).changes(from: plan)) }
                 }
             }
         } else {
@@ -144,9 +133,9 @@ struct MenuView: View {
 
     @ViewBuilder private var saved: some View {
         // Without any, nothing: as on the web
-        if !isLimited, searches.value?.isEmpty != true {
+        if !isLimited, beside.searches.value?.isEmpty != true {
             Section("Saved searches") {
-                switch searches {
+                switch beside.searches {
                 case .waiting:
                     ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
                 case .here(let all):
@@ -155,9 +144,9 @@ struct MenuView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(session.away ? "Your Nasby isn't answering. They show here when it's back." : words)
                             .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        TextButton("Try again") { Task { await loadSearches() } }
+                        TextButton("Try again") { Task { await beside.loadSearches(session) } }
                     }
-                    .whenBack { Task { await loadSearches() } }
+                    .whenBack { Task { await beside.loadSearches(session) } }
                 }
             }
         }
@@ -174,29 +163,18 @@ struct MenuView: View {
         }
         .accessibilityValue(search.watch ? "Alerts on for new matches" : "")
         .accessibilityIdentifier("menuSearch-\(search.id)")
-        .accessibilityActions { if alerts { Button(search.bell.words) { watch(search) } } }
-        .contextMenu {
-            if session.mayEverywhere(.organize) {
-                if alerts { Button(search.bell.words, systemImage: search.bell.icon) { watch(search) } }
-                Button("Delete", systemImage: "trash", role: .destructive) { removing = search }.tint(.red)
-            }
-        }
         .swipeActions {
             // Not the destructive role: the list would take the row away before the answer
-            if session.mayEverywhere(.organize) { Button("Delete", systemImage: "trash") { removing = search }.tint(Theme.critical) }
+            if session.mayEverywhere(.organize) { Button("Delete", systemImage: "trash") { beside.removing = search }.tint(Theme.critical) }
         }
-        .confirmationDialog("Delete this saved search?", isPresented: $removing.isAbout(search), titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { remove(search) }
-        } message: {
-            Text("“\(search.name)” goes for everyone on this Nasby. The files stay.")
-        }
+        .savedSearchActions(search, in: beside)
     }
 
     /// The web's bell. With VoiceOver it's one of the row's actions.
     private func bell(_ search: SavedSearch) -> some View {
-        Button { watch(search) } label: {
+        Button { beside.watch(search, session) } label: {
             ZStack {
-                if busy.contains(search.id) {
+                if beside.busy.contains(search.id) {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: search.watch ? "bell.fill" : "bell").foregroundStyle(search.watch ? Theme.shared.accent : Theme.muted)
@@ -210,45 +188,9 @@ struct MenuView: View {
         .accessibilityHidden(true)
     }
 
-    private func watch(_ search: SavedSearch) {
-        change(search) { said = try await $0.ring(search, as: session.config?.me) }
-    }
-
-    private func remove(_ search: SavedSearch) {
-        change(search) { try await $0.deleteSaved(search.id) }
-    }
-
-    /// Does something with a saved search, and has the list say how it is then.
-    private func change(_ search: SavedSearch, _ work: @escaping (NasbyClient) async throws -> Void) {
-        guard busy.insert(search.id).inserted else { return }
-        Task {
-            if let wrong = await session.attempt(work) { problem = wrong }
-            await loadSearches()
-            busy.remove(search.id)
-        }
-    }
-
     // ---------------------------------------------------------------- loading
 
-    /// The counts, the saved searches, and the pages of an add-on newer than this app. The list of
-    /// pages is there without them, so an answer that doesn't come takes nothing off it.
-    private func load() async {
-        guard !isLimited, let client = session.client else { return }
-        async let counted: Void = counts.refresh(for: session)
-        async let looked: Void = loadSearches()
-        let on = session.config?.addons ?? []
-        if on.allSatisfy({ WebPages.known[$0.id] != nil }) {
-            asked = nil
-        } else if let all = try? await client.addonPages() {
-            asked = all.flatMap(\.entries)
-        }
-        _ = await (counted, looked)
-    }
-
-    private func loadSearches() async {
-        guard savedGo != .hide, !isLimited else { return }
-        await session.load($searches, round: $round) { try await $0.savedSearches() }
-    }
+    private func load() async { await beside.load(session) }
 }
 
 /// What waits in Review and what's coming up, as the NAS last counted them, for the Menu and for those

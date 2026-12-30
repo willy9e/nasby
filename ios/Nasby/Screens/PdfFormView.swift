@@ -282,9 +282,9 @@ struct PdfFormView: View {
                         }
                 }
             }
-            Text(listed ? "Tap \(Image(systemName: "viewfinder")) to see a box where it is on the page." : "Tap a box to fill it in, or a signature to move it.")
+            Text(listed ? "\(ThisDevice.Tap) \(Image(systemName: "viewfinder")) to see a box where it is on the page." : "\(ThisDevice.Tap) a box to fill it in, or a signature to move it.")
                 // The sign in the words is on a button beside each box, which says what it does by itself
-                .accessibilityLabel(listed ? "The button beside a box shows where it is on the page." : "Tap a box to fill it in, or a signature to move it.")
+                .accessibilityLabel(listed ? "The button beside a box shows where it is on the page." : "\(ThisDevice.Tap) a box to fill it in, or a signature to move it.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
@@ -393,7 +393,7 @@ struct PdfFormView: View {
     }
 
     private var waiting: some View {
-        let words = "Tap the page where your signature should go. You can move it afterwards."
+        let words = "\(ThisDevice.Tap) the page where your signature should go. You can move it afterwards."
         return PdfTools.Foot {
             HStack(spacing: 12) {
                 Text(words)
@@ -459,7 +459,7 @@ struct PdfFormView: View {
         PdfTools.Drafts.shared[key] = now
         said = filled > 0
             ? PdfTools.Said(words: "Filled in \(Upkeep.count(filled, "box", "boxes")). Check \(filled == 1 ? "it's" : "they're") right.")
-            : PdfTools.Said(words: "None of the empty boxes match your details. Tap a box, then one of your details.", warn: true)
+            : PdfTools.Said(words: "None of the empty boxes match your details. \(ThisDevice.Tap) a box, then one of your details.", warn: true)
     }
 
     /// A tap on a page: where the signature goes while one is waiting, else what's under the finger.
@@ -782,6 +782,7 @@ extension PdfTools {
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.shared.accent)
                             .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
+                    .wholeLabel()
                     .ownShape()
                     .padding(.trailing, -12)
                     .accessibilityLabel("Choices for \(field.label)")
@@ -820,6 +821,7 @@ extension PdfTools {
                 .padding(.vertical, 10)
                 .typingWell(on: false)
             }
+            .wholeLabel()
             .ownShape()
             .accessibilityLabel(spoken)
             .accessibilityValue(value.isEmpty ? "Empty" : field.shown(value))

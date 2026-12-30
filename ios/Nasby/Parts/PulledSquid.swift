@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 // The squid where the system's circle turns when a page is pulled down. The pull itself stays the system's: its
@@ -241,3 +242,4 @@ final class PulledSquid {
         @objc func tick(_ link: CADisplayLink) { run(link) }
     }
 }
+#endif

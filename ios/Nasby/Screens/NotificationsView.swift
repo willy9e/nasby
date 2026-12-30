@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 /// Settings, Notifications: whether this iPhone gets them, which phones and browsers do, and for whoever
-/// runs Nasby what it sends alerts about and where else.
+/// runs Nasby what it sends alerts about and where else. A Mac gets none itself yet, so it has no switch.
 struct NotificationsView: View {
     /// A setting or a card that was found by name.
     var opening: String?
@@ -52,10 +52,13 @@ struct NotificationsView: View {
     }
 
     @ViewBuilder private var devices: some View {
+        #if os(iOS)
         thisDevice
+        #endif
         yours
     }
 
+    #if os(iOS)
     private var isOn: Bool {
         let pushes = session.pushes
         return !pushes.isOff && pushes.status != .denied && (list.value.map { $0.devices.contains(where: \.here) } ?? (pushes.deviceID != nil))
@@ -83,6 +86,7 @@ struct NotificationsView: View {
             Text("This \(ThisDevice.name)")
         }
     }
+    #endif
 
     private var yours: some View {
         Section {

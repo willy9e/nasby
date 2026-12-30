@@ -91,6 +91,7 @@ extension Session {
 /// way: about half a minute, which is often enough to find it there on coming back.
 @MainActor
 final class Hold {
+    #if os(iOS)
     private var id = UIBackgroundTaskIdentifier.invalid
 
     init() {
@@ -102,6 +103,16 @@ final class Hold {
         UIApplication.shared.endBackgroundTask(id)
         id = .invalid
     }
+    #else
+    private var activity: (any NSObjectProtocol)?
+
+    init() { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Waiting for Nasby") }
+
+    func end() {
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+    }
+    #endif
 }
 
 /// Keeps the iPhone from locking by itself while somebody waits for what that would cut off: an answer
@@ -110,10 +121,22 @@ final class Hold {
 @MainActor
 enum Awake {
     private(set) static var reasons: Set<String> = []
+    #if os(macOS)
+    private static var activity: (any NSObjectProtocol)?
+    #endif
 
     static func stay(_ on: Bool, for reason: String) {
         if on { reasons.insert(reason) } else { reasons.remove(reason) }
+        #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
+        #else
+        if reasons.isEmpty {
+            if let activity { ProcessInfo.processInfo.endActivity(activity) }
+            activity = nil
+        } else if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Waiting for Nasby")
+        }
+        #endif
     }
 }
 
@@ -170,6 +193,13 @@ private struct PulledDown: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
+            // A Mac has no pull: View > Refresh asks again
+            .focusedSceneValue(\.macRefresh, MacAction {
+                if asks { Task { await session?.refreshConfig() } }
+                Task { await load() }
+            })
+            #endif
             .refreshable {
                 if asks { Task { await session?.refreshConfig() } }
                 await Task { await load() }.value

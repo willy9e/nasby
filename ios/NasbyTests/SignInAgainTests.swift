@@ -105,7 +105,7 @@ final class SignInAgainTests: XCTestCase {
         FakeNAS.there.value = [home: nas]
         let session = await app.opened(with: id)
         XCTAssertEqual(app.store.sending?.whose, names[0])
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(Offline.shared.items.map(\.id), [7])
         FakeNAS.there.value = [:]
         session.choose(["ui.currency": .text("NOK")])
@@ -134,7 +134,7 @@ final class SignInAgainTests: XCTestCase {
         if let asked { await session.goIn(asked) }
         XCTAssertEqual(session.config?.me.login, "mirabel")
         XCTAssertEqual(PhotoBackup.shared.who, now)
-        XCTAssertTrue(PhotoBackup.shared.isOn, "It was off, and nobody said so")
+        assertBackupOn("It was off, and nobody said so")
         XCTAssertEqual(PhotoBackup.shared.folder, "Users/mirabel/Phone")
         XCTAssertFalse(PhotoBackup.Choices()[was].isOn, "Nothing stays for whoever gets the old name")
         XCTAssertEqual(Offline.shared.items.map(\.id), [7])
@@ -154,7 +154,7 @@ final class SignInAgainTests: XCTestCase {
         session.ended()
         app.files.somethingWaits = true
         try await session.signIn(password: "harbor", name: "mirabel", code: nil)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(PhotoBackup.shared.folder, "Users/mirabel/Phone")
         XCTAssertEqual(Offline.shared.items.map(\.id), [7])
     }

@@ -78,7 +78,7 @@ enum SensitiveMode: String, Sendable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .show: "Show them"
-        case .blur: "Blur them until tapped"
+        case .blur: "Blur them until \(ThisDevice.tapped)"
         case .hide: "Hide them everywhere"
         }
     }

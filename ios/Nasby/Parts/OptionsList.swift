@@ -64,7 +64,7 @@ extension Options {
         Section(id: "photos", title: "Photos & videos", icon: "photo", fields: [
             Field(key: "photos.sensitive", label: "Photos with nudity or sexual content",
                   help: "Found by the AI (it can miss some or flag others); mark any photo yourself from its details.", kind: .pick([
-                Choice("show", "Show them"), Choice("blur", "Blur them until tapped"), Choice("hide", "Hide them everywhere")])),
+                Choice("show", "Show them"), Choice("blur", "Blur them until \(ThisDevice.tapped)"), Choice("hide", "Hide them everywhere")])),
             Field(key: "photos.source", label: "Show photos from", kind: .pick([
                 Choice("both", "Immich, or the NAS's folders without it"), Choice("immich", "Immich"), Choice("nas", "The NAS's own folders")])),
             Field(key: "photos.group", label: "Group by", kind: .pick([Choice("day", "Day"), Choice("month", "Month"), Choice("year", "Year")])),
@@ -147,7 +147,7 @@ extension Options {
         ]),
         // Its pages, their order and the web app's tab bar are arranged on a page of its own (MenuOptionsView)
         Section(id: "menu", title: "Menu", icon: "line.3.horizontal", fields: [
-            Field(key: "menu.groups", label: "Headings", help: "Files, Media, Add-ons and System. In the Menu, a tap on one folds it.", kind: .flag),
+            Field(key: "menu.groups", label: "Headings", help: "Files, Media, Add-ons and System. In the Menu, a \(ThisDevice.tap) on one folds it.", kind: .flag),
             Field(key: "addons.group", label: "Add-ons' pages together, under “Add-ons”", help: "Off mixes them in with the rest.", kind: .flag),
             Field(key: "menu.badge_review", label: "Review's count", kind: .flag),
             Field(key: "menu.badge_review_min", label: "Only show Review's count from", help: "0 shows it always.", kind: .number("waiting")),
@@ -189,7 +189,7 @@ extension Options {
         "menu.order": "Menu, the list of its pages",
         "menu.hidden": "Menu, the list of its pages",
         "menu.group_of": "Menu, the list of its pages",
-        "menu.collapsed": "the Menu itself, a tap on a heading",
+        "menu.collapsed": "the Menu itself, a \(ThisDevice.tap) on a heading",
         "menu.tabs": "Menu, the web app's tab bar",
     ]
 
