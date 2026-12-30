@@ -3,6 +3,7 @@ import type { Actions, TestResult } from "./types";
 import { ago } from "./analytics";
 import { $, $maybe, api, errText, esc, guard, need, toast } from "./dom";
 import { A } from "./events";
+import { isOwner } from "./router";
 import { V } from "./settings";
 import { S, sameAddress } from "./state";
 
@@ -18,8 +19,8 @@ export const EVENTS = [["due", "Things coming due"], ["review", "Files waiting i
 
 export function alertsHTML() {
   const p = V("notify_provider") || "off", tok = V("notify_token").set, ev = V("notify_events") || [];
-  return `<p class="muted small">Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say.</p>
-    <div class="field"><label>Send notifications with</label><select data-k="notify_provider" onchange="document.querySelectorAll('[data-for]').forEach(e=>e.classList.toggle('hidden',!e.dataset.for.split(' ').includes(this.value)));document.getElementById('nhelp').innerHTML=NOTIFY_HELP[this.value]">
+  return `<p class="muted small">Alerts go to ${isOwner() ? "your" : "the owner's"} browsers and phones that have notifications on, and to what's filled in here, with one short summary a day. Nothing is sent when there's nothing to say.</p>
+    <div class="field"><label>Another service for alerts</label><select data-k="notify_provider" onchange="document.querySelectorAll('[data-for]').forEach(e=>e.classList.toggle('hidden',!e.dataset.for.split(' ').includes(this.value)));document.getElementById('nhelp').innerHTML=NOTIFY_HELP[this.value]">
       ${[["off", "Off"], ["ntfy", "ntfy (free phone app)"], ["pushover", "Pushover"], ["telegram", "Telegram"], ["webhook", "Webhook (Home Assistant, Discord, …)"]].map(([v, l]) => `<option value="${v}" ${p === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="small muted" id="nhelp" style="margin-top:6px">${NOTIFY_HELP[p]}</div></div>
     <div class="grid2">
@@ -39,7 +40,9 @@ export function alertsHTML() {
     <div class="field"><label>Tell me about</label><div class="checks" data-k="notify_events" data-list="checks">${EVENTS.map(([k, l]) => `<label class="chk"><input type="checkbox" value="${k}" ${ev.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
     <div class="grid2"><div class="field"><label>Daily summary at (hour, 0–23, NAS time)</label><input type="number" min="0" max="23" data-k="notify_digest_hour" data-num="1" value="${V("notify_digest_hour") ?? 8}"></div>
       <div class="field"><label>"Coming due" means within (days)</label><input type="number" min="1" max="90" data-k="notify_due_days" data-num="1" value="${V("notify_due_days") ?? 7}"></div></div>
-    <div class="field"><label>Address you open Nasby at (for tap-to-open links)</label><input data-k="nasby_url" value="${esc(V("nasby_url") || "")}" placeholder="${esc(location.origin)}"></div>
+    <div class="field"><label>Address you open Nasby at (for tap-to-open links)</label><input data-k="nasby_url" value="${esc(V("nasby_url") || "")}" placeholder="${esc(location.origin)}"></div>${isOwner() ? `
+    <div class="field"><label>Relay for the iPhone and iPad app</label><input data-k="push_relay" value="${esc(V("push_relay") || "")}" placeholder="https://push.nasby.app">
+      <div class="small muted" style="margin-top:6px">Passes the app's notifications to Apple and can't read them. Leave empty and the app gets none, and nothing goes there.</div></div>` : ""}
     <div class="row wrap"><button data-act="notifyTest">Send a test</button><span id="ntMsg" class="small">${S.conn && S.conn.notify_error ? `<span class="err">Last error: ${esc(S.conn.notify_error)}</span>` : ""}</span></div>
     <h4 style="margin:22px 0 6px">Weekly email</h4>
     <p class="small muted" style="margin-top:0">Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Settings → Accounts → Password reset by email → Password reset by email.</p>

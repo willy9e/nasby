@@ -96,6 +96,7 @@ export interface SettingValues {
   backup_warn_days: number;
   nasby_url: string;
   share_url: string;
+  push_relay: string;
   notify_provider: string;
   notify_url: string;
   notify_token: SecretSetting;

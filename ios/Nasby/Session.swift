@@ -96,6 +96,7 @@ final class Session {
     private let store: SharedStore
     private let files: FilesApp
     private let scans: Scans
+    let pushes: Pushes
     /// How the NAS at an address is reached, with a sign-in or without.
     let reach: @Sendable (URL, String?) -> NasbyClient
     static let addressKey = "server"
@@ -140,15 +141,15 @@ final class Session {
 
     /// All of it is given only by the tests, who leave alone what the app they run in has.
     init(defaults: UserDefaults = .standard, keychain: Keychain = Keychain(), store: SharedStore = SharedStore(), files: FilesApp = .shared,
-         scans: Scans = Scans(), reach: @escaping @Sendable (URL, String?) -> NasbyClient = { NasbyClient(base: $0, token: $1) }) {
-        (self.defaults, self.keychain, self.store, self.files, self.scans, self.reach) = (defaults, keychain, store, files, scans, reach)
+         scans: Scans = Scans(), pushes: Pushes = .shared, reach: @escaping @Sendable (URL, String?) -> NasbyClient = { NasbyClient(base: $0, token: $1) }) {
+        (self.defaults, self.keychain, self.store, self.files, self.scans, self.pushes, self.reach) = (defaults, keychain, store, files, scans, pushes, reach)
         isPutOff = defaults.bool(forKey: Self.putOffKey)
         optionsKept = OptionsKept.load(from: defaults)
     }
 
     /// Signed in to a NAS already: for the tests, whose NAS says what it's told to.
-    convenience init(signedInTo client: NasbyClient, defaults: UserDefaults = .standard) {
-        self.init(defaults: defaults)
+    convenience init(signedInTo client: NasbyClient, defaults: UserDefaults = .standard, pushes: Pushes = .shared) {
+        self.init(defaults: defaults, pushes: pushes)
         self.client = client
         phase = .signedIn
     }
@@ -737,6 +738,7 @@ final class Session {
         shareSignIn()
         // It has a client of its own, and may have asked for something with the old one
         PhotoBackup.shared.run()
+        await pushes.renewed()
     }
 
     /// Leaves the sign-in where the Files app's extension can read it, puts the NAS in Files, and goes
@@ -863,6 +865,7 @@ final class Session {
         RecentSearches.forget()         // whoever signs in next on this iPhone doesn't see what was looked for
         Asking.Made.forget()            // nor what was changed by asking
         optionsKept = nil               // nor how they had the app
+        let phone = pushes.deviceID
         letGo()
         guard let old, old.token != nil else { return }
         files.hide()
@@ -872,6 +875,8 @@ final class Session {
             guard let there = try? await old.answeringAddress() else { return }
             old.goOn(at: there)
             if let key { try? await old.removeDeviceKey(key) }
+            // Not for long: the NAS ends the device along with the session anyway
+            if let phone { try? await Session.within(5) { try await old.removePush(phone) } }
             await old.logout()
         }
     }
@@ -881,6 +886,7 @@ final class Session {
     /// (`Offline.belong`).
     private func letGo() {
         keychain.set(nil, for: Self.tokenKey)
+        pushes.forget()
         files.lock()
         MusicPlayer.shared.stop()
         Uploads.shared.stop()

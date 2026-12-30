@@ -28,6 +28,8 @@ TARGETS = [
          groups=["NasbyUITests"], base=0x60, lists=0x79, dep=(i(0x82), i(0x83))),
     dict(name="ShareExtension", id=i(0x23), product=i(0x33), file="ShareExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
          groups=["ShareExtension", "Shared"], base=0xA0, lists=0xA8, embed=(i(0xB0), i(0xB1), i(0xB2))),
+    dict(name="NotifyExtension", id=i(0x27), product=i(0x37), file="NotifyExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
+         groups=["NotifyExtension", "Shared"], base=0x1C0, lists=0x1C8, embed=(i(0x1D0), i(0x1D1), i(0x1D2))),
 ]
 if os.path.isdir(os.path.join(HERE, "FilesExtension")):
     TARGETS.append(dict(name="FilesExtension", id=i(0x24), product=i(0x34), file="FilesExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
@@ -42,7 +44,8 @@ TARGETS += [MAC, dict(name="NasbyMacTests", id=i(0x26), product=i(0x36), file="N
 LEFT_OUT = {"NasbyTests": {"NasbyMacTests": ["AccountsTests.swift","BackTests.swift","BackupTests.swift","ButtonShapesTests.swift","FilesMoreTests.swift","HomeHeadingTests.swift","IPadTests.swift","KeyboardTests.swift","ListRowsTests.swift","PageBarTests.swift","PeopleAccountsTests.swift","PlaceTests.swift","ReviewHeadTests.swift","RulesFixTests.swift","ScrollBarTests.swift","SentOnTests.swift","SpaceTests.swift","TuneT6Tests.swift","PhotosFixTests.swift","ReaderTests.swift","SigningOutTests.swift","SquidTests.swift","UpdatesTests.swift","UpkeepFixTests.swift","PhotosMoreTests.swift","RowsTests.swift","TabRowTests.swift","FilesFixTests.swift","TuneT9Tests.swift"]}}
 EXTENSIONS = [t for t in TARGETS if t["kind"] == "app-extension"]
 GROUPS = {"Nasby": i(0x10), "Shared": i(0x11), "NasbyTests": i(0x12), "NasbyUITests": i(0x13), "Config": i(0x14),
-          "ShareExtension": i(0x16), "FilesExtension": i(0x17), "NasbyMac": i(0x18), "NasbyMacTests": i(0x19)}
+          "ShareExtension": i(0x16), "FilesExtension": i(0x17), "NasbyMac": i(0x18), "NasbyMacTests": i(0x19),
+          "NotifyExtension": i(0x1A)}
 EMBED = i(0x90)
 
 
@@ -104,6 +107,7 @@ BUILD = {
                       "TEST_HOST": '"$(BUILT_PRODUCTS_DIR)/Nasby.app/Contents/MacOS/Nasby"'},
     "ShareExtension": extension("ShareExtension", "share"),
     "FilesExtension": extension("FilesExtension", "files"),
+    "NotifyExtension": extension("NotifyExtension", "notify"),
 }
 
 

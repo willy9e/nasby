@@ -91,7 +91,7 @@ def test_sentences_name_the_parts_of_settings_as_they_are_called():
     web = [f"app/web/src/{n}" for n in sorted(os.listdir(os.path.join(ROOT, "app/web/src"))) if n.endswith(".ts")]
     page = src("app/web/src/settings.ts")
     parts = re.findall(r'\["\w+", "([^"]+)", \[', page[page.index("export const SET_GROUPS"):page.index("const OLD_GROUPS")])
-    assert len(parts) == 11 and {"Accounts", "Sharing"} <= set(parts)
+    assert len(parts) == 12 and {"Accounts", "Sharing"} <= set(parts)
     others = ("API Keys", "Calendar", "General", "Developer settings")          # Immich's, an iPhone's, a Mac's and GitHub's own
     for name in ("README.md", ".env.example", *web):
         said = " ".join(line for line in src(name).split("\n") if not line.lstrip().startswith(("//", "/*", "*")))

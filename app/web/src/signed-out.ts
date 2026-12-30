@@ -16,7 +16,8 @@ export let forgotten = false;
  *  files kept offline, and the last copies of the binder and the settings (static/sw.js would go on serving them when
  *  there's no connection). */
 async function forget() {
-  try { sessionStorage.removeItem("nasby.chat"); for (const k of THEIRS) localStorage.removeItem("nasby." + k);
+  // (and what the NAS was told of this browser for notifications, which was for that sign-in: push.ts)
+  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at"); for (const k of THEIRS) localStorage.removeItem("nasby." + k);
     const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); tellOld(now); } catch { /* storage is blocked: nothing was kept */ }
   await dropOld(THEIRS);             // by their old names too: a page from before may have kept more since
   try { await caches.delete("nasby-offline"); await caches.delete("nasby-pages-v1"); } catch { /* none, or not over HTTPS */ }
@@ -26,7 +27,11 @@ async function forget() {
 export async function signedOut() {
   forgotten = true;
   await forget();
-  navigator.serviceWorker?.controller?.postMessage("signed-out");
+  // The service worker also ends this browser's notifications, and finishes that though the page is left. One that doesn't
+  // look after this page (a forced reload) is asked for. Signing out waits for none of it.
+  const worker = navigator.serviceWorker?.controller;
+  if (worker) worker.postMessage("signed-out");
+  else void navigator.serviceWorker?.getRegistration?.().then(r => r?.active?.postMessage("signed-out")).catch(() => {});
 }
 
 /** Somebody has just signed in on the sign-in page, which starts the browser clean for them. That page forgot as it was

@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Notifications from the NAS. A build for the App Store gets "production" when it's signed -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<!-- What the app and its extensions share: the NAS's address and the key for sending files -->
 	<key>com.apple.security.application-groups</key>
 	<array>

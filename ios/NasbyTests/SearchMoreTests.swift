@@ -262,7 +262,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(SavedSearchesCard.said(on: true, name: "Bills", sends: true, runsIt: true).words, sent)
         XCTAssertEqual(SavedSearchesCard.said(on: true, name: "Bills", sends: nil, runsIt: true).words, sent)
         let owner = SavedSearchesCard.said(on: true, name: "Bills", sends: false, runsIt: true)
-        XCTAssertEqual(owner.words, "\(sent). Turn on Alerts in Settings → Connections to get it")
+        XCTAssertEqual(owner.words, "\(sent). Turn on Alerts in Settings → Notifications to get it")
         XCTAssertEqual(owner.to, .setting("alerts"))
         XCTAssertNil(SavedSearchesCard.said(on: true, name: "Bills", sends: false, runsIt: false).to)
     }
@@ -294,7 +294,7 @@ final class SearchMoreTests: XCTestCase {
         XCTAssertEqual(found("d", owner), [])                       // one letter is too little to go by
         let alerts = try XCTUnwrap(GoTo.find("alerts", for: owner).first)
         XCTAssertEqual(alerts.words, "Alerts")
-        XCTAssertEqual(alerts.path, "Settings › Connections")
+        XCTAssertEqual(alerts.path, "Settings › Notifications")
         XCTAssertFalse(found("alerts", viewer).contains("Alerts"))
         XCTAssertEqual(GoTo.find("se", for: owner, most: 2).count, 2)
         // By their old names, and once each. The Trash and when it empties are two things

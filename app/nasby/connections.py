@@ -164,7 +164,7 @@ def notify_test():
     with db.connect() as c:          # use what was just saved
         config.invalidate(); config.refresh(c)
     if not notify.enabled():
-        raise HTTPException(400, "Pick a service and fill in its details, then Save, first.")
+        raise HTTPException(400, "Turn notifications on for this device, or pick a service, fill in its details and Save, first.")
     try:
         went = notify.send("Nasby test", "Notifications are working. You'll get alerts and a daily summary here.", "", "test")
     except notify.NotifyError as e:

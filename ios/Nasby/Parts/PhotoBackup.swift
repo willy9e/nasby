@@ -5,6 +5,7 @@ import CryptoKit
 import Network
 import Photos
 import SwiftUI
+import UserNotifications
 
 /// Copies the iPhone's photos to a folder on the NAS, as `<folder>/2026/2026-12/IMG_0001.HEIC`.
 ///
@@ -1223,6 +1224,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PhotoBackup.registerNudge()
         PhotoBackup.shared.wake()
         ExactWords.shared.begin()
+        // Before the launch is over, or a tap that started the app is lost
+        UNUserNotificationCenter.current().delegate = self
         return true
     }
 

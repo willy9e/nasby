@@ -320,8 +320,8 @@ def email_out() -> Result:
 
 def alerts() -> Result:
     if not notify.enabled():
-        return off("Alerts are off.", "Pick how to get them. ntfy is free and needs no account.", "#/settings/alerts")
-    if not config.NASBY_URL:
+        return off("Alerts are off.", "Turn notifications on in your browser or the app, or pick a service. ntfy is free and needs no account.", "#/settings/alerts")
+    if not config.NASBY_URL and any(ch[0] != "push" for ch in notify.channels()):
         extra = " They can't link back here until you fill in the address you open Nasby at."
     else:
         extra = ""

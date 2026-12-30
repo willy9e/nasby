@@ -88,7 +88,10 @@ struct MacSidebarTests {
     @Test func settingsListsTheNASsPagesToWhoeverRunsItAlone() throws {
         let mira = try config(#"{"name": "Mira", "role": "editor", "owner": false, "folders": ["Photos"], "rights": ["add"], "level": "contributor"}"#)
         #expect(MacSettingsPage.list(for: mira.me).flatMap(\.rows).map(\.spot) == [.personalize, .account])
+        // Notifications is everybody's where the NAS sends to devices, and whoever runs an older one has its alerts there
+        #expect(MacSettingsPage.list(for: mira.me, sendsToDevices: true).flatMap(\.rows).map(\.spot) == [.personalize, .notifications, .account])
         let all = MacSettingsPage.list(for: try owner().me).flatMap(\.rows).map(\.spot)
+        #expect(all.contains(.notifications))
         #expect(all.contains(.group("drives")) && all.contains(.group("updates")) && all.contains(.addons))
     }
 

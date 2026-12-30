@@ -35,6 +35,8 @@ export interface Config {
   me?: Me;
   inbox?: string; inbox_off?: boolean;
   alerts?: boolean;
+  /** Browsers and phones can be told of things (push.py) */
+  push?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
   /** This account's interface options (prefs.ts), and what the owner locked on it */

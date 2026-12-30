@@ -196,8 +196,9 @@ def _reload(conn):
     config.refresh(conn, max_age=0)
 
 
-# Through these accounts go the owner's password reset codes, and what is sent there is everybody's: they're the owner's to set
-OWNER_KEYS = frozenset(k for k in config.SETTINGS if k.startswith(("mail_", "smtp_", "offsite_")))
+# Through these accounts go the owner's password reset codes, and what is sent there is everybody's: they're the owner's to set.
+# So is the relay, through which everybody's app notifications go
+OWNER_KEYS = frozenset(k for k in config.SETTINGS if k == "push_relay" or k.startswith(("mail_", "smtp_", "offsite_")))
 
 
 def effective():
@@ -247,6 +248,7 @@ ADDRESSES = {
     "transcribe_url": ("The speech-to-text server's address", "http://192.168.1.20:8000/v1"),
     "nasby_url": ("The address you open Nasby at", "http://192.168.1.10:8484"),
     "share_url": ("The address for shared links", "https://share.example.com"),
+    "push_relay": ("The relay for app notifications", "https://push.nasby.app"),
     "notify_url": ("The topic or webhook address for alerts", "https://ntfy.sh/my-nas-8f3k2"),
     "ntfy_url": ("The ntfy topic's address", "https://ntfy.sh/my-nas-8f3k2"),
 }
@@ -426,7 +428,8 @@ def put_settings(request: Request, body: dict = Body(...)):
                                          f"Give {homes} its new name or place in Browse instead: everything in it goes along and stays private.")
         if key in OWNER_KEYS and not accounts.is_owner():
             if secret or new != config.current(key):
-                raise HTTPException(403, "Only the owner can change the email accounts Nasby uses, and where off-site copies go")
+                raise HTTPException(403, "Only the owner can change the relay for app notifications" if key == "push_relay"
+                                    else "Only the owner can change the email accounts Nasby uses, and where off-site copies go")
             continue                      # a page sends all of its fields
         changes.append((key, value))
     with db.connect() as c:

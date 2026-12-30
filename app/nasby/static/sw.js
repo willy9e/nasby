@@ -79,6 +79,36 @@ self.addEventListener("fetch", e => {
   if (KEEP.some(rx => rx.test(p))) { e.respondWith(networkFirst(req, PAGES)); return; }
 });
 
+// Signed out: the kept files go, and so do this browser's notifications, also the ones still on the screen
 self.addEventListener("message", e => {
-  if (e.data === "signed-out") e.waitUntil(Promise.all([caches.delete(FILES), caches.delete(PAGES)]));
+  if (e.data !== "signed-out") return;
+  e.waitUntil(Promise.all([caches.delete(FILES), caches.delete(PAGES),
+    self.registration?.pushManager?.getSubscription().then(s => s && s.unsubscribe()).catch(() => {}),
+    self.registration?.getNotifications?.().then(all => all.forEach(n => n.close())).catch(() => {})]));
+});
+
+// ---------------------------------------------------------------- notifications (app/nasby/push.py)
+// Only a page of Nasby is opened from a notification: what it came with is data
+const pageOf = path => typeof path === "string" && path.startsWith("#/") ? path : "";
+
+self.addEventListener("push", e => {
+  let m = null;
+  try { m = e.data.json(); } catch { /* not for this key, or not Nasby's */ }
+  const read = m && typeof m.title === "string" && m.title;
+  e.waitUntil(self.registration.showNotification(read ? m.title : "Nasby", {
+    body: read ? String(m.body || "") : "Something new on your NAS", data: { path: read ? pageOf(m.path) : "" },
+    icon: "/static/brand/icon-192.png" }));       // no tag: a second alert of a kind mustn't take the first one's place
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const path = pageOf(e.notification.data?.path);
+  const open = () => self.clients.openWindow("/" + path);
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async all => {
+    // the app itself, not the sign-in page or a shared link's
+    const app = all.find(c => new URL(c.url).pathname === "/");
+    if (!app) return open();
+    try { await app.focus(); } catch { return open(); }
+    if (path) app.postMessage({ type: "go", path });
+  }));
 });
