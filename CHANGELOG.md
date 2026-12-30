@@ -7,9 +7,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.45.0 - 2026-12-30
 
-- Nasby's address on GitHub is github.com/willy9e/nasby. Updating works as before.
+- Signing out also clears what a browser still kept from an earlier version: files kept offline, recent searches and a saved signature.
 - Recovery codes for two-step sign-in that were made before 29 December 2026 no longer work. Make new ones in Settings → Accounts.
-- In the backup folder, files called `nasby-<date>.dump` are listed, cleaned up and restored. Anything else there is left alone.
+- Updating to this version, and the iPhone app, need 0.40.0 or later on the NAS.
 
 ## 0.44.2 - 2026-12-30
 
@@ -59,10 +59,6 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - When an email is refused, Nasby no longer repeats the mailbox or the person's name from the addresses it was about.
 - Movies & books offers every genre to filter by, not only the 30 most common.
 
-## 0.41.0 - 2026-12-29
-
-- Settings → Updates can rename Nasby's folder, containers and database on the NAS.
-
 ## 0.40.2 - 2026-12-29
 
 - The map in the browser is back. OpenStreetMap showed "Access blocked" in place of its map, because Nasby didn't say who was asking. Now it does, with Nasby's address and nothing else.
@@ -92,14 +88,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.40.0 - 2026-12-29
 
-### Nasby's own name, everywhere
-- What Nasby makes on your NAS carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`.
-- You don't have to do anything when you update. You stay signed in, and each browser keeps its colors, recent searches and offline files.
-- A new install is called nasby: its folder, containers and database.
 - Installing needs Docker Compose 2.3 or newer, and says so when yours is older.
-- For scripts of your own: a forgotten password is reset with `python -m nasby.reset_password` in the `web` container.
-
-### Also new
 - With iOS's Button Shapes on, the iPhone app's buttons and menus fit the rows and pages they stand on, and "Save" and "Done" in the bar have room round the word.
 
 ## 0.39.0 - 2026-12-28
@@ -1641,4 +1630,3 @@ First public release.
 - Security: a password is required from the first page of setup, sign-ins are kept on the server
   with a lockout after wrong guesses, and changes can only come from Nasby's own page. The update
   source can only be set in `.env`.
-- The code (`nasby`), the database and the `NASBY_*` settings in `.env` carry Nasby's name.
