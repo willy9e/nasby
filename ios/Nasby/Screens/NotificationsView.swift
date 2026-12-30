@@ -97,7 +97,7 @@ struct NotificationsView: View {
                     Text("No device gets notifications yet.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ForEach(got.devices) { device in
-                    GlanceRow(icon: device.kind == "web" ? "globe" : "iphone", title: device.name.isEmpty ? "A device" : device.name,
+                    GlanceRow(icon: Self.icon(device), title: device.name.isEmpty ? "A device" : device.name,
                               detail: Self.detail(device), trouble: device.lastError) {
                         if device.here { Chip(text: "this \(ThisDevice.name)") }
                     } accessory: {
@@ -131,6 +131,12 @@ struct NotificationsView: View {
     /// "Browser · last alert Dec 3 at 2:10 PM"
     nonisolated static func detail(_ device: PushDevices.Row) -> String {
         [device.kind == "web" ? "Browser" : "App", device.lastOk.map { "last alert \($0.asMoment)" } ?? "nothing sent yet"].joined(separator: " · ")
+    }
+
+    /// A browser keeps its globe. The app names itself "iPad" on an iPad; any other app gets the iPhone's picture.
+    nonisolated static func icon(_ device: PushDevices.Row) -> String {
+        if device.kind == "web" { return "globe" }
+        return device.name == "iPad" ? "ipad" : "iphone"
     }
 
     private func load() async {
