@@ -16,7 +16,9 @@ export let forgotten = false;
  *  there's no connection). */
 async function forget() {
   // (and what the NAS was told of this browser for notifications, which was for that sign-in: push.ts)
-  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at"); for (const k of THEIRS) localStorage.removeItem("nasby." + k);
+  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at");
+    // whatever stands before the dot: an earlier version's is theirs as much
+    for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k && THEIRS.includes(k.slice(k.indexOf(".") + 1))) localStorage.removeItem(k);
     const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); } catch { /* storage is blocked: nothing was kept */ }
   try { await caches.delete("nasby-offline"); await caches.delete("nasby-pages-v1"); } catch { /* none, or not over HTTPS */ }
 }

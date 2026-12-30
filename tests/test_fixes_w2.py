@@ -140,7 +140,7 @@ def test_signing_out_clears_the_conversation_the_searches_and_the_signature():
     gone = _part(out, "async function forget()", "\n/** Somebody has just signed in")     # forget() and signedOut()
     assert 'sessionStorage.removeItem("nasby.chat")' in gone
     assert 'const THEIRS = ["recentSearches", "sign", "renamePattern"]' in out
-    assert 'localStorage.removeItem("nasby." + k)' in gone
+    assert 'THEIRS.includes(k.slice(k.indexOf(".") + 1))) localStorage.removeItem(k)' in gone
     # how the app looks in this browser is nobody's secret, and stays
     assert not re.search(r"\.clear\(\)|mode|accent|layout", gone)
     # an answer that is still arriving in Ask as someone signs out doesn't put the conversation back

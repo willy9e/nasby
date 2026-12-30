@@ -110,3 +110,15 @@ const keep = (path, body) => kept.set(location.origin + path, new Response(body)
     assert got["signedOut"] == sorted([*rest, "/addons/ai/web.js?v=1", "/static/app.css?v=1", "/static/app.css?v=2", "/static/app.js?v=2"])
     assert got["addon"] == sorted([*rest, "/addons/ai/web.js?v=2", "/static/app.css?v=1", "/static/app.css?v=2", "/static/app.js?v=2"])
     assert "/static/fonts/b.woff2" in got["font"] and "/static/fonts/a.woff2" in got["font"]
+
+
+def test_a_new_version_leaves_nothing_an_earlier_one_kept_under_another_name():
+    """Signing out clears today's names only, so files kept offline under another one would stay for whoever comes next."""
+    got = _js(SW + _read("nasby", "static", "sw.js") + r"""
+let names = [SHELL, FILES, PAGES, "nasby-shell-v1", "earlier-offline", "earlier-pages-v1"], done;
+caches.keys = async () => names;
+caches.delete = async k => { names = names.filter(n => n !== k); return true; };
+on.activate({ waitUntil: p => { done = p; } });
+done.then(() => console.log(JSON.stringify(names)));
+""")
+    assert got == ["nasby-shell-v3", "nasby-offline", "nasby-pages-v1"]
