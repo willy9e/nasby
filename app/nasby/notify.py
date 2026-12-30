@@ -5,7 +5,7 @@ Alerts (each sent once, then not again for a while; one that no place takes is k
   backup   a scheduled backup (Time Machine, File History, …) is overdue
   disk     the NAS is over 90% full
   update   a new Nasby version is out
-  signin   a browser Nasby hasn't seen before signs in, or several wrong passwords in a row
+  signin   a browser Nasby hasn't seen before signs in, or several wrong passwords, quickly or slowly
 Watched searches (a bell on a saved search) send new matches as they're found.
 Daily digest at NOTIFY_DIGEST_HOUR (only when there's something to say):
   due      things due or ending in the next NOTIFY_DUE_DAYS days
@@ -188,18 +188,14 @@ def account_signins(conn) -> list[tuple[str, str, str]]:
         "SELECT id, name FROM users WHERE 'user:' || id IN (SELECT who FROM push_devices)").fetchall()}
     if not theirs:
         return []
-    rows = conn.execute("SELECT id, at, kind, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s "
-                        "AND kind IN ('signin', 'signin_failed') AND who <> '' ORDER BY id LIMIT 500", (int(last), top)).fetchall()
+    rows = conn.execute("SELECT id, at, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s "
+                        "AND kind = 'signin' AND who <> '' ORDER BY id LIMIT 500", (int(last), top)).fetchall()
     # the history goes by name, and a removed account's name may be another's now: only what's since this one was made is its own
     made = {f"user:{r['id']}": r["created_at"] for r in conn.execute("SELECT id, created_at FROM users").fetchall()}
     out: list[tuple[str, str, str]] = []
-    wrong: dict[str, int] = {}
     for r in rows:
         who = theirs.get(r["who"].lower())
         if not who or r["at"] < made[who]:
-            continue
-        if r["kind"] == "signin_failed":
-            wrong[who] = wrong.get(who, 0) + 1
             continue
         seen = conn.execute("""SELECT 1 FROM activity WHERE kind = 'signin' AND id < %s AND agent IS NOT DISTINCT FROM %s
                                AND who = %s AND at >= %s AND at > now() - interval '180 days' LIMIT 1""",
@@ -207,10 +203,30 @@ def account_signins(conn) -> list[tuple[str, str, str]]:
         if not seen:
             out.append((who, f"New sign-in to your account from {r['agent'] or 'an unknown browser'}",
                         f"{r['detail']}, from {r['ip'] or 'an unknown address'}. If this wasn't you, sign it out and change your password."))
-    for who, n in wrong.items():
-        if n >= 3 and _once(conn, f"signin:fails:{who}", 6):
-            out.append((who, f"{n} wrong passwords were tried on your account", "If this wasn't you, change your password."))
+    for f in conn.execute("SELECT DISTINCT lower(who) AS name FROM activity WHERE id > %s AND id <= %s "
+                          "AND kind = 'signin_failed' AND who <> ''", (int(last), top)).fetchall():
+        who = theirs.get(f["name"])
+        if not who:
+            continue
+        run = _runs(conn, [f["name"]], made[who]).get(f["name"])
+        if run and run["n"] >= 3 and _once_a_run(conn, f"signin:fails:{who}", run["start"]):
+            out.append((who, f"{run['n']} wrong passwords were tried on your account", "If this wasn't you, change your password."))
     return out
+
+
+def _runs(conn, names, since=None) -> dict[str, Any]:
+    """The run of wrong passwords each of these names is in: tries with less than a day from one to the next, however slowly
+    they come and whatever signed in between. Of each, when it began, how many tries and from where. `names` in small
+    letters, "" for the owner's."""
+    rows = conn.execute("""
+        SELECT name, min(at) AS start, count(*) AS n, array_agg(DISTINCT coalesce(ip, '?')) AS ips
+        FROM (SELECT name, at, ip, count(*) FILTER (WHERE newer - at >= interval '24 hours')
+                                   OVER (PARTITION BY name ORDER BY at DESC, id DESC) AS gaps
+              FROM (SELECT id, at, ip, lower(who) AS name, lag(at) OVER (PARTITION BY lower(who) ORDER BY at DESC, id DESC) AS newer
+                    FROM activity WHERE kind = 'signin_failed' AND lower(who) = ANY(%s)
+                                  AND at >= coalesce(%s, '-infinity'::timestamptz)) AS tries) AS walked
+        WHERE gaps = 0 GROUP BY name""", (names, since)).fetchall()
+    return {r["name"]: r for r in rows}
 
 
 def _tg(s):
@@ -227,6 +243,17 @@ def _once(conn, key, every_hours):
     if row:
         return False
     conn.execute("INSERT INTO notify_log (key) VALUES (%s) ON CONFLICT (key) DO UPDATE SET at = now()", (key,))
+    return True
+
+
+def _once_a_run(conn, key, start):
+    """True if the run of wrong passwords that began at `start` hasn't been told of yet (and records it)."""
+    if conn.execute("SELECT 1 FROM notify_log WHERE key = %s AND at >= %s", (key, start)).fetchone():
+        return False
+    # there's a note for every name anyone cared to make up: the old ones go
+    conn.execute("DELETE FROM notify_log WHERE key LIKE 'signin:%' AND at < now() - interval '30 days'")
+    # the time of writing, not of the round's beginning: tries that came in between are of this run too
+    conn.execute("INSERT INTO notify_log (key, at) VALUES (%s, clock_timestamp()) ON CONFLICT (key) DO UPDATE SET at = EXCLUDED.at", (key,))
     return True
 
 
@@ -345,12 +372,10 @@ def signin_alerts(conn):
     if not last:                              # first run: start from now, don't replay history
         db.set_state(conn, "notify_activity_id", top)
         return out
-    rows = conn.execute("SELECT id, at, kind, detail, ip, agent, who FROM activity WHERE id > %s AND kind IN ('signin', 'signin_failed') "
-                        "ORDER BY id LIMIT 500", (last,)).fetchall()
+    rows = conn.execute("SELECT id, at, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s AND kind = 'signin' "
+                        "ORDER BY id LIMIT 500", (last, top)).fetchall()
     db.set_state(conn, "notify_activity_id", top)
     for r in rows:
-        if r["kind"] != "signin":
-            continue
         seen = conn.execute("""SELECT 1 FROM activity WHERE kind = 'signin' AND id < %s AND agent IS NOT DISTINCT FROM %s
                                AND who = %s AND at > now() - interval '180 days' LIMIT 1""", (r["id"], r["agent"], r["who"])).fetchone()
         if not seen:
@@ -358,11 +383,27 @@ def signin_alerts(conn):
             out.append((f"{who} from {r['agent'] or 'an unknown browser'}",
                         f"{r['detail']}, from {r['ip'] or 'an unknown address'}. If this wasn't you, sign it out in Settings → Activity "
                         "and change the password.", "#/settings/security", "signin", "high"))
-    fails = [r for r in rows if r["kind"] == "signin_failed"]
-    if len(fails) >= 3 and _once(conn, "signin:fails", 6):
-        ips = sorted({r["ip"] or "?" for r in fails})
-        out.append((f"{len(fails)} wrong sign-in attempts", f"From {', '.join(ips[:5])}. Nasby makes an address wait after 5 wrong "
-                    "passwords. See Settings → Activity.", "#/settings/security", "signin", "high"))
+    # every name that was tried, however many there were: a flood of made-up ones mustn't push a real one out of the round
+    new = conn.execute("SELECT lower(who) AS name, count(*) AS n, array_agg(DISTINCT coalesce(ip, '?')) AS ips FROM activity "
+                       "WHERE id > %s AND id <= %s AND kind = 'signin_failed' GROUP BY 1", (last, top)).fetchall()
+    runs = _runs(conn, [f["name"] for f in new])
+    due, loose, tried = [], [], 0             # runs to tell of now; names not yet at three; new tries not told of before
+    for f in new:
+        run = runs[f["name"]]
+        if run["n"] < 3:
+            loose.append(f)
+        elif _once_a_run(conn, f"signin:run:{f['name']}", run["start"]):
+            due.append(run)
+        else:
+            continue
+        tried += f["n"]
+    # three tries spread over several names are told of too, though none of them has a run yet
+    if not (loose and tried >= 3 and _once(conn, "signin:fails", 6)):
+        loose = []
+    if told := due + loose:                   # in one message
+        ips = sorted({ip for t in told for ip in t["ips"]})
+        out.append((f"{sum(t['n'] for t in told)} wrong sign-in attempts", f"From {', '.join(ips[:5])}. Nasby makes an address wait "
+                    "after 5 wrong passwords. See Settings → Activity.", "#/settings/security", "signin", "high"))
     return out
 
 
