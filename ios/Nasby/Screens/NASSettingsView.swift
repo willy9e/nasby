@@ -287,6 +287,7 @@ extension SettingPart {
             block.note = block.note.replacingOccurrences(of: "account in Security, Password reset by email",
                                                          with: me.owner ? "account under Your account, If you forget your password" : "account the owner set up for resetting the password")
             guard !me.owner else { return block }
+            block.note = block.note.replacingOccurrences(of: "go to your browsers", with: "go to the owner's browsers")
             block.fields.removeAll(where: \.isOwners)
             if block.extra == .mailTest { block.extra = nil }
             return block.fields.isEmpty && block.extra == nil ? nil : block
@@ -447,8 +448,8 @@ extension SettingPart {
 
     static let alerts = SettingPart(id: "alerts", title: "Alerts", icon: "bell",
         note: "Notifications on your phone or anywhere else.", blocks: [
-            SettingBlock(note: "Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say.", fields: [
-                SettingField("notify_provider", "Send notifications with",
+            SettingBlock(note: "Alerts go to your browsers and phones that have notifications on, and to what's filled in here, with one short summary a day. Nothing is sent when there's nothing to say.", fields: [
+                SettingField("notify_provider", "Another service for alerts",
                              .choice([("off", "Off"), ("ntfy", "ntfy (free phone app)"), ("pushover", "Pushover"), ("telegram", "Telegram"), ("webhook", "Webhook (Home Assistant, Discord, …)")])),
                 SettingField("notify_provider", "Free, no account needed. Install the ntfy app on your phone, subscribe to a hard-to-guess topic name, and put https://ntfy.sh/that-topic below (or your own ntfy server).",
                              .words, when: ("notify_provider", ["ntfy"])),
@@ -1065,7 +1066,8 @@ struct SettingPageView: View {
         case "password", "twofa", "passkeys": return me.map { $0.hasSwitches || !$0.runsIt } == true ? .me : .security
         case "accounts": return .accounts
         case "sharing", "people": return .sharing
-        case "security", "sessions": return .security
+        // A sign-in alert leads here, and only whoever runs Nasby has this page: anybody else's sign-ins are on their own
+        case "security", "sessions": return me?.runsIt == false ? .me : .security
         // The web's name for it, and the one the alerts had
         case "notifications", "alerts": return .notifications
         case _ where runner?.owner == false && isOwners(name): return .shut

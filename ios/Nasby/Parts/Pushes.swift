@@ -18,6 +18,8 @@ final class Pushes {
         }
         var register: @MainActor () -> Void = { UIApplication.shared.registerForRemoteNotifications() }
         var unregister: @MainActor () -> Void = { UIApplication.shared.unregisterForRemoteNotifications() }
+        /// Takes away what still lies on the lock screen and in Notification Center.
+        var clear: @MainActor () -> Void = { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
     }
 
     nonisolated static func authorization() async -> UNAuthorizationStatus {
@@ -95,7 +97,6 @@ final class Pushes {
         let mark = Self.mark(token, secret)
         guard deviceID == nil || defaults.string(forKey: Self.markKey) != mark else { return }
         sending = true
-        defer { sending = false }
         #if DEBUG
         let env = "sandbox"
         #else
@@ -104,15 +105,21 @@ final class Pushes {
         do {
             let id = try await client.registerPush(token: token, key: Push.key(in: keychain), env: env)
             // Switched off or signed out while the NAS took its time
-            guard !isOff, session.client === client, client.token == secret else {
+            if !isOff, session.client === client, client.token == secret {
+                let old = deviceID
+                keep(id, mark: mark)
+                trouble = nil
+                // Apple gave another address: what the NAS had under the last one would get every alert a second time
+                if let old, old != id { try? await client.removePush(old) }
+            } else {
                 try? await client.removePush(id)
-                return
             }
-            keep(id, mark: mark)
-            trouble = nil
         } catch {
             trouble = error.localizedDescription
         }
+        sending = false
+        // Apple said another address while this one was on its way
+        if self.token != token { await send() }
     }
 
     private static func mark(_ token: String, _ secret: String) -> String {
@@ -131,7 +138,7 @@ final class Pushes {
         isOff = false
         defaults.set(false, forKey: Self.offKey)
         trouble = nil
-        keep(nil, mark: nil)
+        defaults.removeObject(forKey: Self.markKey)        // given to the NAS again, whatever it was told before
         await follow(session)
     }
 
@@ -141,6 +148,7 @@ final class Pushes {
         isOff = true
         defaults.set(true, forKey: Self.offKey)
         system.unregister()
+        token = nil             // iOS says it anew when this is switched on, and it may be another one
         self.session = session
         return await drop(session).map { "This \(ThisDevice.name) won't get notifications any more. Your NAS still lists it: \($0)" }
     }
@@ -156,12 +164,14 @@ final class Pushes {
         }
     }
 
-    /// Signed out, or the session ended: the key goes, and iOS stops delivering. The NAS ends the device with the session.
+    /// Signed out, or the session ended: the key goes, iOS stops delivering, and what has arrived goes too, as it shows this account's words.
+    /// The NAS ends the device with the session.
     func forget() {
+        system.clear()
         Push.forgetKey(in: keychain)
         if token != nil || deviceID != nil { system.unregister() }
         keep(nil, mark: nil)
-        (session, trouble, pending) = (nil, nil, nil)
+        (session, trouble, pending, token) = (nil, nil, nil, nil)
     }
 
     /// A notification was tapped. What it names is only data: see `Route.from(path:)`.
@@ -187,8 +197,8 @@ extension Route {
     /// The page for the path a notification came with: the web app's address after "#". Nil for none, and for
     /// anything that doesn't look like one of those.
     nonisolated static func from(path: String) -> Tapped? {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./?=&%+,:")
-        guard path.hasPrefix("#/"), path.count <= 300 else { return nil }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~/?=&%+,:")
+        guard path.hasPrefix("#/"), path.utf8.count <= 1000 else { return nil }
         let rest = String(path.dropFirst(2))
         guard let first = rest.first, first.isLetter, rest.allSatisfy(allowed.contains), !rest.contains("..") else { return nil }
         let parts = rest.split(separator: "?", maxSplits: 1).map(String.init)

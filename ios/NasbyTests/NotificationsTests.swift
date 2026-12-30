@@ -48,7 +48,7 @@ final class NotificationsTests: XCTestCase {
     /// What iOS was asked for.
     private final class IOS {
         var status = UNAuthorizationStatus.notDetermined
-        var asks = 0, registers = 0, unregisters = 0
+        var asks = 0, registers = 0, unregisters = 0, clears = 0
     }
 
     private let ios = IOS()
@@ -79,6 +79,7 @@ final class NotificationsTests: XCTestCase {
         }
         system.register = { [ios] in ios.registers += 1 }
         system.unregister = { [ios] in ios.unregisters += 1 }
+        system.clear = { [ios] in ios.clears += 1 }
         return Pushes(defaults: defaults, keychain: keychain, system: system)
     }
 
@@ -142,9 +143,40 @@ final class NotificationsTests: XCTestCase {
         XCTAssertEqual(Route.from(path: "#/search?q=roof"), .web(route: "search?q=roof", title: "Search"))
     }
 
+    /// As the NAS quotes a folder's name: "~" stays as it is, accents become three times as long, up to 1000 bytes in all.
+    func testALongOrTildedFolderIsLedTo() {
+        for route in ["browse/~old/Caf%C3%A9", "browse/" + String(repeating: "%C3%A9", count: 160), "browse/" + String(repeating: "a", count: 991)] {
+            XCTAssertEqual(Route.from(path: "#/" + route), .web(route: route, title: "Browse"), route)
+        }
+        XCTAssertNil(Route.from(path: "#/browse/" + String(repeating: "a", count: 992)))
+    }
+
+    /// Another account's sign-in alert names Security, which only whoever runs Nasby has.
+    func testASignInAlertLeadsAnEditorToTheirOwnSignIns() throws {
+        guard case .setting(let name) = Route.from(path: "#/settings/security") else { return XCTFail("It's a page of Settings") }
+        let editor = try config(push: true, me: #"{"owner": false, "name": "Ed", "role": "editor"}"#)
+        XCTAssertEqual(SettingPageView.way(name, for: editor.me), .me)
+        XCTAssertEqual(SettingPageView.way(name, for: try config(push: true).me), .security)
+        let admin = try config(push: true, me: #"{"owner": false, "name": "Al", "role": "editor", "admin": true}"#)
+        XCTAssertEqual(SettingPageView.way(name, for: admin.me), .security)
+    }
+
+    func testTheAlertsSayWhereTheyGo() throws {
+        func words(_ me: String, sends: Bool) throws -> (note: String, labels: [String]) {
+            let part = try XCTUnwrap(NotificationsView.alerts(for: try config(push: sends, me: me).me, sendsToDevices: sends))
+            return (part.blocks[0].note, part.blocks[0].fields.map(\.label))
+        }
+        let owner = #"{"owner": true, "name": "Owner", "role": "owner"}"#
+        let admin = #"{"owner": false, "name": "Al", "role": "editor", "admin": true, "rights": []}"#
+        XCTAssertTrue(try words(owner, sends: true).note.hasPrefix("Alerts go to your browsers and phones that have notifications on"))
+        XCTAssertTrue(try words(owner, sends: true).labels.contains("Another service for alerts"))
+        XCTAssertTrue(try words(owner, sends: false).note.hasPrefix("Get alerts on your phone"))
+        XCTAssertTrue(try words(admin, sends: true).note.hasPrefix("Alerts go to the owner's browsers"))
+    }
+
     func testAnythingElseLeadsNowhere() {
         for path in ["", "#/", "status", "https://example.com/", "#//example.com", "#/search?open=12a", "#/search?open=", "#/search?open=-1",
-                     "#/search?open=99999999999999999999", "#/a b", "#/../x", "#/status\n", "#/x#y", "#/" + String(repeating: "a", count: 400)] {
+                     "#/search?open=99999999999999999999", "#/a b", "#/../x", "#/status\n", "#/x#y", "#/" + String(repeating: "a", count: 999)] {
             XCTAssertNil(Route.from(path: path), path)
         }
     }
@@ -195,9 +227,10 @@ final class NotificationsTests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Told.bodies.value[0].utf8)) as? [String: String])
         XCTAssertEqual(body, ["kind": "apns", "token": "ab01ff", "key": Push.key(in: keychain), "env": "sandbox"])
         XCTAssertEqual(pushes.deviceID, 1)
-        // Another token from Apple is told
+        // Another token from Apple is told, and what the NAS had under the last one goes
         await pushes.received(Data([1]))
-        XCTAssertEqual(toPush.count, 2)
+        XCTAssertEqual(toPush, ["POST /api/push", "POST /api/push", "DELETE /api/push/1"])
+        XCTAssertEqual(pushes.deviceID, 2)
     }
 
     func testAnOlderNASIsNeverAsked() async {
@@ -227,6 +260,17 @@ final class NotificationsTests: XCTestCase {
         await next.turnOn(session)
         await next.received(apple)
         XCTAssertEqual(toPush.last, "POST /api/push")
+    }
+
+    func testSwitchedOnAgainNothingGoesWithTheOldAddress() async {
+        let pushes = pushes(), session = await session(push: true, pushes)
+        await pushes.follow(session)
+        await pushes.received(apple)
+        _ = await pushes.turnOff(session)
+        await pushes.turnOn(session)
+        XCTAssertEqual(toPush, ["POST /api/push", "DELETE /api/push/1"], "Not before iOS has said the address anew")
+        await pushes.received(Data([2]))
+        XCTAssertEqual(toPush, ["POST /api/push", "DELETE /api/push/1", "POST /api/push"])
     }
 
     func testSwitchingOffWithTheNASAwayIsSaidAndToldLater() async {
@@ -261,6 +305,7 @@ final class NotificationsTests: XCTestCase {
         XCTAssertEqual(session.phase, .signIn)
         XCTAssertNil(keychain.get("push.key"))
         XCTAssertNil(pushes.deviceID)
+        XCTAssertEqual(ios.clears, 1, "What lies on the lock screen shows this account's words")
         // It tries all the same, and the sign-out reaches the NAS whatever came of it
         for _ in 0..<100 where !Told.asked.value.contains("POST /api/logout") { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(toPush.last, "DELETE /api/push/1")

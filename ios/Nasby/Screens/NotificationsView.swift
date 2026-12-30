@@ -19,10 +19,17 @@ struct NotificationsView: View {
     /// Settings has a row for it: for everybody where the NAS sends to phones, and for whoever runs an older one, whose alerts are here.
     nonisolated static func isOffered(by config: ServerConfig?) -> Bool { config?.push == true || config?.me.runsIt == true }
 
+    /// The alerts' cards. A NAS that sends nothing to phones and browsers doesn't say that it does.
+    nonisolated static func alerts(for me: Me, sendsToDevices: Bool) -> SettingPart? {
+        guard var part = SettingPart.alerts.shown(to: me) else { return nil }
+        if !sendsToDevices { part.blocks[0].note = "Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say." }
+        return part
+    }
+
     var body: some View {
         let offered = session.config?.push == true
         Group {
-            if let me = session.config?.me, me.runsIt, let alerts = SettingPart.alerts.shown(to: me) {
+            if let me = session.config?.me, me.runsIt, let alerts = Self.alerts(for: me, sendsToDevices: offered) {
                 SettingsForm(part: alerts, opening: opening, at: block, titled: "Notifications",
                              top: offered ? AnyView(devices) : nil)
             } else if offered {
