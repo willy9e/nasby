@@ -57,7 +57,7 @@ struct SettingsView: View {
                 if session.warnsAboutHTTP {
                     SettingsWarning(text: "This address isn't encrypted and isn't on your home network. Use Tailscale or https away from home.")
                 }
-                if NotificationsView.isOffered(by: session.config) {
+                if NotificationsView.isOffered(by: session.config), part == nil {     // a Mac's list of parts has it
                     NavigationLink(value: Route.setting("notifications")) { SettingsLabel(title: "Notifications", icon: "bell.badge") }
                         .accessibilityIdentifier("notifications")
                 }

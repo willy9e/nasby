@@ -9,6 +9,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Notifications on the iPhone and iPad app, from its next version. They need the relay at push.nasby.app to be running.
 - Settings has a Notifications tab with everything about alerts, moved there from Connections. The owner gets every alert. Other accounts get only new sign-ins and wrong passwords on their own account, and files sent to their own upload links.
 - Alerts to browsers and the app are encrypted, so neither the relay nor Apple, Google or Mozilla can read them. ntfy, Pushover, Telegram, webhooks and email work as before.
+- The Mac app has the Notifications page too, but gets no push notifications of its own yet.
 
 ## 0.43.0 - 2026-12-29
 

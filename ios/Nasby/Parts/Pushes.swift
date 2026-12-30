@@ -10,6 +10,7 @@ final class Pushes {
 
     /// What's asked of iOS. The tests answer for it.
     struct System {
+        #if os(iOS)
         var status: @MainActor () async -> UNAuthorizationStatus = { await Pushes.authorization() }
         var ask: @MainActor () async -> Void = {
             // The UI tests start over with "-reset", and iOS's question would stand in their way
@@ -20,6 +21,14 @@ final class Pushes {
         var unregister: @MainActor () -> Void = { UIApplication.shared.unregisterForRemoteNotifications() }
         /// Takes away what still lies on the lock screen and in Notification Center.
         var clear: @MainActor () -> Void = { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+        #else
+        // A Mac gets no push notifications yet: nothing is asked of macOS
+        var status: @MainActor () async -> UNAuthorizationStatus = { .notDetermined }
+        var ask: @MainActor () async -> Void = {}
+        var register: @MainActor () -> Void = {}
+        var unregister: @MainActor () -> Void = {}
+        var clear: @MainActor () -> Void = {}
+        #endif
     }
 
     nonisolated static func authorization() async -> UNAuthorizationStatus {
@@ -55,7 +64,11 @@ final class Pushes {
     }
 
     private var isDenied: Bool { status == .denied }
+    #if os(iOS)
     private var isAllowed: Bool { [.authorized, .provisional, .ephemeral].contains(status) }
+    #else
+    private var isAllowed: Bool { [.authorized, .provisional].contains(status) }        // an App Clip's "ephemeral" isn't a Mac's
+    #endif
 
     /// The NAS, when somebody is signed in to one that sends notifications. An older one is never asked.
     private func client(of session: Session) -> NasbyClient? {
@@ -218,6 +231,7 @@ extension Route {
 
 // MARK: - What iOS tells the app
 
+#if os(iOS)
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Task { await Pushes.shared.received(deviceToken) }
@@ -241,3 +255,4 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         done()
     }
 }
+#endif

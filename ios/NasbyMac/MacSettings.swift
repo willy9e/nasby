@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A part of Settings.
 enum MacSettingsSpot: Hashable {
-    case personalize, account, addons
+    case personalize, notifications, account, addons
     /// One of the NAS's pages, by the web app's name for it.
     case group(String)
 
@@ -13,6 +13,7 @@ enum MacSettingsSpot: Hashable {
     var key: String {
         switch self {
         case .personalize: "settings:personalize"
+        case .notifications: "settings:notifications"
         case .account: "settings:account"
         case .addons: "settings:addons"
         case .group(let id): "settings:\(id)"
@@ -23,6 +24,7 @@ enum MacSettingsSpot: Hashable {
     init(named name: String) {
         switch name {
         case "personalize", "general", "options": self = .personalize
+        case "notifications", "alerts": self = .notifications
         case "account": self = .account
         case "addons": self = .addons
         case "nas": self = .group("drives")
@@ -93,8 +95,10 @@ struct MacSettingsPage: View {
     }
 
     /// The list for whoever is signed in. The NAS's pages are there for whoever runs it, and nobody else is told of them.
-    nonisolated static func list(for me: Me?) -> [Heading] {
+    nonisolated static func list(for me: Me?, sendsToDevices: Bool = false) -> [Heading] {
         var list = [Heading(title: "You", rows: [Row(spot: .personalize, title: "Personalize"), Row(spot: .account, title: "Your account")])]
+        // As NotificationsView.isOffered says
+        if sendsToDevices || me?.runsIt == true { list[0].rows.insert(Row(spot: .notifications, title: "Notifications"), at: 1) }
         guard me?.runsIt == true else { return list }
         let shown = SettingGroup.shown(to: me)
         for heading in SettingGroup.Heading.allCases {
@@ -105,9 +109,11 @@ struct MacSettingsPage: View {
         return list
     }
 
+    private var list: [Heading] { Self.list(for: session.config?.me, sendsToDevices: session.config?.push == true) }
+
     /// A part nobody gave this account is their own instead.
     private var spot: MacSettingsSpot {
-        Self.list(for: session.config?.me).flatMap(\.rows).contains { $0.spot == place.spot } ? place.spot : .account
+        list.flatMap(\.rows).contains { $0.spot == place.spot } ? place.spot : .account
     }
 
     var body: some View {
@@ -133,7 +139,7 @@ struct MacSettingsPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Settings").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted)
                     .padding(.horizontal, 10).padding(.bottom, 8)
-                ForEach(Array(Self.list(for: session.config?.me).enumerated()), id: \.offset) { n, heading in
+                ForEach(Array(list.enumerated()), id: \.offset) { n, heading in
                     if n > 0 { Theme.line.frame(height: 1).padding(.top, 12) }
                     Text(heading.title).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.top, n > 0 ? 14 : 2).padding(.bottom, 6)
@@ -153,7 +159,7 @@ struct MacSettingsPage: View {
         ScrollViewReader { bar in
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
-                    ForEach(Self.list(for: session.config?.me).flatMap(\.rows), id: \.spot) { row($0, indent: 14).id($0.spot) }
+                    ForEach(list.flatMap(\.rows), id: \.spot) { row($0, indent: 14).id($0.spot) }
                 }
                 .fixedSize()
             }
@@ -220,12 +226,13 @@ struct MacSettingsPage: View {
     }
 
     private func title(of spot: MacSettingsSpot) -> String {
-        Self.list(for: session.config?.me).flatMap(\.rows).first { $0.spot == spot }?.title ?? "Settings"
+        list.flatMap(\.rows).first { $0.spot == spot }?.title ?? "Settings"
     }
 
     @ViewBuilder private func content(_ spot: MacSettingsSpot) -> some View {
         switch spot {
         case .personalize: SettingsView(part: .personalize)
+        case .notifications: NotificationsView()
         case .account: SettingsView(part: .account)
         case .addons: AddonsView()
         case .group(let id): SettingPageView(name: id)
