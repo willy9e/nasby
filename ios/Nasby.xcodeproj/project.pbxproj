@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0A00000000000000000000B2 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000033; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0A00000000000000000000F2 /* NotifyExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000035; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0A00000000000000000000D2 /* FilesExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000034; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -15,6 +16,7 @@
 		0A0000000000000000000081 = {isa = PBXContainerItemProxy; containerPortal = 0A0000000000000000000001; proxyType = 1; remoteGlobalIDString = 0A0000000000000000000020; remoteInfo = Nasby; };
 		0A0000000000000000000083 = {isa = PBXContainerItemProxy; containerPortal = 0A0000000000000000000001; proxyType = 1; remoteGlobalIDString = 0A0000000000000000000020; remoteInfo = Nasby; };
 		0A00000000000000000000B1 = {isa = PBXContainerItemProxy; containerPortal = 0A0000000000000000000001; proxyType = 1; remoteGlobalIDString = 0A0000000000000000000023; remoteInfo = ShareExtension; };
+		0A00000000000000000000F1 = {isa = PBXContainerItemProxy; containerPortal = 0A0000000000000000000001; proxyType = 1; remoteGlobalIDString = 0A0000000000000000000025; remoteInfo = NotifyExtension; };
 		0A00000000000000000000D1 = {isa = PBXContainerItemProxy; containerPortal = 0A0000000000000000000001; proxyType = 1; remoteGlobalIDString = 0A0000000000000000000024; remoteInfo = FilesExtension; };
 /* End PBXContainerItemProxy section */
 
@@ -26,6 +28,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				0A00000000000000000000B2,
+				0A00000000000000000000F2,
 				0A00000000000000000000D2,
 			);
 			name = "Embed Foundation Extensions";
@@ -38,6 +41,7 @@
 		0A0000000000000000000031 /* NasbyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NasbyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000032 /* NasbyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NasbyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000033 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000035 /* NotifyExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = NotifyExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000034 /* FilesExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = FilesExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000015 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Config/Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -46,6 +50,7 @@
 		0A0000000000000000000010 /* Nasby */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Nasby; sourceTree = "<group>"; };
 		0A0000000000000000000011 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		0A0000000000000000000016 /* ShareExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ShareExtension; sourceTree = "<group>"; };
+		0A0000000000000000000018 /* NotifyExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NotifyExtension; sourceTree = "<group>"; };
 		0A0000000000000000000017 /* FilesExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; path = FilesExtension; sourceTree = "<group>"; };
 		0A0000000000000000000012 /* NasbyTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NasbyTests; sourceTree = "<group>"; };
 		0A0000000000000000000013 /* NasbyUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NasbyUITests; sourceTree = "<group>"; };
@@ -57,6 +62,7 @@
 		0A0000000000000000000051 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A0000000000000000000061 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000A1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0A00000000000000000000E1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
@@ -67,6 +73,7 @@
 				0A0000000000000000000010,
 				0A0000000000000000000011,
 				0A0000000000000000000016,
+				0A0000000000000000000018,
 				0A0000000000000000000017,
 				0A0000000000000000000012,
 				0A0000000000000000000013,
@@ -82,6 +89,7 @@
 				0A0000000000000000000031,
 				0A0000000000000000000032,
 				0A0000000000000000000033,
+				0A0000000000000000000035,
 				0A0000000000000000000034,
 			);
 			name = Products;
@@ -103,6 +111,7 @@
 			);
 			dependencies = (
 				0A00000000000000000000B0,
+				0A00000000000000000000F0,
 				0A00000000000000000000D0,
 			);
 			fileSystemSynchronizedGroups = (
@@ -177,6 +186,27 @@
 			productReference = 0A0000000000000000000033;
 			productType = "com.apple.product-type.app-extension";
 		};
+		0A0000000000000000000025 /* NotifyExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A00000000000000000000E8;
+			buildPhases = (
+				0A00000000000000000000E0,
+				0A00000000000000000000E1,
+				0A00000000000000000000E2,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0A0000000000000000000018,
+				0A0000000000000000000011,
+			);
+			name = NotifyExtension;
+			productName = NotifyExtension;
+			productReference = 0A0000000000000000000035;
+			productType = "com.apple.product-type.app-extension";
+		};
 		0A0000000000000000000024 /* FilesExtension */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0A00000000000000000000C8;
@@ -212,6 +242,7 @@
 					0A0000000000000000000021 = {CreatedOnToolsVersion = 16.0; TestTargetID = 0A0000000000000000000020; };
 					0A0000000000000000000022 = {CreatedOnToolsVersion = 16.0; TestTargetID = 0A0000000000000000000020; };
 					0A0000000000000000000023 = {CreatedOnToolsVersion = 16.0; };
+					0A0000000000000000000025 = {CreatedOnToolsVersion = 16.0; };
 					0A0000000000000000000024 = {CreatedOnToolsVersion = 16.0; };
 				};
 			};
@@ -233,6 +264,7 @@
 				0A0000000000000000000021,
 				0A0000000000000000000022,
 				0A0000000000000000000023,
+				0A0000000000000000000025,
 				0A0000000000000000000024,
 			);
 		};
@@ -243,6 +275,7 @@
 		0A0000000000000000000052 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A0000000000000000000062 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000A2 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0A00000000000000000000E2 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000C2 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -251,6 +284,7 @@
 		0A0000000000000000000050 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A0000000000000000000060 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000A0 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0A00000000000000000000E0 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0A00000000000000000000C0 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
@@ -258,6 +292,7 @@
 		0A0000000000000000000080 = {isa = PBXTargetDependency; target = 0A0000000000000000000020; targetProxy = 0A0000000000000000000081; };
 		0A0000000000000000000082 = {isa = PBXTargetDependency; target = 0A0000000000000000000020; targetProxy = 0A0000000000000000000083; };
 		0A00000000000000000000B0 = {isa = PBXTargetDependency; target = 0A0000000000000000000023; targetProxy = 0A00000000000000000000B1; };
+		0A00000000000000000000F0 = {isa = PBXTargetDependency; target = 0A0000000000000000000025; targetProxy = 0A00000000000000000000F1; };
 		0A00000000000000000000D0 = {isa = PBXTargetDependency; target = 0A0000000000000000000024; targetProxy = 0A00000000000000000000D1; };
 /* End PBXTargetDependency section */
 
@@ -417,6 +452,38 @@
 			};
 			name = Release;
 		};
+		0A00000000000000000000E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/NotifyExtension-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Nasby;
+				CODE_SIGN_ENTITLEMENTS = "Config/NotifyExtension.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NASBY_BUNDLE_ID).notify";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		0A00000000000000000000EA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/NotifyExtension-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Nasby;
+				CODE_SIGN_ENTITLEMENTS = "Config/NotifyExtension.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(NASBY_BUNDLE_ID).notify";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
 		0A00000000000000000000C9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -493,6 +560,15 @@
 			buildConfigurations = (
 				0A00000000000000000000A9,
 				0A00000000000000000000AA,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A00000000000000000000E8 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A00000000000000000000E9,
+				0A00000000000000000000EA,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

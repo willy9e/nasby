@@ -28,6 +28,8 @@ TARGETS = [
          groups=["NasbyUITests"], base=0x60, lists=0x79, dep=(i(0x82), i(0x83))),
     dict(name="ShareExtension", id=i(0x23), product=i(0x33), file="ShareExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
          groups=["ShareExtension", "Shared"], base=0xA0, lists=0xA8, embed=(i(0xB0), i(0xB1), i(0xB2))),
+    dict(name="NotifyExtension", id=i(0x25), product=i(0x35), file="NotifyExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
+         groups=["NotifyExtension", "Shared"], base=0xE0, lists=0xE8, embed=(i(0xF0), i(0xF1), i(0xF2))),
 ]
 if os.path.isdir(os.path.join(HERE, "FilesExtension")):
     TARGETS.append(dict(name="FilesExtension", id=i(0x24), product=i(0x34), file="FilesExtension.appex", kind="app-extension", ptype="wrapper.app-extension",
@@ -35,7 +37,7 @@ if os.path.isdir(os.path.join(HERE, "FilesExtension")):
 APP = TARGETS[0]
 EXTENSIONS = [t for t in TARGETS if t["kind"] == "app-extension"]
 GROUPS = {"Nasby": i(0x10), "Shared": i(0x11), "NasbyTests": i(0x12), "NasbyUITests": i(0x13), "Config": i(0x14),
-          "ShareExtension": i(0x16), "FilesExtension": i(0x17)}
+          "ShareExtension": i(0x16), "FilesExtension": i(0x17), "NotifyExtension": i(0x18)}
 EMBED = i(0x90)
 
 
@@ -85,6 +87,7 @@ BUILD = {
     "NasbyUITests": {"GENERATE_INFOPLIST_FILE": "YES", "PRODUCT_BUNDLE_IDENTIFIER": '"$(NASBY_BUNDLE_ID).uitests"', "PRODUCT_NAME": '"$(TARGET_NAME)"', "TEST_TARGET_NAME": "Nasby"},
     "ShareExtension": extension("ShareExtension", "share"),
     "FilesExtension": extension("FilesExtension", "files"),
+    "NotifyExtension": extension("NotifyExtension", "notify"),
 }
 
 

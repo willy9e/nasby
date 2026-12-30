@@ -930,7 +930,7 @@ final class ServerTests: XCTestCase {
 
         // What the settings pages load, and every setting on them has a value to show
         let values = try await admin.nasSettings().values
-        let parts = await MainActor.run { SettingGroup.shown(to: me).flatMap(\.parts) + [SettingPart.homes.shown(to: me)].compactMap(\.self) }
+        let parts = await MainActor.run { SettingGroup.shown(to: me).flatMap(\.parts) + [SettingPart.alerts.shown(to: me), SettingPart.homes.shown(to: me)].compactMap(\.self) }
         for field in parts.flatMap(\.blocks).flatMap(\.fields) { XCTAssertNotNil(values[field.key], field.key) }
         XCTAssertNotNil(values["offsite_kind"], "“Your files off-site” goes by it")
         _ = try await admin.connections()

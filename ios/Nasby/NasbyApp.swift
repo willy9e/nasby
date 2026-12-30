@@ -113,6 +113,11 @@ struct MainView: View {
             (Space.shared.isTight, Space.shared.isAcross, Space.shared.bar) = (now.isSlim, now.isAcross, now.bar)
         }
         .problem($session.optionTrouble)
+        // After sign-in, when the app comes to the front, and once the NAS has said it sends notifications
+        .task(id: PushCue(token: session.client?.token, offered: session.config?.push == true, isActive: scenePhase == .active)) {
+            await session.pushes.follow(session)
+        }
+        .onChange(of: session.pushes.pending, initial: true) { followTap() }
         .task(id: scenePhase == .active ? tabs : []) { await MenuCounts.shared.follow(session, tabs: scenePhase == .active ? tabs : []) }
         .onChange(of: tabs, initial: true) {
             // The tab that was open, or the one to open on, may not be in the bar (any more).
@@ -128,6 +133,25 @@ struct MainView: View {
             if session.takeOfflineStart() {
                 tab = "home"
                 if !Offline.shared.items.isEmpty { routers["home"].push(.offline) }
+            }
+        }
+    }
+
+    private struct PushCue: Equatable {
+        var token: String?
+        var offered, isActive: Bool
+    }
+
+    /// To what a tapped notification is about, on the open tab.
+    private func followTap() {
+        guard let place = session.pushes.take() else { return }
+        let pages = routers[tab]
+        switch place {
+        case .setting(let name): pages.push(.setting(name))
+        case .web(let route, let title): pages.push(.web(route: route, title: title))
+        case .item(let id):
+            Task {
+                session.optionTrouble = await session.attempt { pages.push(.item(try await $0.item(id))) }
             }
         }
     }
