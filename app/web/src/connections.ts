@@ -3,6 +3,7 @@ import type { Actions, TestResult } from "./types";
 import { ago } from "./analytics";
 import { $, $maybe, api, errText, esc, guard, need, toast } from "./dom";
 import { A } from "./events";
+import { isOwner } from "./router";
 import { V } from "./settings";
 import { S, sameAddress } from "./state";
 
@@ -18,8 +19,8 @@ export const EVENTS = [["due", "Things coming due"], ["review", "Files waiting i
 
 export function alertsHTML() {
   const p = V("notify_provider") || "off", tok = V("notify_token").set, ev = V("notify_events") || [];
-  return `<p class="muted small">Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say.</p>
-    <div class="field"><label>Send notifications with</label><select data-k="notify_provider" onchange="document.querySelectorAll('[data-for]').forEach(e=>e.classList.toggle('hidden',!e.dataset.for.split(' ').includes(this.value)));document.getElementById('nhelp').innerHTML=NOTIFY_HELP[this.value]">
+  return `<p class="muted small">Alerts go to ${isOwner() ? "your" : "the owner's"} browsers and phones that have notifications on, and to what's filled in here, with one short summary a day. Nothing is sent when there's nothing to say.</p>
+    <div class="field"><label>Another service for alerts</label><select data-k="notify_provider" onchange="document.querySelectorAll('[data-for]').forEach(e=>e.classList.toggle('hidden',!e.dataset.for.split(' ').includes(this.value)));document.getElementById('nhelp').innerHTML=NOTIFY_HELP[this.value]">
       ${[["off", "Off"], ["ntfy", "ntfy (free phone app)"], ["pushover", "Pushover"], ["telegram", "Telegram"], ["webhook", "Webhook (Home Assistant, Discord, …)"]].map(([v, l]) => `<option value="${v}" ${p === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="small muted" id="nhelp" style="margin-top:6px">${NOTIFY_HELP[p]}</div></div>
     <div class="grid2">

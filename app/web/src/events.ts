@@ -48,6 +48,7 @@ import { actions as phoneActions } from "./phone";
 import { actions as formActions } from "./form";
 import { actions as checkActions } from "./check";
 import { actions as tipActions } from "./tips";
+import { actions as pushActions } from "./push";
 import { HEX, pickAccent, themeMenu } from "./appearance";
 import { onTop } from "./boxes";
 import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast } from "./dom";
@@ -73,7 +74,7 @@ export function rerenderItems() {
 }
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */
-const TICKS = ["pick", "albumPick", "simPick", "trPick"];
+const TICKS = ["pick", "albumPick", "simPick", "trPick", "pushSwitch"];
 
 document.addEventListener("click", e => {
   const el = (e.target as Element).closest<ActEl>("[data-act]");
@@ -169,7 +170,7 @@ document.addEventListener("keydown", e => {
 // imports every page, and some pages import it back), so at load time some pages' actions aren't
 // defined yet. By the first click, every module has finished loading.
 const build = () => ({
-  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...recycleActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...appsActions, ...importActions, ...searchActions, ...browseActions, ...trashActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...analyticsActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...tasksActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions,
+  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...recycleActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...appsActions, ...importActions, ...searchActions, ...browseActions, ...trashActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...analyticsActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...tasksActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions, ...pushActions,
   closePv: () => closePreview(),
   // data-v carries the text itself; data-t names the element that holds it (a box or a <pre>)
   copyText: el => {

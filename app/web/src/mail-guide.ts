@@ -22,6 +22,6 @@ export const mailSteps = (): string => `<ol class="small">
     No such button? Make a custom token with the permission <b>${CF.sending}: ${CF.edit}</b> under <b>${open(CF.tokenPage, CF.tokens)}</b>.
     ${picture(`On the ${CF.connect} page, open the ${CF.rest} tab and press ${CF.createSending}.`, `<b>${CF.connect}</b>`,
       `<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${plain(CF.workers)}${box(CF.rest, true)}${plain(CF.smtp)}</span>`, press(CF.createSending))}</li>
-  <li>Paste the token below, type the address to send from, like <code>nasby@yourdomain.com</code>, and press <b>Save</b>. Then send yourself a test: open <a href="#/settings/alerts">Alerts</a> under Connections in Settings, type your address in <b>Email address</b> and press <b>Send a test</b>.
+  <li>Paste the token below, type the address to send from, like <code>nasby@yourdomain.com</code>, and press <b>Save</b>. Then send yourself a test: open <a href="#/settings/alerts">Alerts</a> under Notifications in Settings, type your address in <b>Email address</b> and press <b>Send a test</b>.
     ${picture("Paste the token into API token, fill in Send from, then press Save.", entry("API token", "••••••••", true), entry("Send from", "nasby@example.com"), press("Save"))}</li></ol>
   <p class="small">${open("https://developers.cloudflare.com/email-service/api/send-emails/smtp/", "Cloudflare's guide")}</p>`;

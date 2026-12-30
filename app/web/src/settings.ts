@@ -21,11 +21,12 @@ import { drivesHTML, drivesTyped, loadStorage } from "./storage";
 import { loadTarget, lockSensitiveHTML, menuHTML, pagesWrapHTML, wireDrag } from "./menu-settings";
 import { askAnyway, pagesHTML, sectionHTML } from "./prefs";
 import { bringUp, closeFound, searchBoxHTML, showField, tuck, wireSearch } from "./settings-search";
+import { loadPush, pushHTML } from "./push";
 
 // One line under each page's title in Settings
 export const SET_SUB: Record<string, string> = { welcome: "What Nasby should know about you and your files.", ai: "What Nasby recognizes by itself: what files are about, and who and what is in photos.",
   immich: "Show your Immich library in Photos, Videos and Map.", organize: "Where things go, and how sure to be.",
-  inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", alerts: "Notifications on your phone or anywhere else.",
+  inbox: "A drop folder, scans to searchable PDFs, and attachments from email.", pushme: "Notifications in this browser and on your phones.", alerts: "What Nasby tells you about, and other places it can send it.",
   connect: "Calendars, Home Assistant, transcripts and photo descriptions.", cloud: "Copy cloud drives onto the NAS.",
   appearance: "Make Nasby yours. Changes apply right away on this browser.", addons: "Pages for particular jobs, like rentals or taxes. Add only what you'll use; you can change this any time in Manage add-ons, in the menu.", updates: "New versions of Nasby, and how often to look for them." };
 
@@ -48,11 +49,12 @@ export const STEPS: [step: string, label: string][] = [["welcome", "Welcome"], [
 // Settings, grouped (the setup wizard still walks STEPS one at a time)
 export const SET_GROUPS: [group: string, label: string, steps: string[], heading: string][] = [
   ["personalize", "Personalize", ["appearance", "uiopts", "menu", "pages"], "You"],
+  ["notifications", "Notifications", ["pushme", "alerts"], "You"],
   ["drives", "Drives & folders", ["drives", "scanning", "trashdays"], "Files"], ["filing", "Filing", ["welcome", "organize", "myrules"], "Files"],
   ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage", "assistantspage"], "Files"],
   ["accounts", "Accounts", ["accounts", "reset", "homes"], "Security"], ["sharing", "Sharing", ["links", "uploads", "phones"], "Security"],
   ["security", "Activity", ["sessions", "activity"], "Security"],        // the address it had as Security: alerts and the iPhone app lead there
-  ["connections", "Connections", ["inbox", "alerts", "connect", "cloud", "remotepage"], "System"],
+  ["connections", "Connections", ["inbox", "connect", "cloud", "remotepage"], "System"],
   ["backups", "Backups", ["backups", "offsite", "offfiles", "safety", "move", "cfgfile"], "System"], ["updates", "Updates", ["updates"], "System"]];
 /** Sections that were split up or renamed: where their old addresses (bookmarks, older add-ons, the iPhone app) go */
 const OLD_GROUPS: Record<string, string> = { general: "filing", rules: "filing", people: "sharing", password: "accounts", twofa: "accounts", passkeys: "accounts" };
@@ -64,7 +66,8 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
   filing: "What Nasby should know about you, how it sorts files, and your filing rules.",
   photos: "Immich, your photo folders, music, movies and books.",
   ai: "What Nasby recognizes by itself, and the AI add-on.",
-  connections: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening Nasby away from home.",
+  connections: "The inbox and email, calendars and other apps, cloud drives, and opening Nasby away from home.",
+  notifications: "What Nasby tells you about, and where.",
   updates: SET_SUB.updates,
   backups: "Nasby's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
   security: "Who signed in and from where, and what happened in Nasby.",
@@ -73,7 +76,7 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
 
 /** The policy has a page of its own that needs no sign-in: whoever was sent the address can read it too */
 export const PRIVACY = `<a class="ppol" href="/static/privacy.html" target="_blank" rel="noopener">Privacy policy</a>`;
-export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
+export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["pushme", "On this device"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
 
 SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
 SET_SUB["scanning"] = "How often Nasby looks for new files, how many it reads at once, and names to skip.";
@@ -92,8 +95,10 @@ SET_SUB["safety"] = "Catch files that get damaged, and keep earlier versions of 
 
 /** The parts that are the owner's alone: an Admin's Settings are without them */
 const OWNER_PARTS = ["reset", "sessions", "offsite", "move", "assistantspage"];
+/** The one part everybody has, whoever they are: their own browsers and phones */
+const EVERYONES = ["pushme"];
 /** The groups, with what whoever is signed in can open of each */
-export const groups = () => isOwner() ? SET_GROUPS : SET_GROUPS.map(([k, l, parts, h]): typeof SET_GROUPS[number] => [k, l, parts.filter(p => !OWNER_PARTS.includes(p)), h]);
+export const groups = () => isOwner() ? SET_GROUPS : SET_GROUPS.map(([k, l, parts, h]): typeof SET_GROUPS[number] => [k, l, parts.filter(p => runsIt() ? !OWNER_PARTS.includes(p) : EVERYONES.includes(p)), h]).filter(g => g[2].length);
 export const groupOf = (k: string) => { const to = OLD_GROUPS[k] ?? k, all = groups(); return all.find(g => g[0] === to) ?? all.find(g => g[2].includes(to)) ?? all[0]; };
 
 // The boxes of a part of Settings that somebody can fill in. One is known by the setting it is for, or by its id; one that picks a file
@@ -245,9 +250,9 @@ let shown = "";          // the address the page of Settings that's on the scree
 /** On a phone the groups are a row that's wider than the screen: the one that's open is brought into it */
 const tabInView = () => { const on = $(".setnav a.on"); if (on && matchMedia("(max-width:820px)").matches) on.scrollIntoView({ inline: "center", block: "nearest" }); };
 /** The version and the privacy policy: under the list of Settings, and at the page's end on a phone, where the list is a row */
-const footHTML = () => `Nasby v${esc(S.st?.version ?? "")} · ${PRIVACY}`;
+const footHTML = () => `Nasby v${esc(S.st?.version ?? S.cfg.version ?? "")} · ${PRIVACY}`;
 const setNavHTML = (gk: string) => `<nav class="setnav" aria-label="Settings"><div class="setnav-h">Settings</div>
-      ${SET_GROUPS.map(([k, l, , h], i) => `${h !== SET_GROUPS[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
+      ${groups().map(([k, l, , h], i, all) => `${h !== all[i - 1]?.[3] ? `<div class="setnav-g">${h}</div>` : ""}<a href="#/settings/${k}" class="${k === gk ? "on" : ""}" ${k === gk ? 'aria-current="page"' : ""}>${l}</a>`).join("")}
       <div class="setnav-v">${footHTML()}</div></nav>`;
 
 // Settings: one page per group, its sections one under another, saved together. `since` comes with the page that Save draws again (typedSince)
@@ -268,7 +273,9 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
     return;
   }
   const here = onPage("settings");
-  const loads: Promise<unknown>[] = [api<SettingsState>("/api/settings").then(v => { S.st = v; })];
+  // Somebody who doesn't run Nasby has one part here, and is refused the settings themselves
+  const loads: Promise<unknown>[] = runsIt() ? [api<SettingsState>("/api/settings").then(v => { S.st = v; })] : [];
+  if (parts.includes("pushme")) loads.push(loadPush());
   if (parts.includes("updates")) loads.push(api<UpdateState>("/api/updates").then(v => { S.upd = v; }));
   if (parts.includes("drives")) loads.push(loadStorage());
   S.prefTarget = null;
@@ -292,6 +299,11 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   if (parts.includes("backups")) loads.push(Promise.all([api<Backups>("/api/backups").catch(() => null), api<DriveHealth>("/api/drives").catch(() => null)]).then(([b, h]) => { S.bk = b; S.hl = h; }));
   await Promise.all(loads);
   if (!here()) return;
+  // Somebody who doesn't run Nasby has this one page: no list of pages beside it, nothing to search and nothing to Save
+  if (!runsIt()) {
+    view().innerHTML = `<div class="setmain"><h2>${label}</h2><p class="muted setsub">${GROUP_SUB[gk]}</p><div class="wz" id="wz"><section class="wsec" id="ws-pushme">${WZ.pushme()}</section></div><div class="setfoot">${footHTML()}</div></div>`;
+    return;
+  }
   if (parts.includes("accounts") && params.person) {
     view().innerHTML = `<div class="setwrap">${setNavHTML(gk)}<div class="setmain">${personHTML()}</div></div>`;
     wirePerson(); tabInView(); return;
@@ -376,6 +388,7 @@ export const WZ: Record<string, () => string> = {
         <option value="separate" ${V("media_tabs") !== "together" ? "selected" : ""}>Separate Photos and Videos tabs</option>
         <option value="together" ${V("media_tabs") === "together" ? "selected" : ""}>One Photos tab with both (filter with All / Photos / Videos)</option></select></div></div>`,
   inbox: () => inboxHTML(),
+  pushme: () => pushHTML(),
   alerts: () => alertsHTML(),
   connect: () => connectHTML(),
   cloud: () => cloudHTML(),

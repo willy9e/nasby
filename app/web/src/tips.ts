@@ -2,7 +2,7 @@
 // then never again (tips.seen, per account). Settings → Personalize turns them off or starts them over.
 import type { Actions } from "./types";
 import type { PrefValues } from "./prefs-types";
-import { $, api, esc, guard, icon, toast } from "./dom";
+import { $, $maybe, api, esc, guard, icon, toast } from "./dom";
 import { inTurn, pref, setPrefs } from "./prefs";
 import { can, limited, runsIt } from "./router";
 import { S } from "./state";
@@ -30,14 +30,27 @@ const TIPS: Record<string, string> = {
 const OWNER_TIPS: Record<string, string> = { deadlines: "Subscribe from your phone's calendar in Settings → Connections.",
   review: "When you correct one, Nasby offers to make a rule so it gets the next one right." };
 let now = "";
+let asking = "";          // a question that takes the line on a page with no tip of its own, until it's answered (push.ts)
+
+export function setAsk(html: string) {
+  asking = html;
+  const el = $maybe("#tip"); if (!el) return;
+  if (!html) { if (el.classList.contains("ask")) { el.hidden = true; el.classList.remove("ask"); } }
+  else if (el.hidden) showAsk(el);
+}
+function showAsk(el: HTMLElement) {
+  if (!asking || now === "setup" || now === "settings") return;          // Settings has the switch itself
+  el.classList.remove("open"); el.classList.add("ask"); el.innerHTML = asking; el.hidden = false;
+}
 
 export function showTip(route: string) {
   const el = $("#tip"), again = route === now && !el.hidden;
   if (again) return;                                     // same page, drawn again
-  el.hidden = true; now = route;
+  el.hidden = true; now = route; el.classList.remove("ask");
+  // where the page has no tip of its own, the question takes the line: never a second one
   const t = TIPS[route], seen = pref("tips.seen");
-  if (!t || !pref("ui.tips") || seen.includes(route) || (route === "photos" && limited())) return;
-  if (!can("organize") && ["ask", "browse", "people"].includes(route)) return;          // these are about changing things, which this account can't
+  if (!t || !pref("ui.tips") || seen.includes(route) || (route === "photos" && limited())) return showAsk(el);
+  if (!can("organize") && ["ask", "browse", "people"].includes(route)) return showAsk(el);          // these are about changing things, which this account can't
   const all = esc(t + (runsIt() && OWNER_TIPS[route] ? ` ${OWNER_TIPS[route]}` : ""));
   el.classList.remove("open");                           // one line; tapped, all of it
   el.innerHTML = `${icon("bulb")}<span class="grow" data-act="tipMore" title="${all}">${all}</span><button class="iconbtn" data-act="tipClose" aria-label="Got it">${icon("x")}</button>`;
