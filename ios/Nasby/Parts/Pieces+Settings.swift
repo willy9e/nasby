@@ -333,13 +333,15 @@ struct InBrowserRow: View {
     var icon: String
     var detail: String
     /// The page in the web app: "settings/cloud".
-    var page: String
+    var page = ""
+    /// A page that isn't on the NAS.
+    var elsewhere: URL?
 
     var body: some View {
-        if let url = Self.url(base: session.address, page: page) {
+        if let url = elsewhere ?? Self.url(base: session.address, page: page) {
             Link(destination: url) { label }
                 // Once is enough, where the row says it itself
-                .accessibilityHint(detail == Self.opens ? "" : "Opens Nasby in a browser")
+                .accessibilityHint(detail == Self.opens ? "" : elsewhere == nil ? "Opens Nasby in a browser" : Self.opens)
         } else {
             label
         }

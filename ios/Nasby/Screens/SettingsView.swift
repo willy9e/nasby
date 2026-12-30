@@ -159,6 +159,8 @@ struct SettingsView: View {
                 } else if part != .signedOut {
                     version
                 }
+                // The one on the web, not the NAS's own: an older one has none
+                InBrowserRow(title: "Privacy policy", icon: "hand.raised", detail: "", elsewhere: URL(string: "https://nasby.app/privacy"))
             }
 
             }

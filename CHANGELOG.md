@@ -7,6 +7,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 - Nasby is a Mac app too: the same pages as on the iPhone and iPad in a window with a sidebar, with a menu bar and keyboard shortcuts, its own Settings window, and files you can drag in from the Finder and out to it. For now you build it yourself with Xcode (`ios/PLAN.md`).
 
+## 0.42.0 - 2026-12-29
+
+- Nasby has a privacy policy: what stays with you, and what goes to others and when. It's linked in Settings, in Your account, in the iPhone app's Settings under About, and stands at [nasby.app/privacy](https://nasby.app/privacy).
+
 ## 0.41.1 - 2026-12-29
 
 ### Repaired

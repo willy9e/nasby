@@ -597,6 +597,8 @@ others for something without you having connected them. Like every website, they
 Everything else is asked only once you've connected it: posters, alerts, email, cloud drives, off-site backup, remote
 access and assistants. Their own terms and privacy policies apply, on your own account with them.
 
+Nasby's own [privacy policy](https://nasby.app/privacy) says it all in one place. It's in Nasby too, at the end of Settings.
+
 ### Email from your own domain
 
 Nasby can send its emails (password reset codes, alerts and the weekly email) from your own
