@@ -422,8 +422,8 @@ def test_a_conversation_about_one_folder_is_there_after_a_reload_too():
     js = _page("ask.ts")
     ask = _between(js, "export async function sendAsk(", "\n}\n")
     assert '{ role: "user", content: text, folder: S.askFolder || undefined }' in ask and ask.count("S.chat.push(asked);") == 2
-    read = next(line for line in js.splitlines() if "S.chat = JSON.parse(" in line)
-    assert read.index("S.chat = JSON.parse(") < read.index("S.askFolder = S.chat.find(m => m.folder)?.folder;") < read.index("catch")
+    read = _between(js, "export function restoreChat()", "\n}\n")
+    assert read.index("S.chat = kept.chat") < read.index("S.askFolder = S.chat.find(m => m.folder)?.folder;") < read.index("catch")
     assert "params.folder !== S.askFolder" in _between(js, "export async function viewAsk(", "\n}\n")
 
 

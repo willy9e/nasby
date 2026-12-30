@@ -1,6 +1,6 @@
 // What a browser forgets once nobody is signed in on it: after Sign out here, after being signed out from
-// somewhere else, and after a sign-in that ran out. This file uses nothing else of the app but before.ts, so the sign-in
-// page (a small bundle of its own) can use it too.
+// somewhere else, and after a sign-in that ran out; and again as somebody signs in. This file uses nothing else of the
+// app but before.ts, so the sign-in page (a small bundle of its own) can use it too.
 import { FORGET, dropOld, oldSignedOut, tellOld } from "./before";
 
 // What someone left in this browser for themselves, and the next person to sign in here shouldn't find: the
@@ -29,6 +29,10 @@ export async function signedOut() {
   navigator.serviceWorker?.controller?.postMessage("signed-out");
 }
 
+/** Somebody has just signed in on the sign-in page, which starts the browser clean for them. That page forgot as it was
+ *  opened, but may have stood open since, while somebody else signed in and used another tab without signing out. */
+export const signedIn = () => signedOut();
+
 /** Somebody signed out on a page from before the update: this browser forgets now what that page didn't know of. */
 export const forgetting: Promise<void> = (async () => {
   try {
@@ -49,6 +53,14 @@ export function sinceNow(): () => boolean {
   return () => forgotten || lastOut() !== at;
 }
 
+// What's still running in a page that was open while somebody signed out, or in, would be done as whoever is signed in by
+// now: the rest of an upload, or where a video has got to. So such a page sends nothing more; what it asks is left waiting
+// until it loads anew. (Not the sign-in page, which signs in after it has forgotten.)
+if (location.pathname !== "/login") {
+  const send = window.fetch.bind(window);
+  window.fetch = (input, init) => forgotten || lastOut() !== opened ? new Promise<Response>(() => {}) : send(input, init);
+}
+
 // Back, after signing out. The NAS asks browsers not to keep the app's page (NOT_KEPT in api.py), but Safari does all the
 // same over plain http, and shows it again just as it was: with the pictures of whoever signed out, also to who has signed
 // in since. So a page that's over is put away empty, and loads anew when somebody comes back to it: this one once it has
@@ -61,10 +73,18 @@ const leaveNothing = (e: PageTransitionEvent) => {
 };
 window.addEventListener("pagehide", leaveNothing); window.addEventListener("pageshow", leaveNothing);
 
-// Another tab that was open while somebody signed out in this one is over too. It loads anew once it's looked at, for
-// whoever is signed in by then: it went on showing what it had. (Not the sign-in page: somebody may be typing there.)
+// Another tab that was open while somebody signed out in this one is over too. It shows nothing from then on, also where
+// it stands beside this one, and loads anew once it's looked at, for whoever is signed in by then. (Not the sign-in page:
+// somebody may be typing there.)
 const lookedAt = () => { if (!document.hidden && !forgotten && lastOut() !== opened && location.pathname !== "/login") location.reload(); };
 document.addEventListener("visibilitychange", lookedAt); window.addEventListener("focus", lookedAt);
+// Said to the other tabs at once. A tab's address goes too, as Sign out does with its own (security.ts): a search or a
+// folder named in it isn't for whoever signs in next, who'd have that search run again as theirs. (A tab that was turned
+// away itself is on its way to the sign-in page, and takes its address along: toSignIn.)
+window.addEventListener("storage", e => {
+  if (e.key !== "nasby-signed-out" || turnedAway || location.pathname === "/login") return;
+  document.body.replaceChildren(); history.replaceState(null, "", "/"); lookedAt();
+});
 
 /** A request was turned away (401): on to the sign-in page, taking along the page this happened on, so that
  *  signing in comes back to it. When it's the NAS that says nobody is signed in (needs_password: false, api.py's

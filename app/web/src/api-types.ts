@@ -1026,6 +1026,7 @@ export interface SuggestFolder {
 
 /** Who is signed in. `role` is one that an app from before there were switches knows; what counts is `rights`. */
 export interface Me {
+  id: number;
   name: string;
   login: string;
   email: string;
