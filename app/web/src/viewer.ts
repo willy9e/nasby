@@ -435,7 +435,7 @@ function make(v: Viewing) {
       clearTimeout(gone); t.remove();
       const all = (await api<TrashList>("/api/trash")).items, stem = path.replace(/\.[^./]*$/, "").toLowerCase();
       // Newest first: the file, and a Live Photo's video that went with it
-      const found = [all.find(e => e.from === path), live ? all.find(e => e.from !== path && e.from.replace(/\.[^./]*$/, "").toLowerCase() === stem) : undefined]
+      const found = [all.find(e => e.from === path), live ? all.find(e => /\.(mov|mp4)$/i.test(e.from) && e.from !== path && e.from.replace(/\.[^./]*$/, "").toLowerCase() === stem) : undefined]
         .flatMap(e => e ? [e.path] : []);
       if (!found.length) return toast("It's in the Trash: put it back from there", 5000);
       const r = await api<{ errors: string[] }>("/api/trash/restore", { method: "POST", body: { paths: found } });
