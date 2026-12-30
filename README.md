@@ -597,7 +597,7 @@ others for something without you having connected them. Like every website, they
 | Notifications in a browser you turned them on in | The browser's push service: Google, Mozilla, Apple or Microsoft. It learns that browser's push address, the time and size of each message, and the recovery email address in the signature, if one is set. The message itself is encrypted for the browser | When Nasby has an alert for you | Remove the browser with × under Settings → Notifications → Your devices |
 | Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and keeps nothing; Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
 
-App notifications go through the relay at `PUSH_RELAY` (set in `.env`; a blank line means the default, `https://push.nasby.app`). The Settings page has no switch for them, and a blank `PUSH_RELAY=` does not turn them off.
+App notifications go through the relay named in Settings → Notifications, **Relay for the iPhone and iPad app** (only the owner sees it). Leave it empty and the app gets none, and nothing goes there. Until it has been saved there, it is `PUSH_RELAY` from `.env`, or `https://push.nasby.app` when that line is blank or missing.
 
 Everything else is asked only once you've connected it: posters, alerts, email, cloud drives, off-site backup, remote
 access and assistants. Their own terms and privacy policies apply, on your own account with them.

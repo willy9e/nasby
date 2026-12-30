@@ -311,8 +311,9 @@ extension SettingPart {
 }
 
 extension SettingField {
-    /// Only the owner may change it (OWNER_KEYS in setup.py): the owner's password can be reset with these.
-    var isOwners: Bool { ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
+    /// Only the owner may change it (OWNER_KEYS in setup.py): the owner's password can be reset with these, and
+    /// everybody's app notifications go through the relay.
+    var isOwners: Bool { key == "push_relay" || ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
 }
 
 extension SettingPart {
@@ -482,6 +483,8 @@ extension SettingPart {
                 SettingField("notify_digest_hour", "Daily summary at (hour, 0–23, NAS time)", .number(0...23)),
                 SettingField("notify_due_days", "“Coming due” means within (days)", .number(1...90)),
                 SettingField("nasby_url", "Address you open Nasby at (for tap-to-open links)", .text("{address}")),
+                SettingField("push_relay", "Relay for the iPhone and iPad app", .text("https://push.nasby.app"),
+                             note: "Passes the app's notifications to Apple and can't read them. Leave empty and the app gets none, and nothing goes there."),
             ]),
             SettingBlock("Weekly email", note: "Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Security, Password reset by email.", extra: .weekly, fields: [
                 SettingField("weekly_email", "Send me the weekly email", .toggle),
@@ -706,7 +709,7 @@ struct SettingHit: Identifiable {
         "ai": "ai smart faces tags meaning semantic", "aiaddon": "ollama llm gpu gemma chatgpt ai smart", "twofa": "2fa mfa otp authenticator google",
         "reset": "forgot forgotten password recover smtp", "phones": "iphone ipad shortcut camera roll upload",
         "offsite": "s3 backblaze b2 dropbox cloud backup rclone", "offfiles": "s3 backblaze b2 cloud backup rclone",
-        "cloud": "google drive dropbox onedrive icloud sync", "alerts": "ntfy pushover notifications telegram discord push",
+        "cloud": "google drive dropbox onedrive icloud sync", "alerts": "ntfy pushover notifications telegram discord push relay",
         "immich": "photos api key", "inbox": "scanner imap gmail email", "sessions": "devices logged in sign out", "accounts": "users family members",
         "links": "share public", "uploads": "file request drop", "move": "migrate restore new hardware", "cfgfile": "export import json",
         "drives": "raid volumes exclude folders index smart", "scanning": "exclude ignore tika interval", "trashdays": "deleted empty purge", "photoset": "ocr pictures",
@@ -963,7 +966,9 @@ struct NASSettingsView: View {
     @ViewBuilder private var found: some View {
         // The NAS's settings first, then what's this account's own, as the web app's search has them
         let counts: Bool = session.option("menu.badge_review")
-        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: counts))
+        // A NAS that sends nothing to phones has no relay to set
+        let theirs = SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) && (session.config?.push == true || $0.field?.hasPrefix("push_relay|") != true) }
+        let hits = SettingHit.find(query, in: theirs + SettingHit.own(for: session.config, reviewCount: counts))
         if hits.isEmpty {
             Section {
                 EmptyNote(icon: "magnifyingglass", title: "No setting matches that",

@@ -172,6 +172,14 @@ final class NotificationsTests: XCTestCase {
         XCTAssertTrue(try words(owner, sends: true).labels.contains("Another service for alerts"))
         XCTAssertTrue(try words(owner, sends: false).note.hasPrefix("Get alerts on your phone"))
         XCTAssertTrue(try words(admin, sends: true).note.hasPrefix("Alerts go to the owner's browsers"))
+        // The relay is the owner's to set, on a NAS that sends to phones
+        func relay(_ me: String, sends: Bool) throws -> Bool {
+            let part = try XCTUnwrap(NotificationsView.alerts(for: try config(push: sends, me: me).me, sendsToDevices: sends))
+            return part.blocks.flatMap(\.fields).contains { $0.key == "push_relay" }
+        }
+        XCTAssertTrue(try relay(owner, sends: true))
+        XCTAssertFalse(try relay(owner, sends: false))
+        XCTAssertFalse(try relay(admin, sends: true))
     }
 
     func testAnythingElseLeadsNowhere() {

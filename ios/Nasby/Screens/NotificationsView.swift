@@ -22,7 +22,10 @@ struct NotificationsView: View {
     /// The alerts' cards. A NAS that sends nothing to phones and browsers doesn't say that it does.
     nonisolated static func alerts(for me: Me, sendsToDevices: Bool) -> SettingPart? {
         guard var part = SettingPart.alerts.shown(to: me) else { return nil }
-        if !sendsToDevices { part.blocks[0].note = "Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say." }
+        if !sendsToDevices {
+            part.blocks[0].note = "Get alerts on your phone, plus one short summary a day. Nothing is sent when there's nothing to say."
+            for i in part.blocks.indices { part.blocks[i].fields.removeAll { $0.key == "push_relay" } }
+        }
         return part
     }
 

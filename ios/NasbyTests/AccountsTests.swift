@@ -90,7 +90,7 @@ final class AccountsTests: XCTestCase {
     // ---------------------------------------------------------------- the settings
 
     private func fields(_ groups: [SettingGroup]) -> [SettingField] { groups.flatMap(\.parts).flatMap(\.blocks).flatMap(\.fields) }
-    private func isOwners(_ key: String) -> Bool { ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
+    private func isOwners(_ key: String) -> Bool { key == "push_relay" || ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
 
     func testAnAdminsSettingsAreWithoutTheOwners() {
         XCTAssertEqual(SettingGroup.shown(to: olderOwner).map(\.id), SettingGroup.all.map(\.id))

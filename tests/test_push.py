@@ -311,6 +311,27 @@ def test_the_relay_is_a_setting(nas):
     assert nas.owner.get("/api/config").json()["push"] is True
 
 
+def test_a_saved_blank_relay_stays_blank(nas, monkeypatch):
+    from nasby import config, notify
+    add(nas.owner, app())
+    assert nas.owner.put("/api/settings", json={"push_relay": ""}).status_code == 200
+    # as at a restart: the default is what stands until the table is read again
+    monkeypatch.setattr(config, "PUSH_RELAY", "https://push.nasby.app")
+    config.invalidate()
+    config.refresh(nas.c, max_age=0)
+    assert config.PUSH_RELAY == "" and nas.owner.get("/api/push").json()["relay"] is False
+    assert send(nas, "owner") == [] and not notify.enabled() and not HOOKS
+
+
+def test_only_the_owner_sets_the_relay(nas):
+    from nasby import config
+    admin, _ = account(nas, "Al", "admin")
+    was = config.PUSH_RELAY
+    r = admin.put("/api/settings", json={"push_relay": ""})
+    assert r.status_code == 403 and "relay" in r.json()["detail"] and config.PUSH_RELAY == was
+    assert admin.put("/api/settings", json={"push_relay": was, "notify_digest_hour": 9}).status_code == 200      # sent along, unchanged
+
+
 # ---------------------------------------------------------------- the secrets
 def test_keys_and_addresses_are_in_no_reply_file_or_report(nas):
     bob, _ = account(nas, "Bob")
