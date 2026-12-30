@@ -220,8 +220,7 @@ never. It only tells you; nothing installs until you click Update.
 
 Running your own fork? Set `UPDATE_REPO=you/your-fork` (and `UPDATE_BRANCH` if it isn't `main`) in
 `.env` and run `docker compose up -d`. The update source can only be set there, not in the web page,
-so a signed-in session can't point the updater at someone else's code. A private repository needs a
-GitHub token with read-only "Contents" access (Settings → Updates).
+so a signed-in session can't point the updater at someone else's code. The fork has to be public.
 
 ## Backups
 

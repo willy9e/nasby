@@ -589,10 +589,7 @@ extension SettingPart {
             ]),
             SettingBlock("System tools", note: "The programs Nasby uses inside its containers (ffmpeg, LibreOffice, Ghostscript and others) get their security fixes by being fetched again. The new ones are tried first; if anything's wrong, Nasby keeps the ones it has. Nasby is away for under a minute.", extra: .tools),
             SettingBlock("Restart", note: "Restarts Nasby itself: its pages, the background worker and the inbox. Your files, the database and other apps on the NAS aren't touched. It takes about half a minute, and whatever was being read carries on afterwards.", extra: .restart),
-            SettingBlock("Update source", extra: .source, fields: [
-                SettingField("github_token", "GitHub token (needed for a private repo)", .secret,
-                             note: "On GitHub: Settings, Developer settings, Fine-grained tokens, Generate. Repository access: only this repo. Permissions: Contents, Read-only."),
-            ]),
+            SettingBlock("Update source", extra: .source),
         ])
 
     // ---------------------------------------------------------------- Backups

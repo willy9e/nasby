@@ -697,7 +697,7 @@ ODD = {"not a number": "NaN", "beyond all bounds": "1e999", "and below them": "-
                                       ("suggest_min_confidence", ("not a number", "beyond all bounds", "and below them", "hundreds of digits")),
                                       ("trash_days", ("not a number", "beyond all bounds", "and below them")),
                                       ("categories", ("a list with one", "a list with NaN", "half an emoji")),
-                                      ("faces", ("not a number", "half an emoji")), ("github_token", ("half an emoji", "beyond all bounds")),
+                                      ("faces", ("not a number", "half an emoji")), ("immich_api_key", ("half an emoji", "beyond all bounds")),
                                       ("homes_folder", ("half an emoji", "a zero byte")), ("movie_folders", ("half an emoji", "a list with one"))])
 def test_a_setting_nothing_can_keep_is_refused_like_any_other_wrong_one(cl, key, odd):
     """Only a script sends one: a number that isn't any, or an emoji cut in two. It was a bare "Internal Server Error", and

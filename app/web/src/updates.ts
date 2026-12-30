@@ -20,7 +20,6 @@ export function mdLite(md: string) {
 export function updatesHTML() {
   const u: UpdateState = S.upd || {}, st = u.status || {};
   const busy = ["queued", "running"].includes(st.state ?? "");
-  const saved = V("github_token").set;
   return `<div class="row wrap"><div class="grow"><div class="muted small">Installed</div><div class="stat-v">v${esc(u.current || "")}</div></div>
       <div class="grow"><div class="muted small">Latest on GitHub</div><div class="stat-v">${u.latest ? esc(u.latest) : "–"}</div></div>
       <button data-act="updCheck">Check now</button></div>
@@ -36,8 +35,6 @@ export function updatesHTML() {
     <div class="row wrap"><button data-act="updRestart" ${u.updater_online ? "" : "disabled"}>Restart Nasby</button>${u.updater_online ? "" : '<span class="small muted">Needs the updater, which isn\'t running on the NAS.</span>'}</div>
     <h3>Update source</h3>
     <p class="small">Updates come from <code>${esc(u.repo || "")}</code>, branch <code>${esc(u.branch || "main")}</code>. For safety this can only be changed in <code>.env</code> on the NAS (<code>UPDATE_REPO</code>, <code>UPDATE_BRANCH</code>), not here.</p>
-    <div class="field"><label>GitHub token (needed for a private repo)</label><input type="password" data-k="github_token" autocomplete="off" placeholder="${saved ? "Saved. Leave blank to keep it" : "Paste a read-only token"}">
-      <div class="small muted" style="margin-top:4px">On GitHub: Settings → Developer settings → Fine-grained tokens → Generate. Repository access: only this repo. Permissions: Contents → Read-only.</div></div>
     <div class="field"><label>Check for updates automatically</label><select data-k="update_check">${[["daily", "Once a day"], ["weekly", "Once a week"], ["monthly", "Once a month"], ["off", "Never (only when I click Check now)"]].map(([v, l]) => `<option value="${v}" ${V("update_check") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="small muted" style="margin-top:4px">Nasby only tells you about a new version; nothing installs until you click Update.</div></div>`;
 }

@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- Settings → Updates no longer asks for a GitHub token: Nasby's repository is public. A token saved earlier is deleted on updating. A fork that updates come from has to be public too.
+
 ## 0.45.0 - 2026-12-30
 
 - What an earlier version left in a browser, and no page shows any more, is cleared: offline files after updating, recent searches and a saved signature on signing out.

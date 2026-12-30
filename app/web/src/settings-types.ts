@@ -25,7 +25,6 @@ export interface SettingValues {
   scan_interval_min: number;
   extract_workers: number;
   reader_rests: boolean;
-  github_token: SecretSetting;
   update_check: string;
   inbox_folder: string;
   auto_file: boolean;
