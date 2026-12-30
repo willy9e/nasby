@@ -2,19 +2,25 @@
 import json
 import logging
 import os
+import re
 import time
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from PIL import Image
 
-from .. import accounts, extract, media_text, prefs, thumbs
+from .. import accounts, extract, media_text, memo, prefs, thumbs
 from ..connectors import immich
-from .common import _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_sql, conn
+from .common import LIVE_STILL, MEDIA, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_sql, conn
 
 log = logging.getLogger("nasby.api")
 
 router = APIRouter()
+
+UNDATED = "undated"
+MONTH = r"^([1-9]\d{3}-(0[1-9]|1[0-2])|undated)$"
 
 # ---------------------------------------------------------------- photos & videos (Immich)
 @router.get("/api/immich/video/{asset_id}")
@@ -150,12 +156,31 @@ def photos(q: str = "", kind: str = ""):
         return {"enabled": True, "results": [], "error": f"Couldn't search Immich ({type(e).__name__})"}
 
 
+@router.get("/api/photos/timeline/months")
+def photo_months(kind: str = ""):
+    """How many photos and videos Immich's timeline has in each month, newest first."""
+    if not immich.enabled():
+        return {"enabled": False, "months": []}
+    from .. import sensitive
+    try:
+        gone: list[str] = []
+        if sensitive.hiding():                      # what this account isn't shown isn't counted for it either
+            with conn() as c:
+                gone = [r["asset_id"] for r in c.execute("SELECT asset_id FROM immich_sensitive WHERE sensitive")]
+        return {"enabled": True, "months": immich.months(_kind(kind), without=gone)}
+    except Exception as e:
+        log.warning("photo months failed: %s", e)
+        return {"enabled": True, "months": [], "error": f"Couldn't reach Immich ({type(e).__name__})"}
+
+
 @router.get("/api/photos/timeline")
-def photo_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = ""):
+def photo_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", month: str = Query("", pattern=f"{MONTH}|^$"),
+                   after: str = Query("", pattern=r"^\d{0,5}$")):
+    """Immich's timeline, newest first. By month: that month's alone, and `after` is what to send along for the rest of it."""
     if not immich.enabled():
         return {"enabled": False, "items": [], "next": None}
     try:
-        res = immich.timeline(page, kind=_kind(kind))
+        res = immich.in_month(month, int(after or 1), kind=_kind(kind)) if month else immich.timeline(page, kind=_kind(kind))
         ids = [a["id"] for a in res["items"]]
         if ids:
             with conn() as c:
@@ -186,15 +211,11 @@ def _left_out(sent: str) -> list[str]:
     return mine if sent == ",".join(mine) else _csv(sent, names=True)
 
 
-@router.get("/api/photos/nas")
-def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = ""):
-    """Photos and videos on the NAS itself, newest first by when they were taken: for Photos without
-    Immich, or when its options say to show the NAS's own. A Live Photo is one thing here, as in Immich:
-    the photo, which carries its short video's id."""
+def _nas_where(kind: str, screenshots: int, exclude: str) -> tuple[str, list[Any]]:
+    """Which of the NAS's photos and videos this account's Photos shows. The months count with the same."""
     from .. import sensitive
-    size, (ahead, far) = 120, NAS_READS
-    where = ["kind = ANY(%s)", "path NOT LIKE '\\_to\\_delete/%%'"]
-    params: list[Any] = [["video"] if kind == "videos" else ["image"] if kind == "photos" else ["image", "video"]]
+    where = [{"videos": "kind = 'video'", "photos": "kind = 'image'"}.get(kind, MEDIA), "path NOT LIKE '\\_to\\_delete/%%'"]
+    params: list[Any] = []
     if not screenshots:
         where.append("NOT (lower(name) ~ %s OR lower(path) ~ '(^|/)screen ?shots?/')")
         params.append(r"^(screenshot|screen shot|scr_)")
@@ -202,33 +223,150 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
         where.append("path NOT LIKE %s")
         params.append(_like_prefix(f.strip("/")))
     sc, sp = accounts.scope_sql()
-    sql = f"""SELECT id, name, kind, path, size, sensitive, {_taken_sql()} AS taken
-              FROM items WHERE {' AND '.join(where)}{sc}{sensitive.sql()}
-              ORDER BY taken DESC NULLS LAST, id DESC LIMIT %s OFFSET %s"""
+    return " AND ".join(where) + sc + sensitive.sql(), [*params, *sp]
+
+
+AFTER = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?|-)~(\d{1,18})")
+IN_A_MONTH = 500            # photos in one reply, asked for by month
+
+
+def _month(month: str) -> tuple[datetime | None, datetime | None]:
+    """When a month begins, and the one after it (None after the last there is)."""
+    if month == UNDATED:
+        return None, None
+    y, m = int(month[:4]), int(month[5:])
+    return datetime(y, m, 1), None if (y, m) == (9999, 12) else datetime(y + m // 12, m % 12 + 1, 1)
+
+
+def _details(c, rows: list[dict[str, Any]]) -> None:
+    """When each was taken, and its shape as it's shown (width ÷ height), so that a page can make room for it before the picture
+    is there; for a video its length too. The camera's own numbers, turned as it was held; the small picture's where it gave
+    none, as with an iPhone's HEIC, if that has been made. Else nothing: the page finds out as it shows it."""
+    more = {r["id"]: r for r in c.execute(f"""
+        SELECT id, {_taken_sql()} AS taken, meta->>'Length' AS length, meta->>'Resolution' AS resolution, meta->>'tiff:ImageWidth' AS w,
+               meta->>'tiff:ImageLength' AS h, meta->>'tiff:Orientation' AS turned FROM items WHERE id = ANY(%s)""", ([r["id"] for r in rows],))}
+    for r in rows:
+        d = more[r["id"]]
+        w, h, turned, size = d["w"], d["h"], d["turned"], d["resolution"]
+        r.update(taken=d["taken"], length=d["length"] if r["kind"] == "video" else None, ratio=None)
+        if size and (m := re.match(r"(\d{1,6})×(\d{1,6})", size)):
+            w, h, turned = m[1], m[2], None
+        if w and h and w.isdecimal() and h.isdecimal() and int(w) and int(h):
+            r["ratio"] = round(int(h) / int(w) if turned in ("5", "6", "7", "8") else int(w) / int(h), 3)
+        elif small := thumbs.cached(r):
+            try:
+                with Image.open(small) as im:
+                    r["ratio"] = round(im.width / im.height, 3)
+            except (OSError, ValueError, ZeroDivisionError):
+                pass
+        del r["mtime"], r["ext"]
+
+
+@router.get("/api/photos/nas/months")
+def nas_months(kind: str = "", screenshots: int = 1, exclude: str = ""):
+    """How many photos and videos the NAS's own Photos has in each month, newest first: what a page of them is laid out by
+    before they're there, and jumps through. A Live Photo is one."""
+    where, params = _nas_where(kind, screenshots, exclude)
+
+    def count(c) -> list[dict[str, Any]]:
+        # From one month there are photos in to the next, each found through the index by date. To work out every photo's month
+        # took seconds. Those short videos of Live Photos that the timeline leaves out are found in one go (as _live_halves
+        # finds them, for a page), and counted off.
+        taken = _taken_sql()
+        # A file name's own ending is cut off by its length: both have one, of four letters and the dot
+        rows = c.execute(f"""
+            WITH RECURSIVE months AS (
+                (SELECT date_trunc('month', {taken}) AS m FROM items WHERE {where} AND {taken} IS NOT NULL ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT 1)
+                UNION ALL
+                SELECT (SELECT date_trunc('month', {taken}) FROM items WHERE {where} AND {taken} < months.m ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT 1)
+                FROM months WHERE months.m IS NOT NULL)
+            SELECT m, (SELECT count(*) FROM items WHERE {where} AND {taken} >= m AND {taken} < m + interval '1 month') AS n
+            FROM months WHERE m IS NOT NULL""", [*params, *params, *params]).fetchall()
+        n = {f"{r['m']:%Y-%m}".zfill(7): r["n"] for r in rows}
+        if none := c.execute(f"SELECT count(*) AS n FROM items WHERE {where} AND {taken} IS NULL", params).fetchone()["n"]:
+            n[UNDATED] = none
+        if kind != "photos":
+            for r in c.execute(f"""
+                    WITH half AS (
+                        SELECT DISTINCT ON (s.id) v.id FROM items s JOIN items v ON left(v.path, -4) = left(s.path, -length(s.ext))
+                        WHERE s.kind = 'image' AND s.ext = ANY(%s) AND right(s.path, length(s.ext)) IN (s.ext, upper(s.ext))
+                          AND v.kind = 'video' AND right(v.path, 4) IN ('.mov', '.MOV', '.mp4', '.MP4') AND (v.size IS NULL OR v.size < 50000000)
+                          AND coalesce(v.meta->>'Length', '0:00') LIKE '0:0%%' AND (coalesce(s.sensitive, false) OR NOT coalesce(v.sensitive, false))
+                        ORDER BY s.id, lower(v.path), v.path)
+                    SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items
+                    WHERE id IN (SELECT id FROM half) AND {where} GROUP BY 1""", [sorted(LIVE_STILL), *params]):
+                n[f"{r['m']:%Y-%m}".zfill(7) if r["m"] else UNDATED] -= r["n"]
+        return [{"month": m, "n": k} for m, k in n.items() if k > 0]
+
+    with conn() as c, c.transaction():
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        return {"months": memo.get(c, ("photo-months", where, tuple(map(str, params))), lambda: count(c), stale=20, own=True)}
+
+
+@router.get("/api/photos/nas")
+def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = "",
+                 month: str = Query("", pattern=f"{MONTH}|^$"), after: str = Query("", max_length=60)):
+    """Photos and videos on the NAS itself, newest first by when they were taken: for Photos without
+    Immich, or when its options say to show the NAS's own. A Live Photo is one thing here, as in Immich:
+    the photo, which carries its short video's id.
+
+    Asked for by month, it answers with that month's alone, up to IN_A_MONTH of them, and `after`: what to send along for the
+    rest. That says where the last one stood and not how many came before, so what's added or goes meanwhile moves nothing."""
+    size, (ahead, far) = (IN_A_MONTH, (IN_A_MONTH * 2, IN_A_MONTH * 48)) if month else (120, NAS_READS)
+    where, params = _nas_where(kind, screenshots, exclude)
+    taken = _taken_sql()
+    if month:
+        since, to = _month(month)
+        where += f" AND {taken} IS NULL" if since is None else f" AND {taken} >= %s" + (f" AND {taken} < %s" if to else "")
+        params += [x for x in (since, to) if x]
+        if after:
+            at_ = AFTER.fullmatch(after)
+            if not at_ or (at_[1] == "-") != (since is None):
+                raise HTTPException(400, "That isn't a place in the timeline: leave `after` out to start the month over")
+            try:
+                was = datetime.fromisoformat(at_[1]) if since else None
+            except ValueError:
+                raise HTTPException(400, "That isn't a place in the timeline: leave `after` out to start the month over")
+            where += f" AND ({taken}, id) < (%s, %s)" if was else " AND id < %s"
+            params += [was, int(at_[2])] if was else [int(at_[2])]
+        page = 1                    # of what's left of the month
+    # What the camera wrote is read only for the few that are shown in the end (_details): to look at it for all that are
+    # passed over took longer than all the rest
+    sql = f"""SELECT id, name, kind, path, size, sensitive, mtime, ext FROM items WHERE {where}
+              ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT %s OFFSET %s"""
     with conn() as c, c.transaction():
         # Without the Live Photos' videos a page can be left with little or nothing: nearly every video from a phone is
-        # one. It goes on into the pages after it until it's full, and `next` is the first one it didn't get to. (Reading
-        # rows ahead costs next to nothing beside putting the library in order, which each request does again.)
+        # one. It goes on into the pages after it until it's full, and `next` is the first one it didn't get to.
         # Right after a big copy from a phone, thousands of those videos stand in a row ahead of every photo, dated by
         # the day of the copy until they're read. Then it reads on, further at a time: a first page with nothing on it
         # is all that Home asks for. The files are still coming in then: read as they were at one moment, or each file
         # that's new since the last read moves the rest along, and a photo is there twice.
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         items: list[dict[str, Any]] = []
+        last: dict[str, Any] | None = None
         more, reach, until = True, ahead, time.monotonic() + NAS_SECONDS
         while more and len(items) < size and (reach == ahead or time.monotonic() < until):
-            rows = c.execute(sql, [*params, *sp, reach + 1, (page - 1) * size]).fetchall()
+            rows = c.execute(sql, [*params, reach + 1, (page - 1) * size]).fetchall()
             for at in range(0, reach, size):
-                if at % 600 == 0:                   # a few pages' at once: much quicker than one page's at a time
+                if at % 600 == 0 or size > 120:     # a few pages' at once: much quicker than one page's at a time
                     if reach != ahead and time.monotonic() >= until:
                         break
-                    halves = _live_halves(c, rows[at:at + 600])
-                items += [r for r in rows[at:at + size] if r["id"] not in halves]
+                    halves = _live_halves(c, rows[at:at + max(600, size)])
+                part = rows[at:at + size]
+                items += [r for r in part if r["id"] not in halves]
+                last = part[-1] if part else last
                 page, more = page + 1, len(rows) > at + size
                 if len(items) >= size or not more:
                     break
             reach = far
         _live_pairs(c, items)
+        rest = None
+        if month and more and last:
+            stood = c.execute(f"SELECT {taken} AS t FROM items WHERE id = %s", (last["id"],)).fetchone()["t"]
+            rest = f"{stood.isoformat() if stood else '-'}~{last['id']}"
+        _details(c, items)
+    if month:
+        return {"items": items, "next": None, "after": rest}
     return {"items": items, "next": page if more else None}
 
 

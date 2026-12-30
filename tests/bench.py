@@ -32,6 +32,8 @@ PAGES = [
     ("browse: big folder", "/api/browse?path=Photos/2021/06"),
     ("photos: NAS timeline", "/api/photos/nas"),
     ("photos: timeline page 5", "/api/photos/nas?page=5"),
+    ("photos: months", "/api/photos/nas/months"),
+    ("photos: one month", "/api/photos/nas?month={month}"),
     ("map pins", "/api/map/points"),
     ("deadlines", "/api/deadlines"),
     ("review", "/api/suggestions"),
@@ -65,6 +67,8 @@ LEAST = {
     "browse: big folder": (3, lambda r: len(r["files"])),
     "photos: NAS timeline": (120, lambda r: len(r["items"])),
     "photos: timeline page 5": (120, lambda r: len(r["items"])),
+    "photos: months": (100, lambda r: len(r["months"])),
+    "photos: one month": (5, lambda r: len(r["items"])),
     "map pins": (200, lambda r: len(r["files"])),
     "deadlines": (5, len),
     "duplicates": (5, lambda r: len(r["groups"])),
@@ -96,7 +100,7 @@ SELECT p, split_part(p, '/', -1), '.' || e, (abs(hashtext(p)) %% 9000000) + 1000
        'done',
        CASE WHEN e = 'pdf' THEN 'Invoice ' || g || ' ' || c || ' account balance due amount paid electricity water service' END,
        CASE WHEN e IN ('jpg', 'heic') AND g %% 3 = 0
-            THEN jsonb_build_object('geo:lat', (35 + (g %% 100) / 50.0)::text, 'geo:long', (-79 + (g %% 90) / 45.0)::text, 'taken', d)
+            THEN jsonb_build_object('exif:DateTimeOriginal', to_char(d - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI:SS'), 'tiff:ImageWidth', '4032', 'tiff:ImageLength', '3024', 'geo:lat', (35 + (g %% 100) / 50.0)::text, 'geo:long', (-79 + (g %% 90) / 45.0)::text, 'taken', d)
             WHEN e = 'mp3' THEN jsonb_build_object('Artist', 'Artist ' || (g %% 300), 'Album', 'Album ' || (g %% 900), 'Title', 'Track ' || g, 'Track', (1 + g %% 12)::text)
             ELSE '{}'::jsonb END,
        CASE WHEN e = 'pdf' THEN 'invoice' END,
@@ -157,7 +161,9 @@ def run(n: int, explain: bool = False, check: bool = False) -> int:
     seed(n)
     print(f"seeded {n:,} files in {time.perf_counter() - t:.1f}s")
     slow = []
+    month = cl.get("/api/photos/nas/months").json()["months"][40]["month"]       # some three years back
     for label, url in PAGES:
+        url = url.format(month=month)
         cl.get(url)                                    # warm (first query plans, caches)
         times = []
         for _ in range(3):

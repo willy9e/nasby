@@ -1,6 +1,7 @@
 """Search, its filters (facets), Browse and saved searches."""
 import os
 import time
+from datetime import datetime
 from typing import Any
 
 import psycopg
@@ -11,6 +12,7 @@ from .. import accounts, config, locked, memo, organize, reading, scanner
 from ..files import _in_reach, _leads
 from .common import (
     ITEM_COLS,
+    MEDIA,
     SORTS,
     _endings,
     _filters,
@@ -18,7 +20,9 @@ from .common import (
     _like_within,
     _live_pairs,
     _no_nul,
+    _span,
     _spellfix,
+    _taken_sql,
     _typed_endings,
     build_where,
     conn,
@@ -159,6 +163,22 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
     return {"results": merged[offset:offset + limit], "total": max(total, len(merged)), "note": note, **fix}
 
 
+def _years_of_photos(c, where: str, params: list[Any], since: datetime | None, to: datetime | None) -> list[dict[str, Any]]:
+    """How many photos and videos were taken in each year: from one year there are some in to the next, and each counted by the
+    index by date (as Photos counts its months), without reading what the camera wrote into every photo."""
+    taken = _taken_sql()
+    first, last = (x.replace(tzinfo=None).isoformat() if x else end for x, end in ((since, "-infinity"), (to, "infinity")))
+    return c.execute(f"""
+        WITH RECURSIVE years AS (
+            (SELECT date_trunc('year', {taken}) AS y FROM items WHERE {MEDIA} AND {taken} < %s::timestamp ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT 1)
+            UNION ALL
+            SELECT (SELECT date_trunc('year', {taken}) FROM items WHERE {MEDIA} AND {taken} < years.y ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT 1)
+            FROM years WHERE years.y > %s::timestamp)
+        SELECT 'year' AS f, extract(year FROM y)::int AS v,
+               (SELECT count(*) FROM items WHERE {MEDIA} AND {taken} >= greatest(y, %s::timestamp) AND {taken} < least(y + interval '1 year', %s::timestamp) {where}) AS n
+        FROM years WHERE y IS NOT NULL""", [last, first, first, last, *params]).fetchall()
+
+
 @router.get("/api/facets")
 def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
            doc_type: str = "", correspondent: str = "",
@@ -182,7 +202,7 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
     if q:
         mw, mp = build_where({"q": q, "_kw_filter": True})
         src = "m"
-        pre = ("WITH m AS MATERIALIZED (SELECT id, name, path, ext, kind, size, mtime, category, tags, doc_type, "
+        pre = ("WITH m AS MATERIALIZED (SELECT id, name, path, ext, kind, size, mtime, meta, category, tags, doc_type, "
                f"correspondent, sensitive FROM items WHERE true {mw}) ")
         pre_p = mp
     parts, params = [], list(pre_p)
@@ -199,12 +219,25 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
     add("doc_type", "doc_type", ("doc_type",), "doc_type IS NOT NULL")
     add("correspondent", "correspondent", ("correspondent",), "correspondent IS NOT NULL")
     add("tag", "t", (), frm=", unnest(tags) t")
-    add("year", "extract(year FROM mtime)::int", (), "mtime IS NOT NULL")
+    # As the filter by date has it (build_where): a photo or video by when it was taken
+    if q:
+        add("year", f"extract(year FROM CASE WHEN {MEDIA} THEN {_taken_sql()} ELSE mtime AT TIME ZONE 'UTC' END)::int", (), "mtime IS NOT NULL")
+    else:
+        add("year", "extract(year FROM mtime AT TIME ZONE 'UTC')::int", (), f"mtime IS NOT NULL AND ({MEDIA}) IS NOT TRUE")
     with conn() as c:
         rows = c.execute(pre + " UNION ALL ".join(parts), params).fetchall()
+        if not q:
+            w, p = build_where(f, skip=("date",))
+            since, to = _span(f)
+            rows += _years_of_photos(c, w, p, since, to)
     out: dict[str, list[dict]] = {k: [] for k in ("kind", "category", "doc_type", "correspondent", "tag", "year")}
+    years: dict[int, int] = {}
     for r in rows:
-        out[r["f"]].append({"v": int(r["v"]) if r["f"] == "year" else r["v"], "n": r["n"]})
+        if r["f"] == "year":
+            years[int(r["v"])] = years.get(int(r["v"]), 0) + r["n"]
+        else:
+            out[r["f"]].append({"v": r["v"], "n": r["n"]})
+    out["year"] = [{"v": y, "n": n} for y, n in years.items() if n]
     for k, lim in (("kind", 99), ("category", 99), ("doc_type", 99), ("correspondent", 25), ("tag", 40)):
         out[k] = sorted(out[k], key=lambda x: -x["n"])[:lim]
     out["year"] = sorted(out["year"], key=lambda x: -x["v"])[:30]

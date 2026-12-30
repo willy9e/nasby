@@ -115,6 +115,7 @@ class Item(_ItemFields):
     id: int
     path: str
     name: str
+    taken: NotRequired[str | None]  # in an album: when a photo or video was taken, or else the date of the file
     state: NotRequired[str]         # in one file's details: the state to save over it with (/api/fs/replace)
     expires: NotRequired[ISODate | None]
 
@@ -299,6 +300,23 @@ class Photo(_PhotoBase, total=False):
     people: list[str]
     caption: str | None
     sensitive: bool
+    ratio: float | None             # width ÷ height, as it's shown
+
+
+class PhotoMonth(TypedDict):
+    month: str                      # "2026-12", or "undated"
+    n: int
+
+
+class PhotoMonths(TypedDict):
+    """How many photos and videos Immich's timeline has in each month, newest first."""
+    enabled: bool
+    months: list[PhotoMonth]
+    error: NotRequired[str]
+
+
+class NasMonths(TypedDict):
+    months: list[PhotoMonth]
 
 
 class PhotoSearch(TypedDict):
@@ -311,6 +329,7 @@ class PhotoPage(TypedDict):
     enabled: bool
     items: list[Photo]
     next: int | None
+    after: NotRequired[str | None]  # asked for by month: what to send for the rest of it. None: that was all
     error: NotRequired[str]
 
 
@@ -975,12 +994,15 @@ class NasPhoto(TypedDict):
     size: int | None
     sensitive: bool | None
     taken: str | None
+    ratio: float | None             # width ÷ height, as it's shown
+    length: str | None              # of a video: "0:34"
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
 
 
 class NasPhotos(TypedDict):
     items: list[NasPhoto]
     next: int | None
+    after: NotRequired[str | None]  # asked for by month: what to send for the rest of it. None: that was all
 
 
 class SensitiveStatus(TypedDict):
@@ -1080,6 +1102,7 @@ class PersonPhoto(TypedDict):
     name: str
     path: str
     mtime: str | None
+    taken: str | None
     kind: str | None
     sensitive: bool | None              # as for any file (sensitive.py); None: not checked yet
     face: int
@@ -2087,6 +2110,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("PATCH", "/api/items/{item_id}"): Item,
     ("GET", "/api/photos"): PhotoSearch,
     ("GET", "/api/photos/timeline"): PhotoPage,
+    ("GET", "/api/photos/timeline/months"): PhotoMonths,
     ("GET", "/api/map/points"): MapPoints,
     ("GET", "/api/suggestions/groups"): SuggestionGroups,
     ("GET", "/api/suggestions"): list[QueueRow],
@@ -2109,6 +2133,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/apps/{name}/logs"): AppLog,
     ("GET", "/api/import"): ImportState,
     ("GET", "/api/photos/nas"): NasPhotos,
+    ("GET", "/api/photos/nas/months"): NasMonths,
     ("GET", "/api/sensitive"): SensitiveStatus,
     ("GET", "/api/suggest"): Suggestions,
     ("GET", "/api/prefs"): Prefs,

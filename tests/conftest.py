@@ -124,6 +124,11 @@ class Fake(BaseHTTPRequestHandler):
             return self._send(b"# Changelog\n\n## Unreleased\n\n## 9.9.9 - 2027-01-01\n- **Big** new thing\n\n## 0.1.0 - 2026-12-20\n- old\n", "text/plain")
         if self.path == f"/api/assets/{PIC}":
             return self._send({"id": PIC, "originalFileName": "x.jpg", "type": "IMAGE", "livePhotoVideoId": LIVE})
+        if self.path.startswith("/api/timeline/buckets"):
+            SEARCHES.append({"buckets": self.path})
+            if IMMICH_OLD and "size=MONTH" not in self.path:
+                return self._send({"message": ["size must be one of the following values: DAY, MONTH"]}, code=400)
+            return self._send([{"timeBucket": "2025-06-01", "count": 1}, {"timeBucket": "2025-05-01", "count": 1}])
         if self.path == "/api/version":
             return self._send({"version": "0.12.3"})
         if self.path == "/api/tags":

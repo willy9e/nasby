@@ -91,6 +91,7 @@ export interface Item {
   id: number;
   path: string;
   name: string;
+  taken?: string | null;
   state?: string;
   expires?: string | null;
 }
@@ -321,6 +322,23 @@ export interface Photo {
   people?: string[];
   caption?: string | null;
   sensitive?: boolean;
+  ratio?: number | null;
+}
+
+export interface PhotoMonth {
+  month: string;
+  n: number;
+}
+
+/** How many photos and videos Immich's timeline has in each month, newest first. */
+export interface PhotoMonths {
+  enabled: boolean;
+  months: PhotoMonth[];
+  error?: string;
+}
+
+export interface NasMonths {
+  months: PhotoMonth[];
 }
 
 export interface PhotoSearch {
@@ -333,6 +351,7 @@ export interface PhotoPage {
   enabled: boolean;
   items: Photo[];
   next: number | null;
+  after?: string | null;
   error?: string;
 }
 
@@ -1002,12 +1021,15 @@ export interface NasPhoto {
   size: number | null;
   sensitive: boolean | null;
   taken: string | null;
+  ratio: number | null;
+  length: string | null;
   live_id?: number;
 }
 
 export interface NasPhotos {
   items: NasPhoto[];
   next: number | null;
+  after?: string | null;
 }
 
 export interface SensitiveStatus {
@@ -1102,6 +1124,7 @@ export interface PersonPhoto {
   name: string;
   path: string;
   mtime: string | null;
+  taken: string | null;
   kind: string | null;
   sensitive: boolean | null;
   face: number;
