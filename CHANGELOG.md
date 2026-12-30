@@ -7,9 +7,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.45.0 - 2026-12-30
 
-- Nasby is the only name left, in the code, the apps, the README and on GitHub, where it's at github.com/willy9e/nasby now. Updating works as before.
+- Nasby's address on GitHub is github.com/willy9e/nasby. Updating works as before.
 - Recovery codes for two-step sign-in that were made before 29 December 2026 no longer work. Make new ones in Settings → Accounts.
-- Only backups called `nasby-<date>.dump` are listed, cleaned up and restored. Older ones under another name stay in the backup folder until you delete them.
+- In the backup folder, files called `nasby-<date>.dump` are listed, cleaned up and restored. Anything else there is left alone.
 
 ## 0.44.2 - 2026-12-30
 
@@ -61,7 +61,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.41.0 - 2026-12-29
 
-- An older install can have its folder, containers and database renamed to nasby, from Settings → Updates.
+- Settings → Updates can rename Nasby's folder, containers and database on the NAS.
 
 ## 0.40.2 - 2026-12-29
 
@@ -93,7 +93,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere
-- What Nasby makes on your NAS now carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`.
+- What Nasby makes on your NAS carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`.
 - You don't have to do anything when you update. You stay signed in, and each browser keeps its colors, recent searches and offline files.
 - A new install is called nasby: its folder, containers and database.
 - Installing needs Docker Compose 2.3 or newer, and says so when yours is older.
@@ -1641,6 +1641,4 @@ First public release.
 - Security: a password is required from the first page of setup, sign-ins are kept on the server
   with a lockout after wrong guesses, and changes can only come from Nasby's own page. The update
   source can only be set in `.env`.
-- Everything is called Nasby now: the code (`nasby`), the database and the `NASBY_*` settings in
-  `.env`. A test install from before this release is converted when `install.sh` runs, and keeps its data. Settings > Updates no longer shows
-  the last update of the old version.
+- The code (`nasby`), the database and the `NASBY_*` settings in `.env` carry Nasby's name.

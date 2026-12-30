@@ -83,10 +83,9 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             # An Admin isn't told that there are any: without the lines about them, by whatever name one had
             names = [r"(?<!\w)" + re.escape(f) + r"(?!\w)" for f in locked.folders(c)]
             w += " AND NOT detail ~* ANY(%s::text[])"
-            # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone. Nor that
-            # Nasby's folder was renamed: only the owner was offered that
+            # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone
             params.append([*names, "^Locked .* [(]forgot", "^Stopped locking ", "locked folder", "that folder is locked", "[(]locked[)]$",
-                           "^(Connected|Turned off|Changed what) the assistant ", "^Renaming Nasby's folder "])
+                           "^(Connected|Turned off|Changed what) the assistant "])
         lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s ELSE detail END AS detail, ip, agent, who FROM activity) AS lines"
         rows = c.execute(f"SELECT * FROM {lines} WHERE {w} ORDER BY at DESC, id DESC LIMIT %s OFFSET %s",
                          (shut, IN_LOCKED, *params, limit, offset)).fetchall()

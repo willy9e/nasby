@@ -206,7 +206,7 @@ t.globals.fetch = async url => url === "/api/auth/state" ? reply(200, { signed_i
 load("login", t.globals, modules(t, { b64: {}, "signin-name": {} }));
 await soon();
 // somebody else signs in in another tab, and uses it
-const theirs = ["nasby.recentSearches", "nasby.sign", "nasby.renamePattern", "earlier.sign"];     // the last from an earlier version
+const theirs = ["nasby.recentSearches", "nasby.sign", "nasby.renamePattern", "earlier.sign"];
 for (const k of theirs) browser.setItem(k, "theirs");
 browser.setItem("nasby.mode", "dark");
 const told = browser.getItem("nasby-signed-out"), left = () => theirs.filter(k => browser.getItem(k) !== null).length;

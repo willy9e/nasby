@@ -37,7 +37,7 @@ password passw0rd p@ssword p@ssw0rd letmein welcome welcome1 admin administrator
 qwertyuiop asdfghjkl zxcvbnm iloveyou monkey dragon football baseball basketball soccer hockey
 sunshine princess shadow master superman batman trustno1 starwars whatever freedom secret
 changeme default login access hello charlie michael jennifer jessica ashley daniel computer
-internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin nashub nasby
+internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin nasby
 """.split())
 SEQUENCES = ("abcdefghijklmnopqrstuvwxyz", "0123456789012345678901234567890",
              "qwertyuiopasdfghjklzxcvbnm", "1qaz2wsx3edc4rfv5tgb6yhn7ujm")
@@ -60,7 +60,7 @@ def check_strength(pw):
         raise PasswordError("Don't use control characters (like tabs or line breaks)")
     low = pw.lower()
     core = re.sub(r"^[\W\d_]+|[\W\d_]+$", "", low)
-    if core in COMMON or low in COMMON or any(w in low for w in ("password", "nashub", "nasby", "qwerty")):
+    if core in COMMON or low in COMMON or any(w in low for w in ("password", "nasby", "qwerty")):
         raise PasswordError("That password is too common. Try a few unrelated words together")
     if len(set(pw)) < 6:
         raise PasswordError("Use more different characters")

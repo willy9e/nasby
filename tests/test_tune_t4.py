@@ -112,8 +112,8 @@ const keep = (path, body) => kept.set(location.origin + path, new Response(body)
     assert "/static/fonts/b.woff2" in got["font"] and "/static/fonts/a.woff2" in got["font"]
 
 
-def test_a_new_version_leaves_nothing_an_earlier_one_kept_under_another_name():
-    """Signing out clears today's names only, so files kept offline under another one would stay for whoever comes next."""
+def test_a_cache_that_nothing_reads_goes():
+    """Signing out clears the ones in use only, so files kept offline in any other would stay for whoever comes next."""
     got = _js(SW + _read("nasby", "static", "sw.js") + r"""
 let names = [SHELL, FILES, PAGES, "nasby-shell-v1", "earlier-offline", "earlier-pages-v1"], done;
 caches.keys = async () => names;

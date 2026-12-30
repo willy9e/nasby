@@ -15,7 +15,7 @@ self.addEventListener("install", e => {
     .catch(() => {}).then(() => self.skipWaiting()));
 });
 
-// What an earlier version kept under another name is read by nothing any more, and signing out wouldn't clear it: it goes now
+// A cache that nothing here reads would stay for good, also after signing out: it goes now
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![SHELL, FILES, PAGES].includes(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
