@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- The iPhone, iPad and Mac apps show Photos month by month, the whole library at once: drag the handle at the edge to jump to any month (on the Mac, years run down the edge). Each day's first photo carries its date, videos show their length, zooming in shows the full quality of a photo of the NAS's own, and small pictures stay on the device for a week so the page opens at once. None is kept of a sensitive one, and all go at sign-out. A NAS that hasn't been updated shows Photos as before, without the jump.
+
 ## 0.44.2 - 2026-12-30
 
 ### Repaired

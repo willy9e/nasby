@@ -379,6 +379,8 @@ struct Photo: Codable, Sendable, Identifiable, Hashable {
     var checksum: String?
     /// The NAS found nudity or sex in it, or someone marked it so.
     var sensitive: Bool?
+    /// Width ÷ height as it's shown. An older NAS says nothing.
+    var ratio: Double?
 
     var isVideo: Bool { type == "VIDEO" }
 }
@@ -387,6 +389,20 @@ struct PhotoPage: Codable, Sendable {
     var enabled: Bool
     var items: [Photo]
     var next: Int?
+    /// Asked for by month: what to send for the rest of it. Nil: that was all.
+    var after: String?
+    var error: String?
+}
+
+/// How many photos and videos one month of the timeline has: "2026-12", or "undated".
+struct PhotoMonth: Codable, Sendable, Hashable {
+    var month: String
+    var n: Int
+}
+
+/// The months of the timeline, newest first. A NAS from before 0.45 has no such address.
+struct PhotoMonths: Codable, Sendable {
+    var months: [PhotoMonth]
     var error: String?
 }
 
@@ -409,6 +425,9 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable {
     /// A Live Photo: the number of its short video, which isn't in the list itself. An older NAS lists both
     /// and says nothing here.
     var liveId: Int?
+    /// Width ÷ height as it's shown, and a video's length ("0:34"). An older NAS says neither.
+    var ratio: Double?
+    var length: String?
 }
 
 extension NasPhoto {
@@ -418,13 +437,15 @@ extension NasPhoto {
         try self.init(id: c.decode(Int.self, forKey: .id), name: c.decode(String.self, forKey: .name), kind: c.decode(String.self, forKey: .kind),
                       path: c.decode(String.self, forKey: .path), size: c.decodeIfPresent(Int64.self, forKey: .size),
                       taken: try? c.decodeIfPresent(Date.self, forKey: .taken), sensitive: c.decodeIfPresent(Bool.self, forKey: .sensitive),
-                      liveId: c.decodeIfPresent(Int.self, forKey: .liveId))
+                      liveId: c.decodeIfPresent(Int.self, forKey: .liveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
+                      length: c.decodeIfPresent(String.self, forKey: .length))
     }
 }
 
 struct NasPhotos: Codable, Sendable {
     var items: [NasPhoto]
     var next: Int?
+    var after: String?
 }
 
 // ---------------------------------------------------------------- music

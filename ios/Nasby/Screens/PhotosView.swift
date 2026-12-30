@@ -38,6 +38,8 @@ struct Shot: Identifiable, Hashable {
     /// What's in the picture, in a sentence the NAS wrote.
     var caption: String?
     var dims: String?
+    /// Width ÷ height as it's shown, where the NAS says.
+    var ratio: Double?
     var bytes: Int64?
     /// On the NAS: the file itself, for its own page.
     var file: Item?
@@ -92,16 +94,6 @@ struct Shot: Identifiable, Hashable {
     }
 }
 
-/// The shots under one heading of the timeline.
-struct ShotGroup: Identifiable, Hashable {
-    /// Its place in the timeline.
-    var id: Int
-    /// The same for every moment under the heading: see `PhotosView.Grouping.key`.
-    var key: Int
-    var title: String
-    var shots: [Shot]
-}
-
 extension NasbyClient {
     func shot(_ p: Photo) -> Shot {
         var s = Shot(id: "i\(p.id)", home: .immich(p.id), name: p.name ?? "", taken: Shot.wallClock(p.taken), isVideo: p.isVideo, length: p.duration,
@@ -118,6 +110,7 @@ extension NasbyClient {
         s.settings = p.settings
         s.caption = p.caption
         s.dims = p.dims
+        s.ratio = p.ratio
         s.bytes = p.bytes
         return s
     }
@@ -125,13 +118,28 @@ extension NasbyClient {
     func shot(_ p: NasPhoto) -> Shot {
         let video = p.kind == "video"
         let file = Item(id: p.id, path: p.path, name: p.name, kind: p.kind, size: p.size)
-        var s = Shot(id: "n\(p.id)", home: .nas(p.id), name: p.name, taken: p.taken, isVideo: video, length: nil,
-                     thumb: thumbURL(p.id), big: thumbURL(p.id, large: true), play: video ? .file(file) : nil)
+        // The list doesn't say when a file was changed. Its size does nearly as well: the picture's address is
+        // another one after an edit, so a picture kept from before isn't shown for it.
+        var s = Shot(id: "n\(p.id)", home: .nas(p.id), name: p.name, taken: p.taken, isVideo: video, length: p.length,
+                     thumb: thumbURL(p.id, size: p.size), big: thumbURL(p.id, large: true, size: p.size), play: video ? .file(file) : nil)
         s.sensitive = p.sensitive == true
         s.liveFile = video ? nil : p.liveId
+        s.ratio = p.ratio
         s.bytes = p.size
         s.file = file
         return s
+    }
+
+    /// One month, from where `after` says (nil: its newest), and where to go on from (nil: that was all of it).
+    /// `raw` is how many the NAS sent, before any was left out here.
+    func shots(_ feed: PhotoFeed, month: String, after: String?) async throws -> (shots: [Shot], after: String?) {
+        if feed.nas {
+            let p = try await nasPhotos(month: month, after: after, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude)
+            return (p.items.map { shot($0) }, p.after)
+        }
+        let p = try await photoTimeline(month: month, after: after, kind: feed.kind)
+        if let e = p.error, p.items.isEmpty { throw APIError.server(status: 502, message: e) }
+        return (p.items.filter { feed.screenshots || !Shot.isScreenshot($0.name) }.map { shot($0) }, p.after)
     }
 
     /// A photo or video that came as a file: one the NAS's own search found, or one in an album.
@@ -178,10 +186,18 @@ struct PhotosView: View {
     var starts: String?
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router: Router?
-    @State private var shots: [Shot] = []
-    @State private var groups: [ShotGroup] = []
-    /// How high each month's name is, by its group: it stays at the top. With large text some take two lines.
-    @State private var named = Named()
+    /// The photos by month: all of them laid out, those near the screen here.
+    @State private var timeline = Timeline()
+    /// The NAS counts by month. False: it's from before that, and is read a page at a time. Nil until it has said.
+    @State private var byMonth: Bool?
+    /// The month in view, by its place in the timeline.
+    @State private var month = 0
+    /// How far into each month the screen wants to see.
+    @State private var wanted: [String: Int] = [:]
+    /// The months are being read on.
+    @State private var reading = false
+    /// The page is moving: a month above mustn't be laid out anew under it.
+    @State private var moving = false
     /// Every shot's id and checksum so far, so the same picture isn't shown twice.
     @State private var seen: Set<String> = []
     @State private var next: Int? = 1
@@ -224,41 +240,24 @@ struct PhotosView: View {
     /// computer's screen.
     @AppStorage(PhotoTile.Size.key) private var tileChoice = 0
 
+    private var shots: [Shot] { timeline.shots }
+
     /// The picture the viewer was opened on.
     struct Viewing: Identifiable {
         var id: String
+        /// Read by month: the month it was opened in, from which the viewer goes on both ways.
+        var month = ""
         /// Opened from what a search found: that's what swiping moves through.
         var searching = false
     }
 
-    /// What the timeline's headings go by: the web's "Group by".
+    /// What the timeline's headings go by: the web's "Group by". A month always has its heading and each day's first
+    /// photo its date; by year each year stands above its months besides.
     enum Grouping: String, CaseIterable, Identifiable, OptionValue {
         case day, month, year
 
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
-
-        /// The same number for every moment that goes under one heading. A picture with no date is 0.
-        func key(for date: Date?, calendar: Calendar = .current) -> Int {
-            guard let date else { return 0 }
-            let parts = calendar.dateComponents([.year, .month, .day], from: date)
-            let year = (parts.year ?? 0) * 10_000
-            switch self {
-            case .year: return year
-            case .month: return year + (parts.month ?? 0) * 100
-            case .day: return year + (parts.month ?? 0) * 100 + (parts.day ?? 0)
-            }
-        }
-
-        /// The heading itself, as the web writes it: "2026", "December 2026", "Sat, December 19, 2026".
-        func heading(for date: Date?) -> String {
-            guard let date else { return "Undated" }
-            switch self {
-            case .year: return date.formatted(.dateTime.year())
-            case .month: return date.formatted(.dateTime.month(.wide).year())
-            case .day: return date.formatted(.dateTime.weekday(.abbreviated).month(.wide).day().year())
-            }
-        }
     }
 
     private var config: ServerConfig? { session.config }
@@ -281,11 +280,12 @@ struct PhotosView: View {
     private var canSearch: Bool { nas ? config?.pictures == true : immich }
     private var what: String { kind == "videos" ? "videos" : kind == "photos" ? "photos" : "photos and videos" }
     private var columns: [GridItem] { PhotoTile.columns(tile, in: width) }
+    private var shownMonth: MonthSection? { timeline.sections.indices.contains(month) ? timeline.sections[month] : timeline.sections.first }
 
     /// The timeline, as a page that's here or isn't. Once some of it is, it stays: how it goes with
     /// the next page is said under it.
     private var first: Loaded<Void> {
-        if !shots.isEmpty || next == nil { return .here(()) }
+        if !timeline.sections.isEmpty || next == nil { return .here(()) }
         return problem.map { .failed($0) } ?? .waiting
     }
 
@@ -294,26 +294,13 @@ struct PhotosView: View {
     private var wantsMore: Bool { nearEnd && found == nil && problem == nil }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // It stays where it is while pictures are being picked, or they'd all move up under the finger
-                if nas, config?.me.runsIt == true { PictureSearchNote(pulls: pulls).disabled(picks.on) }
-                if let found { results(found) } else { timeline }
+        Group {
+            if found == nil, first.value != nil, !timeline.sections.isEmpty {
+                scroll
+            } else {
+                elsewhere
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .padding(.horizontal, Space.edge)
-            .padding(.bottom, 28)
-            .pageWidth()
         }
-        .keepsPlace(under: { top in
-            guard found == nil, let group = groups.first(where: { $0.shots.contains { $0.id == top } }) else { return (0, 0) }
-            return (named.heights[group.id] ?? 0, PhotoTile.side(tile, in: width))
-        }) { (found ?? shots).map(\.id) }
-        // The next page is asked for a screen or so before the end is reached, as the web does it.
-        // Asked for from here, and not from a spinner at the foot of the grid, it doesn't matter
-        // when the grid makes or drops its last row.
-        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 1200 } action: { _, near in nearEnd = near }
         .task(id: [round, next ?? 0, wantsMore ? 1 : 0]) {
             // Asked for on its own, so a page on its way is let arrive when this is called off (the
             // end of the grid scrolled away again). Called off half way, it could leave the next
@@ -326,10 +313,14 @@ struct PhotosView: View {
             picks.stop()
             Task { await search() }
         }) : nil, isOff: picks.on) {
-            // On a Mac the sidebar has Videos under Photos, as the web's menu does
-            #if os(iOS)
-            kindSwitch
-            #endif
+            // The month in view and its count, as this page's name. On a Mac the sidebar has Videos under Photos, as
+            // the web's menu does
+            HStack(spacing: 12) {
+                monthName
+                #if os(iOS)
+                kindSwitch
+                #endif
+            }
         }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
@@ -352,16 +343,17 @@ struct PhotosView: View {
         }
         // Without the field, what was typed in it and what that found go too
         .onChange(of: canSearch) { _, can in if !can { text = "" } }
-        .onChange(of: grouping) { groups = Self.grouped(shots, by: grouping) }
         .pulledDown { await refresh() }
         // Come back to, from another tab or a file's page, and when the app looks afresh. The first
         // time there's nothing here yet, and the end of it asks (above).
         .task { if first.value != nil { await renew() } }
+        .whenBack { Task { await readOn() } }
         .catchesUp { await catchUp() }
-        .tryOut("viewer") { if let first = shots.first { viewing = Viewing(id: first.id, searching: false) } }
+        .tryOut("viewer") { if let first = shots.first { viewing = Viewing(id: first.id, month: timeline.sections.first?.id ?? "") } }
         .bareCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
-            PhotoViewer(shots: v.searching ? found ?? [] : shots, start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
-                        onNearEnd: { if !v.searching { Task { await more() } } },
+            PhotoViewer(shots: v.searching ? found ?? [] : viewed(from: v.month), start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
+                        onNearEnd: { if !v.searching { Task { await older(than: v.month) } } },
+                        onNearStart: { if !v.searching { Task { await newer(than: v.month) } } },
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
                         onNews: heardInViewer)
@@ -424,23 +416,61 @@ struct PhotosView: View {
         .accessibilityIdentifier("photoKind")
     }
 
-    /// Noted beside the page: nothing is drawn anew for it.
-    private final class Named { var heights: [Int: CGFloat] = [:] }
-
-    private var timeline: some View {
-        LoadedPart(state: first, retry: more) { _ in
-            LazyVGrid(columns: columns, spacing: PhotoTile.gap, pinnedViews: .sectionHeaders) {
-                ForEach(groups) { group in
-                    Section {
-                        ForEach(group.shots) { cell($0) }
-                    } header: {
-                        heading(group).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { named.heights[group.id] = $0 }
-                    }
-                }
+    /// The month being looked at, with how many it has.
+    private var monthName: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if found == nil, let section = shownMonth {
+                Text(section.title).font(.headline).foregroundStyle(Theme.ink)
+                // Read a page at a time, what's here isn't all there is: no count then
+                if byMonth == true { Text(section.count.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit() }
+            } else {
+                Text(kind == "videos" ? "Videos" : "Photos").font(.headline).foregroundStyle(Theme.ink)
             }
-            .scrollTargetLayout()
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)          // the bar doesn't grow with the type
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("photosMonth")
+    }
+
+    /// Above the pictures. It stays where it is while pictures are being picked, or they'd all move up under the finger.
+    @ViewBuilder private var above: some View {
+        if nas, config?.me.runsIt == true { PictureSearchNote(pulls: pulls).disabled(picks.on) }
+    }
+
+    private var scroll: some View {
+        TimelineScroll(model: timeline, size: tile, byYear: grouping == .year, jumps: byMonth == true, want: want, month: $month,
+                       nearEnd: { nearEnd = $0 }, moving: { moving = $0 }) {
+            above
+        } tile: { section, index, shot in
+            cell(shot, in: section, at: index)
+        } heading: { section in
+            heading(section)
+        } foot: {
             foot
         }
+    }
+
+    /// What the page is while there's no timeline to show: waiting, why not, nothing, or what a search found.
+    private var elsewhere: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                above
+                if let found {
+                    results(found)
+                } else {
+                    LoadedPart(state: first, retry: more) { _ in foot }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .padding(.horizontal, Space.edge)
+            .padding(.bottom, 28)
+            .pageWidth()
+        }
+        .keepsPlace { (found ?? []).map(\.id) }
     }
 
     /// Under what's loaded: that more is on its way, why it couldn't be had, or that there's nothing.
@@ -448,12 +478,12 @@ struct PhotosView: View {
         if let problem {
             EmptyNote(icon: "wifi.exclamationmark", title: "Couldn't load more \(what)",
                       text: session.away ? "Your Nasby isn't answering. This loads by itself when it's back." : problem) {
-                PagingButton(title: "Try again", busy: inFlight == round) { Task { await more() } }
+                PagingButton(title: "Try again", busy: inFlight == round || reading) { Task { self.problem = nil; await more(); await readOn() } }
             }
             .whenBack { Task { await more() } }
         } else if next != nil {
             ProgressView().frame(maxWidth: .infinity).padding(30)
-        } else if shots.isEmpty {
+        } else if timeline.sections.isEmpty {
             nothing.padding(.horizontal, 16).padding(.top, 12)
         }
     }
@@ -491,39 +521,48 @@ struct PhotosView: View {
         .scrollTargetLayout()
     }
 
-    /// A day, month or year over its pictures. It stays at the top while they scroll under it, so
-    /// it's as wide as the grid and the page's own color. While pictures are being picked it picks all
-    /// of its own at once.
-    @ViewBuilder private func heading(_ group: ShotGroup) -> some View {
-        let words = Text(group.title)
+    /// A month's name over its pictures. While pictures are being picked it picks all of its own at once.
+    @ViewBuilder private func heading(_ section: MonthSection) -> some View {
+        let words = Text(section.title)
             .font(.headline)
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Space.shared.isTight ? 7 : 14)
             .padding(.bottom, Space.shared.isTight ? 5 : 7)
         if picks.on {
-            let all = group.shots.map(\.id), mark = picks.mark(all)
-            Button { picks.tap(all) } label: {
+            let mine = section.shots.map(\.id), some = picks.mark(mine)
+            // Not all of it here: it can't be all picked
+            let mark: PickMark.Picked = some == .yes && !section.whole ? .some : some
+            Button { Task { await pick(month: section.id) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     words
                     PickMark(picked: mark).padding(.trailing, 6)
                 }
-                .background(Theme.bg)
+                .frame(minHeight: 44, alignment: .bottom)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(group.title)
+            .accessibilityLabel(section.title)
             .accessibilityValue(mark == .some ? "Some selected" : "")
             .accessibilityHint("Selects everything under it")
             .accessibilityAddTraits(mark == .yes ? [.isHeader, .isSelected] : .isHeader)
         } else {
-            words
-                .background(Theme.bg)
-                .accessibilityAddTraits(.isHeader)
+            words.accessibilityAddTraits(.isHeader)
         }
     }
 
-    private func cell(_ shot: Shot, searching: Bool = false) -> some View {
+    /// A tile of the timeline: the first of each day carries its date, as there's no heading for a day.
+    private func cell(_ shot: Shot, in section: MonthSection, at index: Int) -> some View {
+        var day: String?
+        if let taken = shot.taken,
+           index == 0 || !section.shots.indices.contains(index - 1) || section.shots[index - 1].taken.map({ !Calendar.current.isDate($0, inSameDayAs: taken) }) ?? true {
+            day = taken.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            // Where there's room, the place too, which Immich knows
+            if (ThisDevice.isPad || ThisDevice.isMac), let place = shot.place, !place.isEmpty { day? += " · \(place)" }
+        }
+        return cell(shot, month: section.id, day: day, fills: true)
+    }
+
+    private func cell(_ shot: Shot, searching: Bool = false, month: String = "", day: String? = nil, fills: Bool = false) -> some View {
         let veiled = isVeiled(shot), lives = shot.isLive && showsLive
         return Button {
             if picks.on {
@@ -532,11 +571,12 @@ struct PhotosView: View {
                 // As on the web: the first tap shows a blurred picture, the next one opens it
                 withAnimation(.easeOut(duration: 0.2)) { _ = shown.insert(shot.id) }
             } else {
-                viewing = Viewing(id: shot.id, searching: searching)
+                viewing = Viewing(id: shot.id, month: month, searching: searching)
             }
         } label: {
             // The mark that it's picked goes where the one for a Live Photo is
-            PhotoTile(url: shot.thumb, video: shot.isVideo, length: shot.length, live: lives && !picks.on, veiled: veiled, tapShows: !picks.on)
+            PhotoTile(url: shot.thumb, video: shot.isVideo, length: shot.length, live: lives && !picks.on, veiled: veiled, tapShows: !picks.on,
+                      fills: fills, day: picks.on && picks.ids.contains(shot.id) ? nil : day, keep: !shot.sensitive)
         }
         .buttonStyle(.plain)
         .pickable(picks, shot.id, away: ShotDeeds.isAway(shot, on: session.client))
@@ -574,23 +614,21 @@ struct PhotosView: View {
 
     // ---------------------------------------------------------------- fetching
 
-    /// Shots under the day, month or year each was taken, in the order they came. More can be put
-    /// onto what's grouped already: a page that carries a month on joins it.
-    nonisolated static func grouped(_ shots: [Shot], by grouping: Grouping, onto before: [ShotGroup] = [], calendar: Calendar = .current) -> [ShotGroup] {
-        var out = before
-        for shot in shots {
-            let key = grouping.key(for: shot.taken, calendar: calendar)
-            if let last = out.indices.last, out[last].key == key {
-                out[last].shots.append(shot)
-            } else {
-                out.append(ShotGroup(id: out.count, key: key, title: grouping.heading(for: shot.taken), shots: [shot]))
-            }
-        }
-        return out
+    /// What a month's photos are asked for with. What was done meanwhile is asked again, see `ShotDeeds.latest`.
+    private func months(_ c: NasbyClient, _ feed: PhotoFeed) -> Timeline.Fetch {
+        { month, after in try await deeds.latest { try await c.shots(feed, month: month, after: after) } }
     }
 
-    /// The next page of the timeline. Asked for when the end of what's loaded nears the screen, and
-    /// by the viewer when it's swiped near the last picture there is so far.
+    private func counts(_ c: NasbyClient, _ feed: PhotoFeed) async throws -> PhotoMonths? {
+        guard feed.nas || feed.immich else { return nil }
+        let got = try await deeds.latest { try await c.photoMonths(nas: feed.nas, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude) }
+        if let e = got?.error, got?.months.isEmpty == true { throw APIError.server(status: 502, message: e) }
+        return got
+    }
+
+    /// What the timeline has next: its months, and from a NAS from before those the next page. Asked for at the
+    /// start, when the end of what's loaded nears the screen, and by the viewer when it's swiped near the last
+    /// picture there is so far.
     private func more() async {
         let mine = round
         guard inFlight != mine, next != nil else { return }
@@ -606,6 +644,17 @@ struct PhotosView: View {
         let feed = feed
         guard mine == round, var page = next, let c = session.client else { return }
         do {
+            if byMonth == nil {
+                let got = try await counts(c, feed)
+                guard mine == round else { return }
+                if let got {
+                    byMonth = true
+                    timeline.set(got.months)
+                    (next, problem) = (nil, nil)
+                    return
+                }
+                byMonth = false
+            }
             let got = try await deeds.latest {
                 // Something trashed meanwhile has moved it: see `next(_:without:)`
                 page = next ?? page
@@ -613,8 +662,7 @@ struct PhotosView: View {
             }
             guard mine == round else { return }
             let new = Self.fresh(got.shots, seen: &seen, mode: mode)
-            shots += new
-            groups = Self.grouped(new, by: grouping, onto: groups)
+            timeline.set(shots: shots + new)
             // The NAS says whether there's more, as the web takes it: a page can come with nothing
             // to show (all of it left out, by Immich or by this account's options) and still have
             // more after it. A next page that isn't further on would go round for ever: that's the end.
@@ -629,6 +677,69 @@ struct PhotosView: View {
             guard mine == round else { return }
             problem = error.localizedDescription
         }
+    }
+
+    /// The screen wants to see this far into these months.
+    private func want(_ now: [String: Int]) {
+        guard byMonth == true else { return }
+        wanted = now
+        timeline.trim(keeping: viewing == nil ? Set(now.keys) : Set(timeline.sections.map(\.id)), picked: picks.ids)
+        // In a task of its own, as one that's on its way is let arrive
+        Task { await readOn() }
+    }
+
+    /// Reads the wanted months, one after the other, until what's wanted is here. What's wanted can change meanwhile:
+    /// each time it goes by what is by then.
+    private func readOn() async {
+        guard !reading, byMonth == true, problem == nil else { return }
+        reading = true
+        defer { reading = false }
+        while let month = timeline.next(wanted), await read(month) {}
+    }
+
+    /// One month's next photos. False when that couldn't be had, and why is on the page.
+    @discardableResult private func read(_ month: String) async -> Bool {
+        let mine = round, feed = feed
+        guard await session.isBack(), let c = session.client else {
+            if mine == round { problem = "Your Nasby isn't answering." }
+            return false
+        }
+        do {
+            try await timeline.readOn(month, mode: mode, hold: { moving && $0 <= self.month }, months(c, feed))
+            if mine == round { problem = nil }
+            return true
+        } catch APIError.notSignedIn {
+            session.ended(for: c)
+        } catch is CancellationError {
+        } catch {
+            if case APIError.unreachable = error, session.client === c { session.wentQuiet() }
+            if mine == round { problem = error.localizedDescription }
+        }
+        return false
+    }
+
+    /// What the viewer swipes through: the months around the one it was opened in that are here without a gap.
+    private func viewed(from month: String) -> [Shot] {
+        guard byMonth == true else { return shots }
+        return timeline.sections[timeline.run(around: month)].flatMap(\.shots)
+    }
+
+    private func older(than month: String) async {
+        guard byMonth == true else { return await more() }
+        if !reading, let next = timeline.more(of: timeline.run(around: month), older: true) { await read(next) }
+    }
+
+    private func newer(than month: String) async {
+        guard byMonth == true, !reading, let before = timeline.more(of: timeline.run(around: month), older: false) else { return }
+        // All of it, or it isn't next to what's there
+        while timeline.sections.first(where: { $0.id == before })?.whole == false, await read(before) {}
+    }
+
+    /// A month's heading was tapped while picking: all of it, which is fetched first where it isn't here.
+    private func pick(month: String) async {
+        while picks.on, timeline.sections.first(where: { $0.id == month })?.whole == false, await read(month) {}
+        guard picks.on, let section = timeline.sections.first(where: { $0.id == month }), section.whole else { return }
+        picks.tap(section.shots.map(\.id))
     }
 
     /// Of a page's shots, those that aren't in the timeline yet: the same photo twice (a repeat across
@@ -656,6 +767,7 @@ struct PhotosView: View {
         guard viewing == nil else { return owed = true }
         owed = false
         let mine = round, over = over || stale
+        if byMonth == true { return await renewMonths(over: over) }
         await session.load(.constant(.here(()))) { c in
             let got = try await deeds.latest { try await c.shots(feed) }
             try Task.checkCancellation()
@@ -679,10 +791,23 @@ struct PhotosView: View {
             }
             // The same pictures can have been marked, or read, since
             guard all != shots else { return }
-            shots = all
             seen = had
-            groups = Self.grouped(all, by: grouping)
+            timeline.set(shots: all)
             if found == nil { picks.keep(only: all.lazy.map(\.id)) }
+        }
+    }
+
+    /// The same by month: the counts anew, and the months that are here read again, then swapped in at once.
+    private func renewMonths(over: Bool) async {
+        let mine = round, feed = feed
+        await session.load(.constant(.here(()))) { c in
+            guard let got = try await counts(c, feed), mine == round else { return }
+            guard viewing == nil else { return owed = true }
+            if over { stale = false }
+            let changed = try await timeline.renew(got.months, mode: mode, months(c, feed))
+            guard mine == round else { return }
+            problem = nil
+            if changed, found == nil { picks.keep(only: shots.lazy.map(\.id)) }
         }
     }
 
@@ -709,8 +834,10 @@ struct PhotosView: View {
         picks.stop()
         stale = false
         problem = nil
-        shots = []
-        groups = []
+        timeline.clear()
+        byMonth = nil
+        month = 0
+        wanted = [:]
         seen = []
         shown = []
         next = 1
@@ -823,17 +950,15 @@ struct PhotosView: View {
     }
 
     private func change(_ ids: Set<String>, _ change: (inout Shot) -> Void) {
-        shots.change(ids, change)
+        timeline.change(ids, change)
         found?.change(ids, change)
-        groups = Self.grouped(shots, by: grouping)
     }
 
     private func drop(_ ids: Set<String>) {
         let before = shots.count
         withAnimation(.easeOut(duration: 0.2)) {
-            shots.removeAll { ids.contains($0.id) }
+            timeline.drop(ids)
             found?.removeAll { ids.contains($0.id) }
-            groups = Self.grouped(shots, by: grouping)
         }
         next = next.map { Self.next($0, without: before - shots.count) }
     }
@@ -877,6 +1002,8 @@ struct PhotoViewer: View {
     var showsLive = true
     /// The last few pictures have been reached: time to fetch more.
     var onNearEnd: () -> Void = {}
+    /// The same at the other end, for a list that doesn't begin with the newest.
+    var onNearStart: () -> Void = {}
     /// A picture has come to the screen: for a page that knows more about each only once it asks.
     var onArrive: (Shot) -> Void = { _ in }
     /// Marks a picture sensitive or not, and gives back what went wrong. Nil when this account may not.
@@ -936,9 +1063,10 @@ struct PhotoViewer: View {
                 .onScrollPhaseChange { _, phase in
                     if phase == .idle, let at { settled = at }
                 }
-                .onChange(of: shots.count) { was, now in
-                    // Some have gone from among them, and the pages have moved up: stay with the one that's there
-                    guard now < was, let here = settled else { return }
+                .onChange(of: shots.map(\.id)) { was, now in
+                    // Some have gone from among them, or newer ones have come in before: the pages have moved, so
+                    // stay with the one that's there
+                    guard let here = settled, was.firstIndex(of: here) != now.firstIndex(of: here) else { return }
                     Task {
                         pages.scrollTo(here, anchor: .leading)
                         at = here
@@ -1012,6 +1140,7 @@ struct PhotoViewer: View {
             guard let at, let i = shots.firstIndex(where: { $0.id == at }) else { return }
             onArrive(shots[i])
             if i >= shots.count - 6 { onNearEnd() }
+            if i < 6 { onNearStart() }
         }
         .task(id: landing) { await land() }
         .onDisappear { live.rest() }
@@ -1390,12 +1519,21 @@ struct ZoomablePhoto: View {
     @State private var box: CGSize = .zero
     /// Neither the picture nor its small one came: there's nothing to wait for.
     @State private var missed = false
+    /// The file itself, once somebody has zoomed in past what the preview holds.
+    @State private var full: UIImage?
+    @State private var isCloser = false
+    @Environment(Session.self) private var session
+    @Environment(\.displayScale) private var pixelsPerPoint
 
     var body: some View {
         RemoteImage(url: shot.big, fill: false) {
             RemoteImage(url: shot.thumb, fill: false, missed: $missed) {
                 if missed { NoPicture(shot: shot) } else { PageSquid(white: true) }
             }
+        }
+        // Over the preview, which stays where this doesn't come
+        .overlay {
+            if let full { Image(uiImage: full).resizable().aspectRatio(contentMode: .fit).accessibilityHidden(true) }
         }
         .blur(radius: veiled ? 40 : 0)
         .saturation(veiled ? 0.6 : 1)
@@ -1451,7 +1589,22 @@ struct ZoomablePhoto: View {
             live?.finger(held)
             onHold?(held)
         })
-        .onChange(of: scale > 1.01) { _, big in onZoom(big) }
+        .onChange(of: scale > 1.01) { _, big in
+            onZoom(big)
+            // Back to fitting: the memory it takes is given back
+            if !big { (full, isCloser) = (nil, false) }
+        }
+        .onChange(of: scale) {
+            guard !veiled, !isCloser, let preview = Pictures.shared.cached(shot.big),
+                  FullPicture.isNeeded(scale: scale, preview: preview.pixels, box: box, pixelsPerPoint: pixelsPerPoint) else { return }
+            isCloser = true
+        }
+        .task(id: isCloser) {
+            guard isCloser, full == nil, let client = session.client else { return }
+            let got = await FullPicture.load(shot, from: client)
+            if !Task.isCancelled, session.client === client { full = got }
+        }
+        .onDisappear { (full, isCloser) = (nil, false) }
         // A page made again after being scrolled away starts unzoomed, whatever it was before
         .onAppear { onZoom(scale > 1.01) }
         .overlay {
