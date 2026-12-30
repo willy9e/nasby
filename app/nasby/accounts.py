@@ -1230,7 +1230,7 @@ def delete_account(uid: int, request: Request):
 def me():
     """Who is signed in. `role` is one that apps from before there were Admins know; what they may do is in `rights`."""
     u = CURRENT.get()
-    out = {"role": "editor" if u["role"] == "admin" else u["role"], "folders": u["folders"], "owner": is_owner(), "home": home_of(u),
+    out = {"id": u["id"] or 0, "role": "editor" if u["role"] == "admin" else u["role"], "folders": u["folders"], "owner": is_owner(), "home": home_of(u),
            "admin": runs_it(), "level": u["level"], "rights": rights.ordered(u["rights"])}
     if not is_owner():
         with db.connect() as c:
