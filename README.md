@@ -37,8 +37,10 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
 - **Analytics**: what's using the space, duplicates, the recycle bin, old files, used space over
   time, and backups it finds on its own (Mac Time Machine, Windows File History, iPhone backups)
   with an overdue warning.
-- **Connections**: phone notifications (ntfy, Pushover, Telegram or a webhook), Home Assistant
-  sensors, Google Drive / Dropbox / OneDrive copied onto the NAS, and speech-to-text.
+- **Connections**: Home Assistant sensors, Google Drive / Dropbox / OneDrive copied onto the NAS, and
+  speech-to-text.
+- **Notifications** (Settings → Notifications): alerts in your browser and on your iPhone or iPad, and to
+  ntfy, Pushover, Telegram, a webhook or email.
 - **Updates from the web page**, eight themes with light and dark modes, and it works on a phone.
 
 **Add-ons** add pages for particular jobs, only if you want them (**Manage add-ons** in the menu, or
@@ -301,7 +303,7 @@ Then restore the `.dump` and `.env` as described above. Without the passphrase t
 Every 30 days each file is re-read, slowly (about 30 MB/s, in short turns), and compared with the
 checksum Nasby took when it first read it. A file whose contents changed while its size and date
 didn't was damaged on the disk, not edited; it shows on Status and Home and sends an alert
-(Settings → Connections → Alerts, "Trouble with the disks"). So does a whole drive, as one problem,
+(Settings → Notifications, "Trouble with the disks"). So does a whole drive, as one problem,
 when nothing on it can be read for a day though its folders still show. `INTEGRITY_DAYS` changes how
 often files are re-read, 0 stops it.
 
@@ -524,13 +526,13 @@ Nasby doesn't create or change RAID: your NAS's own storage manager does. It rea
 NAS's kernel keeps (mdadm's `/proc/mdstat`, btrfs in `/sys/fs/btrfs`, ZFS pool states, LVM) every
 few minutes, and shows each pool on Status and in Drives & folders: its RAID level, its drives,
 and whether it's healthy, checking, degraded or rebuilding (with progress and time left). A pool
-that degrades, rebuilds or stops sends an alert (Settings → Connections → Alerts).
+that degrades, rebuilds or stops sends an alert (Settings → Notifications).
 
 ## Drive health
 
 The `health` service reads each drive's SMART data once an hour with `smartctl` and shows it in
 Status and on Home: model, temperature, age, wear and any reallocated or pending sectors. A drive
-that needs attention or is failing sends an alert (Settings → Connections → Alerts). It runs privileged so
+that needs attention or is failing sends an alert (Settings → Notifications). It runs privileged so
 `smartctl` can reach the disks, and has no network. Most USB drives don't share SMART data and show
 as "no health data". To turn it off, set `DRIVE_HEALTH=off` in `.env`. The same service notes how
 the storage is laid out (for Drives & folders); for that it shares the NAS's process list
@@ -581,7 +583,7 @@ Docker's socket, reads all this; the web container still has none.
 
 ### What Nasby gets from the internet
 
-Nasby has no server of its own and nobody is told how you use it. These are the times it, or your browser, asks
+Nasby runs no server that your files or details pass through, and nobody is told how you use it. These are the times it, or your browser, asks
 others for something without you having connected them. Like every website, they see your internet address.
 
 | What | Who is asked | When | To stop it |
@@ -592,6 +594,10 @@ others for something without you having connected them. Like every website, they
 | The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map | Don't open it |
 | The list of add-ons | GitHub | When you open Add-ons | Don't open it |
 | Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
+| Notifications in a browser you turned them on in | The browser's push service: Google, Mozilla, Apple or Microsoft. It learns that browser's push address, the time and size of each message, and the recovery email address in the signature, if one is set. The message itself is encrypted for the browser | When Nasby has an alert for you | Remove the browser with × under Settings → Notifications → Your devices |
+| Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and keeps nothing; Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
+
+App notifications go through the relay at `PUSH_RELAY` (set in `.env`; a blank line means the default, `https://push.nasby.app`). The Settings page has no switch for them, and a blank `PUSH_RELAY=` does not turn them off.
 
 Everything else is asked only once you've connected it: posters, alerts, email, cloud drives, off-site backup, remote
 access and assistants. Their own terms and privacy policies apply, on your own account with them.
@@ -618,7 +624,7 @@ domain, through Cloudflare.
 4. In Nasby, open Settings → Accounts → Password reset by email, set "Send with" to "Cloudflare,
    from your own domain", paste the token, type the address to send from (for example
    nasby@example.com) and save.
-5. Under Settings → Connections → Alerts, enter your address under "Also send the same alerts to",
+5. Under Settings → Notifications, enter your address under "Also send the same alerts to",
    save, and press "Send a test".
 
 For the iPhone app, type these by hand: server smtp.mx.cloudflare.net, port 465, user name
@@ -680,8 +686,8 @@ five wrong passwords from anyone lock out everyone who comes in that way.
   see that file or folder (nothing beside it) until it ends (1 day to a year) or you turn it off. The Share box says
   before the link is made who can open it: anyone with the link, or only people on your Tailscale or home network.
   "View only" hides the download button, though people can still save what they can see.
-- **Sign-in alerts**: with Alerts on, you're told when someone signs in from a browser Nasby hasn't
-  seen, or after several wrong passwords.
+- **Sign-in alerts**: the owner is told when someone signs in from a browser Nasby hasn't seen, or after
+  several wrong passwords. Every other account is told the same about its own sign-ins and passwords.
 
 ## Configuration
 
