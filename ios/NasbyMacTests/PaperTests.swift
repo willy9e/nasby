@@ -15,11 +15,12 @@ struct PaperTests {
     }
 
     @Test func everyPageArrivesByTheFirstOnesMeasure() throws {
-        let pages = [try page(1700, 2200), try page(850, 1100)]
-        let file = try DocumentScanner.Coordinator.pdf(of: 2) { pages[$0] }
+        let pages = [try page(1700, 2200), try page(850, 1100), try page(1100, 850)]
+        let file = try DocumentScanner.Coordinator.pdf(of: 3) { pages[$0] }
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let made = try #require(PDFDocument(url: file))
-        #expect(made.pageCount == 2)
+        #expect(made.pageCount == 3)
+        #expect(made.page(at: 2)?.bounds(for: .mediaBox).size == CGSize(width: 396, height: 306))
         #expect(made.page(at: 0)?.bounds(for: .mediaBox).size == CGSize(width: 612, height: 792))
         #expect(made.page(at: 1)?.bounds(for: .mediaBox).size == CGSize(width: 306, height: 396))
     }

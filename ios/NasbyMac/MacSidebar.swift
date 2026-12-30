@@ -56,7 +56,7 @@ struct MacSidebar: View {
             row(.home, "Home", "house")
             row(.search, "Search", "magnifyingglass")
             if savedGo == .top { saved }
-            ForEach(plan.parts(showsHidden ? all : all.filter { !plan.isHidden($0) })) { part in
+            ForEach(Self.parts(plan, of: all, showsHidden: showsHidden)) { part in
                 if let group = part.heading {
                     Section(group.title, isExpanded: Binding(get: { !plan.folded.contains(group.saved) },
                                                              set: { session.choose(plan.folding(group, !$0).changes(from: plan)) })) {
@@ -76,6 +76,11 @@ struct MacSidebar: View {
             Button("Arrange the sidebar…") { settings(.options) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+    }
+
+    /// The pages the sidebar lists, under their headings.
+    static func parts(_ plan: MenuPlan, of all: [MenuItem], showsHidden: Bool = false) -> [MenuPlan.Part] {
+        plan.parts(showsHidden ? all : all.filter { !plan.isHidden($0) })
     }
 
     private func settings(_ tab: MacSettingsWindow.Page) {

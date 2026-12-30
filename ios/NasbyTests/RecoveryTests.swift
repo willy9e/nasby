@@ -204,7 +204,7 @@ final class RecoveryTests: XCTestCase {
             (400, no("The email server didn't accept the user name or password (Gmail and iCloud need an app password)"),
              "The email server didn't accept the user name or password (Gmail and iCloud need an app password)"),
             // Its answer got lost: the email may be on its way all the same
-            (500, "", "Nasby had a problem (500). If a code arrives all the same, pull down here and type it in."),
+            (500, "", "Nasby had a problem (500). If a code arrives all the same, \(ThisDevice.pullDown) here and type it in."),
         ]
         for refusal in refusals {
             let client = nas("/api/reset/email", refusal.status, refusal.reply)
@@ -228,7 +228,7 @@ final class RecoveryTests: XCTestCase {
         let refusals: [(status: Int, reply: String, words: String)] = [
             (400, no("That code isn't right, or it ran out. Send a new one."), "That code isn't right, or it ran out. Send a new one."),
             (400, no("Send a code first"), "Send a code first"),
-            (502, "", "Nasby had a problem (502). It may be on all the same: pull down to look again."),
+            (502, "", "Nasby had a problem (502). It may be on all the same: \(ThisDevice.pullDown) to look again."),
         ]
         for refusal in refusals {
             let client = nas("/api/reset/email/confirm", refusal.status, refusal.reply)
@@ -252,7 +252,7 @@ final class RecoveryTests: XCTestCase {
         let lost = await said(inDoubt: RecoveryEmailView.mayBeOff) {
             try await nas("/api/reset/email/remove", 500, "").removeRecoveryEmail(password: "x")
         }
-        XCTAssertEqual(lost, "Nasby had a problem (500). It may be off all the same: pull down to look again.")
+        XCTAssertEqual(lost, "Nasby had a problem (500). It may be off all the same: \(ThisDevice.pullDown) to look again.")
     }
 
     // ---------------------------------------------------------------- password reset by email: the page's words
@@ -391,7 +391,7 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(start, .ready(PhoneSetup(phones: 20)))
         XCTAssertEqual(AddPhoneView.note(for: start)?.title, "No room for another phone")
         XCTAssertEqual(AddPhoneView.note(for: start)?.text,
-                       "This account has 20 phones, as many as it can have. Remove a device you don't use first: swipe it in the list of phones.")
+                       "This account has 20 phones, as many as it can have. Remove a device you don't use first: \(ThisDevice.swipe) it in the list of phones.")
         XCTAssertNil(AddPhoneView.note(for: .ready(PhoneSetup(phones: 19))))
     }
 

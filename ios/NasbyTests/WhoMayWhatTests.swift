@@ -1,5 +1,9 @@
-import UIKit
 import XCTest
+#if os(iOS)
+import UIKit
+#else
+import ImageIO
+#endif
 @testable import Nasby
 
 extension ServerTests {
@@ -333,8 +337,13 @@ private struct WhoMayWhat: Sendable {
     /// The folders of all accounts, and in them what's asked about.
     private func filled(_ people: [Person]) async throws -> [Visit] {
         let page = CGRect(x: 0, y: 0, width: 200, height: 200)
+        #if os(iOS)
         let pdf = UIGraphicsPDFRenderer(bounds: page).pdfData { file in for _ in 0..<2 { file.beginPage() } }
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).pngData { UIColor.orange.setFill(); $0.fill(page) }
+        #else
+        let pdf = drawnPDF(page, pages: 2)
+        let picture = drawnPicture(side: 40)
+        #endif
         let visits = people.flatMap { p in places(of: p).enumerated().map { Visit(person: p, place: $1, number: $0) } }
         _ = try await sideBySide(16, visits) { visit in
             let path = visit.place.path, name = "\(visit.person.key) \(tag)"
@@ -369,9 +378,14 @@ private struct WhoMayWhat: Sendable {
 
     /// A PDF for each account that opens only with a password.
     private func withPasswords(_ keys: [String]) async throws {
+        let secrets = [kCGPDFContextUserPassword as String: "made up", kCGPDFContextOwnerPassword as String: "made up too"]
+        #if os(iOS)
         let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [kCGPDFContextUserPassword as String: "made up", kCGPDFContextOwnerPassword as String: "made up too"]
+        format.documentInfo = secrets
         let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 200, height: 200), format: format).pdfData { $0.beginPage() }
+        #else
+        let pdf = drawnPDF(CGRect(x: 0, y: 0, width: 200, height: 200), pages: 1, info: secrets)
+        #endif
         _ = try await sideBySide(8, keys) { try await owner.upload(pdf, name: "locked \($0) \(tag).pdf", to: "\(common)/Aside") }
         if isOld { try await owner.scanNow() }
     }
@@ -855,3 +869,29 @@ private struct WhoMayWhat: Sendable {
         return (folders, files)
     }
 }
+
+#if os(macOS)
+/// What UIKit's renderers draw on an iPhone, drawn by hand: empty pages, and an orange square.
+private func drawnPDF(_ page: CGRect, pages: Int, info: [String: String] = [:]) -> Data {
+    let data = NSMutableData()
+    var box = page
+    guard let consumer = CGDataConsumer(data: data), let pdf = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary) else { return Data() }
+    for _ in 0..<pages {
+        pdf.beginPDFPage(nil)
+        pdf.endPDFPage()
+    }
+    pdf.closePDF()
+    return data as Data
+}
+
+private func drawnPicture(side: Int) -> Data {
+    guard let paint = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return Data() }
+    paint.setFillColor(red: 1, green: 0.5, blue: 0, alpha: 1)
+    paint.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    let data = NSMutableData()
+    guard let picture = paint.makeImage(), let file = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return Data() }
+    CGImageDestinationAddImage(file, picture, nil)
+    return CGImageDestinationFinalize(file) ? data as Data : Data()
+}
+#endif

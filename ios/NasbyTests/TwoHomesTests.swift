@@ -78,7 +78,7 @@ final class TwoHomesTests: XCTestCase {
             XCTAssertNil(asks, "Each is known by its key")
             XCTAssertEqual(session.phase, .signedIn)
             XCTAssertEqual(PhotoBackup.shared.who, account)
-            XCTAssertTrue(PhotoBackup.shared.isOn)
+            assertBackupOn()
             XCTAssertEqual(app.scans.all(of: account, signIn: nil).count, account == who ? 1 : 0)
             XCTAssertEqual(app.store.sending?.key, key)
             XCTAssertEqual(app.store.sending?.whose, account)
@@ -108,7 +108,7 @@ final class TwoHomesTests: XCTestCase {
         let asksAgain = await doubt { try await signIn(to: session) }
         XCTAssertNil(asksAgain, "It's known by its key")
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(app.scans.all(of: who, signIn: nil).count, 1)
         XCTAssertEqual(app.store.sending?.key, "on_home")
     }
@@ -125,7 +125,7 @@ final class TwoHomesTests: XCTestCase {
         XCTAssertEqual(asks?.about, .sameNAS)
         try await session.signIn(password: "harbor", name: nil, code: nil, despite: [.sameNAS])
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         goes(session, to: home)
         let asksAgain = await doubt { try await signIn(to: session) }
         XCTAssertNil(asksAgain)
@@ -141,7 +141,7 @@ final class TwoHomesTests: XCTestCase {
         try await signIn(to: session)
         XCTAssertEqual(session.phase, .signedIn)
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(app.store.sending?.key, "on_home")
     }
 
@@ -156,7 +156,7 @@ final class TwoHomesTests: XCTestCase {
         try await session.signIn(password: "harbor", name: nil, code: nil, despite: [.sameNAS])
         XCTAssertEqual(session.phase, .signedIn)
         XCTAssertEqual(PhotoBackup.shared.who, who)
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(app.scans.all(of: who, signIn: nil).count, 1)
         XCTAssertNil(app.store.sending, "It's of no use there any more, and another is made")
     }
@@ -174,7 +174,7 @@ final class TwoHomesTests: XCTestCase {
         XCTAssertFalse(PhotoBackup.shared.isOn)
         XCTAssertEqual(session.keptForAnother.map(\.words), ["For another Nasby the app keeps photo backup and what hasn't been sent yet."])
         session.join(with: try XCTUnwrap(session.keptForAnother.first))
-        XCTAssertTrue(PhotoBackup.shared.isOn)
+        assertBackupOn()
         XCTAssertEqual(app.scans.all(of: now, signIn: nil).map(\.asksFirst), [nil])
         XCTAssertTrue(session.keptForAnother.isEmpty)
     }

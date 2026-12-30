@@ -39,7 +39,7 @@ final class InsightFixTests: XCTestCase {
 
     func testWhatCouldntBeReadIsNamed() {
         XCTAssertNil(StatusView.unread([]))
-        XCTAssertEqual(StatusView.unread(["the drives", "the backups"]), "Couldn't be read just now: the drives, the backups. Pull down to try again.")
+        XCTAssertEqual(StatusView.unread(["the drives", "the backups"]), "Couldn't be read just now: the drives, the backups. \(ThisDevice.PullDown) to try again.")
     }
 
     /// The number tiles: as many across as fit, and never a hole beside the last.

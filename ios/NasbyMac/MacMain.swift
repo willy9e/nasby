@@ -87,8 +87,8 @@ struct MainView: View {
     /// The sidebar's pages in its order, for Go and ⌘1 to ⌘9.
     private var places: [MacPlaceAction] {
         let plan = MenuPlan(session)
-        let shown = MenuItem.offered(on: session.config, added: menu.asked).filter { !plan.isHidden($0) }
-        let pages = plan.parts(shown).flatMap(\.items).map { (SidePlace($0), $0.title) }
+        let all = MenuItem.offered(on: session.config, added: menu.asked)
+        let pages = MacSidebar.parts(plan, of: all).flatMap(\.items).map { (SidePlace($0), $0.title) }
         return ([(.home, "Home"), (.search, "Search")] + pages).map { place, title in
             MacPlaceAction(id: place.key, title: title, go: MacAction { go(place) })
         }
