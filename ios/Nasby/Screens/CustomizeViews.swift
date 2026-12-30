@@ -6,26 +6,43 @@ struct HomeCardsView: View {
     @AccountOption("home.greeting") private var greeting: Bool
     @AccountOption("home.recent") private var recent: Int
     @Environment(Router.self) private var router: Router?
+    #if os(macOS)
+    @AccountOption("home.cards") private var cardOrder: [String]
+    @AccountOption("home.hidden") private var cardsOut: [String]
+    #endif
 
     var body: some View {
         @Bindable var prefs = Prefs.shared
         CardPair {
             Section {
-                ForEach(prefs.cards) { card in
-                    // A Mac has no shortcuts: the sidebar has every page
-                    if !(ThisDevice.isMac && card == .shortcuts) {
-                        Toggle(isOn: Binding(get: { !prefs.hidden.contains(card) },
-                                             set: { on in if on { prefs.hidden.remove(card) } else { prefs.hidden.insert(card) } })) {
-                            Label(card.title, systemImage: card.icon)
-                        }
-                        .accessibilityIdentifier("card-\(card.rawValue)")
+                #if os(macOS)
+                // The account's own, which the web page goes by too
+                ForEach(MacHomeCards.order(cardOrder)) { card in
+                    Toggle(isOn: Binding(get: { !cardsOut.contains(card.rawValue) },
+                                         set: { on in cardsOut = cardsOut.filter { $0 != card.rawValue } + (on ? [] : [card.rawValue]) })) {
+                        Label(card.title, systemImage: card.icon)
                     }
+                    .accessibilityIdentifier("card-\(card.rawValue)")
+                }
+                .onMove { from, to in
+                    var order = MacHomeCards.order(cardOrder)
+                    order.move(fromOffsets: from, toOffset: to)
+                    cardOrder = order.map(\.rawValue)
+                }
+                #else
+                ForEach(prefs.cards) { card in
+                    Toggle(isOn: Binding(get: { !prefs.hidden.contains(card) },
+                                         set: { on in if on { prefs.hidden.remove(card) } else { prefs.hidden.insert(card) } })) {
+                        Label(card.title, systemImage: card.icon)
+                    }
+                    .accessibilityIdentifier("card-\(card.rawValue)")
                 }
                 .onMove { from, to in prefs.cards.move(fromOffsets: from, toOffset: to) }
+                #endif
             } header: {
                 Text("Cards")
             } footer: {
-                Text(ThisDevice.isMac ? "Drag to change the order. Carry on, Recent photos and Add-on cards step aside when they have nothing to show. Every page is in the sidebar, whatever is here."
+                Text(ThisDevice.isMac ? "Drag to change the order. Add-on cards step aside when they have nothing to show. These are your account's cards: the web page follows them."
                                       : "Drag to change the order. Carry on, Recent photos, Add-on cards and Shortcuts step aside when they have nothing to show. Every page is in the menu at the top of Home, whatever is here.")
             }
         } others: {
@@ -52,8 +69,12 @@ struct HomeCardsView: View {
             Section {
                 Button("Put Home back as it started") {
                     withAnimation {
+                        #if os(macOS)
+                        (cardOrder, cardsOut) = (MacHomeCards.all.map(\.rawValue), [])
+                        #else
                         prefs.cards = HomeCard.allCases
                         prefs.hidden = []
+                        #endif
                         greeting = true
                         recent = 12
                     }

@@ -33,6 +33,17 @@ struct HomeView: View {
     @State private var problem: String?
     #if os(macOS)
     @Environment(\.macShell) private var shell
+    // A Mac's Home has the cards of the account's Home, as the web page does
+    @AccountOption("home.cards") private var cardOrder: [String]
+    @AccountOption("home.hidden") private var cardsOut: [String]
+    @AccountOption("home.recent") private var recentCount: Int
+    private var shownCards: [HomeCard] { MacHomeCards.shown(order: cardOrder, hidden: cardsOut) }
+    /// The ones that aren't there aren't asked for either; the iPhone's own never are.
+    private var hiddenCards: Set<HomeCard> { Set(cardsOut.compactMap(HomeCard.init(rawValue:))).union([.going, .photos, .shortcuts]) }
+    #else
+    private var shownCards: [HomeCard] { prefs.shown }
+    private var hiddenCards: Set<HomeCard> { prefs.hidden }
+    private var recentCount: Int { prefs.recent }
     #endif
 
     struct Home {
@@ -67,10 +78,10 @@ struct HomeView: View {
 
     var body: some View {
         LoadedView(state: home, retry: loadAll) { home in
-            let cards = prefs.shown.filter { has($0, home) }
+            let cards = shownCards.filter { has($0, home) }
             // Review leads the page while something waits, unless it was moved down among the cards. That goes by
             // the order that was chosen: a card that has nothing to show today is still above it.
-            let leads = home.review.total > 0 && prefs.shown.first(where: gets) == .review
+            let leads = home.review.total > 0 && shownCards.first(where: gets) == .review
             let needs = NeedsYou.rows(hold: hold != nil, leads: leads, locked: locked.count)
             ScrollView {
                 VStack(alignment: .leading, spacing: gap) {
@@ -143,15 +154,12 @@ struct HomeView: View {
                     .id(Space.shared.bar)            // see `PageBar`: iOS measures it once
             }
             #else
-            // The web app's bar: the greeting at the left, and at the right adding, search and who's signed in
+            // The web app's bar: the greeting at the left, and at the right search and who's signed in
             ToolbarItem(placement: .navigation) {
                 MacGreeting(greets: prefs.greeting, name: session.config?.me.firstName, address: session.shortAddress, now: now)
             }
             .bare()
             pushApart()
-            if let place = session.placeToAdd(session.config?.inbox ?? "your NAS") {
-                ToolbarItem(placement: .automatic) { MacAdd(place: place, adding: $adding) }.bare()
-            }
             MacTopActions(shell: shell, name: session.config?.me.firstName)
             #endif
         }
@@ -173,7 +181,7 @@ struct HomeView: View {
         // folder's own page, opened from here, leaves word of what was done as it closes.
         .follows(.of(.review, session), by: String(dueDays), problem: $problem, said: $said) { await load() }
         .task(id: Beside(addons: addons, runsIt: me?.runsIt == true, mayEdit: me?.mayEverywhere(.organize) == true, asks: asks,
-                         tellsSpace: !prefs.hidden.contains(.storage))) {
+                         tellsSpace: !hiddenCards.contains(.storage))) {
             async let held: Void = askAboutHold()
             async let waiting: Void = askAboutLocked()
             async let taken: Void = askAboutSpace()
@@ -213,7 +221,7 @@ struct HomeView: View {
         case .going: !home.going.isEmpty && Page.library.isOffered(by: session.config)
         case .photos: !photos(in: home).isEmpty
         case .shortcuts: !shortcuts.isEmpty && !ThisDevice.isMac        // the sidebar has them all
-        case .recent: prefs.recent > 0
+        case .recent: recentCount > 0
         case .storage: home.sidebar != nil
         case .addons: !addonCards.isEmpty
         }
@@ -226,7 +234,7 @@ struct HomeView: View {
         case .due: Page.due.isOpen(to: me)
         case .going: Page.library.isOffered(by: session.config)
         case .photos: Page.photos.isOpen(to: me)
-        case .recent: prefs.recent > 0
+        case .recent: recentCount > 0
         case .storage: me?.isLimited != true
         case .shortcuts, .addons: true
         }
@@ -235,7 +243,7 @@ struct HomeView: View {
     /// The add-ons to ask for a card. They share one place among Home's cards, so they're moved and hidden
     /// together; each by itself is left out in the account's options. None are asked while it's hidden.
     private var addons: [String] {
-        prefs.hidden.contains(.addons) ? [] : AddonCard.wanted(on: session.config, hiding: quietAddons)
+        hiddenCards.contains(.addons) ? [] : AddonCard.wanted(on: session.config, hiding: quietAddons)
     }
 
     private var addonCards: [AddonCard] { addons.compactMap { heard[$0] } }
@@ -251,7 +259,7 @@ struct HomeView: View {
         case .going: goingCard(home.going)
         case .photos: photosCard(photos(in: home))
         case .shortcuts: shortcutsCard
-        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) && Self.isNews($0) }.prefix(prefs.recent)))
+        case .recent: recentCard(Array(home.recent.filter { !mode.leavesOut($0.sensitive) && Self.isNews($0) }.prefix(recentCount)))
         case .storage:
             if let side = home.sidebar {
                 StorageCard(side: side, drives: home.drives, integrity: home.integrity, space: space, leads: Page.status.isOpen(to: me))
@@ -473,7 +481,7 @@ struct HomeView: View {
 
     /// Asks what takes the space, which is for whoever runs the NAS.
     private func askAboutSpace() async {
-        guard me?.runsIt == true, !prefs.hidden.contains(.storage) else { return space = [] }
+        guard me?.runsIt == true, !hiddenCards.contains(.storage) else { return space = [] }
         guard await session.isBack(), let client = session.client else { return }
         let mine = asks
         do {
@@ -544,7 +552,7 @@ struct HomeView: View {
     private func load() async {
         let days = dueDays
         // A card that's switched off isn't asked for
-        let hidden = prefs.hidden
+        let hidden = hiddenCards
         await session.load($home, round: $round) { c in
             // Read in here: when the app was opened without the NAS, who this is comes in as the
             // NAS is found again, which `load` waits for first

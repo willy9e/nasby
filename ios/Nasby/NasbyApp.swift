@@ -271,7 +271,33 @@ struct PageLink<Destination: View, Label: View>: View {
     @ViewBuilder var page: @MainActor () -> Destination
     @ViewBuilder var label: Label
 
-    var body: some View { NavigationLink(value: Pushed(page)) { label } }
+    var body: some View { NavigationLink(value: Pushed(page)) { LinkFace { label } } }
+}
+
+/// What a link shows. In a Mac's cards, which aren't a list, it says for itself that it leads on.
+struct LinkFace<Label: View>: View {
+    @ViewBuilder var label: Label
+    #if os(macOS)
+    @Environment(\.settingsCards) private var isCards
+    /// The words have an arrow of their own.
+    @State private var hasOne = false
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+        if isCards {
+            HStack(spacing: 8) {
+                label.onPreferenceChange(DrawsChevron.self) { hasOne = $0 }
+                Spacer(minLength: 0)
+                if !hasOne { Chevron() }
+            }
+        } else {
+            label
+        }
+        #else
+        label
+        #endif
+    }
 }
 
 private struct Opens<Picked: Equatable, Place: Hashable>: ViewModifier {

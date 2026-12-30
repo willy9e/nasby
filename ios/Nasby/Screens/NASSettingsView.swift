@@ -907,7 +907,7 @@ struct NASSettingsView: View {
     var body: some View {
         if session.config?.me.runsIt == true {
             CardList {
-                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { found }
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { SettingHits(query: query, countsReview: session.option("menu.badge_review")) }
             }
             // The web app's box at the top of Settings.
             .pageBar("NAS settings", search: BarSearch(text: $query, prompt: "Find a setting"))
@@ -950,21 +950,26 @@ struct NASSettingsView: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text(ThisDevice.isMac ? "How the menu, the pages and this app look is in the other tabs." : "How the menu, the pages and this app look is one step back, in Settings.")
+                if !ThisDevice.isMac { Text("How the menu, the pages and this app look is one step back, in Settings.") }
                 if let version = session.config?.version, !version.isEmpty { Text("Nasby v\(version)") }
             }
         }
     }
+}
 
-    /// What the box found: each setting with the page and part it's in.
-    @ViewBuilder private var found: some View {
+/// What "Find a setting" found: each setting with the page and part it's in.
+struct SettingHits: View {
+    var query: String
+    var countsReview: Bool
+    @Environment(Session.self) private var session
+
+    var body: some View {
         // The NAS's settings first, then what's this account's own, as the web app's search has them
-        let counts: Bool = session.option("menu.badge_review")
-        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: counts))
+        let hits = SettingHit.find(query, in: SettingHit.all(for: session.config?.me).filter { session.has(addon: $0.addon) } + SettingHit.own(for: session.config, reviewCount: countsReview))
         if hits.isEmpty {
             Section {
                 EmptyNote(icon: "magnifyingglass", title: "No setting matches that",
-                              text: "How this app looks, its tabs and Home's cards are one step back, in Settings.")
+                              text: ThisDevice.isMac ? "Try another word." : "How this app looks, its tabs and Home's cards are one step back, in Settings.")
             }
         } else {
             Section {

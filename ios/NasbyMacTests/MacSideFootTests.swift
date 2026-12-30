@@ -35,4 +35,21 @@ struct MacSideFootTests {
         let hidden = SideFootLines.of(side: off, now: nil, version: nil, isAway: false, showsCard: false)
         #expect(hidden.disk == nil && hidden.backup == nil)
     }
+
+    /// A task's own note, a file's name with a long id in it, is for the Tasks page. The sidebar says what the web says.
+    @Test func aRunningTaskIsSaidByItsNameAndNeverByItsNote() throws {
+        let json = #"{"jobs": [{"key": "meaning", "since": 1, "detail": "Music/AlbumArt_{5f1c2a9e-0b44-4c1d-9a7e-33a0cd6d093}", "active": true, "name": "Learning what files are about", "icon": "sparkles", "left": null}], "cpu": 12.4, "mem": 1200000000}"#
+        let now = try NasbyClient.decoder.decode(TasksNow.self, from: Data(json.utf8))
+        let lines = SideFootLines.of(side: try side(#"{"ai_ok": true, "version": "0.42.0", "backup": {"state": "ok", "label": "Backed up"}}"#), now: now, version: nil, isAway: false)
+        #expect(lines.busy?.words == "Learning what files are about")
+        #expect(lines.busy?.use.hasPrefix("CPU 12%") == true)
+        #expect(lines.busy?.use.contains("{") == false)
+    }
+
+    @Test func withNothingRunningItSaysSoAsTheWebDoes() throws {
+        let idle = SideFootLines.of(side: try side(#"{"ai_ok": true, "version": "0.42.0", "backup": {"state": "ok", "label": "Backed up"}}"#),
+                                    now: TasksNow(jobs: [], cpu: 0.3, mem: nil), version: nil, isAway: false)
+        #expect(idle.busy?.words == "Nothing running")
+        #expect(idle.busy?.isWorking == false)
+    }
 }

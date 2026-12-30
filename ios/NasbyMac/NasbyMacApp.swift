@@ -20,6 +20,7 @@ struct NasbyMacApp: App {
         // One window: how wide a page is, and the like, is kept once for the app
         Window("Nasby", id: "main") {
             RootView()
+                .modifier(SignedOutSettings())
                 .looksOfAMac()
                 .environment(session)
                 .themed()
@@ -50,15 +51,23 @@ struct NasbyMacApp: App {
         .defaultSize(width: 1180, height: 760)
         .windowToolbarStyle(.unified)
         .commands { MacCommands() }
+    }
+}
 
-        Settings {
-            MacSettings()
-                .looksOfAMac()
-                .environment(session)
-                .themed()
-                .writesItsWay()
+/// Settings before anyone is signed in: what's kept on this Mac, in a sheet. Signed in they're a page of the window.
+private struct SignedOutSettings: ViewModifier {
+    @Environment(Session.self) private var session
+    @Bindable private var place = MacSettingsPlace.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $place.isOut) {
+            TabPages {
+                SettingsView(part: .signedOut)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { place.isOut = false } } }
+            }
+            .frame(width: 520, height: 420)
         }
-        .windowResizability(.contentMinSize)
+        .onChange(of: session.phase) { _, now in if now == .signedIn { place.isOut = false } }
     }
 }
 

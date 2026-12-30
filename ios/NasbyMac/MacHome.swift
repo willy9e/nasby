@@ -25,25 +25,6 @@ struct MacGreeting: View {
     }
 }
 
-/// Adding, a round button like its neighbors.
-struct MacAdd: View {
-    var place: String
-    @Binding var adding: Adding?
-
-    var body: some View {
-        Menu {
-            Section("Add to \(place)") { AddMenu(adding: $adding) }
-        } label: {
-            RoundFace { Image(systemName: "plus").font(.system(size: 15)).foregroundStyle(Theme.muted) }
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help("Add")
-        .accessibilityLabel("Add")
-    }
-}
-
 /// Everything that waits for the person, as one card in their color (.hneed): a hold first, then what's waiting for a
 /// yes and the PDFs that want a password, a row each with its button at the far end.
 struct MacNeedsYou: View {
@@ -280,5 +261,21 @@ struct MacSpace: View {
         case "Papers": Color(light: 0xf2a600, dark: 0xd28e05)
         default: Color(light: 0xee7fac, dark: 0xe24d8b)
         }
+    }
+}
+
+/// Which cards the Mac's Home has, by the account's own Home settings, as the web page goes (home.ts). The
+/// iPhone's other cards, like "Carry on" and "Recent photos", aren't the web's.
+enum MacHomeCards {
+    static let all: [HomeCard] = [.review, .due, .storage, .addons, .recent]
+
+    /// All of them in the account's order, those it didn't place after them.
+    static func order(_ saved: [String]) -> [HomeCard] {
+        let placed = saved.compactMap(HomeCard.init(rawValue:)).filter(all.contains).uniqued()
+        return placed + all.filter { !placed.contains($0) }
+    }
+
+    static func shown(order saved: [String], hidden: [String]) -> [HomeCard] {
+        order(saved).filter { !hidden.contains($0.rawValue) }
     }
 }

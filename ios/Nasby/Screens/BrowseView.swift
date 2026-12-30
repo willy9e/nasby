@@ -342,6 +342,7 @@ struct BrowseView: View {
                     .accessibilityIdentifier("besideBack")
             }
         } else {
+            #if os(iOS)
             if powersHere.adds {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -355,6 +356,28 @@ struct BrowseView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) { viewMenu }
+            #else
+            // In the web's order: its three dots, New folder, Upload
+            ToolbarItem(placement: .automatic) { viewMenu }
+            if powersHere.adds {
+                ToolbarItem(placement: .automatic) {
+                    Button("New folder", systemImage: "folder.badge.plus") { newName = ""; naming = .newFolder }
+                        .help("New folder")
+                        .accessibilityIdentifier("newFolderHere")
+                }
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        AddMenu(adding: $adding)
+                    } label: {
+                        Label("Upload", systemImage: "square.and.arrow.up")
+                    } primaryAction: {
+                        adding = .files
+                    }
+                    .help("Upload")
+                    .accessibilityIdentifier("addHere")
+                }
+            }
+            #endif
             if isSplit {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close the file", systemImage: "xmark") { beside = nil }

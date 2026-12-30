@@ -266,7 +266,19 @@ private struct SideBySide<Content: View>: View {
     /// From this width on there are two columns. Larger type needs more for it.
     @ScaledMetric(relativeTo: .body) private var least = ListColumns.least
 
+    #if os(macOS)
+    @Environment(\.settingsCards) private var isCards
+    #endif
+
     var body: some View {
+        #if os(macOS)
+        if isCards { MacCards(content: content).background(Theme.bg) } else { columns }
+        #else
+        columns
+        #endif
+    }
+
+    private var columns: some View {
         // The rows' own style has to be put on them where they're written: taken apart and put on a list, they don't get the list's
         Group(sections: content.modifier(RowShapes())) { sections in
             // What a page is for is said under what it's for

@@ -3,6 +3,8 @@ import SwiftUI
 /// What's open beside the sidebar: a page, one an add-on brings, or a saved search.
 enum SidePlace: Hashable {
     case home, search
+    /// Photos, on its videos.
+    case videos
     case page(Page)
     case addon(route: String, title: String)
     case saved(SavedSearch)
@@ -12,6 +14,7 @@ enum SidePlace: Hashable {
         switch self {
         case .home: "home"
         case .search: "search"
+        case .videos: "videos"
         case .page(let page): page.rawValue
         case .addon(let route, _): "addon:\(route)"
         case .saved(let search): "search:\(search.id)"
@@ -23,6 +26,7 @@ enum SidePlace: Hashable {
         switch name {
         case "home": self = .home
         case "search": self = .search
+        case "videos": self = .videos
         default:
             guard let page = Page.allCases.first(where: { $0.rawValue == name || $0.menuName == name }) else { return nil }
             self = .page(page)
@@ -44,14 +48,14 @@ struct MacSidebar: View {
     var menu: SideMenu
     @Environment(Session.self) private var session
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
-    @Environment(\.openSettings) private var openSettings
+    @FocusState private var isWalked: Bool
     /// The pages this account hid are shown as well.
     @State private var showsHidden = false
 
     var body: some View {
         let plan = MenuPlan(session)
-        let all = MenuItem.offered(on: session.config, added: menu.asked)
-        let hidden = all.count(where: plan.isHidden)
+        let parts = Self.parts(plan, session, added: menu.asked, showsHidden: showsHidden)
+        let hidden = MenuItem.offered(on: session.config, added: menu.asked).count(where: plan.isHidden)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Mark(size: 26)
@@ -61,22 +65,30 @@ struct MacSidebar: View {
             .accessibilityElement(children: .combine)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    row(.home, "Home", icon: "home", or: "house")
                     if savedGo == .top { saved }
-                    ForEach(Self.parts(plan, of: all, showsHidden: showsHidden)) { part in
+                    ForEach(parts) { part in
                         if let group = part.heading {
                             // As on the web, a folded heading's pages are there all the same while one of them is open
-                            let shut = plan.folded.contains(group.saved) && !part.items.contains { SidePlace($0) == open }
+                            let shut = plan.folded.contains(group.saved) && !part.rows.contains { $0.holds(open) }
                             heading(group, shut: shut) { session.choose(plan.folding(group, !plan.folded.contains(group.saved)).changes(from: plan)) }
-                            if !shut { ForEach(part.items) { item($0) } }
+                            if !shut { ForEach(part.rows) { item($0) } }
                         } else {
                             if part.group == .system { MacWeb.navLine.frame(height: 1).padding(.top, 14).padding(.bottom, 10) }
-                            ForEach(part.items) { item($0) }
+                            ForEach(part.rows) { item($0) }
                         }
                     }
                     if savedGo == .show { saved }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // Up and down walk the rows, once one has been clicked
+            .focusable()
+            .focused($isWalked)
+            .focusEffectDisabled()
+            .onMoveCommand { way in
+                guard way == .up || way == .down,
+                      let next = MacNav.walk(parts, from: open, folded: plan.folded, by: way == .down ? 1 : -1) else { return }
+                go(next)
             }
             MacSideFoot(go: go).padding(.top, 16)
         }
@@ -88,30 +100,30 @@ struct MacSidebar: View {
             if hidden > 0 {
                 Button(showsHidden ? "Hide them again" : "Show \(Upkeep.count(hidden, "hidden page", "hidden pages"))") { showsHidden.toggle() }
             }
-            Button("Arrange the sidebar…") { settings(.options) }
+            Button("Arrange the sidebar…") { MacSettingsPlace.shared.ask(.personalize, then: .options("menu")) }
         }
         .foregroundStyle(MacWeb.navInk)
         .background(MacWeb.nav.ignoresSafeArea())
         // Dark in light mode too, as the web's menu is
         .environment(\.colorScheme, .dark)
+        // The web app's bar has no button for this: the View menu has it
+        .toolbar(removing: .sidebarToggle)
     }
 
-    /// The pages the sidebar lists, under their headings.
-    static func parts(_ plan: MenuPlan, of all: [MenuItem], showsHidden: Bool = false) -> [MenuPlan.Part] {
-        plan.parts(showsHidden ? all : all.filter { !plan.isHidden($0) })
+    /// The rows the sidebar lists, under their headings.
+    static func parts(_ plan: MenuPlan, _ session: Session, added: [WebPages.Entry]?, showsHidden: Bool = false) -> [MacNav.Part] {
+        MacNav.parts(plan, on: session.config, added: added, merged: { session.option($0) }, showsHidden: showsHidden)
     }
 
-    private func settings(_ tab: MacSettingsWindow.Page) {
-        MacSettingsWindow.shared.tab = tab
-        openSettings()
-    }
-
-    private func row(_ place: SidePlace, _ title: String, icon: String?, or symbol: String, count: Int = 0) -> some View {
-        let isOn = place == open
-        return Button { go(place) } label: {
+    private func row(_ place: SidePlace, _ title: String, icon: String?, or symbol: String, count: Int = 0, lit: Bool? = nil) -> some View {
+        let isOn = lit ?? (place == open)
+        return Button {
+            isWalked = true
+            go(place)
+        } label: {
             HStack(spacing: 12) {
                 WebIcon(name: icon, otherwise: symbol)
-                Text(title).font(.system(size: 14, weight: isOn ? .semibold : .regular)).lineLimit(1)
+                Text(title).font(.system(size: 13.5, weight: isOn ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
                 if count > 0 {
                     Text(count.formatted(.number.grouping(.never))).font(.system(size: 11.5, weight: .semibold))
@@ -122,7 +134,7 @@ struct MacSidebar: View {
             }
             .foregroundStyle(isOn ? MacWeb.navInk : MacWeb.navMuted)
             .padding(.horizontal, 12)
-            .frame(height: 37)
+            .frame(height: 36)
             .background(isOn ? MacWeb.navSoft : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -148,14 +160,32 @@ struct MacSidebar: View {
         .accessibilityIdentifier("side-heading-\(group.rawValue)")
     }
 
-    private func item(_ item: MenuItem) -> some View {
-        let icon: String? = switch item {
-        case .page(let page): WebIcon.name(of: page)
-        case .addon(let entry): entry.icon
-        }
-        return row(SidePlace(item), item.title, icon: icon, or: item.icon, count: item.page.map { MenuCounts.shared.count($0, in: session) } ?? 0)
-            .modifier(MacDropTarget(send: item.page == .files && session.placeToAdd(session.config?.inbox ?? "your NAS") != nil
+    /// A page's row, and under the open one the pages that share it.
+    @ViewBuilder private func item(_ one: MacNav.Row) -> some View {
+        let isLit = one.holds(open)
+        let count: Int = if case .page(let page) = one.place { MenuCounts.shared.count(page, in: session) } else { 0 }
+        row(one.place, one.title, icon: one.icon, or: one.symbol, count: count, lit: isLit)
+            .modifier(MacDropTarget(send: one.name == "browse" && session.placeToAdd(session.config?.inbox ?? "your NAS") != nil
                                     ? { MacDrop.send($0, to: session.ownPlaceToAdd, with: session) } : nil, corner: 12))
+        if isLit, !one.subs.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(one.subs, id: \.place) { sub in
+                    Button {
+                        isWalked = true
+                        go(sub.place)
+                    } label: {
+                        Text(sub.title).font(.system(size: 13.5, weight: sub.place == open ? .medium : .regular))
+                            .foregroundStyle(sub.place == open ? MacWeb.navInk : MacWeb.navMuted)
+                            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(sub.place == open ? .isSelected : [])
+                    .accessibilityIdentifier("side-sub-\(sub.place.key)")
+                }
+            }
+            .padding(.leading, 42).padding(.top, 3).padding(.bottom, 8)
+        }
     }
 
     /// An account that's kept to some folders gets none, as on the web; without any there's no heading.

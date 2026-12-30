@@ -13,10 +13,10 @@ struct SettingsView: View {
     @State private var signingOut = SigningOut()
     /// Whether it comes up at the photo backup: Home says that this needs somebody.
     var atBackup = false
-    /// A Mac's Settings window has the page in tabs, and this is the one. Nil is all of it.
+    /// A Mac's Settings has the page in parts, and this is the one. Nil is all of it.
     var part: Part?
-    enum Part { case general, account, options, signedOut }
-    private func shows(_ one: Part) -> Bool { part == nil || part == one || (part == .signedOut && one == .general) }
+    enum Part { case personalize, account, signedOut }
+    private func shows(_ one: Part) -> Bool { part == nil || part == one || (part == .signedOut && one == .personalize) }
     /// It does so once, not again on the way back from a page it opened.
     @State private var cameUp = false
     private static let backupID = "backup"
@@ -58,7 +58,7 @@ struct SettingsView: View {
                     SettingsWarning(text: "This address isn't encrypted and isn't on your home network. Use Tailscale or https away from home.")
                 }
                 // For whoever runs Nasby it's the web app's Settings; anyone else's is its "Your account".
-                if Self.hasNASRow(for: me), part == nil || !runsIt {     // the window has a tab for the NAS
+                if Self.hasNASRow(for: me), part == nil {     // a Mac's list of parts has the NAS's
                     PageLink { NASSettingsView() } label: {
                         SettingsLabel(title: runsIt ? "NAS settings" : "Your account", icon: runsIt ? "server.rack" : "person.crop.circle")
                     }
@@ -66,7 +66,7 @@ struct SettingsView: View {
             }
             }
 
-            if shows(.general) {
+            if shows(.personalize) {
             Section {
                 PageLink { AppearanceView() } label: { SettingsLabel(title: "Appearance", icon: "paintpalette") }
                     .accessibilityIdentifier("appearance")
@@ -87,13 +87,13 @@ struct SettingsView: View {
             }
             }
 
-            if shows(.options) {
+            if shows(.personalize) {
             Section {
-                NavigationLink(value: Route.options("menu")) { SettingsLabel(title: "Menu", icon: Page.menu.icon) }
+                NavigationLink(value: Route.options("menu")) { LinkFace { SettingsLabel(title: "Menu", icon: Page.menu.icon) } }
                     .accessibilityIdentifier("menuOptions")
                 PageLink { OptionsView() } label: { SettingsLabel(title: "Page options", icon: "slider.horizontal.3") }
                     .accessibilityIdentifier("pageOptions")
-                NavigationLink(value: Route.options("ui")) { SettingsLabel(title: "Spacing, dates and money", icon: "textformat") }
+                NavigationLink(value: Route.options("ui")) { LinkFace { SettingsLabel(title: "Spacing, dates and money", icon: "textformat") } }
                     .accessibilityIdentifier("everywhereOptions")
             } header: {
                 Text("Your options")
@@ -150,7 +150,7 @@ struct SettingsView: View {
             }
             #endif
 
-            if shows(.general) {
+            if shows(.personalize) {
             Section("About") {
                 SettingsValue(title: "App", icon: ThisDevice.isMac ? "desktopcomputer" : ThisDevice.isPad ? "ipad" : "iphone", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 // Whoever runs Nasby can see what's new and install it from there

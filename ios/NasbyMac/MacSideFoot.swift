@@ -31,6 +31,7 @@ struct SideFootLines: Equatable {
     struct Busy: Equatable {
         var words: String
         var use: String
+        var isWorking = true
     }
     enum Dot { case online, aiOff, away }
 
@@ -54,11 +55,14 @@ struct SideFootLines: Equatable {
             let ago = hours.map { $0 < 1 ? "just now" : $0 < 24 ? "\(Int($0.rounded()))h ago" : "\(Int(($0 / 24).rounded()))d ago" } ?? ""
             lines.backup = Backup(words: side.backup.label, ago: ago, isWarn: side.backup.isBad || (hours ?? 0) > 48, needsSetUp: side.backup.isBad)
         }
-        if let now, let job = now.jobs.first {
-            let more = now.jobs.count - 1
-            let words = job.name + (job.left.map { $0 > 0 ? " · \($0.formatted()) left" : "" } ?? (more > 0 ? " +\(more) more" : ""))
+        if let now {
+            let job = now.jobs.first, more = now.jobs.count - 1
+            // As the web words it: the job and what's left of it, or how many more there are
+            let words = job.map { job in
+                job.name + (job.left.flatMap { $0 > 0 ? " · \($0.formatted()) left" : nil } ?? (more > 0 ? " +\(more) more" : ""))
+            } ?? "Nothing running"
             let use = [now.cpu.map { "CPU \(Self.percent($0))" }, now.mem.flatMap { Words.size($0) }].compactMap { $0 }.joined(separator: " · ")
-            lines.busy = Busy(words: words, use: use)
+            lines.busy = Busy(words: words, use: use, isWorking: job != nil)
         }
         return lines
     }
@@ -181,7 +185,7 @@ struct MacSideFoot: View {
     private func busyRow(_ busy: SideFootLines.Busy, ruled: Bool) -> some View {
         row(.page(.tasks), ruled: ruled) {
             HStack(spacing: 8) {
-                WebIcon(name: "spin", otherwise: "arrow.triangle.2.circlepath", size: 16).foregroundStyle(Theme.shared.accent)
+                WebIcon(name: busy.isWorking ? "spin" : "check", otherwise: busy.isWorking ? "arrow.triangle.2.circlepath" : "checkmark.circle", size: 16).foregroundStyle(Theme.shared.accent)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(busy.words).font(.system(size: 12.5)).lineLimit(2)
                     if !busy.use.isEmpty { Text(busy.use).font(.system(size: 11.5)).foregroundStyle(MacWeb.navMuted).lineLimit(1) }

@@ -33,7 +33,14 @@ struct Chevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.muted.opacity(0.7))
             .accessibilityHidden(true)
+            .preference(key: DrawsChevron.self, value: true)
     }
+}
+
+/// Says that there's an arrow already, to what would draw one itself.
+struct DrawsChevron: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// An icon on a small tinted square.

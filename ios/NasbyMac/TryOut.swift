@@ -12,7 +12,7 @@ import SwiftUI
 ///     -keys down,trash       keys sent to the window (up, down, left, right, space, return, escape, trash) a question's buttons
 ///                            "wait" is eight seconds, "music" plays every song muted, "cmd+r" goes to the menu bar, "do:Refresh" chooses that item, "text:abc" is typed, "menus" prints the menus
 ///     -sheet filters         that sheet of the page opened
-///     -settings account      the Settings window at that tab, and its picture
+///     -settings account      the Settings page at that part: personalize, account, addons, or a page of the NAS's settings
 ///     -comeback 1            goes to Home and back again, to see that a page is as it was left
 ///     -look dark             light or dark
 ///     -contrast 1            as with Increase Contrast
@@ -25,14 +25,18 @@ enum TryOut {
     static var place: SidePlace? { name == nil ? nil : word("page").flatMap(SidePlace.init(named:)) }
     static var folder: String? { word("folder") }
     static var sheet: String? { name == nil ? nil : word("sheet") }
-    static var settings: MacSettingsWindow.Page? { name == nil ? nil : word("settings").flatMap(MacSettingsWindow.Page.init(rawValue:)) }
+    static var settings: MacSettingsSpot? { name == nil ? nil : word("settings").map(MacSettingsSpot.init(named:)) }
     static var file: String? { name == nil ? nil : word("file") }
     static var comesBack: Bool { name != nil && word("comeback") != nil }
     /// The sign-in's own places: settings, and Keychain entries. Never the app's.
-    private static var service: String { "app.nasby.try.\(name == "1" ? String(getpid()) : name ?? "")" }
+    private static var service: String { "app.nasby.try.\(name == "1" ? String(getpid()) : name ?? "tests")" }
+
+    /// Running the tests, the app must not read the Mac's own sign-in: macOS asks its owner for a password for that,
+    /// and the tests wait behind the question.
+    private static let isTested = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     static func session() -> Session? {
-        guard name != nil else { return nil }
+        guard name != nil || isTested else { return nil }
         guard let own = UserDefaults(suiteName: service) else { return nil }
         return Session(defaults: own, keychain: Keychain(service: service), store: SharedStore(name: service + ".shared"))
     }

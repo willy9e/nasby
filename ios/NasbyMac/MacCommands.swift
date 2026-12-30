@@ -90,6 +90,7 @@ extension FocusedValues {
     @Entry var macSearchNAS: MacAction?
     @Entry var macRefresh: MacAction?
     @Entry var macBack: MacAction?
+    @Entry var macSettings: MacAction?
     @Entry var macPlayPause: MacAction?
     @Entry var macNext: MacAction?
     @Entry var macPrevious: MacAction?
@@ -107,6 +108,7 @@ struct MacCommands: Commands {
     @FocusedValue(\.macSearchNAS) private var searchNAS
     @FocusedValue(\.macRefresh) private var refresh
     @FocusedValue(\.macBack) private var back
+    @FocusedValue(\.macSettings) private var settings
     @FocusedValue(\.macPlayPause) private var playPause
     @FocusedValue(\.macNext) private var next
     @FocusedValue(\.macPrevious) private var previous
@@ -119,6 +121,11 @@ struct MacCommands: Commands {
 
     var body: some Commands {
         SidebarCommands()
+        // Settings are a page of the window; signed out there's a sheet
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { if let open = settings { open.run() } else { MacSettingsPlace.shared.isOut = true } }
+                .keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             item(.newFolder)
             item(.upload)

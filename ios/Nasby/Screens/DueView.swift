@@ -166,7 +166,7 @@ struct DueView: View {
             .menuActionDismissBehavior(.disabled)
             Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("due")) }
         } label: {
-            Label("Options", systemImage: leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label("Options", systemImage: ThisDevice.isMac ? "ellipsis.circle" : leftOut.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityValue(leftOut.isEmpty ? "" : "\(leftOut.count) left out")
         .accessibilityIdentifier("dueOptions")

@@ -174,6 +174,8 @@ extension NasbyClient {
 /// folders. A picture the NAS marked sensitive is blurred until tapped, shown or left out, as the
 /// account chose.
 struct PhotosView: View {
+    /// "videos" where it's opened on them, as the web app has an address for those.
+    var starts: String?
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router: Router?
     @State private var shots: [Shot] = []
@@ -271,7 +273,7 @@ struct PhotosView: View {
     private var together: Bool { config?.mediaTabs != "separate" }
     /// The web's "kind": "photos", "videos", or "" for both, which is only on offer when they're together.
     private var kind: String {
-        let chosen = picked ?? ""
+        let chosen = picked ?? starts ?? ""
         return chosen.isEmpty && !together ? "photos" : chosen
     }
     private var tile: PhotoTile.Size { .nearest(tileChoice) }
@@ -323,11 +325,16 @@ struct PhotosView: View {
         .pageBar(search: canSearch ? BarSearch(text: $text, prompt: nas ? "Dog on the beach, red car at night…" : "Beach, birthday, a person's name…", submit: {
             picks.stop()
             Task { await search() }
-        }) : nil, isOff: picks.on) { kindSwitch }
+        }) : nil, isOff: picks.on) {
+            // On a Mac the sidebar has Videos under Photos, as the web's menu does
+            #if os(iOS)
+            kindSwitch
+            #endif
+        }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
         .shotDesk(deeds, $picks, of: onPage, heard)
-        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : "Photos")
+        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
         .toolbar {
             if picks.on {
                 PicksTools(picks: $picks, all: onPage.map(\.id))
