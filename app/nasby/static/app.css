@@ -531,7 +531,9 @@ body.hasplayer .content{padding-bottom:150px}
 .setnav a{padding:7px 14px 7px 26px;border-radius:var(--r-pill);color:color-mix(in srgb,var(--ink) 78%,transparent)}
 .setnav a:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .setnav a.on{background:var(--soft);color:var(--accent);font-weight:600}
-.setnav-v{font-size:var(--t-m);color:var(--muted);padding:14px 10px 0}
+.setnav a.ppol,a.ppol{padding:0;border-radius:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:2px}
+@media (pointer:coarse){.setnav a.ppol,a.ppol{padding:15px 0}}      /* 44 px to tap, the line as high as before */
+.setnav-v{font-size:var(--t-m);color:var(--muted);padding:14px 10px 0}.setfoot{display:none;font-size:var(--t-m);color:var(--muted);padding:18px 2px 0}
 .setmain{min-width:0;max-width:980px}
 .setjump{display:flex;flex-wrap:wrap;gap:6px;margin:-12px 0 22px}
 .setjump a{font-size:var(--t-m);padding:4px 10px;border-radius:var(--r-pill);background:var(--field);color:var(--ink)}
@@ -543,7 +545,7 @@ body.hasplayer .content{padding-bottom:150px}
 .setmain .wz{max-width:760px}
 .setmain .setbtns{max-width:760px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .wizard .setbtns{margin-top:12px}
-@media (max-width:820px){.setwrap{grid-template-columns:1fr;gap:14px}.setnav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px}.setnav-h,.setnav-g,.setnav-v{display:none}.setnav a{white-space:nowrap;flex:none;padding:8px 14px}}
+@media (max-width:820px){.setwrap{grid-template-columns:1fr;gap:14px}.setnav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px}.setnav-h,.setnav-g,.setnav-v{display:none}.setfoot{display:block}.setnav a{white-space:nowrap;flex:none;padding:8px 14px}}
 /* Appearance page */
 .appear.full{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start;max-width:none}
 .setmain .wz:has(.appear.full){max-width:none}

@@ -10,7 +10,7 @@ import { wireDrag } from "./menu-settings";
 import { askAnyway } from "./prefs";
 import { go, isOwner, parseHash, runsIt } from "./router";
 import { askPassword, passkeysHTML, showCodes } from "./security";
-import { SET_SUB, STEP_LABEL, WZ } from "./settings";
+import { PRIVACY, SET_SUB, STEP_LABEL, WZ } from "./settings";
 import { nameFor } from "./signin-name";
 import { S, onPage, sameAddress, view } from "./state";
 
@@ -80,7 +80,7 @@ export async function viewMe() {
   S.prefTarget = null;
   const part = (p: string, inner: string) => `<section class="card" style="padding:18px;margin-bottom:16px"><h3 class="wsech">${STEP_LABEL[p]}</h3><p class="muted small wsecsub">${SET_SUB[p]}</p>${inner}</section>`;
   view().innerHTML = `<div style="max-width:640px"><h2>Your account</h2>${youHTML()}${mayHTML(need(mine).me)}
-    ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<button data-act="signOut">Sign out</button></div>`;
+    ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<div class="row"><button data-act="signOut">Sign out</button><span class="small muted right">${PRIVACY}</span></div></div>`;
   wireDrag();
 }
 
