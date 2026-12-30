@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.45.0 - 2026-12-30
+
 - Nasby is the only name left, in the code, the apps, the README and on GitHub, where it's at github.com/willy9e/nasby now. Updating works as before.
 - Recovery codes for two-step sign-in that were made before 29 December 2026 no longer work. Make new ones in Settings → Accounts.
 - Only backups called `nasby-<date>.dump` are listed, cleaned up and restored. Older ones under another name stay in the backup folder until you delete them.
