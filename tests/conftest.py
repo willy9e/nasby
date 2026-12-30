@@ -13,7 +13,7 @@ os.environ.update(
     IMMICH_URL="http://127.0.0.1:2283", IMMICH_API_KEY="k",
     NASBY_CHECK_RESPONSES="1",     # check every API reply against app/nasby/schemas.py
     NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost",
-    GITHUB_API="http://127.0.0.1:8777", STATE_DIR="/tmp/nasby-state", UPDATE_REPO="willy9e/onenas",
+    GITHUB_API="http://127.0.0.1:8777", STATE_DIR="/tmp/nasby-state", UPDATE_REPO="willy9e/nasby",
     ADDONS_DIR="/tmp/nasby-addons", NASBY_ADDONS_SRC=os.path.join(ROOT, "addons"),   # add-ons from this checkout
 )
 sys.path.insert(0, os.path.join(ROOT, "app"))
@@ -97,7 +97,7 @@ class Fake(BaseHTTPRequestHandler):
         self._send([{"Content-Type": "text/plain", "tk:content": body[:2000]}])
 
     def do_GET(self):
-        if self.path.startswith("/repos/willy9e/onenas/contents/addons/"):     # add-ons, as GitHub serves them
+        if self.path.startswith("/repos/willy9e/nasby/contents/addons/"):     # add-ons, as GitHub serves them
             from urllib.parse import parse_qs, urlsplit
             u = urlsplit(self.path)
             ref = parse_qs(u.query).get("ref", [""])[0]
@@ -114,13 +114,13 @@ class Fake(BaseHTTPRequestHandler):
             if GH_ADDONS["tamper"] and rel.endswith(GH_ADDONS["tamper"]):
                 body += b"\n// changed"
             return self._send(body, "application/octet-stream")
-        if self.path.startswith("/repos/willy9e/onenas/git/ref/tags/"):         # is that version published yet?
+        if self.path.startswith("/repos/willy9e/nasby/git/ref/tags/"):         # is that version published yet?
             return self._send({"ref": "refs/tags/x"}) if GH_ADDONS.get("published", True) else self._send({"message": "Not Found"}, code=404)
-        if self.path.startswith("/repos/willy9e/onenas/commits/main"):
+        if self.path.startswith("/repos/willy9e/nasby/commits/main"):
             return self._send({"sha": "a" * 40})
-        if self.path.startswith("/repos/willy9e/onenas/contents/app/nasby/__init__.py"):
+        if self.path.startswith("/repos/willy9e/nasby/contents/app/nasby/__init__.py"):
             return self._send(b'__version__ = "9.9.9"\n', "text/plain")
-        if self.path.startswith("/repos/willy9e/onenas/contents/CHANGELOG.md"):
+        if self.path.startswith("/repos/willy9e/nasby/contents/CHANGELOG.md"):
             return self._send(b"# Changelog\n\n## Unreleased\n\n## 9.9.9 - 2027-01-01\n- **Big** new thing\n\n## 0.1.0 - 2026-12-20\n- old\n", "text/plain")
         if self.path == f"/api/assets/{PIC}":
             return self._send({"id": PIC, "originalFileName": "x.jpg", "type": "IMAGE", "livePhotoVideoId": LIVE})

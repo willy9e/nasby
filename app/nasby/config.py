@@ -151,7 +151,7 @@ DOC_TYPES = doctypes.DOC_TYPES
 
 # Updates from GitHub (Settings > Updates). The source is set here in .env only, never from the
 # web page: whoever can change it could make the updater install their own code.
-UPDATE_REPO = env("UPDATE_REPO", "willy9e/onenas")
+UPDATE_REPO = env("UPDATE_REPO", "willy9e/nasby")
 UPDATE_BRANCH = env("UPDATE_BRANCH", "main")
 GITHUB_TOKEN = env("GITHUB_TOKEN", "")
 UPDATE_CHECK = env("UPDATE_CHECK", "daily").lower()   # daily, weekly, monthly or off (true/false from before 0.3.1)

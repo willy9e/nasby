@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- Nasby's repository on GitHub is now [willy9e/nasby](https://github.com/willy9e/nasby), and updates, add-ons and the installer use that address. You don't have to do anything: GitHub sends the old address on to the new one, and an `UPDATE_REPO` in `.env` that says the old one still works.
+
 ## 0.44.2 - 2026-12-30
 
 ### Repaired

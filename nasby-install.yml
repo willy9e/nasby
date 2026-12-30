@@ -25,5 +25,5 @@ services:
       - -c
       - >-
         apk add --no-cache bash &&
-        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/onenas/main/install.sh &&
+        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/nasby/main/install.sh &&
         bash /install.sh

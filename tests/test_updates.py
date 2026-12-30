@@ -21,7 +21,7 @@ def test_update_check_and_request():
     req = "/tmp/nasby-state/update-request.json"
     assert stat.S_IMODE(os.stat(req).st_mode) == 0o600
     d = json.load(open(req))
-    assert d["sha"] == "a" * 40 and d["repo"] == "willy9e/onenas" and d["branch"] == "main"
+    assert d["sha"] == "a" * 40 and d["repo"] == "willy9e/nasby" and d["branch"] == "main"
     assert cl.get("/api/updates").json()["status"]["state"] == "queued"
     # a finished update for another version (left from an older install) isn't shown
     from nasby import __version__
@@ -42,7 +42,7 @@ def _run(cmd, cwd=None, env=None):
 
 def test_updater_script_installs_and_rolls_back(tmp_path):
     # "GitHub": a local bare repo with two releases
-    origin = tmp_path / "gh" / "willy9e" / "onenas.git"; origin.parent.mkdir(parents=True)
+    origin = tmp_path / "gh" / "willy9e" / "nasby.git"; origin.parent.mkdir(parents=True)
     work = tmp_path / "work"; work.mkdir()
     g = "git -c user.name=t -c user.email=t@t"
     _run(f"git init -q -b main && echo v1 > VERSION && {g} add . && {g} commit -qm one", cwd=work)
@@ -60,7 +60,7 @@ def test_updater_script_installs_and_rolls_back(tmp_path):
                GIT_BASE=str(tmp_path / "gh"), HOME=str(tmp_path))
     script = os.path.join(ROOT, "updater", "updater.sh")
 
-    (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": "willy9e/onenas", "branch": "main"}))
+    (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": "willy9e/nasby", "branch": "main"}))
     _run(f"sh {script}", env=env)
     status = json.load(open(st / "update-status.json"))
     assert status["state"] == "done", (status, (st / "update.log").read_text())
@@ -71,7 +71,7 @@ def test_updater_script_installs_and_rolls_back(tmp_path):
     # a broken release rolls back
     _run(f"git rm -q docker-ok && echo v3 > VERSION && {g} commit -qam three && git push -q {origin} main", cwd=work)
     sha3 = _run("git rev-parse HEAD", cwd=work)
-    (st / "update-request.json").write_text(json.dumps({"tag": "v3", "sha": sha3, "repo": "willy9e/onenas", "branch": "main"}))
+    (st / "update-request.json").write_text(json.dumps({"tag": "v3", "sha": sha3, "repo": "willy9e/nasby", "branch": "main"}))
     _run(f"sh {script}", env=env)
     status = json.load(open(st / "update-status.json"))
     assert status["state"] == "failed" and "previous one" in status["message"]
@@ -85,12 +85,17 @@ def test_updater_script_installs_and_rolls_back(tmp_path):
     # only the repo and branch from .env: a request for any other is refused, and nothing changes
     evil = tmp_path / "gh" / "evil" / "onenas.git"; evil.parent.mkdir(parents=True)
     _run(f"git clone -q --bare {origin} {evil}")
-    for repo, branch in (("evil/onenas", "main"), ("willy9e/onenas", "other"), ("willy9e/onenas", "--upload-pack=x")):
+    for repo, branch in (("evil/onenas", "main"), ("willy9e/nasby", "other"), ("willy9e/nasby", "--upload-pack=x")):
         (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": repo, "branch": branch}))
         _run(f"sh {script}", env=env)
         s = json.load(open(st / "update-status.json"))
         assert s["state"] == "failed" and "Refused" in s["message"], (repo, branch, s)
         assert (app / "VERSION").read_text() == "v2\n"
+    # the repository's name up to 0.44.2 is the same repository, whichever side still says it
+    for asked, allowed in (("willy9e/onenas", None), ("willy9e/onenas", "willy9e/onenas"), ("willy9e/nasby", "willy9e/onenas")):
+        (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": asked, "branch": "main"}))
+        _run(f"sh {script}", env=dict(env, **({"UPDATE_REPO": allowed} if allowed else {})))
+        assert json.load(open(st / "update-status.json"))["state"] == "done", (asked, allowed)
     env2 = dict(env, UPDATE_REPO="evil/onenas")                           # set in .env = allowed
     (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": "evil/onenas", "branch": "main"}))
     _run(f"sh {script}", env=env2)
@@ -114,8 +119,8 @@ def test_update_source_cant_be_set_from_the_page():
     with psycopg.connect(config.DATABASE_URL, autocommit=True) as c:
         assert c.execute("SELECT 1 FROM settings WHERE key = 'update_repo'").fetchone() is None
     config.apply([("update_repo", "evil/repo")])
-    assert config.UPDATE_REPO == "willy9e/onenas"
-    assert cl.get("/api/updates").json()["repo"] == "willy9e/onenas"
+    assert config.UPDATE_REPO == "willy9e/nasby"
+    assert cl.get("/api/updates").json()["repo"] == "willy9e/nasby"
 
 
 def test_update_check_frequency():

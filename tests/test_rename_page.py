@@ -59,7 +59,7 @@ def test_nobody_else_hears_of_it(old):
     old.api.post(URL)
     old.put("rename-status.json", {"state": "running", "message": "Making a backup first", "at": ago(minutes=1)})
     r = old.admin.get("/api/updates")
-    assert r.status_code == 200 and "rename" not in r.text and "onenas" not in r.text.replace("willy9e/onenas", "")
+    assert r.status_code == 200 and "rename" not in r.text and "onenas" not in r.text
     assert old.admin.post(URL).status_code == 403 and old.admin.post(URL).json() == old.admin.post("/api/move/ready").json()
     assert old.api.get("/api/activity", params={"q": "Renaming Nasby's folder"}).json()["total"] == 1
     assert old.admin.get("/api/activity", params={"q": "Renaming"}).json()["total"] == 0

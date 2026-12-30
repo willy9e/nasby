@@ -63,7 +63,7 @@ Recipes, Emergency binder, Travel, Resumes, Shipping, Remote access, Assistants 
 Turn on SSH in your NAS's settings, connect (`ssh you@your-nas`) and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/willy9e/onenas/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/willy9e/nasby/main/install.sh -o install.sh
 sudo bash install.sh
 ```
 
@@ -112,7 +112,7 @@ services:
       - -c
       - >-
         apk add --no-cache bash &&
-        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/onenas/main/install.sh &&
+        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/nasby/main/install.sh &&
         bash /install.sh
 ```
 
@@ -137,7 +137,7 @@ app, delete that project: it keeps the old folder.
 ### Option 3: by hand on any Linux machine
 
 ```bash
-git clone https://github.com/willy9e/onenas.git /opt/nasby && cd /opt/nasby
+git clone https://github.com/willy9e/nasby.git /opt/nasby && cd /opt/nasby
 cp .env.example .env && nano .env          # NAS_ROOT, APPDATA=/opt, DB_PASSWORD, VOLUME_ROOT, TZ
 mkdir -p postgres cache state
 sh scripts/upgrade-env.sh .                # sizes the document reader for this machine

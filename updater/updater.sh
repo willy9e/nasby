@@ -8,7 +8,10 @@ ST=${ST:-/state}
 GIT_BASE=${GIT_BASE:-https://github.com}   # overridable for tests
 # The only place updates may come from, from .env (never from the web page, which only asks
 # for a version of this repo: anyone who could pick the repo could install their own code).
-ALLOWED_REPO=${UPDATE_REPO:-willy9e/onenas}
+# Nasby's own repository was called onenas up to 0.44.2. Both names are the same one: the page may still be of a version that
+# asks by the old name (after going back to it), or .env may say it.
+own_name() { case "$1" in willy9e/onenas) echo willy9e/nasby ;; *) echo "$1" ;; esac; }
+ALLOWED_REPO=$(own_name "${UPDATE_REPO:-willy9e/nasby}")
 ALLOWED_BRANCH=${UPDATE_BRANCH:-main}
 EVERY=${ALIVE_EVERY:-30}            # seconds between the times it says it's there while a long job runs
 case "$EVERY" in ''|*[!0-9]*|0*) EVERY=30 ;; esac
@@ -411,7 +414,7 @@ while true; do
   if [ -f "$ST/update-request.json" ]; then
     REQ=$(cat "$ST/update-request.json"); rm -f "$ST/update-request.json"
     TAG=$(echo "$REQ" | jq -r '.tag // ""'); SHA=$(echo "$REQ" | jq -r '.sha // ""')
-    REPO=$(echo "$REQ" | jq -r '.repo // ""'); BRANCH=$(echo "$REQ" | jq -r '.branch // "main"')
+    REPO=$(own_name "$(echo "$REQ" | jq -r '.repo // ""')"); BRANCH=$(echo "$REQ" | jq -r '.branch // "main"')
     TOKEN=$(echo "$REQ" | jq -r '.token // ""'); REQ=""
     : > "$ST/update.log"
     if ! echo "$SHA" | grep -Eq '^[0-9a-f]{40}$' || ! echo "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then

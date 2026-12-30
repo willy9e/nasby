@@ -197,7 +197,7 @@ services:
     logging: *logs
     environment:
       # Where updates may come from (the web page can't change this)
-      UPDATE_REPO: ${UPDATE_REPO:-willy9e/onenas}
+      UPDATE_REPO: ${UPDATE_REPO:-willy9e/nasby}
       UPDATE_BRANCH: ${UPDATE_BRANCH:-main}
       # The monthly refresh of the system tools waits for the night
       TZ: ${TZ:-UTC}

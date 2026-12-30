@@ -261,7 +261,7 @@ class _Box:
         self.sock.bind(str(at / "sock"))
         self.docker("")
         self.on_github("v1")
-        _run(f"git clone -q --bare {self.work} {at}/gh/willy9e/onenas.git && git clone -q {at}/gh/willy9e/onenas.git {self.app}")
+        _run(f"git clone -q --bare {self.work} {at}/gh/willy9e/nasby.git && git clone -q {at}/gh/willy9e/nasby.git {self.app}")
         (self.app / ".env").write_text("ONENAS_PORT=8484\n")
 
     def on_github(self, version, builds=True):
@@ -271,11 +271,11 @@ class _Box:
         (self.work / "VERSION").write_text(version)
         (self.work / "BUILDS").write_text("yes" if builds else "no")
         _run(f"{'git init -q -b main && ' if first else ''}{g} add . && {g} commit -qm {version}"
-             + ("" if first else f" && git push -q {self.at}/gh/willy9e/onenas.git main"), cwd=self.work)
+             + ("" if first else f" && git push -q {self.at}/gh/willy9e/nasby.git main"), cwd=self.work)
         return _run("git rev-parse HEAD", cwd=self.work)
 
     def update_to(self, version, builds=True):
-        self.leave("update-request.json", {"tag": version, "sha": self.on_github(version, builds), "repo": "willy9e/onenas", "branch": "main"})
+        self.leave("update-request.json", {"tag": version, "sha": self.on_github(version, builds), "repo": "willy9e/nasby", "branch": "main"})
 
     def leave(self, name, what=""):
         (self.st / name).write_text(what if isinstance(what, str) else json.dumps(what))

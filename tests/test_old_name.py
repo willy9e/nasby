@@ -37,7 +37,6 @@ ALLOWED = {
     "CHANGELOG.md": "the same",
     "docs/superpowers/plans/2026-12-29-nasby-everywhere.md": "the plan of this very change",
 }
-REPOSITORY = "willy9e/onenas"                # its address, which hasn't changed
 
 
 def test_the_old_name_is_only_where_it_must_be():
@@ -45,8 +44,6 @@ def test_the_old_name_is_only_where_it_must_be():
     slips, found = [], set()
     for line in out.splitlines():
         path, _, text = line.split(":", 2)
-        if "onenas" not in text.lower().replace(REPOSITORY, ""):
-            continue
         found.add(path)
         ours = path.startswith(("tests/", "ios/NasbyTests/"))                # they try what came from before, so they may say it
         if path not in ALLOWED and not ours or ours and re.search(r"def test_\w*onenas", text):

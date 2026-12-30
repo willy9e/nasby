@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nasby installer. Run it ON your NAS (or any Linux machine with Docker), as root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/willy9e/onenas/main/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/willy9e/nasby/main/install.sh -o install.sh
 #   sudo bash install.sh
 #
 # Works on Synology, UGREEN, QNAP, Unraid, TrueNAS SCALE, Asustor, TerraMaster and plain Linux.
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 # ONENAS_*: the names before 0.40.0, still in the YAML people pasted into their Docker app then
-REPO="${NASBY_REPO:-${ONENAS_REPO:-willy9e/onenas}}"
+REPO="${NASBY_REPO:-${ONENAS_REPO:-willy9e/nasby}}"
 BRANCH="${NASBY_BRANCH:-${ONENAS_BRANCH:-main}}"
 NASBY_PORT="${NASBY_PORT:-${ONENAS_PORT:-}}"      # ONENAS_PORT: the same, before 0.40.0
 
