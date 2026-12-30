@@ -1201,6 +1201,31 @@ class TestResult(TypedDict):
     failed: NotRequired[list[str]]  # the test of the places for alerts: those that didn't get it, while another did
 
 
+# ---------------------------------------------------------------- notifications on one's own devices (push.py)
+class PushDevice(TypedDict):
+    id: int
+    kind: Literal["web", "apns"]        # a browser, or the iPhone and iPad app
+    name: str
+    created_at: ISOTime
+    last_ok: ISOTime | None
+    last_error: str | None
+    here: bool                          # registered by the session that asks
+
+
+class PushState(TypedDict):
+    key: str                            # what a browser subscribes with (VAPID public key, base64url)
+    relay: bool                         # whether app notifications can be sent
+    devices: list[PushDevice]
+
+
+class PushAdded(TypedDict):
+    id: int
+
+
+class PushRemoved(TypedDict):
+    ok: bool
+
+
 # ---------------------------------------------------------------- analytics
 class FoundBackup(TypedDict):
     kind: str
@@ -2099,6 +2124,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/drives/{key}"): DriveDetail,
     ("POST", "/api/setup/test"): TestResult,
     ("POST", "/api/notify/test"): TestResult,
+    ("GET", "/api/push"): PushState,
+    ("POST", "/api/push"): PushAdded,
+    ("DELETE", "/api/push/{did}"): PushRemoved,
+    ("POST", "/api/push/test"): TestResult,
     ("GET", "/api/analytics"): Analytics,
     ("GET", "/api/analytics/recycle"): RecyclePage,
     ("GET", "/api/recycle/list"): BinListing,

@@ -1219,6 +1219,30 @@ export interface TestResult {
   failed?: string[];
 }
 
+export interface PushDevice {
+  id: number;
+  kind: "web" | "apns";
+  name: string;
+  created_at: string;
+  last_ok: string | null;
+  last_error: string | null;
+  here: boolean;
+}
+
+export interface PushState {
+  key: string;
+  relay: boolean;
+  devices: PushDevice[];
+}
+
+export interface PushAdded {
+  id: number;
+}
+
+export interface PushRemoved {
+  ok: boolean;
+}
+
 export interface FoundBackup {
   kind: string;
   name: string;
