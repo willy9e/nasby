@@ -177,7 +177,7 @@ struct SettingGroup: Identifiable {
         case "filing": "How files are sorted, and your rules."
         case "photos": "Immich, photos, music, movies and books."
         case "ai": "What Nasby recognizes, and the AI add-on."
-        case "connections": "Inbox, alerts, calendars and remote access."
+        case "connections": "Inbox, calendars and remote access."
         case "people": "Accounts, and links that share."
         case "accounts": "Who else uses Nasby, and private folders."
         case "sharing": "Links to share or get files, and phones."
@@ -209,8 +209,8 @@ struct SettingGroup: Identifiable {
                      note: "What Nasby recognizes by itself, and the AI add-on.",
                      parts: [.smart, .ai]),
         SettingGroup(id: "connections", heading: .access, title: "Connections", icon: "point.3.connected.trianglepath.dotted",
-                     note: "The inbox and email, alerts, calendars and other apps, cloud drives, and opening Nasby away from home.",
-                     parts: [.inbox, .alerts, .connect],
+                     note: "The inbox and email, calendars and other apps, cloud drives, and opening Nasby away from home.",
+                     parts: [.inbox, .connect],
                      web: [WebOnly(title: "Cloud drives", icon: "icloud", detail: "Copy cloud drives onto the NAS.", page: "settings/cloud"),
                            WebOnly(title: "Remote access", icon: "globe", detail: "Open Nasby away from home, without opening ports on your router.",
                                    page: "remote", addon: "remote")]),
@@ -685,7 +685,7 @@ enum SettingPlace {
 struct SettingHit: Identifiable {
     var id: String
     var label: String
-    /// Where it is: "Connections › Alerts".
+    /// Where it is: "Connections › Inbox & email".
     var path: String
     var icon: String
     /// Everything it can be found by, in small letters.
@@ -796,6 +796,8 @@ struct SettingHit: Identifiable {
             // First where the codes go. The account that sends them is a page further on
             if let reset = SettingPart.reset.shown(to: me) { add(reset, in: own, SettingPart.reset.web.first.map(SettingPlace.web)) }
         }
+        // The alerts are on the Notifications page, and not in one of these groups
+        if let alerts = SettingPart.alerts.shown(to: me) { add(alerts, in: "Notifications") }
         for group in groups {
             switch group.id {
             case "accounts": addAccounts(in: group.title)
@@ -984,6 +986,7 @@ struct NASSettingsView: View {
 
     @ViewBuilder private func page(_ hit: SettingHit) -> some View {
         switch hit.place {
+        case .part(let part) where part.id == "alerts": NotificationsView(opening: hit.field, block: hit.block)
         case .part(let part): SettingsForm(part: part, opening: hit.field, at: hit.block)
         case .security: SecurityPage()
         case .password: PasswordView()
@@ -1010,6 +1013,8 @@ struct SettingPageView: View {
     /// What a name leads to.
     enum Way: Equatable {
         case me, accounts, sharing, security
+        /// For everybody: what this iPhone and the others get, and the alerts for whoever runs Nasby.
+        case notifications
         /// Where the codes for a forgotten password go. The account that sends them is a page further on.
         case recovery
         /// A page of the list, or one part of such a page.
@@ -1026,6 +1031,7 @@ struct SettingPageView: View {
         case .accounts: AccountsView()
         case .sharing: PeopleSharingView()
         case .security: SecurityPage()
+        case .notifications: NotificationsView()
         case .recovery: RecoveryEmailView()
         case .group(let id):
             if let group = Self.group(id, for: me) {
@@ -1060,6 +1066,8 @@ struct SettingPageView: View {
         case "accounts": return .accounts
         case "sharing", "people": return .sharing
         case "security", "sessions": return .security
+        // The web's name for it, and the one the alerts had
+        case "notifications", "alerts": return .notifications
         case _ where runner?.owner == false && isOwners(name): return .shut
         case "reset" where runner?.hasSwitches == true: return .recovery
         default:
@@ -1242,6 +1250,10 @@ struct UnsavedSettings {
 /// One part of a page of settings. Nothing is sent until Save, and only what changed.
 struct SettingsForm: View {
     var part: SettingPart
+    /// The page's name, where it isn't the part's: the alerts stand on the page called Notifications.
+    var titled: String?
+    /// Cards that act at once, above the ones that are saved.
+    var top: AnyView?
     /// What the row that led here said about the page: it isn't said a second time.
     private var saidBefore: String?
     @Environment(Session.self) private var session
@@ -1289,8 +1301,9 @@ struct SettingsForm: View {
     /// `opening` is a setting that was found by name: the "More options" it's folded under start
     /// open, and the page comes up with it in the middle, lit for a moment, as on the web. `at` is
     /// the card of a heading that was found.
-    init(part: SettingPart, opening: String? = nil, at block: String? = nil, saidBefore: String? = nil) {
+    init(part: SettingPart, opening: String? = nil, at block: String? = nil, saidBefore: String? = nil, titled: String? = nil, top: AnyView? = nil) {
         self.part = part
+        (self.titled, self.top) = (titled, top)
         self.saidBefore = saidBefore
         target = opening ?? part.blocks.first { $0.id == block }?.start
         lights = opening != nil
@@ -1313,12 +1326,13 @@ struct SettingsForm: View {
         LoadedView(state: loaded, retry: again, showsWayOut: false, catchesUp: false) { settings in
             // The settings of a page's only card stand in both columns, or half of a wide screen would be empty
             CardForm(flows: part.blocks.count == 1) {
-                if !part.note.isEmpty, part.note != saidBefore { SettingsIntro(text: part.note) }
+                if let top { top }
+                if !part.note.isEmpty, part.note != saidBefore, titled == nil { SettingsIntro(text: part.note) }
                 if lacks { without } else { cards(settings) }
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle(part.heading(isLarge: type.isAccessibilitySize))
+        .navigationTitle(titled ?? part.heading(isLarge: type.isAccessibilitySize))
         .navigationBarTitleDisplayMode(.inline)
         .keepsChanges(changed, isBusy: saving)
         .toolbar {

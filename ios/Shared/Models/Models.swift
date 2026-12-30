@@ -99,6 +99,8 @@ struct ServerConfig: Codable, Sendable {
     var addons: [AddonOn]?
     /// The other drives in the NAS, by the names of their folders at the top.
     var drives: [String]?
+    /// The NAS sends notifications to phones. Older ones don't say.
+    var push: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String

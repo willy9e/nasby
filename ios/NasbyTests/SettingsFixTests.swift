@@ -93,7 +93,7 @@ final class SettingsFixTests: XCTestCase {
     /// The least and the most there is to type are what the NAS takes, so no other number is stored.
     func testTheRangesAreTheNASs() {
         var ranges: [String: ClosedRange<Int>] = [:], percents: [String: ClosedRange<Int>] = [:]
-        for field in (SettingGroup.all.flatMap(\.parts) + [.reset, .homes]).flatMap(\.blocks).flatMap(\.fields) {
+        for field in (SettingGroup.all.flatMap(\.parts) + [.alerts, .reset, .homes]).flatMap(\.blocks).flatMap(\.fields) {
             if case .number(let range) = field.kind { ranges[field.key] = range }
             if case .percent(let range) = field.kind { percents[field.key] = range }
         }
@@ -128,11 +128,11 @@ final class SettingsFixTests: XCTestCase {
             ["Drives & folders", "Filing", "Photos & media", "AI"], ["Connections", "People & sharing", "Security"], ["Backups", "Updates"],
         ])
         for link in ["general", "rules", "filing", "drives", "scanning", "trashdays", "photos", "photoset", "immich", "music", "library", "ai", "aiaddon", "welcome",
-                     "organize", "connections", "inbox", "alerts", "connect", "people", "security", "backups", "updates"] {
+                     "organize", "connections", "inbox", "alerts", "notifications", "connect", "people", "security", "backups", "updates"] {
             guard case .setting(link) = Route.link("#/settings/\(link)", title: "") else { XCTFail(link); continue }
         }
         // Each setting is in one place, but for the off-site copy's, which both of its pages go by
-        let keys = SettingGroup.all.flatMap(\.parts).flatMap { part in Set(part.blocks.flatMap(\.fields).map(\.key)).map { ($0, part.id) } }
+        let keys = (SettingGroup.all.flatMap(\.parts) + [.alerts]).flatMap { part in Set(part.blocks.flatMap(\.fields).map(\.key)).map { ($0, part.id) } }
         for (key, parts) in Dictionary(grouping: keys, by: \.0) where key != "offsite_kind" { XCTAssertEqual(parts.count, 1, "\(key): \(parts.map(\.1))") }
         for key in ["exclude_patterns", "scan_interval_min", "extract_workers", "reader_rests", "trash_days", "photo_folders", "photo_text", "media_tabs"] {
             XCTAssertTrue(keys.contains { $0.0 == key }, key)
@@ -486,7 +486,7 @@ final class SettingsFixTests: XCTestCase {
 
     /// The alert choices are the web app's words for them, so a person reads the same on both.
     func testTheAlertChoicesAreTheWebsWords() throws {
-        let fields = SettingGroup.all.flatMap(\.parts).flatMap(\.blocks).flatMap(\.fields)
+        let fields = SettingPart.alerts.blocks.flatMap(\.fields)
         let field = try XCTUnwrap(fields.first { $0.key == "notify_events" })
         guard case .checks(let options) = field.kind else { return XCTFail("Tell me about is a list of choices") }
         XCTAssertEqual(options.first { $0.0 == "backup" }?.1, "Trouble with backups: one is overdue, didn't go off-site, or can't be restored")

@@ -6,6 +6,8 @@ import Security
 struct Keychain: Sendable {
     var service = "app.nasby"
     var group: String?
+    /// What it holds isn't carried to another phone by a backup.
+    var staysHere = false
 
     func set(_ value: String?, for key: String) {
         var q = query(key)
@@ -13,7 +15,7 @@ struct Keychain: Sendable {
         guard let value else { return }
         q[kSecValueData as String] = Data(value.utf8)
         // Readable after the first unlock, so a background upload can still sign its requests
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        q[kSecAttrAccessible as String] = staysHere ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleAfterFirstUnlock
         let status = SecItemAdd(q as CFDictionary, nil)
         #if DEBUG
         if status != errSecSuccess { print("Keychain: couldn't save \(key) (\(status))") }

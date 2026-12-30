@@ -2227,7 +2227,7 @@ final class AccountsTests: XCTestCase {
             guard case .setting(name) = Route.link("#/settings/\(name)", title: "") else { XCTFail("\(name) isn't a page of this app"); continue }
         }
         for me in [owner, admin, olderOwner, nil] {
-            for (name, way) in ["rules": .group("filing"), "connections": .group("connections"), "alerts": .part("alerts"), "nothing": .nowhere] as [String: SettingPageView.Way] {
+            for (name, way) in ["rules": .group("filing"), "connections": .group("connections"), "alerts": .notifications, "nothing": .nowhere] as [String: SettingPageView.Way] {
                 XCTAssertEqual(SettingPageView.way(name, for: me), way, name)
             }
         }
