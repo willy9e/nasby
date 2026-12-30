@@ -213,7 +213,6 @@ enum TryOut {
         guard let view = window?.contentView?.superview ?? window?.contentView,
               let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return say("TryOut: no window") }
         view.cacheDisplay(in: view.bounds, to: drawn)
-        side(view)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("window.png")
         do {
             try drawn.representation(using: .png, properties: [:])?.write(to: file)
@@ -221,38 +220,6 @@ enum TryOut {
         } catch {
             say("TryOut: \(error.localizedDescription)")
         }
-    }
-
-    /// The sidebar's rows don't come with the window's picture. Each is drawn by itself, one under the other, into side.png.
-    private static func side(_ view: NSView) {
-        guard let table = table(in: view) else { return }
-        let rows = (0..<table.numberOfRows).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true) }
-        let shots = rows.compactMap { row -> NSImage? in
-            row.layoutSubtreeIfNeeded()
-            guard row.bounds.height > 0, let drawn = row.bitmapImageRepForCachingDisplay(in: row.bounds) else { return nil }
-            row.cacheDisplay(in: row.bounds, to: drawn)
-            let image = NSImage(size: row.bounds.size)
-            image.addRepresentation(drawn)
-            return image
-        }
-        let tall = shots.reduce(0) { $0 + $1.size.height }
-        let all = NSImage(size: NSSize(width: 220, height: tall), flipped: true) { _ in
-            NSColor.windowBackgroundColor.setFill()
-            NSRect(x: 0, y: 0, width: 220, height: tall).fill()
-            var y: CGFloat = 0
-            for shot in shots {
-                shot.draw(in: NSRect(x: 8, y: y, width: shot.size.width, height: shot.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                y += shot.size.height
-            }
-            return true
-        }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("side.png")
-        try? all.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])?.write(to: file)
-    }
-
-    private static func table(in view: NSView) -> NSTableView? {
-        if let table = view as? NSTableView, table.bounds.width < 320 { return table }
-        return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 
     /// The one-time sign-in leaves nothing behind.

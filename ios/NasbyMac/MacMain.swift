@@ -12,15 +12,28 @@ struct MainView: View {
     @State private var spot = ViewSpot()
     /// Another page than Home has been open since the app came in: something may be picked or typed there.
     @State private var hasLeftHome = false
+    /// The pages that have their own field to search in.
+    @State private var withField: Set<String> = []
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
     @Environment(\.openSettings) private var openSettings
 
     private var split: some View {
         NavigationSplitView {
             MacSidebar(open: open, go: go, menu: menu)
-                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+                .navigationSplitViewColumnWidth(min: MacWeb.side, ideal: MacWeb.side, max: 300)
         } detail: {
-            TabPages(router: routers[open.key]) { root }
+            TabPages(router: routers[open.key]) {
+                // Laid over the page, so that they stand after what the page puts in its bar: the account's is the last one
+                root.overlay {
+                    // Home puts its own beside what's added there; the search page has its field
+                    if open != .home, open != .search {
+                        Color.clear.allowsHitTesting(false).toolbar { MacTopActions(shell: shell, name: session.config?.me.firstName, searches: !withField.contains(open.key)) }
+                    }
+                }
+            }
+                // The web app's bar is the page's own color, with no line under it
+                .toolbarBackground(.hidden, for: .windowToolbar)
+                .environment(\.macShell, shell)
                 .id(open.key)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured($0) }
         }
@@ -82,6 +95,12 @@ struct MainView: View {
                 if !Offline.shared.items.isEmpty { routers["home"].push(.offline) }
             }
         }
+    }
+
+    private var shell: MacShell {
+        MacShell(hasField: { withField.insert(open.key) },
+                 search: { MacFind.shared.isWanted = true; open = .search; hasLeftHome = true },
+                 account: { MacSettingsWindow.shared.tab = .account; openSettings() })
     }
 
     /// The sidebar's pages in its order, for Go and ⌘1 to ⌘9.

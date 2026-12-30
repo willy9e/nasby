@@ -34,12 +34,14 @@ struct PageBar<Head: View>: ViewModifier {
 private struct BarSearchField: ViewModifier {
     var search: BarSearch?
     @FocusState private var isTyped: Bool
+    @Environment(\.macShell) private var shell
 
     func body(content: Content) -> some View {
         if let search {
             content
                 .searchable(text: search.text, placement: .toolbar, prompt: search.prompt)
                 .searchFocused($isTyped)
+                .onAppear { shell?.hasField() }
                 .onSubmit(of: .search, search.submit)
                 .focusedSceneValue(\.macFind, MacAction { isTyped = true })
                 .task(id: MacFind.shared.isWanted) {
