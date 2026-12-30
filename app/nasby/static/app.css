@@ -1259,6 +1259,7 @@ nas-squid{display:block;flex:none}
 /* Photos: the timeline */
 .tlpage{margin:-18px -32px -90px;overflow-anchor:none}
 .tlpage>.offer,.tlpage>#picnote{margin:0 68px 10px 32px}
+.tlpage.picking>.offer,.tlpage.picking>#picnote{display:none}
 .tlbar{position:sticky;top:var(--toph,68px);z-index:15;background:var(--canvas);display:flex;align-items:center;gap:8px;min-height:52px;padding:0 32px}
 .tlbar h2{margin:0;font-size:var(--t-xl);white-space:nowrap;min-width:172px}
 .tlbar h2 small{font-weight:450;font-size:var(--t-m);color:var(--muted);margin-left:8px;letter-spacing:0}

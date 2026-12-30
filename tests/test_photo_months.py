@@ -174,6 +174,17 @@ def test_a_shape_is_the_one_its_shown_in(cl):
     assert [(p["ratio"], p["length"]) for p in _month(cl, "2025-06")] == [(1.333, None), (0.75, None), (0.562, "1:02"), (None, None)]
 
 
+def test_a_files_own_date_says_that_its_a_moment_and_a_cameras_doesnt(cl):
+    """A screenshot has no camera's date. Its file's was told like one, without a zone, and shown hours off."""
+    shot = _shot("Pics/camera.jpg", "2026-12-30 18:48:08")
+    plain = _shot("Pics/chat.jpg", mtime="2026-12-30T18:48:08-05:00")
+    want = {shot: "2026-12-30T18:48:08", plain: "2026-12-30T23:48:08Z"}
+    assert {i["id"]: i["taken"] for i in _month(cl, "2026-12")} == want
+    aid = cl.post("/api/albums", json={"name": "Both", "items": [shot, plain]}).json()["id"]
+    got = cl.get(f"/api/albums/{aid}").json()["items"]
+    assert {i["id"]: i["taken"] for i in got} == want and [i["id"] for i in got] == [plain, shot]
+
+
 def test_albums_people_and_search_go_by_the_day_it_was_taken(cl):
     """Copied to the NAS in one go, all photos have that day as their file's date. A paper goes by its own date still."""
     old = _shot("Pics/old.jpg", "2019-07-01T10:00:00", mtime="2026-12-03T09:00:00+00:00")

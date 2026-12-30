@@ -13,7 +13,7 @@ from PIL import Image
 
 from .. import accounts, extract, media_text, memo, prefs, thumbs
 from ..connectors import immich
-from .common import LIVE_STILL, MEDIA, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_sql, conn
+from .common import LIVE_STILL, MEDIA, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_said, _taken_sql, conn
 
 log = logging.getLogger("nasby.api")
 
@@ -243,7 +243,7 @@ def _details(c, rows: list[dict[str, Any]]) -> None:
     is there; for a video its length too. The camera's own numbers, turned as it was held; the small picture's where it gave
     none, as with an iPhone's HEIC, if that has been made. Else nothing: the page finds out as it shows it."""
     more = {r["id"]: r for r in c.execute(f"""
-        SELECT id, {_taken_sql()} AS taken, meta->>'Length' AS length, meta->>'Resolution' AS resolution, meta->>'tiff:ImageWidth' AS w,
+        SELECT id, {_taken_said()} AS taken, meta->>'Length' AS length, meta->>'Resolution' AS resolution, meta->>'tiff:ImageWidth' AS w,
                meta->>'tiff:ImageLength' AS h, meta->>'tiff:Orientation' AS turned FROM items WHERE id = ANY(%s)""", ([r["id"] for r in rows],))}
     for r in rows:
         d = more[r["id"]]

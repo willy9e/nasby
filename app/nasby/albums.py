@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from psycopg.types.json import Jsonb
 
 from . import accounts, config, db, delivery, files, locked, organize, scanner, sensitive, thumbs
-from .routes.common import MEDIA, _ids, _live_pairs, _taken_sql
+from .routes.common import MEDIA, _ids, _live_pairs, _taken_said, _taken_sql
 
 router = APIRouter()
 # The parts of a search an album can go by: every filter the Search page can set, and its order. A part that is missing
@@ -98,13 +98,14 @@ def _smart(a: dict[str, Any], limit: int, offset: int) -> tuple[list[dict], int]
         sort = "taken"
     out = s._search(q.pop("q", ""), "keyword", limit=limit, offset=offset, sort=sort, **q)
     with db.connect() as c:
-        when = {r["id"]: r["taken"] for r in c.execute(f"SELECT i.id, {TAKEN} AS taken FROM items i WHERE i.id = ANY(%s)", ([r["id"] for r in out["results"]],))}
+        when = {r["id"]: r["taken"] for r in c.execute(f"SELECT i.id, {SAID} AS taken FROM items i WHERE i.id = ANY(%s)", ([r["id"] for r in out["results"]],))}
     return [{**r, "taken": when.get(r["id"])} for r in out["results"]], out["total"]
 
 
 # A photo or video counts by when it was taken, whatever the date of its file is; anything else in an album has just that one
 TAKEN = f"CASE WHEN i.{MEDIA} THEN {_taken_sql('i.')} ELSE i.mtime AT TIME ZONE 'UTC' END"
-COLS = f"i.id, i.path, i.name, i.ext, i.kind, i.size, i.mtime, i.summary, i.category, i.tags, i.sensitive, {TAKEN} AS taken"
+SAID = f"CASE WHEN i.{MEDIA} THEN {_taken_said('i.')} ELSE to_char(i.mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END"
+COLS = f"i.id, i.path, i.name, i.ext, i.kind, i.size, i.mtime, i.summary, i.category, i.tags, i.sensitive, {SAID} AS taken"
 
 
 def _cover_sql(sc: str, sp: list[Any]) -> tuple[str, list[Any]]:
@@ -235,7 +236,7 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
         sc, sp = _open_to(c, [aid])
         if a["smart"] is None:
             items = [dict(r) for r in c.execute(f"""SELECT {COLS} FROM {FILES} WHERE a.id = %s{sc}
-                                                    ORDER BY taken DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""", (aid, *sp, limit, offset))]
+                                                    ORDER BY {TAKEN} DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""", (aid, *sp, limit, offset))]
             total = c.execute(f"SELECT count(*) AS n FROM {FILES} WHERE a.id = %s{sc}", (aid, *sp)).fetchone()["n"]
         else:
             items, total = _smart(a, limit, offset)

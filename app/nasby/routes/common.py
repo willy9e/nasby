@@ -271,6 +271,12 @@ def _taken_sql(alias: str = "") -> str:
     return f"photo_taken({alias}meta, {alias}mtime)"
 
 
+def _taken_said(alias: str = "") -> str:
+    """The same as a reply tells it. A camera writes down the time on the clock where it was, and no zone; the date of a file is a
+    moment, and says so with its Z: shown as it stands, a screenshot's was hours off anywhere but in Greenwich."""
+    return f"""coalesce(replace({_camera_sql(alias)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
+
+
 # Spelled out in each question about them: the index by date taken is of these alone, and is used only where that's plain to see
 MEDIA = "kind IN ('image', 'video')"
 

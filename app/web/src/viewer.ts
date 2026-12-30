@@ -8,7 +8,7 @@ import { pref } from "./prefs";
 import { showMarked } from "./preview";
 import { can, mayOpen, render } from "./router";
 import { shareDialog } from "./security";
-import { thumbOf, veiled, type Shot } from "./shots";
+import { takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { S } from "./state";
 import type { FaceInPhoto, FsResult, Item, Photo, TrashList } from "./types";
 
@@ -124,10 +124,8 @@ function make(v: Viewing, asked: Set<string>) {
   }
 
   function when(s: Shot): [string, string] {
-    if (!s.taken) return ["", ""];
-    // Immich's is the time on the clock where it was taken, whatever it says of a zone
-    const d = new Date(s.home === "immich" ? s.taken.replace(/Z$|[+-]\d\d:\d\d$/, "") : s.taken);
-    return isNaN(d.getTime()) ? ["", ""] : [d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }), fmtTime(d)];
+    const d = takenAt(s);
+    return !d ? ["", ""] : [d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }), fmtTime(d)];
   }
 
   const nasPath = (s: Shot) => s.home === "nas" ? s.path : null;

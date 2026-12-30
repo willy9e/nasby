@@ -6,7 +6,7 @@ import { can, go, mayOpen, parseHash } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref, askAnyway } from "./prefs";
 import { PREF_DEFAULTS } from "./prefs-types";
-import { immichShot, nasShot, thumbOf, veiled, type Shot } from "./shots";
+import { immichShot, nasShot, takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
 import { squidWait } from "./squid";
@@ -28,8 +28,6 @@ const rowHeight = () => {
   return own >= 70 && own <= 340 ? own : saved !== PREF_DEFAULTS["photos.tile"] ? saved : 170;
 };
 
-/** A camera's time is shown as it was written, whatever zone this computer is in */
-const when = (taken: string | null) => { const d = taken ? new Date(taken.replace(/Z$|[+-]\d\d:\d\d$/, "")) : null; return d && !isNaN(d.getTime()) ? d : null; };
 const monthTitle = (m: string) => m === "undated" ? "Undated" : new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString(undefined, { year: "numeric", month: "long" });
 const dayLabel = (d: Date) => `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`;
 
@@ -150,9 +148,9 @@ export async function showTimeline(o: TimelineOpts) {
   }
 
   function tile(b: Block, i: number, w: number) {
-    const s = b.items[i]!, d = when(s.taken), p = s.photo;
+    const s = b.items[i]!, d = takenAt(s), p = s.photo;
     const moving = s.live && pref("photos.live"), hov = !moving && s.video && pref("photos.autoplay");
-    const first = !results && d && d.getDate() !== when(b.items[i - 1]?.taken ?? null)?.getDate();
+    const first = !results && d && d.getDate() !== (b.items[i - 1] ? takenAt(b.items[i - 1]!) : null)?.getDate();
     const sel = S.sel.has(Number(s.id));
     const label = [p?.caption || s.name, d ? d.toLocaleDateString(undefined, { dateStyle: "long" }) : "", s.place, s.video ? "video" : ""].filter(Boolean).join(", ");
     const motion = moving ? (s.home === "nas" ? `data-live-src="${esc(s.live!)}"` : `data-live="${esc(p?.live ?? "")}"`) : hov ? `data-live-src="${s.home === "nas" ? `/api/file/${s.id}` : `/api/immich/video/${esc(s.id)}`}"` : "";
