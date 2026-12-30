@@ -278,3 +278,110 @@ def test_a_hidden_automation_is_not_there_to_run(nas):
     t = nas.who["admin"]
     assert _said(t.post(f"/api/automations/{aid}/existing")) == _said(t.post("/api/automations/999999/existing"))
     assert nas.who["owner"].post(f"/api/automations/{aid}/existing").status_code == 409
+
+
+# ---------------------------------------------------------------- automations and rules
+def _automation(target, review=False, name="Sort", on=True):
+    return {"name": name, "enabled": on, "match": {"field": "name", "match_type": "contains", "pattern": "zz"}, "actions": {"folder": target, "review": review}}
+
+
+def _made(nas, table, **row):
+    """A row as the owner set it up."""
+    from psycopg.types.json import Jsonb
+    cols = ", ".join(row)
+    values = [Jsonb(v) if isinstance(v, dict) else v for v in row.values()]
+    return nas.row(f"INSERT INTO {table} ({cols}) VALUES ({', '.join(['%s'] * len(row))}) RETURNING id", *values)
+
+
+def _rows(nas, table):
+    from nasby import db
+    with db.connect() as c:
+        return c.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
+
+
+# In it outright, below it, by a link, and only once the year and month are filled in: by the folder's name or by a link
+INTO = ["Home/Vault", "Home/Vault/Sub", "Home/Link", "Home/Link/{year}", "Home/{year}", "Home/{year}/{month}", "Later/{year}"]
+
+
+@pytest.fixture
+def years(nas):
+    """A year's folder that's locked, and one that's a link into a locked folder."""
+    from nasby import db, locked
+    (nas.root / "Home/2001").mkdir(exist_ok=True)
+    (nas.root / "Later").mkdir(exist_ok=True)
+    if not (nas.root / "Later/2002").exists():
+        os.symlink(nas.root / "Home/Vault", nas.root / "Later/2002")
+    with db.connect() as c:
+        was = locked.folders(c)
+        db.set_state(c, "locked_folders", json.dumps([*was, "Home/2001"]))
+        c.execute("DELETE FROM automations")
+    yield
+    with db.connect() as c:
+        db.set_state(c, "locked_folders", json.dumps(was))
+        c.execute("DELETE FROM automations")
+
+
+@pytest.mark.parametrize("review", [False, True])
+@pytest.mark.parametrize("target", INTO)
+def test_an_admin_sets_nothing_up_into_a_locked_folder(nas, years, target, review):
+    t = nas.who["admin"]
+    open_one = t.post("/api/automations", json=_automation("Home/Other")).json()["id"]
+    kept = _made(nas, "automations", name="Old", enabled=False, match=_automation(target)["match"], actions={"folder": target, "review": review})
+    was = _rows(nas, "automations")
+    for r in (t.post("/api/automations", json=_automation(target, review)),
+              t.put(f"/api/automations/{open_one}", json=_automation(target, review)),
+              t.put(f"/api/automations/{kept}", json=_automation(target, review)),         # its own folder, sent again
+              t.post("/api/automations/test", json=_automation(target, review))):
+        assert (r.status_code, r.json()) == NOT_FOUND, r.text
+    r = t.put(f"/api/automations/{kept}", json={"enabled": True})
+    assert r.status_code == 404, r.text                 # hidden when it names the folder, "not found" either way
+    r = t.post(f"/api/automations/{kept}/existing")
+    assert r.status_code in (404, 409), r.text
+    assert _rows(nas, "automations") == was
+
+
+@pytest.mark.parametrize("target", INTO)
+def test_the_owner_still_does(nas, years, target):
+    o = nas.who["owner"]
+    aid = o.post("/api/automations", json=_automation(target)).json()["id"]
+    for r in (o.put(f"/api/automations/{aid}", json={"enabled": False}), o.put(f"/api/automations/{aid}", json={"enabled": True}),
+              o.put(f"/api/automations/{aid}", json=_automation(target)), o.post("/api/automations/test", json=_automation(target)),
+              o.post(f"/api/automations/{aid}/existing")):
+        assert r.status_code == 200, r.text
+
+
+def test_an_admin_turns_one_off_and_uses_other_folders(nas, years):
+    t = nas.who["admin"]
+    aid = _made(nas, "automations", name="Owners", match=_automation("x")["match"], actions={"folder": "Home/{year}"})
+    assert t.put(f"/api/automations/{aid}", json={"enabled": True}).json() == {"detail": "not found"}
+    assert t.post(f"/api/automations/{aid}/existing").json() == {"detail": "not found"}
+    assert t.put(f"/api/automations/{aid}", json={"enabled": False}).status_code == 200
+    assert t.post("/api/automations", json=_automation("Home/Other/{year}")).status_code == 200
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_a_hidden_automation_by_its_number(nas, years, enabled):
+    t = nas.who["admin"]
+    aid = _made(nas, "automations", name="Home/Vault", enabled=enabled, match=_automation("x")["match"], actions={"folder": "Home/Vault"})
+    was = _rows(nas, "automations")
+    for ask in (lambda n: t.put(f"/api/automations/{n}", json={"enabled": True}), lambda n: t.put(f"/api/automations/{n}", json={"enabled": False}),
+                lambda n: t.put(f"/api/automations/{n}", json=_automation("Home/Other")), lambda n: t.put(f"/api/automations/{n}", json=_automation("Home/Vault")),
+                lambda n: t.post(f"/api/automations/{n}/existing"), lambda n: t.delete(f"/api/automations/{n}")):
+        there, gone = ask(aid), ask(999999)
+        assert _said(there) == _said(gone), there.text
+    assert _rows(nas, "automations") == was
+    assert nas.who["owner"].delete(f"/api/automations/{aid}").status_code == 200 and _rows(nas, "automations") == []
+
+
+def test_a_hidden_rule_by_its_number(nas):
+    t = nas.who["admin"]
+    rid = _made(nas, "rules", name="Papers", field="name", match_type="contains", pattern="zz", target_folder="Home/Vault", add_tags=["t"])
+    was = _rows(nas, "rules")
+    body = {"name": "Mine", "field": "name", "match_type": "contains", "pattern": "a", "target_folder": "Home/Other"}
+    for ask in (lambda n: t.put(f"/api/rules/{n}", json={"enabled": False}), lambda n: t.put(f"/api/rules/{n}", json=body),
+                lambda n: t.put(f"/api/rules/{n}", json={**body, "target_folder": "Home/Vault"}),
+                lambda n: t.post(f"/api/rules/{n}/apply"), lambda n: t.delete(f"/api/rules/{n}")):
+        there, gone = ask(rid), ask(999999)
+        assert _said(there) == _said(gone), there.text
+    assert _rows(nas, "rules") == was
+    assert nas.who["owner"].delete(f"/api/rules/{rid}").status_code == 200 and rid not in [r["id"] for r in _rows(nas, "rules")]

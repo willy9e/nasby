@@ -173,8 +173,12 @@ def update_rule(rid: int, body: dict = Body(...)):
         rules.invalidate()
         return row
     with conn() as c:
-        had = c.execute("SELECT target_folder FROM rules WHERE id=%s", (rid,)).fetchone()
-        r = _rule_body(c, body, tuple((had or {}).values()))
+        had = c.execute("SELECT * FROM rules WHERE id=%s", (rid,)).fetchone()
+        # One that this account isn't told of is as one that isn't there: what's sent is looked at the same way, and nothing is changed
+        hidden = bool(had) and not _told(c)(had)
+        r = _rule_body(c, body, () if hidden or not had else (had["target_folder"],))
+        if hidden:
+            raise HTTPException(404)
         row = c.execute(
             f"UPDATE rules SET {', '.join(k + '=%s' for k in RULE_FIELDS)} WHERE id=%s RETURNING *",
             [*[r[k] for k in RULE_FIELDS], rid]).fetchone()
@@ -187,6 +191,9 @@ def update_rule(rid: int, body: dict = Body(...)):
 @router.delete("/api/rules/{rid}")
 def delete_rule(rid: int):
     with conn() as c:
+        was = c.execute("SELECT * FROM rules WHERE id=%s", (rid,)).fetchone()
+        if was and not _told(c)(was):
+            return {"ok": True}                 # as for one that isn't there
         c.execute("DELETE FROM rules WHERE id=%s", (rid,))
     rules.invalidate()
     return {"ok": True}
@@ -216,7 +223,7 @@ def apply_rule(rid: int):
     """schemas.RuleApplied. A rule that can't file anything still tags; "why" says what's the matter with its folder."""
     with conn() as c:
         r = c.execute("SELECT * FROM rules WHERE id=%s", (rid,)).fetchone()
-        if not r:
+        if not r or not _told(c)(r):
             raise HTTPException(404)
         if why := organize.missing(r["target_folder"]):
             raise HTTPException(409, why)
