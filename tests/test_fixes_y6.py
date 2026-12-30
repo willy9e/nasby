@@ -607,3 +607,15 @@ def test_the_map_says_who_asks_for_it():
         # OpenStreetMap's own address, and Nasby's sent along with it but never the page. Others' maps want a key.
         assert m.startswith('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"') and 'referrerPolicy: "strict-origin-when-cross-origin"' in m, m
         assert "openstreetmap.org/copyright" in m
+
+
+def test_the_privacy_policy_is_open_to_everybody_and_needs_nothing_else(cl):
+    """It's read before somebody signs in, too, and the same file stands on nasby.app, where nothing of Nasby's lies beside it: no
+    scripts, and nothing fetched from anywhere. Settings, Your account and the iPhone app lead to it."""
+    cl.cookies.clear()
+    assert cl.get("/api/me").status_code == 401, "nobody is signed in any more"
+    r = cl.get("/static/privacy.html")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "privacy@nasby.app" in r.text and "Draft" not in r.text
+    assert not re.search(r"<(script|link|img|iframe)\b|\bsrc=|url\((?!#)|@import", r.text)
+    assert "/static/privacy.html" in _page("settings.ts") and "${PRIVACY}" in _page("accounts-page.ts")

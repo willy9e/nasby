@@ -10,6 +10,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Privacy: signing out or in now empties your other open tabs at once, stops what they were doing and sends them back to their start page. Before, an upload or a video in a tab left open could carry on under the next person's sign-in.
 - Privacy: signing in on a sign-in page that was left open starts the browser clean: the next person no longer gets your recent searches, saved signature or offline files.
 
+## 0.42.0 - 2026-12-29
+
+- Nasby has a privacy policy: what stays with you, and what goes to others and when. It's linked in Settings, in Your account, in the iPhone app's Settings under About, and stands at [nasby.app/privacy](https://nasby.app/privacy).
+
 ## 0.41.1 - 2026-12-29
 
 ### Repaired
