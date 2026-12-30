@@ -624,3 +624,12 @@ def test_the_push_service_never_gets_the_recovery_email(monkeypatch):
     body = token.split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
     assert claims["sub"] == "https://nasby.app" and "example.com" not in json.dumps(claims)
+
+
+def test_what_the_relay_says_is_shown_as_a_sentence(nas, monkeypatch):
+    """It stood there as the relay sent it: {"error":"Apple refused it: ..."}."""
+    from nasby import config
+    add(nas.owner, app())
+    monkeypatch.setattr(config, "PUSH_RELAY", FAKE + "/fail")
+    [(_, said)] = send(nas, "owner")
+    assert said.endswith("The relay said no (502): BadCertificate for …") and not set('{}"') & set(said)

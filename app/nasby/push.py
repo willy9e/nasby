@@ -181,6 +181,8 @@ def relay(device: dict[str, Any], payload: bytes, high: bool) -> str:
         if answer.get("ok"):
             return ""
     if status >= 400:
+        if isinstance(answer, dict) and isinstance(answer.get("error"), str):
+            said = answer["error"].encode()         # its sentence, not the brackets and quotes around it
         why = said.decode("utf-8", "replace").replace(device["endpoint"], "…").replace(data, "…")
         return f"The relay said no ({status}): {why[:120]}"
     return f"The relay didn't answer as it should ({status})"
