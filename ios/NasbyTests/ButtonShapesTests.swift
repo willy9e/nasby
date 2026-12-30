@@ -94,6 +94,14 @@ final class ButtonShapesTests: XCTestCase {
         }
     }
 
+    /// A button that's a row reacts beyond its words, and takes no more room for it.
+    func testAWholeRowTakesTheRoomOfItsWords() {
+        func size(_ row: some View) -> CGSize { UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: 400, height: 200)) }
+        let plain = size(Button("Sign out", role: .destructive) {}), whole = size(Button("Sign out", role: .destructive) {}.wholeRow())
+        XCTAssertEqual(whole.width, plain.width, accuracy: 1)
+        XCTAssertEqual(whole.height, plain.height, accuracy: 1)
+    }
+
     func testAWordInTheBarGetsRoomRoundIt() {
         func width(shapes: Bool) -> CGFloat {
             UIHostingController(rootView: BarWord("Save").environment(\._accessibilityShowButtonShapes, shapes))

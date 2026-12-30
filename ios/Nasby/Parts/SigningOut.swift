@@ -78,5 +78,6 @@ struct SignOutRow: View {
                 if isLooking { ProgressView() } else { Image(systemName: "rectangle.portrait.and.arrow.right") }
             }
         }
+        .wholeRow()
     }
 }
