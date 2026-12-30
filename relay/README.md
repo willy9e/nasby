@@ -43,6 +43,10 @@ just under it, or comes from many addresses, can still use up the day.
 You need the `nasby.app` domain in your Cloudflare account, and from Apple's developer site an APNs key: the `.p8` file, its
 Key ID and your Team ID.
 
+When you make the key, press **Configure** beside "Apple Push Notifications service (APNs)" and choose the environment
+**Sandbox & Production**. Apple's own choice is Sandbox, which a build from TestFlight or the App Store can't use: Apple then
+answers `BadEnvironmentKeyInToken`. The environment of a key can't be changed later, only a new key made.
+
 1. In Cloudflare's dashboard open **Workers & Pages**, then **Create**, and start from **Hello World**. Name it `nasby-push` and
    press **Deploy**.
 2. Press **Edit code**, delete what is there, paste all of `worker.js`, and press **Deploy**.

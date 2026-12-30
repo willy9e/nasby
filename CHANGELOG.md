@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.44.2 - 2026-12-30
+
+### Repaired
+- When the relay or Apple turns a notification down, Settings > Notifications says why in a sentence, without brackets and quotes around it.
+- The relay's instructions say which kind of key Apple has to be asked for: one for "Sandbox & Production".
+
 ## 0.44.1 - 2026-12-30
 
 ### Repaired
