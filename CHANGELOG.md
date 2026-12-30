@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- Nasby is a Mac app too: the same pages as on the iPhone and iPad in a window with a sidebar, with a menu bar and keyboard shortcuts, its own Settings window, and files you can drag in from the Finder and out to it. For now you build it yourself with Xcode (`ios/PLAN.md`).
+
 ## 0.41.1 - 2026-12-29
 
 ### Repaired
