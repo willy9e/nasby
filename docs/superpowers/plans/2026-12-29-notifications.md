@@ -44,8 +44,7 @@ Registering an endpoint that exists replaces its row (new owner, new session): a
 **Settings** (`config.SETTINGS`): `push_relay` (`PUSH_RELAY`, default `https://push.nasby.app`, cleaned like the other URLs, blank = app push off).
 
 **What the NAS sends**
-- Web Push: RFC 8291 `aes128gcm`, RFC 8292 VAPID (`Authorization: vapid t=…, k=…`, `sub` = `mailto:` the recovery address or
-  `https://nasby.app`), `TTL: 86400`, `Urgency: high` for priority high else `normal`. Plain text inside: JSON
+- Web Push: RFC 8291 `aes128gcm`, RFC 8292 VAPID (`Authorization: vapid t=…, k=…`, `sub` = `https://nasby.app`, never a person's address), `TTL: 86400`, `Urgency: high` for priority high else `normal`. Plain text inside: JSON
   `{"title", "body", "path", "event"}`. 404 or 410 from the push service: delete the device. Other failures: keep it, write `last_error`.
 - App: `POST {push_relay}/v1/send` JSON `{"token": hex, "env": "production"|"sandbox", "data": base64(nonce12 + ciphertext + tag16),
   "high": bool}`, 15 s timeout. Inside, the same JSON as for the web, AES-256-GCM with the device's key. Reply `{"ok": true}`, or

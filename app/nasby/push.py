@@ -124,12 +124,10 @@ def encrypt(payload: bytes, p256dh: str, auth_secret: str, sender: ec.EllipticCu
 
 def _vapid_header(conn, endpoint: str) -> str:
     """RFC 8292: says which NAS sends, signed with its own key, for this push service only."""
-    from . import reset
     key = _vapid(conn)
     parts = urlsplit(endpoint)
-    mail = reset.recovery_email(conn)
     claims = {"aud": f"{parts.scheme}://{parts.netloc}", "exp": int(time.time()) + 12 * 3600,
-              "sub": f"mailto:{mail}" if mail else "https://nasby.app"}
+              "sub": "https://nasby.app"}       # never a person's address: the push service would get it
     head = _b64(b'{"typ":"JWT","alg":"ES256"}') + "." + _b64(json.dumps(claims, separators=(",", ":")).encode())
     r, s = decode_dss_signature(key.sign(head.encode(), ec.ECDSA(hashes.SHA256())))
     return f"vapid t={head}.{_b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}, k={_b64(_point(key))}"

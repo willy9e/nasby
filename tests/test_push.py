@@ -611,3 +611,16 @@ def test_files_arrived_names_only_the_link_when_the_maker_cant_see_the_folder(na
     [(_, said)] = heard("lim")
     assert said["body"] == "Files are arriving through “Photos please”." and said["path"] == ""
     assert folder in heard("owner")[0][1]["body"]           # the owner's is as it was
+
+
+def test_the_push_service_never_gets_the_recovery_email(monkeypatch):
+    """The signature names Nasby's site, not the person: with a recovery address set, it still isn't in what's sent."""
+    from nasby import db, push, reset
+    reset_db()
+    client()
+    monkeypatch.setattr(reset, "recovery_email", lambda conn: "someone@example.com")
+    with db.connect() as c:
+        token = push._vapid_header(c, "https://fcm.googleapis.com/fcm/send/x").split("t=")[1].split(",")[0]
+    body = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    assert claims["sub"] == "https://nasby.app" and "example.com" not in json.dumps(claims)
