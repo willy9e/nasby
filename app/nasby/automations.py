@@ -159,6 +159,11 @@ def _make_way(conn, it: dict[str, Any], taken: list[dict[str, Any]]) -> None:
         raise Later()
 
 
+# Said of a run whose folder is locked, and what all but the owner read there instead: to them a locked folder isn't there
+LOCKED = "that folder is locked, and Review can't put anything there"
+UNUSABLE = "nothing can be put in that folder"
+
+
 def _why_not(conn, act: dict[str, Any], it: dict[str, Any], target: str, to: str | None) -> str:
     """What stood in the way of a move that organize.propose didn't suggest."""
     if why := organize.missing(target):
@@ -166,7 +171,7 @@ def _why_not(conn, act: dict[str, Any], it: dict[str, Any], target: str, to: str
     if not to:                                    # what it lies in has gone since: a folder in there would be made, that one isn't
         return organize.not_there(target.split("/")[0])
     if act.get("review") and locked.is_locked(conn, target):
-        return "that folder is locked, and Review can't put anything there"
+        return LOCKED
     if why := organize.refused(conn, posixpath.join(target, it["name"]), itself=True):
         return why
     if config.in_library(it["path"]):
@@ -339,6 +344,8 @@ def list_automations():
         for a in rows:
             a["recent"] = c.execute("""SELECT r.at, r.said, i.id, i.name FROM automation_runs r JOIN items i ON i.id = r.item_id
                                        WHERE r.automation_id = %s AND r.matched ORDER BY r.at DESC LIMIT 5""", (a["id"],)).fetchall()
+            if not accounts.is_owner():
+                a["recent"] = [{**r, "said": (r["said"] or "").replace(LOCKED, UNUSABLE)} for r in a["recent"]]
         # An Admin isn't told of a locked folder: without the whole automation that names one. With the folder left empty it
         # would be about every file, once it's saved again
         shut = locked.folders(c)
@@ -425,8 +432,8 @@ def run_existing(aid: int, request: Request):
     with db.connect() as c:
         r = c.execute("UPDATE automations SET since = %s WHERE id = %s AND enabled RETURNING name", (EPOCH, aid)).fetchone()
         if not r:                                     # one that's off does nothing, and turning it on starts from then (change)
-            off = c.execute("SELECT name FROM automations WHERE id = %s", (aid,)).fetchone()
-            if not off:
+            off = c.execute("SELECT name, match, actions FROM automations WHERE id = %s", (aid,)).fetchone()
+            if not off or not _told(c, off, locked.folders(c)):
                 raise HTTPException(404)
             raise HTTPException(409, f"“{off['name']}” is switched off. Turn it on first, then run it on the files already here.")
         c.execute("DELETE FROM automation_runs WHERE automation_id = %s AND NOT matched", (aid,))

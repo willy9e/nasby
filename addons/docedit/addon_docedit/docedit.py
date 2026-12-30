@@ -162,7 +162,9 @@ def _item(conn, item_id: int) -> dict[str, Any]:
     sensitive.check_item(conn, item_id)                 # all of it is shown here, so it's as with the file itself
     from nasby import locked
     if locked.is_locked(conn, it["path"]):
-        raise HTTPException(403, "That file is in a locked folder")
+        if accounts.is_owner():
+            raise HTTPException(403, "That file is in a locked folder")
+        raise HTTPException(404, "not found")           # to anybody else a locked folder isn't there
     return dict(it)
 
 

@@ -647,6 +647,13 @@ def _ways_in(who, folder, page, doc, pdf):
             "PDF": who.post("/api/pdf/save", json={"pages": [{"item": pdf, "page": 0}], "name": "Out", "folder": folder})}
 
 
+# What anybody but the owner hears from each of these of a locked folder: as of one that isn't there
+NOT_THERE = {way: (status, {"detail": words}) for way, status, words in (
+    ("upload", 400, "Upload into an existing folder"), ("new folder", 409, "That folder isn't there any more. It may have been moved or renamed just now."),
+    ("scan", 404, "not found"), ("upload link", 400, "Pick a folder inside Nasby"), ("phone", 404, "not found"),
+    ("move", 400, "Move into an existing folder"), ("PDF", 400, "Pick an existing folder"))}
+
+
 def _all_there():
     """Every folder and file on the NAS."""
     return sorted(os.path.relpath(os.path.join(d, n), _root()) for d, folders, files in os.walk(_root()) for n in folders + files)
@@ -667,9 +674,10 @@ def test_a_link_into_a_locked_folder_is_no_way_into_it(cl, monkeypatch, tmp_path
         for way, r in _ways_in(cl, folder, page, doc, pdf).items():
             assert (r.status_code, r.json()) == shut, (way, folder)
     # a key and a link from before the folder became one, and somebody who gives the link's name for theirs
-    for r in (_anon().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=h), _anon().put(link, params={"name": "c.txt"}, content=b"c"),
-              _anon().put(asks, params={"name": "c.txt", "who": "Short"}, content=b"c")):
-        assert (r.status_code, r.json()) == shut
+    r = _anon().post("/api/send", params={"name": "IMG_1.jpg"}, content=JPEG, headers=h)
+    assert (r.status_code, r.json()) == shut
+    for r in (_anon().put(link, params={"name": "c.txt"}, content=b"c"), _anon().put(asks, params={"name": "c.txt", "who": "Short"}, content=b"c")):
+        assert (r.status_code, r.json()) == (409, {"detail": "The folder this link points to isn't there any more"})     # to a stranger
     # nor does anything in there get another name, another place, or go to the Trash
     r = cl.post("/api/fs/rename", json={"path": "In/Short/Taxes", "name": "Open"})
     assert (r.status_code, r.json()) == shut
@@ -778,11 +786,12 @@ def test_another_spelling_is_no_way_in_either(cl, monkeypatch, tmp_path_factory)
     os.makedirs(_full("_to_delete/In")); os.makedirs(_full("_originals"))
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200
     was = _all_there()
-    for folder, said in (("users/ann", (404, {"detail": "not found"})), ("Users/ANN/diary", (404, {"detail": "not found"})),
-                         ("vault", (400, {"detail": "That's in a locked folder"})), ("VAULT/taxes", (400, {"detail": "That's in a locked folder"}))):
+    hers = dict.fromkeys(NOT_THERE, (404, {"detail": "not found"}))
+    for folder, said, moved in (("users/ann", hers, "errors"), ("Users/ANN/diary", hers, "errors"), ("vault", NOT_THERE, "missing"), ("VAULT/taxes", NOT_THERE, "missing")):
         for way, r in _ways_in(ed, folder, page, doc, pdf).items():
-            assert (r.status_code, r.json()) == said, (way, folder)
-        assert ed.post("/api/fs/move", json={"folders": [folder], "to": "In"}).json() == {"moved": 0, "errors": [f"{folder}: {said[1]['detail']}"]}
+            assert (r.status_code, r.json()) == said[way], (way, folder)
+        answer = {"moved": 0, "errors": [f"{folder}: not found"]} if moved == "errors" else {"moved": 0, "errors": [], "missing": 1}
+        assert ed.post("/api/fs/move", json={"folders": [folder], "to": "In"}).json() == answer
         r = ed.get("/api/browse", params={"path": folder})
         assert r.status_code == 404 or r.json() == {"path": folder, "folders": [], "files": [], "missing": True}, folder
     for folder in ("_TO_DELETE/in", "_Originals"):
@@ -813,7 +822,7 @@ def test_no_answer_says_which_folders_are_in_a_private_or_a_locked_one(cl):
                          "move there": lambda f: ed.post("/api/fs/move", json={"item_ids": [doc], "to": f}),
                          "PDF": lambda f: ed.post("/api/pdf/save", json={"pages": [], "name": "Out", "folder": f})}.items():
             a, b = ask(real), ask(made_up)
-            assert a.status_code in (400, 404) and (a.status_code, a.json()) == (b.status_code, b.json()), (way, real, a.text, b.text)
+            assert a.status_code in (400, 404, 409) and (a.status_code, a.json()) == (b.status_code, b.json()), (way, real, a.text, b.text)
     # a folder one may know of is still said not to be there
     for r in (ed.post("/api/upload-links", json={"folder": "In/Nothing"}), ed.post("/api/shares", json={"path": "In/Nothing"})):
         assert (r.status_code, r.json()) == (400, {"detail": "Pick a folder inside Nasby"})

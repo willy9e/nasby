@@ -83,7 +83,7 @@ def check_folder(c, folder, typed=True):
     Nor a folder that isn't there yet and that New folder wouldn't make: the rule's first file would have it made. Asked
     only of one that was typed: Approve makes the folder a card suggests (routes/review.py's _makeable), so a rule can too."""
     if why := organize.refused(c, posixpath.join(folder, "x")) or typed and organize.cant_make(c, folder):            # a file in it
-        raise HTTPException(400, why)
+        raise HTTPException(404 if why == "not found" else 400, why)      # "not found": locked, to all but the owner
 
 
 def _files_nothing(c, folder):
@@ -93,7 +93,9 @@ def _files_nothing(c, folder):
     if not folder or not accounts.sight(c)(folder):
         return ""
     top = folder.split("/")[0]
-    return organize.refused(c, posixpath.join(folder, "x")) or ("" if os.path.isdir(os.path.join(config.DATA_ROOT, top)) else organize.not_there(top))
+    if (why := organize.refused(c, posixpath.join(folder, "x"))) == "not found":      # locked by way of a link, to an Admin
+        return "Your account can't put files there"
+    return why or ("" if os.path.isdir(os.path.join(config.DATA_ROOT, top)) else organize.not_there(top))
 
 
 def _from(r):

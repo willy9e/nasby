@@ -162,8 +162,8 @@ def test_a_file_isnt_approved_into_a_place_a_move_in_browse_refuses(cl):
     i = _file("S3b/In/bill.pdf")
     sid = _suggest(i, "S3b/Bills/bill.pdf")
     ed = _signin("Ed")
-    for who, to, status, words in ((ed, "S3b/Vault/bill.pdf", 400, "That's in a locked folder"),
-                                   (ed, "S3b/Vault", 400, "That's in a locked folder"),
+    for who, to, status, words in ((ed, "S3b/Vault/bill.pdf", 404, "not found"),
+                                   (ed, "S3b/Vault", 404, "not found"),
                                    (cl, "S3b/Vault/bill.pdf", 400, "That's in a locked folder"),        # as in Browse, the owner neither
                                    (ed, "Users/Flo/bill.pdf", 404, "not found"),
                                    (ed, "Users/Flo", 404, "not found"),
@@ -580,7 +580,7 @@ def test_a_private_or_locked_folder_written_with_other_capitals_is_the_same_one(
         # nor does anything get in there that way
         n = _suggest(_file("S3b/letter.txt"), "S3b/In/letter.txt")
         for path in ("users/Dad", "S3b/vault"):
-            assert mom.post("/api/fs/folder", json={"path": path, "name": "New"}).status_code in (400, 404), path
+            assert mom.post("/api/fs/folder", json={"path": path, "name": "New"}).status_code in (400, 404, 409), path
             assert mom.post(f"/api/suggestions/{n}/approve", json={"to_path": f"{path}/letter.txt"}).status_code in (400, 404), path
         for path in ("users/Dad", "S3b/vault", "_To_Delete/Users/Dad", "_Originals/Users"):
             r = mom.get("/api/browse", params={"path": path})

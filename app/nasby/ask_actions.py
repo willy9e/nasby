@@ -195,6 +195,10 @@ def _there(folder: str) -> str:
     return found
 
 
+def _no_top(top: str, folder: str) -> str:
+    return f"There's no folder called “{top}” at the top of the NAS. Use a folder that's there, like Documents/{folder}."
+
+
 def _open_to_moves(c, folder: str) -> None:
     """Refuses, in Browse's words, a folder that a move in Browse doesn't go to either: the Trash (which empties
     itself), a locked folder, an app's own library, Nasby's own folders, a place outside the NAS, or a folder that
@@ -202,7 +206,13 @@ def _open_to_moves(c, folder: str) -> None:
     from the index, for everybody."""
     from . import storage
     files._abs(folder)
-    files._guard(c, folder + "/x")          # a file in it: of a library's own folder _guard says nothing
+
+    def not_one() -> None:          # in the words of a folder at the top that isn't there (_target), and below that of one out of reach
+        top = folder.split("/")[0]
+        if locked.is_locked(c, top):
+            raise HTTPException(400, _no_top(top, folder))
+        raise HTTPException(403, "Your account can't put files there")
+    files._guard(c, folder + "/x", missing=not_one)          # a file in it: of a library's own folder _guard says nothing
     parts, volumes = folder.split("/"), {d["name"] for d in storage.configured(c)}
     for n, name in enumerate(parts):
         at = "/".join(parts[:n + 1])
@@ -215,7 +225,7 @@ def _open_to_moves(c, folder: str) -> None:
         if os.path.lexists(full):
             raise HTTPException(400, f"“{at}” is a file, and files can only go into a folder")
         files._name(name)                   # it would be made: by a name Browse makes too
-        files._guard(c, at)
+        files._guard(c, at, missing=not_one)
     files._stays_listed(c, folder)          # nor one that's left out in Settings
 
 
@@ -233,7 +243,7 @@ def _target(c, kind: str, target: str, whole: str = "") -> str:
             folder = named
         folder = _there(folder)
         if not os.path.isdir(os.path.join(config.DATA_ROOT, folder.split("/")[0])):
-            raise HTTPException(400, f"There's no folder called “{folder.split('/')[0]}” at the top of the NAS. Use a folder that's there, like Documents/{folder}.")
+            raise HTTPException(400, _no_top(folder.split("/")[0], folder))
         if not accounts.in_scope(folder + "/x"):
             raise HTTPException(403, "Your account can't put files there")
         accounts.need("organize", folder + "/x")

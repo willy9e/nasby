@@ -85,7 +85,8 @@ def test_a_scan_is_refused_where_an_upload_is(cl, nas, tmp_path, monkeypatch):
         page = _page(who)
         for folder, why in refused:
             r = who.post("/api/capture/save", json={"pages": [page], "name": "Passport", "folder": folder})
-            assert r.status_code == 400 and why in r.json()["detail"], (folder, r.text)
+            status, why = (404, "not found") if who is not cl and why == "locked folder" else (400, why)
+            assert r.status_code == status and why in r.json()["detail"], (folder, r.text)
         # nothing was written or made, and the page is still there for a folder that takes it
         assert os.listdir(os.path.join(nas, "S4b/Vault")) == [] and os.listdir(outside) == []
         assert not os.path.exists(os.path.join(nas, "S4b/Trip.photoslibrary")) and not os.path.exists(os.path.join(nas, "_to_delete/S4b"))
