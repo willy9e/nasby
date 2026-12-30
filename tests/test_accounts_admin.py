@@ -197,7 +197,7 @@ def test_no_page_tells_an_admin_of_a_locked_folder(nas):
 # the others (setup.USUAL)
 NO_FOLDER = {"ollama_url", "ollama_model", "embed_model", "vision_model", "filing_model", "vision_mode", "immich_url", "immich_public_url", "update_check", "ocr_lang", "weekly_email_to",
              "smtp_host", "smtp_user", "mail_host", "mail_user", "mail_after", "offsite_kind", "offsite_endpoint", "offsite_region", "offsite_key_id", "offsite_host", "offsite_user",
-             "notify_email", "ntfy_url", "media_tabs", "nasby_url", "share_url", "notify_provider", "notify_url", "notify_user", "notify_events", "transcribe_url", "transcribe_model", "transcribe_scope"}
+             "notify_email", "ntfy_url", "media_tabs", "nasby_url", "share_url", "notify_provider", "notify_url", "notify_user", "notify_events", "transcribe_url", "transcribe_model", "transcribe_scope", "push_relay"}
 THE_OWNERS = {"about": "Bills, photos, and what Grandma wrote down in Recipes.", "vision_mode": "off", "transcribe_scope": "audio+video", "trash_days": 14, "music_folder": "Recipes/Songs",
               "mail_from": ["bills@power.example", "Recipes", "Jones, Ann"], "exclude_patterns": ["Recipes", "docker", "Jones, Ann", "Recipes"],
               "exclude_folders": ["Backups/Old", "Recipes/tmp", "Shared/Raw"], "files_offsite": ["Shared", "Recipes", "Photos/Trips"], "movie_folders": ["Films", "Recipes/Films", "Smith, John"]}

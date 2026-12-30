@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import APIRouter, Body, HTTPException, Request
 from psycopg.types.json import Jsonb
 
-from . import accounts, activity, auth, config, db
+from . import accounts, activity, auth, before, config, db
 
 log = logging.getLogger("nasby.push")
 router = APIRouter()
@@ -228,7 +228,7 @@ def to(conn, who: str, title: str, body: str, path: str, event: str, priority: s
 # ---------------------------------------------------------------- an account's own devices
 def device_name(ua: str) -> str:
     """"iPad" for the app, "Safari on Mac" for a browser."""
-    if re.search(r"(?:^|\s)(?:Nasby|OneNAS)-iOS/", ua):
+    if re.search(rf"(?:^|\s)(?:Nasby-iOS|{before.USER_AGENT})/", ua):
         return "iPad" if "(iPad)" in ua else "iPhone"
     return activity.agent(ua)[:80]
 

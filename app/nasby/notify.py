@@ -1,4 +1,5 @@
-"""Phone notifications: ntfy, Pushover, Telegram, or a webhook (e.g. Home Assistant).
+"""Notifications: the owner's browsers and iPhone or iPad app (push.py), ntfy, Pushover, Telegram, a webhook (e.g. Home
+Assistant) or email. Another account's devices hear only of what is theirs (tell_account).
 
 Alerts (each sent once, then not again for a while; one that no place takes is kept for a later round):
   backup   a scheduled backup (Time Machine, File History, …) is overdue
@@ -15,6 +16,7 @@ import logging
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
+from urllib.parse import unquote
 
 import requests
 
@@ -38,7 +40,7 @@ def _main_ok():
 
 def channels() -> list[tuple[str, str, str, str]]:
     """Every place an alert goes: (kind, url or token, token or user, label). The main provider
-    (NOTIFY_PROVIDER), plus ntfy, Pushover and email set up besides it."""
+    (NOTIFY_PROVIDER), plus ntfy, Pushover and email set up besides it, and the owner's own devices."""
     out = []
     if _main_ok():
         p = config.NOTIFY_PROVIDER
@@ -52,6 +54,13 @@ def channels() -> list[tuple[str, str, str, str]]:
         from . import mailer
         if mailer.ready():
             out.append(("email", config.NOTIFY_EMAIL, "", "email"))
+    from . import push
+    try:
+        with db.connect() as c:
+            if push.devices(c, "owner"):
+                out.append(("push", "", "", "your devices"))
+    except Exception as e:                  # the other places don't wait for the database
+        log.warning("couldn't look for your devices: %s", type(e).__name__)
     return out
 
 
@@ -63,7 +72,7 @@ def _link(path=""):
     return f"{config.NASBY_URL}/{path.lstrip('/')}" if config.NASBY_URL else None
 
 
-NAMES = {"ntfy": "ntfy", "pushover": "Pushover", "telegram": "Telegram", "webhook": "the webhook", "email": "email"}
+NAMES = {"ntfy": "ntfy", "pushover": "Pushover", "telegram": "Telegram", "webhook": "the webhook", "email": "email", "push": "your devices"}
 
 
 def names(chans) -> list[str]:
@@ -83,7 +92,7 @@ def send(title, body, path="", event="test", priority="default") -> list[tuple[s
     went = []
     for ch, name in zip(chans, names(chans)):
         try:
-            _send_one(ch, title, body, _link(path), event, priority)
+            _send_one(ch, title, body, path if ch[0] == "push" else _link(path), event, priority)       # a device has Nasby open
             went.append((name, ""))
         except NotifyError as e:
             went.append((name, str(e) or "it couldn't be sent"))
@@ -100,6 +109,9 @@ def missed(went) -> str:
 
 def _send_one(ch, title, body, url, event, priority):
     kind, a, b, _label = ch
+    if kind == "push":
+        _send_push(title, body, url or "", event, priority)
+        return
     try:
         if kind == "ntfy":
             h = {"Title": title.encode("utf-8"), "Tags": {"backup": "warning", "disk": "warning", "space": "warning"}.get(event, "file_folder"),
@@ -136,6 +148,75 @@ def _send_one(ch, title, body, url, event, priority):
         raise NotifyError(f"Couldn't reach the notification service ({type(e).__name__})")
     if r.status_code >= 400:
         raise NotifyError(f"The notification service said no ({r.status_code}): {r.text[:160]}")
+
+
+def _send_push(title, body, path, event, priority):
+    """To the owner's devices: it has arrived when one of them took it."""
+    from . import push
+    try:
+        with db.connect() as c:
+            went = push.to(c, "owner", title, body, path, event, priority)
+    except Exception as e:
+        raise NotifyError(f"Couldn't send to your devices ({type(e).__name__})")
+    if all(why for _, why in went):
+        raise NotifyError("; ".join(f"{name}: {why}" for name, why in went) or "None of your devices gets notifications now")
+
+
+def tell_account(who, title, body, path="", event="test") -> None:
+    """For an account that isn't the owner: to its own devices only, in words made for it. Nothing is kept for later and
+    nothing is raised. A locked folder isn't named to it, in the words or in the page they open."""
+    from . import accounts, locked, push
+    if who == "owner":
+        return
+    try:
+        with db.connect() as c:
+            u = accounts.by_key(c, who)
+            if u is None:
+                return
+            before = accounts.CURRENT.set(u)         # unsaid() goes by whoever this is for
+            try:
+                title = locked.unsaid(c, title) or "Nasby"
+                body = locked.unsaid(c, body) or "Open Nasby to see it."
+                path = path if locked.unsaid(c, unquote(path)) else ""
+            finally:
+                accounts.CURRENT.reset(before)
+            push.to(c, who, title, body, path, event)
+    except Exception as e:
+        log.warning("no notification for %s: %s", who, type(e).__name__)
+
+
+def account_signins(conn) -> list[tuple[str, str, str]]:
+    """(who, title, body) for accounts with a device: a new browser or app signed in to theirs, or several wrong passwords
+    were tried on it. Read up to here on its own: it doesn't wait for the owner to have set up anything."""
+    last = db.get_state(conn, "notify_account_activity_id")
+    top = conn.execute("SELECT coalesce(max(id), 0) AS m FROM activity").fetchone()["m"]
+    db.set_state(conn, "notify_account_activity_id", top)
+    if last is None:                            # first run: start from now
+        return []
+    theirs = {r["name"].lower(): f"user:{r['id']}" for r in conn.execute(
+        "SELECT id, name FROM users WHERE 'user:' || id IN (SELECT who FROM push_devices)").fetchall()}
+    if not theirs:
+        return []
+    rows = conn.execute("SELECT id, kind, detail, ip, agent, who FROM activity WHERE id > %s AND id <= %s "
+                        "AND kind IN ('signin', 'signin_failed') AND who <> '' ORDER BY id LIMIT 500", (int(last), top)).fetchall()
+    out: list[tuple[str, str, str]] = []
+    wrong: dict[str, int] = {}
+    for r in rows:
+        who = theirs.get(r["who"].lower())
+        if not who:
+            continue
+        if r["kind"] == "signin_failed":
+            wrong[who] = wrong.get(who, 0) + 1
+            continue
+        seen = conn.execute("""SELECT 1 FROM activity WHERE kind = 'signin' AND id < %s AND agent IS NOT DISTINCT FROM %s
+                               AND who = %s AND at > now() - interval '180 days' LIMIT 1""", (r["id"], r["agent"], r["who"])).fetchone()
+        if not seen:
+            out.append((who, f"New sign-in to your account from {r['agent'] or 'an unknown browser'}",
+                        f"{r['detail']}, from {r['ip'] or 'an unknown address'}. If this wasn't you, sign it out and change your password."))
+    for who, n in wrong.items():
+        if n >= 3 and _once(conn, f"signin:fails:{who}", 6):
+            out.append((who, f"{n} wrong passwords were tried on your account", "If this wasn't you, change your password."))
+    return out
 
 
 def _tg(s):
@@ -431,7 +512,17 @@ def tell(title, body, path="", event="test", priority="default") -> str:
 
 
 def run(conn, now=None):
-    """Called by the worker every few minutes. Returns how many messages went out."""
+    """Called by the worker every few minutes. Returns how many of the owner's messages went out."""
+    theirs: list[tuple[str, str, str]] = []
+    try:
+        with conn.transaction():
+            theirs = account_signins(conn)
+    except Exception as e:
+        if conn.closed:
+            raise
+        log.warning("no sign-in alerts for the accounts in this round: %s", e, exc_info=True)
+    for who, title, body in theirs:             # once they're written down as told
+        tell_account(who, title, body, "#/settings/security", "signin")
     if not enabled():
         return 0
     now = now or datetime.now()

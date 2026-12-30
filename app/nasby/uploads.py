@@ -225,12 +225,23 @@ async def receive(token: str, request: Request, name: str = Query(...), who: str
 
 
 def _tell(conn, link, who: str) -> None:
-    """One alert per link an hour, not one per file."""
-    from . import notify
-    if not notify.enabled() or not notify._once(conn, f"upload-link:{link['id']}", 1):
+    """One alert per link an hour, not one per file. To the owner, and to the account that made the link."""
+    from . import notify, push
+    maker, folder = link.get("maker") or accounts.OWNER, link["folder"]         # as _live hands it on
+    theirs = f"user:{maker['id']}" if maker["id"] is not None else ""
+    owner, account = notify.enabled(), bool(theirs and push.devices(conn, theirs))
+    if not (owner or account) or not notify._once(conn, f"upload-link:{link['id']}", 1):
         return
+    said = f"{who or 'Someone'} is sending files through “{link['title']}”. They're in {folder}."
+    page = "#/browse/" + "/".join(quote(p) for p in folder.split("/"))
+    # the maker's words: the folder only if that account can see it, else the link's name alone
+    to_maker, its_page = said, page
+    if account and not (accounts.in_scope(folder, u=maker) and locked.unsaid(conn, said, admin=True) and locked.unsaid(conn, folder, admin=True)):
+        to_maker, its_page = f"Files are arriving through “{link['title']}”.", ""
 
     def go():
-        notify.tell("Files arrived", f"{who or 'Someone'} is sending files through “{link['title']}”. They're in {link['folder']}.",
-                    "#/browse/" + "/".join(quote(p) for p in link["folder"].split("/")), "upload")
+        if owner:
+            notify.tell("Files arrived", said, page, "upload")
+        if account:
+            notify.tell_account(theirs, "Files arrived", to_maker, its_page, "upload")
     threading.Thread(target=go, daemon=True).start()

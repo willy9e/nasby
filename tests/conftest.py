@@ -158,6 +158,17 @@ class Fake(BaseHTTPRequestHandler):
             body = json.loads(raw or b"{}")
         except ValueError:
             body = {}
+        if self.path.startswith("/push/") or self.path.endswith("/v1/send"):        # a push service, or the app's relay
+            HOOKS.append((self.path, dict(self.headers), raw))
+            if "redirect" in self.path:
+                self.send_response(302); self.send_header("Location", "/push/followed"); self.send_header("Content-Length", "0"); self.end_headers(); return
+            if "/v1/send" in self.path:
+                if "gone" in self.path:
+                    return self._send({"gone": True})
+                if "fail" in self.path:
+                    return self._send({"error": "BadCertificate for " + body["token"]}, code=502)
+                return self._send({"ok": True})
+            return self._send({}, code=410 if "gone" in self.path else 500 if "fail" in self.path else 201)
         if self.path.startswith("/hook") or self.path.startswith("/ntfy/"):
             HOOKS.append((self.path, dict(self.headers), raw))
             return self._send({})
