@@ -243,7 +243,7 @@ services:
       PUID: ${PUID:-}
       PGID: ${PGID:-}
       # Goes up when backup.sh changes: it's mounted, so only a new container picks up the new one
-      BACKUP_SCRIPT: "7"
+      BACKUP_SCRIPT: "8"
       TZ: ${TZ:-UTC}
     volumes:
       - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/backup/backup.sh:/backup.sh:ro

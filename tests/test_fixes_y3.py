@@ -1230,7 +1230,7 @@ def test_a_backup_put_back_remembers_nothing_said_about_its_folders(nas):
     nas.script()
     said, _ = nas.script(sorted(f.name for f in nas.out.glob("nasby-*.dump"))[-1])
     assert said["state"] == "swapped", said
-    assert nas.sql("SELECT string_agg(key, ' ' ORDER BY key) FROM state") == "move_waiting safety_hold scan_requested theme"
+    assert nas.sql("SELECT string_agg(key, ' ' ORDER BY key) FROM state") == "access_ended_at move_waiting safety_hold scan_requested theme"
 
 
 def _page(name):

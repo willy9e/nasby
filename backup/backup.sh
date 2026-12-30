@@ -183,6 +183,61 @@ SELECT format('SELECT setval(%L, %s)', format('%I.%I', s.schemaname, s.sequencen
 SQL
 )
 
+# A backup remembers who was signed in and what was open on its day. Before database $1 takes Nasby's place
+# (restored, or gone back to), whatever has ended since stays ended: everyone signs in again, and notifications,
+# phones' keys and assistants' keys (by access_ended_at, as after a new password) go with that. A phone's key
+# that's been removed leaves no trace, so none of them stays.
+# Share and upload links that are off in the database that's there now are turned off in $1 as well. Their
+# names are kept in it too: the next backup put back may have one that this one has never heard of. When what's
+# there now can't be read (which can be why somebody restores), every link is turned off.
+# Returns 1 when it couldn't be done, and then the two mustn't change places.
+end_access() (
+  export PGCONNECT_TIMEOUT=10 PGOPTIONS="-c statement_timeout=10s"
+  # As statements for the other one, handed over on stdin: others on the NAS can read a program's arguments
+  off=$(psql -d "$PGDATABASE" -qAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT format($q$SELECT format('INSERT INTO links_off VALUES (%%L, %%L);', token, revoked_at) FROM %I WHERE revoked_at IS NOT NULL$q$, t)
+  FROM unnest(ARRAY['shares', 'upload_links']) t WHERE to_regclass(t) IS NOT NULL \gexec
+SELECT $q$SELECT format('INSERT INTO links_off VALUES (%L, %L);', e.key, e.value) FROM state s, json_each_text(s.value::json) e WHERE s.key = 'links_off'$q$
+  WHERE to_regclass('state') IS NOT NULL \gexec
+SQL
+  ) || {
+    echo "Couldn't read which links are turned off, so every share and upload link is turned off. The restore goes on." >&2
+    off="SET nasby.all_links_off = 'on';"
+  }
+  {
+    cat <<'SQL'
+BEGIN;
+CREATE TEMP TABLE links_off (token text, at timestamptz) ON COMMIT DROP;
+SQL
+    printf '%s\n' "$off"
+    cat <<'SQL'
+DO $end$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['push_devices', 'sessions', 'device_keys'] LOOP
+    IF to_regclass(t) IS NOT NULL THEN EXECUTE format('DELETE FROM %I', t); END IF;
+  END LOOP;
+  IF to_regclass('state') IS NOT NULL THEN
+    INSERT INTO links_off SELECT e.key, e.value::timestamptz FROM state s, json_each_text(s.value::json) e WHERE s.key = 'links_off';
+    INSERT INTO state (key, value) SELECT 'links_off', json_object_agg(token, at)::text
+      FROM (SELECT token, max(at) AS at FROM links_off GROUP BY token) l HAVING count(*) > 0
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+    INSERT INTO state (key, value) VALUES ('access_ended_at', clock_timestamp()::text)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  END IF;
+  FOREACH t IN ARRAY ARRAY['shares', 'upload_links'] LOOP
+    IF to_regclass(t) IS NULL THEN CONTINUE; END IF;
+    EXECUTE format('UPDATE %I s SET revoked_at = l.at FROM links_off l WHERE s.token = l.token AND s.revoked_at IS NULL', t);
+    IF current_setting('nasby.all_links_off', true) = 'on' THEN
+      EXECUTE format('UPDATE %I SET revoked_at = now() WHERE revoked_at IS NULL', t);
+    END IF;
+  END LOOP;
+END $end$;
+COMMIT;
+SQL
+  } | psql -d "$1" -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log"
+)
+
 # The names the databases go by around a restore: what came out of the backup, what was here before it (kept,
 # so "undo" can bring it back), and what had been kept until then.
 new="${PGDATABASE:-}_restoring"; before="${PGDATABASE:-}_before_restore"; older="${PGDATABASE:-}_older"
@@ -219,7 +274,7 @@ swap() {  # swap DATABASE restore|undo [ITEMS]
   # Without that number nobody could tell afterwards whether they have changed places, so then they don't
   if note "$coming" "$2" "${3:-0}" 2> "$ST/restore.log" && [ "$coming" != 0 ]; then
     count_on "$1" || echo "Couldn't carry over which numbers are in use, so new files may be given some that others had. The restore goes on." >&2
-    psql -d postgres -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log" <<SQL
+    end_access "$1" && psql -d postgres -qAt -v ON_ERROR_STOP=1 > /dev/null 2>> "$ST/restore.log" <<SQL
 SET client_min_messages TO warning;
 DROP DATABASE IF EXISTS "$older" WITH (FORCE);
 ALTER DATABASE "$PGDATABASE" WITH ALLOW_CONNECTIONS false;

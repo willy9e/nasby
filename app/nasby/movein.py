@@ -5,6 +5,7 @@ albums, people, accounts, settings, reminders, history), but not your files, whi
 yourself with the folders kept as they are. On the new NAS you give Nasby that file. The backup
 container restores it next to the empty database and then swaps the two (backup/backup.sh restore),
 so a file that doesn't restore changes nothing.
+Whatever let anybody in ends then: sign-ins, phones' and assistants' keys, and links turned off since stay off.
 
 After that Nasby waits (move_waiting). It compares the restored index with what's on this NAS,
 folder by folder, and lets you say where a folder is now if it's somewhere else. Only when you say
