@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.42.0 - 2026-12-29
+
 - Nasby has a privacy policy: what stays with you, and what goes to others and when. It's linked in Settings, in Your account, in the iPhone app's Settings under About, and stands at [nasby.app/privacy](https://nasby.app/privacy).
 
 ## 0.41.1 - 2026-12-29
