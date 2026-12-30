@@ -62,6 +62,7 @@ from . import (
     player,
     prefs,
     public,
+    push,
     reader,
     rename,
     reset,
@@ -127,6 +128,7 @@ app.include_router(recycle.router)
 app.include_router(updates.router)
 app.include_router(backups.router)
 app.include_router(connections.router)
+app.include_router(push.router)
 app.include_router(health.router)
 app.include_router(rename.router)
 app.include_router(music.router)
@@ -215,6 +217,8 @@ ACTIVITY = [(m, _re.compile(p), k, d) for m, p, k, d in (
     ("POST", r"^/api/backups/run$", "system", "Started a backup"),
     ("POST", r"^/api/backups/verify$", "system", "Started a restore check"),
     ("POST", r"^/api/music/organize$", "system", "Looked for where music belongs"),
+    ("POST", r"^/api/push$", "settings", "Turned on notifications on a device"),
+    ("DELETE", r"^/api/push/\d+$", "settings", "Removed a device from notifications"),
 )]
 
 
@@ -241,7 +245,7 @@ def _mind_reader() -> None:
 
 
 # What a page sends by itself while you watch or listen: no reason for the background loops to look again
-NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck")
+NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push")
 # What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
 # photo search has got (the last three) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",
@@ -258,7 +262,7 @@ WATCHED = ("/api/ai", "/api/ai/pull", "/api/analytics", "/api/apps", "/api/backu
 BY_ITSELF = "x-nasby-by-itself"
 # Of what a page sends by itself, what moves, removes or marks no file: the Map's kept list stays good
 # through these (memo.touched). Ask isn't among them: what it's asked to do can move files.
-NO_TOUCH = ("/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs")
+NO_TOUCH = ("/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/push")
 
 
 def _asked_by_itself(request, path):

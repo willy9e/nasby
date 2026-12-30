@@ -90,6 +90,9 @@ TABLE: list[tuple[str, str, Need]] = [
     # an account's own things
     ("GET", r"/api/unpack/[^/]+", _ALL),                  # an unpacking it started: to anybody else it isn't there (archives.py)
     ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
+    ("GET", r"/api/push", _ALL),                          # one's own devices that get notifications (push.py)
+    ("POST", r"/api/push(/test)?", _ALL),
+    ("DELETE", r"/api/push/\d+", _ALL),
     ("GET", r"/api/me/sessions", _ALL),
     ("PUT", r"/api/me", _ALL),
     ("POST", r"/api/me/sessions/[^/]+/end", _ALL),

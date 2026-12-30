@@ -47,6 +47,8 @@ def init():
         for key in ("calendar_token", "ha_token"):
             conn.execute("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                          (key, Jsonb(secrets.token_urlsafe(24))))
+        from . import push
+        push.keep_vapid(conn)           # the key pair for notifications in the browser (created once)
         # The update source used to be a web setting; it's .env-only now, so drop any saved value
         conn.execute("DELETE FROM settings WHERE key IN ('update_repo', 'update_branch')")
         conn.execute("DELETE FROM state WHERE key = 'ollama_ok'")          # called ai_ok since 0.23.1

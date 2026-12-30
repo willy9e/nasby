@@ -257,6 +257,7 @@ BACKUP_WARN_DAYS = int(env("BACKUP_WARN_DAYS", "3"))             # a backup olde
 # ---- connections
 NASBY_URL = env("NASBY_URL", env("HUB_URL", "")).rstrip("/")              # the address you open Nasby at (for links in alerts)
 SHARE_URL = env("SHARE_URL", "")                # a public address for shared links only (public.py)
+PUSH_RELAY = env("PUSH_RELAY", "https://push.nasby.app")      # passes the iPhone app's notifications to Apple; "" = none
 # Notifications: off | ntfy | pushover | telegram | webhook
 NOTIFY_PROVIDER = env("NOTIFY_PROVIDER", "off")
 NOTIFY_URL = env("NOTIFY_URL", "")                  # ntfy topic URL (https://ntfy.sh/your-topic) or a webhook URL
@@ -334,8 +335,8 @@ def _url(v):
 
 
 UPDATE_CHECK = _update_freq(UPDATE_CHECK)
-OLLAMA_URL, IMMICH_URL, IMMICH_PUBLIC_URL, NASBY_URL, TRANSCRIBE_URL, SHARE_URL = map(
-    _url, (OLLAMA_URL, IMMICH_URL, IMMICH_PUBLIC_URL, NASBY_URL, TRANSCRIBE_URL, SHARE_URL))
+OLLAMA_URL, IMMICH_URL, IMMICH_PUBLIC_URL, NASBY_URL, TRANSCRIBE_URL, SHARE_URL, PUSH_RELAY = map(
+    _url, (OLLAMA_URL, IMMICH_URL, IMMICH_PUBLIC_URL, NASBY_URL, TRANSCRIBE_URL, SHARE_URL, PUSH_RELAY))
 NOTIFY_URL, NTFY_URL = _whole(NOTIFY_URL), _whole(NTFY_URL)          # a slash at the end of one of these may belong to it
 
 def _bad():
@@ -488,6 +489,7 @@ SETTINGS = {
     "backup_warn_days": ("BACKUP_WARN_DAYS", lambda v: max(1, min(90, int(v))), False),
     "nasby_url": ("NASBY_URL", _url, False),
     "share_url": ("SHARE_URL", _url, False),
+    "push_relay": ("PUSH_RELAY", _url, False),
     "notify_provider": ("NOTIFY_PROVIDER", lambda v: v if v in ("off", "ntfy", "pushover", "telegram", "webhook") else "off", False),
     "notify_url": ("NOTIFY_URL", _whole, False),
     "notify_token": ("NOTIFY_TOKEN", str, True),

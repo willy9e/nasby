@@ -953,3 +953,21 @@ CREATE TABLE IF NOT EXISTS folder_numbers (
     path  TEXT NOT NULL UNIQUE,
     ino   NUMERIC NOT NULL
 );
+
+-- ---- notifications in the browser and the app (push.py). A device goes with the session it was registered with, so it
+-- gets nothing after a sign-out, a changed role or a removed account ----
+CREATE TABLE IF NOT EXISTS push_devices (
+    id BIGSERIAL PRIMARY KEY,
+    who TEXT NOT NULL,                 -- 'owner' or 'user:<id>'
+    kind TEXT NOT NULL,                -- 'web' or 'apns'
+    name TEXT NOT NULL DEFAULT '',     -- "Safari on Mac", "iPhone": made by the server from the User-Agent, at most 80 letters
+    endpoint TEXT NOT NULL UNIQUE,     -- web: the push service's URL; apns: the device token, hex
+    p256dh TEXT, auth TEXT,            -- web: the browser's keys, base64url
+    key TEXT,                          -- apns: 32 bytes, base64, AES-256-GCM
+    env TEXT,                          -- apns: 'production' or 'sandbox'
+    session TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_ok TIMESTAMPTZ, last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS push_devices_who ON push_devices (who);
+CREATE INDEX IF NOT EXISTS push_devices_session ON push_devices (session);
