@@ -40,6 +40,14 @@ struct BrowseView: View {
     @State private var problem: String?
     @State private var adding: Adding?
     @State private var moving: Naming?
+    #if os(macOS)
+    /// A file dragged onto a folder, until the question about it is answered.
+    @State private var dropped: Dropped?
+    private struct Dropped {
+        var item: Item
+        var folder: String
+    }
+    #endif
     @State private var prefs = Prefs.shared
     @State private var width: CGFloat = 0
     /// Files are being selected: a tap picks a file, and the bar of what to do with them is up.
@@ -222,6 +230,11 @@ struct BrowseView: View {
                             trashPicked: { trashingPicked = true },
                             newFolder: powersHere.adds ? { newName = ""; naming = .newFolder } : nil,
                             upload: powersHere.adds ? { adding = .files } : nil))
+        .modifier(MacDropTarget(send: powersHere.adds ? { MacDrop.send($0, to: path, with: session) } : nil))
+        .confirmationDialog(dropped.map { "Move “\($0.item.name)” to “\(FilesExtra.name($0.folder))”?" } ?? "",
+                            isPresented: Binding(get: { dropped != nil }, set: { if !$0 { dropped = nil } }), titleVisibility: .visible, presenting: dropped) { one in
+            Button("Move") { Task { await move(.file(one.item), to: one.folder) } }
+        }
         #endif
         .padding(.trailing, isSplit ? whole - SideFile.listWidth(in: whole) : 0)
         .accessibilityHidden(isCovered)
@@ -557,9 +570,13 @@ struct BrowseView: View {
             .accessibilityAddTraits(beside?.id == item.id ? .isSelected : [])
             #else
             MacFileRow(item: item, isOpen: beside?.id == item.id) { rowFace(item) }
+                .macDrags(item)
             #endif
         } else {
             NavigationLink(value: Route.item(item)) { rowFace(item) }
+                #if os(macOS)
+                .macDrags(item)
+                #endif
         }
     }
 
@@ -699,7 +716,12 @@ struct BrowseView: View {
         let rows = stride(from: 0, to: all.count, by: per).map { FolderRow(id: .folders(group.id, $0), folders: all[$0..<min($0 + per, all.count)]) }
         return ForEach(rows) { row in
             HStack(alignment: .top, spacing: 10) {
-                ForEach(row.folders, id: \.name.onDisk) { folder in folderTile(folder) }
+                ForEach(row.folders, id: \.name.onDisk) { folder in
+                    folderTile(folder)
+                        #if os(macOS)
+                        .modifier(takes(folder))
+                        #endif
+                }
                 ForEach(0..<(per - row.folders.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -709,6 +731,21 @@ struct BrowseView: View {
             .modifier(StepsBack(away: selecting))
         }
     }
+
+    #if os(macOS)
+    /// What can be dropped on a folder's tile: files from outside, and one of the files listed here.
+    private func takes(_ folder: BrowseFolder) -> MacDropTarget {
+        let full = join(folder.name)
+        let adds = folder.locked != true && !selecting && session.config?.me.mayAdd(to: full) != false
+        return MacDropTarget(
+            send: adds ? { MacDrop.send($0, to: full, with: session) } : nil,
+            move: adds ? { id in
+                if let item = files.first(where: { $0.id == id }), !isOnItsWay(id), session.may(.organize, at: [item.path]) {
+                    dropped = Dropped(item: item, folder: full)
+                }
+            } : nil)
+    }
+    #endif
 
     private struct FolderRow: Identifiable {
         var id: Spot
@@ -821,6 +858,9 @@ struct BrowseView: View {
                     }
                         .buttonStyle(.plain)
                         .modifier(StepsBack(away: away))
+                        #if os(macOS)
+                        .macDrags(item)
+                        #endif
                         .contextMenu { if !away { fileMenu(item) } }
                         .modifier(TrashQuestion(what: .file(item), trashing: $trashing, trash: trash))
                 }

@@ -92,6 +92,8 @@ struct MacSidebar: View {
 
     private func item(_ item: MenuItem) -> some View {
         row(SidePlace(item), item.title, item.icon, count: item.page.map { MenuCounts.shared.count($0, in: session) } ?? 0)
+            .modifier(MacDropTarget(send: item.page == .files && session.placeToAdd(session.config?.inbox ?? "your NAS") != nil
+                                    ? { MacDrop.send($0, to: session.ownPlaceToAdd, with: session) } : nil, corner: 6))
     }
 
     /// An account that's kept to some folders gets none, as on the web; without any there's no heading.

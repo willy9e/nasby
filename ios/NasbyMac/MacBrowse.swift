@@ -24,7 +24,7 @@ struct MacBrowse: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.fileClicks, FileClicks(click: click, open: open))
+            .environment(\.fileClicks, FileClicks(click: click, open: open, drag: { MacDrop.provider(for: $0, in: folder, session: session) }))
             .focusable()
             .focusEffectDisabled()
             .focused($hasKeys)
@@ -135,6 +135,7 @@ struct MacBrowse: ViewModifier {
 struct FileClicks {
     var click: @MainActor (Item) -> Void
     var open: @MainActor (Item) -> Void
+    var drag: @MainActor (Item) -> NSItemProvider
 }
 
 extension EnvironmentValues {

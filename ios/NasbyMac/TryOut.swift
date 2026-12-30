@@ -38,6 +38,7 @@ enum TryOut {
 
     static func run(_ session: Session) async {
         guard name != nil else { return }
+        dropping = session
         let look = Theme.shared.mode
         if let mode = word("look").flatMap(Theme.Mode.init(rawValue:)) { Theme.shared.mode = mode }
         let window = NSApplication.shared.windows.first { $0.isVisible }
@@ -79,7 +80,12 @@ enum TryOut {
         for key in keys {
             guard let window else { return }
             let sheet = window.attachedSheet
-            if key == "menus" {
+            if key.hasPrefix("drop:") {
+                await drop(String(key.dropFirst(5)))
+                try? await Task.sleep(for: .seconds(2))
+                say("TryOut: dropped, \(MacDrop.shared.problem ?? "no problem")")
+                continue
+            } else if key == "menus" {
                 say("TryOut: menus: \(menus())")
                 continue
             } else if key.hasPrefix("do:") {
@@ -161,6 +167,14 @@ enum TryOut {
         }
         say("TryOut: no menu item \(title)")
     }
+
+    /// A file or folder from the app's own temporary folder, dropped on the folder of `-folder` as one from the Finder is.
+    private static func drop(_ name: String) async {
+        guard let session = dropping else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        MacDrop.send(await MacDrop.urls(in: [NSItemProvider(object: url as NSURL)]), to: folder, with: session)
+    }
+    private static var dropping: Session?
 
     private static func button(_ title: String, in view: NSView) -> NSButton? {
         if let button = view as? NSButton, button.title == title { return button }

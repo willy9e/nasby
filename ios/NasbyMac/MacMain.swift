@@ -49,6 +49,7 @@ struct MainView: View {
         .environment(\.verticalSizeClass, .regular)
         .background { ViewFinder(spot: spot).accessibilityHidden(true) }
         .problem($session.optionTrouble)
+        .problem(Bindable(MacDrop.shared).problem)
         .problem($menu.problem)
         .said($menu.said)
         .task { await MenuCounts.shared.follow(session, tabs: [.review, .due]) }
