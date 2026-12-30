@@ -619,3 +619,13 @@ def test_the_privacy_policy_is_open_to_everybody_and_needs_nothing_else(cl):
     assert "privacy@nasby.app" in r.text and "Draft" not in r.text
     assert not re.search(r"<(script|link|img|iframe)\b|\bsrc=|url\((?!#)|@import", r.text)
     assert "/static/privacy.html" in _page("settings.ts") and "${PRIVACY}" in _page("accounts-page.ts")
+
+
+def test_sign_out_in_the_app_reacts_on_its_whole_row():
+    """The app takes its lists apart for the columns, and a row loses there what iOS gives it: that it reacts beyond its words. The
+    app's own tests can't tap, so this looks for what gives it back, on the row that Settings and Your account both have."""
+    app = pathlib.Path(ROOT) / "ios/Nasby"
+    row = (app / "Parts/SigningOut.swift").read_text(encoding="utf-8").split("struct SignOutRow: View", 1)[1]
+    assert "\n        .wholeRow()\n" in row
+    for page in ("SettingsView", "MyAccountView"):
+        assert "SignOutRow(signingOut: signingOut)" in (app / f"Screens/{page}.swift").read_text(encoding="utf-8"), page
