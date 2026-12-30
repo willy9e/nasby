@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- Nasby is the only name left, in the code, the apps, the README and on GitHub, where it's at github.com/willy9e/nasby now. Updating works as before.
+- Recovery codes for two-step sign-in that were made before 29 December 2026 no longer work. Make new ones in Settings → Accounts.
+- Only backups called `nasby-<date>.dump` are listed, cleaned up and restored. Older ones under another name stay in the backup folder until you delete them.
+
 ## 0.44.2 - 2026-12-30
 
 ### Repaired
@@ -55,7 +59,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## 0.41.0 - 2026-12-29
 
-- An install from before 0.40.0 can get the new name too: Settings → Updates → Rename Nasby's folder, on the web and in the iPhone and iPad app. Its folder, containers and database are then called nasby, with everything in them. A backup is made first, Nasby is away for about a minute, and if anything goes wrong it all goes back to how it was.
+- An older install can have its folder, containers and database renamed to nasby, from Settings → Updates.
 
 ## 0.40.2 - 2026-12-29
 
@@ -87,12 +91,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## 0.40.0 - 2026-12-29
 
 ### Nasby's own name, everywhere
-- What Nasby makes on your NAS now carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`. Backups and settings from before are still found, cleaned up and restored.
+- What Nasby makes on your NAS now carries its name: backups are called `nasby-<date>.dump`, earlier versions of documents are in `.nasby-versions`, and the settings in `.env` start with `NASBY_`.
 - You don't have to do anything when you update. You stay signed in, and each browser keeps its colors, recent searches and offline files.
-- A new install is called nasby: its folder, containers and database. One that's there already updates as before, in its onenas folder.
+- A new install is called nasby: its folder, containers and database.
 - Installing needs Docker Compose 2.3 or newer, and says so when yours is older.
 - For scripts of your own: a forgotten password is reset with `python -m nasby.reset_password` in the `web` container.
-- The iPhone app knows both names, so it works with this version and with older ones.
 
 ### Also new
 - With iOS's Button Shapes on, the iPhone app's buttons and menus fit the rows and pages they stand on, and "Save" and "Done" in the bar have room round the word.
@@ -134,9 +137,6 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### iPhone app
 - There is now a native iPhone app for Nasby, built from `ios/` with Xcode. It isn't in the App Store yet.
 - It offers what your account may do, and can manage accounts, look inside compressed files and unpack them, and share links.
-
-### A new name
-- OneNAS is now called **Nasby**. Updating keeps everything as it is: nothing to move, nobody is signed out, and older backups and settings files still load. Folders, files and settings on the NAS keep their old `onenas` names.
 
 ### For apps
 - An app can save a changed file over the original. The original is kept as an earlier version, and nothing is written if the file changed on the NAS meanwhile.
@@ -304,7 +304,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
   minute after its first start. The files of an added volume are found again when you copied them into the main folder.
 - **Your files off-site keeps its copy when a chosen folder comes up empty**, as an encrypted one does that isn't
   unlocked, or one whose disk isn't there. The page says so. And the folder in the bucket is the one you typed: copies
-  always went to "onenas".
+  always went to "nasby".
 - **Tags, albums and people stay with a file** that you put back from the Trash, or take back with Undo, after its
   folder got other capitals on a drive that takes capitals and small letters for the same. So they do when it's renamed
   or moved by way of a link to the top of the NAS.
@@ -643,7 +643,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
 
 ### Added
 - Install Nasby by pasting one YAML file into your NAS's Docker app (UGREEN, Synology, Portainer…), without
-  SSH: `onenas-install.yml`, explained in the README under Install.
+  SSH: `nasby-install.yml`, explained in the README under Install.
 - Shipping labels are recognized: UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and about
   thirty more. A label gets a clear title, who it's from and to, its tracking number, and tags for the carrier
   and the addresses. Labels already on the NAS are gone over once; details you edited yourself stay.
@@ -1013,11 +1013,11 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   offline files and the phone app work there); Cloudflare Tunnel and Pangolin give it a public one on your
   own domain, for share links that work for everyone. The public ones need two-step sign-in on. The page
   shows what's left to do at each step, your connected devices, and a code to scan with your phone.
-- `ONENAS_TRUSTED_PROXIES` in `.env`, for people with a reverse proxy of their own.
+- `NASBY_TRUSTED_PROXIES` in `.env`, for people with a reverse proxy of their own.
 
 ### Fixed
 - Five wrong passwords from one person no longer lock out everyone who comes in through the same proxy, and
-  the activity log shows each visitor's own address (with the add-on, or `ONENAS_TRUSTED_PROXIES` set).
+  the activity log shows each visitor's own address (with the add-on, or `NASBY_TRUSTED_PROXIES` set).
 - Apps: the lines between rows break no more, the columns line up from one app to the next, long image
   names are shortened (the whole name is in the tooltip), and memory is written like other sizes.
 - When an update of Nasby came with a newer container for an add-on (the Document editor's), the NAS kept
@@ -1335,7 +1335,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   (a failing disk, cable or memory). It's reported on Status and Home and as an alert, with the
   good copy offered back when Nasby kept one.
 - Earlier versions of documents: a copy of each version of PDFs and Office documents (up to
-  25 MB; the newest 10 per file) in `.onenas-versions` on your NAS folder, stored once per
+  25 MB; the newest 10 per file) in `.nasby-versions` on your NAS folder, stored once per
   content. Open or put back a version from the file's details. Settings → Backups.
 
 ## 0.11.1 - 2026-12-21
@@ -1410,7 +1410,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   toward the sign-in lockout. With two-step sign-in on, a reset also needs the authenticator app
   or a recovery code. A reset signs out every browser and sends an email and a phone alert.
 - Reset the password on the NAS itself, without email:
-  `docker compose exec web python -m onenas.reset_password` (also turns off two-step sign-in).
+  `docker compose exec web python -m nasby.reset_password` (also turns off two-step sign-in).
 
 ### Changed
 - The password moved from Settings → General to Settings → Security, with its own Change
@@ -1460,7 +1460,7 @@ What matters most comes first, then the rest by page. The Updates page doesn't s
   (mail, Immich, GitHub, calendar and Home Assistant links) are left out unless you choose to
   include them, and then they're encrypted with a passphrase you pick. The sign-in password and
   two-step secret are never in it. Loading one needs your Nasby password.
-- Every backup now keeps a settings file too (`onenas-<date>.settings.json`, without passwords and
+- Every backup now keeps a settings file too (`nasby-<date>.settings.json`, without passwords and
   keys), next to the database backup.
 
 ## 0.6.0 - 2026-12-21
@@ -1639,6 +1639,6 @@ First public release.
 - Security: a password is required from the first page of setup, sign-ins are kept on the server
   with a lockout after wrong guesses, and changes can only come from Nasby's own page. The update
   source can only be set in `.env`.
-- Everything is called OneNAS now: the code (`onenas`), the database and the `ONENAS_*` settings in
+- Everything is called Nasby now: the code (`nasby`), the database and the `NASBY_*` settings in
   `.env`. A test install from before this release is converted when `install.sh` runs, and keeps its data. Settings > Updates no longer shows
   the last update of the old version.
