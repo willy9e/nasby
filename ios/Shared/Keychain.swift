@@ -4,8 +4,16 @@ import Security
 /// Small secrets (the session's token, the device key), kept in the Keychain.
 /// Once the extensions exist, `group` is the Keychain group they share with the app.
 struct Keychain: Sendable {
-    var service = "app.nasby"
+    var service = Keychain.usual
     var group: String?
+
+    #if os(macOS)
+    /// While the tests run on a Mac, never the Mac's own sign-in: macOS asks its owner for a password before a
+    /// rebuilt app may read it, and the tests wait behind the question.
+    static let usual = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ? "app.nasby.tests" : "app.nasby"
+    #else
+    static let usual = "app.nasby"
+    #endif
 
     func set(_ value: String?, for key: String) {
         var q = query(key)
