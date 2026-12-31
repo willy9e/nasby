@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.46.0 - 2026-12-30
+
 ### New
 - A photo or video opens full screen with its details beside it: zoom, swipe, a strip of neighbors, Live Photos, a slideshow, and Move to Trash with Undo. It's the same in albums, on a person's page and in Photos.
 - A video this browser can't play itself (often HEVC from an iPhone) is converted and plays in place, in the viewer and in Browse's and Search's file panel.
