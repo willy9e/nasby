@@ -5,7 +5,7 @@ import { render } from "./router";
 import { toSignIn } from "./signed-out";
 
 // A restore, and going back, ends what let anybody in (backup/backup.sh): said before and after
-const ENDS = "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again.";
+const ENDS = "Everyone has to sign in again, on every device. Shortcuts that send files from a phone, and assistants, have to be added again. Signing in with another service has to be set up again.";
 
 let mv: MoveState | null = null, timer: ReturnType<typeof setTimeout> | undefined, telling = false;
 export const loadMove = async () => { mv = await api<MoveState>("/api/move").catch(() => null); };

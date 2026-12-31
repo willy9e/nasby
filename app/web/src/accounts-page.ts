@@ -1,6 +1,6 @@
 // Settings → Accounts: you, everybody else who can sign in, and one person's page. And "Your account", the page of
 // one's own for everybody who doesn't run Nasby.
-import type { Account, Me, SignIn } from "./api-types";
+import type { Account, Me, PasswordChanged, SignIn } from "./api-types";
 import type { PasskeyState, ResetSetup, SecurityState } from "./state";
 import type { Actions } from "./types";
 import { hasAddon } from "./addons";
@@ -269,8 +269,10 @@ export const actions = {
   },
   mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too." : "Your other browsers are signed out."}</p>`, "Change password", async f => {
     const pw = twice(f), owner = need(mine).me.owner;
-    await api(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
-    toast(owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.", 4000); void signedInAnew(); await mineAgain(); }); },
+    const { disconnected } = await api<PasswordChanged>(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
+    const said = owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.";
+    toast(disconnected ? `${said} ${disconnected} is disconnected; connect it again if you want to.` : said, disconnected ? 7000 : 4000); void signedInAnew();
+    await (disconnected ? signinAgain() : mineAgain()); }); },
   me2fa: () => guard(async () => {
     const pw = await askPassword("Turn on two-step sign-in"); if (!pw) return;
     const here = sameAddress("over"), r = await api<{ qr: string; secret: string }>("/api/me/2fa/start", { method: "POST", body: { password: pw } });

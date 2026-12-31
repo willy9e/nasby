@@ -1184,7 +1184,7 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
 
 /* Signing in with another service: the ways in on the sign-in page, one under another, and the owner's setup box */
 #f .full{display:flex;width:100%;min-height:44px;justify-content:center;align-items:center;white-space:normal;text-align:center}
-#f .full[hidden],.or[hidden]{display:none}#f .full+.full{margin-top:8px}
+#f .full[hidden],.or[hidden]{display:none}#f .doorlink:not(:has(a:not([hidden]))){display:none}#f .full+.full{margin-top:8px}
 .or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:var(--t-m);margin:16px 0}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .signcopy{display:flex;gap:8px;align-items:center}.signcopy code{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--field);border-radius:var(--r-m);padding:9px 13px}.signcopy button{flex:none}
 @media (pointer:coarse){.signbox button,.signbox input{min-height:44px}#f input{min-height:44px}#f .doorlink a:not([hidden]){display:inline-block;padding:12px 10px;margin:-12px 0}}
