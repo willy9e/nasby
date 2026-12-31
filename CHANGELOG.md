@@ -12,6 +12,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### Repaired
 - One two-step code or recovery code of the owner's lets one browser in, also when several try it at the same moment.
+- The Map opens faster with thousands of photos on it, the first time after files have changed.
 - After resetting the owner's password on the NAS itself, the old one is refused at once, and the new one works at once. It could take ten seconds.
 
 ## 0.49.0 - 2026-12-31

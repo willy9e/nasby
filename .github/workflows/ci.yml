@@ -98,6 +98,7 @@ jobs:
           DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby
           NASBY_TESTS: "1"
           DATA_ROOT: /tmp/bench-nas
+          PGOPTIONS: -c jit=off       # as in docker-compose.yml: else it times Postgres compiling the questions, which no NAS does
         run: mkdir -p /tmp/bench-nas && python tests/bench.py 20000 --check
 
   test:
