@@ -34,10 +34,10 @@ def main():
             had_2fa = bool(config.AUTH.get("totp"))
             _save(c, "totp_secret", "")
             _save(c, "totp_recovery", [])
-            _reload(c)
             was = auth.end_all_sessions(c)
             c.execute("INSERT INTO activity (kind, detail) VALUES ('security', %s)",
                       ("Reset the password on the NAS" + ("; two-step sign-in turned off" if had_2fa else "") + (f"; {was} disconnected" if was else ""),))
+        _reload(c)
     print("Done. Every browser was signed out" + (f", your account at {was} is no longer connected" if was else "") + (", and two-step sign-in is off: turn it on again in Settings → Accounts." if had_2fa else "."))
 
 

@@ -851,12 +851,12 @@ def test_what_the_database_says_of_the_codes_counts(on, there, no_two_steps_left
 
 
 # ---------------------------------------------------------------- a new password
-def _reset_by_mail(_):
+def _reset_by_mail(new="New-Good-Pass-88"):
     from nasby import db, reset
     code, rec = reset._new_code()
     with db.connect() as c:
         db.set_state(c, "reset_code", json.dumps(rec))
-    return browser().post("/api/reset/finish", json={"code": code, "password": "New-Good-Pass-88"})
+    return browser().post("/api/reset/finish", json={"code": code, "password": new})
 
 
 def _reset_on_the_nas(monkeypatch):
@@ -867,7 +867,7 @@ def _reset_on_the_nas(monkeypatch):
 
 NEW_PW = {
     "the owner's": lambda own, _: own.post("/api/settings/password", json={"current_password": TEST_PASSWORD, "password": "New-Good-Pass-88"}),
-    "the owner's, by email": lambda own, _: _reset_by_mail(own),
+    "the owner's, by email": lambda own, _: _reset_by_mail(),
     "the owner's, on the NAS": lambda own, m: _reset_on_the_nas(m),
 }
 
@@ -992,8 +992,13 @@ def _asked(there, sub="7", app=None):
     return b, where(b.get(there.allow(where(b.get(f"/api/signin/go?app={app or s256(PROOF)}")), sub)))
 
 
-def _yes(sheet, allow=True, **headers):
-    return sheet.post("/api/signin/confirm", json={"allow": allow}, headers={"origin": HOME, "sec-fetch-site": "same-origin", **headers})
+def _shown(sheet):
+    """The number of the question that this browser's page shows."""
+    return sheet.get("/api/signin/confirm").json().get("id", "")
+
+
+def _yes(sheet, allow=True, shown=None):
+    return sheet.post("/api/signin/confirm", json={"allow": allow, "id": _shown(sheet) if shown is None else shown}, headers={"origin": HOME, "sec-fetch-site": "same-origin"})
 
 
 def _to_app(there, sub="7"):
@@ -1010,12 +1015,14 @@ def test_the_app_gets_nothing_before_somebody_says_yes(on, there):
     assert to == "/login?signin=app" and me(sheet) is None
     assert not rows("SELECT 1 FROM state WHERE key LIKE 'signin:%%' AND value::jsonb->>'kind' = 'app'")
     for _ in range(2):                            # looking changes nothing
-        assert sheet.get("/api/signin/confirm").json() == {"name": "Ann", "service": "Our door"}
+        q = sheet.get("/api/signin/confirm").json()
+        assert q.pop("id") and q == {"name": "Ann", "service": "Our door"}
     assert browser().get("/api/signin/confirm").json()["signin"] == "old"               # another browser hears nothing
     assert _yes(browser()).json()["signin"] == "old"
+    shown = _shown(sheet)
     r = _yes(sheet)
     assert r.status_code == 200 and r.json()["app"].startswith(CODE_BACK) and me(sheet) is None
-    assert _yes(sheet).json()["signin"] == "old" and sheet.get("/api/signin/confirm").status_code == 401          # once
+    assert _yes(sheet, shown=shown).json()["signin"] == "old" and sheet.get("/api/signin/confirm").status_code == 401          # once
 
 
 def test_yes_is_only_said_on_nasbys_own_page(on, there):
@@ -1023,10 +1030,11 @@ def test_yes_is_only_said_on_nasbys_own_page(on, there):
     for headers in ({}, {"origin": "https://evil.example.com"}, {"origin": "null"}, {"sec-fetch-site": "same-site", "origin": HOME}, {"sec-fetch-site": "cross-site"},
                     {"sec-fetch-site": "none"}, {"origin": "http://testserver.evil.example.com"}):
         assert sheet.post("/api/signin/confirm", json={"allow": True}, headers=headers).status_code == 403, headers
-    for body in ({}, {"allow": "true"}, {"allow": 1}, {"allow": None}):
+    shown = _shown(sheet)
+    for body in ({}, {"allow": "true"}, {"allow": 1, "id": shown}, {"allow": None}):
         assert sheet.post("/api/signin/confirm", json=body, headers={"origin": HOME}).status_code == 400, body
     assert sheet.get("/api/signin/confirm").status_code == 200                          # and nothing was used up by it
-    assert sheet.post("/api/signin/confirm", json={"allow": True}, headers={"origin": HOME}).status_code == 200    # plain http sends no Sec-Fetch-Site
+    assert sheet.post("/api/signin/confirm", json={"allow": True, "id": shown}, headers={"origin": HOME}).status_code == 200    # plain http sends no Sec-Fetch-Site
 
 
 def test_no_is_no(on, there):
@@ -1069,6 +1077,8 @@ def test_an_app_gets_a_code_and_never_the_session(on, there):
 def test_a_code_that_another_app_caught_is_no_use_to_it(on, there, proof):
     code = _to_app(there)[1].removeprefix(CODE_BACK)
     thief = browser()
+    broken = {"Content-Type": "application/json"}          # half a character, which JSON can spell and nothing can store
+    assert thief.post("/api/signin/app", content=b'{"code": "\\ud800", "verifier": "x"}', headers=broken).status_code == 401
     r = thief.post("/api/signin/app", json={"code": code, "verifier": proof})
     assert r.status_code == 401 and me(thief) is None
     assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).status_code == 401       # and the code is burnt
@@ -1109,6 +1119,314 @@ def test_the_app_hears_what_went_wrong_and_takes_the_second_step_in_the_sheet(on
     assert phone.post("/api/signin/app", json={"code": r.json()["app"].removeprefix(CODE_BACK), "verifier": PROOF}).status_code == 200 and me(phone) == "Ann"
     on.delete("/api/signin/service")
     assert where(browser().get(f"/api/signin/go?app={s256(PROOF)}")) == "nasby://signin?error=off"
+
+
+def test_yes_answers_the_question_that_was_shown(on, there):
+    """Another app begins while the first one's question stands: the browser waits for the second one's then."""
+    sheet, _ = _asked(there)
+    shown = _shown(sheet)
+    second = s256("q" * 50)
+    assert where(sheet.get(there.allow(where(sheet.get(f"/api/signin/go?app={second}")), "7"))) == "/login?signin=app"
+    for old in (shown, "", None, 5, [], "x" * 5000):
+        r = sheet.post("/api/signin/confirm", json={"allow": True, "id": old}, headers={"origin": HOME})
+        assert r.status_code == 401 and r.json()["signin"] == "old", old
+        assert sheet.post("/api/signin/confirm", json={"allow": False, "id": old}, headers={"origin": HOME}).status_code == 401
+    assert _shown(sheet) != shown and _yes(sheet).status_code == 200              # the second one's own still can
+
+
+def test_two_that_look_at_once_both_see_it(on, there):
+    sheet, _ = _asked(there)
+    for _ in range(5):
+        assert _at_once(4, lambda i: sheet.get("/api/signin/confirm").status_code) == [200] * 4
+
+
+# ---------------------------------------------------------------- somebody waits, and looks again and again
+@contextlib.contextmanager
+def _looking(there, sub, n=8):
+    """So many ask again and again what their question is, and answer or type a code now and then."""
+    from nasby import auth, oidc
+    oidc._begun.clear()
+    asked, over, bad = [_asked(there, sub)[0] for _ in range(n)], threading.Event(), []
+
+    def look(i):
+        b = asked[i]
+        while not over.is_set():
+            r = b.get("/api/signin/confirm")
+            bad.extend([r.status_code] if r.status_code not in (200, 401) else [])
+            if i % 4 == 3:
+                auth.reset_limits()
+                bad.extend(x for x in [b.post("/api/signin/code", json={"code": "000000"}).status_code] if x not in (401, 429))
+    ts = [threading.Thread(target=look, args=(i,)) for i in range(n)]
+    for t in ts:
+        t.start()
+    time.sleep(0.2)
+    try:
+        yield bad
+    finally:
+        over.set()
+        for t in ts:
+            t.join(20)
+
+
+ENDS = ["her new password", "her new password, by an Admin", "turned off", "what it may do", "signed out everywhere", "disconnected", "one's others", "everybody's others",
+        "the owner's new password", "the owner's, by email", "the owner's, on the NAS", "the service off"]
+
+
+@pytest.mark.parametrize("how", ENDS)
+def test_who_waits_never_makes_a_change_fail(on, there, monkeypatch, how):
+    """What ends somebody's access goes through at once, however many of theirs are looking at a question, and ends them all."""
+    from nasby import auth, reset_password
+    whole = how.startswith("the owner's") or how == "everybody's others"
+    make(on, "Boss", "admin")
+    boss = password("Boss")
+    uid, pw, own = next(a["id"] for a in on.get("/api/accounts").json() if a["name"] == "Ann"), PW, TEST_PASSWORD
+    for i in range(4):
+        new = f"New-Good-Pass-{i}{i}"
+        if not on.get("/api/signin/service").json()["service"]:
+            set_up(on, there)
+        ann = password("Ann", pw)
+        if not ann.get("/api/me/signin").json()["connected"]:
+            assert connect(ann, there, "7", pw) == "connected"
+        with _looking(there, "7") as bad:
+            auth.reset_limits()
+            began = time.monotonic()
+            if how == "the owner's, on the NAS":
+                monkeypatch.setattr(reset_password.getpass, "getpass", lambda *_, new=new: new)
+                reset_password.main()
+            else:
+                r = {"her new password": lambda: ann.post("/api/me/password", json={"current_password": pw, "password": new}),
+                     "her new password, by an Admin": lambda: boss.put(f"/api/accounts/{uid}", json={"password": new}),
+                     "turned off": lambda: on.put(f"/api/accounts/{uid}", json={"disabled": True}),
+                     "what it may do": lambda: on.put(f"/api/accounts/{uid}", json={"level": ("viewer", "editor")[i % 2]}),
+                     "signed out everywhere": lambda: on.post(f"/api/accounts/{uid}/signout"), "disconnected": lambda: ann.delete("/api/me/signin"),
+                     "one's others": lambda: ann.post("/api/me/sessions/others/end"), "everybody's others": lambda: on.post("/api/security/sessions/others/end"),
+                     "the owner's new password": lambda: on.post("/api/settings/password", json={"current_password": own, "password": new}),
+                     "the owner's, by email": lambda: _reset_by_mail(new), "the service off": lambda: on.delete("/api/signin/service")}[how]()
+                assert r.status_code == 200, r.text
+            assert time.monotonic() - began < 5
+            if how not in ("disconnected", "the service off"):
+                assert not rows("SELECT 1 FROM state WHERE key LIKE 'signin:%%'")              # nor does one of them come back while they go on looking
+                time.sleep(0.1)
+                assert not rows("SELECT 1 FROM state WHERE key LIKE 'signin:%%'")
+        assert not bad
+        if how == "turned off":
+            assert on.put(f"/api/accounts/{uid}", json={"disabled": False}).status_code == 200
+        if how.startswith("her new"):
+            pw = new
+        if how.startswith("the owner's"):
+            own, on.cookies = new, password("owner", new).cookies
+    assert whole or me(on) is not None
+
+
+@pytest.mark.parametrize("what", ["looks", "types the code", "says yes", "says no", "hands in the app's code", "comes back from the service", "disconnects"])
+def test_whoever_comes_during_a_change_waits_and_holds_nothing_up(on, there, no_two_steps_left, what):
+    """The change has the person already, and goes on to what waits: whoever has that by then would be waiting for the person."""
+    from nasby import auth, db, oidc
+    uid, ann, b, said = on.get("/api/accounts").json()[0]["id"], password("Ann"), browser(), []
+    if what == "types the code":
+        now, _ = _two_steps("Ann")
+        assert come_in(there, "7", b)[1] == "/login?signin=code"
+        do = lambda: b.post("/api/signin/code", json={"code": now()})  # noqa: E731
+    elif what == "comes back from the service":
+        url = there.allow(where(b.get("/api/signin/go")), "7")
+        do = lambda: b.get(url)  # noqa: E731
+    elif what == "hands in the app's code":
+        code = _to_app(there)[1].removeprefix(CODE_BACK)
+        do = lambda: b.post("/api/signin/app", json={"code": code, "verifier": PROOF})  # noqa: E731
+    elif what == "disconnects":
+        do = lambda: ann.delete("/api/me/signin")  # noqa: E731
+    else:
+        b, _ = _asked(there)
+        shown = _shown(b)
+        do = {"looks": lambda: b.get("/api/signin/confirm"), "says yes": lambda: _yes(b, shown=shown), "says no": lambda: _yes(b, False, shown)}[what]
+    t = threading.Thread(target=lambda: said.append(do()))
+    with db.connect() as c, c.transaction():
+        c.execute("SET LOCAL lock_timeout = '3s'")
+        c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password("New-Good-Pass-88"), uid))
+        t.start()
+        t.join(1)
+        assert bool(said) == (what in ("looks", "says no"))                       # these two wait for nobody
+        oidc.end_connection(c, uid)
+        c.execute("DELETE FROM sessions WHERE user_id = %s", (uid,))
+    t.join(20)
+    assert said[0].status_code == {"looks": 200, "says no": 200, "disconnects": 200, "comes back from the service": 303}.get(what, 401), said[0].text
+    assert me(b) is None and not rows("SELECT 1 FROM sessions WHERE via IS NOT NULL")
+
+
+@pytest.mark.parametrize("how", ["the account, everywhere", "one's others", "everybody's others"])
+def test_signing_out_everywhere_finds_who_is_between_two_steps(on, there, how):
+    """The code was right and the question isn't there yet: it's waited for, and ended with the rest."""
+    from nasby import auth, db, oidc
+    uid, ann, said = on.get("/api/accounts").json()[0]["id"], password("Ann"), []
+    do = {"the account, everywhere": lambda: on.post(f"/api/accounts/{uid}/signout"), "one's others": lambda: ann.post("/api/me/sessions/others/end"),
+          "everybody's others": lambda: on.post("/api/security/sessions/others/end")}[how]
+    t = threading.Thread(target=lambda: said.append(do()))
+    with db.connect() as c, c.transaction():
+        auth.hold(c, uid)
+        t.start()
+        t.join(1)
+        assert not said
+        oidc._remember(c, "question", {"user": uid})
+    t.join(20)
+    assert said[0].status_code == 200, said[0].text
+    assert not rows("SELECT 1 FROM state WHERE starts_with(key, 'signin:')")
+
+
+def test_what_ran_out_is_swept_without_waiting(on, there):
+    """Whoever sweeps would otherwise wait for a change that waits for them."""
+    from nasby import auth, db, oidc
+    rows("INSERT INTO state (key, value) VALUES ('signin:x', '{\"kind\": \"signin\", \"exp\": 1}')")
+    rows("INSERT INTO sessions (token_hash, expires_at) VALUES ('x', now() - interval '1 day')")
+    with db.connect() as a, a.transaction():
+        a.execute("SELECT 1 FROM state WHERE key = 'signin:x' FOR UPDATE")
+        a.execute("SELECT 1 FROM sessions WHERE token_hash = 'x' FOR UPDATE")
+        with db.connect() as b:
+            b.execute("SET lock_timeout = '1s'")
+            try:
+                oidc._remember(b, "signin", {})
+                auth.new_session(b)
+            finally:
+                b.execute("RESET lock_timeout")
+    with db.connect() as b:
+        oidc._remember(b, "signin", {})
+        auth.new_session(b)
+    assert not rows("SELECT 1 FROM state WHERE key = 'signin:x'") and not rows("SELECT 1 FROM sessions WHERE token_hash = 'x'")
+
+
+@pytest.mark.parametrize("how", ["changed", "by email", "on the NAS"])
+def test_a_change_that_fails_leaves_the_old_password(on, there, monkeypatch, how):
+    """What this process keeps in mind changes only once the database has it."""
+    from nasby import auth, reset_password
+
+    def no(*_):
+        raise RuntimeError("the database went away")
+    monkeypatch.setattr(auth, "end_all_sessions", no)
+    monkeypatch.setattr(reset_password.getpass, "getpass", lambda *_: "New-Good-Pass-88")
+    with pytest.raises(RuntimeError):
+        {"changed": lambda: on.post("/api/settings/password", json={"current_password": TEST_PASSWORD, "password": "New-Good-Pass-88"}),
+         "by email": _reset_by_mail, "on the NAS": reset_password.main}[how]()
+    auth.reset_limits()
+    from nasby import config
+    assert auth.check_password(TEST_PASSWORD, config.AUTH["hash"])
+    assert browser().post("/api/login", json={"password": "New-Good-Pass-88"}).status_code == 401
+    assert browser().post("/api/login", json={"password": TEST_PASSWORD}).status_code == 200
+
+
+def test_after_a_reset_on_the_nas_the_old_password_is_over_at_once(on, there, no_two_steps_left):
+    """The reset is another process: what this one keeps in mind can be ten seconds old."""
+    from nasby import auth, config
+    now, _ = _two_steps(None)
+    rows("UPDATE settings SET value = to_jsonb(%s::text) WHERE key = 'password_hash'", auth.hash_password("New-Good-Pass-88"))
+    rows("DELETE FROM settings WHERE key IN ('totp_secret', 'totp_recovery')")
+    config._refreshed = time.time()
+    assert browser().post("/api/login", json={"password": TEST_PASSWORD, "code": now()}).status_code == 401
+    assert browser().post("/api/login", json={"password": "New-Good-Pass-88"}).status_code == 200
+
+
+@pytest.mark.parametrize("who", ["Ann", None])
+def test_a_new_password_while_the_old_one_is_being_looked_at(on, there, monkeypatch, who):
+    """It was right as it was typed, and isn't any more as the session would be made."""
+    from nasby import auth
+    real, new, old = auth.check_password, auth.hash_password("New-Good-Pass-88"), PW if who else TEST_PASSWORD
+
+    def then_changed(pw, stored):
+        ok = real(pw, stored)
+        if who:
+            rows("UPDATE users SET pw_hash = %s WHERE name = 'Ann'", new)
+        else:
+            rows("UPDATE settings SET value = to_jsonb(%s::text) WHERE key = 'password_hash'", new)
+        return ok
+    monkeypatch.setattr(auth, "check_password", then_changed)
+    n, b = len(rows("SELECT 1 FROM sessions")), browser()
+    assert b.post("/api/login", json={"name": who or "", "password": old}).status_code == 401 and len(rows("SELECT 1 FROM sessions")) == n
+
+
+# ---------------------------------------------------------------- a password that the version before changed
+@pytest.mark.parametrize("who", ["Ann", None])
+def test_a_password_changed_by_the_version_before_ends_the_connection(on, there, who):
+    """It doesn't know of connections, so it leaves them."""
+    from nasby import auth, config, db
+    sub, b = ("7", password("Ann")) if who else ("1", on)
+    if who is None:
+        assert connect(on, there, "1", TEST_PASSWORD) == "connected"
+    make(on, "Bob")
+    assert connect(password("Bob"), there, "8") == "connected"
+    sheet, _ = _asked(there, sub)
+    new = auth.hash_password("New-Good-Pass-88")
+    if who:
+        rows("UPDATE users SET pw_hash = %s WHERE name = 'Ann'", new)
+    else:
+        rows("UPDATE settings SET value = to_jsonb(%s::text) WHERE key = 'password_hash'", new)
+        config.invalidate()
+    db.init()
+    assert come_in(there, sub)[1] == "/login?signin=unknown" and sheet.get("/api/signin/confirm").status_code == 401
+    assert b.get("/api/me/signin").json()["connected"] is False and me(come_in(there, "8")[0]) == "Bob"
+    assert {a["name"]: a["signin"] for a in on.get("/api/accounts").json()} == {"Ann": who is None, "Bob": True}
+    assert on.get("/api/signin/service").json()["people"] == (1 if who else 2)
+    # and it's no obstacle: the same account there can be connected again, by whoever it is
+    assert connect(b, there, sub, "New-Good-Pass-88") == "connected" and me(come_in(there, sub)[0]) == (who or "")
+    assert new not in json.dumps(rows("SELECT pw FROM signin_links"))
+
+
+# ---------------------------------------------------------------- the browser starts clean only for somebody who just came in
+def test_only_who_just_came_in_starts_the_browser_clean(on, there):
+    """Any website can lead somebody to /login?signin=in. What tells the page is of this one session, which nobody else knows."""
+    def arrived(b, **cookies):
+        b.cookies.update(cookies)
+        return b.get("/api/auth/state").json()["arrived"]
+    ann, (b, _), (other, _) = password("Ann"), come_in(there, "7"), come_in(there, "7")
+    assert not arrived(browser()) and not arrived(ann) and arrived(b)
+    mark = b.cookies["nasby_in"]
+    assert mark not in (b.cookies["nasby_session"],) and not arrived(ann, nasby_in=mark) and not arrived(browser(), nasby_in=mark)      # planted
+    assert arrived(other) and other.cookies["nasby_in"] != mark and not arrived(password("Ann"), nasby_in="1")
+    del b.cookies["nasby_in"]                     # as the page does
+    assert not arrived(b) and me(b) == "Ann"
+
+
+def test_the_marks_cookie(on, there, no_two_steps_left):
+    b = browser()
+    [ck] = [x for x in b.get(there.allow(where(b.get("/api/signin/go")), "7")).headers.get_list("set-cookie") if x.startswith("nasby_in=")]
+    assert "SameSite=strict" in ck and "Max-Age=300" in ck and "Path=/" in ck and "httponly" not in ck.lower() and "Domain" not in ck
+    now, _ = _two_steps("Ann")
+    b, _ = come_in(there, "7")
+    assert "nasby_in" not in b.post("/api/signin/code", json={"code": now()}).headers["set-cookie"]        # that page has asked itself, and knows
+    nas = "https://nas.example.com"
+    own = browser(nas)
+    own.post("/api/login", json={"password": TEST_PASSWORD})
+    rows("UPDATE users SET totp_secret = '' WHERE name = 'Ann'")
+    set_up(own, there, address=nas)
+    x = browser(nas)
+    [ck] = [k for k in x.get(there.allow(where(x.get("/api/signin/go")), "7")).headers.get_list("set-cookie") if "nasby_in=" in k]
+    assert ck.startswith("__Host-nasby_in=") and "Secure" in ck and x.get("/api/auth/state").json()["arrived"] is True
+
+
+# ---------------------------------------------------------------- what another website can't use up
+def test_pictures_and_frames_of_another_site_dont_use_up_the_starts(on, there):
+    from nasby import oidc
+    for head in ({"sec-fetch-mode": "no-cors", "sec-fetch-dest": "image"}, {"sec-fetch-mode": "cors", "sec-fetch-dest": "empty"}, {"sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe"}):
+        for _ in range(oidc.BEGINS):
+            assert browser().get("/api/signin/go", headers=head).status_code == 403
+    assert not oidc._begun and not rows("SELECT 1 FROM state WHERE key LIKE 'signin:%%'")
+    assert where(browser().get("/api/signin/go", headers={"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"})).startswith(there.url)
+
+
+# ---------------------------------------------------------------- what an Admin sees of the owner
+def test_an_admin_isnt_told_that_the_owner_connected(on, there):
+    make(on, "Boss", "admin")
+    connect(on, there, "1", TEST_PASSWORD)
+    on.delete("/api/me/signin")
+    connect(on, there, "1", TEST_PASSWORD)
+    on.post("/api/settings/password", json={"current_password": TEST_PASSWORD, "password": "New-Good-Pass-88"})
+    password("Ann").delete("/api/me/signin")
+    boss = password("Boss")
+
+    def lines(b, q=""):
+        return [(r["who"], r["detail"]) for r in b.get("/api/activity", params={"kind": "security", "q": q, "limit": 500}).json()["rows"]]
+    full, seen = lines(on), lines(boss)
+    assert ("", "Connected Our door for signing in") in full and ("", "Disconnected Our door from signing in") in full
+    assert not [d for w, d in seen if w == "" and "onnected" in d] and ("", "Password changed; every other browser signed out") in seen
+    assert {d for w, d in seen if w == "Ann"} >= {"Connected Our door for signing in", "Disconnected Our door from signing in"}
+    assert not [1 for w, _ in lines(boss, "connected") if w == ""]                         # nor by a search
 
 
 # ---------------------------------------------------------------- where people are sent back to
@@ -1258,6 +1576,52 @@ def test_one_out_there_doesnt_send_nasby_around_at_home():
     for url in ("https://192.168.1.1/x", "https://localhost/x", "https://nas.local/x", "https://127.0.0.1:8080/", "http://auth.example.com/token", "https://auth.example.com\\@evil/", "https://x/\n"):
         assert not oidc._fits(url, out), url
     assert oidc._fits("http://192.168.1.5:9000/token", at_home) and not oidc._fits("http://evil.example.com/token", at_home)
+
+
+@pytest.mark.parametrize("host", ["127.1", "0x7f.1", "2130706433", "0177.0.0.1", "[::ffff:127.0.0.1]", "[::ffff:192.168.1.1]", "10.1", "[fd00::1]"])
+def test_an_address_at_home_in_another_spelling(host):
+    from nasby import oidc
+    assert not oidc._fits(f"https://{host}/x", "https://auth.example.com"), host
+
+
+def test_a_name_that_leads_into_the_home_network(there, monkeypatch):
+    """Judged by where it leads, and what was judged is what's connected to: another answer a moment later changes nothing."""
+    import socket
+
+    from nasby import oidc
+    leads, asked = {}, []
+    real = socket.getaddrinfo
+
+    def look(host, port, *a, **k):
+        host = host.decode() if isinstance(host, bytes) else host
+        if host not in leads:
+            return real(host, port, *a, **k)
+        asked.append(host)
+        ip = leads[host].pop(0) if len(leads[host]) > 1 else leads[host][0]
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 0))]
+    monkeypatch.setattr(socket, "getaddrinfo", look)
+    tried = []
+    monkeypatch.setattr("urllib3.util.connection.create_connection", lambda at, *a, **k: tried.append(at) or (_ for _ in ()).throw(OSError("not in a test")))
+    out = "https://auth.example.com"
+    for ip in ("192.168.1.1", "127.0.0.1", "::1", "fd00::1", "::ffff:10.0.0.1", "100.64.0.1"):
+        leads.update({"auth.example.com": ["93.184.216.34"], "keys.example.net": [ip]})
+        with pytest.raises(oidc.Stop) as e:
+            oidc._ask("https://keys.example.net/k", out)
+        assert e.value.word == "refused" and not tried, ip
+    leads["keys.example.net"] = ["169.254.169.254"]
+    with pytest.raises(oidc.Stop, match="refused"):
+        oidc._ask("https://keys.example.net/k", "http://192.168.1.5")
+    # good as it's judged, at home as it's asked again
+    leads["keys.example.net"], asked[:] = ["93.184.216.35", "192.168.1.1"], []
+    with pytest.raises(oidc.Stop, match="away"):
+        oidc._ask("https://keys.example.net/k", out)
+    assert tried == [("93.184.216.35", 443)] and asked.count("keys.example.net") == 1
+    # a service of one's own that a name out there leads to is at home, and may name others there
+    tried.clear()
+    leads.update({"auth.example.com": ["192.168.1.5"], "keys.example.net": ["192.168.1.5"]})
+    with pytest.raises(oidc.Stop, match="away"):
+        oidc._ask("https://keys.example.net/k", out)
+    assert tried == [("192.168.1.5", 443)]
 
 
 @pytest.mark.parametrize("special, word", [

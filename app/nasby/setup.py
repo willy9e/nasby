@@ -70,7 +70,7 @@ def auth_state(request: Request):
         service = oidc.button(c)
     return {"needs_password": not auth.has_password(), "signed_in": is_authed(request),
             "min_length": auth.MIN_LEN, "accounts": many, "named": named, "passkeys": pk and passkeys.usable(request),
-            "service": service if auth.has_password() else None}
+            "service": service if auth.has_password() else None, "arrived": oidc.arrived(request)}
 
 
 @router.post("/api/setup/password")
@@ -122,11 +122,14 @@ def login(request: Request, response: Response, body: dict = Body(...)):
             owners = accounts.is_owners(c, name)
     if not owners:
         return _login_user(request, response, addr, name, pw, str(body.get("code") or "").strip())
-    if not auth.has_password() or not auth.check_password(pw, config.AUTH["hash"]):
+    with db.connect() as c:
+        stored = auth.owners_hash(c)
+    # (with a name, in the words an account gets, or they'd tell which name is the owner's)
+    no = HTTPException(401, "Wrong name or password" if name and name.lower() != "owner" else "Wrong password")
+    if not auth.has_password() or not auth.check_password(pw, stored):
         auth.failed(addr)
         activity.log("signin_failed", "wrong password", request)
-        # (with a name, in the words an account gets, or they'd tell which name is the owner's)
-        raise HTTPException(401, "Wrong name or password" if name and name.lower() != "owner" else "Wrong password")
+        raise no
     how = "password"
     with db.connect() as c:
         code = str(body.get("code") or "").strip()
@@ -137,9 +140,12 @@ def login(request: Request, response: Response, body: dict = Body(...)):
                 activity.log("signin_failed", "wrong two-step code", request, conn=c)
             return JSONResponse({"detail": wrong, "needs_code": True}, status_code=401)
         how += coded
-        auth.succeeded(addr)
         ip, ag = activity.client(request)
-        token = auth.new_session(c, ip, ag)
+        with c.transaction():
+            if auth.hold(c, None) != stored:     # a new one was set since it was typed
+                raise no
+            token = auth.new_session(c, ip, ag)
+        auth.succeeded(addr)
         activity.log("signin", f"Signed in with {how}", request, conn=c, who="")
     auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
@@ -178,10 +184,13 @@ def _login_user(request, response, addr, name, pw, code):
                 auth.failed(addr)
                 activity.log("signin_failed", "wrong two-step code", request, conn=c, who=u["name"])
             return JSONResponse({"detail": wrong, "needs_code": True}, status_code=401)
-        auth.succeeded(addr)
         ip, ag = activity.client(request)
-        token = auth.new_session(c, ip, ag, u["id"])
-        c.execute("UPDATE users SET last_login = now() WHERE id = %s", (u["id"],))
+        with c.transaction():
+            if auth.hold(c, u["id"]) != u["pw_hash"]:         # a new one was set since it was typed
+                raise HTTPException(401, "Wrong name or password")
+            token = auth.new_session(c, ip, ag, u["id"])
+            c.execute("UPDATE users SET last_login = now() WHERE id = %s", (u["id"],))
+        auth.succeeded(addr)
         activity.log("signin", "Signed in with password", request, conn=c, who=u["name"])
     auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
@@ -475,10 +484,10 @@ def change_password(request: Request, response: Response, body: dict = Body(...)
     with db.connect() as c:
         with c.transaction():
             _save(c, "password_hash", auth.hash_password(pw))
-            _reload(c)
             was = auth.end_all_sessions(c)
             ip, ag = activity.client(request)
             token = auth.new_session(c, ip, ag)
+        _reload(c)                               # not before the database has it: it may yet refuse
         activity.log("security", "Password changed; every other browser signed out" + (f", {was} disconnected" if was else ""), request, conn=c)
     auth.set_cookie(response, token, _secure(request))   # stay signed in on this browser
     return {"ok": True, "has_password": True, "disconnected": was}
@@ -516,9 +525,10 @@ def security(request: Request):
 def end_others(request: Request):
     from . import oidc
     with db.connect() as c:
-        gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
-                         (auth._digest(auth.token(request)),)).fetchall()
-        oidc.end_waiting(c, everybody=True)
+        with c.transaction():
+            oidc.end_waiting(c, everybody=True)
+            gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
+                             (auth._digest(auth.token(request)),)).fetchall()
         n = sum(r["live"] for r in gone)       # one that had run out wasn't signed in any more, nor on the list
         activity.log("security", f"Signed out {n} other browser{'s' if n != 1 else ''}", request, conn=c)
     return {"ended": n}

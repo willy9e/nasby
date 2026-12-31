@@ -42,6 +42,14 @@ After the second reader:
 - The owner's two-step and recovery codes are used up one at a time, by what the database says (`twofa.use_up`), for the password, the reset and this alike. An account's already were.
 - The service has 10 seconds for each answer, headers included, and 20 for all of them on the way back; then the line is cut. Nothing is borrowed from the database meanwhile.
 - `plain` in the setup's reply: the service is on http at home, where anybody on that network could pretend to be it.
+- What's in the lines above about `GET` and `POST /api/signin/confirm` has an `id` too: the question's, which goes along with the answer. Another app may have begun in the browser since.
+- One order of locks, everywhere: the service, then the person (`auth.hold`), then their connection, what waits, their sessions. Looking at the question takes none, sweeping what ran out skips what somebody else has. So nobody who waits can make a new password, or turning an account off, fail.
+- A connection has a print of the password it was made with (`signin_links.pw`, `accounts.connected_sql`). One that doesn't match counts as none: the version before changes passwords without knowing of connections.
+- Nasby keeps a new password in mind only once the database has it, and signing in asks the database: a reset on the NAS counts at once.
+- The sign-in page starts the browser clean when the NAS says that it has just come in (`arrived` in `/api/auth/state`, by a mark in a cookie that fits this one session), and never for the word `in` in the address.
+- `/api/signin/go` is only for a page of its own (`Sec-Fetch-Mode`, `Sec-Fetch-Dest`): pictures and frames of another site don't count.
+- Where the service's addresses lead is judged by the IP address, and that one is connected to. A service out on the internet can't name one at home, by no spelling and by no name. One at a name that leads home is at home.
+- An Admin's Activity doesn't say that the owner connected or disconnected, nor that a new password did.
 - The keys with which phones send files outlive all of this, as they outlive a new password. That stays.
 
 ## Tasks

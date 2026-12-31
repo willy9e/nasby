@@ -96,8 +96,28 @@ def forget() -> None:
 
 
 def _near(url: str) -> bool:
-    """Whether an address is one of the home network's own, where http will do."""
-    return public.reach(url) == "private" or (urlsplit(url).hostname or "").rstrip(".").lower().endswith(config.HOME_NAMES)
+    """Whether an address is one of the home network's own, where http will do. By how it's written: where a name leads is
+    looked at as it's asked (_leads)."""
+    host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    try:
+        return _at_home(ipaddress.ip_address(socket.inet_aton(host)))           # 127.1, 0x7f.1 and 2130706433 are addresses too
+    except OSError:
+        pass
+    try:
+        return _at_home(ipaddress.ip_address(host))
+    except ValueError:
+        return public.reach(url) == "private" or host.endswith(config.HOME_NAMES)
+
+
+def _at_home(ip: Any) -> bool:
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return public.reach(f"https://[{ip}]" if ip.version == 6 else f"https://{ip}") == "private"
+
+
+def _leads(url: str) -> list[Any]:
+    """The IP addresses that an address leads to. Raises targets.BadTarget for one that nothing may contact."""
+    p = urlsplit(url)
+    return [targets.number(i[4][0]) for i in socket.getaddrinfo(p.hostname, p.port or {"http": 80, "https": 443}[p.scheme], type=socket.SOCK_STREAM)]
 
 
 def _plain(url: Any) -> bool:
@@ -131,14 +151,31 @@ def _json(raw: bytes) -> dict[str, Any]:
 
 
 class _Line(HTTPAdapter):
-    """Connects as usual, and can be cut off from outside while it listens."""
+    """Connects as usual, but to the IP addresses that were judged (at), and can be cut off from outside while it listens."""
     over = False
     conn: Any = None
+    at: list[Any] = []
 
     def get_connection_with_tls_context(self, *a: Any, **kw: Any) -> Any:
         pool, line = super().get_connection_with_tls_context(*a, **kw), self
 
         class Held(pool.ConnectionCls):          # type: ignore[name-defined]
+            def _new_conn(self) -> Any:
+                if self.proxy:                   # then the proxy looks the name up
+                    return super()._new_conn()
+                name = self._dns_host            # type: ignore[has-type]  # only for this moment: the certificate goes by the name
+                try:
+                    for i, ip in enumerate(line.at):
+                        self._dns_host = str(ip)
+                        try:
+                            return super()._new_conn()
+                        except (urllib3.exceptions.HTTPError, OSError):
+                            if i == len(line.at) - 1:
+                                raise
+                    raise OSError("it leads nowhere")
+                finally:
+                    self._dns_host = name
+
             def connect(self) -> None:
                 if line.over:
                     raise OSError("too late")
@@ -170,7 +207,7 @@ def _ask(url: str, issuer: str, **kw: Any) -> tuple[int, bytes]:
 
     def ask() -> None:
         try:
-            got.append(_fetched(url, line, **kw))
+            got.append(_fetched(url, issuer, line, **kw))
         except Exception as e:
             got.append(e)
         finally:
@@ -190,10 +227,16 @@ def _ask(url: str, issuer: str, **kw: Any) -> tuple[int, bytes]:
     return got[0]
 
 
-def _fetched(url: str, line: _Line, **kw: Any) -> tuple[int, bytes]:
-    """A redirect isn't followed: it could lead anywhere."""
+def _fetched(url: str, issuer: str, line: _Line, **kw: Any) -> tuple[int, bytes]:
+    """A redirect isn't followed: it could lead anywhere. And a name could: a service out on the internet doesn't get to send
+    Nasby around the home network by one either. A service of one's own is often at a name out there that leads home, and
+    may do so."""
     try:
-        targets.check(url)
+        if urlsplit(url).hostname in targets.METADATA_HOSTS:
+            raise targets.BadTarget
+        line.at = _leads(url)
+        if any(_at_home(ip) for ip in line.at) and not _near(issuer) and not any(_at_home(ip) for ip in _leads(issuer)):
+            raise targets.BadTarget
         body = b""
         with requests.Session() as s:
             s.mount("http://", line)
@@ -414,26 +457,23 @@ def _drop(conn, uid: int | None = None, everybody: bool = False) -> None:
     conn.execute("DELETE FROM sessions WHERE via IS NOT NULL AND (%s OR user_id IS NOT DISTINCT FROM %s)", (everybody, uid))
 
 
-def _hold(conn, uid: int | None) -> None:
-    """Nobody can set this person a new password until the transaction is over, and one that's being set is waited for: what's
-    connected or let in at that very moment is there first, and ends with the old password, or doesn't come about."""
-    if uid is None:
-        conn.execute("SELECT 1 FROM settings WHERE key = 'password_hash' FOR UPDATE")
-    else:
-        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (uid,))
-
-
 def end_waiting(conn, uid: int | None = None, everybody: bool = False) -> None:
     """For signing out everywhere: what has begun or waits for this person and isn't a session yet (a two-step code, a yes, an app
-    on its way with its code). Who has only set out for the service isn't known yet, and has to come through there first."""
-    conn.execute("DELETE FROM state WHERE key LIKE 'signin:%%' AND (%s OR value::jsonb->'user' = %s)", (everybody, Jsonb(uid)))
+    on its way with its code). Who has only set out for the service isn't known yet, and has to come through there first.
+    In one transaction with ending the sessions, and before them (auth.hold)."""
+    with conn.transaction():
+        if everybody:
+            auth.hold_everybody(conn)
+        else:
+            auth.hold(conn, uid)
+        conn.execute("DELETE FROM state WHERE key LIKE 'signin:%%' AND (%s OR value::jsonb->'user' = %s)", (everybody, Jsonb(uid)))
 
 
 def end_connection(conn, uid: int | None) -> str:
     """For a password that's new or reset: whoever connected an account there got in with the old one. Returns what the
     service is called when there was a connection, for saying so."""
     with conn.transaction():
-        _hold(conn, uid)
+        auth.hold(conn, uid)
         had = conn.execute("DELETE FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (uid,)).rowcount
         end_waiting(conn, uid)                   # after the connection: what comes through by it at this moment is there by then
         return (button(conn) or "the other service") if had else ""
@@ -443,7 +483,7 @@ def end_connection(conn, uid: int | None) -> str:
 def service():
     with db.connect() as c:
         live, draft = _kept(c, LIVE), _kept(c, DRAFT)
-        n = c.execute("SELECT count(*) AS n FROM signin_links").fetchone()["n"]
+        n = c.execute(f"SELECT count(*) AS n FROM signin_links l WHERE {accounts.connected_sql()}").fetchone()["n"]
     return {"service": _shown(live), "draft": _shown(draft), "address": (draft or live or {}).get("address") or config.NASBY_URL, "people": n}
 
 
@@ -490,6 +530,7 @@ def _turn_on(request: Request) -> dict[str, Any]:
                 raise HTTPException(409, "Test it first")
             _save(c, LIVE, new)
             c.execute("DELETE FROM settings WHERE key = %s", (DRAFT,))
+            auth.hold_everybody(c)
             if not was or was["issuer"] != new["issuer"]:             # another service's numbers are other people
                 _drop(c, everybody=True)
         activity.log("security", f"Turned on signing in with {new['name']}", request, conn=c)
@@ -503,6 +544,7 @@ def turn_off(request: Request):
         with c.transaction():
             was = _kept(c, LIVE, "FOR UPDATE")
             c.execute("DELETE FROM settings WHERE key = ANY(%s)", ([LIVE, DRAFT],))
+            auth.hold_everybody(c)
             _drop(c, everybody=True)
         if was:
             activity.log("security", f"Turned off signing in with {was['name']}", request, conn=c)
@@ -529,7 +571,9 @@ def _unset(response: Response, secure: bool) -> None:
 def _remember(conn, kind: str, data: dict[str, Any], ttl: int = TTL) -> str:
     key = secrets.token_urlsafe(32)
     _put(conn, key, {**data, "kind": kind, "exp": time.time() + ttl})
-    conn.execute("DELETE FROM state WHERE key LIKE 'signin:%%' AND (value::jsonb->>'exp')::float < %s", (time.time(),))
+    # What ran out, but for what somebody else is just ending: that may be waiting for this in turn
+    conn.execute("""DELETE FROM state WHERE key IN (SELECT key FROM state WHERE key LIKE 'signin:%%' AND (value::jsonb->>'exp')::float < %s
+                                                    FOR UPDATE SKIP LOCKED)""", (time.time(),))
     return key
 
 
@@ -546,13 +590,30 @@ def _take(conn, key: Any, *kinds: str) -> dict[str, Any] | None:
     return d if d and d["exp"] >= time.time() else None
 
 
+def _look(conn, key: Any, kind: str) -> dict[str, Any] | None:
+    """The same, left as it is, and for nobody to wait for. To know whose it is: only then may it be taken (auth.hold)."""
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", key):
+        return None
+    row = conn.execute("SELECT value FROM state WHERE key = %s", (f"signin:{auth._digest(key)}",)).fetchone()
+    d = json.loads(row["value"]) if row else None
+    return d if d and d["kind"] == kind and d["exp"] >= time.time() else None
+
+
 def _waiting(conn, request: Request, kind: str) -> tuple[dict[str, Any], str]:
-    """What waits in this browser, by its cookie, and the key it's under. Taken: two at once wait for each other here."""
+    """What waits in this browser, by its cookie, and the key it's under."""
     for secure in (True, False):
         key = request.cookies.get(_cookie(secure), "")
-        if (d := _take(conn, key, kind)) and d["secure"] == secure:
+        if (d := _look(conn, key, kind)) and d["secure"] == secure:
             return d, key
     raise Stop("old")
+
+
+def _taken(conn, key: Any, kind: str) -> dict[str, Any]:
+    """Uses it up, once it's known whose it is and nobody ends it any more: two at once wait for each other there, and the
+    second finds it gone. So does who waited for a new password."""
+    if not (d := _take(conn, key, kind)):
+        raise Stop("old")
+    return d
 
 
 def _s256(verifier: str) -> str:
@@ -605,7 +666,7 @@ def test(request: Request, response: Response):
 @router.get("/api/me/signin")
 def mine(request: Request):
     with db.connect() as c:
-        row = c.execute("SELECT label FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (accounts.current()["id"],)).fetchone()
+        row = c.execute(f"SELECT label FROM signin_links l WHERE user_id IS NOT DISTINCT FROM %s AND {accounts.connected_sql()}", (accounts.current()["id"],)).fetchone()
         return {"name": button(c), "connected": bool(row), "label": row["label"] if row else "",
                 "came_by_it": auth.came_by(c, auth.token(request)) == VIA}
 
@@ -617,7 +678,7 @@ def connect(request: Request, response: Response, body: dict = Body(...)):
         live = _kept(c, LIVE)
         if not live:
             raise HTTPException(409, "Signing in with another service is off")
-        if c.execute("SELECT 1 FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (accounts.current()["id"],)).fetchone():
+        if c.execute(f"SELECT 1 FROM signin_links l WHERE user_id IS NOT DISTINCT FROM %s AND {accounts.connected_sql()}", (accounts.current()["id"],)).fetchone():
             raise HTTPException(409, f"You're connected already. Disconnect {live['name']} first to use another account there.")
     return _signed_in_begin(request, response, live, "connect")
 
@@ -629,10 +690,11 @@ def disconnect(request: Request):
     with db.connect() as c:
         name = button(c)
         with c.transaction():
-            had = c.execute("SELECT 1 FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s FOR UPDATE", (uid,)).fetchone()
+            auth.hold(c, uid)
+            had = c.execute("SELECT 1 FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (uid,)).fetchone()
             _drop(c, uid)
         if had:
-            activity.log("security", f"Disconnected {name or 'the other service'}", request, conn=c)
+            activity.log("security", f"Disconnected {name or 'the other service'} from signing in", request, conn=c)
     return {"ok": True}
 
 
@@ -650,16 +712,19 @@ def _connected(conn, request: Request, d: dict[str, Any], service: dict[str, Any
     with conn.transaction():
         if (_kept(conn, LIVE, "FOR SHARE") or {}).get("id") != d["service"]:
             raise Stop("off")
-        _hold(conn, d["user"])
+        auth.hold(conn, d["user"])
         user = _still_there(conn, d)
-        conn.execute("INSERT INTO signin_links (user_id, iss, sub, label) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                     (d["user"], said["iss"], said["sub"], _label(said)))
+        one = {"user": d["user"], "iss": said["iss"], "sub": said["sub"], "label": _label(said)}
+        conn.execute(f"""DELETE FROM signin_links l WHERE (user_id IS NOT DISTINCT FROM %(user)s OR (iss, sub) = (%(iss)s, %(sub)s))
+                                                          AND NOT {accounts.connected_sql()}""", one)              # from before a new password: over
+        conn.execute(f"""INSERT INTO signin_links (user_id, iss, sub, label, pw) VALUES (%(user)s, %(iss)s, %(sub)s, %(label)s, {accounts.print_sql('%(user)s::bigint')})
+                         ON CONFLICT DO NOTHING""", one)
         row = conn.execute("SELECT user_id FROM signin_links WHERE iss = %s AND sub = %s", (said["iss"], said["sub"])).fetchone()
         if not row:                              # this person connected another one in the meantime
             raise Stop("old")
         if row["user_id"] != d["user"]:
             raise Stop("taken")
-    activity.log("security", f"Connected {service['name']}", request, conn=conn, who=user["name"])
+    activity.log("security", f"Connected {service['name']} for signing in", request, conn=conn, who=user["name"])
     return "connected"
 
 
@@ -675,25 +740,25 @@ def _tested(conn, d: dict[str, Any], ok: bool, why: str = "") -> str:
 
 
 # ---------------------------------------------------------------- signing in (no session yet)
-def _whose(conn, d: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _whose(conn, d: dict[str, Any], hold: bool = True) -> tuple[dict[str, Any], dict[str, Any]]:
     """The service that's on and the account that's connected, both held as they are until the session is there: turning off or
-    disconnecting at this very moment waits, and ends it. So does a new password. (_hold comes before the connection, in the
-    order that a new password goes in: the other way round the two would wait for each other.) An account that's off or has
-    ended is told what one nobody has is."""
-    live = _kept(conn, LIVE, "FOR SHARE")
+    disconnecting at this very moment waits, and ends it. So does a new password (auth.hold). Without `hold` it's only looked at.
+    An account that's off or has ended is told what one nobody has is, and so is a connection from before a new password."""
+    live = _kept(conn, LIVE, "FOR SHARE" if hold else "")
     if not live or live["id"] != d["service"]:
         raise Stop("off")
     if whose := conn.execute("SELECT user_id FROM signin_links WHERE iss = %s AND sub = %s", (live["issuer"], d["sub"])).fetchone():
-        _hold(conn, whose["user_id"])
+        if hold:
+            auth.hold(conn, whose["user_id"])
     row = conn.execute(f"""SELECT l.user_id, coalesce(u.name, '') AS name, coalesce(nullif(u.display, ''), u.name, '') AS shown, u.id IS NOT NULL AND NOT {accounts.live_sql('u')} AS shut,
                                   coalesce(u.totp_secret, '') <> '' AS totp FROM signin_links l LEFT JOIN users u ON u.id = l.user_id
-                           WHERE l.iss = %s AND l.sub = %s FOR SHARE OF l""", (live["issuer"], d["sub"])).fetchone()
+                           WHERE l.iss = %s AND l.sub = %s AND {accounts.connected_sql()} {'FOR SHARE OF l' if hold else ''}""", (live["issuer"], d["sub"])).fetchone()
     if not whose or not row or row["user_id"] != whose["user_id"] or row["shut"] or (row["user_id"] is None and not auth.has_password()):
         raise Stop("unknown", "an account that's turned off" if row else "an account there that nobody here has connected")
     return live, row
 
 
-def _let_in(conn, request: Request, response: Response, service: dict[str, Any], row: dict[str, Any], coded: str = "") -> None:
+def _let_in(conn, request: Request, response: Response, service: dict[str, Any], row: dict[str, Any], coded: str = "") -> str:
     from .setup import _secure
     ip, agent = activity.client(request)
     token = auth.new_session(conn, ip, agent, row["user_id"], via=VIA)
@@ -702,6 +767,23 @@ def _let_in(conn, request: Request, response: Response, service: dict[str, Any],
     activity.log("signin", f"Signed in with {service['name']}{coded}", request, conn=conn, who=row["name"])
     auth.succeeded(_client(request))
     auth.set_cookie(response, token, _secure(request))
+    return token
+
+
+def _arrival(secure: bool) -> str:
+    return "__Host-nasby_in" if secure else "nasby_in"
+
+
+def _mark(token: str) -> str:
+    return auth._digest(f"arrived:{token}")
+
+
+def arrived(request: Request) -> bool:
+    """Whether this browser has just come in by the service, for the sign-in page, which starts it clean then and takes the mark
+    away. Any website can lead somebody to /login?signin=in, so the page doesn't go by that word; and over plain http another
+    page of the same machine can plant cookies, so the mark is of this one session, which nobody else can name."""
+    mark = _mark(auth.token(request))
+    return bool(auth.token(request)) and any(hmac.compare_digest(request.cookies.get(_arrival(s), "").encode(), mark.encode()) for s in (True, False))
 
 
 def _client(request: Request) -> str:
@@ -743,6 +825,9 @@ def go(request: Request):
     app = request.query_params.get("app") or ""
     if app and not re.fullmatch(r"[A-Za-z0-9_-]{43}", app):
         raise HTTPException(400, "That isn't a challenge")
+    if request.headers.get("sec-fetch-mode", "navigate") != "navigate" or request.headers.get("sec-fetch-dest", "document") != "document":
+        # Another site's pictures and frames, which would use up what this address may begin (BEGINS)
+        raise HTTPException(403, "Open this as a page of its own")
     if app and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):       # an app opens its sheet itself: "none"
         raise HTTPException(403, "Request blocked: it came from another website")
     d = {"kind": "signin", "app": app}
@@ -827,16 +912,22 @@ def _sign_in(request: Request, d: dict[str, Any], service: dict[str, Any], q: An
                 d["waits"] = True
             elif d["app"]:
                 r = _to("/login?signin=app")
-                _set(r, _remember(c, "question", {**keep, "coded": ""}), d["secure"])
+                _set(r, _question(c, keep, ""), d["secure"])
                 d["waits"] = True
             else:
                 r = _out(d, "in")
-                _let_in(c, request, r, live, row)
+                token = _let_in(c, request, r, live, row)
+                # The page takes it away itself, so it's no HttpOnly one. There's no way back from it to the session
+                r.set_cookie(_arrival(d["secure"]), _mark(token), max_age=TTL, samesite="strict", secure=d["secure"], path="/")
             return r
     except Stop as e:
         if e.word in ("refused", "unknown"):
             activity.log("signin_failed", f"{service['name']}: {e.why}", request, who="", dedupe=600)
         raise
+
+
+def _question(conn, keep: dict[str, Any], coded: str) -> str:
+    return _remember(conn, "question", {**keep, "coded": coded, "id": secrets.token_urlsafe(16)})
 
 
 def _no(word: str, status: int = 401) -> JSONResponse:
@@ -854,9 +945,10 @@ def second_step(request: Request, body: dict = Body(...)):
                 d, key = _waiting(c, request, "code")
                 r = JSONResponse({"ok": True, "confirm": bool(d["app"])})
                 live, row = _whose(c, d)
+                d = _taken(c, key, "code")
                 coded, wrong = (" and code", accounts.second_step(c, row["user_id"], typed)) if row["user_id"] else setup.owners_code(c, typed, request)
                 if not wrong and d["app"]:
-                    _set(r, _remember(c, "question", {**{k: d[k] for k in KEEP}, "user": row["user_id"], "coded": coded}), d["secure"])
+                    _set(r, _question(c, {**{k: d[k] for k in KEEP}, "user": row["user_id"]}, coded), d["secure"])
                 elif not wrong:
                     _let_in(c, request, r, live, row, coded)
                     _unset(r, d["secure"])
@@ -877,16 +969,15 @@ def second_step(request: Request, body: dict = Body(...)):
 @router.get("/api/signin/confirm")
 def question(request: Request):
     """What the page asks before an app gets its code: "Let the app on this device sign in as Ann?" Only in the browser that
-    came back from the service, and after the two-step code where it's on. Looking uses nothing up."""
+    came back from the service, and after the two-step code where it's on. It only reads: a page that's left open, or asks again
+    and again, stands in nobody's way."""
     with db.connect() as c:
         try:
-            with c.transaction():
-                d, key = _waiting(c, request, "question")
-                _put(c, key, d)
-                live, row = _whose(c, d)
+            d, _ = _waiting(c, request, "question")
+            live, row = _whose(c, d, hold=False)
         except Stop as e:
             return _no(e.word)
-        return {"name": row["shown"] if row["user_id"] else accounts.owner_profile(c)["name"] or "Owner", "service": live["name"]}
+        return {"id": d["id"], "name": row["shown"] if row["user_id"] else accounts.owner_profile(c)["name"] or "Owner", "service": live["name"]}
 
 
 def _own_page(request: Request) -> bool:
@@ -900,7 +991,8 @@ def _own_page(request: Request) -> bool:
 
 @router.post("/api/signin/confirm")
 def answer(request: Request, body: dict = Body(...)):
-    """Yes or no to that: the address that takes the browser back to the app, with its code or without."""
+    """Yes or no to that: the address that takes the browser back to the app, with its code or without. `id` is the question's
+    that was shown: another app may have begun in this browser since, and its question would be answered unseen."""
     if not _own_page(request):
         raise HTTPException(403, "Request blocked: it came from another website")
     if not isinstance(body.get("allow"), bool):
@@ -908,10 +1000,14 @@ def answer(request: Request, body: dict = Body(...)):
     with db.connect() as c:
         try:
             with c.transaction():
-                d, _ = _waiting(c, request, "question")
+                d, key = _waiting(c, request, "question")
+                if not hmac.compare_digest(str(body.get("id")).encode(errors="replace"), d["id"].encode()):
+                    raise Stop("old")
                 to = "error=cancelled"
                 if body["allow"]:
                     _whose(c, d)
+                _taken(c, key, "question")
+                if body["allow"]:
                     to = f"code={_remember(c, 'app', {k: d[k] for k in (*KEEP, 'user', 'coded')}, APP_TTL)}"
         except Stop as e:
             return _no(e.word)
@@ -925,12 +1021,14 @@ def from_app(request: Request, body: dict = Body(...)):
     """An app hands in its code, with the proof that it's the one that began: whoever caught the code can't use it."""
     proof, r = body.get("verifier"), JSONResponse({"ok": True})
     with db.connect() as c:
-        d = _take(c, body.get("code"), "app")
+        d = _look(c, body.get("code"), "app")
         try:
             if not d or not isinstance(proof, str) or not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", proof) or not hmac.compare_digest(_s256(proof), d["app"]):
+                _take(c, body.get("code"), "app")            # who has the code without the proof has caught it: it's no use to anybody now
                 raise Stop("old")
             with c.transaction():
                 live, row = _whose(c, d)
+                _taken(c, body.get("code"), "app")
                 _let_in(c, request, r, live, row, d["coded"])
         except Stop as e:
             activity.log("signin_failed", "an app's code that wasn't good", request, conn=c, who="", dedupe=600)

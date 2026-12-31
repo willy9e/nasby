@@ -1074,5 +1074,8 @@ CREATE TABLE IF NOT EXISTS signin_links (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (iss, sub)
 );
+-- Of which password it was made with (accounts.print_sql): one that was changed since ends it, also when the version before
+-- did that, which doesn't know of connections and leaves them
+ALTER TABLE signin_links ADD COLUMN IF NOT EXISTS pw TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS signin_links_user ON signin_links (coalesce(user_id, 0));
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;                -- 'signin': came in by it, and ends with it

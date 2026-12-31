@@ -1050,7 +1050,21 @@ def _clean(body: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str,
     return out
 
 
-COLS = WHAT + ", created_at, last_login, totp_secret <> '' AS twofa, EXISTS (SELECT 1 FROM signin_links l WHERE l.user_id = users.id) AS signin"
+
+
+def print_sql(uid: str) -> str:
+    """SQL for what's kept with a connection to the other service (oidc.py) of the password that it was made with: a print of
+    its hash, by which nobody finds either. Every new password has another one, also the same one set again."""
+    return ("encode(sha256(convert_to('nasby-signin:' || CASE WHEN " + uid + " IS NULL THEN (SELECT value #>> '{}' FROM settings WHERE key = 'password_hash') "
+            "ELSE (SELECT x.pw_hash FROM users x WHERE x.id = " + uid + ") END, 'UTF8')), 'hex')")
+
+
+def connected_sql(link: str = "l") -> str:
+    """SQL for whether a row of signin_links still counts: the password is the one it was made with."""
+    return f"({link}.pw IS NOT NULL AND {link}.pw = {print_sql(f'{link}.user_id')})"
+
+
+COLS = WHAT + f", created_at, last_login, totp_secret <> '' AS twofa, EXISTS (SELECT 1 FROM signin_links l WHERE l.user_id = users.id AND {connected_sql()}) AS signin"
 
 
 def _in_step(row: dict[str, Any]) -> dict[str, Any]:
@@ -1290,10 +1304,11 @@ def end_my_session(sid: str, request: Request):
         raise HTTPException(400, "bad session")
     from . import oidc
     with db.connect() as c:
-        n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
-                                                RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
-        if sid == "others":
-            oidc.end_waiting(c, CURRENT.get()["id"])
+        with c.transaction():
+            if sid == "others":
+                oidc.end_waiting(c, CURRENT.get()["id"])
+            n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
+                                                    RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
         if n:
             activity.log("security", f"Signed out {n} other browser{'s' if n != 1 else ''}", request, conn=c)
     return {"ended": n}
@@ -1322,8 +1337,9 @@ def sign_out(uid: int, request: Request):
     _owner_only()
     with db.connect() as c:
         who = _theirs(c, uid)["name"]
-        n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
-        oidc.end_waiting(c, uid)
+        with c.transaction():
+            oidc.end_waiting(c, uid)
+            n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
         activity.log("security", f"Signed {who} out everywhere", request, conn=c)
     return {"ended": n}
 

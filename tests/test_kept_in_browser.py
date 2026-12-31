@@ -221,11 +221,22 @@ console.log(JSON.stringify({ wrong, right: left(), mode: browser.getItem("nasby.
 
 
 def test_every_way_of_signing_in_forgets_first():
-    """Password, passkey and reset by email each leave the sign-in page from a line of their own."""
-    leaving = [line for line in _src("login.ts").splitlines() if "location.href = " in line]
-    assert len(leaving) == 3
-    for line in leaving:
-        assert "await signedIn(); location.href = " in line, line
+    """Password, passkey, reset by email, the two-step code and the first password each go into the app from a line of their own."""
+    login = _src("login.ts")
+    into = [line for line in login.splitlines() if "home();" in line or 'location.href = "/#/setup"' in line]
+    assert len(into) == 5                                     # and "Continue", after a reset that disconnected the other service
+    for line in into:
+        assert "await signedIn(); " in line, line
+    # Nothing else goes there by itself. (An app's own address is left before anybody is signed in here.)
+    assert [line.split("location.href = ")[1].split(";")[0] for line in login.splitlines() if "location.href = " in line] == ['"/" + back', "d.app", '"/#/setup"']
+
+
+def test_a_word_in_the_address_makes_no_browser_forget():
+    """Any website can lead somebody to /login?signin=in. Only the NAS's own word that they've just come in empties the browser."""
+    login = _src("login.ts")
+    assert 'word === "in"' not in login
+    empties = [line.strip() for line in login.splitlines() if "await signedIn();" in line and "home();" not in line and "location.href" not in line]
+    assert empties == ['await signedIn(); keep("");'] and "if (st.arrived) {\n      await signedIn();" in login
 
 
 def test_the_nas_says_whose_page_it_is(owner):  # noqa: F811

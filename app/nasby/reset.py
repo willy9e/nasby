@@ -217,12 +217,12 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
                 return Response(json.dumps({"detail": "That authenticator or recovery code isn't right", "needs_twofa": True}),
                                 status_code=401, media_type="application/json")
         with c.transaction():
-            db.set_state(c, "reset_code", "")                 # used
             _save(c, "password_hash", auth.hash_password(pw))
-            _reload(c)
+            db.set_state(c, "reset_code", "")                 # used
             was = auth.end_all_sessions(c)
             ip, ag = activity.client(request)
             token = auth.new_session(c, ip, ag)
+        _reload(c)                               # not before the database has it: it may yet refuse
         auth.succeeded(addr)
         activity.log("security", f"Reset the password with {how}; every other browser was signed out" + (f", {was} disconnected" if was else ""), request, conn=c, who="")
         to = recovery_email(c)
