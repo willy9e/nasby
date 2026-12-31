@@ -1050,7 +1050,7 @@ def _clean(body: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str,
     return out
 
 
-COLS = WHAT + ", created_at, last_login, totp_secret <> '' AS twofa"
+COLS = WHAT + ", created_at, last_login, totp_secret <> '' AS twofa, EXISTS (SELECT 1 FROM signin_links l WHERE l.user_id = users.id) AS signin"
 
 
 def _in_step(row: dict[str, Any]) -> dict[str, Any]:

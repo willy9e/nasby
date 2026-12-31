@@ -84,6 +84,7 @@ def full(nas):
     for token in UPLOADS:
         _upload(nas, f"u-{token}")
     _phone(nas, "phone")
+    nas.sql("INSERT INTO signin_links (iss, sub) VALUES ('https://auth.invalid', '1')")
     nas.sql("INSERT INTO assistants (name, app, key_hash) VALUES ('Helper', 'other', 'k')")
     nas.backup = _backup(nas, "nasby-2026-01-02_0300.dump")
     return nas
@@ -96,10 +97,12 @@ def test_what_ended_since_the_backup_stays_ended(full):
     _turn_off(nas, "shares", "s-off")
     _turn_off(nas, "upload_links", "u-off")
     nas.sql("DELETE FROM device_keys")                                   # the phone is removed
+    nas.sql("DELETE FROM signin_links")                                  # and the other service disconnected
     when = nas.sql("SELECT revoked_at FROM shares WHERE token = 's-off'")
     said, _ = nas.script(nas.backup)
     assert said["state"] == "swapped", said
     assert (_count(nas, "sessions"), _count(nas, "push_devices"), _count(nas, "device_keys")) == (0, 0, 0)
+    assert _count(nas, "signin_links") == 0
     assert _later(nas, made)
     # what the Assistants add-on goes by when it turns their keys off
     assert nas.sql("SELECT count(*) FROM assistants WHERE created_at <= (SELECT value::timestamptz FROM state WHERE key = 'access_ended_at')") == "1"

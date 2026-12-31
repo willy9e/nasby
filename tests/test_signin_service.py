@@ -1,0 +1,1051 @@
+"""Signing in with another service (oidc.py). The service here is made up, with keys of its own, and can lie in every way."""
+import base64
+import contextlib
+import hashlib
+import json
+import threading
+import time
+from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, parse_qsl, unquote, urlsplit
+
+import pytest
+from cryptography.hazmat.primitives import hashes, hmac
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+from conftest import TEST_PASSWORD, client, reset_db
+
+PW = "Another-Good-Pass-77"
+HOME = "http://testserver"
+CLIENT, SECRET = "nasby-test", "made up: +/%"
+PROOF = "p" * 50
+CODE_BACK = "nasby://signin?code="
+
+
+def b64(b):
+    return base64.urlsafe_b64encode(b if isinstance(b, bytes) else json.dumps(b).encode()).rstrip(b"=").decode()
+
+
+def num(n, size=None):
+    return b64(n.to_bytes(size or (n.bit_length() + 7) // 8, "big"))
+
+
+def s256(v):
+    return b64(hashlib.sha256(v.encode()).digest())
+
+
+class Service:
+    """Speaks OpenID Connect the way it should, until a test changes something."""
+
+    def __init__(self):
+        self.rsa, self.ec, self.stranger = (rsa.generate_private_key(65537, 2048), ec.generate_private_key(ec.SECP256R1()), rsa.generate_private_key(65537, 2048))
+        srv = self
+        self.reset()
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def answer(self, form=None):
+                srv.asked.append((self.command, self.path, dict(self.headers), form))
+                name = {"/.well-known/openid-configuration": "about", "/keys": "keys", "/token": "token"}.get(self.path)
+                if srv.hold:
+                    srv.held.set()
+                    srv.hold.wait(10)
+                time.sleep(srv.slow)
+                code, body, head = srv.special.get(name) or (200, None, {})
+                if body is None:
+                    if name == "token":
+                        code, body = srv.token(form, self.headers)
+                    else:
+                        body = {"about": srv.about, "keys": srv.keys}.get(name, lambda: {})()
+                raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+                with contextlib.suppress(OSError):
+                    self.send_response(code)
+                    for k, v in {"Content-Type": "application/json", "Content-Length": str(len(raw)), **head}.items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+            def do_GET(self):
+                self.answer()
+
+            def do_POST(self):
+                self.answer(dict(parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode())))
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def reset(self):
+        self.asked, self.codes, self.special = [], {}, {}
+        self.more, self.claims, self.head = {}, {}, {}             # changes to what it says of itself, and to its tokens
+        self.alg, self.key, self.secret, self.published = "RS256", None, SECRET, None
+        self.sign, self.slow, self.hold, self.held = None, 0, None, threading.Event()
+
+    def about(self):
+        return {"issuer": self.url, "authorization_endpoint": self.url + "/authorize", "token_endpoint": self.url + "/token", "jwks_uri": self.url + "/keys",
+                "id_token_signing_alg_values_supported": ["RS256"], **self.more}
+
+    def keys(self):
+        if self.published is not None:
+            return self.published
+        n, e = self.rsa.public_key().public_numbers(), self.ec.public_key().public_numbers()
+        return {"keys": [{"kty": "RSA", "kid": "r1", "use": "sig", "alg": "RS256", "n": num(n.n), "e": num(n.e)},
+                         {"kty": "EC", "kid": "e1", "crv": "P-256", "x": num(e.x, 32), "y": num(e.y, 32)}]}
+
+    def allow(self, url, sub, **claims):
+        """Somebody signs in there and is sent back: the address the browser goes to."""
+        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        assert url.startswith(self.url + "/authorize?") and q["code_challenge_method"] == "S256" and q["response_type"] == "code"
+        code = f"code-{len(self.codes)}"
+        self.codes[code] = (q, {"iss": self.url, "sub": sub, "aud": q["client_id"], "nonce": q["nonce"], **claims})
+        return f"{q['redirect_uri']}?code={code}&state={q['state']}"
+
+    def token(self, form, headers):
+        kind, _, given = headers.get("Authorization", "").partition(" ")
+        who = [unquote(x) for x in base64.b64decode(given).decode().split(":", 1)] if kind == "Basic" else [form.get("client_id"), form.get("client_secret")]
+        q, claims = self.codes.pop(form["code"], (None, None))
+        if who != [CLIENT, self.secret]:
+            return 401, {"error": "invalid_client"}
+        if not q or form["redirect_uri"] != q["redirect_uri"] or s256(form["code_verifier"]) != q["code_challenge"]:
+            return 400, {"error": "invalid_grant", "error_description": "<b>secret words</b>"}
+        now = int(time.time())
+        said = {k: v for k, v in {"iat": now, "exp": now + 300, **claims, **self.claims}.items() if v is not ...}
+        return 200, {"access_token": "x", "token_type": "Bearer", "id_token": self.made(said)}
+
+    def made(self, said):
+        head = {k: v for k, v in {"alg": self.alg, "kid": "r1" if self.alg == "RS256" else "e1", "typ": "JWT", **self.head}.items() if v is not ...}
+        what = f"{b64(head)}.{b64(said)}"
+        if self.sign:
+            return f"{what}.{b64(self.sign(what.encode()))}"
+        if self.alg == "ES256":
+            r, s = decode_dss_signature((self.key or self.ec).sign(what.encode(), ec.ECDSA(hashes.SHA256())))
+            return f"{what}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+        return f"{what}.{b64((self.key or self.rsa).sign(what.encode(), padding.PKCS1v15(), hashes.SHA256()))}"
+
+
+@pytest.fixture(scope="module")
+def _service():
+    s = Service()
+    yield s
+    s.server.shutdown()
+    s.server.server_close()
+
+
+@pytest.fixture()
+def there(_service):
+    from nasby import oidc
+    _service.reset()
+    oidc.forget()
+    yield _service
+    oidc.forget()
+
+
+@pytest.fixture()
+def owner(there):
+    from nasby import auth, config
+    reset_db()
+    cl = client(addons=())
+    yield cl
+    auth.reset_limits()
+    config.invalidate()
+
+
+def browser(base=HOME):
+    from fastapi.testclient import TestClient
+    from nasby import api
+    return TestClient(api.app, base_url=base, follow_redirects=False)
+
+
+def rows(sql, *args):
+    from nasby import db
+    with db.connect() as c:
+        cur = c.execute(sql, args)
+        return cur.fetchall() if cur.description else []
+
+
+def form(there, **more):
+    return {"kind": "own", "name": "Our door", "issuer": there.url, "client_id": CLIENT, "secret": SECRET, "address": HOME, **more}
+
+
+def where(r):
+    assert r.status_code == 303, r.text
+    assert r.headers["cache-control"] == "no-store"
+    return r.headers["location"]
+
+
+def set_up(owner, there, base=HOME, **more):
+    """The owner sets it up, tests it and turns it on."""
+    r = owner.put("/api/signin/service", json=form(there, **more))
+    assert r.status_code == 200, r.text
+    r = owner.post("/api/signin/service/test")
+    assert r.status_code == 200, r.text
+    assert where(owner.get(there.allow(r.json()["url"], "whoever"), follow_redirects=False)) == "/login#/settings/accounts?signin=tested"
+    r = owner.put("/api/signin/service", json={"on": True})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def make(owner, name, level="editor", **more):
+    r = owner.post("/api/accounts", json={"name": name, "password": PW, "level": level, **({"everything": True} if level != "admin" and "folders" not in more else {}), **more})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def password(name, pw=PW, **more):
+    from nasby import auth
+    auth.reset_limits()
+    b = browser()
+    r = b.post("/api/login", json={"name": name, "password": pw, **more})
+    assert r.status_code == 200, r.text
+    return b
+
+
+def connect(b, there, sub, pw=PW, **claims):
+    r = b.post("/api/me/signin/start", json={"password": pw})
+    assert r.status_code == 200, r.text
+    return where(b.get(there.allow(r.json()["url"], sub, **claims), follow_redirects=False)).rpartition("signin=")[2]
+
+
+def come_in(there, sub, b=None, **claims):
+    b = b or browser()
+    r = b.get(there.allow(where(b.get("/api/signin/go")), sub, **claims))
+    return b, where(r)
+
+
+def me(b):
+    r = b.get("/api/me")
+    return r.json()["login"] if r.status_code == 200 else None
+
+
+@pytest.fixture()
+def on(owner, there):
+    """It's on, and Ann has connected number 7 there."""
+    set_up(owner, there)
+    make(owner, "Ann")
+    ann = password("Ann")
+    assert connect(ann, there, "7", email="ann@example.com") == "connected"
+    return owner
+
+
+# ---------------------------------------------------------------- the way it should go
+@pytest.mark.parametrize("kind", ["owner", "admin", "editor", "one folder"])
+def test_everybody_who_connected_gets_into_their_own_account(owner, there, kind):
+    set_up(owner, there)
+    if kind == "owner":
+        who, b, page = "", owner, "settings/accounts"
+        assert owner.post("/api/me/signin/start", json={"password": PW}).status_code == 403
+        pw = TEST_PASSWORD
+    else:
+        make(owner, "Ann", "admin" if kind == "admin" else "editor", **({"folders": ["Docs"]} if kind == "one folder" else {}))
+        who, b, pw, page = "Ann", password("Ann"), PW, "settings/accounts" if kind == "admin" else "me"
+    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": False, "label": ""}
+    url = b.post("/api/me/signin/start", json={"password": pw}).json()["url"]
+    assert where(b.get(there.allow(url, "42", email="ann@example.com"), follow_redirects=False)) == f"/login#/{page}?signin=connected"
+    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": True, "label": "ann@example.com"}
+    new, to = come_in(there, "42")
+    assert to == "/login?signin=in" and me(new) == who
+    assert new.get("/api/me").json()["level"] == {"owner": "owner", "admin": "admin"}.get(kind, "editor")
+    assert new.get("/api/me").json()["folders"] == (["Docs"] if kind == "one folder" else [])
+    [s] = rows("SELECT via, user_id FROM sessions WHERE via IS NOT NULL")
+    assert (s["user_id"] is None) == (kind == "owner")
+    log = owner.get("/api/activity?kind=signin").json()["rows"][0]
+    assert (log["detail"], log["who"]) == ("Signed in with Our door", who)
+    assert "nasby_signin" not in new.cookies                      # what was begun is over
+
+
+def test_the_button_is_there_only_while_its_on(owner, there):
+    assert browser().get("/api/auth/state").json()["service"] is None
+    assert where(browser().get("/api/signin/go")) == "/login?signin=off"
+    owner.put("/api/signin/service", json=form(there))
+    assert browser().get("/api/auth/state").json()["service"] is None          # not before the test
+    assert owner.put("/api/signin/service", json={"on": True}).status_code == 409
+    set_up(owner, there)
+    assert browser().get("/api/auth/state").json()["service"] == "Our door"
+    make(owner, "Ann")
+    ann = password("Ann")
+    connect(ann, there, "7")
+    phone, _ = come_in(there, "7")
+    begun = browser()
+    url = there.allow(where(begun.get("/api/signin/go")), "7")
+    assert owner.delete("/api/signin/service").json() == {"ok": True}
+    assert browser().get("/api/auth/state").json()["service"] is None and where(browser().get("/api/signin/go")) == "/login?signin=off"
+    assert me(phone) is None and me(ann) == "Ann"                              # who came in by it is out, who typed a password isn't
+    assert where(begun.get(url)) == "/login?signin=off" and me(begun) is None    # nor does one get in who was on the way
+    assert owner.get("/api/signin/service").json()["people"] == 0
+    assert me(password("Ann")) == "Ann"
+
+
+def test_what_the_service_is_asked(on, there):
+    b = browser()
+    r = b.get("/api/signin/go")
+    q = parse_qs(urlsplit(where(r)).query)
+    assert q["redirect_uri"] == [HOME + "/api/signin/back"] and q["scope"] == ["openid email"]
+    ck = r.headers["set-cookie"].lower()
+    assert "httponly" in ck and "samesite=lax" in ck and "path=/" in ck and "max-age=300" in ck
+    there.asked.clear()
+    b.get(there.allow(where(b.get("/api/signin/go")), "7"))
+    [(_, _, head, sent)] = [a for a in there.asked if a[1] == "/token"]
+    assert "client_secret" not in sent and sent["grant_type"] == "authorization_code" and head["Authorization"].startswith("Basic ")
+
+
+def test_a_service_that_takes_the_secret_in_the_form(on, there):
+    from nasby import oidc
+    there.more = {"token_endpoint_auth_methods_supported": ["client_secret_post"]}
+    oidc.forget()
+    assert come_in(there, "7")[1] == "/login?signin=in"
+
+
+def test_both_kinds_of_key(on, there):
+    there.alg = "ES256"
+    assert come_in(there, "7")[1] == "/login?signin=in"
+
+
+# ---------------------------------------------------------------- who doesn't get in
+def test_an_account_there_that_nobody_connected(on, there):
+    b, to = come_in(there, "8")
+    assert to == "/login?signin=unknown" and me(b) is None
+    b, to = come_in(there, "8", email="ann@example.com", preferred_username="Ann", name="Ann")       # the same address, another number
+    assert to == "/login?signin=unknown" and me(b) is None
+    assert not rows("SELECT 1 FROM users WHERE name <> 'Ann'")                  # and nobody gets an account by it
+    assert rows("SELECT count(*) AS n FROM activity WHERE kind = 'signin_failed'")[0]["n"] == 2
+
+
+@pytest.mark.parametrize("how", ["off", "ended", "gone"])
+def test_an_account_that_may_not_be_used_is_told_what_a_stranger_is(on, there, how):
+    uid = on.get("/api/accounts").json()[0]["id"]
+    inside, _ = come_in(there, "7")
+    if how == "gone":
+        on.delete(f"/api/accounts/{uid}")
+    elif how == "off":
+        assert on.put(f"/api/accounts/{uid}", json={"disabled": True}).status_code == 200
+    else:                                         # its last day was yesterday
+        rows("UPDATE users SET ends_on = %s WHERE id = %s", date.today() - timedelta(days=1), uid)
+    assert me(inside) is None
+    b, to = come_in(there, "7")
+    stranger, other = come_in(there, "8")
+    assert to == other == "/login?signin=unknown" and me(b) is None
+    assert len(rows("SELECT 1 FROM sessions WHERE via IS NOT NULL")) == (how == "ended")       # only the one from before that day, which opens nothing
+
+
+def test_turned_off_while_an_app_or_a_code_waits(on, there):
+    b = browser()
+    code = where(b.get(there.allow(where(b.get(f"/api/signin/go?app={s256(PROOF)}")), "7"))).removeprefix(CODE_BACK)
+    uid = on.get("/api/accounts").json()[0]["id"]
+    on.put(f"/api/accounts/{uid}", json={"disabled": True})
+    r = b.post("/api/signin/app", json={"code": code, "verifier": PROOF})
+    assert r.status_code == 401 and r.json()["signin"] == "unknown" and "set-cookie" not in r.headers
+
+
+def test_wrong_ones_count_like_wrong_passwords(on, there):
+    from nasby import auth
+    auth.reset_limits()
+    b = browser()
+    for _ in range(auth.FAIL_LIMIT):
+        assert come_in(there, "8", b)[1] == "/login?signin=unknown"
+    assert where(b.get("/api/signin/go")) == "/login?signin=wait"
+    assert b.post("/api/login", json={"name": "Ann", "password": PW}).status_code == 429
+    auth.reset_limits()
+    url = there.allow(where(b.get("/api/signin/go")), "7")                       # begun before it was locked
+    for _ in range(auth.FAIL_LIMIT):
+        auth.failed("testclient")
+    assert where(b.get(url)) == "/login?signin=wait" and me(b) is None
+
+
+def test_a_service_that_fails_shuts_nobody_out_of_their_password(on, there):
+    """Somebody presses the button ten times while the service is away or badly set up. The password still works."""
+    from nasby import auth, oidc
+    auth.reset_limits()
+    for special in ((500, {}, {}), (401, {"error": "invalid_client"}, {}), (200, b"<html>", {})):
+        there.special = {"token": special}
+        for _ in range(4):
+            come_in(there, "7")
+    there.special, there.alg = {}, "HS256"
+    there.sign = lambda what: b"x"
+    for _ in range(4):
+        come_in(there, "7")
+    there.special = {"about": (503, {}, {})}
+    oidc.forget()
+    assert where(browser().get("/api/signin/go")) == "/login?signin=away"
+    b = browser()
+    assert b.post("/api/login", json={"name": "Ann", "password": PW}).status_code == 200
+
+
+# ---------------------------------------------------------------- answers that aren't right
+def _hs256(key):
+    def sign(what):
+        h = hmac.HMAC(key, hashes.SHA256())
+        h.update(what)
+        return h.finalize()
+    return sign
+
+
+def _pem(s):
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    return s.rsa.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+
+
+HOUR = 3600
+LIES = {
+    "no signature": lambda s: vars(s).update(head={"alg": "none"}, sign=lambda w: b""),
+    "none, in other letters": lambda s: vars(s).update(head={"alg": "nOnE"}),
+    "the client secret as the key": lambda s: vars(s).update(head={"alg": "HS256"}, sign=_hs256(SECRET.encode())),
+    "the published key as a secret": lambda s: vars(s).update(head={"alg": "HS256"}, sign=_hs256(_pem(s))),
+    "a published secret": lambda s: vars(s).update(head={"alg": "HS256", "kid": "o"}, sign=_hs256(b"k"), published={"keys": [{"kty": "oct", "kid": "o", "k": b64(b"k")}]}),
+    "a published secret, called RS256": lambda s: vars(s).update(head={"kid": "o"}, sign=_hs256(b"k"), published={"keys": [{"kty": "oct", "kid": "o", "k": b64(b"k"), "alg": "RS256"}]}),
+    "another key": lambda s: vars(s).update(key=s.stranger),
+    "a key it doesn't publish": lambda s: vars(s).update(key=s.stranger, head={"kid": "zz"}),
+    "its own key along in the token": lambda s: vars(s).update(key=s.stranger, head={"kid": "zz", "jwk": {"kty": "RSA", "kid": "zz", "n": num(s.stranger.public_key().public_numbers().n), "e": "AQAB"}, "jku": s.url + "/keys"}),
+    "no key named": lambda s: vars(s).update(head={"kid": ...}),
+    "a key's name that isn't one": lambda s: vars(s).update(head={"kid": ["r1"]}),
+    "RS256 by an EC key": lambda s: vars(s).update(head={"kid": "e1"}),
+    "ES256 by an RSA key": lambda s: vars(s).update(head={"alg": "ES256"}),
+    "ES256 with an empty signature": lambda s: vars(s).update(alg="ES256", sign=lambda w: bytes(64)),
+    "ES256 with a short one": lambda s: vars(s).update(alg="ES256", sign=lambda w: b"\x01"),
+    "PS256": lambda s: vars(s).update(head={"alg": "PS256"}),
+    "an extension it insists on": lambda s: vars(s).update(head={"crit": ["b64"], "b64": False}),
+    "a key for something else": lambda s: vars(s).update(published={"keys": [{**s.keys()["keys"][0], "use": "enc"}]}),
+    "two keys of one name": lambda s: vars(s).update(published={"keys": [s.keys()["keys"][0]] * 2}),
+    "a weak key": lambda s: _weak(s),
+    "a point that's on no curve": lambda s: vars(s).update(alg="ES256", published={"keys": [{**s.keys()["keys"][1], "x": num(5, 32)}]}),
+    "keys that aren't any": lambda s: vars(s).update(published={"keys": [None, 5, "x", {"kid": "r1", "kty": "RSA", "n": 5, "e": None}]}),
+    "no keys": lambda s: vars(s).update(published={"keys": "r1"}),
+    "another service": lambda s: s.claims.update(iss="https://accounts.google.com"),
+    "this service, with a slash": lambda s: s.claims.update(iss=s.url + "/"),
+    "no service": lambda s: s.claims.update(iss=...),
+    "another program": lambda s: s.claims.update(aud="somebody-else"),
+    "nobody": lambda s: s.claims.update(aud=...),
+    "a program that begins the same": lambda s: s.claims.update(aud=CLIENT + "x"),
+    "several, and who asked isn't said": lambda s: s.claims.update(aud=[CLIENT, "x"]),
+    "several, asked by another": lambda s: s.claims.update(aud=[CLIENT, "x"], azp="x"),
+    "one, asked by another": lambda s: s.claims.update(azp="x"),
+    "one that's over": lambda s: s.claims.update(iat=int(time.time()) - 100, exp=int(time.time()) - 90),
+    "one without an end": lambda s: s.claims.update(exp=...),
+    "an end that isn't a time": lambda s: s.claims.update(exp="9999999999"),
+    "an end that's true": lambda s: s.claims.update(exp=True),
+    "one from last hour": lambda s: s.claims.update(iat=int(time.time()) - HOUR),
+    "one from the next hour": lambda s: s.claims.update(iat=int(time.time()) + HOUR, exp=int(time.time()) + 2 * HOUR),
+    "one that isn't good yet": lambda s: s.claims.update(nbf=int(time.time()) + HOUR),
+    "one without a beginning": lambda s: s.claims.update(iat=...),
+    "another attempt": lambda s: s.claims.update(nonce="n" * 43),
+    "no attempt": lambda s: s.claims.update(nonce=...),
+    "an attempt that isn't text": lambda s: s.claims.update(nonce=[1]),
+    "nobody's number": lambda s: s.claims.update(sub=...),
+    "an empty number": lambda s: s.claims.update(sub=""),
+    "a number that isn't text": lambda s: s.claims.update(sub=7),
+    "a number with a zero byte": lambda s: s.claims.update(sub="7\x00"),
+    "a very long number": lambda s: s.claims.update(sub="7" * 5000),
+}
+
+
+def _weak(s):
+    key = rsa.generate_private_key(65537, 1024)
+    n = key.public_key().public_numbers()
+    vars(s).update(key=key, published={"keys": [{"kty": "RSA", "kid": "r1", "n": num(n.n), "e": num(n.e)}]})
+
+
+@pytest.mark.parametrize("lie", LIES)
+def test_an_answer_that_isnt_right_lets_nobody_in(on, there, lie):
+    from nasby import oidc
+    LIES[lie](there)
+    oidc.forget()                                 # its keys, from when Ann connected
+    b, to = come_in(there, "7")
+    assert to == "/login?signin=refused" and me(b) is None and not rows("SELECT 1 FROM sessions WHERE via IS NOT NULL")
+
+
+def test_infinity_is_no_time(on, there):
+    real = there.made
+    there.made = lambda said: real({**said, "exp": float("inf")})
+    try:
+        assert come_in(there, "7")[1] == "/login?signin=refused"
+    finally:
+        del there.made
+
+
+@pytest.mark.parametrize("change", ["number", "signature", "cut", "more"])
+def test_a_changed_token(on, there, change):
+    real = there.made
+
+    def made(said):
+        head, body, sig = real(said).split(".")
+        if change == "number":
+            body = b64({**said, "sub": "7"})
+        return {"signature": f"{head}.{body}.{sig[:-6]}AAAAAA", "cut": f"{head}.{body}", "more": f"{head}.{body}.{sig}.{sig}"}.get(change, f"{head}.{body}.{sig}")
+    there.made = made
+    try:
+        assert come_in(there, "8" if change == "number" else "7")[1] == "/login?signin=refused"
+    finally:
+        del there.made
+
+
+@pytest.mark.parametrize("claims", [{"aud": [CLIENT]}, {"aud": [CLIENT, "x"], "azp": CLIENT}, {"azp": CLIENT}, {"exp": time.time() + 9999.5}])
+def test_right_ones_of_other_shapes(on, there, claims):
+    there.claims = claims
+    assert come_in(there, "7")[1] == "/login?signin=in"
+
+
+@pytest.mark.parametrize("off", [-40, 40])
+def test_a_clock_thats_a_little_off(on, there, off):
+    now = int(time.time())
+    there.claims = {"iat": now + off, "exp": now + off + 10}
+    assert come_in(there, "7")[1] == "/login?signin=in"
+
+
+def test_a_new_key_is_asked_for_once(on, there, monkeypatch):
+    from nasby import oidc
+    assert come_in(there, "7")[1] == "/login?signin=in"
+    there.rsa, old = there.stranger, there.rsa
+    there.head = {"kid": "r2"}
+    try:
+        there.published = {"keys": [{**there.keys()["keys"][0], "kid": "r2"}]}
+        there.asked.clear()
+        assert come_in(there, "7")[1] == "/login?signin=refused"                 # asked a moment ago: not again
+        assert not [a for a in there.asked if a[1] == "/keys"]
+        monkeypatch.setattr(oidc, "KEYS_GAP", 0)
+        assert come_in(there, "7")[1] == "/login?signin=in"
+        assert len([a for a in there.asked if a[1] == "/keys"]) == 1
+        there.head = {"kid": "never"}
+        there.asked.clear()
+        monkeypatch.setattr(oidc, "KEYS_GAP", 30)
+        for _ in range(3):
+            come_in(there, "7")
+        assert not [a for a in there.asked if a[1] == "/keys"]
+    finally:
+        there.rsa = old
+
+
+# ---------------------------------------------------------------- used again, late, and by somebody else
+def test_an_answer_is_good_once(on, there):
+    b = browser()
+    url = there.allow(where(b.get("/api/signin/go")), "7")
+    kept = dict(b.cookies)
+    assert where(b.get(url)) == "/login?signin=in"
+    again = browser()
+    again.cookies.update(kept)
+    n = len(there.asked)
+    assert where(again.get(url)) == "/login?signin=old" and me(again) is None and len(there.asked) == n       # the service isn't even asked
+
+
+def test_twice_in_one_moment_is_once(on, there):
+    from concurrent.futures import ThreadPoolExecutor
+    b = browser()
+    url = there.allow(where(b.get("/api/signin/go")), "7")
+    kept = dict(b.cookies)
+
+    def one(_):
+        x = browser()
+        x.cookies.update(kept)
+        return where(x.get(url))
+    with ThreadPoolExecutor(6) as ex:
+        said = sorted(ex.map(one, range(6)))
+    assert said == ["/login?signin=in"] + ["/login?signin=old"] * 5
+
+
+def test_another_browser_cant_finish_what_this_one_began(on, there):
+    """Being sent a finished address would sign one in to somebody else's account, where one then puts one's files."""
+    b = browser()
+    url = there.allow(where(b.get("/api/signin/go")), "7")
+    other = browser()
+    assert where(other.get(url)) == "/login?signin=old" and me(other) is None
+    other.get("/api/signin/go")                                                  # one that began something itself has a cookie, but not this one
+    url = there.allow(where(b.get("/api/signin/go")), "7")
+    assert where(other.get(url)) == "/login?signin=old" and me(other) is None
+    assert where(b.get(url)) == "/login?signin=old"                              # and it's used up
+
+
+def test_five_minutes(on, there):
+    b = browser()
+    url = there.allow(where(b.get("/api/signin/go")), "7")
+    rows("UPDATE state SET value = jsonb_set(value::jsonb, '{exp}', to_jsonb(extract(epoch FROM now()) - 1))::text WHERE key LIKE 'signin:%%'")
+    assert where(b.get(url)) == "/login?signin=old" and me(b) is None
+    b.get("/api/signin/go")
+    assert len(rows("SELECT 1 FROM state WHERE key LIKE 'signin:%%'")) == 1       # and what ran out is swept
+
+
+@pytest.mark.parametrize("q", ["", "?state=", "?code=x", "?state=x&code=x", "?state=" + "a" * 43 + "&code=x", "?state=%00&code=%00", "?error=<script>alert(1)</script>&state=x"])
+def test_made_up_addresses(on, there, q):
+    b = browser()
+    b.get("/api/signin/go")
+    r = b.get("/api/signin/back" + q)
+    assert where(r) == "/login?signin=old" and "script" not in r.text
+
+
+def test_an_answer_for_one_thing_doesnt_do_for_another(on, there):
+    """What was begun says what for: a sign-in connects nobody, and connecting signs nobody in."""
+    b = password("Ann")
+    b.delete("/api/me/signin")
+    url = b.post("/api/me/signin/start", json={"password": PW}).json()["url"]
+    n = rows("SELECT count(*) AS n FROM sessions")[0]["n"]
+    b.get(there.allow(url, "9"))
+    assert rows("SELECT count(*) AS n FROM sessions")[0]["n"] == n
+    come_in(there, "10", b)
+    assert [r["sub"] for r in rows("SELECT sub FROM signin_links")] == ["9"]
+
+
+def test_what_the_service_says_went_wrong_is_never_repeated(on, there):
+    from nasby import auth
+    b = browser()
+    q = parse_qs(urlsplit(where(b.get("/api/signin/go"))).query)
+    r = b.get(f"/api/signin/back?state={q['state'][0]}&error=access_denied&error_description=<b>secret words</b>")
+    assert where(r) == "/login?signin=cancelled"
+    q = parse_qs(urlsplit(where(b.get("/api/signin/go"))).query)
+    r = b.get(f"/api/signin/back?state={q['state'][0]}&error=<b>secret words</b>")
+    assert where(r) == "/login?signin=refused"
+    q = parse_qs(urlsplit(where(b.get("/api/signin/go"))).query)
+    assert where(b.get(f"/api/signin/back?state={q['state'][0]}&code=made-up")) == "/login?signin=refused"
+    q = parse_qs(urlsplit(where(b.get("/api/signin/go"))).query)
+    assert where(b.get(f"/api/signin/back?state={q['state'][0]}&code=x&iss=https://other.example.com")) == "/login?signin=refused"
+    assert "secret words" not in json.dumps(rows("SELECT detail FROM activity")) and auth._fails["testclient"]
+
+
+# ---------------------------------------------------------------- connecting
+def test_connecting_needs_the_password(on, there):
+    make(on, "Bob")
+    bob = password("Bob")
+    for body in ({}, {"password": ""}, {"password": TEST_PASSWORD}, {"password": None}):
+        r = bob.post("/api/me/signin/start", json=body)
+        assert r.status_code == 403 and "set-cookie" not in r.headers
+    assert browser().post("/api/me/signin/start", json={"password": PW}).status_code == 401
+
+
+def test_one_account_there_is_one_persons_here(on, there):
+    make(on, "Bob")
+    bob = password("Bob")
+    assert connect(bob, there, "7") == "taken"
+    assert bob.get("/api/me/signin").json()["connected"] is False
+    assert me(come_in(there, "7")[0]) == "Ann"
+    assert connect(bob, there, "8") == "connected"
+    r = bob.post("/api/me/signin/start", json={"password": PW})
+    assert r.status_code == 409 and "already" in r.json()["detail"]
+    assert {a["name"]: a["signin"] for a in on.get("/api/accounts").json()} == {"Ann": True, "Bob": True}
+    assert on.get("/api/signin/service").json()["people"] == 2
+
+
+def test_two_begun_at_once_connect_one(on, there):
+    make(on, "Bob")
+    bob, two = password("Bob"), password("Bob")
+    a, b = (x.post("/api/me/signin/start", json={"password": PW}).json()["url"] for x in (bob, two))
+    assert where(bob.get(there.allow(a, "8"))).endswith("=connected")
+    assert where(two.get(there.allow(b, "9"))).endswith("=old")
+    assert come_in(there, "9")[1] == "/login?signin=unknown"
+
+
+def test_connecting_belongs_to_the_browser_and_the_sign_in_that_began_it(on, there):
+    """Else somebody sends Bob the address where his account there is connected to theirs, and he signs in to it from then on."""
+    make(on, "Bob")
+    bad, bob = password("Ann"), password("Bob")
+    bad.delete("/api/me/signin")
+    url = there.allow(bad.post("/api/me/signin/start", json={"password": PW}).json()["url"], "bobs")
+    assert where(bob.get(url)) == "/login?signin=old"
+    assert not rows("SELECT 1 FROM signin_links")
+    # and somebody who was signed out since connects nothing
+    url = there.allow(bad.post("/api/me/signin/start", json={"password": PW}).json()["url"], "8")
+    uid = next(a["id"] for a in on.get("/api/accounts").json() if a["name"] == "Ann")
+    on.post(f"/api/accounts/{uid}/signout")
+    assert where(bad.get(url)).endswith("signin=old") and not rows("SELECT 1 FROM signin_links")
+
+
+def test_disconnecting_signs_out_what_came_in_by_it(on, there):
+    make(on, "Bob")
+    assert connect(password("Bob"), there, "8") == "connected"
+    ann, (one, _), (two, _), (bob, _) = password("Ann"), come_in(there, "7"), come_in(there, "7"), come_in(there, "8")
+    rows("INSERT INTO push_devices (who, kind, endpoint, session) SELECT 'user:1', 'web', 'https://push.invalid/x', token_hash FROM sessions WHERE via IS NOT NULL LIMIT 1")
+    assert ann.delete("/api/me/signin").json() == {"ok": True}
+    assert (me(ann), me(one), me(two), me(bob)) == ("Ann", None, None, "Bob") and not rows("SELECT 1 FROM push_devices")
+    assert come_in(there, "7")[1] == "/login?signin=unknown"
+    assert connect(ann, there, "7") == "connected" and me(come_in(there, "7")[0]) == "Ann"
+
+
+def test_what_its_called_there_is_only_text(on, there):
+    make(on, "Bob")
+    bob = password("Bob")
+    connect(bob, there, "8", email="<img src=x onerror=alert(1)>\u202e\x00\n" + "a" * 500)
+    label = bob.get("/api/me/signin").json()["label"]
+    assert len(label) == 100 and label.startswith("<img") and label.isprintable()          # as it is: the page escapes it, as all that's typed
+    assert "onerror" not in json.dumps(rows("SELECT detail FROM activity"))
+    carl = make(on, "Carl") and password("Carl")
+    connect(carl, there, "11", email={"a": 1}, name="Carl")
+    assert carl.get("/api/me/signin").json()["label"] == "Carl"
+
+
+# ---------------------------------------------------------------- two-step sign-in
+def _two_steps(who):
+    """Turns it on for the owner (None) or an account: the secret, and one recovery code."""
+    from nasby import config, db, setup, twofa
+    secret, (codes, hashed) = twofa.new_secret(), twofa.new_recovery_codes()
+    with db.connect() as c:
+        if who is None:
+            setup._save(c, "totp_secret", secret)
+            setup._save(c, "totp_recovery", hashed)
+            db.set_state(c, "totp_last_step", "0")
+            config.invalidate()
+            config.refresh(c, max_age=0)
+        else:
+            c.execute("UPDATE users SET totp_secret = %s, totp_recovery = %s WHERE name = %s", (secret, hashed, who))
+    return lambda: twofa.code_at(secret, int(time.time() // 30)), codes[0]
+
+
+@pytest.fixture()
+def no_two_steps_left():
+    yield
+    from nasby import config
+    config.AUTH.update({"totp": None, "recovery": []})
+
+
+@pytest.mark.parametrize("who", [None, "Ann"])
+def test_the_code_is_asked_for_after_the_service_said_yes(on, there, who, no_two_steps_left):
+    if who is None:
+        assert connect(on, there, "1", TEST_PASSWORD) == "connected"
+    now, spare = _two_steps(who)
+    sub, b = "7" if who else "1", browser()
+    r = b.get(there.allow(where(b.get("/api/signin/go")), sub))
+    assert where(r) == "/login?signin=code" and me(b) is None and "nasby_session" not in r.headers["set-cookie"]
+    ask = b.post("/api/signin/code", json={})
+    assert ask.status_code == 401 and ask.json() == {"detail": "Enter the code from your authenticator app", "needs_code": True}
+    bad = b.post("/api/signin/code", json={"code": "000000"})
+    assert bad.status_code == 401 and bad.json()["needs_code"] is True and me(b) is None
+    assert browser().post("/api/signin/code", json={"code": now()}).json()["signin"] == "old"      # another browser has nothing to add a code to
+    code = now()
+    good = b.post("/api/signin/code", json={"code": code})
+    assert good.status_code == 200 and good.json() == {"ok": True, "app": None} and me(b) == (who or "")
+    assert b.post("/api/signin/code", json={"code": now()}).json()["signin"] == "old"               # once
+    # the same code again, and then a recovery code instead
+    b, to = come_in(there, sub)
+    assert b.post("/api/signin/code", json={"code": code}).status_code == 401
+    assert b.post("/api/signin/code", json={"code": spare}).status_code == 200 and me(b) == (who or "")
+    assert rows("SELECT count(*) AS n FROM sessions WHERE via IS NOT NULL")[0]["n"] == 2
+
+
+def test_only_so_many_wrong_codes_from_wherever(on, there, monkeypatch, no_two_steps_left):
+    from nasby import auth, oidc
+    now, _ = _two_steps("Ann")
+    b, _ = come_in(there, "7")
+    for _ in range(oidc.TRIES):
+        auth.reset_limits()                       # as from other addresses
+        assert "needs_code" in b.post("/api/signin/code", json={"code": "000000"}).json()
+    auth.reset_limits()
+    assert b.post("/api/signin/code", json={"code": now()}).json()["signin"] == "old" and me(b) is None
+    b, _ = come_in(there, "7")
+    for _ in range(auth.FAIL_LIMIT):
+        auth.failed("testclient")
+    assert b.post("/api/signin/code", json={"code": now()}).status_code == 429
+
+
+def test_disconnected_or_off_while_the_code_is_waited_for(on, there, no_two_steps_left):
+    ann = password("Ann")
+    now, _ = _two_steps("Ann")
+    b, _ = come_in(there, "7")
+    ann.delete("/api/me/signin")
+    assert b.post("/api/signin/code", json={"code": now()}).json()["signin"] == "unknown" and me(b) is None
+    b, _ = come_in(there, "7")
+    on.delete("/api/signin/service")
+    assert b.post("/api/signin/code", json={"code": now()}).status_code == 401 and me(b) is None
+
+
+# ---------------------------------------------------------------- the apps
+def _to_app(there, sub="7", app=None):
+    b = browser()
+    return b, where(b.get(there.allow(where(b.get(f"/api/signin/go?app={app or s256(PROOF)}")), sub)))
+
+
+def test_an_app_gets_a_code_and_never_the_session(on, there):
+    sheet, to = _to_app(there)
+    assert to.startswith(CODE_BACK) and me(sheet) is None and not rows("SELECT 1 FROM sessions WHERE via IS NOT NULL")
+    code, phone = to.removeprefix(CODE_BACK), browser()
+    r = phone.post("/api/signin/app", json={"code": code, "verifier": PROOF})
+    assert r.status_code == 200 and r.json() == {"ok": True} and me(phone) == "Ann"
+    assert rows("SELECT via FROM sessions WHERE via IS NOT NULL")
+    assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).status_code == 401      # once
+    password("Ann").delete("/api/me/signin")
+    assert me(phone) is None
+
+
+@pytest.mark.parametrize("proof", [None, "", "q" * 50, 5, s256(PROOF), "p" * 5000])
+def test_a_code_that_another_app_caught_is_no_use_to_it(on, there, proof):
+    code = _to_app(there)[1].removeprefix(CODE_BACK)
+    thief = browser()
+    r = thief.post("/api/signin/app", json={"code": code, "verifier": proof})
+    assert r.status_code == 401 and me(thief) is None
+    assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).status_code == 401       # and the code is burnt
+
+
+def test_a_code_runs_out_after_a_minute(on, there, monkeypatch):
+    from nasby import oidc
+    code = _to_app(there)[1].removeprefix(CODE_BACK)
+    exp = json.loads(rows("SELECT value FROM state WHERE key LIKE 'signin:%%'")[0]["value"])["exp"]
+    assert exp - time.time() <= 60
+    real = time.time
+    monkeypatch.setattr(oidc, "time", type("T", (), {"time": staticmethod(lambda: real() + 61), "monotonic": time.monotonic}))
+    assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).status_code == 401
+
+
+def test_nor_does_a_code_do_after_disconnecting_or_turning_off(on, there):
+    code = _to_app(there)[1].removeprefix(CODE_BACK)
+    password("Ann").delete("/api/me/signin")
+    assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).json()["signin"] == "unknown"
+    connect(password("Ann"), there, "7")
+    code = _to_app(there)[1].removeprefix(CODE_BACK)
+    on.delete("/api/signin/service")
+    assert browser().post("/api/signin/app", json={"code": code, "verifier": PROOF}).json()["signin"] == "off"
+
+
+def test_the_app_hears_what_went_wrong_and_takes_the_second_step_in_the_sheet(on, there, no_two_steps_left):
+    assert _to_app(there, "8")[1] == "nasby://signin?error=unknown"
+    assert browser().get("/api/signin/go?app=short").status_code == 400
+    now, _ = _two_steps("Ann")
+    sheet, to = _to_app(there)
+    assert to == "/login?signin=code"
+    r = sheet.post("/api/signin/code", json={"code": now()})
+    assert r.json()["app"].startswith(CODE_BACK) and me(sheet) is None and "nasby_session" not in r.headers.get("set-cookie", "")
+    phone = browser()
+    assert phone.post("/api/signin/app", json={"code": r.json()["app"].removeprefix(CODE_BACK), "verifier": PROOF}).status_code == 200 and me(phone) == "Ann"
+    on.delete("/api/signin/service")
+    assert where(browser().get(f"/api/signin/go?app={s256(PROOF)}")) == "nasby://signin?error=off"
+
+
+# ---------------------------------------------------------------- where people are sent back to
+def test_the_address_set_up_is_the_one_and_no_header_changes_it(on, there):
+    evil = {"host": "evil.example.com", "x-forwarded-host": "evil.example.com", "x-forwarded-proto": "https"}
+    assert where(browser().get("/api/signin/go", headers=evil)) == HOME + "/api/signin/go?here=1"
+    q = parse_qs(urlsplit(where(browser().get("/api/signin/go?here=1", headers=evil))).query)
+    assert q["redirect_uri"] == [HOME + "/api/signin/back"]
+    b = browser()
+    for more in ("&next=https://evil.example.com", "&redirect_uri=https://evil.example.com"):
+        r = b.get(there.allow(where(b.get("/api/signin/go?x=1" + more)), "7") + more)
+        assert where(r) == "/login?signin=in"
+    at_ip = browser("http://192.0.2.7:8484")
+    assert where(at_ip.get(f"/api/signin/go?app={s256(PROOF)}")) == f"{HOME}/api/signin/go?here=1&app={s256(PROOF)}"
+
+
+def test_connecting_and_testing_go_only_from_that_address(on, there):
+    make(on, "Bob")
+    ip = browser("http://192.0.2.7:8484")
+    ip.post("/api/login", json={"name": "Bob", "password": PW})
+    r = ip.post("/api/me/signin/start", json={"password": PW})
+    assert r.status_code == 409 and HOME in r.json()["detail"]
+
+
+def test_over_https_the_cookie_cant_be_planted(on, there):
+    nas = "https://nas.example.com"
+    own = browser(nas)
+    own.post("/api/login", json={"password": TEST_PASSWORD})
+    assert own.put("/api/signin/service", json=form(there, address=nas + ":443/")).json()["draft"]["back"] == nas + "/api/signin/back"
+    r = own.post("/api/signin/service/test")
+    ck = r.headers["set-cookie"]
+    assert ck.startswith("__Host-nasby_signin=") and "Secure" in ck and "Path=/" in ck and "Domain" not in ck
+    url = there.allow(r.json()["url"], "x")
+    other = browser(nas)
+    other.cookies.set("nasby_signin", own.cookies["__Host-nasby_signin"])         # as a page beside it on the domain could
+    assert where(other.get(url)) == "/login?signin=old"
+
+
+@pytest.mark.parametrize("body, says", [
+    ({"kind": "google", "address": "http://nas.example.com"}, "https address that has a domain"),
+    ({"kind": "google", "address": "https://192.168.1.10"}, "https address that has a domain"),
+    ({"kind": "google", "address": "https://nas.local"}, "https address that has a domain"),
+    ({"address": "http://nas.example.com"}, "https"), ({"address": "nas"}, "should look like"), ({"address": "https://nas.example.com/x"}, "should look like"),
+    ({"address": "https://a@nas.example.com"}, "should look like"), ({"address": "javascript:alert(1)"}, "should look like"), ({"address": ""}, "should look like"),
+    ({"issuer": "http://auth.example.com"}, "https"), ({"issuer": "https://a:b@auth.example.com"}, "should look like"), ({"issuer": "ftp://auth.example.com"}, "should look like"),
+    ({"issuer": ""}, "should look like"), ({"issuer": "https://auth.example.com?x=1"}, "should look like"), ({"issuer": "http://169.254.169.254"}, "doesn't use"),
+    ({"name": "<b>x</b>"}, "name"), ({"name": ""}, "name"), ({"client_id": ""}, "client ID"), ({"secret": ""}, "client secret"), ({"client_id": "a\nb"}, "client ID")])
+def test_what_cant_be_set_up_is_said_in_a_sentence(owner, there, body, says):
+    r = owner.put("/api/signin/service", json=form(there, **body))
+    assert r.status_code == 400 and says in r.json()["detail"], r.text
+    assert owner.get("/api/signin/service").json()["draft"] is None
+
+
+# ---------------------------------------------------------------- setting it up
+@pytest.mark.parametrize("who", ["admin", "editor", "one folder", "nobody"])
+def test_only_the_owner_sets_it_up(on, there, who):
+    b = browser()
+    if who != "nobody":
+        make(on, "Bob", "admin" if who == "admin" else "editor", **({"folders": ["Docs"]} if who == "one folder" else {}))
+        b = password("Bob")
+    no = 401 if who == "nobody" else 403
+    assert b.get("/api/signin/service").status_code == b.delete("/api/signin/service").status_code == no
+    assert b.put("/api/signin/service", json=form(there)).status_code == b.post("/api/signin/service/test").status_code == no
+    assert b.put("/api/settings", json={"signin_service": {}}).status_code in (400, 401, 403)
+    assert browser().get("/api/auth/state").json()["service"] == "Our door"
+
+
+def test_the_secret_is_never_told(on, there, tmp_path, monkeypatch):
+    from nasby import configbackup, db, diagnostics
+    on.put("/api/signin/service", json=form(there, secret="Another-Secret-99"))
+    said = [on.get("/api/signin/service").text, on.get("/api/settings").text, on.get("/api/config").text, on.get("/api/activity").text, diagnostics.build()]
+    with db.connect() as c:
+        file = configbackup.build(c, "a long passphrase")
+        plain, sealed = configbackup.gather(c)
+    said += [json.dumps(file, default=str), json.dumps(plain, default=str), json.dumps(sealed)]
+    for text in said:
+        assert SECRET not in text and "Another-Secret-99" not in text and "signin_service" not in text
+    # nor does a settings file bring one in
+    assert configbackup._clean_settings({"signin_service": {"id": "x"}}, allow_secret=True)[0] == {}
+
+
+def test_a_blank_secret_stays_but_goes_to_nobody_else(on, there):
+    assert on.put("/api/signin/service", json=form(there, secret="")).status_code == 200
+    r = on.put("/api/signin/service", json=form(there, secret="", client_id="another"))
+    assert r.status_code == 400 and "secret" in r.json()["detail"]
+
+
+def test_while_another_is_tried_the_one_thats_on_goes_on(on, there):
+    inside, _ = come_in(there, "7")
+    assert on.put("/api/signin/service", json=form(there, name="New door", secret="wrong")).json()["service"]["name"] == "Our door"
+    url = on.post("/api/signin/service/test").json()["url"]
+    assert where(on.get(there.allow(url, "x"), follow_redirects=False)) == "/login#/settings/accounts?signin=refused"
+    draft = on.get("/api/signin/service").json()["draft"]
+    assert draft["tested"] is False and draft["said"] == "It doesn't take the client ID or the client secret"
+    assert on.put("/api/signin/service", json={"on": True}).status_code == 409
+    assert me(inside) == "Ann" and come_in(there, "7")[1] == "/login?signin=in"
+    set_up(on, there, name="New door")                    # the same service by another name: everybody stays connected
+    assert me(inside) == "Ann" and come_in(there, "7")[1] == "/login?signin=in"
+
+
+def test_changing_to_another_service_ends_what_came_in_by_the_one_before(on, there):
+    inside, _ = come_in(there, "7")
+    begun = browser()
+    url = there.allow(where(begun.get("/api/signin/go")), "7")
+    other = Service()
+    try:
+        set_up(on, other, name="Other door")
+        assert me(inside) is None and not rows("SELECT 1 FROM signin_links")
+        assert where(begun.get(url)) == "/login?signin=off"
+        assert come_in(other, "7")[1] == "/login?signin=unknown"                 # number 7 there is somebody else
+    finally:
+        other.server.shutdown()
+        other.server.server_close()
+
+
+def test_a_test_belongs_to_what_was_tested(owner, there):
+    owner.put("/api/signin/service", json=form(there))
+    url = owner.post("/api/signin/service/test").json()["url"]
+    owner.put("/api/signin/service", json=form(there, name="Changed since"))
+    assert where(owner.get(there.allow(url, "x"), follow_redirects=False)).endswith("signin=old")
+    assert owner.get("/api/signin/service").json()["draft"]["tested"] is False
+
+
+ABOUT = {
+    "calls itself another": ({"issuer": "https://accounts.google.com"}, "another address"),
+    "has no name": ({"issuer": None}, "another address"),
+    "leads to a script": ({"authorization_endpoint": "javascript:alert(1)"}, "doesn't use"),
+    "leads out over http": ({"token_endpoint": "http://evil.example.com/token"}, "doesn't use"),
+    "has keys in a file": ({"jwks_uri": "file:///etc/passwd"}, "doesn't use"),
+    "has a password in it": ({"token_endpoint": "https://a:b@evil.example.com"}, "doesn't use"),
+    "says less": ({"token_endpoint": None}, "doesn't use"),
+    "signs with the secret": ({"id_token_signing_alg_values_supported": ["HS256"]}, "signing key"),
+}
+
+
+@pytest.mark.parametrize("how", ABOUT)
+def test_a_service_that_describes_itself_wrongly(owner, there, how):
+    there.more, says = ABOUT[how]
+    r = owner.put("/api/signin/service", json=form(there))
+    assert r.status_code == 400 and says in r.json()["detail"]
+
+
+def test_one_out_there_doesnt_send_nasby_around_at_home():
+    from nasby import oidc
+    out, at_home = "https://auth.example.com", "http://192.168.1.5:9000"
+    assert oidc._fits("https://auth.example.com/token", out) and oidc._fits("https://keys.example.net/k", out)
+    for url in ("https://192.168.1.1/x", "https://localhost/x", "https://nas.local/x", "https://127.0.0.1:8080/", "http://auth.example.com/token", "https://auth.example.com\\@evil/", "https://x/\n"):
+        assert not oidc._fits(url, out), url
+    assert oidc._fits("http://192.168.1.5:9000/token", at_home) and not oidc._fits("http://evil.example.com/token", at_home)
+
+
+@pytest.mark.parametrize("special, word", [
+    ((302, b"", {"Location": "http://127.0.0.1:1/x"}), "sends Nasby on"), ((404, {}, {}), "no such service"), ((500, {}, {}), "isn't answering"),
+    ((200, b"<html>hello", {}), "can read"), ((200, b"[1]", {}), "can read"), ((200, b"[" * 100000, {}), "can read"), ((200, b"x" * 300000, {}), "too long"),
+    ((200, b"\xff\xfe", {}), "can read")])
+def test_nonsense_from_the_service(owner, there, special, word):
+    there.special = {"about": special}
+    r = owner.put("/api/signin/service", json=form(there))
+    assert r.status_code == 400 and word in r.json()["detail"], r.text
+    assert "hello" not in r.text
+
+
+@pytest.mark.parametrize("part", ["about", "keys", "token"])
+@pytest.mark.parametrize("special, word", [((302, b"", {"Location": "/token"}), "refused"), ((503, {}, {}), "away"), ((200, b"nonsense", {}), "refused"), ((200, b"{}", {}), "refused")])
+def test_the_service_fails_at_any_moment(on, there, part, special, word):
+    from nasby import auth, oidc
+    oidc.forget()
+    there.special = {part: special}
+    b = browser()
+    to = where(b.get("/api/signin/go"))
+    if part != "about":
+        to = where(b.get(there.allow(to, "7")))
+    assert to == f"/login?signin={word}" and me(b) is None
+    auth.reset_limits()
+    assert me(password("Ann")) == "Ann"
+
+
+def test_a_service_thats_gone_or_never_ends(on, there, monkeypatch):
+    from nasby import oidc
+    monkeypatch.setattr(oidc, "PATIENCE", -1)
+    oidc.forget()
+    assert where(browser().get("/api/signin/go")) == "/login?signin=away"
+    n = len(there.asked)
+    assert where(browser().get("/api/signin/go")) == "/login?signin=away" and len(there.asked) == n       # not asked again by everybody who presses
+    r = on.put("/api/signin/service", json=form(there, issuer="http://127.0.0.1:9"))
+    assert r.status_code == 400 and "isn't answering" in r.json()["detail"]
+
+
+def test_a_service_that_hangs_holds_up_only_so_many(on, there, monkeypatch):
+    from nasby import oidc
+    monkeypatch.setattr(oidc, "_asking", threading.BoundedSemaphore(1))
+    oidc.forget()
+    there.hold = threading.Event()
+    first = threading.Thread(target=lambda: browser().get("/api/signin/go"))
+    first.start()
+    assert there.held.wait(5)
+    began = time.monotonic()
+    assert where(browser().get("/api/signin/go")) == "/login?signin=away" and time.monotonic() - began < 4
+    there.hold.set()
+    first.join(10)
+
+
+# ---------------------------------------------------------------- at the same moment, and with the version before
+def test_disconnected_while_somebody_is_let_in(on, there):
+    """Either the session is there first, and ends with the connection, or it never comes."""
+    ann = password("Ann")
+    for _ in range(6):
+        b = browser()
+        url = there.allow(where(b.get("/api/signin/go")), "7")
+        t = threading.Thread(target=lambda: b.get(url))
+        t.start()
+        ann.delete("/api/me/signin")
+        t.join(20)
+        assert me(b) is None and not rows("SELECT 1 FROM sessions WHERE via IS NOT NULL")
+        from nasby import auth
+        auth.reset_limits()
+        assert connect(ann, there, "7") == "connected"
+
+
+def test_the_version_before_still_runs_and_gives_nobody_more(on, there):
+    b, _ = come_in(there, "7")
+    # what it does: make a session, look one up, end an account's, delete the account
+    rows("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id) VALUES ('old', now() + interval '1 day', '', '', NULL)")
+    assert rows("SELECT via FROM sessions WHERE token_hash = 'old'")[0]["via"] is None
+    rows("DELETE FROM users WHERE name = 'Ann'")
+    assert me(b) is None and not rows("SELECT 1 FROM signin_links")
+
+
+def test_starting_again_changes_nothing(on, there):
+    from nasby import db
+    was = rows("SELECT * FROM signin_links")
+    db.init()
+    assert rows("SELECT * FROM signin_links") == was and come_in(there, "7")[1] == "/login?signin=in"
+
+
+def test_an_admin_sees_that_somebody_is_connected_and_no_more(on, there):
+    make(on, "Boss", "admin")
+    boss = password("Boss")
+    [ann] = [a for a in boss.get("/api/accounts").json() if a["name"] == "Ann"]
+    assert ann["signin"] is True and "ann@example.com" not in boss.get("/api/accounts").text
+
+
+def test_another_website_begins_nothing_as_somebody_here(on, there):
+    ann = password("Ann")
+    for url, body in (("/api/me/signin/start", {"password": PW}), ("/api/signin/code", {"code": "1"}), ("/api/signin/app", {"code": "1"})):
+        assert ann.post(url, json=body, headers={"origin": "https://evil.example.com"}).status_code == 403
+    assert ann.delete("/api/me/signin", headers={"sec-fetch-site": "cross-site"}).status_code == 403

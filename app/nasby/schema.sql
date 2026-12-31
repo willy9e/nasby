@@ -1062,3 +1062,17 @@ CREATE TABLE IF NOT EXISTS photo_backup_folders (
     at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (who, folder)
 );
+
+-- ---- signing in with another service (oidc.py) ----
+-- Which account there is whose here, by the service's own number for it. One each, and nobody else's. The version before
+-- doesn't look at either: to it, a session with a `via` is one like any other, and ends as they do.
+CREATE TABLE IF NOT EXISTS signin_links (
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,          -- NULL = the owner
+    iss        TEXT NOT NULL,
+    sub        TEXT NOT NULL,
+    label      TEXT NOT NULL DEFAULT '',                               -- to show, never to go by
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (iss, sub)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS signin_links_user ON signin_links (coalesce(user_id, 0));
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;                -- 'signin': came in by it, and ends with it

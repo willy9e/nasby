@@ -62,13 +62,15 @@ def local_host(host):
 
 @router.get("/api/auth/state")
 def auth_state(request: Request):
-    from . import accounts, passkeys
+    from . import accounts, oidc, passkeys
     with db.connect() as c:
         many = accounts.has_accounts(c)
         pk = passkeys.any_for(c)
         named = bool(accounts.owner_profile(c)["login"])
+        service = oidc.button(c)
     return {"needs_password": not auth.has_password(), "signed_in": is_authed(request),
-            "min_length": auth.MIN_LEN, "accounts": many, "named": named, "passkeys": pk and passkeys.usable(request)}
+            "min_length": auth.MIN_LEN, "accounts": many, "named": named, "passkeys": pk and passkeys.usable(request),
+            "service": service if auth.has_password() else None}
 
 
 @router.post("/api/setup/password")
@@ -127,27 +129,36 @@ def login(request: Request, response: Response, body: dict = Body(...)):
         raise HTTPException(401, "Wrong name or password" if name and name.lower() != "owner" else "Wrong password")
     how = "password"
     with db.connect() as c:
-        if twofa.enabled():
-            code = str(body.get("code") or "").strip()
-            if not code:
-                return JSONResponse({"detail": "Enter the code from your authenticator app", "needs_code": True}, status_code=401)
-            if twofa.check_code(config.AUTH["totp"], code, c):
-                how = "password and code"
-            elif twofa.use_recovery(c, code, _save):
-                _reload(c)
-                how = f"password and a recovery code ({len(config.AUTH['recovery'])} left)"
-                activity.log("security", f"Recovery code used; {len(config.AUTH['recovery'])} left", request, conn=c)
-            else:
+        code = str(body.get("code") or "").strip()
+        coded, wrong = owners_code(c, code, request)
+        if wrong:
+            if code:
                 auth.failed(addr)
                 activity.log("signin_failed", "wrong two-step code", request, conn=c)
-                return JSONResponse({"detail": "That code isn't right. Check your authenticator app's time is correct, "
-                                               "or use a recovery code.", "needs_code": True}, status_code=401)
+            return JSONResponse({"detail": wrong, "needs_code": True}, status_code=401)
+        how += coded
         auth.succeeded(addr)
         ip, ag = activity.client(request)
         token = auth.new_session(c, ip, ag)
         activity.log("signin", f"Signed in with {how}", request, conn=c, who="")
     auth.set_cookie(response, token, _secure(request))
     return {"ok": True}
+
+
+def owners_code(conn, code, request) -> tuple[str, str]:
+    """The second step of the owner's sign-in, where it's on: what it was done with, or what's wrong."""
+    if not twofa.enabled():
+        return "", ""
+    if not code:
+        return "", "Enter the code from your authenticator app"
+    if twofa.check_code(config.AUTH["totp"], code, conn):
+        return " and code", ""
+    if twofa.use_recovery(conn, code, _save):
+        _reload(conn)
+        left = len(config.AUTH["recovery"])
+        activity.log("security", f"Recovery code used; {left} left", request, conn=conn)
+        return f" and a recovery code ({left} left)", ""
+    return "", "That code isn't right. Check your authenticator app's time is correct, or use a recovery code."
 
 
 def _login_user(request, response, addr, name, pw, code):

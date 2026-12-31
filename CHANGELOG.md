@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Sign in with another service, beside your password and passkeys: Google, or one of your own that speaks OpenID Connect (Authentik, Authelia, Pocket ID). The owner sets it up and tests it, and everybody who has an account connects their own after typing their Nasby password. Having an account at the service opens nothing by itself, and two-step sign-in is asked for as before. Turning it off, or disconnecting, signs out whoever came in by it.
+
 ## 0.48.0 - 2026-12-31
 
 ### New

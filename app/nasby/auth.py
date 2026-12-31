@@ -105,12 +105,12 @@ def _digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_session(conn, ip=None, agent=None, user_id=None):
+def new_session(conn, ip=None, agent=None, user_id=None, via=None):
     """A fresh random session token (stored only as its hash), with where it signed in from and
-    whose it is (None = the owner)."""
+    whose it is (None = the owner). `via`: it came in by the other service (oidc.py), and ends with that."""
     token = secrets.token_urlsafe(32)
-    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s)",
-                 (_digest(token), SESSION_DAYS, ip, agent, user_id))
+    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id, via) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s, %s)",
+                 (_digest(token), SESSION_DAYS, ip, agent, user_id, via))
     conn.execute("DELETE FROM sessions WHERE expires_at < now()")
     return token
 
