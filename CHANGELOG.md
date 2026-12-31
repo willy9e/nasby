@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- iPhone and iPad app: the photo backup sends whole photos to a NAS that takes them: the original with its Live Photo clip, its RAW and its edit. It asks first what's there by content, so what was copied another way isn't sent again, and a big video goes on where it stopped, also after the app was closed.
+
 ## 0.47.0 - 2026-12-31
 
 ### New

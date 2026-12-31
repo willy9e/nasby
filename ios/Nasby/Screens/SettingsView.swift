@@ -139,7 +139,7 @@ struct SettingsView: View {
             } header: {
                 Text("Photo backup")
             } footer: {
-                Text(PhotoBackup.about(videos: backup.videos)
+                Text(PhotoBackup.about(videos: backup.videos, isWhole: backup.isWhole)
                      + (session.config?.immich == true ? " If the Immich app backs them up, you don't need this." : ""))
             }
             }
@@ -234,9 +234,9 @@ struct SettingsView: View {
     /// has caught up, a warning when something has to be done first.
     @ViewBuilder private var backupMark: some View {
         switch backup.status {
-        case .checking, .sending: ProgressView()
+        case .checking, .sending, .comparing: ProgressView()
         case .upToDate: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good).accessibilityHidden(true)
-        case .needsAccess, .needsFolder, .gone, .signedOut, .missed, .away, .stopped:
+        case .needsAccess, .needsFolder, .gone, .signedOut, .missed, .albumGone, .away, .stopped:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution).accessibilityHidden(true)
         case .waitingForWiFi: Image(systemName: "wifi").foregroundStyle(Theme.muted).accessibilityHidden(true)
         case .off: Image(systemName: "pause.circle").foregroundStyle(Theme.muted).accessibilityHidden(true)
