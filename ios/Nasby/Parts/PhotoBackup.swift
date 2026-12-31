@@ -88,6 +88,8 @@ final class PhotoBackup {
     }
     /// The latest first. Each look tries them again, and one that arrives, or was deleted here, goes.
     private(set) var failures: [Failure] = []
+    /// When the last one arrived on the NAS, of those that were sent to this folder.
+    private(set) var lastArrived: Date?
 
     /// The NAS is being asked what's in a folder ("Compare with the NAS again" and its like). Kept here and not on the Settings
     /// page, which can be left and opened again meanwhile.
@@ -237,6 +239,23 @@ final class PhotoBackup {
 
     private static let wholeKey = "backup.whole", againKey = "backup.again", sentToKey = "backup.sentTo"
     private var isKnownWhole: Bool { who.map { defaults.string(forKey: Self.wholeKey) == Self.nas(of: $0) } ?? false }
+
+    /// Asks a NAS whether it takes whole photos. While the backup is off nothing else does, and the page has rows that are for
+    /// such a NAS only.
+    func learnWhatItTakes(on client: NasbyClient) async {
+        guard let who, let takes = try? await client.takesWholePhotos(), who == self.who else { return }
+        isWhole = takes
+        if takes { defaults.set(Self.nas(of: who), forKey: Self.wholeKey) } else if isKnownWhole { defaults.removeObject(forKey: Self.wholeKey) }
+    }
+
+    #if DEBUG
+    /// For looking at the page, and testing it: the backup as it would be in some state.
+    func show(_ status: Status, settled: Status? = nil, progress: Progress = .init(), isWhole: Bool = true, isLimited: Bool = false,
+              failures: [Failure] = [], lastArrived: Date? = nil) {
+        (self.status, self.progress, self.isWhole, self.isLimited, self.failures, self.lastArrived) = (status, progress, isWhole, isLimited, failures, lastArrived)
+        if let settled { self.settled = settled }
+    }
+    #endif
 
     // ------------------------------------------------------------ whose, and what they chose
 
@@ -514,6 +533,17 @@ final class PhotoBackup {
     private func readFailures() {
         let kept = defaults.data(forKey: Self.failuresKey).flatMap { try? JSONDecoder().decode(Failures.self, from: $0) }
         failures = kept?.list == list ? kept?.all ?? [] : []
+        lastArrived = defaults.dictionary(forKey: Self.arrivedKey)?[list ?? ""] as? Date
+    }
+    private static let arrivedKey = "backup.arrived"
+    /// One was sent, and the NAS has it.
+    private func justArrived() {
+        sent += 1
+        guard let list else { return }
+        lastArrived = .now
+        var all = defaults.dictionary(forKey: Self.arrivedKey) ?? [:]
+        all[list] = lastArrived
+        defaults.set(all, forKey: Self.arrivedKey)
     }
     private func keepFailures() {
         guard let list else { return }
@@ -1079,7 +1109,7 @@ final class PhotoBackup {
                 guard isMine else { return }
                 pending?.removeAll { $0 == id }
                 arrived(id)
-                sent += 1
+                justArrived()
             } else if isMine {
                 setbacks.arrived(id)            // it's getting on
                 if left == 0 { letWait(id) }    // the NAS is still checking it, a big one takes a while
@@ -1206,7 +1236,7 @@ final class PhotoBackup {
             guard on == list else { break }
             listings[ticket.folder] = listings[ticket.folder].map { Self.adding(ticket.name, ticket.size, to: $0) }
             arrived(ticket.asset)
-            sent += 1
+            justArrived()
         case _ where on != list:
             break                       // somebody else's: it isn't sent for whoever is signed in now
         case .cancelled:

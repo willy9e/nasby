@@ -30,7 +30,7 @@ struct PeopleList: Decodable, Sendable {
 
 /// Somebody, and the photos they're in, newest first, as many as were asked for.
 struct PersonPage: Decodable, Sendable {
-    struct Picture: Decodable, Sendable, Identifiable, Hashable {
+    struct Picture: Decodable, Sendable, Identifiable, Hashable, Edited {
         var id: Int
         var name: String
         var path: String
@@ -40,6 +40,9 @@ struct PersonPage: Decodable, Sendable {
         var sensitive: Bool?
         /// Which of the faces in it is theirs.
         var face: Int
+        var liveId: Int?
+        var editId: Int?
+        var editLiveId: Int?
         var favorite: Bool?
         var archived: Bool?
     }
@@ -87,6 +90,7 @@ struct MapPoints: Decodable, Sendable {
         /// The way a track went: latitude and longitude, point after point.
         var track: [[Double]]?
         var sensitive: Bool?
+        var editId: Int?
     }
 
     var immich: [Asset]

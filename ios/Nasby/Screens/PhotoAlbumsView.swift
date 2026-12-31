@@ -477,7 +477,7 @@ struct PhotoAlbumView: View {
     /// Where its picture is asked for.
     private func thumb(of item: Item, in album: AlbumPage.Info) -> URL? {
         guard let client = session.client else { return nil }
-        return Self.isOwnFile(item, in: album) ? client.thumbURL(item.id, changed: item.mtime) : client.albumThumbURL(album.id, item: item.id)
+        return Self.isOwnFile(item, in: album) ? client.thumbURL(item.shownId, changed: item.mtime) : client.albumThumbURL(album.id, item: item.id)
     }
 
     /// A file of the album's, as the viewer and the bar for picking take it. In somebody else's album it's

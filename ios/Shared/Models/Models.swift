@@ -132,6 +132,38 @@ struct ServerConfig: Codable, Sendable {
     }
 }
 
+/// Another file of a photo: its clip, its RAW, its edit, or the edit's clip.
+struct PhotoFile: Codable, Sendable, Identifiable, Hashable {
+    var kind: String
+    var id: Int
+    var name: String
+    var size: Int64?
+
+    /// "Edit IMG_E0001.HEIC, 2.1 MB · RAW IMG_0001.DNG, 25.0 MB". Nil for a photo of one file.
+    static func line(_ all: [PhotoFile]?) -> String? {
+        let words = ["edit": "Edit", "raw": "RAW", "motion": "Motion", "edit_motion": "Edit's motion"]
+        guard let all, !all.isEmpty else { return nil }
+        return all.map { one in [(words[one.kind] ?? one.kind) + " " + one.name, Words.size(one.size)].compactMap { $0 }.joined(separator: ", ") }.joined(separator: " · ")
+    }
+}
+
+/// A photo as it's looked at. One that was edited shows and plays its edit; all that is done to it is done to itself.
+protocol Edited {
+    var editId: Int? { get }
+    var editLiveId: Int? { get }
+    var liveId: Int? { get }
+}
+
+extension Edited {
+    /// The few seconds that play: the edit's own, where the edit is what's shown.
+    var clip: Int? { editId == nil ? liveId : editLiveId }
+}
+
+extension Item: Edited {
+    /// The file whose picture is shown.
+    var shownId: Int { editId ?? id }
+}
+
 struct Item: Codable, Sendable, Identifiable, Hashable {
     var id: Int
     var path: String
@@ -158,6 +190,12 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     var textPreview: String?
     var hasThumb: Bool?
     var liveId: Int?
+    /// Of a photo that was edited: the edit, whose picture is shown in its place, and the edit's own clip. A NAS from before
+    /// says neither.
+    var editId: Int?
+    var editLiveId: Int?
+    /// In one file's details: what else belongs to this photo.
+    var parts: [PhotoFile]?
     /// In one file's details: what to say to save over it.
     var state: String?
     // music and video
@@ -407,7 +445,7 @@ struct PhotoSearch: Codable, Sendable {
 }
 
 /// A photo or video that's a file on the NAS itself.
-struct NasPhoto: Codable, Sendable, Identifiable, Hashable {
+struct NasPhoto: Codable, Sendable, Identifiable, Hashable, Edited {
     var id: Int
     var name: String
     var kind: String
@@ -418,6 +456,8 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable {
     var sensitive: Bool?
     /// A Live Photo: the number of its short video, which isn't in the list itself.
     var liveId: Int?
+    var editId: Int?
+    var editLiveId: Int?
     /// Width ÷ height as it's shown, and a video's length ("0:34").
     var ratio: Double?
     var length: String?
@@ -432,7 +472,8 @@ extension NasPhoto {
         try self.init(id: c.decode(Int.self, forKey: .id), name: c.decode(String.self, forKey: .name), kind: c.decode(String.self, forKey: .kind),
                       path: c.decode(String.self, forKey: .path), size: c.decodeIfPresent(Int64.self, forKey: .size),
                       taken: try? c.decodeIfPresent(Date.self, forKey: .taken), sensitive: c.decodeIfPresent(Bool.self, forKey: .sensitive),
-                      liveId: c.decodeIfPresent(Int.self, forKey: .liveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
+                      liveId: c.decodeIfPresent(Int.self, forKey: .liveId),
+                      editId: c.decodeIfPresent(Int.self, forKey: .editId), editLiveId: c.decodeIfPresent(Int.self, forKey: .editLiveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
                       length: c.decodeIfPresent(String.self, forKey: .length), favorite: c.decodeIfPresent(Bool.self, forKey: .favorite),
                       archived: c.decodeIfPresent(Bool.self, forKey: .archived))
     }

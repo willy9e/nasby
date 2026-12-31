@@ -976,6 +976,8 @@ final class AccountsUITests: XCTestCase {
         app.buttons["Light"].firstMatch.tap()
         goBack(app, from: "Appearance")
         // Photo backup, into a folder
+        XCTAssertTrue(reaches(one("photoBackup", of: app), in: app))
+        one("photoBackup", of: app).tap()
         let backup = app.switches.matching(NSPredicate(format: "label CONTAINS 'Back up photos'")).firstMatch
         XCTAssertTrue(reaches(backup, in: app))
         backup.switches.firstMatch.tap()
@@ -987,6 +989,7 @@ final class AccountsUITests: XCTestCase {
         XCTAssertTrue(reaches(one("backupStatus", of: app), in: app))
         try await Task.sleep(for: .seconds(20))
         picture("before-backup")
+        goBack(app, from: "Photo backup")
         goBack(app, from: "Settings")
 
         // A search that was made, and one that's kept
@@ -1101,12 +1104,15 @@ final class AccountsUITests: XCTestCase {
         app.buttons["tab-home"].tap()
         openSettings(app)
         picture("\(act)-settings")
+        XCTAssertTrue(reaches(one("photoBackup", of: app), in: app))
+        one("photoBackup", of: app).tap()
         let backup = app.switches.matching(NSPredicate(format: "label CONTAINS 'Back up photos'")).firstMatch
         XCTAssertTrue(reaches(backup, in: app) && backup.value as? String == "1", "\(act): photo backup is on")
         XCTAssertTrue(says("Documents", app), "\(act): into its folder")
         XCTAssertTrue(reaches(one("backupStatus", of: app), in: app))
         Thread.sleep(forTimeInterval: 10)
         picture("\(act)-backup")
+        goBack(app, from: "Photo backup")
         let look = app.buttons["Appearance"].firstMatch
         XCTAssertTrue(reaches(look, in: app, isAbove: true))
         look.tap()

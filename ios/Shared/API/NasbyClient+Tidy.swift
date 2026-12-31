@@ -505,6 +505,10 @@ struct SimilarPhoto: Codable, Sendable, Identifiable, Hashable {
     /// Its width times its height.
     var px: Int?
     var size: Int64?
+    var liveId: Int?
+    var editId: Int?
+
+    var shownId: Int { editId ?? id }
 }
 
 /// Photos that look alike: a burst, a retake, an original and its edited copy.

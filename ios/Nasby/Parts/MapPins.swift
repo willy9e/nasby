@@ -31,6 +31,8 @@ struct MapPin: Sendable, Identifiable, Hashable {
     var sensitive = false
     /// The way a GPS track went.
     var track: [Step] = []
+    /// Of a photo that was edited: the edit, whose picture is shown.
+    var edit: Int?
 
     /// The name Photos' viewer knows the same picture by.
     var id: String {
@@ -554,7 +556,7 @@ extension PinMap {
             switch pin.home {
             case .immich(let id): page.client?.immichThumbURL(id, preview: false, video: false)
             // A document is drawn page by page, and a track has nothing to draw
-            case .file(let id): pin.isPicture ? page.client?.thumbURL(id) : nil
+            case .file(let id): pin.isPicture ? page.client?.thumbURL(pin.edit ?? id) : nil
             }
         }
 

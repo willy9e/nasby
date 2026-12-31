@@ -255,7 +255,7 @@ struct MapView: View {
         let files = points.files.sorted { ($0.folder, $0.name) > ($1.folder, $1.name) }.map { file in
             MapPin(home: .file(file.id), lat: file.lat, lon: file.lon, name: file.name, folder: file.folder, kind: file.kind ?? "",
                    sensitive: file.sensitive ?? marked.contains(file.id),
-                   track: (file.track ?? []).compactMap { $0.count == 2 ? MapPin.Step(lat: $0[0], lon: $0[1]) : nil })
+                   track: (file.track ?? []).compactMap { $0.count == 2 ? MapPin.Step(lat: $0[0], lon: $0[1]) : nil }, edit: file.editId)
         }
         let all = media + files
         let missing = from.map { PlaceWords.same(as: $0, in: all).isEmpty ? [$0] : [] } ?? []
@@ -507,7 +507,7 @@ private struct PlaceTile: View {
     private var url: URL? {
         switch pin.home {
         case .immich(let id): session.client?.immichThumbURL(id, preview: false, video: false)
-        case .file(let id): pin.track.isEmpty ? session.client?.thumbURL(id) : nil
+        case .file(let id): pin.track.isEmpty ? session.client?.thumbURL(pin.edit ?? id) : nil
         }
     }
 }

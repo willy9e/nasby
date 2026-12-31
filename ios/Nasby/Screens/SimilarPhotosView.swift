@@ -324,7 +324,7 @@ private struct SimilarTile: View {
             Button(action: look) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
-                    .overlay { Tidy.Photo(id: photo.id, veiled: veiled) }
+                    .overlay { Tidy.Photo(id: photo.shownId, veiled: veiled) }
                     .overlay(alignment: .topLeading) {
                         if best { Chip(text: "★ Best", filled: true).padding(8) }
                     }
@@ -426,7 +426,7 @@ private struct SimilarViewer: View {
         .task(id: at) {
             guard let client = session.client else { return }
             for near in [index + 1, index - 1] where group.photos.indices.contains(near) {
-                _ = await Pictures.shared.image(client.thumbURL(group.photos[near].id, large: true), from: client)
+                _ = await Pictures.shared.image(client.thumbURL(group.photos[near].shownId, large: true), from: client)
             }
         }
     }
@@ -435,8 +435,8 @@ private struct SimilarViewer: View {
 
     private var picture: some View {
         let veiled = isVeiled(photo.id)
-        return RemoteImage(url: session.client?.thumbURL(photo.id, large: true), fill: false) {
-            RemoteImage(url: session.client?.thumbURL(photo.id), fill: false) {
+        return RemoteImage(url: session.client?.thumbURL(photo.shownId, large: true), fill: false) {
+            RemoteImage(url: session.client?.thumbURL(photo.shownId), fill: false) {
                 if let here {
                     Image(uiImage: here).resizable().aspectRatio(contentMode: .fit)
                 } else {
@@ -565,7 +565,7 @@ private struct SimilarViewer: View {
     /// As much of the photo as has arrived: the large picture, or the small one until then.
     private var here: UIImage? {
         guard let client = session.client else { return nil }
-        return Pictures.shared.cached(client.thumbURL(photo.id, large: true)) ?? Pictures.shared.cached(client.thumbURL(photo.id))
+        return Pictures.shared.cached(client.thumbURL(photo.shownId, large: true)) ?? Pictures.shared.cached(client.thumbURL(photo.shownId))
     }
 
     // ---------------------------------------------------------------- what's over it
@@ -651,7 +651,7 @@ private struct SimilarViewer: View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let veiled = isVeiled(one.id)
         return Button { at = one.id } label: {
-            RemoteImage(url: session.client?.thumbURL(one.id)) { Theme.field }
+            RemoteImage(url: session.client?.thumbURL(one.shownId)) { Theme.field }
                 .blur(radius: veiled ? 10 : 0, opaque: veiled)
                 .frame(width: 48, height: 48)
                 .clipShape(shape)

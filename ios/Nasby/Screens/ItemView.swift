@@ -375,7 +375,7 @@ struct ItemView: View {
             guard !opening else { return }
             if streams { play() } else { fetchFile(toShare: false) }
         }
-        if it.kind == "image", let clip = it.liveId, bigThumb != nil {
+        if it.kind == "image", let clip = it.clip, bigThumb != nil {
             LivePicture(clip: clip, tap: tapped) { big }
         } else {
             Button(action: tapped) { big.contentShape(Rectangle()) }
@@ -726,6 +726,7 @@ struct ItemView: View {
         let type = Self.typeWords(kind: it.kind, ext: it.ext)
         if !type.isEmpty { all.append(FileFact("Type", type)) }
         if let size = Words.size(it.size) { all.append(FileFact("Size", size)) }
+        if let with = PhotoFile.line(it.parts) { all.append(FileFact("With it", with)) }
         if let changed = it.mtime { all.append(FileFact("Modified", changed.asMoment)) }
         all += FormatFacts.camera(extras.meta, to: spot.map { .place($0) }) + FormatFacts.details(extras.meta)
         // A list of songs knows these before the file's own page has answered, and after it
@@ -852,7 +853,7 @@ struct ItemView: View {
         guard let ext = it.ext?.lowercased(), let c = session.client,
               it.hasThumb == true || session.config?.thumbExts.contains(ext) == true else { return nil }
         // A list that didn't say when the file changed has the picture asked for once, not again when the NAS has
-        return c.thumbURL(it.id, large: true, changed: item.mtime == nil ? nil : it.mtime)
+        return c.thumbURL(it.shownId, large: true, changed: item.mtime == nil ? nil : it.mtime)
     }
 
     /// Makes a change to this file, then reads it again. `words` are said once the NAS has taken it.

@@ -344,7 +344,7 @@ struct PersonView: View {
                 viewing = Viewing(id: key)
             }
         } label: {
-            PhotoTile(url: session.client?.thumbURL(photo.id, changed: photo.mtime), video: photo.kind == "video", veiled: veiled, tapShows: !picks.on,
+            PhotoTile(url: session.client?.thumbURL(photo.editId ?? photo.id, changed: photo.mtime), video: photo.kind == "video", veiled: veiled, tapShows: !picks.on,
                       favorite: photo.favorite == true)
         }
         .buttonStyle(.plain)
@@ -368,7 +368,8 @@ struct PersonView: View {
     nonisolated private static func key(_ photo: PersonPage.Picture) -> String { "n\(photo.id)" }
 
     private func shot(of photo: PersonPage.Picture) -> Shot? {
-        guard var shot = session.client?.shot(Item(id: photo.id, path: photo.path, name: photo.name, kind: photo.kind, mtime: photo.mtime)) else { return nil }
+        guard var shot = session.client?.shot(Item(id: photo.id, path: photo.path, name: photo.name, kind: photo.kind, mtime: photo.mtime, liveId: photo.liveId,
+                                                       editId: photo.editId, editLiveId: photo.editLiveId)) else { return nil }
         shot.sensitive = photo.sensitive == true
         shot.favorite = photo.favorite
         shot.archived = photo.archived

@@ -4,40 +4,19 @@ import SwiftUI
 /// sending from other apps, and the way to the NAS's own settings and upkeep.
 struct SettingsView: View {
     @Environment(Session.self) private var session
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @State private var backup = PhotoBackup.shared
-    @State private var choosing = false
-    @State private var problem: String?
     @State private var readdressing = false
     @State private var signingOut = SigningOut()
-    /// Whether it comes up at the photo backup: Home says that this needs somebody.
-    var atBackup = false
     /// A Mac's Settings has the page in parts, and this is the one. Nil is all of it.
     var part: Part?
     enum Part { case personalize, account, signedOut }
     private func shows(_ one: Part) -> Bool { part == nil || part == one || (part == .signedOut && one == .personalize) }
-    /// It does so once, not again on the way back from a page it opened.
-    @State private var cameUp = false
-    private static let backupID = "backup"
 
     private var me: Me? { session.config?.me }
     private var runsIt: Bool { me?.runsIt == true }
 
     var body: some View {
-        ScrollViewReader { page in
-            form.task {
-                guard atBackup, !cameUp else { return }
-                cameUp = true
-                // The rows have to be there first, and the page to have slid in
-                try? await Task.sleep(for: .milliseconds(450))
-                withAnimation(.snappy) { page.scrollTo(Self.backupID, anchor: .center) }
-            }
-        }
-    }
-
-    @ViewBuilder private var form: some View {
-        @Bindable var backup = backup
         CardForm {
             if shows(.account) {
             Section {
@@ -77,6 +56,16 @@ struct SettingsView: View {
                     PageLink { HomeCardsView() } label: { SettingsLabel(title: "Home", icon: "house") }
                         .accessibilityIdentifier("customizeHome")
                 }
+                #if os(iOS)
+                // Backing up adds files, which not every account may. One that had it on when that was
+                // taken from it keeps the row, so there is somewhere to turn it off.
+                if session.placeToAdd(session.config?.inbox ?? "Inbox") != nil || backup.isOn {
+                    PageLink { PhotoBackupView() } label: {
+                        SettingsValue(title: "Photo backup", icon: "photo", value: BackupCard.word(PhotoBackupView.facts(backup, session)))
+                    }
+                    .accessibilityIdentifier("photoBackup")
+                }
+                #endif
                 #if os(iOS)      // on a Mac the sidebar stands where both of these are
                 PageLink { TabsView() } label: { SettingsLabel(title: "Tabs", icon: "dock.rectangle") }
                     .accessibilityIdentifier("customizeTabs")
@@ -105,45 +94,7 @@ struct SettingsView: View {
             }
             }
 
-            #if os(iOS)     // photo backup and the share menu are the iPhone's
-            // Backing up adds files, which not every account may. One that had it on when that was
-            // taken from it keeps the section, so there is somewhere to turn it off.
-            if session.placeToAdd(session.config?.inbox ?? "Inbox") != nil || backup.isOn {
-            Section {
-                Toggle(isOn: Binding(get: { backup.isOn }, set: { on in
-                    guard on else { return backup.isOn = false }
-                    Task { if await backup.turnOn(), backup.folder.isEmpty { choosing = true } }
-                })) {
-                    SettingsLabel(title: "Back up photos", icon: "photo.on.rectangle.angled")
-                }
-                .disabled(backup.who == nil)        // whose it would be: the NAS hasn't said yet
-                Button { choosing = true } label: {
-                    SettingsValue(title: "Folder on the NAS", icon: "folder", value: backup.folder.isEmpty ? "Choose" : backup.folder, leads: true)
-                }
-                .disabled(asksFirst)
-                if backup.isOn {
-                    Toggle(isOn: $backup.videos) { SettingsLabel(title: "Include videos", icon: "video") }
-                    Toggle(isOn: $backup.mobileData) { SettingsLabel(title: "Use mobile data", icon: "antenna.radiowaves.left.and.right") }
-                    Label {
-                        Text(backup.words).font(.footnote).foregroundStyle(Theme.muted)
-                    } icon: {
-                        backupMark
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("backupStatus")
-                    .id(Self.backupID)
-                    backupWay
-                    // To compare is to forget what was sent, which is of use only where more can be sent
-                    if !backup.folder.isEmpty, backup.settled != .stopped(PhotoBackup.mayNotAdd) { comparing }
-                }
-            } header: {
-                Text("Photo backup")
-            } footer: {
-                Text(PhotoBackup.about(videos: backup.videos, isWhole: backup.isWhole)
-                     + (session.config?.immich == true ? " If the Immich app backs them up, you don't need this." : ""))
-            }
-            }
-
+            #if os(iOS)     // the share menu is the iPhone's
             Section {
                 SettingsValue(title: "Lands in", icon: "tray.and.arrow.down", value: SharedStore().sending?.folder ?? session.config?.inbox ?? "Inbox")
             } header: {
@@ -185,13 +136,6 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .bareSheet(isPresented: $readdressing) { AddressEditor() }
-        .bareSheet(isPresented: $choosing) {
-            FolderPicker(title: "Where photos go", needs: .add) { place in
-                let isGone = backup.settled == .gone
-                compare { try await backup.choose(place, isGone: isGone, on: $0) }
-            }
-        }
-        .problem($problem)
     }
 
     /// Whether the top card has a row for the NAS. Somebody else reaches "Your account" from the name at the top, so a second row would lead to the same page. Until the NAS has said who this is, the row stays.
@@ -228,77 +172,5 @@ struct SettingsView: View {
         .padding(.vertical, 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Signed in as \(name)" + (what.map { ", \($0)" } ?? ""))
-    }
-
-    /// How the backup is going, as a mark before its words: turning while it works, a tick when it
-    /// has caught up, a warning when something has to be done first.
-    @ViewBuilder private var backupMark: some View {
-        switch backup.status {
-        case .checking, .sending, .comparing: ProgressView()
-        case .upToDate: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good).accessibilityHidden(true)
-        case .needsAccess, .needsFolder, .gone, .signedOut, .missed, .albumGone, .away, .stopped:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution).accessibilityHidden(true)
-        case .waitingForWiFi: Image(systemName: "wifi").foregroundStyle(Theme.muted).accessibilityHidden(true)
-        case .off: Image(systemName: "pause.circle").foregroundStyle(Theme.muted).accessibilityHidden(true)
-        }
-    }
-
-    /// What can be done about how the backup is going, where something can.
-    @ViewBuilder private var backupWay: some View {
-        switch backup.settled {
-        case .needsAccess where backup.canAsk:
-            Button { Task { await backup.turnOn() } } label: { SettingsLabel(title: "Allow it", icon: "checkmark.circle") }
-        case .needsAccess: settingsApp("Allow it in the Settings app")
-        // To an account that may not open the place where it is now, the NAS says the same as for one that's taken from it
-        case .gone, .stopped(PhotoBackup.mayNotAdd):
-            Button { choosing = true } label: {
-                working(SettingsLabel(title: "Choose a folder", icon: "folder", detail: aboutComparing("If it was moved or renamed, choose it where it is now.")), asksFirst)
-            }
-            .disabled(asksFirst)
-        case .missed, .away, .stopped:
-            Button { backup.tryAgain() } label: { SettingsLabel(title: "Try again now", icon: "arrow.clockwise") }
-        case .upToDate where backup.isLimited: settingsApp("Allow all photos")
-        default: EmptyView()
-        }
-    }
-
-    /// A row that asks something of the NAS, with a wheel at its end meanwhile.
-    private func working(_ label: SettingsLabel, _ isAtIt: Bool) -> some View {
-        HStack(spacing: 8) {
-            label
-            Spacer(minLength: 8)
-            if isAtIt { ProgressView() }
-        }
-    }
-
-    /// The account may not add to its folder any more, another one was chosen, and the NAS is asked what's in that before it's taken. The page has the one
-    /// before on it until then, and a third one chosen meanwhile would be dropped. (Where the folder is gone, "Send everything again" has the wheel.)
-    nonisolated static func asksFirst(_ settled: PhotoBackup.Status, isComparing: Bool) -> Bool { isComparing && settled == .stopped(PhotoBackup.mayNotAdd) }
-    private var asksFirst: Bool { Self.asksFirst(backup.settled, isComparing: backup.isComparing) }
-
-    /// For a NAS that has less than was sent to it: it was restored from an older backup, or the folder is gone.
-    private var comparing: some View {
-        let isGone = backup.settled == .gone
-        return Button { compare { try await backup.compareAgain(on: $0) } } label: {
-            working(SettingsLabel(title: isGone ? "Send everything again" : "Compare with the NAS again", icon: "arrow.triangle.2.circlepath",
-                                  detail: isGone ? "The folder is made again if it isn't there."
-                                                 : aboutComparing("Sends again whatever is missing there, for example after the NAS was restored from a backup.")), backup.isComparing)
-        }
-        .disabled(backup.isComparing)
-        .accessibilityIdentifier("backupCompare")
-    }
-
-    private func aboutComparing(_ what: String) -> String { PhotoBackup.aboutComparing(what, hiding: session.config?.sensitiveMode == .hide) }
-
-    /// The NAS is asked first whether it can say what's there.
-    private func compare(_ work: @escaping (NasbyClient) async throws -> Void) {
-        let asked = backup.comparing { await session.attempt(work) }
-        Task { problem = await asked.value }
-    }
-
-    @ViewBuilder private func settingsApp(_ title: String) -> some View {
-        #if os(iOS)
-        Button { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } } label: { SettingsLabel(title: title, icon: "gear") }
-        #endif
     }
 }

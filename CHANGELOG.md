@@ -7,6 +7,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### New
 - iPhone and iPad app: the photo backup sends whole photos to a NAS that takes them: the original with its Live Photo clip, its RAW and its edit. It asks first what's there by content, so what was copied another way isn't sent again, and a big video goes on where it stopped, also after the app was closed.
+- iPhone and iPad app: the photo backup has a page of its own. It shows how far it is and the file that's going up, lets you back up only some albums, choose how the folders on the NAS are named, and see what couldn't be sent, try it again or leave it out. A photo you edited shows as edited, and its details name the files it consists of.
 
 ## 0.47.0 - 2026-12-31
 
