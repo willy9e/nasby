@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.46.3 - 2026-12-31
+
 ### Changed
 - The iPhone, iPad and Mac app works with Nasby 0.40.0 and later. On a NAS with an older one it says so, and asks you to update the NAS.
 
