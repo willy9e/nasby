@@ -272,8 +272,15 @@ struct TasksView: View {
                     }
                 }
                 rule("May use") {
-                    Upkeep.Choice(name: "May use", value: Binding(get: { c.cpu }, set: { share in control(["cpu": .i(share)]) { $0.cpu = share } }),
-                                  options: [25, 50, 75, 100].map { ($0, $0 == 100 ? "the whole processor" : "\($0)% of the processor") }, bare: true)
+                    Upkeep.Choice(name: "May use", value: Binding(get: { Self.chosen(c) }, set: { mayUse($0) }), options: Self.shares(c), bare: true)
+                }
+                if let line = Self.automaticLine(c, cores: t.cores, memTotal: t.memTotal) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(line).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        if c.cpuAuto == false {
+                            TextButton("Use Automatic", small: true) { mayUse(Self.automatic) }.accessibilityIdentifier("useAutomatic")
+                        }
+                    }
                 }
                 // The scan has a row of its own with this on it; without that row, it's here
                 if !t.tasks.contains(where: { $0.key == "scan" && $0.state != "off" }) {
@@ -294,6 +301,45 @@ struct TasksView: View {
         } amount: {
             Flow { choice() }
         }
+    }
+
+    private func mayUse(_ share: Int) {
+        control(Self.sent(share)) { Self.take(share, &$0) }
+    }
+
+    /// Automatic among the shares in the menu, which are in percent.
+    nonisolated static let automatic = 0
+
+    /// What "May use" offers. A NAS from before Automatic doesn't say whether it's on, and has no such choice.
+    nonisolated static func shares(_ c: TaskControl) -> [(value: Int, label: String)] {
+        (c.cpuAuto == nil ? [] : [(automatic, "Automatic")]) + [25, 50, 75, 100].map { ($0, share($0)) }
+    }
+
+    nonisolated static func share(_ percent: Int) -> String { percent == 100 ? "the whole processor" : "\(percent)% of the processor" }
+
+    nonisolated static func chosen(_ c: TaskControl) -> Int { c.cpuAuto == true ? automatic : c.cpu }
+
+    nonisolated static func sent(_ share: Int) -> J { ["cpu": share == automatic ? "auto" : .i(share)] }
+
+    /// The choice as the page shows it before the NAS has answered.
+    nonisolated static func take(_ share: Int, _ c: inout TaskControl) {
+        c.cpu = share == automatic ? c.cpuFit ?? c.cpu : share
+        if c.cpuAuto != nil { c.cpuAuto = share == automatic }
+    }
+
+    /// The memory in the size people know: the system's own figure is a little under it.
+    nonisolated static func usualGB(_ bytes: Int64) -> Int {
+        let gb = Double(bytes) / 1_073_741_824
+        return [1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 20, 24, 32, 40, 48, 64, 96, 128, 192, 256, 512].first { Double($0) >= gb } ?? Int(gb.rounded(.up))
+    }
+
+    /// The line under "May use": what Automatic made of this NAS, or what it would. Nil from a NAS before Automatic.
+    nonisolated static func automaticLine(_ c: TaskControl, cores: Int, memTotal: Int64?) -> String? {
+        guard let isAuto = c.cpuAuto, let fit = c.cpuFit, let files = c.files else { return nil }
+        let memory = memTotal.flatMap { $0 > 0 ? " and \(usualGB($0)) GB" : nil } ?? ""
+        let nas = "this NAS, \(Upkeep.count(cores, "core", "cores"))\(memory)"
+        if !isAuto { return "You chose \(share(c.cpu)). For \(nas), Nasby would take \(share(fit))." }
+        return "Set for \(nas): reads \(files == 1 ? "one file at a time" : "\(files) files at once"), and uses \(share(fit))."
     }
 
     private func night(_ from: Int, _ to: Int) {

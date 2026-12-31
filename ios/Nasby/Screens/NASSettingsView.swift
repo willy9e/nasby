@@ -1122,8 +1122,8 @@ struct UnsavedSettings {
         edits[key] = new == now && isSure ? nil : new
     }
 
-    /// Something was typed in a number field.
-    mutating func type(_ text: String, for key: String, in range: ClosedRange<Int>, from now: J?) {
+    /// Something was typed in a number field. One that `mayBeEmpty` says by that to leave the number to the NAS.
+    mutating func type(_ text: String, for key: String, in range: ClosedRange<Int>, from now: J?, mayBeEmpty: Bool = false) {
         unfinished.remove(key)
         if let now, text == now.text {
             // As the NAS has it, even if that's a number this app wouldn't take
@@ -1131,6 +1131,10 @@ struct UnsavedSettings {
             set(key, now, from: now)
         } else {
             typed[key] = text
+            if mayBeEmpty, text.allSatisfy(\.isWhitespace) {
+                set(key, .null, from: now)
+                return
+            }
             let number = Self.number(text, in: range)
             if number == nil { unfinished.insert(key) }
             set(key, number.map(J.i), from: now)
@@ -1478,13 +1482,15 @@ struct SettingsForm: View {
                     .accessibilityLabel(f.label)
             }
         case .number(let range):
-            under(f) {
+            // Where the NAS says what Automatic takes, an empty field is Automatic
+            let fit = f.key == "extract_workers" ? s.extractWorkersFit : nil
+            under(f, small: fit == nil ? "" : "Leave it empty and Nasby goes by this NAS.") {
                 TextField(f.label, text: Binding(get: { typed(f, s) }, set: { text in
                     // A field gives what it holds again when it's tapped or left: nothing was typed
                     guard text != typed(f, s) else { return }
                     saved = false
-                    unsaved.type(text, for: f.key, in: range, from: s.values[f.key])
-                }), prompt: .standIn(UnsavedSettings.span(range)))
+                    unsaved.type(text, for: f.key, in: range, from: s.values[f.key], mayBeEmpty: fit != nil)
+                }), prompt: .standIn(fit.map { "Automatic: \($0)" } ?? UnsavedSettings.span(range)))
                 .keyboardType(.numberPad)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel(f.label)

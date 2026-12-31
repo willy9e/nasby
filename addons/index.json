@@ -1,5 +1,5 @@
 {
-  "version": "0.50.1",
+  "version": "0.51.0",
   "addons": [
     {
       "id": "ai",
@@ -7,7 +7,7 @@
       "icon": "ask",
       "summary": "Summaries, better details and filing, hard scans read, and Ask: questions answered from your own files. Runs on this NAS or another computer; nothing leaves your network.",
       "description": "Nasby already sorts files by rules, finds faces and searches photos and files by meaning without this. The AI reads better: it writes a summary of each file, copes with odd layouts and messy scans, picks a folder and a name, describes Immich photos, checks photos for nudity if you want them blurred, and answers questions in Ask with links to the files. Two ways to run it: on this NAS, with one click (a small model; about 8 GB to download and 13 GB on disk, for a NAS with 8 GB of memory or more; it reads a file in roughly 15 to 30 seconds, in the background), or with Ollama on another computer on your network, like a Mac or a PC with a graphics card, which is faster and can use a bigger model.",
-      "sha256": "2fbc15c9944b6db4a6491011ccc1ebe7922ef2e0836236d703f8d338864bfc29"
+      "sha256": "fdae1c56343e9ea1539719fa080453e679097018ab6bd22fb0239b09dd9c4600"
     },
     {
       "id": "assistants",
@@ -15,7 +15,7 @@
       "icon": "bot",
       "summary": "Let Claude, Ollama or another AI app search and read your files, and suggest where they belong.",
       "description": "Connect an AI app on your computer to Nasby. It can search your files, read their text, see what's due, and suggest a folder or a better name. Suggestions wait in Review: nothing moves until you approve it, and an assistant can't change, delete or share anything. Each one has a key of its own and sees all files or only the folders you pick, never what you keep to yourself, other people's private folders or pictures marked sensitive. You see what each has read, and can turn it off any time. What an assistant reads goes to the company behind it, unless its model runs on your own computer. Works at home and over Tailscale.",
-      "sha256": "000e69e017b34203b31bb270edc5003660c4cf176c6ee7f8373fd38d7ec0e2d7"
+      "sha256": "2b09df549beefca8750a779b2603591c04f3fe8eb4f4eb4093649287a870f85c"
     },
     {
       "id": "binder",
@@ -23,7 +23,7 @@
       "icon": "shield",
       "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
       "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
-      "sha256": "1e6b26bbe2f232614139bfd0ca29c22801c8f3a1dfc62b3c6b535468900db000"
+      "sha256": "8323cbf5f9f124cf48a98e85df0102aafb923b3c180a83fd40ce2aada8efd6dd"
     },
     {
       "id": "business",
@@ -31,7 +31,7 @@
       "icon": "briefcase",
       "summary": "Clients, invoices and whether they're paid, expenses, mileage, and a Schedule C year.",
       "description": "Keep your clients and the invoices you send (with the PDF you sent), see what's unpaid and overdue (in Coming up), log business miles, and gather expenses from the folders or tag you use for the business. The year adds up by Schedule C line, with a spreadsheet for your accountant.",
-      "sha256": "81ad27f5161cd6d1287eb2dc93688f7dae67b85b631727301fed2dbf2b459222"
+      "sha256": "247d9a4b221f5e58a29e6eb56bce9db1dc290d8c8d22794588b279ee31f8eaae"
     },
     {
       "id": "docedit",
@@ -39,7 +39,7 @@
       "icon": "pen",
       "summary": "Edit Word, Excel, PowerPoint and PDF files right in Nasby, on the computer or the phone.",
       "description": "Adds an Edit button to documents, spreadsheets, presentations and PDFs. They open in ONLYOFFICE, a full office suite that runs on the NAS in a container of its own (Nasby downloads and starts it when you add this; about 1.5 GB to download, and it uses about 1.5 GB of memory while it runs). Changes save back to the file on the NAS, and the file as it was is kept among its earlier versions, so an edit can be undone. Older formats (.doc, .xls, .ppt) open to read, with a button to save a copy as .docx, .xlsx or .pptx to edit.",
-      "sha256": "155ecffb982ce33de203736d653537edae18e4e3cc9b476e74c17a6601006008"
+      "sha256": "4b08f5e8dca771fb56a0b343c95579e20489b847f64e5772bc000c3c7da16113"
     },
     {
       "id": "family",
@@ -47,7 +47,7 @@
       "icon": "people",
       "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
       "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
-      "sha256": "39e87898defa22aad063c0ea582a56b06ecf007d69972cff72630bb08a7249c7"
+      "sha256": "9f0afa914b58ed15d8c5760ac4bcb43dd7e57b53284edb824fcf7db30f380a4d"
     },
     {
       "id": "household",
@@ -55,7 +55,7 @@
       "icon": "house",
       "summary": "What you own, for an insurance claim, and the upkeep that comes round again.",
       "description": "Inventory: list what you own by room and category, link each item's receipt, photos and manual, and download a claim pack (a spreadsheet plus every file). Fill an item in from a receipt with \u201cAdd to inventory\u201d. Upkeep: the furnace filter, gutters, smoke alarms and the rest, how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up.",
-      "sha256": "2fd0eb20cd0e5166b8198f0be1e09796b9c1d8ff9fb5188543eaa5beff430efc"
+      "sha256": "7977f23038b46b0630d15595117251fec626bab5c66fa6ceceb341e3977bca35"
     },
     {
       "id": "recipes",
@@ -63,7 +63,7 @@
       "icon": "chef",
       "summary": "Recipe photos and PDFs read into searchable recipes, a week's meal plan and a shopping list.",
       "description": "Nasby finds recipes among your documents and photos (anything with ingredients and steps) and reads them into recipes you can search by ingredient. Plan the week's meals and get one shopping list for all of them.",
-      "sha256": "f6c9c2c2c036f2f6ce6a75f41928a00b5e5dce519edd1ff1666c8d00e1bba836"
+      "sha256": "0ebb31e1da86069b9b13dc83be3e770dd256abcc1824cae7e1cd716cb8128f51"
     },
     {
       "id": "remote",
@@ -71,7 +71,7 @@
       "icon": "link",
       "summary": "Open Nasby away from home without opening ports on your router: Tailscale, Cloudflare Tunnel or Pangolin.",
       "description": "Pick how to reach Nasby from outside, and it sets that up in a small container of its own. Tailscale is private: Nasby gets an https address that only your own devices can open, so you can also sign in with Face ID or Windows Hello, keep files offline and add it to your phone's home screen. Cloudflare Tunnel and Pangolin are public: an address on a domain of your own where anyone can open the links you share, and nothing else of Nasby. Those need two-step sign-in on. You can use more than one at a time. Each needs an account with that service, and nothing is opened on your router.",
-      "sha256": "863f7425191edfb1f5566df42b23fc6d242f66a0d20c8e360db410851346551b"
+      "sha256": "83e928b7888f95e27463afa995c9defa0d5769e49a8f58ad633d02f53f28896e"
     },
     {
       "id": "rentals",
@@ -79,7 +79,7 @@
       "icon": "house",
       "summary": "Rental properties, leases and rent roll, bank transactions and Schedule E.",
       "description": "A page for each property with its documents by year, units and leases (Nasby can read them), rent received by month, and income and expenses by Schedule E line. Reads your bank's exports (OFX, QFX, QBO or CSV) and pairs each payment with its receipt. Leases ending show in Coming up.",
-      "sha256": "57b9012375ff3ae88f0a883977770143c7da8bfd80c486adf4f55004137fdf63"
+      "sha256": "241dd1eb0379b96c7a1473013ce9401959a176b90f244e17ebee87f903eac125"
     },
     {
       "id": "resumes",
@@ -87,7 +87,7 @@
       "icon": "briefcase",
       "summary": "Every resume and cover letter on the NAS by person, what changed between versions, a check against a job posting, and your applications.",
       "description": "Finds the resumes, CVs and cover letters on the NAS and groups them by person, newest first, with the current one marked. Compare two versions to see what changed, and paste a job posting to see which of its keywords your resume covers and which it's missing. Track your applications (company, role, date, status, the resume and cover letter you sent), with follow-ups and interviews in Coming up.",
-      "sha256": "2a89bb6c891373c3d09bc864e20e526e8164fa855d8601acd2227e5a8891bf99"
+      "sha256": "49f1b019801710a385c039df6a216729e35433183030b2a6a42bdf63b19bdd3e"
     },
     {
       "id": "shipping",
@@ -95,7 +95,7 @@
       "icon": "truck",
       "summary": "Every package in one place: what you sent and received, a Track button for each carrier, and an address book made from your labels.",
       "description": "Gathers the shipping labels Nasby recognizes on the NAS (UPS, FedEx, USPS, DHL, Amazon, Canada Post, Royal Mail, DPD, GLS and some thirty more), along with order emails and papers that mention a tracking number. See what went out and what came in, how many by carrier, and the postage printed on the labels. Track opens the carrier's own page with the number filled in; Nasby itself asks nobody. Everyone you ship to or hear from is in an address book, made from the labels. Paste a tracking number to keep a package that has no label here, and save the year as a spreadsheet.",
-      "sha256": "c924f0aa55fb02f4922185fcffa485144a7021080fa02968991af568f9a472f3"
+      "sha256": "f8f4d5bf0d1097e73bb7cdfc9dae6fd5c0537c1dfbe091eb657079956cd02ba9"
     },
     {
       "id": "subscriptions",
@@ -103,7 +103,7 @@
       "icon": "repeat",
       "summary": "Recurring charges found in your bills and bank exports, with what they cost a year.",
       "description": "Finds what charges you again and again (streaming, software, memberships, insurance) from receipts and bills Nasby has read, and from bank exports if you have the Rentals add-on. Shows each one's cost per month and per year, when the next charge is due, and when a price went up. Free trials that end soon and yearly renewals show in Coming up.",
-      "sha256": "4b644e136762a9343d49c3b0a3b64fa1ed19b38a2ab812dcf4dd099455e3bd23"
+      "sha256": "833f59384bb5c0740bab66c16225a5cd193fe45483fdda46ca1f8ba80bea817e"
     },
     {
       "id": "taxes",
@@ -111,7 +111,7 @@
       "icon": "taxes",
       "summary": "Each year's tax documents in one list and one zip for your accountant.",
       "description": "Gathers W-2s, 1099s, 1098s, property tax, donations and more for a year, lists what came last year but hasn't arrived yet, and downloads it all as a zip with a README. With Rentals, each property's year is added too.",
-      "sha256": "1c79fe58cb51c48603930a2239ce2faeaa3b69e1963f19db57e2e665db5f6de6"
+      "sha256": "0870fb9e3f03d5d71fb7eec51a2fd01326efc5e9800a1cd432cf462b7210ad07"
     },
     {
       "id": "travel",
@@ -119,7 +119,7 @@
       "icon": "plane",
       "summary": "Each trip's bookings in one place, and a check that everyone's passport is good for it.",
       "description": "Add a trip with its dates, where you're going and who's going, and Nasby finds the booking confirmations, tickets and itineraries already on the NAS (from the inbox, email or scans) to keep with it. It checks each traveler's passport is valid for six months past the trip, using Family & pets if you have it or the passport documents on the NAS, and puts the trip and any passport problem in Coming up.",
-      "sha256": "c7ee714d204b8c61328be257bf658ce110f69bfb2e4028f0e5d3ddc707be84d3"
+      "sha256": "1f7f34b0ebcbc8d37d3f7cc0e8fc21818379a7b570d4e318068aa4273e18b624"
     },
     {
       "id": "vehicles",
@@ -127,7 +127,7 @@
       "icon": "car",
       "summary": "Each car's registration, insurance, service log, mileage and reminders.",
       "description": "A page for each vehicle: registration, insurance and inspection dates (in Coming up), a service log you can fill from receipts Nasby finds, mileage, what you've spent by year, and reminders like an oil change every 5,000 miles or 6 months.",
-      "sha256": "d4c1692d4dcd9010d421121c1fdd14c9ffe0feae8546d4ab12b2bacfcaf6dfd3"
+      "sha256": "bcb842d174a8cc75286d28127c7dd86a4a74a36b4d16dc4632e4863b8382a695"
     }
   ]
 }

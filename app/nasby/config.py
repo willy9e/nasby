@@ -31,8 +31,25 @@ EXCLUDE = _list(
 )
 
 TIKA_URL = env("TIKA_URL", "http://tika:9998")
-# Files extracted at the same time (Tika + disk). 4 suits most NAS CPUs.
-EXTRACT_WORKERS = max(1, int(env("EXTRACT_WORKERS", "4")))
+
+
+def _workers(v):
+    """Files read at once, as chosen: 1 to 16. None is automatic, by the NAS (sizing.py)."""
+    if v in (None, "", 0, "0"):
+        return None
+    return max(1, min(16, int(v)))
+
+
+def _env_workers():
+    """What .env says. Every install had the line EXTRACT_WORKERS=4 written into it, so a 4 there isn't a choice."""
+    try:
+        n = int(env("EXTRACT_WORKERS", "0"))
+    except ValueError:
+        return None
+    return None if n == 4 or n < 1 else min(n, 16)
+
+
+EXTRACT_WORKERS = _env_workers()      # files read at the same time (Tika + disk)
 READER_RESTS = env("READER_RESTS", "true").lower() != "false"     # stop the document reader while there's nothing to read (reader.py)
 MAX_EXTRACT_MB = int(env("MAX_EXTRACT_MB", "200"))
 OCR_IMAGES = env("OCR_IMAGES", "false").lower() == "true"
@@ -412,7 +429,7 @@ SETTINGS = {
     "app_files": ("APP_FILES", _bool, False),
     "app_files_keep": ("APP_FILES_KEEP", _folders, False),
     "scan_interval_min": ("SCAN_INTERVAL_MIN", lambda v: max(5, int(v)), False),
-    "extract_workers": ("EXTRACT_WORKERS", lambda v: max(1, min(16, int(v))), False),
+    "extract_workers": ("EXTRACT_WORKERS", _workers, False),
     "reader_rests": ("READER_RESTS", _bool, False),
     "update_check": ("UPDATE_CHECK", _update_freq, False),
     "inbox_folder": ("INBOX_FOLDER", _folder, False),

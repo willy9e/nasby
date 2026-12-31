@@ -124,6 +124,7 @@ final class ServiceSignInSessionTests: XCTestCase {
         XCTAssertEqual(session.config?.me.name, "Kim")
         XCTAssertEqual(app.keychain.get(Session.tokenKey), "new")
         #if os(iOS)     // the Mac has no place in a Files app
+        await app.files.last?.value         // it's told a moment later
         XCTAssertEqual(app.store.account?.token, "new", "The Files app and the share sheet have it too")
         #endif
         XCTAssertTrue(FakeNAS.asked.value.contains("POST http://home.lan/api/signin/app"))

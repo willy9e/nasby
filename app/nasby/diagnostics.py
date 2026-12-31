@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
-from . import __version__, accounts, addons, changes, compact, config, db, keeplog, locked, reading, scanner, storage
+from . import __version__, accounts, addons, changes, compact, config, db, keeplog, locked, reading, scanner, sizing, storage
 
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
@@ -145,7 +145,12 @@ def build() -> str:
             return lines or ["(nothing yet: it's noted as jobs run)"]
         part("memory while each job ran (the whole container's, so other jobs are in it)", memory)
 
-        part("settings (not the private ones)", lambda: [f"{k}: {[named(x) for x in v] if isinstance(v := config.current(k), list) else v}" for k in SAFE if k in config.SETTINGS])
+        def said(k: str) -> Any:
+            v = config.current(k)
+            if k == "extract_workers" and v is None:
+                return f"{sizing.files()} (automatic)"
+            return [named(x) for x in v] if isinstance(v, list) else v
+        part("settings (not the private ones)", lambda: [f"{k}: {said(k)}" for k in SAFE if k in config.SETTINGS])
         def addon_list() -> list[str]:
             lines = []
             for k, v in sorted(addons.installed(c, max_age=0).items()):

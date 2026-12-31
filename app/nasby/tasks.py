@@ -18,7 +18,7 @@ from typing import Any, Callable, Iterator
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, addons, config, db, memo
+from . import accounts, activity, addons, config, db, memo, sizing
 
 log = logging.getLogger("nasby.tasks")
 router = APIRouter()
@@ -206,6 +206,13 @@ def why_not(key: str, c: dict[str, Any] | None = None) -> str:
     return ""
 
 
+def cpu_in_force(c: dict[str, Any]) -> int:
+    """The share the owner chose, or else what fits this NAS. Versions before Automatic stored 100 with every change on
+    Tasks, so a 100 alone isn't a choice: cpu_chosen says so."""
+    cpu = int(c.get("cpu") or 100)
+    return cpu if cpu != 100 or c.get("cpu_chosen") else sizing.cpu()
+
+
 def limit_cpu(percent: int) -> int:
     """Keep this process, and the helpers it starts (OCR, ffmpeg, LibreOffice), on some of the cores."""
     global _cpus_set
@@ -379,7 +386,7 @@ def start(process: str) -> None:
                     with db.connect() as c:
                         ctl = load_control(c)
                     if process != "web":                  # pages always get the whole NAS
-                        limit_cpu(int(ctl.get("cpu") or 100))
+                        limit_cpu(cpu_in_force(ctl))
                 snap = snapshot()
                 busy = bool(snap["jobs"])
                 if not busy and not had and time.time() - wrote < 60:
@@ -660,12 +667,14 @@ def all_tasks():
     boxes = _containers(procs)
     return {"tasks": rows, "errors": left.get("errors", 0), "ai_ok": not ai_down, "in_use": in_use,
             "worker_ok": t - worker_at < STALE * 2, "containers": boxes, **_usage(boxes),
-            "control": {**ctl, "paused": float(ctl["paused_until"] or 0) > t, "is_night": is_night(ctl)}}
+            "control": {**{k: v for k, v in ctl.items() if k != "cpu_chosen"}, "cpu": cpu_in_force(ctl),
+                        "cpu_auto": int(ctl["cpu"] or 100) == 100 and not ctl.get("cpu_chosen"), "cpu_fit": sizing.cpu(),
+                        "files": sizing.files_now(), "paused": float(ctl["paused_until"] or 0) > t, "is_night": is_night(ctl)}}
 
 
 @router.put("/api/tasks/control")
 def set_control(request: Request, body: dict = Body(...)):
-    """Pause (minutes, "morning", "on", or 0 to carry on), night hours, one job's own setting, the CPU share."""
+    """Pause (minutes, "morning", "on", or 0 to carry on), night hours, one job's own setting, the CPU share ("auto": by the NAS)."""
     _owner()
     from datetime import datetime, timedelta
     with db.connect() as c:
@@ -698,10 +707,12 @@ def set_control(request: Request, body: dict = Body(...)):
                 raise HTTPException(400, "Pick two different hours")
             v["night"] = [a, b]
         if "cpu" in body:
-            if body["cpu"] not in (25, 50, 75, 100):
-                raise HTTPException(400, "CPU is 25, 50, 75 or 100 percent")
-            v["cpu"] = body["cpu"]
-            said.append(f"Background work may use {v['cpu']}% of the processor")
+            if body["cpu"] not in (25, 50, 75, 100, "auto"):
+                raise HTTPException(400, "CPU is 25, 50, 75 or 100 percent, or auto")
+            # cpu stays a number: the version before reads this too, after an update that failed
+            v["cpu_chosen"] = body["cpu"] != "auto"
+            v["cpu"] = int(body["cpu"]) if v["cpu_chosen"] else 100
+            said.append(f"Background work may use {cpu_in_force(v)}% of the processor" + ("" if v["cpu_chosen"] else " (automatic)"))
         for k, m in (body.get("jobs") or {}).items():
             if k not in PAUSABLE or m not in ("auto", "night", "off"):
                 raise HTTPException(400, "That job can't be set that way")

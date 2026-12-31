@@ -635,7 +635,10 @@ class TaskControl(TypedDict):
     night: list[int]                    # [from, to] hours
     is_night: bool
     jobs: dict[str, str]
-    cpu: int                            # percent of the processor
+    cpu: int                            # percent of the processor, in force
+    cpu_auto: bool                      # nobody chose it: it's what fits this NAS
+    cpu_fit: int                        # what Automatic takes on this NAS
+    files: int                          # files read at once, in force
 
 
 class TaskContainer(TypedDict):

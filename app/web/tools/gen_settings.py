@@ -27,7 +27,7 @@ def render() -> str:
             ts = "SecretSetting"
         else:
             v = getattr(config, attr)
-            ts = TS.get(type(v))
+            ts = "number | null" if key == "extract_workers" else TS.get(type(v))        # null: automatic (sizing.py)
             if ts is None:
                 raise SystemExit(f"{key}: no TypeScript type for {type(v).__name__}")
         lines.append(f"  {key}: {ts};")

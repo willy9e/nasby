@@ -2,6 +2,7 @@
 import base64
 import contextlib
 import hashlib
+import itertools
 import json
 import threading
 import time
@@ -40,6 +41,7 @@ class Service:
 
     def __init__(self):
         self.rsa, self.ec, self.stranger = (rsa.generate_private_key(65537, 2048), ec.generate_private_key(ec.SECP256R1()), rsa.generate_private_key(65537, 2048))
+        self.count = itertools.count()
         srv = self
         self.reset()
 
@@ -105,7 +107,7 @@ class Service:
         """Somebody signs in there and is sent back: the address the browser goes to."""
         q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
         assert url.startswith(self.url + "/authorize?") and q["code_challenge_method"] == "S256" and q["response_type"] == "code"
-        code = f"code-{len(self.codes)}"
+        code = f"code-{next(self.count)}"          # never the same again: a late question from the test before would use up this one's
         self.codes[code] = (q, {"iss": self.url, "sub": sub, "aud": q["client_id"], "nonce": q["nonce"], **claims})
         return f"{q['redirect_uri']}?code={code}&state={q['state']}"
 

@@ -155,8 +155,8 @@ def test_the_version_before_and_this_one_start_the_same_things(tmp_path):
     was = compose(env_of(d), old)
     for _ in range(2):
         env = upgrade(d)
-        # only what the database may keep in memory is new, which 0.44.2 doesn't look at
-        assert (d / ".env").read_text() == text + "DB_CACHE=128MB\n"
+        # only what the database may keep in memory is new, and the containers' ceilings, which 0.44.2 doesn't look at
+        assert re.fullmatch(re.escape(text) + "DB_CACHE=128MB\nWEB_LIMIT=\\d+m\nWORKER_LIMIT=\\d+m\nINTAKE_LIMIT=\\d+m\n", (d / ".env").read_text())
     assert compose(env) == was and compose(env, old) == was
 
 

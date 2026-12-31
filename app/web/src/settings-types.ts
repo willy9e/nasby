@@ -23,7 +23,7 @@ export interface SettingValues {
   app_files: boolean;
   app_files_keep: string[];
   scan_interval_min: number;
-  extract_workers: number;
+  extract_workers: number | null;
   reader_rests: boolean;
   update_check: string;
   inbox_folder: string;
