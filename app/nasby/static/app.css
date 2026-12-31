@@ -978,8 +978,8 @@ button.sm:not(.iconbtn):has(> svg.i) > svg.i{width:16px;height:16px}
 .tasklist{padding:0;overflow:hidden}.taskrow{display:flex;align-items:center;gap:12px;padding:11px 14px}.taskrow+.taskrow{border-top:1px solid var(--line)}
 .taskrow .ellip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tico{flex:none;color:var(--muted)}
 .taskrow.running .tico{color:var(--accent)}.taskrow.running .tico svg{animation:taskpulse 1.6s ease-in-out infinite}@keyframes taskpulse{50%{opacity:.35}}
-.taskrow .sfbar{margin-top:6px}.taskbox{padding:14px}.taskbox .row{padding:4px 0}.tname{width:170px;flex:none}.tnum{width:86px;text-align:right;font-variant-numeric:tabular-nums}
-.taskbox .sfbar{margin:0}@media (max-width:820px){.tname{width:120px}.tnum{width:72px}}
+.taskrow .sfbar{margin-top:6px}.taskbox{padding:14px}.taskbox .segbar{height:14px;margin:10px 0}.memlist{display:grid;grid-template-columns:1fr 1fr;column-gap:44px;margin-bottom:10px}.memlist .row{padding:4px 0}.tnum{width:86px;text-align:right;font-variant-numeric:tabular-nums}
+.memlist .sw{width:10px;height:10px;border-radius:var(--r-xs);flex:none;pointer-events:none}@media (max-width:820px){.memlist{grid-template-columns:1fr}.tnum{width:72px}}
 @media (max-width:820px){.tasknums{grid-template-columns:1fr 1fr}}
 
 /* ---- 0.20: the Library */

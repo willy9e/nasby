@@ -15,6 +15,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - The Map opens faster with thousands of photos on it, the first time after files have changed.
 - After resetting the owner's password on the NAS itself, the old one is refused at once, and the new one works at once. It could take ten seconds.
 
+## 0.49.1 - 2026-12-31
+
+### Changed
+- Tasks shows one bar for all of the NAS's memory, with Nasby's parts in it, in place of a bar for each part. The old bars compared the parts with the biggest one, so the top one always looked full.
+
 ## 0.49.0 - 2026-12-31
 
 ### New
