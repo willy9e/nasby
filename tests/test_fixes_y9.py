@@ -384,8 +384,9 @@ def test_albums_and_similar_photos_draw_a_live_photo_as_photos_does():
     assert 'const live = it.live_id && pref("photos.live") && !S.selecting ? it.live_id : null;' in tile      # the tick box sits where LIVE does
     assert '${live ? " islive" : ""}' in tile and '${live ? `data-live-src="/api/file/${live}"` : ""}' in tile
     assert '${live ? `<span class="livebadge">LIVE</span>` : ""}' in tile
-    big = _between(album, "function lightbox(", "\n}\n")
-    assert '<div class="lbmedia islive" data-live-src="/api/file/${live}" style="display:block">${still}<span class="livebadge">LIVE</span></div>' in big
+    # and what's opened from there plays in the viewer, which gets the video's address with the photo (shots.ts)
+    assert "const s: Shot = { ...nasShot(it)," in _between(album, "function shots(", "\n}\n")
+    assert "live: p.live_id ? `/api/file/${p.live_id}` : null" in _page("shots.ts")
     shot = _between(_page("similar.ts"), "const shot = (", "\n};\n")
     assert 'p.live_id && pref("photos.live")' in shot and 'data-live-src="/api/file/${p.live_id}"' in shot and '<span class="livebadge">LIVE</span>' in shot
     assert "live_id?: number" in _between(_page("types.ts"), "export interface SimilarGroup {", "\n")

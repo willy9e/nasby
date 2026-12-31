@@ -13,6 +13,8 @@ final class Pictures {
     /// How many of those lines the NAS can take.
     private var atOnce = 1
     private var turn = 0
+    /// The timeline's small pictures, kept between starts. Another only in the tests.
+    var kept = KeptThumbs()
 
     init() { cache.totalCostLimit = 80 << 20 }
 
@@ -29,10 +31,12 @@ final class Pictures {
     /// wait in one line, but still in a few: over https nothing else keeps a long list from asking for all at once.
     func drawsSideBySide(_ can: Bool) { atOnce = can ? lines.count : 1 }
 
-    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns.
-    func image(_ url: URL, from client: NasbyClient, oneAtATime: Bool = false) async -> UIImage? {
+    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns. `keep` is for the timeline's:
+    /// true and it's kept between starts, false and it's taken from what's kept (it's marked sensitive now).
+    func image(_ url: URL, from client: NasbyClient, oneAtATime: Bool = false, keep: Bool? = nil) async -> UIImage? {
+        if keep == false { kept.forget(url) }
         if let hit = cached(url) { return hit }
-        guard oneAtATime else { return await fetch(url, from: client) }
+        guard oneAtATime else { return await fetch(url, from: client, keep: keep) }
         turn += 1
         let lane = turn % atOnce
         let before = lines[lane]
@@ -41,16 +45,24 @@ final class Pictures {
         let gone = Locked(false)
         let mine = Task { () -> UIImage? in
             await before?.value
-            return gone.value ? nil : await self.fetch(url, from: client)
+            return gone.value ? nil : await self.fetch(url, from: client, keep: keep)
         }
         lines[lane] = Task { _ = await mine.value }
         return await withTaskCancellationHandler { await mine.value } onCancel: { gone.value = true }
     }
 
-    private func fetch(_ url: URL, from client: NasbyClient) async -> UIImage? {
+    private func fetch(_ url: URL, from client: NasbyClient, keep: Bool?) async -> UIImage? {
         if let hit = cached(url) { return hit }
-        let round = emptied
+        let round = emptied, shelf = kept, its = shelf.round
+        if keep == true, let data = await Task.detached(priority: .userInitiated, operation: { shelf.read(url) }).value, let raw = UIImage(data: data) {
+            return await hold(raw, for: url, round: round)
+        }
         guard let data = try? await client.data(url), let raw = UIImage(data: data) else { return nil }
+        if keep == true, round == emptied { Task.detached(priority: .utility) { shelf.write(data, for: url, round: its) } }
+        return await hold(raw, for: url, round: round)
+    }
+
+    private func hold(_ raw: UIImage, for url: URL, round: Int) async -> UIImage {
         let ready = await raw.byPreparingForDisplay() ?? raw
         if round == emptied {
             cache.setObject(ready, forKey: url as NSURL, cost: Int(ready.size.width * ready.size.height * ready.scale * ready.scale * 4))
@@ -61,6 +73,7 @@ final class Pictures {
     func clear() {
         cache.removeAllObjects()
         emptied += 1
+        kept.removeAll()
         PinPictures.shared.clear()
     }
 }

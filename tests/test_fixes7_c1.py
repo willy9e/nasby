@@ -238,7 +238,7 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     box would have opened its list there."""
     boxes = _src("boxes.ts")
     assert 'import "./boxes";' in _src("main.ts")
-    assert 'const OVER = ".modal-bg, .lightbox, .optpop, .popmenu, .themepop";' in boxes
+    assert 'const OVER = ".modal-bg, .vw, .optpop, .popmenu, .themepop";' in boxes
     came = _part(boxes, "function comes(over: HTMLElement) {", "\n}\n")
     assert 'box.setAttribute("role", "dialog");' in came and 'if (over.matches(SHUT)) box.setAttribute("aria-modal", "true");' in came
     assert 'box.querySelector("h1, h2, h3, b")' in came and 'box.setAttribute("aria-label", name);' in came
@@ -260,7 +260,7 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     # the two that have no heading, or one that isn't theirs
     assert 'pop.setAttribute("aria-label", "Appearance");' in _src("appearance.ts") and '<div class="modal moremenu" aria-label="More">' in _src("events.ts")
     # Tab stays in the one that has to be closed first, and "/" doesn't lead out of it into the search box behind
-    assert 'const SHUT = ".modal-bg, .lightbox";\nexport const onTop = () => $$(SHUT).pop();' in boxes
+    assert 'const SHUT = ".modal-bg, .vw";\nexport const onTop = () => $$(SHUT).pop();' in boxes
     assert re.search(r'if \(e\.key !== "Tab"\) return;\n  const over = onTop\(\); if \(!over\) return;', boxes)
     assert re.search(r'if \(e\.key === "/" && .* && !onTop\(\)\) \{ e\.preventDefault\(\); \$\("#q"\)\.focus\(\); \}', _src("events.ts"))
     assert "new MutationObserver(" in boxes and ".observe(document.body, { childList: true, subtree: true });" in boxes
@@ -294,7 +294,7 @@ def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
     with open(os.path.join(ROOT, "app", "nasby", "static", "index.html"), encoding="utf-8") as f:
         page = f.read()
     assert '<input id="q" type="search" aria-label="Search everything" ' in page
-    assert 'name="q" aria-label="Search ${what}" ' in _src("photos.ts") and 'data-act="actQ" aria-label="Filter by file, address or browser" ' in _src("security.ts")
+    assert 'el.setAttribute("aria-label", on ? "Search photos" : "Search everything");' in _src("timeline.ts") and 'data-act="actQ" aria-label="Filter by file, address or browser" ' in _src("security.ts")
     assert '<input type="checkbox" class="ck rvck" value="${s.id}" aria-label="Select ${esc(' in review
     assert re.search(r'<input class="grow rvto" aria-label="Where it goes" ', review)
     for at, name in (("size_min", "Size in MB, at least"), ("size_max", "Size in MB, at most"), ("folder", "Folder")):

@@ -17,6 +17,7 @@ import { updateBulk } from "./items";
 import { leaveTarget } from "./menu-settings";
 import { viewMusic } from "./music";
 import { viewMap, viewPhotos } from "./photos";
+import { photoBox } from "./timeline";
 import { viewPeople } from "./people";
 import { viewAlbums, viewShared } from "./albums";
 import { viewOffline } from "./offline";
@@ -48,7 +49,7 @@ export const NAV = [
   ["browse", "Browse", "folder"], ["shared", "Shared", "link"], ["offline", "Offline", "offline"], ["scan", "Scan", "camera"],
   ["dupes", "Duplicates", "dupes"], ["similar", "Similar photos", "similar"], ["cleanup", "Clean up", "drive"], ["trash", "Trash", "trash"], ["recycle", "Recycle bin", "trash"],
   ["history", "History", "history"], ["changes", "What changed", "history"],
-  ["photos", "Photos", "photo"], ["videos", "Videos", "video"], ["map", "Map", "map"], ["people", "People", "users"], ["albums", "Albums", "album"], ["music", "Music", "music"], ["library", "Movies & books", "shelf"],
+  ["photos", "Photos", "photo"], ["map", "Map", "map"], ["people", "People", "users"], ["albums", "Albums", "album"], ["music", "Music", "music"], ["library", "Movies & books", "shelf"],
   ["addons", "Manage add-ons", "puzzle"],
   ["status", "Status", "status"], ["tasks", "Tasks", "tasks"], ["apps", "Apps", "box"], ["analytics", "Analytics", "chart"],
 ];
@@ -110,10 +111,10 @@ export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);
 /** Pages that can share one menu item, as tabs (Settings → Personalize → Menu): [option, label, icon, pages] */
 export const MERGES: [k: "menu.merge_files" | "menu.merge_photos" | "menu.merge_cleanup" | "menu.merge_history" | "menu.merge_system" | "menu.merge_review", label: string, icon: string, routes: string[]][] = [
   ["menu.merge_files", "Browse", "folder", ["browse", "shared", "offline"]],
-  ["menu.merge_photos", "Photos", "photo", ["photos", "videos", "map", "people", "albums"]], ["menu.merge_cleanup", "Clean up", "dupes", ["dupes", "similar", "cleanup", "trash", "recycle"]],
+  ["menu.merge_photos", "Photos", "photo", ["photos", "map", "people", "albums"]], ["menu.merge_cleanup", "Clean up", "dupes", ["dupes", "similar", "cleanup", "trash", "recycle"]],
   ["menu.merge_history", "History", "history", ["history", "changes"]], ["menu.merge_system", "System", "status", ["status", "tasks", "apps", "analytics"]],
   ["menu.merge_review", "Review", "review", ["review", "rules", "automations"]]];
-export const MERGE_TAB: Record<string, string> = { browse: "Browse", shared: "Shared", offline: "Offline", photos: "Photos", videos: "Videos", map: "Map", people: "People", albums: "Albums", dupes: "Duplicates", similar: "Similar photos", cleanup: "Clean up",
+export const MERGE_TAB: Record<string, string> = { browse: "Browse", shared: "Shared", offline: "Offline", photos: "Photos", map: "Map", people: "People", albums: "Albums", dupes: "Duplicates", similar: "Similar photos", cleanup: "Clean up",
   history: "History", changes: "What changed", trash: "Trash", recycle: "Recycle bin", status: "Status", tasks: "Tasks", apps: "Apps", analytics: "Analytics", review: "Review", rules: "Rules", automations: "Automations" };
 
 // The menu's groups, in order, by the names accounts' options are saved under. What's shown is
@@ -184,7 +185,6 @@ export function navAll() {
   const out: string[][] = [];
   for (const n of NAV) {
     if (n[0] === "ask" && !hasAddon("ai")) continue;          // Ask needs the AI add-on
-    if (n[0] === "videos" && S.cfg.media_tabs === "together") continue;
     if (n[0] === "music" && S.cfg.music_menu === false) continue;
     if (n[0] === "library" && S.cfg.library_menu === false) continue;
     if (n[0] === "addons") out.push(...addonNav());
@@ -350,7 +350,7 @@ export function renderSaved() {
 }
 
 /** The pages that have no name in the menu */
-const PAGE_NAME: Record<string, string> = { settings: "Settings", setup: "Set up", me: "Your account", pdf: "Edit pages", form: "Fill in a form", check: "System check", drives: "Drive", import: "Import" };
+const PAGE_NAME: Record<string, string> = { videos: "Photos", settings: "Settings", setup: "Set up", me: "Your account", pdf: "Edit pages", form: "Fill in a form", check: "System check", drives: "Drive", import: "Import" };
 /** The window's title says which page is open: among the browser's tabs, in its history, and to whoever has it read out */
 function nameWindow(route: string) {
   const name = PAGE_NAME[route] ?? [...NAV, ...addonNav()].find(n => n[0] === route)?.[1];
@@ -372,6 +372,7 @@ export async function render() {
   leaveTarget(params.account);
   closeFacets(); $(".popmenu")?.remove();
   if (route !== "search") $<HTMLInputElement>("#q").value = "";
+  photoBox(false);
   renderNav(route); tabInRow(); showTip(route);
   S.sel.clear(); S.selecting = false; updateBulk();
   window.scrollTo(0, 0);
@@ -382,7 +383,7 @@ export async function render() {
   if (!(theirs && ["notifications", "pushme", "alerts"].includes(rest ?? ""))) {
     if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   }
-  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: (p: Params) => viewPhotos({ ...p, kind: S.cfg.media_tabs === "together" ? (p.kind || "") : "photos" }), videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
+  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
   const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);

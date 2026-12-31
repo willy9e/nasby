@@ -1,10 +1,12 @@
 // Albums (picked by hand, or smart: a saved search that fills itself) and what's shared between
 // the accounts on this NAS (albums.py)
 import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
-import { $maybe, api, errText, esc, emptyHTML, fmtDate, guard, icon, tgtEl, toast } from "./dom";
+import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
 import { parseHash, runsIt } from "./router";
+import { nasShot, type Shot } from "./shots";
 import { S, onPage, sameAddress, view } from "./state";
+import { backTo, openViewer } from "./viewer";
 
 const browseLink = (p: string) => `#/browse/${p.split("/").map(encodeURIComponent).join("/")}`;
 const A: { page?: AlbumPage; shown: number; users?: { id: number; name: string }[] } = { shown: 0 };
@@ -98,18 +100,30 @@ async function viewAlbum(id: number, more = false) {
 /** An album drawn again after a change to it, if it's still the one that's open: not over the list, or over another album */
 const again = (id: number) => { const at = parseHash(); if (at.route === "albums" && at.rest === String(id)) viewAlbum(id); };
 
-function lightbox(a: AlbumPage["album"], it: Item) {
-  const big = a.mine ? `/api/thumb/${it.id}?size=large` : `/api/albums/${a.id}/thumb/${it.id}?size=large`;
-  const file = a.mine ? `/api/file/${it.id}` : `/api/albums/${a.id}/file/${it.id}`;
-  const still = `<img src="${big}" alt="" style="width:100%;max-height:75vh;object-fit:contain">`, live = it.live_id && pref("photos.live") ? it.live_id : null;
-  const bg = document.createElement("div"); bg.className = "modal-bg";
-  bg.innerHTML = `<div class="modal" style="max-width:min(92vw,1100px)">
-      ${it.kind === "video" ? `<video controls src="${file}" style="width:100%;max-height:75vh"></video>`
-        : live ? `<div class="lbmedia islive" data-live-src="/api/file/${live}" style="display:block">${still}<span class="livebadge">LIVE</span></div><div class="muted small">Live Photo: press and hold to play.</div>` : still}
-      <div class="row" style="margin-top:10px"><b class="grow">${esc(it.name)}</b><span class="muted small">${it.mtime ? fmtDate(it.mtime) : ""}</span>
-      <a href="${file}" target="_blank" rel="noopener"><button class="sm">Open</button></a><a href="${file}?download=true"><button class="sm">Download</button></a><button class="sm" data-act="closeModal">Close</button></div></div>`;
-  bg.onclick = e => { if (e.target === bg) bg.remove(); };
-  document.body.appendChild(bg);
+/** What the album holds, as the viewer goes through it. One shared with this account lends its pictures through the album's own
+ *  addresses, and nothing more of them is told than the album says: no path, so no details are asked for and nothing is offered that changes them */
+function shots(): Shot[] {
+  const p = A.page; if (!p) return [];
+  const a = p.album;
+  return p.items.map(it => {
+    const s: Shot = { ...nasShot(it), album: { id: a.id, name: a.name, mine: a.mine } };
+    if (!a.mine) Object.assign(s, { path: null, thumb: `/api/albums/${a.id}/thumb/${it.id}`, large: `/api/albums/${a.id}/thumb/${it.id}?size=large`, file: `/api/albums/${a.id}/file/${it.id}` });
+    if (it.kind !== "image" && it.kind !== "video") s.open = s.file ?? `/api/file/${it.id}`;
+    return s;
+  });
+}
+
+function show(id: number) {
+  const aid = A.page?.album.id; if (aid === undefined) return;
+  openViewer({
+    shots, at: `n${id}`,
+    more: async () => { const p = A.page; if (!p || p.album.id !== aid || A.shown >= p.total) return false; const n = p.items.length; await viewAlbum(aid, true); return (A.page?.items.length ?? 0) > n; },
+    closed: key => backTo(`.pgrid a[data-id="${key.slice(1)}"]`),
+    gone: key => {
+      const p = A.page, at = p?.items.findIndex(x => `n${x.id}` === key) ?? -1; if (!p || at < 0) return;
+      $maybe(`.pgrid a[data-id="${p.items[at].id}"]`)?.remove(); p.items.splice(at, 1); p.total--; A.shown--;
+    },
+  });
 }
 
 async function users() {
@@ -216,7 +230,7 @@ export const actions = {
   albumOpen: el => {
     const a = A.page?.album, it = A.page?.items.find(x => x.id === Number(el.dataset.id)); if (!a || !it) return;
     if (S.selecting) { const ck = el.querySelector<HTMLInputElement>(".ck"); if (ck) { ck.checked = !ck.checked; tick(it.id, ck.checked); } return; }
-    lightbox(a, it);
+    show(it.id);
   },
   albumPick: (el, e) => { e.stopPropagation(); tick(Number(el.dataset.id), el.checked); },
   albumSelect: el => { S.selecting = !S.selecting; S.sel.clear(); viewAlbum(Number(el.dataset.id)); },

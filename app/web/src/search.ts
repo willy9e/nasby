@@ -116,11 +116,11 @@ async function suggest(q: string) {
 }
 const qEl = () => $<HTMLInputElement>("#q");
 qEl().addEventListener("input", () => {
-  if (!pref("search.suggest")) return;
+  if (!pref("search.suggest") || qEl().dataset.photos) return;
   clearTimeout(sugT); const q = qEl().value.trim();
   sugT = setTimeout(() => guard(() => suggest(q)), q.length < 2 ? 0 : 160);
 });
-qEl().addEventListener("focus", () => { if (pref("search.suggest") && !qEl().value.trim()) guard(() => suggest("")); });
+qEl().addEventListener("focus", () => { if (pref("search.suggest") && !qEl().value.trim() && !qEl().dataset.photos) guard(() => suggest("")); });
 qEl().addEventListener("keydown", e => {
   const box = document.getElementById("sugbox"); if (!box) return;
   const items = [...box.querySelectorAll<HTMLElement>("a.sug")];

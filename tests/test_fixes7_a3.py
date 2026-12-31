@@ -675,7 +675,7 @@ def _shot(rel, taken=None, copied=COPIED, own=None, length=None, **cols):
 
 def _the_day(of=COPIED):
     """A file's date as Photos says it."""
-    return _rows("SELECT %s::timestamptz::timestamp AS t", of)[0]["t"].isoformat()
+    return _rows("SELECT %s::timestamptz AT TIME ZONE 'UTC' AS t", of)[0]["t"].isoformat()
 
 
 def _timeline(cl):

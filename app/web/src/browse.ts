@@ -195,13 +195,14 @@ export const actions = {
     const r = await atWork(`Moving ${name}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { folders: [el.dataset.path], to } })); toast(r.errors.length ? r.errors[0] : r.moved ? "Moved" : r.missing ? "It isn't there any more" : "It's in that folder already"); if (here()) render(); }),
   fsMoveSel: () => guard(async () => { const here = sameAddress(), to = await pickFolder(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to…`, S.browsePath || "", true); if (to === null) return;
     const ids = [...S.sel], r = await atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: ids, to } })), left = stayed(r.errors, "couldn't be moved");
-    toast(r.moved ? `Moved ${r.moved}. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."} ${left}` : left || "Nothing was moved: it's in that folder already, or isn't there any more", left ? 6000 : 4000); if (here()) render(); }),
+    toast(r.moved ? `Moved ${r.moved}. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."} ${left}` : left || "Nothing was moved: it's in that folder already, or isn't there any more", left ? 6000 : 4000); if (here() && S.photosMoved) { S.photosMoved(ids); return; } if (here()) render(); }),
   fsTrashItem: el => guard(async () => { const id = Number(el.dataset.id); if (!confirm("Move this file to the Trash? You can put it back from the Trash.")) return;
     const here = sameAddress(), r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: [id] } });
     if (r.errors.length) { toast(r.errors[0], 6000); return; }            // it stays where it is, and its details open
     toast(r.trashed ? "In the Trash" : "It isn't there any more"); if (stillOpen(id)) closePreview(); if (here()) render(); }),
   fsTrashSel: () => guard(async () => { if (!confirm(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to the Trash? You can put them back from the Trash.`)) return;
     const ids = [...S.sel], here = sameAddress(), r = await atWork(`Moving ${nFiles(ids.length)} to the Trash…`, () => api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: ids } })), left = stayed(r.errors, "couldn't go there");
+    if (here() && S.photosTrashed) { S.photosTrashed(ids, r); return; }
     toast(`${r.trashed} in the Trash${left && `; ${left}`}`, left ? 6000 : undefined); if (here()) render(); }),
   fsTrashFolder: el => guard(async () => { if (!confirm(`Move the folder ${el.dataset.path} and everything in it to the Trash? You can put it back from the Trash.`)) return;
     const here = sameAddress(), name = (el.dataset.path ?? "").split("/").pop(), r = await atWork(`Moving ${name} to the Trash…`, () => api<FsResult>("/api/fs/trash", { method: "POST", body: { folders: [el.dataset.path] } }));

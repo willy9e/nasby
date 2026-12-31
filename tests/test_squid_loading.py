@@ -50,9 +50,9 @@ def test_no_page_waits_in_words_only():
 
 
 def test_photos_and_videos_wait_with_the_squid_under_their_heading():
-    photos = _src("photos.ts")
-    assert re.search(r"const done = waitHere\(\);\s*const r = await load\(\)\.catch\(.*?\n\s*done\(\);", photos)
-    assert "firstOnes(api<PictureHits>(" in photos and "firstOnes(api<PhotoSearch>(" in photos
+    first = _src("timeline.ts").split("async function first() {", 1)[1]
+    # before anything is asked for: the months, and what a search finds
+    assert first.index("body.innerHTML = squidWait();") < first.index("await ")
 
 
 def test_the_open_page_drawn_again_stays_readable():

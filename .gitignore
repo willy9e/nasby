@@ -26,7 +26,7 @@ app/nasby/static/theme.js
 app/nasby/static/*.js.map
 app/web/node_modules/
 
-# Xcode
+# Xcode: what it builds, and who signs on this Mac
 xcuserdata/
 DerivedData/
 ios/build/
