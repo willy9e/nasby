@@ -83,7 +83,12 @@ if [ -r "$DIR/postgres/base" ]; then
   while [ "$DC" -lt 1024 ] && [ "$SIZE" -ge $((DC * 20)) ] && [ $((DC * 48)) -le "$MEM" ]; do DC=$((DC * 2)); done
 else DC=$(mb "$(get DB_CACHE)" 128); fi
 DL=$(get DB_MEMORY_MAX); if [ -z "$DL" ]; then D=$(( $(mb "$(get DB_MEMORY)" "$DC") * 2 + 2048 )); [ "$D" -ge 4096 ] || D=4096; DL="${D}m"; fi
-for kv in "READER_CONFIG=$RC" "READER_LIMIT=$RL" "DB_LIMIT=$DL" "DB_CACHE=${DC}MB"; do
+# The most memory Nasby's own containers may take, by the NAS's: the background work 3/8 of it (1.5 to 6 GB), the pages
+# and the inbox a quarter each (1 to 2 GB). WORKER_MEMORY, WEB_MEMORY and INTAKE_MEMORY set your own.
+share() { s=$(( MEM * $1 / 8 )); [ "$s" -ge "$2" ] || s=$2; [ "$s" -le "$3" ] || s=$3; echo "${s}m"; }
+PAGES=$(share 2 1024 2048)
+for kv in "READER_CONFIG=$RC" "READER_LIMIT=$RL" "DB_LIMIT=$DL" "DB_CACHE=${DC}MB" \
+          "WEB_LIMIT=$PAGES" "WORKER_LIMIT=$(share 3 1536 6144)" "INTAKE_LIMIT=$PAGES"; do
   k=${kv%%=*}
   if ! has "$k"; then add "$k" "${kv#*=}"; elif [ "$(get "$k")" != "${kv#*=}" ]; then edit "s|^$k=.*|$kv|"; fi
 done

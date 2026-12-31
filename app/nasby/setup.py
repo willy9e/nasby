@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
-from . import __version__, activity, auth, config, db, mail, scanner, targets, twofa
+from . import __version__, activity, auth, config, db, mail, scanner, sizing, targets, twofa
 
 router = APIRouter()
 log = logging.getLogger("nasby.setup")
@@ -207,6 +207,8 @@ def logout(request: Request, response: Response):
 
 # ---------------------------------------------------------------- settings
 def _save(conn, key, value):
+    if key == "extract_workers":       # automatic is kept as "": the version before can't make a number of it, and takes its own usual
+        value = config.SETTINGS[key][1](value) or ""
     conn.execute("INSERT INTO settings (key, value, updated_at) VALUES (%s, %s, now()) "
                  "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
                  (key, Jsonb(value)))
@@ -255,7 +257,7 @@ def get_settings():
     return {
         "values": values, "setup_done": config.SETUP_DONE, "has_password": bool(config.AUTH["hash"]),
         "version": __version__, "data_root": config.DATA_ROOT, "embed_dim": config.EMBED_DIM,
-        "doc_types": config.DOC_TYPES, "top_folders": tops,
+        "doc_types": config.DOC_TYPES, "top_folders": tops, "extract_workers_fit": sizing.files(),
     }
 
 

@@ -661,6 +661,9 @@ export interface TaskControl {
   is_night: boolean;
   jobs: Record<string, string>;
   cpu: number;
+  cpu_auto: boolean;
+  cpu_fit: number;
+  files: number;
 }
 
 export interface TaskContainer {

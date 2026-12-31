@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from . import accounts, config, db, marks, organize, sensitive, tasks
+from . import accounts, config, db, marks, organize, sensitive, sizing, tasks
 from .routes.common import _id, _live_pairs, _part_ids, _photo_of, _taken_said, _taken_sql
 
 log = logging.getLogger("nasby.faces")
@@ -49,10 +49,10 @@ _used = 0.0
 
 
 def rest() -> None:
-    """Give the models' memory back when no face was looked for in ten minutes."""
+    """Give the models' memory back when no face was looked for in ten minutes (two with little memory)."""
     global _models
     with _lock:
-        if _models is not None and time.time() - _used > 600:
+        if _models is not None and time.time() - _used > sizing.model_rest():
             _models = None
 
 

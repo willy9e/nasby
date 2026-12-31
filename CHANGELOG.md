@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Nasby sizes itself to your NAS: a small one isn't pushed as hard, and a big one reads more files at once. Tasks and Settings say Automatic, and a choice of your own still stays.
+
 ## 0.50.1 - 2026-12-31
 
 ### Changed

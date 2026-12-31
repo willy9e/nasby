@@ -23,7 +23,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import accounts, config, db, marks, sensitive, tasks
+from . import accounts, config, db, marks, sensitive, sizing, tasks
 
 log = logging.getLogger("nasby.pictures")
 router = APIRouter()
@@ -94,9 +94,9 @@ _used = 0.0
 
 
 def rest() -> None:
-    """Give the models' memory back (a few hundred MB) when no photo was learned or searched for ten minutes."""
+    """Give the models' memory back (a few hundred MB) when no photo was learned or searched for ten minutes (two with little memory)."""
     with _lock:
-        if _sessions and time.time() - _used > 600:
+        if _sessions and time.time() - _used > sizing.model_rest():
             _sessions.clear()
 
 

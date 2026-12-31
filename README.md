@@ -741,8 +741,10 @@ In the iPhone, iPad and Mac app, the button reads "Sign in with" and then the se
 
 Almost everything is in Settings. The `.env` file (see [.env.example](.env.example)) holds the
 paths, port, database password and time zone. Useful extras: `EXCLUDE_PATTERNS` (names to skip
-anywhere), `EXTRACT_WORKERS` (files read at once), and `MAX_EXTRACT_MB` (skip reading files
-larger than this). `WEB_MEMORY`, `WORKER_MEMORY` and `INTAKE_MEMORY` (2g, 3g, 2g) are the most memory each
+anywhere), `EXTRACT_WORKERS` (files read at once, if you'd rather not leave that to Nasby), and `MAX_EXTRACT_MB` (skip reading files
+larger than this). Nasby sizes itself to your NAS: how much of the
+processor background work may use (Tasks), how many files it reads at once (Settings) and how much memory each part may take go by its
+processor and memory, unless you choose. `WEB_MEMORY`, `WORKER_MEMORY` and `INTAKE_MEMORY` set the most memory each
 part may take, and `READER_RESTS=false` keeps the document reader running all the time. The document reader
 and the database get a ceiling worked out for your NAS (`READER_MEMORY` and `DB_MEMORY_MAX` set your own; `DB_MEMORY` sets what the database keeps in memory all the time, which otherwise goes by the size of your library), and
 the reader reads one to four files at once by its processor and memory (`READER_CLIENTS`).

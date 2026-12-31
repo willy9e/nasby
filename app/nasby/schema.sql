@@ -818,6 +818,15 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Files read at once go by the NAS now (sizing.py) unless somebody chose a number. A 4 from before was the usual one, which
+-- Settings saved along with whatever else was changed there. One chosen from here on stays.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM state WHERE key = 'migrated_workers_auto') THEN
+    DELETE FROM settings WHERE key = 'extract_workers' AND value #>> '{}' = '4';       -- what .env says counts again
+    INSERT INTO state (key, value) VALUES ('migrated_workers_auto', '1');
+  END IF;
+END $$;
+
 -- What Nasby knows about the files in the Trash, kept until they're put back or deleted for good (organize.keep)
 CREATE TABLE IF NOT EXISTS trash_kept (
     path     TEXT PRIMARY KEY,                    -- its place in the Trash, or where it's back until its row is in items again

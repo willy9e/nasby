@@ -145,6 +145,8 @@ jobs:
         run: docker run --rm -e DATABASE_URL=postgresql://x -e NASBY_CHECK_CONTROL=1 nasby:ci python -m nasby.imagecheck
       - name: The updater works with older Dockers too
         run: timeout 900 bash tests/updater_dockers.sh nasby-updater:ci 20.10 24 27 29
+      - name: A NAS with 2 cores and 4 GB scans, reads and answers, and nothing is killed for memory
+        run: timeout 900 bash tests/small_nas_smoke.sh
       - name: Updates and the monthly refresh, for real (Docker)
         run: timeout 2400 bash tests/update_smoke.sh
       - name: Images in docker-compose.yml and the add-ons exist

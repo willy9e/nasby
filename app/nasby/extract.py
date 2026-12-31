@@ -332,10 +332,10 @@ def _look_again(conn) -> None:
 
 
 def process_batch(conn, limit=None):
-    """Extract a batch of files, EXTRACT_WORKERS at a time. Database writes stay on this thread."""
-    from . import db, scanner
+    """Extract a batch of files, several at a time (sizing.files_now). Database writes stay on this thread."""
+    from . import db, scanner, sizing
     _look_again(conn)
-    workers, here = config.EXTRACT_WORKERS, scanner.reachable_sql(conn)
+    workers, here = sizing.files_now(), scanner.reachable_sql(conn)
     if _waiting and tika_up():
         _waiting.clear()
     rows = []

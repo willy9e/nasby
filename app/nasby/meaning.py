@@ -21,7 +21,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, HTTPException
 
-from . import accounts, config, db, tidy
+from . import accounts, config, db, sizing, tidy
 
 log = logging.getLogger("nasby.meaning")
 
@@ -143,10 +143,10 @@ def vector(text: str, kind: str = "document") -> list[float]:
 
 
 def rest() -> None:
-    """Give its memory back when nobody has searched and nothing was read for ten minutes."""
+    """Give its memory back when nobody has searched and nothing was read for ten minutes (two with little memory)."""
     global _session
     with _lock:
-        if _session is not None and time.time() - _used > 600:
+        if _session is not None and time.time() - _used > sizing.model_rest():
             _session = None
 
 

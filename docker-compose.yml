@@ -104,9 +104,10 @@ services:
     depends_on:
       db: { condition: service_healthy }
       tika: { condition: service_started }
-    # The most memory it may take (a file that needs more fails by itself instead of taking the NAS down),
+    # The most memory it may take (a file that needs more fails by itself instead of taking the NAS down), by
+    # this NAS's memory (WORKER_LIMIT, from scripts/upgrade-env.sh; WORKER_MEMORY in .env sets your own),
     # and a check that it's still getting through its work: one that stops is restarted by the updater.
-    mem_limit: ${WORKER_MEMORY:-3g}
+    mem_limit: ${WORKER_MEMORY:-${WORKER_LIMIT:-3g}}
     healthcheck:
       test: ["CMD", "python", "-m", "nasby.alive"]
       interval: 2m
@@ -147,7 +148,7 @@ services:
       - "${NASBY_BIND:-0.0.0.0}:${NASBY_PORT:-8484}:8080"
     depends_on:
       db: { condition: service_healthy }
-    mem_limit: ${WEB_MEMORY:-2g}
+    mem_limit: ${WEB_MEMORY:-${WEB_LIMIT:-2g}}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health', timeout=8)"]
       interval: 30s
@@ -176,7 +177,7 @@ services:
       - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state:ro
     depends_on:
       db: { condition: service_healthy }
-    mem_limit: ${INTAKE_MEMORY:-2g}
+    mem_limit: ${INTAKE_MEMORY:-${INTAKE_LIMIT:-2g}}
     healthcheck:
       test: ["CMD", "python", "-m", "nasby.alive"]
       interval: 2m
