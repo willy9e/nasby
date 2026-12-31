@@ -1144,6 +1144,7 @@ class SigninStep(TypedDict):
 
 class SigninQuestion(TypedDict):
     """Let the app on this device sign in as this person? (GET /api/signin/confirm)"""
+    id: str                     # goes along with the answer (POST), so that it's the answer to what was shown
     name: str
     service: str
 

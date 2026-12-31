@@ -1172,6 +1172,7 @@ export interface SigninStep {
 
 /** Let the app on this device sign in as this person? (GET /api/signin/confirm) */
 export interface SigninQuestion {
+  id: string;
   name: string;
   service: string;
 }

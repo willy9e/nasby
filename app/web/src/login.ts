@@ -8,7 +8,7 @@ import { suggestName } from "./signin-name";
 import type { RequestOptionsJSON } from "./types";
 
 /** /api/auth/state */
-interface AuthState { needs_password?: boolean; signed_in?: boolean; accounts?: boolean; named?: boolean; passkeys?: boolean; service?: string | null }
+interface AuthState { needs_password?: boolean; signed_in?: boolean; arrived?: boolean; accounts?: boolean; named?: boolean; passkeys?: boolean; service?: string | null }
 /** What a failed request says (FastAPI puts the reason in detail) */
 interface Reply { detail?: string; needs_code?: boolean; needs_twofa?: boolean; sent_to?: string; message?: string; signin?: string; confirm?: SigninStep["confirm"]; disconnected?: string }
 
@@ -49,11 +49,15 @@ const keep = (h: string) => { try { if (h) sessionStorage.setItem(KEPT, h); else
   const back = location.hash.startsWith("#/") ? location.hash : word ? kept() : "";
   if (word) history.replaceState(null, "", "/login" + back);
   const home = () => { keep(""); location.href = "/" + back; };
-  // Back from the other service: it can be another person than the last one here, so what this browser kept goes, as at sign-out
-  if (word === "in") { await signedIn(); keep(""); }
   try {
     const r = await fetch("/api/auth/state");
     st = (await r.json()) as AuthState; creating = !!st.needs_password;
+    // Just come in by the other service: it can be another person than the last one here, so what this browser kept goes, as at
+    // sign-out. The NAS says so, once (its mark is taken away here), and not the word in the address: anybody can make up that one
+    if (st.arrived) {
+      await signedIn(); keep("");
+      for (const mark of ["__Host-nasby_in=; Secure", "nasby_in="]) document.cookie = `${mark}; Path=/; Max-Age=0; SameSite=Strict`;
+    }
     // The two-step code is asked for also where this browser is signed in already: the one who just came isn't yet
     if (st.signed_in && word !== "code" && word !== "app") {
       // in this page's place, or Back would come here and be sent on each time. Connecting that took too long ends here too
@@ -150,10 +154,10 @@ const keep = (h: string) => { try { if (h) sessionStorage.setItem(KEPT, h); else
     go.hidden = false; go.disabled = false; go.onclick = null; go.textContent = "Sign in";
     el("signin").hidden = false; ways(); say(cameBackSaying(why, service)); field("pw").focus();
   };
-  async function answer(allow: boolean) {
+  async function answer(allow: boolean, id: string) {
     say(""); go.disabled = true; no.disabled = true;           // once: the NAS takes one answer
     try {
-      const r = await fetch("/api/signin/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ allow }), signal: AbortSignal.timeout(30_000) });
+      const r = await fetch("/api/signin/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ allow, id }), signal: AbortSignal.timeout(30_000) });
       const d = (await r.json().catch(() => ({}))) as Partial<SigninToApp> & Reply;
       if (r.ok && d.app?.startsWith("nasby://signin?")) {
         go.hidden = true; no.hidden = true;
@@ -184,8 +188,8 @@ const keep = (h: string) => { try { if (h) sessionStorage.setItem(KEPT, h); else
     }
     el("appq").textContent = `Let the app on this device sign in as ${q.name}?`;
     el("appask").hidden = false; no.hidden = false; go.hidden = false; go.textContent = "Sign in";
-    no.onclick = () => void answer(false);
-    go.onclick = e => { e.preventDefault(); void answer(true); };
+    no.onclick = () => void answer(false, q.id);
+    go.onclick = e => { e.preventDefault(); void answer(true, q.id); };
   }
 
   // The question stands in place of the form. What follows still has to run: a question the NAS turns down leaves the form

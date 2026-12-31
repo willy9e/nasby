@@ -86,7 +86,10 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone
             params.append([*names, "^Locked .* [(]forgot", "^Stopped locking ", "locked folder", "that folder is locked", "[(]locked[)]$",
                            "^(Connected|Turned off|Changed what) the assistant "])
-        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s ELSE detail END AS detail, ip, agent, who FROM activity) AS lines"
+            # nor whether the owner has an account at the other service one can sign in with (oidc.py), also not by what a new password ended
+            w += " AND NOT (who = '' AND detail ~ '^(Connected|Disconnected) .* (for|from) signing in$')"
+        said = "detail" if accounts.is_owner() else "CASE WHEN who = '' THEN regexp_replace(detail, '[,;] [^,;]+ disconnected$', '') ELSE detail END"
+        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s ELSE " + said + " END AS detail, ip, agent, who FROM activity) AS lines"
         rows = c.execute(f"SELECT * FROM {lines} WHERE {w} ORDER BY at DESC, id DESC LIMIT %s OFFSET %s",
                          (shut, IN_LOCKED, *params, limit, offset)).fetchall()
         total = c.execute(f"SELECT count(*) AS n FROM {lines} WHERE {w}", (shut, IN_LOCKED, *params)).fetchone()["n"]

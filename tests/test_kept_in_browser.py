@@ -231,6 +231,14 @@ def test_every_way_of_signing_in_forgets_first():
     assert [line.split("location.href = ")[1].split(";")[0] for line in login.splitlines() if "location.href = " in line] == ['"/" + back', "d.app", '"/#/setup"']
 
 
+def test_a_word_in_the_address_makes_no_browser_forget():
+    """Any website can lead somebody to /login?signin=in. Only the NAS's own word that they've just come in empties the browser."""
+    login = _src("login.ts")
+    assert 'word === "in"' not in login
+    empties = [line.strip() for line in login.splitlines() if "await signedIn();" in line and "home();" not in line and "location.href" not in line]
+    assert empties == ['await signedIn(); keep("");'] and "if (st.arrived) {\n      await signedIn();" in login
+
+
 def test_the_nas_says_whose_page_it_is(owner):  # noqa: F811
     """By a number that no later account gets: a name can be given to somebody else."""
     ann, bo = make(owner, "Ann"), make(owner, "Bo")
