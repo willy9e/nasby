@@ -240,11 +240,14 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
             total = c.execute(f"SELECT count(*) AS n FROM {FILES} WHERE a.id = %s{sc}", (aid, *sp)).fetchone()["n"]
         else:
             items, total = _smart(a, limit, offset)
-        # A Live Photo plays its few seconds here too, where the account may open that video itself: an album shared
-        # with it lends it the files that were put in it, and no others.
-        for it in _live_pairs(c, items):
-            if "live_id" in it and not accounts.in_scope(it["path"]):
-                del it["live_id"]
+        # An album lends an account the files that were put in it, and nothing more. Of one it can't open itself the folder
+        # isn't told (its name says enough), nor what's known of it, and a Live Photo's few seconds, a file of their own,
+        # don't play. The path stays, empty: released apps don't read an item without one.
+        for it in _live_pairs(c, items):            # first: the video is found by the path
+            if not accounts.in_scope(it["path"]):
+                it["path"] = ""
+                for k in ("live_id", "tags", "summary", "category"):
+                    it.pop(k, None)
         names = _owner_names(c)
         chosen, cp = _cover_sql(sc, sp)
         cover = c.execute(f"SELECT {chosen} AS cover FROM albums a WHERE a.id = %s", (*cp, aid)).fetchone()["cover"]

@@ -5,6 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.46.1 - 2026-12-30
+
+### Repaired
+- Privacy: a shared album no longer tells the other account which folder a photo is in, nor its tags, category and summary, unless that account can open the photo itself.
+
 ## 0.46.0 - 2026-12-30
 
 ### New
