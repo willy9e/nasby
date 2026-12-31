@@ -577,6 +577,38 @@ def test_a_drive_thats_unplugged_in_the_middle(nas, monkeypatch):  # noqa: F811
     send(nas.api, LIVE)
 
 
+def _refusal(nas, folder="Photos"):
+    r = nas.api.post("/api/photos/backup", json={"folder": folder, "device": "iPhone", "photos": [photo(LIVE)]})
+    assert r.status_code == 409, r.text
+    return r.json()
+
+
+def test_the_refusal_says_whether_the_folder_is_gone_or_a_drive_away(nas, monkeypatch):  # noqa: F811
+    """An app shows two different pages for them, and doesn't go by the words."""
+    from nasby import storage
+    send(nas.api, LIVE)
+    no = storage.not_there
+    monkeypatch.setattr(storage, "not_there", lambda c, rel: "The drive Photos isn't connected" if rel.startswith("Photos") else no(c, rel))
+    assert _refusal(nas) == {"detail": "The drive Photos isn't connected", "gone": False}
+    monkeypatch.setattr(storage, "not_there", no)
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    said = _refusal(nas)
+    assert said["gone"] is True and "aren't there any more" in said["detail"]
+    (nas.root / "Photos").mkdir()                       # there again, and empty
+    assert _refusal(nas)["gone"] is True
+
+
+def test_a_renamed_folder_chosen_under_its_new_name_gets_nothing_twice(nas):  # noqa: F811
+    from nasby import db, scanner
+    send(nas.api, LIVE)
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    with db.connect() as c:
+        scanner.scan(c)                                 # until it has, the app waits: it lists no files there
+    a, = later(nas.api, photo(LIVE), folder="Renamed")  # no `again`: nobody was asked to make anything
+    assert a["state"] == "there", a
+    assert not (nas.root / "Photos").exists()
+
+
 def test_a_folder_that_was_emptied_isnt_filled_again_by_itself(nas):  # noqa: F811
     import shutil
     send(nas.api, LIVE)

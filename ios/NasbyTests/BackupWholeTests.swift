@@ -32,6 +32,10 @@ final class BackupWholeTests: XCTestCase {
         var checksSlowly = false
         /// The folder that photos were sent to has gone.
         var isGone = false
+        /// It was renamed on the NAS's drive, and Nasby hasn't looked through its folders since: it lists what was there.
+        var isRenamed = false
+        /// Its drive isn't there just now.
+        var isUnplugged = false
         var isAway = false
         var questions: [Question] = []
         var puts: [String] = []
@@ -73,7 +77,7 @@ final class BackupWholeTests: XCTestCase {
                 let year = nas.isGone || folder != "Photos/Phone" ? [] : [["name": "2026", "files": 0, "bytes": 0, "mtime": NSNull(), "locked": false]]
                 return (200, text(["path": folder, "folders": year, "files": [], "missing": nas.isGone]))
             case (_, "/api/fs/folder"): return (200, #"{"path": "x"}"#)
-            case (_, "/api/fs/move") where !nas.isGone: return (200, #"{"moved": 0, "errors": []}"#)
+            case (_, "/api/fs/move") where !nas.isGone && !nas.isRenamed: return (200, #"{"moved": 0, "errors": []}"#)
             case (_, "/api/fs/move"): return (400, #"{"detail": "Move into an existing folder"}"#)
             case (_, "/api/fs/upload"):
                 nas.whole.append(URLComponents(string: url.absoluteString)?.queryItems?.first { $0.name == "name" }?.value ?? "")
@@ -82,8 +86,14 @@ final class BackupWholeTests: XCTestCase {
                 guard let asked = try? JSONDecoder().decode(NAS.Question.self, from: body) else { return (400, #"{"detail": "Every photo needs its parts"}"#) }
                 if asked.folder.isEmpty { return (400, #"{"detail": "Pick a folder for the photos"}"#) }
                 nas.questions.append(asked)
-                if nas.isGone, !asked.again { return (409, #"{"detail": "The photos that were sent to Photos/Phone aren't there any more."}"#) }
-                nas.isGone = false
+                // Word for word what the server answers (tests/test_photo_backup.py)
+                if nas.isUnplugged { return (409, #"{"detail": "The drive Photos isn't connected", "gone": false}"#) }
+                if asked.folder == "Photos/Phone" {
+                    if nas.isGone || nas.isRenamed, !asked.again {
+                        return (409, #"{"detail": "The photos that were sent to Photos/Phone aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.", "gone": true}"#)
+                    }
+                    (nas.isGone, nas.isRenamed) = (false, false)
+                }
                 return (200, text(["piece": nas.piece, "photos": asked.photos.map { said(of: $0, &nas) }]))
             case ("DELETE", _):
                 nas.open[url.lastPathComponent] = nil
@@ -607,6 +617,76 @@ final class BackupWholeTests: XCTestCase {
         let again = Told.nas.value.questions.map(\.again)
         XCTAssertEqual(again.filter { $0 }.count, 1, "said once: \(again)")
         XCTAssertEqual(Told.nas.value.puts.count, 2)
+    }
+
+    private var client: NasbyClient {
+        let setup = NasbyClient.configuration()
+        setup.protocolClasses = [Told.self]
+        return NasbyClient(base: URL(string: "http://nas.test:8484")!, token: "one", session: URLSession(configuration: setup))
+    }
+
+    /// Backed up, and then the folder is renamed on the NAS. Until Nasby has looked through its folders it still lists what was
+    /// there, so only what it answers to the backup says so.
+    func testAFolderThatWasRenamedIsSaidToBeGone() async throws {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)])]
+        let backup = start()
+        await wait(backup) { $0 == .upToDate }
+        Told.nas.value.isRenamed = true
+        backup.look()
+        await wait(backup) { $0 == .gone }
+        // While the NAS lists photos that aren't there, sending them all could send them twice
+        do {
+            try await backup.compareAgain(on: client, months: [])
+            XCTFail("it lists what isn't there")
+        } catch PhotoBackup.CantCompare.away {}
+        XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 0)
+        // It has looked: the folder is gone, and "Send everything again" says so with the next question
+        (Told.nas.value.isRenamed, Told.nas.value.isGone, Told.nas.value.has) = (false, true, [])
+        try await backup.compareAgain(on: client, months: [])
+        await wait(backup) { _ in isAllThere && backup.status == .upToDate }
+        XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 1)
+        XCTAssertEqual(Told.nas.value.puts.count, 2)
+    }
+
+    func testAnotherFolderThatIsChosenIsNotMadeAnewAndGetsNothingItHas() async throws {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)])]
+        let backup = start()
+        await wait(backup) { $0 == .upToDate }
+        Told.nas.value.isGone = true        // renamed, and found again by content under its new name
+        backup.look()
+        await wait(backup) { $0 == .gone }
+        try await backup.choose("Photos/New", isGone: true, on: client, months: [])
+        await wait(backup) { _ in backup.status == .upToDate && Told.nas.value.questions.last?.folder == "Photos/New" }
+        XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 0)
+        XCTAssertEqual(Told.nas.value.puts.count, 1, "nothing twice")
+    }
+
+    /// The same one, there again and empty: choosing it says that it's to be filled.
+    func testTheSameFolderThatIsChosenAgainIsFilled() async throws {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)])]
+        let backup = start()
+        await wait(backup) { $0 == .upToDate }
+        (Told.nas.value.isGone, Told.nas.value.has) = (true, [])
+        backup.look()
+        await wait(backup) { $0 == .gone }
+        try await backup.choose("Photos/Phone", isGone: true, on: client, months: [])
+        await wait(backup) { _ in isAllThere && backup.status == .upToDate }
+        XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 1)
+    }
+
+    func testADriveThatIsAwayIsWaitedFor() async {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)])]
+        let backup = start()
+        await wait(backup) { $0 == .upToDate }
+        Told.nas.value.isUnplugged = true
+        phone.photos.value["B/L0/001"] = Fake(files: [.photo: Self.some(900, 2)])
+        backup.look()
+        await wait(backup) { $0 == .away("The drive Photos isn't connected") }
+        XCTAssertEqual(Told.nas.value.puts.count, 1)
+        Told.nas.value.isUnplugged = false
+        backup.look()
+        await wait(backup) { _ in isAllThere && backup.status == .upToDate }
+        XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 0)
     }
 
     /// Comparing empties the list, and what the NAS has already can be anywhere on it. By that nothing was in the folder any more, and

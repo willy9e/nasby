@@ -15,6 +15,9 @@ enum APIError: Error, Equatable, LocalizedError {
     case notFound(String)
     /// Any other reply that isn't a yes.
     case server(status: Int, message: String)
+    /// 409 to what the photo backup asks: its folder isn't there any more or is empty (`isGone`), or else
+    /// it's on a drive that isn't there just now. A NAS of 0.48.0 doesn't say which, and is `server`.
+    case backupFolder(isGone: Bool, message: String)
     /// Nothing answered at that address, or the connection dropped.
     case unreachable(String)
     /// Something answered, and it isn't Nasby (or its reply couldn't be read).
@@ -26,7 +29,7 @@ enum APIError: Error, Equatable, LocalizedError {
         switch self {
         case .notSignedIn: "Please sign in again."
         case .wrongPassword(let m), .needsCode(let m), .lockedOut(let m), .notAllowed(let m), .notFound(let m): m
-        case .server(_, let m): m
+        case .server(_, let m), .backupFolder(_, let m): m
         case .unreachable(let m): m
         case .notNasby: "That address answered, but it isn't Nasby."
         case .tooOld: "This Nasby is too old for this app, which needs \(ServerConfig.oldest) or later. Update Nasby on the NAS."

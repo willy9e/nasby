@@ -28,6 +28,7 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from . import accounts, activity, config, db, extract, files, formats, integrity, locked, memo, organize, scanner, sensitive, storage, tasks, versions
 from .albums import me
@@ -320,6 +321,11 @@ def _bare(full: str) -> bool:
         return all(scanner.excluded(n) and not n.startswith(scanner.HIDDEN) for n in os.listdir(full))
 
 
+class _Gone(HTTPException):
+    """The backup folder that photos were sent to isn't there any more, or is empty. The app offers to choose another
+    or to send everything again, and for any other 409 it waits: so the reply says which it is (`gone`), beside why."""
+
+
 def _root(c, body: dict[str, Any]) -> str:
     """The backup folder, when photos may go there now. One that photos were sent to, and that's gone or empty since, may be on
     a drive that isn't there, or was moved: nothing is sent again until somebody says so."""
@@ -330,7 +336,7 @@ def _root(c, body: dict[str, Any]) -> str:
     if body.get("again") is True:
         c.execute("DELETE FROM photo_backup_folders WHERE who = %s AND folder = %s", (me(), rel))
     elif _was_sent_to(c, rel) and (not os.path.isdir(full) or _bare(full)):
-        raise HTTPException(409, f"The photos that were sent to {rel} aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.")
+        raise _Gone(409, f"The photos that were sent to {rel} aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.")
     if not os.path.isdir(full):
         files._no_lock_left(c, rel)
     return rel
@@ -463,7 +469,12 @@ def ask(body: dict = Body(...)):
     _folders(pattern, date(2000, 1, 1), device)             # wrong for one is wrong for all
     out: list[dict[str, Any]] = []
     with db.connect() as c:
-        root = _root(c, body)
+        try:
+            root = _root(c, body)
+        except HTTPException as e:
+            if e.status_code != 409:
+                raise
+            return JSONResponse({"detail": e.detail, "gone": isinstance(e, _Gone)}, status_code=409)
         look, room = Look(c, [p for x in its for p in x["parts"]]), Room(c)
         for x in its:
             try:

@@ -395,7 +395,7 @@ final class PhotoBackup {
     /// and size isn't sent twice. Where the NAS can't say what's there all of it would be: then this throws why, and
     /// nothing has changed. `months` is given only by the tests, which have no photos.
     func compareAgain(in place: String? = nil, isGone: Bool = false, on client: NasbyClient, months: Set<String>? = nil) async throws {
-        let before = list, isGone = isGone || settled == .gone || saysGone, place = place ?? folder
+        let before = list, isGone = isGone || settled == .gone || saysGone, place = place ?? folder, isSame = place == folder
         loadDone()
         let hasSent = hasSentHere
         let sent = if let months { months } else { try await Self.months(of: here, in: place, by: choice.pattern) }
@@ -409,8 +409,8 @@ final class PhotoBackup {
         try? Data().write(to: file)
         doneList = nil
         // Written down: the app may be closed before the NAS has heard it. Nasby knows what was sent to a folder, and takes no more
-        // when that's gone, until it's told that somebody has said so
-        if isGone { defaults.set(list, forKey: Self.againKey) }
+        // when that's gone, until it's told that somebody has said so. Another folder that was chosen is there: nothing is made
+        if isGone, isSame { defaults.set(list, forKey: Self.againKey) }
         // An empty list no longer says that something is to be in the folder. When that goes later, it's to be noticed all the same
         let others = (defaults.stringArray(forKey: Self.sentToKey) ?? []).filter { $0 != list }
         defaults.set(others + (hasSent && !isGone ? [list] : []), forKey: Self.sentToKey)
@@ -952,8 +952,13 @@ final class PhotoBackup {
             return answer
         } catch APIError.notAllowed, APIError.notFound {
             throw Halt(status: .stopped(Self.refused(me)))
+        } catch APIError.backupFolder(let isGone, let words) {
+            // A drive that isn't there just now comes back by itself: it's waited for, as for the NAS
+            saysGone = isGone
+            if !isGone { throw APIError.unreachable(words) }
+            throw Halt(status: .gone)
         } catch APIError.server(status: 409, let words) {
-            // The photos that were sent there are gone. Or it's a drive that isn't connected, and then nothing is to be sent again
+            // A NAS of 0.48.0 says only why. The photos that were sent there are gone, or it's a drive that isn't connected
             let isGone = (try? await Self.isGone(mine.choice.folder, for: me, on: client)) == true
             saysGone = true
             throw Halt(status: isGone ? .gone : .stopped(words))
