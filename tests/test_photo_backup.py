@@ -594,6 +594,9 @@ def test_the_refusal_says_whether_the_folder_is_gone_or_a_drive_away(nas, monkey
     (nas.root / "Photos").rename(nas.root / "Renamed")
     said = _refusal(nas)
     assert said["gone"] is True and "aren't there any more" in said["detail"]
+    from nasby import db
+    with db.connect() as c:
+        assert db.get_state(c, "scan_requested") == "1"             # Nasby looks at once where they are now
     (nas.root / "Photos").mkdir()                       # there again, and empty
     assert _refusal(nas)["gone"] is True
 

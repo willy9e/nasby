@@ -336,6 +336,7 @@ def _root(c, body: dict[str, Any]) -> str:
     if body.get("again") is True:
         c.execute("DELETE FROM photo_backup_folders WHERE who = %s AND folder = %s", (me(), rel))
     elif _was_sent_to(c, rel) and (not os.path.isdir(full) or _bare(full)):
+        files._rescan(c)                        # until it's looked, the index has them at the old place, and nobody can go on at the new one
         raise _Gone(409, f"The photos that were sent to {rel} aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.")
     if not os.path.isdir(full):
         files._no_lock_left(c, rel)
