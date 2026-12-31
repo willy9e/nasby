@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension Offsite {
-    /// A folder that's being put back from there. An older NAS says nothing of one until it's done with it,
-    /// so the app keeps in mind that it asked.
+    /// A folder that's being put back from there.
     struct PutBack: Equatable, Identifiable, Sendable {
         let id = UUID()
         var folder: String
@@ -10,28 +9,15 @@ extension Offsite {
         var night: String
         /// Where on the NAS it's being copied to.
         var to: String
-        /// What the NAS said of the folder put back last, and when it wrote that down, right before it
-        /// was asked for this one: word of this one is what's different.
-        var before: FilesOffsite.Restored?
-        var beforeAt: String?
         var since = Date.now
 
         /// The NAS gives the storage a day for one folder. It has written down how that went by then.
         static let longest: TimeInterval = 24 * 3600 + 600
-
-        /// How it went, once what the NAS says of the folder put back last is about this one. Nil until then.
-        func outcome(in status: FilesOffsite.Status?) -> FilesOffsite.Restored? {
-            guard let restored = status?.restored, restored.folder == folder, restored.night == night,
-                  restored != before || status?.at != beforeAt else { return nil }
-            // One that worked says where it went, and each asking has a place of its own
-            return restored.ok != true || to.isEmpty || restored.to == to ? restored : nil
-        }
     }
 
     /// The folders being put back, for as long as the app runs: putting one back takes the NAS minutes or
-    /// hours, and the page that asked for it may be left and opened again meanwhile. They're the
-    /// sign-in's that asked: after another one, there are none. A NAS that isn't an older one says itself which
-    /// there are, whoever asked.
+    /// hours, and the page that asked for it may be left and opened again meanwhile. The NAS says itself
+    /// which there are, whoever asked; what this sign-in asked for is kept to say how it went.
     @MainActor @Observable
     final class PutBacks {
         static let shared = PutBacks()
@@ -52,9 +38,9 @@ extension Offsite {
             all.append(one)
         }
 
-        /// Takes off the list what the NAS, by what it says now, is done with, and what it has long given
-        /// up on. `going` is what it says it's at, which is then the list. Returns how each one that it's
-        /// done with went, as far as it says: it keeps word of the last one only.
+        /// Takes off the list what the NAS, by what it says now, is done with. `going` is what it says it's at,
+        /// which is then the list; nil when it didn't answer, and then only what it has long given up on goes.
+        /// Returns how each one that it's done with went, as far as it says: it keeps word of the last one only.
         @discardableResult
         func heard(_ status: FilesOffsite.Status?, going: [FilesOffsite.PuttingBack]? = nil, from client: NasbyClient,
                    now: Date = .now) -> [FilesOffsite.Restored] {
@@ -70,10 +56,9 @@ extension Offsite {
                 return mine.contains { $0.to == ended?.to && !now.contains($0) } ? [ended].compactMap { $0 } : []
             }
             guard client === self.client else { return [] }
-            let ended = all.compactMap { $0.outcome(in: status) }
-            let left = all.filter { $0.outcome(in: status) == nil && now.timeIntervalSince($0.since) < PutBack.longest }
+            let left = all.filter { now.timeIntervalSince($0.since) < PutBack.longest }
             if left != all { all = left }
-            return ended
+            return []
         }
     }
 
@@ -395,8 +380,9 @@ struct OffsiteFilesView: View {
         // again, would be said to have failed again
         var told: FilesOffsite?
         await session.loadOwners($state, round: $round) {
-            told = try await $0.filesOffsite()
-            return told
+            let now = try await $0.filesOffsite()
+            told = now
+            return now
         }
         // Word of a folder put back is the sign-in's that asked for it
         guard let asked, session.client === asked else { return }
@@ -410,10 +396,10 @@ struct OffsiteFilesView: View {
         Task {
             defer { starting = false }
             var began = false
-            problem = Offsite.plain(await session.attempt(inDoubt: "It may be copying all the same: look again in a while.") {
+            problem = await session.attempt(inDoubt: "It may be copying all the same: look again in a while.") {
                 try await $0.copyFilesOffsite()
                 began = true
-            })
+            }
             if began {
                 expecting = Offsite.Expecting(before: before)
                 said = Said(Self.copying)
@@ -427,10 +413,10 @@ struct OffsiteFilesView: View {
         Task {
             defer { lettingGo = false }
             var went = false
-            problem = Offsite.plain(await session.attempt {
+            problem = await session.attempt {
                 try await $0.letOldFilesGo(of: volumes)
                 went = true
-            })
+            }
             if went { said = Said("From the next copy on, the copy is as the disk is now.") }
             await load()
         }
@@ -447,7 +433,7 @@ struct OffsiteFilesView: View {
             seeking = nil
             // Another sign-in's nights are nobody's either
             guard session.client === asked else { return }
-            problem = Offsite.plain(why)
+            problem = why
             if let nights { choice = Offsite.PutBackChoice(nights: nights) }
         }
     }
@@ -466,19 +452,12 @@ struct OffsiteFilesView: View {
         asking = true
         Task {
             defer { asking = false }
-            // What the NAS says of the last one as it stands this moment, to know word of this one from it
-            var before: FilesOffsite.Status?, looked = false
-            problem = await session.attempt {
-                before = try await $0.filesOffsite()?.status
-                looked = true
-            }
-            guard looked else { return }
             var to: String?
-            problem = Offsite.plain(await session.attempt(inDoubt: "It may be putting it back all the same: this page says so when it's done.") {
+            problem = await session.attempt(inDoubt: "It may be putting it back all the same: this page says so when it's done.") {
                 to = try await $0.putBack(folder: folder, night: chosen.night)
-            })
+            }
             guard let to, session.client === asked else { return }
-            Offsite.PutBacks.shared.began(Offsite.PutBack(folder: folder, night: chosen.night, to: to, before: before?.restored, beforeAt: before?.at), for: asked)
+            Offsite.PutBacks.shared.began(Offsite.PutBack(folder: folder, night: chosen.night, to: to), for: asked)
             choice = nil
             said = Said(Self.words(began: to))
             await load()

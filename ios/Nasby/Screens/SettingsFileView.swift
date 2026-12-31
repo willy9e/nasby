@@ -38,8 +38,6 @@ struct SettingsFileView: View {
     /// What the password is being asked for, and what has been typed of it.
     @State private var question: Question?
     @State private var password = ""
-    /// The NAS has no settings files: it's from before them.
-    @State private var tooOld = false
     @State private var problem: String?
     @State private var said: Said?
 
@@ -67,12 +65,8 @@ struct SettingsFileView: View {
     /// The longest passphrase the NAS takes.
     nonisolated static let longest = 256
 
-    /// Why there's nothing to do here: the account doesn't run Nasby, or the NAS has turned out to be
-    /// too old. The page asks the NAS for nothing until something is pressed, so that shows only then.
-    private var shut: Offsite.Shut? {
-        if let known = Offsite.Shut.before(asking: session.config?.me, alsoAdmins: true) { return known }
-        return tooOld ? .tooOld : nil
-    }
+    /// Why there's nothing to do here: the account doesn't run Nasby.
+    private var shut: Offsite.Shut? { Offsite.Shut.before(asking: session.config?.me, alsoAdmins: true) }
 
     var body: some View {
         ZStack {
@@ -534,14 +528,10 @@ struct SettingsFileView: View {
             defer { making = false }
             var got: Made?
             let why = await session.attempt { client in
-                do {
-                    let file = try await client.settingsFile(passphrase: phrase, password: password)
-                    let copy = try BackupCopy(named: file.name)
-                    try file.data.write(to: copy.file)
-                    got = Made(copy: copy, hasSecrets: phrase != nil)
-                } catch APIError.notFound {
-                    tooOld = true
-                }
+                let file = try await client.settingsFile(passphrase: phrase, password: password)
+                let copy = try BackupCopy(named: file.name)
+                try file.data.write(to: copy.file)
+                got = Made(copy: copy, hasSecrets: phrase != nil)
             }
             if let gone { try? await Task.sleep(until: gone) }
             problem = why
@@ -590,13 +580,7 @@ struct SettingsFileView: View {
         (trouble, openNote) = (nil, nil)
         Task {
             var plan: SettingsFilePlan?
-            let why = await session.attempt { client in
-                do {
-                    plan = try await client.settingsFilePlan(text, replace: replace, passphrase: phrase)
-                } catch APIError.notFound {
-                    tooOld = true
-                }
-            }
+            let why = await session.attempt { plan = try await $0.settingsFilePlan(text, replace: replace, passphrase: phrase) }
             // Another file was picked meanwhile: nobody is waiting for this
             guard planRound.isLast(mine) else { return }
             (reading, replanning) = (nil, false)
@@ -637,12 +621,8 @@ struct SettingsFileView: View {
             defer { loading = false }
             var done = false, left: [String: String] = [:]
             let why = await session.attempt(inDoubt: "It may be loaded all the same: look at your settings before you load it again.") { client in
-                do {
-                    left = try await client.loadSettingsFile(file.text, replace: file.replace, passphrase: file.phrase, password: password)
-                    done = true
-                } catch APIError.notFound {
-                    tooOld = true
-                }
+                left = try await client.loadSettingsFile(file.text, replace: file.replace, passphrase: file.phrase, password: password)
+                done = true
             }
             // The web app loads itself anew here: which pages there are, and what they're called, may be the file's now
             if done { await session.refreshConfig() }

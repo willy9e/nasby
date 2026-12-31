@@ -1,42 +1,17 @@
 import SwiftUI
 
 // Other people's accounts, for whoever runs Nasby: the list, somebody's page and the one for somebody new, in the web app's words
-// (accounts-page.ts). A NAS from before accounts had switches keeps the list and the form it had, which are at the end.
+// (accounts-page.ts).
 
 /// The people who can sign in besides the owner.
 struct AccountsView: View {
     /// The name of the row that leads here: "Accounts" in NAS settings and the search, as in the web app, and "Other people" in Your account.
     var title = "Accounts"
-    @Environment(Session.self) private var session
 
-    var body: some View {
-        if session.config?.me.hasSwitches == true { OtherPeopleView(title: title) } else { OlderAccountsView() }
-    }
+    var body: some View { OtherPeopleView(title: title) }
 
     /// An Admin's account is the owner's to change: the NAS refuses another Admin (accounts.not_an_admin).
     nonisolated static func mayChange(_ account: Account, as me: Me?) -> Bool { account.level != Level.admin.rawValue || me?.owner != false }
-
-    /// What comes of deleting an account. Up to 0.23.17 the NAS leaves the links it made as they are.
-    static func leaving(on nas: ServerConfig?) -> String {
-        nas?.isAtLeast("0.23.18") == true ? "They're signed out everywhere, and the links they made stop working."
-            : "They're signed out everywhere. Their share links keep working until they end."
-    }
-
-    /// "Can look and file · only Photos, Taxes · last signed in Dec 3", as the web app's row says it.
-    nonisolated static func detail(_ account: Account) -> String {
-        let folders = account.folders ?? []
-        return [AccountWords.role(account.role),
-                folders.isEmpty ? "every folder" : "only " + folders.joined(separator: ", "),
-                account.lastLogin.map { "last signed in " + AccountWords.day($0) } ?? "hasn't signed in yet"]
-            .joined(separator: " · ")
-    }
-
-    /// Two accounts with one private folder between them, in the web app's words. Nil for all others.
-    nonisolated static func shared(_ account: Account) -> String? {
-        guard let others = account.sameFolder, !others.isEmpty else { return nil }
-        return "Has the same private folder as \(others.joined(separator: ", ")), so each can open what the other keeps there. Give one of them another name: "
-            + "that one gets a new folder, and all that's in this one stays with the other."
-    }
 }
 
 /// Everybody's account but the owner's, for the list and for the pages that open from it.
@@ -49,12 +24,7 @@ final class OtherPeople {
 
     func load(_ session: Session) async {
         @Bindable var this = self
-        await session.loadWhileAllowed($this.all, round: $this.round) { c in
-            let all = try await c.accounts()
-            // The NAS was put back to one without switches. Once the app knows, the older list stands here
-            if all.contains(where: { $0.level == nil }) { try await session.refreshMe(from: c) }
-            return all
-        }
+        await session.loadWhileAllowed($this.all, round: $this.round) { try await $0.accounts() }
     }
 }
 
@@ -422,7 +392,7 @@ final class AccountForm {
             async let signIns = c.accountSessions(id)
             async let options = try? c.options(of: id)
             let sensitive = await options.map { $0.locked?["photos.sensitive"]?.text ?? "" } ?? now.value?.sensitive
-            return Now(account: account, signIns: SecurityView.latest(try await signIns), sensitive: sensitive)
+            return Now(account: account, signIns: Security.latest(try await signIns), sensitive: sensitive)
         }
     }
 
@@ -469,26 +439,12 @@ final class AccountForm {
         guard id == nil, !isBusy, check() else { return false }
         isBusy = true
         defer { isBusy = false }
-        // One without switches takes the account and drops the role and the last day. The NAS may have been put back since this page was opened
-        if let why = await session.attempt({ try await session.refreshMe(from: $0) }) {
-            fail(why)
-            return false
-        }
-        guard session.config?.me.hasSwitches == true else {
-            fail("This NAS has an older Nasby now, so no account was made.")
-            return false
-        }
         let body = draft.body(isNew: true)
         var made: Account?
         let why = await session.attempt(inDoubt: "It may have been made all the same: look in the list before you try again.") { made = try await $0.addAccount(body) }
         why.map(fail)
         guard let made else { return false }
         draft.password = ""
-        // Put back in the moment between: the account is there all the same. It stays on the page to be read
-        guard made.level != nil else {
-            fail("Account made, but without the role, switches and last day chosen here: this NAS has an older Nasby now. Look in the list.")
-            return false
-        }
         people.said = Said("Account made. \(made.shownName) signs in as \(made.name).")
         return true
     }
@@ -968,7 +924,7 @@ private struct TheirSignIns: View {
     var body: some View {
         Section("Where they're signed in") {
             if rows.isEmpty { Text("Not signed in anywhere.").foregroundStyle(Theme.muted) }
-            ForEach(rows) { GlanceRow(icon: SecurityView.icon($0.agent), title: SignInsView.name(of: $0.agent), detail: SecurityView.detail($0)) }
+            ForEach(rows) { GlanceRow(icon: Security.icon($0.agent), title: SignInsView.name(of: $0.agent), detail: Security.detail($0)) }
         }
     }
 }
@@ -1315,239 +1271,3 @@ private struct DayCalendar: UIViewRepresentable {
     }
 }
 #endif
-
-// MARK: - On an older NAS
-
-/// The list as it was before accounts had switches, for a NAS that knows of none.
-struct OlderAccountsView: View {
-    @Environment(Session.self) private var session
-    @State private var accounts: Loaded<[Account]> = .waiting
-    @State private var problem: String?
-    @State private var adding = false
-    @State private var removing: Account?
-
-    var body: some View {
-        LoadedView(state: accounts, retry: load, showsWayOut: false) { list in
-            CardList {
-                SettingsIntro(text: "Give family or a friend their own sign-in. Everyone signs in at the same page with their name and password.\(session.isOwners ? " Settings, security, updates, backups and the activity log stay yours." : "")")
-                if list.isEmpty {
-                    Section { EmptyNote(icon: "person.2", title: "Only you", text: "Add an account for someone else, with the folders they may see.") }
-                } else {
-                    Section {
-                        ForEach(list) { account in
-                            if account.level == nil {
-                                PageLink { AccountEditor(account: account) { await load() } } label: { row(account) }
-                                // Not the destructive role: the list would take the row away before the answer
-                                .rowActions { Button("Delete") { removing = account }.tint(Theme.critical) }
-                                .confirmationDialog("Delete \(account.name)? Their files stay on the NAS.", isPresented: $removing.isAbout(account), titleVisibility: .visible) {
-                                    Button("Delete the account", role: .destructive) {
-                                        Task {
-                                            problem = await session.attempt { try await $0.deleteAccount(account.id) }
-                                            await load()
-                                        }
-                                    }
-                                } message: {
-                                    Text(AccountsView.leaving(on: session.config))
-                                }
-                            } else {
-                                // The NAS has switches by now, and this app is about to know. Their account isn't one for the older form
-                                PageLink { AccountPage(AccountForm(of: account, among: OtherPeople())) } label: { row(account) }
-                            }
-                        }
-                    }
-                }
-                Section {
-                    Button { adding = true } label: { SettingsLabel(title: "Add an account", icon: "person.badge.plus") }
-                }
-            }
-            .pulledDown { await load() }
-        }
-        .navigationTitle("Accounts")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Add", systemImage: "plus") { adding = true } }
-        .bareSheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
-            NavigationStack { AccountEditor(account: nil) { await load() } }.sheetAcross()
-        }
-        .problem($problem)
-        .task { await load() }
-    }
-
-    private func row(_ account: Account) -> some View {
-        let off = account.disabled == true
-        return GlanceRow(icon: "person", person: account.name, title: account.name, detail: AccountsView.detail(account), trouble: AccountsView.shared(account), quiet: off) {
-            if off { ToneChip(text: "off") }
-        }
-    }
-
-    private func load() async {
-        await session.load($accounts) { c in
-            let all = try await c.accounts()
-            // Once the app knows of the switches that the NAS has by now, the other list stands here
-            if all.contains(where: { $0.level != nil }) { try await session.refreshMe(from: c) }
-            return all
-        }
-    }
-}
-
-/// A new account, or changes to one: the web app's form, in its order and words.
-struct AccountEditor: View {
-    var account: Account?
-    var changed: () async -> Void
-    @Environment(Session.self) private var session
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var password = ""
-    @State private var editor = false
-    @State private var off = false
-    @State private var folders: [String] = []
-    @State private var choosing = false
-    @State private var removing = false
-    @State private var problem: String?
-    @State private var working = false
-    /// What the account has was put into the fields. That's done once: whoever comes back from its options finds what they typed.
-    @State private var isFilled = false
-
-    /// Something was changed about an account that's there already.
-    private var isEdited: Bool {
-        guard let account, isFilled else { return false }
-        return name != account.name || editor != (account.role == "editor") || off != (account.disabled == true)
-            || folders != account.folders ?? [] || !password.isEmpty
-    }
-
-    var body: some View {
-        CardForm {
-            Section("Name they sign in with") {
-                TextField("Name", text: $name).textInputAutocapitalization(.words).autocorrectionDisabled()
-                    .foregroundStyle(Theme.ink)
-            }
-            Section("What they can do") {
-                can(false, "Look at everything, change nothing")
-                can(true, "Look and file (Review, moves, renames, playlists)")
-            }
-            Section {
-                ForEach(folders, id: \.self) { folder in
-                    Label {
-                        Text(folder).foregroundStyle(Theme.ink)
-                    } icon: {
-                        Image(systemName: "folder.fill").foregroundStyle(Theme.shared.accent)
-                    }
-                }
-                .onDelete { folders.remove(atOffsets: $0) }
-                Button { choosing = true } label: { SettingsLabel(title: "Add a folder", icon: "plus") }
-            } header: {
-                Text("Folders")
-            } footer: {
-                Text(folders.isEmpty
-                     ? "Leave empty for every folder. With folders, they can only search, browse and open files inside them, besides their own home folder."
-                     : "They can only search, browse and open files inside these, besides their own home folder. \(ThisDevice.Swipe) one to take it away.")
-            }
-            Section {
-                SecureField("Password", text: $password, prompt: .standIn(account == nil ? "Password" : "New password (leave empty to keep it)"))
-                    .textContentType(.newPassword)
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityLabel(account == nil ? "Password" : "New password, leave empty to keep it")
-            } header: {
-                Text("Password")
-            } footer: {
-                Text("At least 12 characters. Give it to them in person or in a password manager; they can change it after signing in.")
-            }
-            if let account {
-                Section {
-                    PageLink { AccountOptionsView(account: account) } label: { SettingsLabel(title: "Menu & options", icon: "slider.horizontal.3") }
-                        .accessibilityIdentifier("accountOptions")
-                } footer: {
-                    Text("How \(account.name) has the menu and each page, and what you lock for them.")
-                }
-                Section {
-                    Toggle(isOn: $off) { Text("Turned off (can't sign in)").foregroundStyle(Theme.ink) }
-                }
-                Section {
-                    Button("Delete account", role: .destructive) { removing = true }
-                        .confirmationDialog("Delete \(account.name)? Their files stay on the NAS.", isPresented: $removing, titleVisibility: .visible) {
-                            Button("Delete the account", role: .destructive) { remove(account) }
-                        } message: {
-                            Text(AccountsView.leaving(on: session.config))
-                        }
-                }
-            }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(account?.name ?? "New account")
-        .navigationBarTitleDisplayMode(.inline)
-        .keepsChanges(isEdited, isBusy: working)
-        .toolbar {
-            if account == nil { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
-            ToolbarItem(placement: .confirmationAction) {
-                BarButton(account == nil ? "Add" : "Save") { save() }
-                    .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || (account == nil && password.isEmpty))
-            }
-        }
-        .bareSheet(isPresented: $choosing) {
-            FolderPicker(title: "A folder they can open") { if !folders.contains($0) { folders.append($0) } }
-        }
-        .problem($problem)
-        .onAppear {
-            guard let account, !isFilled else { return }
-            isFilled = true
-            name = account.name
-            editor = account.role == "editor"
-            off = account.disabled == true
-            folders = account.folders ?? []
-        }
-    }
-
-    /// One of the two things an account can do, ticked when it's the one chosen. The web app's
-    /// words for each run to a line or two, so they are rows and not a picker.
-    private func can(_ files: Bool, _ words: String) -> some View {
-        Button { editor = files } label: {
-            HStack(spacing: 8) {
-                Text(words).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.shared.accent)
-                    .opacity(editor == files ? 1 : 0)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-        }
-        .accessibilityAddTraits(editor == files ? .isSelected : [])
-    }
-
-    private func save() {
-        working = true
-        Task {
-            defer { working = false }
-            var done = false
-            problem = await session.attempt { c in
-                let role = editor ? "editor" : "viewer"
-                if let account {
-                    var changes: [String: J] = ["name": .s(name), "role": .s(role), "folders": .strings(folders), "disabled": .b(off)]
-                    if !password.isEmpty { changes["password"] = .s(password) }
-                    try await c.editAccount(account.id, changes)
-                } else {
-                    try await c.addAccount(name: name, password: password, role: role, folders: folders)
-                }
-                done = true
-            }
-            if done {
-                await changed()
-                dismiss()
-            }
-        }
-    }
-
-    private func remove(_ account: Account) {
-        working = true
-        Task {
-            defer { working = false }
-            var done = false
-            problem = await session.attempt {
-                try await $0.deleteAccount(account.id)
-                done = true
-            }
-            if done {
-                await changed()
-                dismiss()
-            }
-        }
-    }
-}

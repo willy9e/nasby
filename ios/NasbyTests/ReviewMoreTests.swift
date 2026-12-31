@@ -149,7 +149,7 @@ final class ReviewMoreTests: XCTestCase {
     func testOnceAPageListsThemAllItGoesByItsList() {
         let rows = [waiting(1, "Finance"), waiting(2, to: "Taxes/b.pdf"), waiting(3, "Finance")]
         func review(_ total: Int, _ groups: KeyValuePairs<String, Int>, limit: Int = 50) -> ReviewScreen.Review {
-            .init(rows: rows, groups: .init(total: total, groups: groups.map { .init(key: $0.key, n: $0.value, avgConf: 0.9, examples: []) }),
+            .init(rows: rows, groups: .init(total: total, groups: groups.map { .init(key: $0.key, n: $0.value, avgConf: 0.9, examples: []) }, matching: groups.reduce(0) { $0 + $1.value }),
                   limit: limit, asOf: 0)
         }
         let usual = Filing.Filter(), some = Filing.Filter(words: "pdf"), category = Filing.Filter(by: .category)
@@ -296,7 +296,7 @@ final class ReviewMoreTests: XCTestCase {
         XCTAssertEqual(said.groups[0].plan(by: .from), "Move 2 whole folders and 9 files to another folder, rename 3 files where they are")
         XCTAssertNil(said.groups[1].plan(by: .to), "it moves files, as the row says already")
         XCTAssertEqual(said.groups[2].plan(by: .to), "Rename 1 file where it is")
-        XCTAssertNil(SuggestionGroup(key: "Bills", n: 5, examples: []).plan(by: .to), "an older NAS doesn't say")
+        XCTAssertNil(SuggestionGroup(key: "Bills", n: 5, examples: []).plan(by: .to), "nothing is said of what it would do")
 
         XCTAssertEqual(Filing.things(14, folders: 2), "2 folders and 12 files")
         XCTAssertEqual(Filing.things(1, folders: 1), "1 folder")
@@ -351,51 +351,6 @@ final class ReviewMoreTests: XCTestCase {
         XCTAssertTrue(Filing.Underway.Many.lot(.init(filter: .init(by: .category), group: "Finance")).has(waiting(1, "Finance")))
         XCTAssertFalse(Filing.Underway.Many.lot(.init(filter: .init(by: .category), group: "Finance")).has(waiting(1)))
         XCTAssertFalse(Filing.Underway.Many.decided.has(waiting(1)), "taking decisions back is about nothing that waits")
-    }
-
-    /// Up to 0.23.17 the NAS counts the files in other people's own folders too, and its list leaves them out: Home
-    /// said that files wait which Review then didn't have.
-    func testHomeCountsWhatThisAccountIsShown() async throws {
-        func row(_ id: Int, _ to: String) -> String {
-            #"{"id": \#(id), "item_id": \#(id), "from_path": "Inbox/\#(id).pdf", "to_path": "\#(to)/\#(id).pdf", "confidence": 0.9, "status": "pending"}"#
-        }
-        let groups = #""groups": ["# + [("Clinic", 3), ("Bills", 2), ("Autos", 2)].map { #"{"key": "\#($0)", "n": \#($1), "avg_conf": 0.9, "examples": []}"# }
-            .joined(separator: ", ") + "]"
-        func counted(_ total: Int, _ rows: [String], on version: String = "0.23.17", owner: Bool = false) async throws -> SuggestionGroups {
-            let list = "[\(rows.joined(separator: ", "))]"
-            let config: ServerConfig = try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Ben", "role": "\#(owner ? "owner" : "editor")", "owner": \#(owner)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
-            return try await HomeView.waiting(from: nas { $0.contains("/groups") ? (200, #"{"total": \#(total), \#(groups)}"#) : (200, list) }, config)
-        }
-        let mine = try await counted(7, [row(1, "Bills"), row(2, "Autos"), row(3, "Autos")])
-        XCTAssertEqual(mine.total, 3)
-        XCTAssertEqual(mine.groups.map(\.key), ["Autos", "Bills"])
-        XCTAssertEqual(mine.groups.map(\.n), [2, 1])
-        let none = try await counted(7, [])
-        XCTAssertEqual(none.total, 0)
-        // The NAS cuts the list to its length and then leaves theirs out: with more waiting than that it's its count
-        let many = try await counted(900, (1...160).map { row($0, "Bills") })
-        XCTAssertEqual(many.total, 900)
-        XCTAssertEqual(many.groups.count, 3)
-        // A newer one counts what this account is shown, and the owner is shown all: the list isn't asked for
-        let newer = try await counted(7, [], on: "0.23.18"), all = try await counted(7, [], owner: true)
-        XCTAssertEqual([newer.total, all.total], [7, 7])
-        XCTAssertEqual(asked.count, 1)
-    }
-
-    /// On such a NAS "all of them" moved files out of somebody else's own folder. What's listed is asked for one
-    /// by one there.
-    @MainActor
-    func testAllMeansWhatThisAccountIsShown() async throws {
-        let nas = nas { what in
-            what.hasPrefix("GET") ? (200, #"[{"id": 4, "item_id": 4, "from_path": "Inbox/a.pdf", "to_path": "Bills/a.pdf", "confidence": 0.9, "status": "pending"}]"#)
-                : (200, #"{"done": [4], "failed": []}"#)
-        }
-        let came = try await Filing.decide(.everything, approve: true, sendingTo: [:], byNumber: true, on: nas)
-        XCTAssertEqual(came.result.done, [4])
-        XCTAssertEqual(asked.count, 2)
-        XCTAssertEqual(try sent(1), .named(["action": .text("approve"), "ids": .list([.number(4)])]))
-        _ = try await Filing.decide(.these([1, 2]), approve: true, sendingTo: [:], byNumber: true, on: nas)
-        XCTAssertEqual(asked.count, 3, "those are numbers already")
     }
 
     func testQuestionsSayHowManyAndWhich() {
@@ -628,14 +583,13 @@ final class ReviewMoreTests: XCTestCase {
         XCTAssertNil(underway.takeNews())
     }
 
-    /// An older NAS stops at the first thing that isn't in the Trash any more, with those before
-    /// it put back and nothing said of them. So it's asked only for what's there.
+    /// The Trash is asked what's in it first: what has gone from it meanwhile is counted as that.
     func testOnlyWhatsStillInTheTrashIsPutBack() async throws {
         let nas = nas { what in
             switch what {
             case "GET /api/trash":
                 let items = ["a", "c"].map { #"{"path": "_to_delete/\#($0).pdf", "from": "Docs/\#($0).pdf", "folder": false, "bytes": 1}"# }
-                return (200, #"{"items": [\#(items.joined(separator: ","))], "bytes": 2, "days": 30}"#)
+                return (200, #"{"items": [\#(items.joined(separator: ","))], "bytes": 2, "days": 30, "total": 2, "more": 0}"#)
             case "POST /api/trash/restore": return (200, #"{"restored": 2, "paths": ["Docs/a.pdf", "Docs/c (2).pdf"]}"#)
             default: return (404, "")
             }
@@ -661,7 +615,7 @@ final class ReviewMoreTests: XCTestCase {
         XCTAssertFalse(picks.has(other.onDisk), "ticked with it, it would be deleted for good with it")
 
         let nas = nas { what in
-            what == "GET /api/trash" ? (200, #"{"items": [{"path": "\#(other)", "from": "Docs/a.pdf", "folder": false, "bytes": 1}], "bytes": 1, "days": 30}"#)
+            what == "GET /api/trash" ? (200, #"{"items": [{"path": "\#(other)", "from": "Docs/a.pdf", "folder": false, "bytes": 1}], "bytes": 1, "days": 30, "total": 1, "more": 0}"#)
                 : (404, #"{"detail": "It's not in the Trash any more"}"#)
         }
         do {
@@ -673,12 +627,9 @@ final class ReviewMoreTests: XCTestCase {
         XCTAssertEqual(asked, ["GET /api/trash"])
     }
 
-    private func trash(_ n: Int) -> TrashList {
-        TrashList(items: (0..<n).map { TrashEntry(path: "_to_delete/\($0).pdf", from: "\($0).pdf", folder: false, bytes: 1) }, bytes: Int64(n), days: 30)
-    }
-
-    func testAVeryFullTrashMayHoldMore() {
-        XCTAssertEqual([1, 2, 4999, 5000, 5012].map { TrashView.items(trash($0)) }, ["item", "items", "items", "items or more", "items or more"])
+    private func trash(_ n: Int, more: Int = 0) -> TrashList {
+        TrashList(items: (0..<n).map { TrashEntry(path: "_to_delete/\($0).pdf", from: "\($0).pdf", folder: false, bytes: 1) }, bytes: Int64(n), days: 30,
+                  total: n + more, more: more)
     }
 
     /// Something may have come in since the list was read. Nobody has seen it there, and it would be gone for good.
@@ -686,8 +637,8 @@ final class ReviewMoreTests: XCTestCase {
         let nas = nas { _ in (200, #"{"deleted": 2, "bytes": 2}"#) }
         _ = try await nas.empty(trash(2))
         XCTAssertEqual(try sent(0), .named(["paths": .list([.text("_to_delete/0.pdf"), .text("_to_delete/1.pdf")])]))
-        _ = try await nas.empty(trash(5000))
-        XCTAssertEqual(try sent(1), .named(["all": .flag(true)]), "there may be more than the NAS listed")
+        _ = try await nas.empty(trash(5000, more: 12))
+        XCTAssertEqual(try sent(1), .named(["all": .flag(true)]), "there's more than the NAS listed")
     }
 
     /// The NAS's own undo looks for a file. Of a folder that's in the Trash it says that it no longer exists.

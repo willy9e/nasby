@@ -36,6 +36,8 @@ struct PersonPage: Decodable, Sendable {
         var path: String
         var mtime: Date?
         var kind: String?
+        /// Marked sensitive.
+        var sensitive: Bool?
         /// Which of the faces in it is theirs.
         var face: Int
         var favorite: Bool?
@@ -148,12 +150,10 @@ extension NasbyClient {
     /// One photo of Immich's, with all that's known about it.
     func immichPhoto(_ id: String) async throws -> Photo { try await get("/api/immich/asset/\(id)", within: 30) }
 
-    /// Which files the NAS marked sensitive, of one person's photos or of all there are. In an older NAS neither
-    /// the map nor a person's page says it of a photo, and an account that wants them blurred has to know.
-    func sensitiveItems(person: Int? = nil) async throws -> Set<Int> {
+    /// Which files the NAS marked sensitive. The map's list is kept a while, so it isn't taken from there.
+    func sensitiveItems() async throws -> Set<Int> {
         let lot = 300
         var params = ["sensitive": "only", "sort": "newest", "limit": String(lot)]
-        if let person { params["person"] = String(person) }
         var all: Set<Int> = []
         // The NAS answers up to a hundred thousand in. Far fewer are ever marked.
         for offset in stride(from: 0, through: 100_000, by: lot) {

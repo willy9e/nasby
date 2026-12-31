@@ -47,7 +47,7 @@ extension FolderPicker {
 
     /// Where to look for one that isn't found. What's in the private folder of an account that's kept to some isn't in the NAS's list.
     nonisolated static func elsewhere(for me: Me?) -> String {
-        me.map { $0.hasSwitches && $0.isLimited } == true ? "Not every folder is found this way. Walk down to one that isn't here."
+        me?.isLimited == true ? "Not every folder is found this way. Walk down to one that isn't here."
             : "Nasby looks through folders up to four deep. Walk down to one that's deeper."
     }
 

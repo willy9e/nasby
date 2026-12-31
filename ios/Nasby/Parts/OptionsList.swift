@@ -20,7 +20,7 @@ extension Options {
             Field(key: "search.limit", label: "Results at a time", kind: .number("files")),
             Field(key: "search.snippets", label: "Text matches under each result", kind: .flag),
             Field(key: "search.roomy", label: "Roomy rows", help: "A card for each file, with its summary and tags, in place of two lines.",
-                  kind: .flag, since: "0.32.0"),
+                  kind: .flag),
             Field(key: "search.mode", label: "Search for", kind: .pick([
                 Choice("smart", "Meaning too (smart, with the AI)"), Choice("exact", "The exact words only")])),
             Field(key: "search.suggest", label: "Suggestions while you type", kind: .flag),
@@ -44,7 +44,7 @@ extension Options {
             Field(key: "browse.sort", label: "Sort by", kind: .pick([
                 Choice("name", "Name"), Choice("newest", "Newest"), Choice("oldest", "Oldest"), Choice("largest", "Largest")])),
             Field(key: "browse.roomy", label: "Roomy rows", help: "With the kind of document, an amount and a date coming up under each file.",
-                  kind: .flag, since: "0.31.0"),
+                  kind: .flag),
             Field(key: "browse.sizes", label: "Folder sizes and file counts", kind: .flag),
             Field(key: "browse.hidden", label: "Hidden folders (starting with a dot)", kind: .flag),
             Field(key: "browse.drives", label: "Other drives", kind: .pick([
@@ -136,7 +136,7 @@ extension Options {
             Field(key: "me.zip", label: "ZIP code", kind: .words("Not set")),
             Field(key: "me.addresses", label: "Other addresses of yours",
                   help: "A shop, a warehouse, an old home. Packages from any of your addresses count as sent, and to them as received.",
-                  kind: .lines("One per line: “12 Main St, Reno, NV 89501”"), since: "0.24.0"),
+                  kind: .lines("One per line: “12 Main St, Reno, NV 89501”")),
         ], also: ["form", "pdf"]),
         Section(id: "apps", title: "Apps", icon: "shippingbox", fields: [
             Field(key: "apps.hide_stopped", label: "Hide stopped apps", kind: .flag),
@@ -160,7 +160,7 @@ extension Options {
                 Choice("review", "Review"), Choice("status", "Status")]), onlyWeb: true),
             Field(key: "menu.foot", label: "Storage and backup card at the bottom", help: "Off leaves just what's running and the status line.", kind: .flag, onlyWeb: true),
             Field(key: "menu.compact", label: "Icons only in the sidebar", help: "The names show when you point at one.", kind: .flag, onlyWeb: true),
-        ] + WebMenu.merges(on: nil).map { merge in
+        ] + WebMenu.merges.map { merge in
             Field(key: merge.key, label: merge.title, help: merge.names.map(WebMenu.title(named:)).joined(separator: " + "), kind: .flag, onlyWeb: true)
         }),
         Section(id: "ui", title: "Spacing, dates and money", icon: "textformat", fields: [

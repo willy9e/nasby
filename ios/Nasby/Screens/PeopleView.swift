@@ -173,8 +173,6 @@ struct PersonView: View {
     @State private var cover: Int?
     @State private var page: Loaded<PersonPage> = .waiting
     @State private var round = Round()
-    /// Which of the photos are marked sensitive. The page itself doesn't say.
-    @State private var sensitive: Set<Int> = []
     @State private var shown: Set<String> = []
     @State private var viewing: Viewing?
     @State private var pushed: Item?
@@ -335,7 +333,7 @@ struct PersonView: View {
     }
 
     private func tile(_ photo: PersonPage.Picture, of person: Person) -> some View {
-        let key = Self.key(photo), veiled = mode.veils(sensitive.contains(photo.id), tapped: shown.contains(key)), shot = shot(of: photo)
+        let key = Self.key(photo), veiled = mode.veils(photo.sensitive, tapped: shown.contains(key)), shot = shot(of: photo)
         return Button {
             if picks.on {
                 picks.tap(key)
@@ -371,7 +369,7 @@ struct PersonView: View {
 
     private func shot(of photo: PersonPage.Picture) -> Shot? {
         guard var shot = session.client?.shot(Item(id: photo.id, path: photo.path, name: photo.name, kind: photo.kind, mtime: photo.mtime)) else { return nil }
-        shot.sensitive = sensitive.contains(photo.id)
+        shot.sensitive = photo.sensitive == true
         shot.favorite = photo.favorite
         shot.archived = photo.archived
         return shot
@@ -384,21 +382,15 @@ struct PersonView: View {
     /// Reads their photos, or as many of them again as were showing: whoever has scrolled down in them, or
     /// is picking some, finds them where they were.
     private func load() async {
-        let who = who, hides = mode == .hide
+        let who = who
         await session.load($page, round: $round) { client in
-            let (got, marked) = try await deeds.latest {
-                // For an account that sees them all, too: its menu says of each what can be done about it
-                async let sensitive = hides ? [] : client.sensitiveItems(person: who)
+            try await deeds.latest {
                 var now = try await client.person(who, limit: Self.pageSize)
                 while now.photos.count < min(page.value?.photos.count ?? 0, now.total) {
                     now = Self.joined(now, with: try await client.person(who, offset: now.photos.count, limit: Self.pageSize))
                 }
-                return (now, try await sensitive)
+                return now
             }
-            // Known before the photos are drawn, not after. An answer about whoever they were before two
-            // were put together, or to an account that hid them, says nothing about these.
-            if who == self.who, !hides { self.sensitive = marked }
-            return got
         }
         picks.keep(only: (page.value?.photos ?? []).map(Self.key))
     }
@@ -514,7 +506,7 @@ struct PersonView: View {
         let these = now.photos.filter { news.ids.contains(Self.key($0)) }.map(\.id)
         if case .marked(let on) = news.what {
             shown.subtract(news.ids)
-            if on { sensitive.formUnion(these) } else { sensitive.subtract(these) }
+            for i in now.photos.indices where these.contains(now.photos[i].id) { now.photos[i].sensitive = on }
         }
         for i in now.photos.indices where these.contains(now.photos[i].id) {
             if case .favorite(let on) = news.what { now.photos[i].favorite = on }

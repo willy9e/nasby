@@ -11,21 +11,7 @@ final class PdfFixTests: XCTestCase {
         return try decode(#"{"id": 7, "name": "Archive.pdf", "path": "Bills/Archive.pdf", "pdf": true, "pages": [\#(sizes)]}"#)
     }
 
-    /// The NAS lists 3,000 pages and doesn't say that there are more: saved in place of the original,
-    /// they'd be all that's left of it.
-    func testAPDFThatMayHaveMorePagesIsNotReplaced() throws {
-        let whole = PdfTools.Stack([try pdf(pages: 2999)], read: 1)
-        XCTAssertTrue(whole.canReplace)
-        XCTAssertTrue(whole.canSplit)
-        let cut = PdfTools.Stack([try pdf(pages: 3000)], read: 1)
-        XCTAssertFalse(cut.canReplace)
-        // The NAS splits the file it has, all of it
-        XCTAssertTrue(cut.canSplit)
-        XCTAssertEqual(cut.files[0].cutNote(alone: true),
-                       "Only the first \(3000.formatted()) pages of a PDF can be shown here. If Archive.pdf has more, they won't be in what you save, so it can't replace the original.")
-    }
-
-    /// A newer NAS says how many there are.
+    /// The NAS says how many there are, which can be more than it lists.
     func testAPDFWithMorePagesThanTheNASLists() throws {
         func info(_ total: Int) throws -> PdfTools.Info {
             try decode(#"{"id": 7, "name": "Archive.pdf", "path": "Archive.pdf", "pdf": true, "pages": [[612, 792], [612, 792]], "total": \#(total), "state": "17-a"}"#)
@@ -35,6 +21,8 @@ final class PdfFixTests: XCTestCase {
         XCTAssertTrue(PdfTools.Stack([whole], read: 1).canReplace)
         XCTAssertTrue(cut.isCut)
         XCTAssertFalse(PdfTools.Stack([cut], read: 1).canReplace)
+        // The NAS splits the file it has, all of it
+        XCTAssertTrue(PdfTools.Stack([cut], read: 1).canSplit)
         XCTAssertEqual(cut.cutNote(alone: true), "Only the first 2 of its \(3412.formatted()) pages are shown here. The rest won't be in what you save, so it can't replace the original.")
         XCTAssertEqual(cut.cutNote(alone: false), "Only the first 2 of Archive.pdf's \(3412.formatted()) pages are shown here. The rest won't be in what you save.")
         XCTAssertEqual(cut.asRead, "17-a")
@@ -67,7 +55,7 @@ final class PdfFixTests: XCTestCase {
     /// Locking closes the boxes that aren't listed as well, so the NAS refuses it, and it isn't offered.
     @MainActor func testAFormWithMoreBoxesThanAreListedIsntLocked() throws {
         var form = try form(name: "", state: "a")
-        XCTAssertTrue(PdfTools.FormSaveSheet.canLock(form))         // an older NAS doesn't say
+        XCTAssertTrue(PdfTools.FormSaveSheet.canLock(form))         // every box is listed
         form.more = false
         XCTAssertTrue(PdfTools.FormSaveSheet.canLock(form))
         form.more = true

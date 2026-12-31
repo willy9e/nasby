@@ -89,18 +89,16 @@ struct ReviewScreen: View {
         var asOf: Int
 
         /// How many the NAS counted: those of a group, or all that a filter leaves. Nil when it didn't
-        /// say, or may have left some out: it names the biggest 200 groups at most, and an older NAS
-        /// doesn't count the rest.
+        /// say, or may have left the group out: it names the biggest 200 at most.
         func counted(in group: String?, of filter: Filing.Filter) -> Int? {
             guard let groups else { return nil }
             if let group { return groups.groups.first { ($0.key ?? "").onDisk == group.onDisk }?.n }
             if !filter.isFiltered { return groups.total }
-            return groups.matching ?? (groups.groups.count < 200 ? groups.groups.reduce(0) { $0 + $1.n } : nil)
+            return groups.matching
         }
 
         /// The rows are all there is. Then the page goes by them alone, and what it asks about is what
-        /// it lists: the NAS counts a moment before or after it lists, and it counts files in other
-        /// people's own folders too, which this account isn't shown.
+        /// it lists: the NAS counts a moment before or after it lists.
         func isWhole(in group: String?, of filter: Filing.Filter) -> Bool {
             counted(in: group, of: filter).map { $0 <= limit } ?? (rows.count < limit)
         }
@@ -699,8 +697,8 @@ struct ReviewScreen: View {
 
     /// What a question about `n` files was about. When the page lists every one of them it's those, and
     /// nothing that came in since is moved unseen. When there are more than the page lists, the NAS finds
-    /// them: up to the newest it had counted (`upto`), as for the web app, or, when it doesn't say which that
-    /// was, whatever is waiting when it's asked.
+    /// them: up to the newest it had counted (`upto`), as for the web app, or, when none was counted, whatever is
+    /// waiting when it's asked.
     nonisolated static func asked(about n: Int, to group: String?, in rows: [QueueRow], of filter: Filing.Filter = .init(),
                                   upto: Int? = nil) -> Filing.Underway.Many {
         let key = group?.onDisk
@@ -721,7 +719,7 @@ struct ReviewScreen: View {
     /// Has the NAS decide many at once. Files that were given another place here go there, or all of
     /// them to `folder`.
     private func decide(_ which: Filing.Underway.Many, approve: Bool, into folder: String? = nil, closes: Bool = false) {
-        let underway = underway, me = session.config?.me, byNumber = session.config?.countsOthersFiles == true
+        let underway = underway, me = session.config?.me
         var given: [Int: String] = [:], old: [Int: String] = [:]
         if approve {
             for row in Self.listed(review.value?.rows ?? [], and: places, of: filter) where which.has(row) {
@@ -734,7 +732,7 @@ struct ReviewScreen: View {
         Task { [given, old] in
             var done: [Int] = []
             let went = await underway.many(which) { c in
-                let (result, stopped) = try await Filing.decide(which, approve: approve, sendingTo: given, from: old, byNumber: byNumber, on: c)
+                let (result, stopped) = try await Filing.decide(which, approve: approve, sendingTo: given, from: old, on: c)
                 done = result.done
                 let trouble = Self.trouble(result, approve: approve, stopped: stopped)
                 return (result.done, result.done.isEmpty ? trouble : trouble.map { Problem.titled("Not all of them", $0) })

@@ -2,19 +2,15 @@ import SwiftUI
 import CoreImage.CIFilterBuiltins
 
 // The pages around the NAS's settings, for whoever runs Nasby, each drawn as the web app's page of the same name:
-// Activity, or Security on an older NAS; Sharing, or People & sharing there, with what it holds (accounts, share links, upload links,
-// phones); and Add-ons.
+// Activity; Sharing, with what it holds (share links, upload links, phones); and Add-ons.
 
-/// The page the web app knows as "security", which alerts lead to. With switches that's Activity: the owner has everybody's sign-ins on it
-/// and the way to the log, and an Admin the log itself, for which nothing of the owner's is asked. On an older NAS it's Security.
+/// The page the web app knows as "security", which alerts lead to. That's Activity: the owner has everybody's sign-ins on it
+/// and the way to the log, and an Admin the log itself, for which nothing of the owner's is asked.
 struct SecurityPage: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        let me = session.config?.me
-        if me?.hasSwitches != true {
-            SecurityView()
-        } else if me?.owner == true {
+        if session.config?.me.owner == true {
             OwnerActivityView()
         } else {
             ActivityView(isLog: true)
@@ -43,12 +39,12 @@ struct OwnerActivityView: View {
     var body: some View {
         let words = SettingGroup.activity.note
         LoadedView(state: security, retry: load, showsWayOut: false) { s in
-            let all = SecurityView.latest(s.sessions), shown = showsAll ? all : Array(all.prefix(few))
+            let all = Security.latest(s.sessions), shown = showsAll ? all : Array(all.prefix(few))
             // Not a list, which would begin at its top again when the iPhone is opened, folded or turned
             Upkeep.Scroll {
                 SectionHeading("Signed-in browsers")
                 Upkeep.Rows(items: shown, inset: 66, least: 310, isShort: true) { row in
-                    SignInRow(row: row, whose: s.whose(row), ending: ending) { end(row.id) { await SecurityView.end(row, on: session) } }
+                    SignInRow(row: row, whose: s.whose(row), ending: ending) { end(row.id) { await Security.end(row, on: session) } }
                         .cardRow(tight: Space.shared.isTight)
                 }
                 // What stands above them would count twice otherwise when iOS tells which are in sight, and the page would go on a row too high
@@ -59,7 +55,7 @@ struct OwnerActivityView: View {
                 FoldedCards(fits: true) {
                     if all.count > 1 { others(s).spansColumns(columns) }
                     PageLink { ActivityView(isLog: true) } label: {
-                        GlanceRow(icon: Page.activity.icon, title: "What happened", detail: SecurityView.logWords).cardRow(chevron: true, tight: Space.shared.isTight)
+                        GlanceRow(icon: Page.activity.icon, title: "What happened", detail: Security.logWords).cardRow(chevron: true, tight: Space.shared.isTight)
                     }
                     .buttonStyle(.plain)
                     .card(padding: 0)
@@ -79,8 +75,8 @@ struct OwnerActivityView: View {
     }
 
     private func others(_ s: Security) -> some View {
-        AskingButton(question: "Sign out every other browser and phone?", detail: SecurityView.endingOthersMeans(s), yes: "Sign out everywhere else", role: .destructive) {
-            end("others") { await SecurityView.endOthers(on: session) }
+        AskingButton(question: "Sign out every other browser and phone?", detail: Security.endingOthersMeans(s), yes: "Sign out everywhere else", role: .destructive) {
+            end("others") { await Security.endOthers(on: session) }
         } label: {
             SignInRow.Others(isAtIt: ending == "others")
         }
@@ -112,169 +108,41 @@ extension Security {
     }
 }
 
-// MARK: - Security
+// MARK: - Sign-ins and two-step sign-in
 
-/// The way to everything that happened.
-private struct SecurityLogRow: View {
-    var body: some View {
-        NavigationLink(value: Page.activity.route) { SettingsLabel(title: Page.activity.title, icon: Page.activity.icon, detail: SecurityView.logWords) }
-    }
-}
-
-/// The web app's Security page as the owner has it: the password and how to reset it, two-step sign-in,
-/// passkeys, the browsers and phones signed in, and the way to everything that happened.
-struct SecurityView: View {
-    nonisolated static let logWords = "Everything that happened: sign-ins, downloads, moves, deletions and changed settings. Kept for a year."
-
-    @Environment(Session.self) private var session
-    @State private var security: Loaded<Security> = .waiting
-    /// One browser can be signed out while the page is still being read after another.
-    @State private var round = Round()
-    @State private var problem: String?
-    /// On or off. New codes are asked for on a sheet of their own.
-    @State private var asking: TwoStepAsk?
-    @State private var password = ""
-    @State private var setup: TwoStepSetup?
-    @State private var remaking = false
-    @State private var endingOthers = false
-    /// Everyone else is being signed out, one after another.
-    @State private var signingOut = false
-    @State private var said: Said?
-    @State private var allSessions = false
-
-    /// How many of the signed-in browsers are listed until the rest are asked for.
-    private nonisolated static let few = 5
-
-    var body: some View {
-        LoadedView(state: security, retry: load, showsWayOut: false) { s in
-            CardList {
-                SettingsIntro(text: "Your password and how to reset it, two-step sign-in, passkeys, the browsers signed in, and everything that happened.")
-                Section {
-                    PageLink { PasswordView() } label: {
-                        SettingsLabel(title: "Password", icon: "key", detail: Self.passwordLine(s))
-                    }
-                    PageLink { SettingsForm(part: .reset) } label: {
-                        SettingsLabel(title: "Password reset by email", icon: "envelope", detail: "“Forgot password?” on the sign-in page emails a one-time code. This is the account that sends it.")
-                    }
-                }
-                Section {
-                    GlanceRow(icon: "lock.shield", title: "Two-step sign-in", detail: Self.twoStep(s)) {
-                        if s.twofa { Chip(text: "On") } else { ToneChip(text: "Off") }
-                    }
-                    if s.twofa {
-                        Button { remaking = true } label: { SettingsLabel(title: "New recovery codes", icon: "arrow.triangle.2.circlepath") }
-                        Button("Turn off", role: .destructive) { asking = .off }
-                    } else {
-                        Button("Turn on two-step sign-in") { asking = .on }
-                            .buttonStyle(.primary)
-                            .padding(.vertical, 2)
-                    }
-                }
-                Section {
-                    InBrowserRow(title: "Passkeys", icon: "person.badge.key",
-                                 detail: "Sign in with Face ID, Touch ID or a security key instead of typing your password. A passkey is added in a browser, on an https address.",
-                                 page: "settings/passkeys")
-                }
-                Section {
-                    let sessions = Self.latest(s.sessions)
-                    ForEach(allSessions ? sessions : Array(sessions.prefix(Self.few))) { row in
-                        GlanceRow(icon: Self.icon(row.agent), title: Self.device(row.agent), detail: Self.detail(row)) {
-                            if row.current { Chip(text: "this \(ThisDevice.name)") }
-                        }
-                        // Not the destructive role: the list would take the row away before the answer, and
-                        // one that couldn't be signed out would look as if it were
-                        .rowActions {
-                            if !row.current {
-                                Button("Sign out") { signOut(row) }.tint(Theme.critical)
-                            }
-                        }
-                    }
-                    if sessions.count > Self.few { Upkeep.More(total: sessions.count, open: $allSessions) }
-                    if sessions.count > 1 {
-                        Button(role: .destructive) { endingOthers = true } label: {
-                            HStack(spacing: 8) {
-                                Text("Sign out everywhere else")
-                                Spacer(minLength: 8)
-                                if signingOut { ProgressView() }
-                            }
-                        }
-                        .disabled(signingOut)
-                        .confirmationDialog("Sign out every other browser and phone?", isPresented: $endingOthers, titleVisibility: .visible) {
-                            Button("Sign out everywhere else", role: .destructive) { signOutOthers() }
-                        } message: {
-                            Text(Self.endingOthersMeans(s))
-                        }
-                    }
-                } header: {
-                    Text("Signed-in browsers")
-                } footer: {
-                    Text("\(ThisDevice.Swipe) a row to sign that browser or phone out.")
-                }
-                Section { SecurityLogRow() }
-            }
-            .pulledDown { await load() }
-        }
-        .navigationTitle("Security")
-        .navigationBarTitleDisplayMode(.inline)
-        .problem($problem)
-        .said($said)
-        .task { await load() }
-        .alert(asking?.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; password = "" } })) {
-            SecureField("Your NAS password", text: $password)
-            Button("Continue") { confirmed() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(asking?.message ?? "Type your Nasby password to go on.")
-        }
-        // However it was closed, the page looks again: it may be on although the answer never came
-        .bareSheet(item: Binding(get: { setup.map(SetupSheet.init) }, set: { if $0 == nil { setup = nil } }), onDismiss: { Task { await load() } }) { sheet in
-            TwoStepSetupView(setup: sheet.setup) { Task { await load() } }
-        }
-        .bareSheet(isPresented: $remaking, onDismiss: { Task { await load() } }) { TwoStepSheet(ask: .codes) }
-    }
+extension Security {
+    static let logWords = "Everything that happened: sign-ins, downloads, moves, deletions and changed settings. Kept for a year."
 
     /// This iPhone first, then whichever was used last.
-    nonisolated static func latest(_ rows: [Security.Row]) -> [Security.Row] {
+    static func latest(_ rows: [Security.Row]) -> [Security.Row] {
         rows.sorted { a, b in
             if a.current != b.current { return a.current }
             return (a.lastSeen ?? .distantPast) > (b.lastSeen ?? .distantPast)
         }
     }
 
-    private struct SetupSheet: Identifiable {
-        var setup: TwoStepSetup
-        var id: String { setup.secret }
-    }
-
-    /// What changing the password does besides, and what signing out everywhere else means, in the web app's
-    /// words. Both sign out the family's phones as well, which nobody would guess.
-    nonisolated static func passwordLine(_ s: Security) -> String {
-        "A password protects Nasby. Changing it signs out every other browser\(s.hasOthers ? ", the other accounts' too" : "")."
-    }
-    nonisolated static func endingOthersMeans(_ s: Security) -> String {
+    /// What signing out everywhere else means, in the web app's words. It signs out the family's phones as well, which nobody would guess.
+    static func endingOthersMeans(_ s: Security) -> String {
         (s.hasOthers ? "That signs out the other accounts too. " : "") + "They'll need the password again."
     }
 
     /// What two-step sign-in is doing or would do, in the web app's words.
-    nonisolated static func twoStep(_ s: Security) -> String {
-        twoStep(isOn: s.twofa) + (s.twofa ? " \(s.recoveryLeft) recovery code\(s.recoveryLeft == 1 ? "" : "s") left." : "")
-    }
-    nonisolated static func twoStep(isOn: Bool) -> String {
+    static func twoStep(isOn: Bool) -> String {
         isOn ? "Signing in needs your password and a code from your authenticator app."
             : "Add a second step to signing in: a 6-digit code from an authenticator app on your phone (Google Authenticator, 1Password, Authy, Microsoft Authenticator…). Someone who learns your password still can't get in."
     }
 
     /// Whether it's this app.
-    nonisolated static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") }
+    static func isThisApp(_ agent: String) -> Bool { agent.hasPrefix("Nasby-iOS") }
 
     /// The app says what it runs on behind its name, on an iPad only.
-    private nonisolated static func isOnAnIPad(_ agent: String) -> Bool { agent.hasSuffix(" (iPad)") }
+    private static func isOnAnIPad(_ agent: String) -> Bool { agent.hasSuffix(" (iPad)") }
 
     /// The Mac app says so too.
-    private nonisolated static func isOnAMac(_ agent: String) -> Bool { agent.hasSuffix(" (Mac)") }
+    private static func isOnAMac(_ agent: String) -> Bool { agent.hasSuffix(" (Mac)") }
 
     /// "Nasby-iOS/0.1.0" or a browser's long name, in a word or two.
-    nonisolated static func device(_ agent: String?) -> String {
+    static func device(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "A device" }
         if isThisApp(agent) { return isOnAMac(agent) ? "Nasby on a Mac" : isOnAnIPad(agent) ? "Nasby on an iPad" : "Nasby on an iPhone" }
         for (mark, name) in [("iPhone", "A browser on an iPhone"), ("iPad", "A browser on an iPad"), ("Android", "A browser on Android"),
@@ -285,7 +153,7 @@ struct SecurityView: View {
     }
 
     /// A picture for the kind of device that is signed in.
-    nonisolated static func icon(_ agent: String?) -> String {
+    static func icon(_ agent: String?) -> String {
         guard let agent, !agent.isEmpty else { return "globe" }
         if isThisApp(agent) { return isOnAMac(agent) ? "desktopcomputer" : isOnAnIPad(agent) ? "ipad" : "iphone" }
         if agent.contains("iPhone") || agent.contains("Android") { return "iphone" }
@@ -295,50 +163,16 @@ struct SecurityView: View {
     }
 
     /// "192.168.1.20 · signed in Dec 3 · last used 2 hours ago", with the account's name first when it isn't the owner's.
-    nonisolated static func detail(_ row: Security.Row) -> String { detail(row, whose: row.who) }
+    static func detail(_ row: Security.Row) -> String { detail(row, whose: row.who) }
     /// The same with whose it is as the list says it, or without.
-    nonisolated static func detail(_ row: Security.Row, whose: String?) -> String {
+    static func detail(_ row: Security.Row, whose: String?) -> String {
         [whose, row.ip, row.created.map { "signed in " + AccountWords.day($0) },
          row.lastSeen.map { "last used " + $0.formatted(.relative(presentation: .named)) }]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func confirmed() {
-        guard let what = asking else { return }
-        let typed = password, me = session.config?.me
-        password = ""
-        asking = nil
-        // What comes up while the question is still going away may never be seen
-        let gone = ContinuousClock.now + .milliseconds(600)
-        Task {
-            var start: TwoStepSetup?
-            let why = await session.attempt { c in
-                switch what {
-                case .on: start = try await c.twoStepStart(password: typed, for: me)
-                case .off:
-                    try await c.twoStepOff(password: typed, for: me)
-                    session.hasTwoStep(false, by: c)
-                case .codes: break
-                }
-            }
-            try? await Task.sleep(until: gone)
-            problem = why
-            setup = start
-            await load()
-        }
-    }
-
-    private func signOutOthers() {
-        signingOut = true
-        Task {
-            defer { signingOut = false }
-            take(await Self.endOthers(on: session))
-            await load()
-        }
-    }
-
     /// Signs out every browser and phone but this one, and says how that went, or what's wrong.
-    static func endOthers(on session: Session) async -> (said: Said?, problem: String?) {
+    @MainActor static func endOthers(on session: Session) async -> (said: Said?, problem: String?) {
         var out: SignedOut?
         let why = await session.attempt { out = try await $0.endOtherSessions() }
         if let why { return (nil, why) }
@@ -348,40 +182,27 @@ struct SecurityView: View {
     }
 
     /// "Signed out 3 other browsers and phones"
-    nonisolated static func signedOut(_ n: Int) -> String {
+    static func signedOut(_ n: Int) -> String {
         n == 0 ? "No other browser or phone was signed in" : "Signed out \(Upkeep.count(n, "other browser or phone", "other browsers and phones"))"
     }
 
     /// What to say when some couldn't be signed out: how many could, and why the rest couldn't.
-    nonisolated static func stillIn(_ out: SignedOut) -> String? {
+    static func stillIn(_ out: SignedOut) -> String? {
         guard out.left > 0, let why = out.why else { return nil }
         guard out.ended > 0 else { return why }
         return "Signed out \(out.ended.formatted()) of \((out.ended + out.left).formatted()) other browsers and phones. The rest couldn't be: \(why)"
     }
 
-    private func signOut(_ row: Security.Row) {
-        Task {
-            take(await Self.end(row, on: session))
-            await load()
-        }
-    }
-
-    private func take(_ how: (said: Said?, problem: String?)) { (said, problem) = Self.after(how, said: said) }
-
     /// What the page says once it's known how a sign-out went.
-    nonisolated static func after(_ how: (said: Said?, problem: String?), said: Said?) -> (said: Said?, problem: String?) { (how.said ?? said, how.problem) }
+    static func after(_ how: (said: Said?, problem: String?), said: Said?) -> (said: Said?, problem: String?) { (how.said ?? said, how.problem) }
 
-    static func end(_ row: Security.Row, on session: Session) async -> (said: Said?, problem: String?) {
+    @MainActor static func end(_ row: Security.Row, on session: Session) async -> (said: Said?, problem: String?) {
         var done = false
         let why = await session.attempt {
             try await $0.endSession(row.id)
             done = true
         }
         return (done ? Said("Signed out") : nil, why)
-    }
-
-    private func load() async {
-        await session.load($security, round: $round) { try await $0.security() }
     }
 }
 
@@ -488,13 +309,12 @@ struct TwoStepSetupView: View {
 
     private func confirm() {
         working = true
-        let me = session.config?.me
         Task {
             defer { working = false }
             var made: [String]?, unheard = false
             var why = await session.attempt {
                 do {
-                    made = try await $0.twoStepConfirm(code: code, for: me).recoveryCodes
+                    made = try await $0.twoStepConfirm(code: code).recoveryCodes
                     session.hasTwoStep(true, by: $0)
                 } catch where NasbyClient.mayHaveDone(error) {
                     unheard = true
@@ -504,7 +324,7 @@ struct TwoStepSetupView: View {
             var isOn = made != nil
             // The NAS may have turned it on, now or the time before, and its answer been lost on the way:
             // asked once more, it says no more than that the set-up has expired. So it's asked if it's on.
-            if why != nil, await session.isBack(), let client = session.client, let isOnNow = try? await client.twoStepIsOn(for: me) {
+            if why != nil, await session.isBack(), let client = session.client, let isOnNow = try? await client.twoStepIsOn() {
                 unheard = false
                 if isOnNow {
                     isOn = true
@@ -618,7 +438,7 @@ struct TwoStepSheet: View {
     }
 
     private func go() {
-        let typed = password, me = session.config?.me
+        let typed = password
         guard !typed.isEmpty, !working else { return }
         working = true
         Task {
@@ -626,11 +446,11 @@ struct TwoStepSheet: View {
             var isDone = false
             problem = await session.attempt(inDoubt: ask.doubt) { c in
                 switch ask {
-                case .on: setup = try await c.twoStepStart(password: typed, for: me)
+                case .on: setup = try await c.twoStepStart(password: typed)
                 case .off:
-                    try await c.twoStepOff(password: typed, for: me)
+                    try await c.twoStepOff(password: typed)
                     session.hasTwoStep(false, by: c)
-                case .codes: codes = try await c.twoStepNewCodes(password: typed, for: me).recoveryCodes
+                case .codes: codes = try await c.twoStepNewCodes(password: typed).recoveryCodes
                 }
                 isDone = true
             }
@@ -688,33 +508,19 @@ struct RecoveryCodesView: View {
 // MARK: - People & sharing
 
 /// The web app's page Sharing: the links that share something with anyone, and the phones that send files in. Each row says how many there are.
-/// On an older NAS it's People & sharing, with the accounts and their home folders on it too, which are on Accounts otherwise.
 struct PeopleSharingView: View {
     @Environment(Session.self) private var session
     @State private var counts = Counts()
 
     /// How many of each there are. One the NAS didn't answer for is left out of its row.
     struct Counts {
-        var accounts: Int?
         var shares: Int?
         var uploads: Int?
         var phones: Int?
     }
 
-    private var hasSwitches: Bool { session.config?.me.hasSwitches == true }
-
     var body: some View {
         CardList {
-            if !hasSwitches {
-                Section {
-                    PageLink { AccountsView() } label: {
-                        row("Accounts", "person.2", "Give family or a friend their own sign-in.", counts.accounts)
-                    }
-                    PageLink { SettingsForm(part: .homes) } label: {
-                        row("Home folders", "house", "Each account's own folder, which other accounts can't see.", nil)
-                    }
-                }
-            }
             Section {
                 PageLink { LinksView() } label: {
                     row("Share links", "link", "Links that open one file or folder without signing in.", counts.shares)
@@ -726,10 +532,9 @@ struct PeopleSharingView: View {
                     row("Send from your phone", "iphone", "The phones that send photos and files in from their share menu.", counts.phones)
                 }
             }
-            // Nothing on a NAS that has no such address
             FilesExtra.ShareAddressSection()
         }
-        .navigationTitle(hasSwitches ? SettingGroup.sharing.title : "People & sharing")
+        .navigationTitle(SettingGroup.sharing.title)
         .navigationBarTitleDisplayMode(.inline)
         // Again each time the page shows: coming back from one of its pages may have changed a number.
         .task { await count() }
@@ -745,15 +550,13 @@ struct PeopleSharingView: View {
 
     private func count() async {
         guard let client = session.client else { return }
-        let hasAccounts = !hasSwitches
-        async let accounts = hasAccounts ? try? client.accounts() : nil
         async let shares = try? client.shares()
         async let uploads = try? client.uploadLinks()
         async let phones = try? client.phones()
-        let (a, s, u, p) = await (accounts, shares, uploads, phones)
+        let (s, u, p) = await (shares, uploads, phones)
         // Leaving the page stops the requests; what the rows said then is left as it was.
         guard !Task.isCancelled else { return }
-        counts = Counts(accounts: a?.count ?? counts.accounts, shares: s?.filter(\.live).count ?? counts.shares,
+        counts = Counts(shares: s?.filter(\.live).count ?? counts.shares,
                         uploads: u?.filter(\.live).count ?? counts.uploads, phones: p?.devices.count ?? counts.phones)
     }
 }
@@ -948,7 +751,7 @@ struct UploadLinksView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// How one that's over came to its end. A NAS up to 0.26.0 doesn't say that it was turned off: the day it would have
+    /// How one that's over came to its end. One turned off before the NAS noted when has no day for that: the day it would have
     /// ended by itself is then still to come, and isn't when it ended.
     nonisolated static func ending(_ link: UploadLink, now: Date = .now) -> String {
         if let off = link.revokedAt { return "turned off " + AccountWords.day(off) }

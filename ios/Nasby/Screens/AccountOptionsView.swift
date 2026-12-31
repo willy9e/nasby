@@ -45,9 +45,9 @@ final class AccountOptions: OptionsKeeper {
     }
 
     /// The account as the NAS knows it once it has signed in. The list of accounts doesn't say where its private folder is.
-    /// With switches it may add and organize in there whatever else it may, and any folder does to tell what goes with that.
+    /// It may add and organize in there whatever else it may, and any folder does to tell what goes with that.
     var me: Me {
-        Me(name: account.name, role: account.role, owner: false, home: account.rights == nil ? nil : "Users/\(account.name)",
+        Me(name: account.name, role: account.role, owner: false, home: "Users/\(account.name)",
            folders: account.folders, level: account.level, rights: account.rights, admin: account.level.map { $0 == Level.admin.rawValue })
     }
 
@@ -129,13 +129,9 @@ final class AccountOptions: OptionsKeeper {
                     var left = locks, reply: OptionsReply?
                     if !locks.pages.isEmpty {
                         reply = try await client.lock(pages: locks.pages, for: self.account.id)
-                        if reply != nil { left.pages = [:] }
+                        left.pages = [:]
                     }
-                    if left != Locks() {
-                        // An older NAS lets go of what it isn't sent, so all that's fixed goes along, as it is now
-                        let now = try await client.options(of: self.account.id).locked ?? [:]
-                        reply = try await client.fix(options: left.made(to: now), for: self.account.id)
-                    }
+                    if left != Locks() { reply = try await client.fix(options: left.made(to: [:]), for: self.account.id) }
                     if self.unsentLocks == locks { self.unsentLocks = Locks() }
                     if let reply { self.take(reply) }
                 }

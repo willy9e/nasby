@@ -228,7 +228,6 @@ final class VolumesTests: XCTestCase {
             let client = nas(["POST /api/storage/drives": [Reply(#"{"detail": "\#(words)"}"#, status: 400)]])
             await refused(words) { try await client.index(volumes: [usb]) } _: { error in
                 XCTAssertEqual(error.localizedDescription, words)
-                XCTAssertFalse(Volumes.isLacking(error))
                 XCTAssertFalse(NasbyClient.mayHaveDone(error), "Nothing was changed, and nothing says it may have been")
             }
         }
@@ -240,11 +239,11 @@ final class VolumesTests: XCTestCase {
     }
 
     func testTheFoldersAtTheTop() async throws {
-        var client = nas(["GET /api/settings": [Reply(#"{"values": {"exclude_folders": []}, "top_folders": ["Documents", "Photos"], "version": "0.23.4"}"#)]])
+        var client = nas(["GET /api/settings": [Reply(#"{"values": {"exclude_folders": []}, "top_folders": ["Documents", "Photos"], "version": "0.40.0"}"#)]])
         var folders = try await client.topFolders()
         XCTAssertEqual(folders, ["Documents", "Photos"])
         XCTAssertEqual(asked, ["GET /api/settings"])
-        // A NAS that doesn't list them
+        // None listed
         client = nas(["GET /api/settings": [Reply(#"{"values": {}}"#)]])
         folders = try await client.topFolders()
         XCTAssertEqual(folders, [])
@@ -378,74 +377,17 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(try sent("PUT /api/settings"), ["cloud_interval_hours": 12])
     }
 
-    // ---------------------------------------------------------------- an older NAS
-
-    func testAnOlderNASIsSaidNotToHaveItYet() async throws {
-        func lacks(_ what: String, _ work: () async throws -> Void) async {
-            await refused(what, work) { XCTAssertEqual($0 as? APIError, .notFound(Volumes.notYet), what) }
-        }
-        // Every address answers as one nobody has made
-        var client = nas()
-        await lacks("the volumes") { _ = try await client.volumesLayout() }
-        await lacks("choosing them") { try await client.index(volumes: []) }
-        await lacks("leaving a folder out") { _ = try await client.leaveOut(folder: "Media") }
-        await lacks("the cloud drives") { _ = try await client.cloudDrives() }
-        await lacks("adding one") { try await client.addCloudDrive(CloudDrives.New()) }
-        await lacks("removing one") { try await client.removeCloudDrive("Photos") }
-        await lacks("testing one") { _ = try await client.testCloudDrive("Photos") }
-        await lacks("copying now") { try await client.copyCloudDrivesNow() }
-        await lacks("the hours") { try await client.copyCloudDrives(everyHours: 6) }
-
-        // An address that's there, for something else
-        client = nas(["DELETE /api/cloud/Photos": [Reply(#"{"detail": "Method Not Allowed"}"#, status: 405)]])
-        await lacks("removing one") { try await client.removeCloudDrive("Photos") }
-        // Settings it has, without this one among them
-        client = nas(["PUT /api/settings": [Reply(#"{"detail": "unknown setting cloud_interval_hours"}"#, status: 400)]])
-        await lacks("the hours") { try await client.copyCloudDrives(everyHours: 6) }
-
-        // What's missing behind an address that's there keeps the NAS's words for it
-        client = nas(["POST /api/cloud/Photos/test": [Reply(#"{"detail": "No such cloud drive"}"#, status: 404)],
-                      "PUT /api/settings": [Reply(#"{"detail": "bad value for cloud_interval_hours"}"#, status: 400)]])
-        await refused("a drive that's gone") { _ = try await client.testCloudDrive("Photos") } _: {
-            XCTAssertEqual($0 as? APIError, .notFound("No such cloud drive"))
-        }
-        await refused("a number it won't take") { try await client.copyCloudDrives(everyHours: 6) } _: {
-            XCTAssertEqual($0 as? APIError, .server(status: 400, message: "bad value for cloud_interval_hours"))
-        }
-    }
-
-    /// A Nasby can list its volumes and be from before it wrote them up for a bug report (that came
-    /// with 0.23.1): the page is there, and "Copy details" said the NAS's bare "Not Found".
-    func testTheDetailsForABugReportOnANASFromBeforeThem() async throws {
-        var client = nas(["GET /api/storage/details": [Reply(#"{"text": "Nasby 0.23.4, main folder /volume1/nasby"}"#)]])
+    func testTheDetailsForABugReport() async throws {
+        var client = nas(["GET /api/storage/details": [Reply(#"{"text": "Nasby 0.40.0, main folder /volume1/nasby"}"#)]])
         let text = try await client.volumesDetails()
-        XCTAssertEqual(text, "Nasby 0.23.4, main folder /volume1/nasby")
+        XCTAssertEqual(text, "Nasby 0.40.0, main folder /volume1/nasby")
         XCTAssertEqual(asked, ["GET /api/storage/details"])
 
-        client = nas(["GET /api/storage": [Reply(Self.storage)]])
-        await refused("the details") { _ = try await client.volumesDetails() } _: {
-            XCTAssertEqual($0 as? APIError, .notFound(Volumes.notYet))
-        }
         // Another account's refusal keeps the NAS's words
         client = nas(["GET /api/storage/details": [Reply(#"{"detail": "Only the owner can change drives"}"#, status: 403)]])
         await refused("another account's") { _ = try await client.volumesDetails() } _: {
             XCTAssertEqual($0 as? APIError, .notAllowed("Only the owner can change drives"))
         }
-    }
-
-    func testWhatCountsAsNotHavingIt() {
-        XCTAssertTrue(Volumes.isLacking(APIError.notFound("Not Found")))
-        XCTAssertTrue(Volumes.isLacking(APIError.notFound(Volumes.notYet)))
-        XCTAssertTrue(Volumes.isLacking(APIError.server(status: 405, message: "Method Not Allowed")))
-        XCTAssertTrue(Volumes.isLacking(APIError.server(status: 400, message: "unknown setting cloud_interval_hours")))
-        XCTAssertFalse(Volumes.isLacking(APIError.notFound("No such cloud drive")))
-        XCTAssertFalse(Volumes.isLacking(APIError.server(status: 400, message: "bad value for cloud_interval_hours")))
-        XCTAssertFalse(Volumes.isLacking(APIError.server(status: 500, message: "Nasby had a problem (500).")))
-        XCTAssertFalse(Volumes.isLacking(APIError.notAllowed("Your account can't do that. Ask the owner.")))
-        XCTAssertFalse(Volumes.isLacking(APIError.unreachable("Your Nasby isn't answering.")))
-        XCTAssertFalse(Volumes.isLacking(APIError.notSignedIn))
-        XCTAssertFalse(Volumes.isLacking(CancellationError()))
-        XCTAssertEqual(Volumes.notYet, "Your Nasby doesn't have this yet. It comes with an update.")
     }
 
     // ---------------------------------------------------------------- Drives and volumes: what the page reads
@@ -468,11 +410,6 @@ final class VolumesTests: XCTestCase {
         answer = try await IndexedVolumesView.read(from: client)
         XCTAssertEqual(answer, .refused("Your account can't do that. Ask the owner."))
         XCTAssertEqual(IndexedVolumesView.ownersOnly(), "Your account can't do that. Ask the owner.")
-
-        // A Nasby from before it listed its volumes
-        client = nas(["GET /api/settings": [folders]])
-        answer = try await IndexedVolumesView.read(from: client)
-        XCTAssertEqual(answer, .missing)
 
         // No NAS at all is for the page to say and to try again
         client = nas(["GET /api/storage": [nil], "GET /api/settings": [nil]])
@@ -519,14 +456,13 @@ final class VolumesTests: XCTestCase {
         XCTAssertTrue(s.restored)
         XCTAssertEqual(IndexedVolumesView.away(s).map(\.name), [])
         XCTAssertEqual(IndexedVolumesView.folders(s).map(\.name), ["Old"])
-        XCTAssertEqual(IndexedVolumesView.change(to: [usb], from: s).unplugged, [])
         // One with a box of its own: unticked, nothing is forgotten, and so nothing is asked
         let here = try layout(Self.calm.replacingOccurrences(of: #""pending": false"#, with: #""pending": false, "in_main": ["USB"]"#))
         XCTAssertNil(IndexedVolumesView.question(for: IndexedVolumesView.change(to: [], from: here)))
         let pools: Insight.Storage = try NasbyClient.decode(Data(gone.utf8))
         XCTAssertTrue(pools.restored)
         XCTAssertEqual(StoragePoolsView.away(pools), [])
-        // A NAS that says neither is read as before
+        // One that says neither
         let old = try layout(Self.storage)
         XCTAssertFalse(old.restored)
         XCTAssertEqual(IndexedVolumesView.away(old).map(\.name), ["Old"])
@@ -665,10 +601,10 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(IndexedVolumesView.leaving(with: [old], from: try layout(Self.storage)), ["Old"])
     }
 
-    /// Another stick is where the one that was added was. A newer NAS leaves it alone until it hears that it's the new one.
+    /// Another stick is where the one that was added was. The NAS leaves it alone until it hears that it's the new one.
     func testTheNewDiskInAnOldOnesPlace() async throws {
         var s = try layout(Self.storage)
-        XCTAssertNil(s.volumes[2].other, "An older NAS takes any disk there for the same one, and says nothing")
+        XCTAssertNil(s.volumes[2].other, "Nothing is said of a disk that's the same")
         let row = #"{"path": "/mnt/usb", "fstype": "exfat", "indexed": "added", "how": "another disk is in its place now", "name": "USB", "rel": "", "other": true}"#
         s.volumes[2] = try NasbyClient.decode(Data(row.utf8))
         XCTAssertEqual(s.volumes[2].other, true)
@@ -678,8 +614,7 @@ final class VolumesTests: XCTestCase {
         let change = IndexedVolumesView.goingOn(withTheDiskAt: "/mnt/usb", in: s)
         XCTAssertEqual(change, IndexedVolumesView.Change(want: [usb], staying: [Volumes.Choice(path: "/mnt/gone", name: "Old")], newDisk: "/mnt/usb"))
         let client = nas(["POST /api/storage/drives": [Reply(#"{"ok": true}"#)]])
-        let took = try await client.index(volumes: change.want, keeping: change.staying, newDisk: change.newDisk)
-        XCTAssertTrue(took)
+        try await client.index(volumes: change.want + change.staying, newDisk: change.newDisk)
         struct Asked: Decodable, Equatable { struct Drive: Decodable, Equatable { var path: String; var name: String; var other: Bool? }; var drives: [Drive] }
         let sent = try XCTUnwrap(Told.desk.all.last { $0.what == "POST /api/storage/drives" })
         XCTAssertEqual(try NasbyClient.decode(sent.body) as Asked, Asked(drives: [.init(path: "/mnt/usb", name: "USB", other: true), .init(path: "/mnt/gone", name: "Old")]))
@@ -707,51 +642,6 @@ final class VolumesTests: XCTestCase {
         // Plugged in again somewhere else and ticked under its old name: two of that name can't go
         XCTAssertEqual(IndexedVolumesView.staying(beside: [Volumes.Choice(path: "/mnt/films", name: "Old")], from: s), [])
         XCTAssertEqual(IndexedVolumesView.staying(beside: [usb], from: try layout(Self.calm)), [], "Nothing is away")
-    }
-
-    func testAnOlderNASDoesntTakeADriveThatsUnplugged() async throws {
-        let old = Volumes.Choice(path: "/mnt/gone", name: "Old")
-        var client = nas(["POST /api/storage/drives": [Reply(#"{"ok": true, "pending": true}"#)]])
-        var took = try await client.index(volumes: [usb], keeping: [old])
-        XCTAssertTrue(took)
-        XCTAssertEqual(try sent("POST /api/storage/drives"), ["drives": [["path": "/mnt/usb", "name": "USB"], ["path": "/mnt/gone", "name": "Old"]]])
-
-        client = nas(["POST /api/storage/drives": [Reply(#"{"detail": "/mnt/gone isn't a volume Nasby can add"}"#, status: 400)]])
-        took = try await client.index(volumes: [usb], keeping: [old])
-        XCTAssertFalse(took)
-
-        // Refused for another volume, or for another reason: that's for the person to read
-        for words in ["/mnt/usb isn't a volume Nasby can add", "Two volumes are both called “USB”"] {
-            let other = nas(["POST /api/storage/drives": [Reply(#"{"detail": "\#(words)"}"#, status: 400)]])
-            await refused(words) { _ = try await other.index(volumes: [usb], keeping: [old]) } _: { XCTAssertEqual($0.localizedDescription, words) }
-        }
-        let plain = nas(["POST /api/storage/drives": [Reply(#"{"detail": "/mnt/gone isn't a volume Nasby can add"}"#, status: 400)]])
-        await refused("with none away") { _ = try await plain.index(volumes: [old], keeping: []) } _: { _ in }
-    }
-
-    func testWithAnOlderNASItGoesWithAnyChangeAndThatIsSaid() throws {
-        let s = try layout(Self.storage)
-        // Only one more volume is ticked: such a NAS takes the new list whole, without the one it can't see
-        var change = IndexedVolumesView.change(to: [usb, films], from: s)
-        XCTAssertEqual(change, IndexedVolumesView.Change(want: [usb, films], added: ["/mnt/films"], unplugged: ["Old"]))
-        var question = try XCTUnwrap(IndexedVolumesView.question(for: change))
-        XCTAssertEqual(question.title, "Stop indexing Old?")
-        XCTAssertEqual(question.detail, "Old isn't connected right now, and this version of Nasby only takes a list of volumes it can see: with this change it goes off the list too. To keep it, connect it and look again first, or update Nasby.\n\n" + IndexedVolumesView.forgetting(1))
-        XCTAssertEqual(question.yes, "Index only the ticked volumes")
-        XCTAssertTrue(question.forgets)
-
-        // Unticking the other one as well
-        change = IndexedVolumesView.change(to: [], from: s)
-        XCTAssertEqual(change, IndexedVolumesView.Change(want: [], removed: ["USB"], unplugged: ["Old"]))
-        question = try XCTUnwrap(IndexedVolumesView.question(for: change))
-        XCTAssertEqual(question.title, "Stop indexing USB and Old?")
-        XCTAssertTrue(question.detail.hasSuffix(IndexedVolumesView.forgetting(2)), question.detail)
-        XCTAssertEqual(question.yes, "Stop indexing")
-
-        // The button on the notice sends what the NAS has, without what it can't see
-        change = IndexedVolumesView.change(to: IndexedVolumesView.connected(s), from: s)
-        XCTAssertEqual(change, IndexedVolumesView.Change(want: [usb], unplugged: ["Old"]))
-
     }
 
     func testAFolderThatGoesOnWithAnotherVolumeIsAskedAbout() throws {
@@ -910,14 +800,6 @@ final class VolumesTests: XCTestCase {
         answer = try await CloudDrivesView.read(from: client)
         XCTAssertEqual(answer, .here(CloudDrivesView.Shown(standing: CloudDrives.Standing(cloud: [], cloudRunning: false, hasRclone: false), hours: 12)))
 
-        // A Nasby from before cloud drives: one that has connections without them, and one without those
-        client = nas(["GET /api/connections": [Reply(#"{"calendar_url": "http://nas/cal"}"#)], "GET /api/settings": [settings]])
-        answer = try await CloudDrivesView.read(from: client)
-        XCTAssertEqual(answer, .missing)
-        client = nas(["GET /api/settings": [settings]])
-        answer = try await CloudDrivesView.read(from: client)
-        XCTAssertEqual(answer, .missing)
-
         // Another account
         client = nas(["GET /api/connections": [Reply(#"{"detail": "Your account can't do that. Ask the owner."}"#, status: 403)]])
         answer = try await CloudDrivesView.read(from: client)
@@ -986,16 +868,11 @@ final class VolumesTests: XCTestCase {
         XCTAssertEqual(said.words, "Last copy: 4 new or changed files")
     }
 
-    /// The question before Remove says what becomes of a file that's on its way, where the NAS puts it away.
-    func testWhatStaysOfADriveThatsRemoved() throws {
-        func nas(_ version: String) throws -> ServerConfig {
-            try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Sam", "role": "owner", "owner": true}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
-        }
+    /// The question before Remove says what becomes of a file that's on its way.
+    func testWhatStaysOfADriveThatsRemoved() {
         let plain = "Files already copied stay on the NAS."
-        XCTAssertEqual(CloudDrivesView.staying(copying: false, on: try nas(ServerConfig.repairs)), plain)
-        XCTAssertEqual(CloudDrivesView.staying(copying: true, on: try nas("0.26.0")), plain, "an older one leaves it where it is")
-        XCTAssertEqual(CloudDrivesView.staying(copying: true, on: nil), plain)
-        let told = CloudDrivesView.staying(copying: true, on: try nas(ServerConfig.repairs))
+        XCTAssertEqual(CloudDrivesView.staying(copying: false), plain)
+        let told = CloudDrivesView.staying(copying: true)
         XCTAssertTrue(told.hasPrefix(plain) && told.contains("goes to the Trash as far as it has come"), told)
     }
 

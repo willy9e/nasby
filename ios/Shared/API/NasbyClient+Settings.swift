@@ -72,7 +72,7 @@ extension NasbyClient {
     /// Who's signed in, and what they may do, as of now.
     func me() async throws -> Me { try await get("/api/me") }
 
-    /// Where this account is signed in, on a NAS where accounts have switches.
+    /// Where this account is signed in.
     func mySessions() async throws -> [Security.Row] { try await get("/api/me/sessions") }
 
     /// Signs one of them out, or with "others" all but this one. Says how many that were.
@@ -116,35 +116,28 @@ extension NasbyClient {
         }
         return out
     }
-    // The two-step sign-in of whoever's signed in (`me`). A NAS without switches has it for its owner alone, at another address
+    // The two-step sign-in of whoever's signed in
 
-    func twoStepStart(password: String, for me: Me?) async throws -> TwoStepSetup {
+    func twoStepStart(password: String) async throws -> TwoStepSetup {
         try await knock(again: true)
-        return try await ask(Self.twoStep("start", for: me), ["password": .s(password)])
+        return try await ask("/api/me/2fa/start", ["password": .s(password)])
     }
-    func twoStepConfirm(code: String, for me: Me?) async throws -> RecoveryCodes {
-        try await ask(Self.twoStep("confirm", for: me), ["code": .s(code)])
+    func twoStepConfirm(code: String) async throws -> RecoveryCodes {
+        try await ask("/api/me/2fa/confirm", ["code": .s(code)])
     }
-    func twoStepNewCodes(password: String, for me: Me?) async throws -> RecoveryCodes {
+    func twoStepNewCodes(password: String) async throws -> RecoveryCodes {
         try await knock(again: true)
-        return try await ask(Self.twoStep("recovery", for: me), ["password": .s(password)])
+        return try await ask("/api/me/2fa/recovery", ["password": .s(password)])
     }
-    func twoStepOff(password: String, for me: Me?) async throws {
+    func twoStepOff(password: String) async throws {
         try await knock(again: true)
-        try await act(Self.twoStep("disable", for: me), ["password": .s(password)])
+        try await act("/api/me/2fa/disable", ["password": .s(password)])
     }
-    func twoStepIsOn(for me: Me?) async throws -> Bool {
-        me?.hasSwitches == true ? try await self.me().twofa == true : try await security().twofa
-    }
-    private static func twoStep(_ what: String, for me: Me?) -> String { "/api/\(me?.hasSwitches == true ? "me" : "security")/2fa/\(what)" }
+    func twoStepIsOn() async throws -> Bool { try await me().twofa == true }
 
     // Accounts
     func accounts() async throws -> [Account] { try await get("/api/accounts") }
-    func addAccount(name: String, password: String, role: String, folders: [String]) async throws {
-        try await knock(again: true)
-        try await act("/api/accounts", ["name": .s(name), "password": .s(password), "role": .s(role), "folders": .strings(folders)])
-    }
-    /// One on a NAS with switches, and how the NAS has it then.
+    /// Makes one, and says how the NAS has it then.
     func addAccount(_ account: [String: J]) async throws -> Account {
         try await knock(again: true)
         return try await ask("/api/accounts", .o(account))
@@ -232,7 +225,7 @@ struct Security: Decodable, Sendable {
         var ip: String?
         var agent: String?
         var current: Bool
-        /// Whose sign-in it is: "" for the owner's own. Nil from an older NAS, which lists everybody's without saying.
+        /// Whose sign-in it is: "" for the owner's own.
         var who: String?
     }
     var twofa: Bool
@@ -271,7 +264,7 @@ struct Account: Decodable, Sendable, Identifiable, Hashable {
     var signedIn: Int?
     /// The other accounts that have this one's private folder too: Ann and "Ann." from before that was refused.
     var sameFolder: [String]?
-    /// Where its switches started, and the switches. Nil from a NAS that has none.
+    /// Where its switches started, and the switches.
     var level: String?
     var rights: [String]?
     /// What somebody is called, where that's another name than the one they sign in with.
@@ -326,7 +319,7 @@ struct UploadLink: Decodable, Sendable, Identifiable {
     var folder: String
     var title: String?
     var expiresAt: Date?
-    /// When it was turned off, if it was before its time. An older NAS doesn't say.
+    /// When it was turned off, if it was before its time.
     var revokedAt: Date?
     var files: Int?
     var bytes: Int64?

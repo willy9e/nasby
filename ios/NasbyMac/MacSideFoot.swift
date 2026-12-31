@@ -16,7 +16,7 @@ extension NasbyClient {
 }
 
 /// The lines of the card at the foot of the menu, in the web app's words (router.ts, renderSideFoot). What the NAS
-/// didn't tell has no line: an older one says less.
+/// didn't tell has no line.
 struct SideFootLines: Equatable {
     struct Disk: Equatable {
         var used: String
@@ -139,7 +139,7 @@ struct MacSideFoot: View {
     }
 
     private nonisolated static func busy(_ client: NasbyClient, before: TasksNow?) async -> TasksNow? {
-        do { return try await client.tasksNow() } catch APIError.notFound { return nil } catch { return before }
+        do { return try await client.tasksNow() } catch { return before }
     }
 
     private func row(_ place: SidePlace, ruled: Bool, warn: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {

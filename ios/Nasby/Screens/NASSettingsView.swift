@@ -162,10 +162,7 @@ struct SettingGroup: Identifiable {
     var web: [WebOnly] = []
 
     enum Heading: String, CaseIterable {
-        case files = "Files", access = "Access", system = "System"
-
-        /// What it's called in the list of whoever is signed in. It holds other pages on a NAS with switches: see `withSwitches`.
-        func title(for me: Me?) -> String { self == .access && me?.hasSwitches == true ? "Security" : rawValue }
+        case files = "Files", security = "Security", system = "System"
     }
 
     /// What its row in the list says, on one line. `note` is the web app's own, longer.
@@ -176,21 +173,21 @@ struct SettingGroup: Identifiable {
         case "photos": "Immich, photos, music, movies and books."
         case "ai": "What Nasby recognizes, and the AI add-on."
         case "connections": "Inbox, calendars and remote access."
-        case "people": "Accounts, and links that share."
         case "accounts": "Who else uses Nasby, and private folders."
         case "sharing": "Links to share or get files, and phones."
-        case "security": title == "Activity" ? "Sign-ins and what happened." : "Password, sign-in and history."
+        case "security": "Sign-ins and what happened."
         case "backups": "Backups, off-site copies and old versions."
         case "updates": "New versions of Nasby."
         default: note
         }
     }
 
-    /// Those that were split up or renamed: where links to them go, from an older NAS or a newer one.
+    /// Those that were split up or renamed: where links to them go.
     static let old = ["general": "filing", "rules": "filing"]
 
-    /// The web app's pages in the web app's order, as an older NAS has them. Its Personalize is the account's own options, which
-    /// this app has in Settings, and how each browser looks: it isn't here.
+    /// The web app's pages in the web app's order. Its Personalize is the account's own options, which this app has in Settings,
+    /// and how each browser looks: it isn't here. What's one's own (the password, two-step sign-in, passkeys) isn't in any of them
+    /// either: that's "Your account", above the list. The web has it with the others, on Accounts.
     static let all: [SettingGroup] = [
         SettingGroup(id: "drives", heading: .files, title: "Drives & folders", icon: "internaldrive",
                      note: "Which volumes and folders Nasby indexes, how often it looks for new files, and when the Trash empties.",
@@ -206,16 +203,13 @@ struct SettingGroup: Identifiable {
         SettingGroup(id: "ai", heading: .files, title: "AI", icon: "sparkles",
                      note: "What Nasby recognizes by itself, and the AI add-on.",
                      parts: [.smart, .ai]),
-        SettingGroup(id: "connections", heading: .access, title: "Connections", icon: "point.3.connected.trianglepath.dotted",
+        accounts, sharing, activity,
+        SettingGroup(id: "connections", heading: .system, title: "Connections", icon: "point.3.connected.trianglepath.dotted",
                      note: "The inbox and email, calendars and other apps, cloud drives, and opening Nasby away from home.",
                      parts: [.inbox, .connect],
                      web: [WebOnly(title: "Cloud drives", icon: "icloud", detail: "Copy cloud drives onto the NAS.", page: "settings/cloud"),
                            WebOnly(title: "Remote access", icon: "globe", detail: "Open Nasby away from home, without opening ports on your router.",
                                    page: "remote", addon: "remote")]),
-        SettingGroup(id: "people", heading: .access, title: "People & sharing", icon: "person.2",
-                     note: "Accounts for family or friends, and links that share a file or folder with anyone."),
-        SettingGroup(id: "security", heading: .access, title: "Security", icon: "lock.shield",
-                     note: "Your password and how to reset it, two-step sign-in, passkeys, the browsers signed in, and everything that happened."),
         SettingGroup(id: "backups", heading: .system, title: "Backups", icon: "externaldrive.badge.timemachine",
                      note: "Nasby's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
                      parts: [.backups, .offsite, .offfiles, .safety],
@@ -226,23 +220,12 @@ struct SettingGroup: Identifiable {
                      parts: [.updates]),
     ]
 
-    /// The same on a NAS with switches, in the order the web app has from 0.29.0 on. What's one's own (the password, two-step sign-in,
-    /// passkeys) isn't in any of them: that's "Your account", above the list. The web has it with the others, on Accounts.
-    static let withSwitches: [SettingGroup] = {
-        let system = all.filter { $0.id == "connections" || $0.heading == .system }.map { group in
-            var group = group
-            group.heading = .system
-            return group
-        }
-        return all.filter { $0.heading == .files } + [accounts, sharing, activity] + system
-    }()
-
-    static let accounts = SettingGroup(id: "accounts", heading: .access, title: "Accounts", icon: "person.2",
+    static let accounts = SettingGroup(id: "accounts", heading: .security, title: "Accounts", icon: "person.2",
                                        note: "Everyone else who can use this Nasby, and where their private folders are.")
-    static let sharing = SettingGroup(id: "sharing", heading: .access, title: "Sharing", icon: "square.and.arrow.up",
+    static let sharing = SettingGroup(id: "sharing", heading: .security, title: "Sharing", icon: "square.and.arrow.up",
                                       note: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone.")
     /// By the web's name for it, which it has kept from when it was Security: alerts lead there.
-    static let activity = SettingGroup(id: "security", heading: .access, title: "Activity", icon: Page.activity.icon,
+    static let activity = SettingGroup(id: "security", heading: .security, title: "Activity", icon: Page.activity.icon,
                                        note: "Who signed in and from where, and what happened in Nasby.")
 }
 
@@ -253,8 +236,7 @@ extension SettingGroup {
     static func shown(to me: Me?) -> [SettingGroup] {
         guard let me else { return all }
         guard me.runsIt else { return [] }
-        guard me.hasSwitches else { return all }
-        return withSwitches.map { group in
+        return all.map { group in
             var group = group
             group.parts = group.parts.compactMap { $0.shown(to: me) }
             if !me.owner { group.web.removeAll { $0.page == "settings/move" } }
@@ -267,24 +249,22 @@ extension SettingPart {
     /// Those that are the owner's alone.
     static let owners = ["reset", "offsite"]
 
-    /// The rows it ends with. On a NAS with switches the page for the recovery address leads on to the account that sends the codes. That one
-    /// has no way back to it there, or the two would lead to each other for ever.
-    func web(for me: Me?) -> [WebOnly] { id == "reset" && me?.hasSwitches == true ? [] : web }
+    /// The rows it ends with. The page for the recovery address leads on to the account that sends the codes. That one has no way
+    /// back to it there, or the two would lead to each other for ever.
+    var rows: [WebOnly] { id == "reset" ? [] : web }
 
-    /// The part as whoever is signed in has it: with switches in the words that are true there, and for an Admin without the owner's
-    /// settings, and with a word about them where they were. Nil when all of it is the owner's.
+    /// The part as whoever is signed in has it: for an Admin without the owner's settings, and with a word about them where they
+    /// were. Nil when all of it is the owner's.
     func shown(to me: Me?) -> SettingPart? {
         guard let me else { return self }
         guard me.owner || (me.runsIt && !Self.owners.contains(id)) else { return nil }
-        guard me.hasSwitches else { return self }
-        var part = id == "homes" ? .privateFolders : self
-        part.web = part.web(for: me)
+        var part = self
+        part.web = rows
         part.blocks = part.blocks.compactMap { block in
             var block = block
-            // Sending email goes by the settings of another page, which an Admin hasn't got
-            block.note = block.note.replacingOccurrences(of: "account in Security, Password reset by email",
-                                                         with: me.owner ? "account under Your account, If you forget your password" : "account the owner set up for resetting the password")
             guard !me.owner else { return block }
+            // Sending email goes by the settings of another page, which an Admin hasn't got
+            block.note = block.note.replacingOccurrences(of: "account under Your account, If you forget your password", with: "account the owner set up for resetting the password")
             block.note = block.note.replacingOccurrences(of: "go to your browsers", with: "go to the owner's browsers")
             block.fields.removeAll(where: \.isOwners)
             if block.extra == .mailTest { block.extra = nil }
@@ -462,7 +442,7 @@ extension SettingPart {
                 SettingField("notify_token", "Token / API key", .secret, when: ("notify_provider", ["ntfy", "pushover", "telegram"])),
                 SettingField("notify_user", "User key / chat id", when: ("notify_provider", ["pushover", "telegram"])),
             ]),
-            SettingBlock("Also send the same alerts to", note: "Any you fill in get every alert too, besides the one above: on two phones, say, or on your phone and by email. Email is sent with the account in Security, Password reset by email.", fields: [
+            SettingBlock("Also send the same alerts to", note: "Any you fill in get every alert too, besides the one above: on two phones, say, or on your phone and by email. Email is sent with the account under Your account, If you forget your password.", fields: [
                 SettingField("ntfy_url", "ntfy topic URL", .text("https://ntfy.sh/my-nas-8f3k2")),
                 SettingField("ntfy_token", "ntfy access token (if the topic has one)", .secret),
                 SettingField("pushover_token", "Pushover application token", .secret),
@@ -484,7 +464,7 @@ extension SettingPart {
                 SettingField("push_relay", "Relay for the iPhone and iPad app", .text("https://push.nasby.app"),
                              note: "Passes the app's notifications to Apple and can't read them. Leave empty and the app gets none, and nothing goes there."),
             ]),
-            SettingBlock("Weekly email", note: "Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account in Security, Password reset by email.", extra: .weekly, fields: [
+            SettingBlock("Weekly email", note: "Monday morning: new files, what got filed, what's waiting in Review, what's coming up in the next two weeks, backups, drives and free space. It's sent with the email account under Your account, If you forget your password.", extra: .weekly, fields: [
                 SettingField("weekly_email", "Send me the weekly email", .toggle),
                 SettingField("weekly_email_to", "Send it to", .text("Leave blank for the recovery address"), when: ("weekly_email", ["true"])),
             ]),
@@ -562,15 +542,7 @@ extension SettingPart {
         ],
         web: [WebOnly(title: "Recovery email address", icon: "at", detail: "Where the codes go. It's confirmed with a code sent to it.", page: "settings/reset")], short: "Password reset")
 
-    static let homes = SettingPart(id: "homes", title: "Home folders", icon: "house",
-        note: "Each account has its own folder in the folder that's set here (for example Users/Ann). Other accounts can't see what's in it anywhere in Nasby; you, the owner, can see everything. Everything outside it is shared as each account's access allows.", blocks: [
-            SettingBlock(fields: [
-                SettingField("homes_folder", "Folder for everyone's home folders", .text("Users")),
-            ]),
-        ])
-
-    /// The same setting on a NAS with switches, in the words the web app has for it from 0.29.0 on. There can be Admins, and they see into them as well.
-    static let privateFolders = SettingPart(id: "homes", title: "Private folders", icon: "house",
+    static let homes = SettingPart(id: "homes", title: "Private folders", icon: "house",
         note: "Each person has a private folder in the folder that's set here (for example Users/Ann). Other people can't see what's in it anywhere in Nasby; the owner and Admins can.", blocks: [
             SettingBlock(fields: [
                 SettingField("homes_folder", "Folder they're kept in", .text("Users")),
@@ -668,7 +640,7 @@ extension SettingPart {
 /// Where a found setting is kept.
 enum SettingPlace {
     case part(SettingPart)
-    case security, password, me, accounts, links, uploads, phones, addons
+    case security, me, accounts, links, uploads, phones, addons
     /// A page of its own in this app's menu.
     case page(Page)
     /// The web app's own page.
@@ -699,38 +671,32 @@ struct SettingHit: Identifiable {
 
     /// Words people use that aren't on the page: the web app's own list (settings-search.ts).
     private static let also: [String: String] = [
-        "ai": "ai smart faces tags meaning semantic", "aiaddon": "ollama llm gpu gemma chatgpt ai smart", "twofa": "2fa mfa otp authenticator google",
+        "ai": "ai smart faces tags meaning semantic", "aiaddon": "ollama llm gpu gemma chatgpt ai smart", "twofa": "2fa mfa otp authenticator google two-factor",
         "reset": "forgot forgotten password recover smtp", "phones": "iphone ipad shortcut camera roll upload",
         "offsite": "s3 backblaze b2 dropbox cloud backup rclone", "offfiles": "s3 backblaze b2 cloud backup rclone",
         "cloud": "google drive dropbox onedrive icloud sync", "alerts": "ntfy pushover notifications telegram discord push relay",
-        "immich": "photos api key", "inbox": "scanner imap gmail email", "sessions": "devices logged in sign out", "accounts": "users family members",
+        "immich": "photos api key", "inbox": "scanner imap gmail email", "sessions": "devices logged in sign out security", "accounts": "users family members role admin permissions rights email name",
         "links": "share public", "uploads": "file request drop", "move": "migrate restore new hardware", "cfgfile": "export import json",
         "drives": "raid volumes exclude folders index smart", "scanning": "exclude ignore tika interval", "trashdays": "deleted empty purge", "photoset": "ocr pictures",
         "remote": "vpn tailscale cloudflare pangolin wireguard away from home", "library": "movies plex tmdb posters transcode graphics gpu 4k books",
-        "safety": "checksum corruption versions history", "passkeys": "face id touch id fingerprint", "connect": "calendar ics home assistant whisper",
+        "safety": "checksum corruption versions history", "passkeys": "face id touch id fingerprint security key", "connect": "calendar ics home assistant whisper",
         "addons": "addons add-ons extras rentals taxes remote access", "updates": "upgrade version new release reboot restart",
+        "password": "sign-in", "signins": "signed-in browsers devices sessions logged in sign out", "homes": "home folders",
     ]
-    /// Those that go with what a NAS with switches has, and the names that it had before.
-    private static let alsoWithSwitches: [String: String] = [
-        "password": "sign-in", "twofa": "two-factor", "passkeys": "security key", "signins": "signed-in browsers devices sessions logged in sign out",
-        "sessions": "security", "accounts": "role admin permissions rights email name", "homes": "home folders",
-    ]
-
-    /// Everything there is to find, in the pages' own order, as the owner of a NAS without switches has it.
+    /// Everything there is to find, in the pages' own order, as the owner has it.
     static let all = made(for: nil)
 
     /// What there is to find for whoever is signed in: only what's shown to them, and as it's shown to them.
     static func all(for me: Me?) -> [SettingHit] {
-        guard let me, !me.owner || me.hasSwitches else { return all }
-        return made(for: me)
+        me.map(made(for:)) ?? all
     }
 
     private static func made(for me: Me?) -> [SettingHit] {
-        let groups = SettingGroup.shown(to: me), isOwners = me?.owner != false, hasSwitches = me?.hasSwitches == true
+        let groups = SettingGroup.shown(to: me), isOwners = me?.owner != false
         guard !groups.isEmpty else { return [] }
         var out: [SettingHit] = []
 
-        func also(_ id: String) -> String { [Self.also[id], hasSwitches ? alsoWithSwitches[id] : nil].compactMap(\.self).joined(separator: " ") }
+        func also(_ id: String) -> String { Self.also[id] ?? "" }
 
         // A part, then its headings, its settings, and what it leaves to the web app's page. `place` is for one with a page of its own before it.
         func add(_ part: SettingPart, in group: String, _ place: SettingPlace? = nil) {
@@ -782,36 +748,24 @@ struct SettingHit: Identifiable {
             add("phones", "Send from your phone", "iphone", in: group, .phones)
         }
 
-        // With switches what's one's own is on a page of its own, whoever runs Nasby
-        if hasSwitches {
-            let own = "Your account"
-            add("me", own, "person.crop.circle", in: own, .me, words: isOwners ? "name email" : "name")
-            add("password", "Password", "key", in: own, .me, words: "change")
-            add("twofa", "Two-step sign-in", "lock.shield", in: own, .me, words: "recovery codes")
-            add("passkeys", "Passkeys", "person.badge.key", in: own, .me)
-            add("signins", "Where you're signed in", "laptopcomputer", in: own, .me)
-            // First where the codes go. The account that sends them is a page further on
-            if let reset = SettingPart.reset.shown(to: me) { add(reset, in: own, SettingPart.reset.web.first.map(SettingPlace.web)) }
-        }
+        // What's one's own is on a page of its own, whoever runs Nasby
+        let own = "Your account"
+        add("me", own, "person.crop.circle", in: own, .me, words: isOwners ? "name email" : "name")
+        add("password", "Password", "key", in: own, .me, words: "change")
+        add("twofa", "Two-step sign-in", "lock.shield", in: own, .me, words: "recovery codes")
+        add("passkeys", "Passkeys", "person.badge.key", in: own, .me)
+        add("signins", "Where you're signed in", "laptopcomputer", in: own, .me)
+        // First where the codes go. The account that sends them is a page further on
+        if let reset = SettingPart.reset.shown(to: me) { add(reset, in: own, SettingPart.reset.web.first.map(SettingPlace.web)) }
         // The alerts are on the Notifications page, and not in one of these groups
         if let alerts = SettingPart.alerts.shown(to: me) { add(alerts, in: "Notifications") }
         for group in groups {
             switch group.id {
             case "accounts": addAccounts(in: group.title)
             case "sharing": addLinks(in: group.title)
-            case "security" where hasSwitches:
+            case "security":
                 if isOwners { add("sessions", "Signed-in browsers", "laptopcomputer", in: group.title, .security) }
                 add("activity", "What happened", group.icon, in: group.title, .page(.activity), words: "log everything that happened")
-            case "security":
-                add("password", "Password", "key", in: group.title, .password, words: "change")
-                add(.reset, in: group.title)
-                add("twofa", "Two-step sign-in", "lock.shield", in: group.title, .security, words: "recovery codes")
-                add("passkeys", "Passkeys", "person.badge.key", in: group.title, .security)
-                add("sessions", "Signed-in browsers", "laptopcomputer", in: group.title, .security)
-                add("activity", "Activity", "clock.arrow.circlepath", in: group.title, .security, words: "log everything that happened")
-            case "people":
-                addAccounts(in: group.title)
-                addLinks(in: group.title)
             default:
                 for part in group.parts { add(part, in: group.title) }
                 for (page, about) in group.pages { add(page, about, path: group.title) }
@@ -838,7 +792,7 @@ struct SettingHit: Identifiable {
                 if field.key == "menu.badge_review_min", !reviewCount { continue }
                 // The web app's six switches that put pages under one menu item are named for a page each: "Browse",
                 // "Photos". As rows of their own they'd read as those pages, so they're one, as in the web's search
-                if WebMenu.merges(on: config).contains(where: { $0.key == field.key }) {
+                if WebMenu.merges.contains(where: { $0.key == field.key }) {
                     shares = true
                     continue
                 }
@@ -922,17 +876,14 @@ struct NASSettingsView: View {
     /// The web app's Settings pages, in its order and under its headings, and Add-ons after them.
     @ViewBuilder private var pages: some View {
         let me = session.config?.me, shown = SettingGroup.shown(to: me)
-        // An older NAS has this list for its owner alone, whose password is on Security there
-        if me?.hasSwitches == true {
-            Section {
-                PageLink { MyAccountView() } label: {
-                    SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Password, passkeys and where you're signed in.")
-                }
-                .accessibilityIdentifier("nasSettings-me")
+        Section {
+            PageLink { MyAccountView() } label: {
+                SettingsLabel(title: "Your account", icon: "person.crop.circle", detail: "Password, passkeys and where you're signed in.")
             }
+            .accessibilityIdentifier("nasSettings-me")
         }
         ForEach(SettingGroup.Heading.allCases, id: \.self) { heading in
-            Section(heading.title(for: me)) {
+            Section(heading.rawValue) {
                 ForEach(shown.filter { $0.heading == heading }) { group in
                     PageLink { SettingPageView(name: group.id) } label: {
                         SettingGroupLabel(title: group.title, icon: group.icon, note: group.brief,
@@ -993,7 +944,6 @@ struct SettingHits: View {
         case .part(let part) where part.id == "alerts": NotificationsView(opening: hit.field, block: hit.block)
         case .part(let part): SettingsForm(part: part, opening: hit.field, at: hit.block)
         case .security: SecurityPage()
-        case .password: PasswordView()
         case .me: MyAccountView()
         case .accounts: AccountsView()
         case .links: LinksView()
@@ -1065,8 +1015,7 @@ struct SettingPageView: View {
     nonisolated static func way(_ name: String, for me: Me?) -> Way {
         let runner = runner(me)
         switch name {
-        // With switches they're on one's own page. On an older NAS the owner has them on Security
-        case "password", "twofa", "passkeys": return me.map { $0.hasSwitches || !$0.runsIt } == true ? .me : .security
+        case "password", "twofa", "passkeys": return .me
         case "accounts": return .accounts
         case "sharing", "people": return .sharing
         // A sign-in alert leads here, and only whoever runs Nasby has this page: anybody else's sign-ins are on their own
@@ -1074,7 +1023,7 @@ struct SettingPageView: View {
         // The web's name for it, and the one the alerts had
         case "notifications", "alerts": return .notifications
         case _ where runner?.owner == false && isOwners(name): return .shut
-        case "reset" where runner?.hasSwitches == true: return .recovery
+        case "reset" where runner != nil: return .recovery
         default:
             if let group = group(name, for: runner) { return .group(group.id) }
             return part(name)?.shown(to: runner) == nil ? .nowhere : .part(name)
@@ -1091,7 +1040,7 @@ struct SettingPageView: View {
         let now = SettingGroup.old[name] ?? name
         return SettingGroup.shown(to: me).first { $0.id == now }
     }
-    /// The two at the end aren't on a page's list of parts: the way to them is on Your account and on Accounts, or on Security and People & sharing.
+    /// The two at the end aren't on a page's list of parts: the way to them is on Your account and on Accounts.
     nonisolated private static func part(_ name: String) -> SettingPart? {
         (SettingGroup.all.flatMap(\.parts) + [.reset, .homes]).first { $0.id == name }
     }
@@ -1377,7 +1326,7 @@ struct SettingsForm: View {
                 }
             }
         }
-        let web = part.web(for: session.config?.me)
+        let web = part.rows
         if !part.pages.isEmpty || !web.isEmpty {
             Section {
                 ForEach(part.pages, id: \.0) { SettingsPageRow(page: $0.0, detail: $0.1) }

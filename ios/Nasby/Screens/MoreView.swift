@@ -55,19 +55,15 @@ enum Page: String, Hashable, CaseIterable, Identifiable, Sendable {
 
     /// Whether this account gets the page, by the web app's own rule for its menu (`opens` in router.ts): an
     /// account kept to some folders has its files, albums, the library and the Trash; Ask, Review and the
-    /// duplicates take their switches; the upkeep is for whoever runs Nasby. On a NAS without switches a viewer
-    /// has everything but Review, Duplicates, Similar photos, History, the Trash and the upkeep. The NAS refuses
-    /// the rest whatever the app shows. Before it has said who this is, nothing is held back.
+    /// duplicates take their switches; the upkeep is for whoever runs Nasby. The NAS refuses the rest whatever
+    /// the app shows. Before it has said who this is, nothing is held back.
     func isOpen(to me: Me?) -> Bool {
         guard let me, !me.runsIt else { return true }
         switch self {
-        case .files, .library, .albums, .shared, .offline, .settings, .menu: return true
-        case .photos, .map, .people, .music, .due: return !me.isLimited
-        // Without switches this one isn't for an account that's kept to folders
+        // What each may do with what's in the Trash goes by the file
+        case .files, .library, .albums, .shared, .offline, .settings, .menu, .trash: return true
+        case .photos, .map, .people, .music, .due, .moves: return !me.isLimited
         case .ask: return me.may(.ask)
-        // What each may do with what's in there goes by the file
-        case .trash: return me.hasSwitches || me.mayEverywhere(.organize)
-        case .moves: return me.hasSwitches ? !me.isLimited : me.mayEverywhere(.organize)
         case .review: return me.mayEverywhere(.organize)
         case .dupes, .similar: return me.mayEverywhere(.organize) && me.mayEverywhere(.delete)
         case .cleanup, .tasks, .status, .activity, .rules, .automations, .analytics, .pools, .apps, .importing, .addons, .recycle: return false
@@ -75,14 +71,13 @@ enum Page: String, Hashable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this NAS has the page: Ask comes with the AI add-on, the owner can take Music and
-    /// Movies & books out of the menu, and an older NAS doesn't look in its recycle bin.
+    /// Movies & books out of the menu.
     func isThere(on config: ServerConfig?) -> Bool {
         guard let config else { return true }
         switch self {
         case .ask: return config.has(addon: "ai")
         case .music: return config.musicMenu != false
         case .library: return config.libraryMenu != false
-        case .recycle: return config.isAtLeast("0.26.0")
         default: return true
         }
     }
@@ -514,7 +509,7 @@ struct ActivityView: View {
             }
         }
         Flow(spacing: 12) {
-            Upkeep.Choice(name: "Show", value: $show, options: Self.choices(on: session.config))
+            Upkeep.Choice(name: "Show", value: $show, options: Self.shows)
             if let total = activity.value?.total {
                 Text("\(Upkeep.count(total, "event", "events")) · kept for a year").font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -559,11 +554,6 @@ struct ActivityView: View {
         ("security", "Security changes"), ("download", "Files opened"), ("edit", "Edits"), ("move", "Moves"), ("delete", "Deletions"),
         ("settings", "Settings"), ("system", "Updates & backups"),
     ]
-
-    /// What there is to choose from on this NAS: an older one keeps no edits apart, and would show none.
-    nonisolated static func choices(on nas: ServerConfig?) -> [(value: String, label: String)] {
-        shows.filter { $0.value != "edit" || nas?.isAtLeast(ServerConfig.repairs) == true }
-    }
 
     /// The web app's word for one of the log's kinds.
     nonisolated static func label(_ kind: String) -> String {

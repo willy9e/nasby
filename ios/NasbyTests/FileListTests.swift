@@ -46,16 +46,4 @@ final class FileListTests: XCTestCase {
         XCTAssertGreaterThan(951 - list, list)
     }
 
-    func testRoomyRowsIsOfferedOnlyByANASThatHasIt() throws {
-        func offered(_ section: String, on version: String) throws -> Bool {
-            let nas = try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "\#(version)", "inbox": "Inbox", "immich": false, "categories": [], "thumb_exts": [], "me": {"name": "Ann", "role": "editor", "owner": false}}"#.utf8))
-            let field = try XCTUnwrap(Options.section(section)?.fields.first { $0.key == "\(section).roomy" })
-            XCTAssertEqual(Options.usual[field.key], .flag(false))
-            return field.since.map(nas.isAtLeast) ?? true
-        }
-        XCTAssertFalse(try offered("browse", on: "0.30.0"))
-        XCTAssertTrue(try offered("browse", on: "0.31.0"))
-        XCTAssertFalse(try offered("search", on: "0.31.0"))
-        XCTAssertTrue(try offered("search", on: "0.32.0"))
-    }
 }

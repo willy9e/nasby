@@ -200,16 +200,6 @@ final class SignInAgainTests: XCTestCase {
         XCTAssertEqual(FakeNAS.asked.value.filter { $0.contains("/api/phone") }, [])
     }
 
-    /// A NAS without switches is asked for nothing that it wasn't asked for before.
-    func testAnOlderNASIsNotAskedForTheKeys() async throws {
-        let kim = #"{"owner": false, "name": "Kimberly", "role": "editor"}"#, app = FakeApp(for: self)
-        let session = await ended(.init(people: ["abc": FakeNAS.kim, "new": kim], passwords: ["kimberly": "new"], keys: ["on_new"], phonesInto: "Inbox", phones: [8]), in: app)
-        app.files.somethingWaits = false
-        try await session.signIn(password: "harbor", name: "Kimberly", code: nil)
-        XCTAssertEqual(session.config?.me.name, "Kimberly")
-        XCTAssertFalse(FakeNAS.asked.value.contains { $0.hasPrefix("GET http://home.lan/api/phone") })
-    }
-
     /// What was added there is for the NAS it was added on, and this one was said to be another.
     func testTheSameAccountAtAnotherAddressIsAsked() async throws {
         let app = FakeApp(for: self), session = await ended(in: app)

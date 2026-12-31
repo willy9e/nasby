@@ -141,7 +141,6 @@ extension NasbyClient {
     }
     /// Keeps one photo of a group and sends the others to the Trash, 200 at a time as the NAS takes
     /// them: a long burst has more. Gives back how many went, why others didn't, and what ended it early.
-    /// An older NAS passes over one it can't move without saying so.
     func keepSimilar(_ keep: Int, of group: SimilarSet) async -> (trashed: Int, left: [String], trouble: (any Error)?) {
         let photos = group.photos.map { Tidy.Listed($0) }
         let going = photos.filter { $0.id != keep }, those = photos.filter { $0.id == keep }
@@ -189,18 +188,14 @@ extension NasbyClient {
     /// Sends what's ticked in Clean-up to the Trash, as far as it can go: see `Tidy.lots`. `ticked`
     /// says which sections each file was ticked in. Ticked as a copy, or for a photo like it, it goes
     /// only while another stays; ticked as an old installer it goes whatever else there is.
-    ///
-    /// `loose`: this account has photos count as alike that the plan wouldn't. `leavesOut`: it has
-    /// folders whose files never count, and to the plan they do. Neither says anything where the plan
-    /// goes by the account's options too. Gives back what was done, and what ended it early.
-    func cleanUp(_ files: [Int], ticked: [Int: Set<String>], loose: Bool, leavesOut: Bool) async -> (outcome: CleanupOutcome, trouble: (any Error)?) {
+    func cleanUp(_ files: [Int], ticked: [Int: Set<String>]) async -> (outcome: CleanupOutcome, trouble: (any Error)?) {
         var done = CleanupOutcome(waiting: files), trouble: (any Error)?
         do {
             while !done.waiting.isEmpty {
-                let plan = try await cleanupPlan(), asks = plan.byOptions != true
+                let plan = try await cleanupPlan()
                 let (next, later) = Tidy.lots(of: done.waiting, ticked: ticked, now: plan)
                 done.hold(Set(done.waiting).subtracting(next + later), .gone)
-                let (sets, last, unsure) = try await partings(of: next, ticked: ticked, in: plan, loose: loose && asks, leavesOut: leavesOut && asks)
+                let (sets, last, unsure) = try await partings(of: next, ticked: ticked, in: plan)
                 done.hold(last, .gone)
                 done.hold(unsure, .unsure)
                 let similar = Set(next.filter { ticked[$0] == ["similar"] })
@@ -214,9 +209,8 @@ extension NasbyClient {
         return (done, trouble)
     }
     /// What of `next` goes on account of what. A copy that's in no set by now is the `last`. Of a photo
-    /// the NAS shows none that are like it's `unsure` whether there are any: the plan goes by the usual
-    /// options, and the list of similar photos by this account's own.
-    private func partings(of next: [Int], ticked: [Int: Set<String>], in plan: CleanupPlan, loose: Bool, leavesOut: Bool) async throws
+    /// the NAS shows none that are like it's `unsure` whether there are any.
+    private func partings(of next: [Int], ticked: [Int: Set<String>], in plan: CleanupPlan) async throws
         -> (sets: [Tidy.Parting], last: Set<Int>, unsure: Set<Int>) {
         let listed = plan.reasons, all = Set(next)
         let files = Dictionary(plan.groups.flatMap(\.items).map { ($0.id, Tidy.Listed($0)) }, uniquingKeysWith: { first, _ in first })
@@ -242,16 +236,13 @@ extension NasbyClient {
             offset += 500
             if offset >= some.totalGroups { break }
         }
-        // Where more photos count as alike and some folders are left out, the one the plan keeps can be
-        // in none of the groups, and nothing in them shows that: then it's no use to ask for them
-        if !alike.isEmpty, !(loose && leavesOut) {
+        if !alike.isEmpty {
             for group in try await similarPhotos(limit: 500).groups where !alike.isDisjoint(with: group.photos.map(\.id)) {
                 let staying = group.photos.filter { !all.contains($0.id) }.map { Tidy.Listed($0) }
-                // The one the plan keeps for them is in a folder this account leaves out
+                // All it shows of them go: nothing here says what would stay
                 if staying.isEmpty { continue }
-                // Where more photos count as alike than in the plan, any of them may be the one it keeps
                 sets.append(Tidy.Parting(going: group.photos.filter { alike.contains($0.id) }.map { files[$0.id] ?? Tidy.Listed($0) },
-                                         staying: staying, needsAll: loose))
+                                         staying: staying))
                 alike.subtract(group.photos.map(\.id))
             }
         }
@@ -262,7 +253,7 @@ extension NasbyClient {
         let copies = lot.filter { $0.staying != nil }, looks = try await sorted(copies.flatMap(\.going))
         for one in looks.left { done.hold([one.file.id], one.why) }
         let same = Set(looks.same.map(\.id))
-        let answers = try await each(copies) { try await self.keepers(among: $0.staying ?? [], all: $0.needsAll) }
+        let answers = try await each(copies) { try await self.keepers(among: $0.staying ?? []) }
         var files = lot.filter { $0.staying == nil }.flatMap(\.going)
         var parted: [(going: [Tidy.Listed], kept: [Tidy.Listed])] = []
         for (set, answer) in zip(copies, answers) {
@@ -274,8 +265,7 @@ extension NasbyClient {
                 files += going
                 parted.append((going, kept))
             case .failure(let unfit):
-                // Where all have to be there, the one that isn't may be the one that was to stay, or not
-                done.hold(Set(going.map(\.id)), unfit.why.isBehind ? (set.needsAll ? .unsure : .gone) : unfit.why)
+                done.hold(Set(going.map(\.id)), unfit.why.isBehind ? .gone : unfit.why)
             }
         }
         if files.isEmpty { return }
@@ -349,21 +339,15 @@ extension NasbyClient {
             return .gone
         }
     }
-    /// The first of `those` that can stay while others go, or `all` of them where each has to.
-    private func keepers(among those: [Tidy.Listed], all: Bool = false) async throws -> Result<[Tidy.Listed], Tidy.Unfit> {
-        var kept: [Tidy.Listed] = [], none = Tidy.Unfit(why: .gone, name: those.first?.name ?? "")
+    /// The first of `those` that can stay while others go.
+    private func keepers(among those: [Tidy.Listed]) async throws -> Result<[Tidy.Listed], Tidy.Unfit> {
+        var none = Tidy.Unfit(why: .gone, name: those.first?.name ?? "")
         for file in those {
-            if let why = try await whyNot(file) {
-                // That one is damaged, or hidden, says more than that another has gone
-                if none.why.isBehind { none = Tidy.Unfit(why: why, name: file.name) }
-                if all { break }
-            } else if all {
-                kept.append(file)
-            } else {
-                return .success([file])
-            }
+            guard let why = try await whyNot(file) else { return .success([file]) }
+            // That one is damaged, or hidden, says more than that another has gone
+            if none.why.isBehind { none = Tidy.Unfit(why: why, name: file.name) }
         }
-        return all && !kept.isEmpty && kept.count == those.count ? .success(kept) : .failure(none)
+        return .failure(none)
     }
     /// Whether one of the files that were to stay went along with the others. Of a drive that's in the
     /// share twice (Unraid's own share and one of its disks, say) the NAS can go on for a second saying
@@ -429,8 +413,6 @@ extension NasbyClient {
         for page in 0..<10 {
             let params = ["sensitive": "only", "sort": "newest", "limit": "300", "offset": String(page * 300)]
             guard let some: SearchResult = try? await get("/api/search", params) else { return Tidy.Veil(marked: nil) }
-            // An older NAS doesn't know the question and answers with any file: it has none marked
-            guard some.results.allSatisfy({ $0.sensitive == true }) else { return Tidy.Veil() }
             marked.formUnion(some.results.map(\.id))
             if some.results.count < 300 { return Tidy.Veil(marked: marked) }
         }
@@ -482,9 +464,8 @@ struct DuplicateSets: Codable, Sendable {
     /// Of every set there is, not only the ones sent.
     var totalGroups: Int
     var totalWasted: Int64
-    /// How many days the Trash keeps a copy that's set aside: 0 is until it's emptied by hand. Nil from an
-    /// older NAS.
-    var trashDays: Int?
+    /// How many days the Trash keeps a copy that's set aside: 0 is until it's emptied by hand.
+    var trashDays: Int
 }
 
 /// Two folders with some of the same files in them.
@@ -548,7 +529,7 @@ struct SimilarPhotos: Codable, Sendable {
 
 private struct SimilarResult: Decodable {
     var trashed: Int
-    /// The ones that couldn't be moved, with why. An older NAS doesn't say.
+    /// The ones that couldn't be moved, with why.
     var failed: [BulkResult.Failure]?
 }
 
@@ -575,9 +556,6 @@ struct CleanupPlan: Codable, Sendable {
     var trash: Trash
     /// How long the Trash keeps things. 0: until someone empties it.
     var trashDays: Int
-    /// It goes by this account's own options for Duplicates. Nil from an older NAS, whose plan goes by
-    /// the usual ones.
-    var byOptions: Bool?
 
     /// Why each file is listed: the keys of the sections it's in. It can be in two.
     var reasons: [Int: Set<String>] {
@@ -711,17 +689,11 @@ enum Tidy {
         var going: [Listed]
         /// Nil: they go for what they are themselves, an old installer say.
         var staying: [Listed]?
-        /// Every one of them has to stay, and not just one.
-        var needsAll = false
     }
 
     /// Which copy Duplicates picks to keep: the account's "dupes.keep" option, under the web's names.
     enum Keep: String, CaseIterable, Identifiable, Sendable {
         case organized, oldest, newest
-
-        /// As the NAS has it kept. "The largest" was one of these once, and an older NAS may still
-        /// have it kept: copies are all the same size, so it always came down to the oldest.
-        init?(kept: String) { self.init(rawValue: kept == "largest" ? "oldest" : kept) }
 
         var id: String { rawValue }
 
@@ -849,8 +821,8 @@ enum Tidy {
     static func whereabouts(of ids: [Int], in moves: [Filing.Move]) -> [Int: String] {
         var open = Set(ids), back: Set<String> = []
         return moves.reduce(into: [:]) { all, move in
-            // A put-back names no file. Undone, it's no put-back: an older NAS writes down no more of
-            // that than this, and the move that took the file to the Trash stands again
+            // A put-back names no file. Undone, it's no put-back: the move that took the file to the Trash
+            // stands again
             if move.fromPath.hasPrefix("_to_delete/"), move.undoneAt == nil { back.insert(move.fromPath) }
             // Only the last thing that happened to a file counts
             guard let id = move.itemId, open.remove(id) != nil else { return }

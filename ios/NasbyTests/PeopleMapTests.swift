@@ -184,7 +184,7 @@ final class PeopleMapTests: XCTestCase {
         XCTAssertEqual(points.immich.map(\.place), ["Vancouver, British Columbia, Canada", nil])
         XCTAssertEqual(points.files[0].track?.count, 2)
         XCTAssertNil(points.files[1].track)
-        // Later NASes may say it with each: then it needn't be asked for
+        // The NAS says it with each that's marked
         XCTAssertEqual(points.files.map(\.sensitive), [nil, true])
     }
 

@@ -32,8 +32,6 @@ struct CloudDrivesView: View {
     /// What the NAS said when it was asked for its cloud drives.
     enum Answer: Equatable, Sendable {
         case here(Shown)
-        /// It's a Nasby from before it had any.
-        case missing
         /// Not for this account, in the NAS's words.
         case refused(String)
     }
@@ -55,7 +53,6 @@ struct CloudDrivesView: View {
         LoadedView(state: runsIt ? answer : .here(.refused(Self.ownersOnly(session.whoRuns))), retry: load, showsWayOut: false) { answer in
             switch answer {
             case .here(let shown): page(shown)
-            case .missing: lacking
             case .refused(let words): others(words)
             }
         }
@@ -98,19 +95,10 @@ struct CloudDrivesView: View {
         .pulledDown { await load() }
     }
 
-    // ---------------------------------------------------------------- for an older NAS, or another account
+    // ---------------------------------------------------------------- for another account
 
     nonisolated static let intro = "Copy Google Drive, Dropbox or OneDrive onto the NAS so it's searched, filed and backed up with everything else. It's one-way: files are added and updated on the NAS, and nothing is ever deleted (on the NAS or in the cloud). Google Drive is connected read-only."
     nonisolated static func ownersOnly(_ who: String = "the owner") -> String { "Your account can't do that. Ask \(who)." }
-
-    private var lacking: some View {
-        Upkeep.Scroll(most: 760) {
-            EmptyNote(icon: "icloud", title: "Your Nasby doesn't have this yet", text: "Cloud drives come with an update of Nasby.") {
-                TextLink("Updates", to: .setting("updates"))
-            }
-        }
-        .pulledDown { await load() }
-    }
 
     private func others(_ words: String) -> some View {
         Upkeep.Scroll(most: 760) {
@@ -128,10 +116,9 @@ struct CloudDrivesView: View {
         return dest.isEmpty ? from : "\(from) → \(dest)"
     }
 
-    /// What becomes of a drive's files when it's removed. Up to 0.26.0 a file that was on its way stayed there cut off, under
-    /// its own name, and nothing said so: a newer Nasby puts it in the Trash and writes down which it was.
-    nonisolated static func staying(copying: Bool, on nas: ServerConfig?) -> String {
-        "Files already copied stay on the NAS." + (copying && nas?.isAtLeast(ServerConfig.repairs) == true
+    /// What becomes of a drive's files when it's removed.
+    nonisolated static func staying(copying: Bool) -> String {
+        "Files already copied stay on the NAS." + (copying
             ? " A copy is running now: a file that's on its way goes to the Trash as far as it has come, and Activity, under Security, says which. Look there before you delete anything in the cloud." : "")
     }
 
@@ -181,7 +168,7 @@ struct CloudDrivesView: View {
             .accessibilityLabel("Test \(drive.name)")
             .accessibilityIdentifier("cloudTest")
             if let result = tested[drive.name] { outcome(Self.words(for: result), ok: result.ok) }
-            AskingButton("Remove", question: "Stop copying \(drive.name)?", detail: Self.staying(copying: isCopying, on: session.config),
+            AskingButton("Remove", question: "Stop copying \(drive.name)?", detail: Self.staying(copying: isCopying),
                          yes: "Stop copying", role: .destructive) { remove(drive) }
                 .disabled(busy)
                 .accessibilityLabel("Remove \(drive.name)")
@@ -518,12 +505,9 @@ struct CloudDrivesView: View {
         do {
             async let settings = client.nasSettings()
             let standing = try await client.cloudDrives()
-            guard standing.cloud != nil else { return .missing }
             return .here(Shown(standing: standing, hours: hours(in: (try? await settings)?.values ?? [:])))
         } catch APIError.notAllowed(let words) {
             return .refused(words)
-        } catch where Volumes.isLacking(error) {
-            return .missing
         }
     }
 

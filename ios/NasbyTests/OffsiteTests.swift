@@ -56,10 +56,7 @@ final class OffsiteTests: XCTestCase {
     }
 
     private static let ok = Told.Reply(body: #"{"ok": true}"#)
-    private static let health = Told.Reply(body: #"{"ok": true, "version": "0.24.0"}"#)
-    /// What a Nasby from before these pages says at their addresses.
-    private static let unknown = Told.Reply(status: 404, body: #"{"detail": "Not Found"}"#)
-
+    private static let health = Told.Reply(body: #"{"ok": true, "version": "0.40.0"}"#)
     private static func refusal(_ status: Int, _ words: String) -> Told.Reply {
         Told.Reply(status: status, body: #"{"detail": "\#(words)"}"#)
     }
@@ -162,16 +159,7 @@ final class OffsiteTests: XCTestCase {
         XCTAssertEqual(Offsite.spoken(.other, "Paused for now", ""), "Paused for now")
     }
 
-    @MainActor func testAnOlderNASAndAnotherAccountGetPlainWordsAndNoErrorPage() async throws {
-        let old = nas { _ in Self.unknown }
-        let backup = try await Offsite.found { try await old.offsite() }
-        let files = try await Offsite.found { try await old.filesOffsite() }
-        XCTAssertEqual(backup, .shut(.tooOld))
-        XCTAssertEqual(files, .shut(.tooOld))
-        XCTAssertEqual(Told.got.value.map(\.what), ["GET /api/offsite", "GET /api/offsite/files"])
-        XCTAssertEqual(Offsite.Shut.tooOld.title, "Your Nasby doesn't have this yet")
-        XCTAssertEqual(Offsite.Shut.tooOld.text, "It comes with an update.")
-
+    @MainActor func testAnotherAccountGetsPlainWordsAndNoErrorPage() async throws {
         let other = nas { _ in Self.refusal(403, "Your account can't do that. Ask the owner.") }
         let turnedAway = try await Offsite.found { try await other.offsite() }
         XCTAssertEqual(turnedAway, .shut(.notOwner))
@@ -198,7 +186,7 @@ final class OffsiteTests: XCTestCase {
             switch what {
             case "GET /api/health": Self.health
             case "GET /api/offsite": Told.Reply(body: Self.backupSent)
-            case "GET /api/offsite/files": Self.unknown
+            case "GET /api/offsite/files": Told.Reply(body: Self.copied)
             default: Told.Reply(status: 500, body: "")
             }
         })
@@ -207,7 +195,7 @@ final class OffsiteTests: XCTestCase {
         await session.loadOwners(backup.binding, round: round.binding) { try await $0.offsite() }
         await session.loadOwners(files.binding, round: round.binding) { try await $0.filesOffsite() }
         XCTAssertEqual(backup.value.value?.value?.status?.kept, 14)
-        XCTAssertEqual(files.value.value, .shut(.tooOld))
+        XCTAssertEqual(files.value.value?.value?.days, 30)
     }
 
     func testTryingTheStorageAndSendingNowAskTheNAS() async throws {
@@ -249,21 +237,6 @@ final class OffsiteTests: XCTestCase {
         XCTAssertNotNil(Offsite.Expecting<OffsiteState.Status>(before: nil).after(nil))
     }
 
-    /// A Nasby that has the page, and not yet what a button on it asks for.
-    func testWhatAnOlderNASCantDoYetIsSaidInWordsAPersonCanUse() async {
-        let old = nas { _ in Self.unknown }
-        var why: String?
-        do {
-            try await old.sendBackupOffsite()
-        } catch {
-            why = error.localizedDescription
-        }
-        XCTAssertEqual(why, "Not Found")
-        XCTAssertEqual(Offsite.plain(why), "Your Nasby doesn't have this yet. It comes with an update.")
-        XCTAssertEqual(Offsite.plain("That bucket doesn't exist"), "That bucket doesn't exist")
-        XCTAssertNil(Offsite.plain(nil))
-    }
-
     /// The app opens each of the three pages by itself, with nothing to hand to it.
     @MainActor func testEachPageIsMadeWithNothingHandedToIt() {
         _ = OffsiteBackupView()
@@ -282,8 +255,7 @@ final class OffsiteTests: XCTestCase {
 
     func testHowTheFoldersWereCopiedIsAskedOnceAndSaid() async throws {
         let client = nas { $0 == "GET /api/offsite/files" ? Told.Reply(body: Self.copied) : nil }
-        let got = try await client.filesOffsite()
-        let off = try XCTUnwrap(got)
+        let off = try await client.filesOffsite()
         XCTAssertEqual(Told.got.value.map(\.what), ["GET /api/offsite/files"])
         XCTAssertEqual(off.configured, true)
         XCTAssertEqual(off.destinationReady, true)
@@ -408,9 +380,9 @@ final class OffsiteTests: XCTestCase {
         XCTAssertEqual(OffsiteFilesView.lettingGo(["volume2"]), "Let what isn't in volume2 any more go from the copy there?")
         XCTAssertTrue(OffsiteFilesView.whatGoes(keptFor: 30).contains("deleted files for 30 days, and is gone after that"))
         XCTAssertTrue(OffsiteFilesView.whatGoes(keptFor: 1).contains("deleted files for 1 day, and"))
-        // A NAS that doesn't keep an eye on it says nothing
-        let older: FilesOffsite = try decoded(#"{"configured": true, "status": null}"#)
-        XCTAssertNil(older.otherDisk)
+        // Nothing said of another disk
+        let quiet: FilesOffsite = try decoded(#"{"configured": true, "status": null}"#)
+        XCTAssertNil(quiet.otherDisk)
 
         let client = nas { what in what == "POST /api/offsite/files/follow" ? Self.ok : nil }
         try await client.letOldFilesGo(of: ["volume2"])
@@ -442,29 +414,21 @@ final class OffsiteTests: XCTestCase {
 
     @MainActor func testAFolderBeingPutBackIsKeptInMindUntilTheNASSaysHowItWent() {
         let me = nas { _ in nil }, book = Offsite.PutBacks()
-        let earlier = FilesOffsite.Restored(folder: "Documents", night: "current", ok: true, to: "_restored/2026-12-23 2114 current/Documents")
-        let one = Offsite.PutBack(folder: "Documents", night: "current", to: "_restored/2026-12-24 0915 current/Documents",
-                                  before: earlier, beforeAt: "2026-12-23T21:20:00+00:00")
+        let to = "_restored/2026-12-24 0915 current/Documents"
+        let one = Offsite.PutBack(folder: "Documents", night: "current", to: to)
         book.began(one, for: me)
-        XCTAssertEqual(book.underWay(for: me).map(\.to), ["_restored/2026-12-24 0915 current/Documents"])
+        XCTAssertEqual(book.underWay(for: me).map(\.to), [to])
         XCTAssertEqual(OffsiteFilesView.words(underWay: one), "Putting Documents back into _restored/2026-12-24 0915 current/Documents. Big folders take a while.")
 
-        // What it said before, of the time before
+        // While the NAS is at it, what it says of the time before ends nothing
+        let earlier = FilesOffsite.Restored(folder: "Documents", night: "current", ok: true, to: "_restored/2026-12-23 2114 current/Documents")
+        let going = [FilesOffsite.PuttingBack(folder: "Documents", night: "current", to: to)]
         var status = FilesOffsite.Status(state: "done", message: "Copied 2 folders in 41 s", at: "2026-12-23T21:20:00+00:00", restored: earlier)
-        XCTAssertEqual(book.heard(status, from: me), [])
-        // That time's again, written down anew by something else
-        status.at = "2026-12-24T09:16:00+00:00"
-        XCTAssertEqual(book.heard(status, from: me), [])
-        // A copy began meanwhile, which says nothing of folders put back
-        status = FilesOffsite.Status(state: "running", message: "Copying Documents (1 of 2)", at: "2026-12-24T09:20:00+00:00")
-        XCTAssertEqual(book.heard(status, from: me), [])
-        // Another folder's
-        status.restored = FilesOffsite.Restored(folder: "Photos", night: "current", ok: true, to: "_restored/2026-12-24 0916 current/Photos")
-        XCTAssertEqual(book.heard(status, from: me), [])
+        XCTAssertEqual(book.heard(status, going: going, from: me), [])
         XCTAssertEqual(book.underWay(for: me).count, 1)
 
         // Somebody else signed in meanwhile: it isn't theirs to see, nor theirs to end
-        let done = FilesOffsite.Restored(folder: "Documents", night: "current", ok: true, to: "_restored/2026-12-24 0915 current/Documents")
+        let done = FilesOffsite.Restored(folder: "Documents", night: "current", ok: true, to: to)
         status = FilesOffsite.Status(state: "done", message: "Copied 2 folders in 41 s", at: "2026-12-24T09:40:00+00:00", restored: done)
         let other = NasbyClient(base: URL(string: "http://offsite.test:8484")!, token: "xyz")
         XCTAssertEqual(book.underWay(for: other).count, 0)
@@ -472,8 +436,8 @@ final class OffsiteTests: XCTestCase {
         XCTAssertEqual(book.heard(status, from: other), [])
         XCTAssertEqual(book.underWay(for: me).count, 1)
 
-        // This one's
-        XCTAssertEqual(book.heard(status, from: me), [done])
+        // This one's, once the NAS is no longer at it
+        XCTAssertEqual(book.heard(status, going: [], from: me), [done])
         XCTAssertEqual(book.underWay(for: me).count, 0)
         XCTAssertEqual(OffsiteFilesView.words(for: done), "Put back Documents into _restored/2026-12-24 0915 current/Documents")
     }
@@ -481,14 +445,11 @@ final class OffsiteTests: XCTestCase {
     @MainActor func testOneThatFailedAndOneTheNASGaveUpOnAreLetGo() {
         let me = nas { _ in nil }, book = Offsite.PutBacks()
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        // The same folder had failed before, in the same words: that isn't word of this try
-        let failed = FilesOffsite.Restored(folder: "Taxes", night: "2026-12-20", ok: false, error: "directory not found")
-        let again = Offsite.PutBack(folder: "Taxes", night: "2026-12-20", to: "_restored/2026-12-24 0915 2026-12-20/Taxes",
-                                    before: failed, beforeAt: "2026-12-24T09:00:00+00:00", since: start)
+        let to = "_restored/2026-12-24 0915 2026-12-20/Taxes"
+        let again = Offsite.PutBack(folder: "Taxes", night: "2026-12-20", to: to, since: start)
         book.began(again, for: me)
-        XCTAssertEqual(book.heard(FilesOffsite.Status(at: "2026-12-24T09:00:00+00:00", restored: failed), from: me, now: start), [])
-        // Written down again later: now it is
-        XCTAssertEqual(book.heard(FilesOffsite.Status(at: "2026-12-24T09:16:00+00:00", restored: failed), from: me, now: start), [failed])
+        let failed = FilesOffsite.Restored(folder: "Taxes", night: "2026-12-20", ok: false, to: to, error: "directory not found")
+        XCTAssertEqual(book.heard(FilesOffsite.Status(at: "2026-12-24T09:16:00+00:00", restored: failed), going: [], from: me, now: start), [failed])
         XCTAssertEqual(book.underWay(for: me).count, 0)
 
         // Never heard of again: once the day the NAS gives it is over, it isn't waited for
@@ -498,11 +459,8 @@ final class OffsiteTests: XCTestCase {
         XCTAssertEqual(book.heard(nil, from: me, now: start + Offsite.PutBack.longest + 1), [])
         XCTAssertEqual(book.underWay(for: me).count, 0)
 
-        // A NAS that didn't say where it would put it: word of that folder and night is taken for it
+        // A NAS that didn't say where it would put it
         let somewhere = Offsite.PutBack(folder: "Documents", night: "current", to: "")
-        let there = FilesOffsite.Restored(folder: "Documents", night: "current", ok: true, to: "_restored/x/Documents")
-        XCTAssertEqual(somewhere.outcome(in: FilesOffsite.Status(at: "2026-12-24T09:16:00+00:00", restored: there)), there)
-        XCTAssertNil(somewhere.outcome(in: FilesOffsite.Status(state: "done", message: "Copied 2 folders in 41 s")))
         XCTAssertEqual(OffsiteFilesView.words(underWay: somewhere), "Putting Documents back. Big folders take a while.")
     }
 
@@ -545,7 +503,7 @@ final class OffsiteTests: XCTestCase {
 
     // ---------------------------------------------------------------- the settings file
 
-    private static let file = #"{"format": "nasby-settings", "version": 1, "nasby": "0.24.0", "made": "2026-12-24T09:15:00+00:00", "settings": {"trash_days": 30}, "rules": []}"#
+    private static let file = #"{"format": "nasby-settings", "version": 1, "nasby": "0.40.0", "made": "2026-12-24T09:15:00+00:00", "settings": {"trash_days": 30}, "rules": []}"#
 
     func testTheSettingsFileIsFetchedUnderTheNameTheNASGivesIt() async throws {
         let client = nas { what in
@@ -605,14 +563,6 @@ final class OffsiteTests: XCTestCase {
         await refused("Too many wrong passwords. Try again in 5 minute(s).") { _ = try await locked.settingsFile(passphrase: "correct horse", password: "nope") }
         let other = nas { _ in Self.refusal(403, "Your account can't do that. Ask the owner.") }
         await refused("Your account can't do that. Ask the owner.") { _ = try await other.settingsFile() }
-        // A Nasby from before settings files: the page then says that it comes with an update
-        let old = nas { _ in Self.unknown }
-        do {
-            _ = try await old.settingsFile()
-            XCTFail("It has none")
-        } catch {
-            XCTAssertEqual(error as? APIError, .notFound("Not Found"))
-        }
     }
 
     func testAFileIsNamedAsTheReplySaysWhenThatIsAName() {
@@ -699,7 +649,7 @@ final class OffsiteTests: XCTestCase {
     }
 
     private static let plan = #"""
-        {"made": "2026-12-20T09:15:00+00:00", "nasby": "0.24.0", "replace": false, "has_secrets": true, "secrets_opened": false,
+        {"made": "2026-12-20T09:15:00+00:00", "nasby": "0.40.0", "replace": false, "has_secrets": true, "secrets_opened": false,
          "settings": {"in_file": 34, "change": ["inbox_folder", "music_menu", "trash_days"], "skipped": ["old_setting"]},
          "rules": {"in_file": 12, "add": 3}, "saved_searches": {"in_file": 4, "add": 0}, "properties": {"in_file": 0, "add": 0},
          "playlists": {"in_file": 2, "add": 2}, "review_views": {"in_file": 1}, "play_positions": {"in_file": 0},
@@ -727,7 +677,7 @@ final class OffsiteTests: XCTestCase {
         ])
         XCTAssertEqual(SettingsFileView.found(plan), "12 of 40 songs in playlists and audiobooks are on this NAS; the rest are skipped.")
         let made = try XCTUnwrap(Upkeep.dayTime(Upkeep.moment("2026-12-20T09:15:00+00:00"), inLine: true))
-        XCTAssertEqual(SettingsFileView.summary(of: "nasby-settings.json", plan), "nasby-settings.json · made \(made) by Nasby 0.24.0")
+        XCTAssertEqual(SettingsFileView.summary(of: "nasby-settings.json", plan), "nasby-settings.json · made \(made) by Nasby 0.40.0")
         // Locked, and not opened: the page asks for the file's passphrase, which may be left out
         XCTAssertEqual(plan.hasSecrets, true)
         XCTAssertEqual(plan.secretsOpened, false)
@@ -801,7 +751,7 @@ final class OffsiteTests: XCTestCase {
             }
         }
         let left = try await client.loadSettingsFile(Self.file, replace: false, password: "hunter22")
-        XCTAssertEqual(left, [:], "An older NAS says nothing of what it left out")
+        XCTAssertEqual(left, [:], "Nothing was left out")
         let without = nas { what in
             what == "POST /api/config-backup/restore"
                 ? Told.Reply(body: #"{"done": {"settings": 3}, "not_loaded": {"saved_searches": "Finder", "properties": "Rentals"}, "browser": null}"#)

@@ -130,34 +130,29 @@ final class WebPageTests: XCTestCase {
         XCTAssertEqual(words, ["Remote access"], own)
     }
 
-    /// The web app keeps three colors for each of light and dark since Nasby 0.23.18, and kept one before.
+    /// The web app keeps three colors for each of light and dark.
     func testTheColorsArePutAsTheNASsWebAppKeepsThem() {
-        let new = WebPages.Look(mode: .dark, pick: 0xff0000, letters: 100).script
-        XCTAssertTrue(new.contains(##"{ light: { fill: "#FF0000", ink: "#0D0D0F", text: "#D10000" }, dark: { fill: "#FF0000", ink: "#0D0D0F", text: "#FF4242" } }"##))
-        XCTAssertTrue(new.contains(#"setItem("nasby.accentCss", JSON.stringify(accent))"#))
-        let old = WebPages.Look(mode: .dark, pick: 0xff0000, letters: 100, tames: true).script
-        XCTAssertTrue(old.contains(##"{ light: { fill: "#9C4439", ink: "#FFFFFF", text: "#9C4439" }, dark: { fill: "#FB998A", ink: "#0D0D0F", text: "#FB998A" } }"##))
-        XCTAssertTrue(old.contains(#"setItem("nasby.accentCss", JSON.stringify({ light: accent.light.text, dark: accent.dark.text }))"#))
-        for script in [new, old] {
-            XCTAssertTrue(script.contains(##"setItem("nasby.accent", "#FF0000")"##))
-            for name in ["--accent", "--fill", "--accent-ink"] { XCTAssertTrue(script.contains(#"setProperty("\#(name)""#), name) }
-        }
+        let script = WebPages.Look(mode: .dark, pick: 0xff0000, letters: 100).script
+        XCTAssertTrue(script.contains(##"{ light: { fill: "#FF0000", ink: "#0D0D0F", text: "#D10000" }, dark: { fill: "#FF0000", ink: "#0D0D0F", text: "#FF4242" } }"##))
+        XCTAssertTrue(script.contains(#"setItem("nasby.accentCss", JSON.stringify(accent))"#))
+        XCTAssertTrue(script.contains(##"setItem("nasby.accent", "#FF0000")"##))
+        for name in ["--accent", "--fill", "--accent-ink"] { XCTAssertTrue(script.contains(#"setProperty("\#(name)""#), name) }
     }
 
     /// What the app has a page of its own for, or what can't work in here, isn't on the web's page.
     func testWhatIsLeftOutOfAPage() {
         let script = WebPages.Look(mode: .dark, pick: 0x8b7cf6, letters: 100).script
-        for part in ["#ws-password,", "#ws-passkeys,", ##".setjump a[href="#/settings/password"]"##, #".toolbar [onclick="history.back()"]"#] {
+        for part in [#"#youbox .acrow:has([data-act="mePw"],[data-act="meKeys"])"#, #".toolbar [onclick="history.back()"]"#] {
             XCTAssertTrue(script.contains(part), part)
         }
         // The styles stand between two backticks: a third would end them half way
         XCTAssertEqual(script.count { $0 == "`" }, 2)
     }
 
-    /// The password and the passkeys are the app's own to show, wherever the web app has them. What stands beside them stays.
+    /// The password and the passkeys are the app's own to show. What stands beside them stays.
     @MainActor
     func testTheWebsPasswordAndPasskeysAreLeftOut() async throws {
-        // Since 0.29.0 they're two rows of the card about oneself on the Accounts page
+        // They're two rows of the card about oneself on the Accounts page
         let page = try web("accounts-page.ts")
         for part in [#"id="youbox""#, #"<div class="acrow">"#, #"row("Password", "", `<button class="sm" data-act="mePw">"#, #"data-act="meKeys">Manage</button>"#] {
             XCTAssertTrue(page.contains(part), part)
@@ -165,14 +160,9 @@ final class WebPageTests: XCTestCase {
         func row(_ name: String, _ act: String, _ button: String) -> String {
             #"<div class="acrow"><div class="grow">\#(name)</div><button class="sm" data-act="\#(act)">\#(button)</button></div>"#
         }
-        var words = try await words(on: #"<section class="card youcard" id="youbox">"# + row("Password", "mePw", "Change") + row("Two-step sign-in", "me2fa", "Turn on")
+        let words = try await words(on: #"<section class="card youcard" id="youbox">"# + row("Password", "mePw", "Change") + row("Two-step sign-in", "me2fa", "Turn on")
                                     + row("Passkeys", "meKeys", "Manage") + row("Where you're signed in", "meSignins", "See all") + "</section>")
         XCTAssertEqual(words, ["Two-step sign-in", "Turn on", "Where you're signed in", "See all"])
-        // Before that each was a part of the Security page, with a link to it at the top
-        let parts = ["password": "Password", "twofa": "Two-step sign-in", "passkeys": "Passkeys"].sorted { $0.key < $1.key }
-        words = try await self.words(on: #"<div class="setjump">"# + parts.map { ##"<a href="#/settings/\##($0)">\##($1)</a>"## }.joined() + "</div>"
-                                     + parts.map { #"<section class="wsec" id="ws-\#($0)"><h3>\#($1)</h3></section>"# }.joined())
-        XCTAssertEqual(words, ["Two-step sign-in", "Two-step sign-in"])
     }
 
     func testAnAccountTheWebAppSendsHomeIsToldSo() {
@@ -187,7 +177,7 @@ final class WebPageTests: XCTestCase {
 
     private func config(addons: String, me: String = #"{"name":"Sam","role":"owner","owner":true,"folders":[]}"#) throws -> ServerConfig {
         try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"""
-        {"version":"0.23.4","me":\#(me),"immich":false,"inbox":"Inbox","categories":[],"thumb_exts":[],"music_menu":true,"library_menu":false\#(addons)}
+        {"version":"0.40.0","me":\#(me),"immich":false,"inbox":"Inbox","categories":[],"thumb_exts":[],"music_menu":true,"library_menu":false\#(addons)}
         """#.utf8))
     }
 
@@ -204,11 +194,10 @@ final class WebPageTests: XCTestCase {
         XCTAssertTrue(Page.ask.isOffered(by: withAI))
         XCTAssertEqual(WebPages.entries(on: withAI).map(\.route), ["ai"])
         XCTAssertNil(ShortcutsView.missing(.ask, withAI))
-        // From before there were add-ons, and before the NAS has said anything
-        XCTAssertTrue(Page.ask.isOffered(by: try config(addons: "")))
+        // Before the NAS has said anything
         XCTAssertTrue(Page.ask.isOffered(by: nil))
         // An account kept to a folder, whatever is on
-        let kept = try config(addons: #","addons":[{"id":"ai"}]"#, me: #"{"name":"Kit","role":"editor","owner":false,"folders":["Photos"]}"#)
+        let kept = try config(addons: #","addons":[{"id":"ai"}]"#, me: #"{"name":"Kit","role":"editor","owner":false,"folders":["Photos"],"rights":["add","organize"]}"#)
         XCTAssertFalse(Page.ask.isOffered(by: kept))
         XCTAssertEqual(ShortcutsView.missing(.ask, kept), "Not for this account")
         XCTAssertFalse(Page.addons.isOffered(by: kept))
@@ -234,21 +223,20 @@ final class WebPageTests: XCTestCase {
         {"rows":[{"id":12,"name":"passport.pdf","path":"Documents/passport.pdf","expires":"2027-03-01","source":"document","what":"passport","label":"Expires"},
                  {"name":"Boiler","path":"","expires":"2027-04-01","source":"inventory","what":"warranty","label":"Warranty ends","link":"#/inventory/3"}]}
         """#.utf8)).rows
-        func nas(_ version: String) throws -> ServerConfig {
-            try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Ann", "role": "editor", "owner": false}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
-        }
-        let old = try nas("0.26.0"), new = try nas(ServerConfig.repairs), owner = Me(name: "Sam", role: "owner", owner: true)
-        guard case .file(let file) = DuePieces.opens(due[0], to: old.me, on: old) else { return XCTFail("a file opens itself") }
+        let owner = Me(name: "Sam", role: "owner", owner: true)
+        let ann = Me(name: "Ann", role: "editor", owner: false, rights: Right.allCases.map(\.rawValue), admin: false)
+        let looks = Me(name: "Lou", role: "viewer", owner: false, rights: ["ask"], admin: false)
+        guard case .file(let file) = DuePieces.opens(due[0], to: looks) else { return XCTFail("a file opens itself") }
         XCTAssertEqual(file.id, 12)
-        guard case .page(let route) = DuePieces.opens(due[1], to: owner, on: old) else { return XCTFail("an add-on's entry opens its page") }
+        guard case .page(let route) = DuePieces.opens(due[1], to: owner) else { return XCTFail("an add-on's entry opens its page") }
         XCTAssertEqual(route, .web(route: "inventory/3", title: "Boiler"))
-        guard case .nowhere = DuePieces.opens(due[1], to: old.me, on: old) else { return XCTFail("the web app would send this account home") }
-        guard case .page = DuePieces.opens(due[1], to: new.me, on: new) else { return XCTFail("the newer one lets it in") }
+        guard case .nowhere = DuePieces.opens(due[1], to: looks) else { return XCTFail("the web app would send this account home") }
+        guard case .page = DuePieces.opens(due[1], to: ann) else { return XCTFail("one with the add-ons' switch is let in") }
         // Not to every add-on's page: some stay the owner's
         for (route, open) in [("recipes/12", true), ("upkeep", true), ("upkeep?done=1", true), ("properties/3", true), ("subscriptions", false), ("family/4", false), ("business", false), ("remote", false), ("", false)] {
-            XCTAssertEqual(WebPages.isOpen(route, to: new.me, on: new), open, route)
-            XCTAssertFalse(WebPages.isOpen(route, to: old.me, on: old), route)
-            XCTAssertTrue(WebPages.isOpen(route, to: owner, on: old), route)
+            XCTAssertEqual(WebPages.isOpen(route, to: ann), open, route)
+            XCTAssertFalse(WebPages.isOpen(route, to: looks), route)
+            XCTAssertTrue(WebPages.isOpen(route, to: owner), route)
         }
     }
 }

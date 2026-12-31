@@ -21,8 +21,7 @@ enum Asking {
         var path: String
     }
 
-    /// A photo or a video found by what's in it, for a question like "photos with a dog in them" (Nasby
-    /// 0.23.18 and later). An older NAS only looks through the words it has about files.
+    /// A photo or a video found by what's in it, for a question like "photos with a dog in them".
     struct Picture: Codable, Sendable, Identifiable, Hashable {
         var id: Int
         var name: String
@@ -45,8 +44,7 @@ enum Asking {
         /// What the documents had to mention.
         var words: [String]
         var years: [Int]
-        /// The stretches of days it's of, each its first and its last: what "last month" came to. Nil
-        /// from an older NAS.
+        /// The stretches of days it's of, each its first and its last: what "last month" came to.
         var days: [[String]]?
         /// How many documents, and what they come to.
         var n: Int
@@ -102,22 +100,8 @@ enum Asking {
         var items: [Change]
         /// The folder it keeps to. Nil when its files may be anywhere on the NAS.
         var folder: String?
-        /// The day it was made on, by which "last month" went. Nil from an older NAS.
+        /// The day it was made on, by which "last month" went.
         var day: String?
-
-        /// The same change to the files in one folder and no others. `paths` says where files are, by
-        /// their numbers: the plan itself tells it of the first 50 only.
-        func kept(to folder: String, paths: [Int: String]) -> Plan {
-            let here = ids.compactMap { id in paths[id].map { (id: id, path: $0) } }.filter { $0.path.hasPrefix(folder + "/") }
-            var plan = self
-            plan.folder = folder
-            plan.ids = here.map(\.id)
-            plan.count = here.count
-            plan.items = here.prefix(50).map { one in
-                Change(id: one.id, path: one.path, to: kind == "move" ? "\(target)/\((one.path as NSString).lastPathComponent)" : target)
-            }
-            return plan
-        }
 
         /// What is left of it to do, going by what the NAS says when it's asked for the same `now`.
         func left(by now: Plan) -> Plan {
@@ -143,7 +127,7 @@ enum Asking {
         var done: Int
         /// The first twenty of what couldn't be done, and why.
         var errors: [String]
-        /// How many it was in all. Nil from an older NAS.
+        /// How many it was in all.
         var failed: Int?
         /// For taking it back. Nil when nothing was changed.
         var actionId: Int?
@@ -158,15 +142,14 @@ enum Asking {
 }
 
 extension NasbyClient {
-    /// Whether this NAS has Ask at all: it comes with the AI add-on. A NAS from before there were
-    /// add-ons names none, and had Ask built in.
+    /// Whether this NAS has Ask at all: it comes with the AI add-on.
     func hasAsk() async throws -> Bool {
         struct Config: Decodable {
             struct Addon: Decodable { var id: String }
             var addons: [Addon]?
         }
         let config: Config = try await get("/api/config")
-        return config.addons?.contains { $0.id == "ai" } ?? true
+        return config.addons?.contains { $0.id == "ai" } == true
     }
 
     /// Asks a question and hands over each line of the answer as it arrives. `messages` is the
@@ -210,26 +193,7 @@ extension NasbyClient {
     func askPlan(_ text: String, folder: String) async throws -> Asking.Plan? {
         struct Reply: Decodable { var action: Asking.Plan? }
         let reply: Reply = try await ask("/api/ask/plan", ["text": .s(text), "folder": .s(folder)])
-        // A NAS that has learned to keep a change to a folder says so. Any other has looked through
-        // all its files, and which of what it found is in the folder is worked out here.
-        guard let plan = reply.action, !folder.isEmpty, plan.folder != folder, let paths = try await askPaths(of: plan, in: folder) else {
-            return reply.action
-        }
-        return plan.kept(to: folder, paths: paths)
-    }
-
-    /// Where a plan's files are, as far as it takes to tell those in a folder from the rest. Nil for a
-    /// folder with so many files that it isn't worth the wait to go through them all.
-    private func askPaths(of plan: Asking.Plan, in folder: String) async throws -> [Int: String]? {
-        guard plan.ids.count > plan.items.count else { return Dictionary(plan.items.map { ($0.id, $0.path) }) { a, _ in a } }
-        var paths: [Int: String] = [:]
-        for page in 0..<10 {
-            let some: SearchResult = try await get("/api/search", ["folder": folder, "sort": "added", "limit": "300", "offset": String(page * 300)])
-            guard some.total <= 3000 else { return nil }
-            for file in some.results { paths[file.id] = file.path }
-            if some.results.count < 300 { break }
-        }
-        return paths
+        return reply.action
     }
 
     /// Does what a request says, to the files its plan named and no others.

@@ -115,9 +115,7 @@ extension FilesExtra {
     }
 
     /// What those an album is shared with may do in it, once its owner lets them.
-    static func othersMay(on nas: ServerConfig?) -> String {
-        nas?.isAtLeast("0.23.18") == false ? "add and take out files" : "add files, and take out their own"
-    }
+    static let othersMay = "add files, and take out their own"
 
     /// What to say of files that were taken out of an album. How many it had before and after is known for one
     /// that somebody else shared: there, what others put in stays.
@@ -144,21 +142,15 @@ extension FilesExtra {
         kept == all ? "Kept \(kept.formatted()) on this \(ThisDevice.name)" : "Kept \(kept.formatted()) of \(all.formatted()) on this \(ThisDevice.name)"
     }
 
-    /// Where Nasby is told its public address, which links are made with: in the settings, which are for whoever runs it.
-    static func setAddress(runsIt: Bool, who: String = "the owner") -> String {
-        "\(runsIt ? "set it" : "\(who) can set it") in NAS settings, under Alerts: “Address you open Nasby at”"
-    }
-
-    /// What's said when there's nobody to share with yet. Whoever runs Nasby is told where to add them, and an older NAS
-    /// keeps the words it had.
+    /// What's said when there's nobody to share with yet. Whoever runs Nasby is told where to add them.
     static func noAccounts(for me: Me?) -> String {
-        let add = me?.hasSwitches == true && me?.runsIt == true ? "Add them" : "\(Me.whoRuns(for: me).atStart) adds them"
-        return "There are no other accounts on this NAS yet. \(add) in NAS settings, under \(me?.hasSwitches == true ? "Accounts" : "People & sharing")."
+        let add = me?.runsIt == true ? "Add them" : "\(Me.whoRuns(for: me).atStart) adds them"
+        return "There are no other accounts on this NAS yet. \(add) in NAS settings, under Accounts."
     }
 
     /// Who can turn off a link that was made, and where.
     static func turnsOff(for me: Me?) -> String {
-        "\(me?.runsIt == true ? "You" : Me.whoRuns(for: me).atStart) can turn it off any time in NAS settings, under \(me?.hasSwitches == true ? "Sharing" : "People & sharing")."
+        "\(me?.runsIt == true ? "You" : Me.whoRuns(for: me).atStart) can turn it off any time in NAS settings, under Sharing."
     }
 
     /// Whether these are the folders of one that an account kept to some folders is shown only as the way down to its
@@ -781,7 +773,7 @@ extension FilesExtra {
         @State private var made: SharedLinkMade?
         @State private var busy = false
         @State private var problem: String?
-        /// Nil until the NAS has said, and on one that doesn't say.
+        /// Nil until the NAS has said.
         @State private var reach: ShareAddress?
 
         private var runsIt: Bool { session.config?.me.runsIt == true }
@@ -847,12 +839,9 @@ extension FilesExtra {
             return "\(start), until the link ends. \(FilesExtra.turnsOff(for: me))"
         }
 
-        /// How long it works and, for a NAS with no address of its own on the internet, for whom.
+        /// How long it works.
         private func works(_ made: SharedLinkMade) -> String {
-            let until = made.expiresAt.map { "Works until \($0.asMoment)." } ?? "Works until you turn it off."
-            // A newer NAS says who can open it, in a row of its own
-            guard made.reach == nil, made.isPrivate else { return until }
-            return until + " This address only works for people on your Tailscale network or home network. If Nasby has a public address, \(FilesExtra.setAddress(runsIt: runsIt, who: session.whoRuns))."
+            made.expiresAt.map { "Works until \($0.asMoment)." } ?? "Works until you turn it off."
         }
 
         private func make() {
@@ -947,9 +936,7 @@ extension FilesExtra {
         }
 
         private func works(_ made: SharedLinkMade) -> String {
-            let until = made.expiresAt.map { "Works until \($0.asMoment)." } ?? ""
-            guard made.reach == nil, made.isPrivate else { return until }
-            return until + " This address only works on your home network or Tailscale. For someone outside, Nasby needs a public address: \(FilesExtra.setAddress(runsIt: session.config?.me.runsIt == true, who: session.whoRuns))."
+            made.expiresAt.map { "Works until \($0.asMoment)." } ?? ""
         }
 
         private func make() {
@@ -1020,7 +1007,7 @@ extension FilesExtra {
     }
 
     /// The web's "Address for shared links": the one links get, who can open them there, and for whoever
-    /// runs Nasby a field for one of their own, with Save and Test it. A NAS before 0.34.0 has none of this.
+    /// runs Nasby a field for one of their own, with Save and Test it.
     struct ShareAddressSection: View {
         @Environment(Session.self) private var session
         @State private var address: ShareAddress?
@@ -1186,9 +1173,4 @@ extension FilesExtra {
             }
         }
     }
-}
-
-extension FilesExtra.SharedLinkMade {
-    /// Its address is one only this network, or Tailscale, can reach.
-    @MainActor var isPrivate: Bool { URL(string: url)?.host.map { NasbyClient.isPrivate($0.lowercased()) } ?? false }
 }

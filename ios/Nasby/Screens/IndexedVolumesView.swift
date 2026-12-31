@@ -42,8 +42,6 @@ struct IndexedVolumesView: View {
     enum Answer: Equatable, Sendable {
         /// Its volumes, and the folders at the top of the main folder.
         case here(Volumes.Layout, folders: [String])
-        /// It's a Nasby from before it listed them.
-        case missing
         /// Not for this account, in the NAS's words.
         case refused(String)
     }
@@ -59,7 +57,6 @@ struct IndexedVolumesView: View {
         LoadedView(state: runsIt ? answer : .here(.refused(Self.ownersOnly(session.whoRuns))), retry: load, showsWayOut: false) { answer in
             switch answer {
             case .here(let layout, let folders): page(layout, folders)
-            case .missing: lacking
             case .refused(let words): others(words)
             }
         }
@@ -106,19 +103,9 @@ struct IndexedVolumesView: View {
         .pulledDown { await load() }
     }
 
-    // ---------------------------------------------------------------- for an older NAS, or another account
+    // ---------------------------------------------------------------- for another account
 
     nonisolated static func ownersOnly(_ who: String = "the owner") -> String { "Your account can't do that. Ask \(who)." }
-
-    private var lacking: some View {
-        Upkeep.Scroll(most: 760) {
-            EmptyNote(icon: "externaldrive", title: "Your Nasby doesn't have this yet",
-                      text: "Choosing the volumes it indexes comes with an update of Nasby.") {
-                TextLink("Updates", to: .setting("updates"))
-            }
-        }
-        .pulledDown { await load() }
-    }
 
     private func others(_ words: String) -> some View {
         Upkeep.Scroll(most: 760) {
@@ -519,9 +506,6 @@ struct IndexedVolumesView: View {
         var renamed: [Renamed] = []
         /// The folders that go on with another volume under their name.
         var moved: [Moved] = []
-        /// The folders it forgets because it can't see their volume: an older NAS refuses a list with
-        /// one of them on it, so any other list is one without them.
-        var unplugged: [String] = []
         /// Where one of them is mounted whose place holds another disk now: that's the one to go on with.
         var newDisk: String?
     }
@@ -561,10 +545,8 @@ struct IndexedVolumesView: View {
             } else if s.inMain.contains(drive.name) {
                 // A folder of the main folder here: taken off the list, the NAS forgets nothing of it
                 continue
-            } else if rows[drive.path] != nil {
-                change.removed.append(drive.name)
             } else {
-                change.unplugged.append(drive.name)
+                change.removed.append(drive.name)
             }
         }
         return change
@@ -585,7 +567,7 @@ struct IndexedVolumesView: View {
     /// The question a change asks first, as the web app does: about system volumes, and about whatever
     /// makes Nasby forget files. Nil when it only adds volumes that hold files: that goes at once.
     nonisolated static func question(for change: Change) -> Question? {
-        let leaving = change.removed + change.unplugged
+        let leaving = change.removed
         let system = change.risky.isEmpty ? nil
             : "\(change.risky.joined(separator: ", ")) \(change.risky.count == 1 ? "looks like a system volume" : "look like system volumes")"
         let why = "Indexing system files can't help you find anything, and changing them from Nasby can stop the NAS from starting."
@@ -603,11 +585,6 @@ struct IndexedVolumesView: View {
                             yes: change.moved.count == 1 ? "It's the same drive" : "They're the same drives", forgets: false)
         }
         var parts: [String] = []
-        if !change.unplugged.isEmpty {
-            let one = change.unplugged.count == 1
-            parts.append("\(listed(change.unplugged)) \(one ? "isn't" : "aren't") connected right now, and this version of Nasby only takes a list of volumes it can see: "
-                + "with this change \(one ? "it goes" : "they go") off the list too. To keep \(one ? "it" : "them"), connect \(one ? "it" : "them") and look again first, or update Nasby.")
-        }
         if !leaving.isEmpty { parts.append(forgetting(leaving.count)) }
         for name in change.renamed {
             parts.append("The files on \(name.from) are read in again as \(name.to), and their tags and what else Nasby knew about them under the old name are lost.")
@@ -685,19 +662,18 @@ struct IndexedVolumesView: View {
     }
 
     /// Gives the NAS its new list, if it still has the one that was asked about: a volume that was added
-    /// with the web app meanwhile is on neither, and the NAS would forget its files again. A NAS too old
-    /// to keep a drive that's unplugged on its list has changed nothing then, and what the change means
-    /// there is asked about first. `keepsEdits` is for a list that isn't the one ticked together here.
+    /// with the web app meanwhile is on neither, and the NAS would forget its files again. `keepsEdits` is for a list that
+    /// isn't the one ticked together here.
     private func send(_ change: Change, from s: Volumes.Layout, keepsEdits: Bool = false) {
         let asked = session.client
         sending = true
         Task {
-            var went = false, tooOld = false, same: Bool?
+            var went = false, same: Bool?
             var why = await session.attempt { same = try await $0.lists(s.drives, or: change.want + change.staying) }
             if same == true {
                 why = await session.attempt(inDoubt: Self.doubt) {
-                    went = try await $0.index(volumes: change.want, keeping: change.staying, newDisk: change.newDisk)
-                    tooOld = !went
+                    try await $0.index(volumes: change.want + change.staying, newDisk: change.newDisk)
+                    went = true
                 }
             } else if same == false {
                 why = Self.changedElsewhere
@@ -706,7 +682,6 @@ struct IndexedVolumesView: View {
             // An answer for a NAS that's been left meanwhile is nobody's, and nothing is waited for there
             guard session.client === asked else { return }
             if let why { problem = why }
-            if tooOld { asking = Self.change(to: change.want, newDisk: change.newDisk, from: s) }
             if went {
                 if !keepsEdits { (ticks, names) = ([:], [:]) }
                 said = Said("Restarting Nasby to mount the drives…")
@@ -908,8 +883,6 @@ struct IndexedVolumesView: View {
             return .here(layout, folders: (try? await folders) ?? [])
         } catch APIError.notAllowed(let words) {
             return .refused(words)
-        } catch where Volumes.isLacking(error) {
-            return .missing
         }
     }
 

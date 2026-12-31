@@ -61,7 +61,7 @@ final class RecoveryTests: XCTestCase {
     /// A Nasby that's there, and answers `path` with this. Nothing else gets an answer.
     private func nas(_ path: String, _ status: Int, _ body: String) -> NasbyClient {
         nas { asked in
-            if asked.path == "/api/health" { return (200, #"{"ok": true, "version": "0.24.0"}"#) }
+            if asked.path == "/api/health" { return (200, #"{"ok": true, "version": "0.40.0"}"#) }
             return asked.path == path ? (status, body) : nil
         }
     }
@@ -100,13 +100,13 @@ final class RecoveryTests: XCTestCase {
     func testHowResetStandsIsAskedForAndRead() async throws {
         let on = try await nas("/api/reset/setup", Self.resetOn).resetSetup()
         XCTAssertEqual(on, ResetSetup(email: "ann@example.com", pending: nil, canSend: true, twofa: true))
-        XCTAssertEqual(on?.isOn, true)
+        XCTAssertEqual(on.isOn, true)
         XCTAssertEqual(Told.asked.value, [Asked(method: "GET", path: "/api/reset/setup")])
 
         // A code has gone to an address, and hasn't been typed in yet
         let waiting = try await nas("/api/reset/setup", #"{"email": "", "pending": "new@example.com", "can_send": true, "smtp": {}, "twofa": false}"#).resetSetup()
         XCTAssertEqual(waiting, ResetSetup(pending: "new@example.com", canSend: true))
-        XCTAssertEqual(waiting?.isOn, false)
+        XCTAssertEqual(waiting.isOn, false)
 
         // Nothing in the answer, or nothing in what's in it: it's off, and the NAS can't send
         for empty in ["{}", #"{"email": "", "pending": "", "can_send": false, "twofa": false}"#, #"{"email": null, "pending": null}"#] {
@@ -115,10 +115,8 @@ final class RecoveryTests: XCTestCase {
         }
     }
 
-    func testAnOlderNasbyHasNoResetByEmail() async throws {
-        let none = try await nas("/api/reset/setup", 404, no("Not Found")).resetSetup()
-        XCTAssertNil(none)
-        // An answer that isn't Nasby's is a failure, to try again: it says nothing about what this one has
+    func testAnAnswerThatIsntNasbysIsAFailure() async throws {
+        // To try again: it says nothing about how reset by email stands
         let empty = await problem { _ = try await nas("/api/reset/setup", "").resetSetup() }
         XCTAssertEqual(empty, .notNasby)
         let other = await problem { _ = try await nas("/api/reset/setup", 404, "<html>Not here</html>").resetSetup() }
@@ -139,11 +137,6 @@ final class RecoveryTests: XCTestCase {
         // Whether alerts go to a phone isn't said: the page stands without those words
         let quiet = try await RecoveryEmailView.standing(at: nas("/api/reset/setup", on))
         XCTAssertEqual(quiet, .ready(ResetSetup(email: "ann@example.com", canSend: true, twofa: true), alerts: false))
-
-        let missing = try await RecoveryEmailView.standing(at: nas("/api/reset/setup", 404, no("Not Found")))
-        XCTAssertEqual(missing, .missing)
-        XCTAssertEqual(RecoveryEmailView.note(for: missing)?.title, "Not on this Nasby yet")
-        XCTAssertEqual(RecoveryEmailView.note(for: missing)?.text, "This Nasby can't reset a password by email yet. It comes with an update.")
 
         let notOwner = try await RecoveryEmailView.standing(at: nas("/api/reset/setup", 403, no("Your account can't do that. Ask the owner.")))
         XCTAssertEqual(notOwner, .notOwner)
@@ -384,8 +377,8 @@ final class RecoveryTests: XCTestCase {
     func testAnAccountHasRoomForTwentyPhones() async throws {
         let twenty = (1...20).map { #"{"id": \#($0), "name": "Phone \#($0)"}"# }.joined(separator: ", ")
         let full = try await nas("/api/phone", #"{"devices": [\#(twenty)], "folder": "Inbox"}"#).phoneSetup()
-        XCTAssertEqual(full?.phones, 20)
-        XCTAssertEqual(full?.isFull, true)
+        XCTAssertEqual(full.phones, 20)
+        XCTAssertEqual(full.isFull, true)
         // The page says so where its form would be: the NAS would only refuse the key
         let start = try await AddPhoneView.start(at: nas("/api/phone", #"{"devices": [\#(twenty)], "folder": "Inbox"}"#))
         XCTAssertEqual(start, .ready(PhoneSetup(phones: 20)))
@@ -393,15 +386,6 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(AddPhoneView.note(for: start)?.text,
                        "This account has 20 phones, as many as it can have. Remove a device you don't use first: \(ThisDevice.swipe) it in the list of phones.")
         XCTAssertNil(AddPhoneView.note(for: .ready(PhoneSetup(phones: 19))))
-    }
-
-    func testAnOlderNasbyTakesNothingFromAPhone() async throws {
-        let none = try await nas("/api/phone", 404, no("Not Found")).phoneSetup()
-        XCTAssertNil(none)
-        let missing = try await AddPhoneView.start(at: nas("/api/phone", 404, no("Not Found")))
-        XCTAssertEqual(missing, .missing)
-        XCTAssertEqual(AddPhoneView.note(for: missing)?.title, "Not on this Nasby yet")
-        XCTAssertEqual(AddPhoneView.note(for: missing)?.text, "This Nasby can't take files from a phone's share menu yet. It comes with an update.")
     }
 
     /// What the page shows in the form's place, or that it shows the form.
@@ -445,8 +429,6 @@ final class RecoveryTests: XCTestCase {
             (400, no("That's in a locked folder"), "That's in a locked folder"),
             // What the NAS says of a folder this account isn't shown
             (404, no("not found"), "Your account can't use that folder."),
-            // And what a Nasby from before phones could send says of any address it doesn't have
-            (404, no("Not Found"), "This Nasby can't take files from a phone's share menu yet. It comes with an update."),
             // Its answer got lost: there may be a key now that nobody has
             (500, "", "Nasby had a problem (500). It may have made a key all the same, one that nobody has: if Kit's Pixel is in the list of phones now, turn it off there."),
         ]
@@ -470,9 +452,9 @@ final class RecoveryTests: XCTestCase {
 
     func testWhichFoldersAnAccountsPhonesCanSendInto() {
         let owner = Me(name: "Sam", role: "owner", owner: true, home: nil, folders: [])
-        let editor = Me(name: "Ana", role: "editor", owner: false, home: "Homes/Ana", folders: [])
-        let viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Homes/Kit", folders: nil)
-        let limited = Me(name: "Guest", role: "editor", owner: false, home: "Homes/Guest", folders: ["Photos/Trips"])
+        let editor = Me(name: "Ana", role: "editor", owner: false, home: "Homes/Ana", folders: [], rights: ["add", "organize"])
+        let viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Homes/Kit", folders: nil, rights: ["ask"])
+        let limited = Me(name: "Guest", role: "editor", owner: false, home: "Homes/Guest", folders: ["Photos/Trips"], rights: ["organize"])
         // The owner, and an account that files everywhere, choose. So does one the NAS hasn't said anything about yet
         for me in [owner, editor, nil] as [Me?] {
             XCTAssertNil(AddPhoneView.ownFolder(me))
@@ -488,18 +470,14 @@ final class RecoveryTests: XCTestCase {
         XCTAssertFalse(AddPhoneView.mayUse("Inbox", me: viewer))
         XCTAssertFalse(AddPhoneView.mayUse("Homes", me: viewer))
         XCTAssertFalse(AddPhoneView.mayUse("Homes/Kitty", me: viewer))
-        // One that's kept to some folders: not those, its own
+        // One that's kept to some folders and may not add: not those, its own
         XCTAssertEqual(AddPhoneView.ownFolder(limited), "Homes/Guest")
         XCTAssertFalse(AddPhoneView.mayUse("Photos/Trips", me: limited))
         XCTAssertTrue(AddPhoneView.mayUse("Homes/Guest/Phone", me: limited))
         // As the NAS compares: by how the name is written, and not by how it reads
-        let zoe = Me(name: "Zoë", role: "viewer", owner: false, home: "Homes/Zo\u{EB}", folders: nil)
+        let zoe = Me(name: "Zoë", role: "viewer", owner: false, home: "Homes/Zo\u{EB}", folders: nil, rights: ["ask"])
         XCTAssertTrue(AddPhoneView.mayUse("Homes/Zo\u{EB}/Phone", me: zoe))
         XCTAssertFalse(AddPhoneView.mayUse("Homes/Zoe\u{308}", me: zoe))
-        // An older Nasby doesn't say which folder is an account's own: then it's the NAS that says no
-        let unknown = Me(name: "Kit", role: "viewer", owner: false, home: nil, folders: nil)
-        XCTAssertNil(AddPhoneView.ownFolder(unknown))
-        XCTAssertTrue(AddPhoneView.mayUse("Inbox", me: unknown))
     }
 
     /// With switches it takes "add", and nothing but the private folder goes without (accounts.sends_into).

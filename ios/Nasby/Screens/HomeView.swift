@@ -513,8 +513,7 @@ struct HomeView: View {
         }
     }
 
-    /// Asks which PDFs wait for a password, for an account that may organize everything. An older Nasby doesn't
-    /// ask for passwords, and has no such list.
+    /// Asks which PDFs wait for a password, for an account that may organize everything.
     private func askAboutLocked() async {
         guard me?.mayEverywhere(.organize) == true else { return locked = [] }
         guard await session.isBack(), let client = session.client else { return }
@@ -525,8 +524,6 @@ struct HomeView: View {
             locked = now
         } catch APIError.notSignedIn {
             session.ended(for: client)
-        } catch APIError.notFound {
-            locked = []
         } catch {
             // None has been settled that's known of, so what's said about them stays
         }
@@ -564,7 +561,7 @@ struct HomeView: View {
             // Twice the most Home shows: subtitles and film descriptions are left out of these
             async let recent = c.recent(limit: 60)
             async let due = Self.unless(!Page.due.isOpen(to: me)) { try await c.deadlines(days: days, past: 0) }
-            async let groups = Self.unless(!Page.review.isOpen(to: me)) { try await Self.waiting(from: c, session.config) }
+            async let groups = Self.unless(!Page.review.isOpen(to: me)) { try await c.suggestionGroups() }
             async let side = Self.unless(me?.isLimited == true) { try await c.sidebar() }
             async let drives = Self.unless(me?.runsIt == false) { try await c.drives() }
             async let integrity = Self.unless(me?.runsIt == false) { try await c.integrity() }
@@ -585,15 +582,6 @@ struct HomeView: View {
     /// What a request brought back, or nothing when it failed or wasn't made.
     private nonisolated static func unless<T: Sendable>(_ skip: Bool, _ ask: @Sendable () async throws -> T) async -> T? {
         skip ? nil : try? await ask()
-    }
-
-    /// What waits for a yes, as far as this account is shown it. Where the NAS counts other people's files with it,
-    /// Review has nothing for what Home says is waiting: there it's counted from the list. The NAS cuts that to the
-    /// most it's asked for before it leaves those files out, so a short list by itself isn't all there is.
-    nonisolated static func waiting(from c: NasbyClient, _ config: ServerConfig?) async throws -> SuggestionGroups {
-        let counted = try await c.suggestionGroups(), most = 500
-        guard config?.countsOthersFiles == true, (1...most).contains(counted.total), let rows = try? await c.suggestions(limit: most) else { return counted }
-        return counted.kept(to: rows)
     }
 
     /// The newest photos, asked for as Photos asks for its first page, so no picture stands here that

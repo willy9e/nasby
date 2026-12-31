@@ -29,7 +29,7 @@ typealias SmartState = PictureSearchState
 
 /// Photo search on an Intel graphics chip: for whoever runs Nasby to try where the NAS has such a chip.
 /// Nasby rebuilds its worker for it, measures the chip against the processor, and uses it only when it's
-/// clearly faster. One from before 0.23.7 knows nothing of it.
+/// clearly faster.
 struct PictureChip: Decodable, Equatable, Sendable {
     /// How the chip did against the processor.
     struct Test: Decodable, Equatable, Sendable {

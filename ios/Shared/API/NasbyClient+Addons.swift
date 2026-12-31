@@ -28,28 +28,21 @@ enum WebPages {
         var id: String { route }
 
         /// Whether to offer this page to an account. An account kept to folders gets no add-on's
-        /// pages, as in the web app's menu. With switches it takes that of the add-ons, and the list's
+        /// pages, as in the web app's menu. It takes the switch for add-ons, and the list's
         /// "editor" is one that may organize files too (addonRole in router.ts).
-        func isOpen(to me: Me?, on nas: ServerConfig?) -> Bool {
+        func isOpen(to me: Me?) -> Bool {
             guard let me, !me.runsIt else { return true }
-            if me.hasSwitches { return me.mayEverywhere(.addons) && roles.contains(me.may(.organize) ? "editor" : "viewer") }
-            return WebPages.letsOthersIn(nas) && !me.isLimited && roles.contains(me.role)
+            return me.mayEverywhere(.addons) && roles.contains(me.may(.organize) ? "editor" : "viewer")
         }
     }
 
-    /// The web app puts some add-ons' pages in an editor's and a viewer's menu too, and the NAS
-    /// answers them there. But up to 0.26.0 its router turned every account except the owner's away
-    /// from them (render() in app/web/src/router.ts looked in ROLE_NAV and not in addonRoles), and
-    /// showed Home instead: a door to one led nowhere, so there is none. `roles` says who gets what.
-    static func letsOthersIn(_ nas: ServerConfig?) -> Bool { nas?.isAtLeast(ServerConfig.repairs) == true }
-
     /// Whether an account gets to an add-on's page by a link to it ("recipes/12").
-    static func isOpen(_ route: String, to me: Me?, on nas: ServerConfig?) -> Bool {
+    static func isOpen(_ route: String, to me: Me?) -> Bool {
         guard let me, !me.runsIt else { return true }
         var page = String(route.prefix { $0 != "/" && $0 != "?" })
         // The household's upkeep is a page of its own, and in no menu
         if page == "upkeep" { page = "inventory" }
-        return known.values.contains { $0.entries.contains { $0.route == page && $0.isOpen(to: me, on: nas) } }
+        return known.values.contains { $0.entries.contains { $0.route == page && $0.isOpen(to: me) } }
     }
 
     /// The add-ons Nasby has, by ID. The NAS says only which are on; what each puts in the menu is
@@ -178,8 +171,7 @@ extension NasbyClient {
     }
 }
 
-/// The one part of /api/config the add-ons' list needs: which are on. A NAS from before add-ons
-/// sends no such list.
+/// The one part of /api/config the add-ons' list needs: which are on.
 private struct AddonPagesConfig: Decodable, Sendable {
     struct Addon: Decodable, Sendable {
         var id: String

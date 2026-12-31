@@ -12,8 +12,6 @@ final class ComparingTests: XCTestCase {
         var lists: [String: Int64] = [:]
         /// A folder that the owner has locked.
         var locked: String?
-        /// Versions up to 0.26.0 don't say of a folder that it isn't there, and ask about that before they ask whether it's locked.
-        var isOld = false
         /// It's going through its folders at this moment, and whether this account is told.
         var isLooking = false, tells = true
         /// What it says to somebody who opens a file, instead of giving it.
@@ -21,8 +19,8 @@ final class ComparingTests: XCTestCase {
         /// The folder isn't one of this account's.
         var isElsewhere = false
 
-        init(_ files: [String: Int64] = [:], locked: String? = nil, isOld: Bool = false) {
-            (has, self.locked, self.isOld) = (files, locked, isOld)
+        init(_ files: [String: Int64] = [:], locked: String? = nil) {
+            (has, self.locked) = (files, locked)
             lists = files.filter { !isLocked($0.key) }
         }
 
@@ -44,7 +42,7 @@ final class ComparingTests: XCTestCase {
             let inIt = files.enumerated().filter { Upkeep.folder($0.element) == folder && !isLocked(folder) }.compactMap { n, path in
                 lists[path].map { #"{"id": \#(n), "path": "\#(path)", "name": "\#(Upkeep.name(path))", "size": \#($0)}"# }
             }
-            let missing = !isOld && (isLocked(folder) || (folders.isEmpty && inIt.isEmpty && !isThere(folder))) ? #", "missing": true"# : ""
+            let missing = isLocked(folder) || (folders.isEmpty && inIt.isEmpty && !isThere(folder)) ? #", "missing": true"# : ""
             return #"{"path": "\#(folder)", "folders": [\#(folders.joined(separator: ", "))], "files": [\#(inIt.joined(separator: ", "))]\#(missing)}"#
         }
 
@@ -58,7 +56,7 @@ final class ComparingTests: XCTestCase {
         /// What it says when files are to go to a folder.
         func move(to folder: String) -> (status: Int, text: String) {
             let isIn = isThere(folder), shut = (400, #"{"detail": "That's in a locked folder"}"#)
-            if !isOld, isLocked(folder) { return shut }
+            if isLocked(folder) { return shut }
             if !isIn { return (400, #"{"detail": "Move into an existing folder"}"#) }
             return isLocked(folder) ? shut : (200, #"{"moved": 0, "errors": []}"#)
         }
@@ -154,38 +152,32 @@ final class ComparingTests: XCTestCase {
 
     /// The owner is told of a locked folder. For everybody else it isn't there, so all of it was to be sent again, and was once it was unlocked.
     func testALockedFolderIsNoticedByOtherAccountsToo() async throws {
-        for isOld in [true, false] {
-            for (locked, latest) in [("Photos", "2026/2026-12"), ("Photos/Phone", "2026/2026-12"), ("Photos/Phone/2026", "2026/2026-12"), ("Photos/Phone/2026/2026-12", "2026/2026-12"),
-                                     ("Photos/Phone/2026/2026-11", "2026/2026-11"), ("Photos/Phone/2025", "2025/2025-07"), ("Photos/Phone/2025/2025-07", "2025/2025-07")] {
-                let month = try await PhotoBackup.unlisted(Self.months, on: client(to: NAS(Self.photos, locked: locked, isOld: isOld)))
-                XCTAssertEqual(month, "Photos/Phone/\(latest)", "\(locked) is locked, isOld \(isOld)")
-            }
+        for (locked, latest) in [("Photos", "2026/2026-12"), ("Photos/Phone", "2026/2026-12"), ("Photos/Phone/2026", "2026/2026-12"), ("Photos/Phone/2026/2026-12", "2026/2026-12"),
+                                 ("Photos/Phone/2026/2026-11", "2026/2026-11"), ("Photos/Phone/2025", "2025/2025-07"), ("Photos/Phone/2025/2025-07", "2025/2025-07")] {
+            let month = try await PhotoBackup.unlisted(Self.months, on: client(to: NAS(Self.photos, locked: locked)))
+            XCTAssertEqual(month, "Photos/Phone/\(latest)", "\(locked) is locked")
         }
     }
 
     func testTheListStaysWhileTheFolderIsLocked() async throws {
         let (backup, list) = try backupInUse()
-        for isOld in [true, false] {
-            let nas = client(to: NAS(Self.photos, locked: "Photos/Phone", isOld: isOld))
-            let words = await why { try await backup.compareAgain(on: nas, months: Self.months) }
-            XCTAssertEqual(words, PhotoBackup.CantCompare.unlisted("Photos/Phone/2026/2026-12").errorDescription)
-            XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
-        }
+        let nas = client(to: NAS(Self.photos, locked: "Photos/Phone"))
+        let words = await why { try await backup.compareAgain(on: nas, months: Self.months) }
+        XCTAssertEqual(words, PhotoBackup.CantCompare.unlisted("Photos/Phone/2026/2026-12").errorDescription)
+        XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
     }
 
     /// That's what comparing is for: some of it has gone, or all of it.
     func testWhatIsntThereIsNoReasonToStop() async throws {
-        for isOld in [true, false] {
-            var nas = client(to: NAS(isOld: isOld))
-            var month = try await PhotoBackup.unlisted(Self.months, on: nas)
-            XCTAssertNil(month)
-            XCTAssertEqual(Told.asked.value.filter { $0.hasPrefix("POST") }, ["POST /api/fs/move Photos/Phone/2026", "POST /api/fs/move Photos/Phone/2025"],
-                           "A year that isn't there is asked about once, and not each of its months")
-            nas = client(to: NAS(Self.photos.filter { !$0.key.contains("2026-11") }, isOld: isOld))
-            month = try await PhotoBackup.unlisted(Self.months, on: nas)
-            XCTAssertNil(month)
-            XCTAssertEqual(Told.asked.value.filter { $0.hasPrefix("POST") }, ["POST /api/fs/move Photos/Phone/2026/2026-11"])
-        }
+        var nas = client(to: NAS())
+        var month = try await PhotoBackup.unlisted(Self.months, on: nas)
+        XCTAssertNil(month)
+        XCTAssertEqual(Told.asked.value.filter { $0.hasPrefix("POST") }, ["POST /api/fs/move Photos/Phone/2026", "POST /api/fs/move Photos/Phone/2025"],
+                       "A year that isn't there is asked about once, and not each of its months")
+        nas = client(to: NAS(Self.photos.filter { !$0.key.contains("2026-11") }))
+        month = try await PhotoBackup.unlisted(Self.months, on: nas)
+        XCTAssertNil(month)
+        XCTAssertEqual(Told.asked.value.filter { $0.hasPrefix("POST") }, ["POST /api/fs/move Photos/Phone/2026/2026-11"])
     }
 
     // While Nasby goes through its folders
@@ -193,18 +185,17 @@ final class ComparingTests: XCTestCase {
     /// It lists what it has come to so far, so a month can have a part of its photos. The rest of them were sent a second time.
     func testNothingIsComparedWhileNasbyIsLooking() async throws {
         let (backup, list) = try backupInUse()
-        for isOld in [true, false] {
-            var nas = NAS(Self.photos, isOld: isOld)
-            nas.lists["Photos/Phone/2025/2025-07/a.heic"] = nil
-            nas.has["Photos/Phone/2025/2025-07/a.heic"] = nil
-            nas.isLooking = true
-            let there = client(to: nas), words = await why { try await backup.compareAgain(on: there, months: Self.months) }
-            XCTAssertEqual(words, "Nasby is looking through its folders right now, and may not list everything that's there yet. Photos that are there could be sent twice, "
-                           + "so nothing was changed. Try again in a few minutes.")
-            XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
-            XCTAssertEqual(Told.asked.value.last, "GET /api/stats", "Asked last: what's listed by then may have been a part. And an old one looks again when it's asked about a folder")
-        }
-        let there = client(to: NAS(Self.photos)), words = await why { try await backup.compareAgain(on: there, months: Self.months) }
+        var nas = NAS(Self.photos)
+        nas.lists["Photos/Phone/2025/2025-07/a.heic"] = nil
+        nas.has["Photos/Phone/2025/2025-07/a.heic"] = nil
+        nas.isLooking = true
+        var there = client(to: nas), words = await why { try await backup.compareAgain(on: there, months: Self.months) }
+        XCTAssertEqual(words, "Nasby is looking through its folders right now, and may not list everything that's there yet. Photos that are there could be sent twice, "
+                       + "so nothing was changed. Try again in a few minutes.")
+        XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
+        XCTAssertEqual(Told.asked.value.last, "GET /api/stats", "Asked last: what's listed by then may have been a part")
+        there = client(to: NAS(Self.photos))
+        words = await why { try await backup.compareAgain(on: there, months: Self.months) }
         XCTAssertNil(words, "It's done")
         XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), "")
     }
@@ -233,31 +224,29 @@ final class ComparingTests: XCTestCase {
     /// Nasby lists them until it has looked through its folders again. They counted as sent, and never were again.
     func testAPhotoThatWasDeletedOutsideNasbyIsntTakenForThere() async throws {
         let month = "Photos/Phone/2026/2026-12"
-        for isOld in [true, false] {
-            var nas = NAS(["\(month)/c.heic": 30, "\(month)/c (2).heic": 31, "\(month)/c (3).heic": 30, "\(month)/tiny.png": 1], isOld: isOld)
-            var there = try await isThere("c.heic", 30, on: nas)
-            XCTAssertTrue(there)
-            XCTAssertEqual(Told.asked.value.count, 1, "one that's there is enough")
-            XCTAssertTrue(Told.asked.value.allSatisfy { $0.hasSuffix("bytes=1-1") }, "a byte of it is enough: \(Told.asked.value)")
-            nas.has["\(month)/c.heic"] = nil
-            there = try await isThere("c.heic", 30, on: nas)
-            XCTAssertTrue(there, "it's there under another number")
-            nas.has["\(month)/c (3).heic"] = nil
-            there = try await isThere("c.heic", 30, on: nas)
-            XCTAssertFalse(there)
-            there = try await isThere("c.heic", 31, on: nas)
-            XCTAssertTrue(there, "the other photo of that name")
-            nas.has["\(month)/c (2).heic"] = 32
-            there = try await isThere("c.heic", 31, on: nas)
-            XCTAssertFalse(there, "somebody has put another one in its place")
-            there = try await isThere("tiny.png", 1, on: nas)
-            XCTAssertTrue(there)
-            there = try await isThere("d.heic", 30, on: nas)
-            XCTAssertFalse(there)
-            XCTAssertEqual(Told.asked.value, [], "it isn't listed, so there's nothing to ask about")
-        }
+        var nas = NAS(["\(month)/c.heic": 30, "\(month)/c (2).heic": 31, "\(month)/c (3).heic": 30, "\(month)/tiny.png": 1])
+        var there = try await isThere("c.heic", 30, on: nas)
+        XCTAssertTrue(there)
+        XCTAssertEqual(Told.asked.value.count, 1, "one that's there is enough")
+        XCTAssertTrue(Told.asked.value.allSatisfy { $0.hasSuffix("bytes=1-1") }, "a byte of it is enough: \(Told.asked.value)")
+        nas.has["\(month)/c.heic"] = nil
+        there = try await isThere("c.heic", 30, on: nas)
+        XCTAssertTrue(there, "it's there under another number")
+        nas.has["\(month)/c (3).heic"] = nil
+        there = try await isThere("c.heic", 30, on: nas)
+        XCTAssertFalse(there)
+        there = try await isThere("c.heic", 31, on: nas)
+        XCTAssertTrue(there, "the other photo of that name")
+        nas.has["\(month)/c (2).heic"] = 32
+        there = try await isThere("c.heic", 31, on: nas)
+        XCTAssertFalse(there, "somebody has put another one in its place")
+        there = try await isThere("tiny.png", 1, on: nas)
+        XCTAssertTrue(there)
+        there = try await isThere("d.heic", 30, on: nas)
+        XCTAssertFalse(there)
+        XCTAssertEqual(Told.asked.value, [], "it isn't listed, so there's nothing to ask about")
         // Just sent: the NAS has said so
-        let there = try await PhotoBackup.isThere([.init(size: 30)], on: client(to: NAS()))
+        there = try await PhotoBackup.isThere([.init(size: 30)], on: client(to: NAS()))
         XCTAssertTrue(there)
         XCTAssertEqual(Told.asked.value, [])
     }
@@ -286,29 +275,27 @@ final class ComparingTests: XCTestCase {
     /// Nasby goes on listing what's on a drive that isn't connected. None of it is to be sent to the empty folder that the drive has left.
     func testPhotosOnADriveThatIsntConnectedArentSentAgain() async throws {
         let (backup, list) = try backupInUse()
-        for isOld in [true, false] {
-            var nas = NAS(Self.photos, isOld: isOld)
-            var isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
-            XCTAssertFalse(isAway)
-            nas.has["Photos/Phone/2026/2026-12/c.heic"] = nil
-            nas.has["Photos/Phone/2026/2026-11/b.heic"] = nil
-            isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
-            XCTAssertFalse(isAway, "somebody has deleted a year")
-            nas.has = [:]
-            isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
-            XCTAssertTrue(isAway)
+        var nas = NAS(Self.photos)
+        var isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
+        XCTAssertFalse(isAway)
+        nas.has["Photos/Phone/2026/2026-12/c.heic"] = nil
+        nas.has["Photos/Phone/2026/2026-11/b.heic"] = nil
+        isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
+        XCTAssertFalse(isAway, "somebody has deleted a year")
+        nas.has = [:]
+        isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
+        XCTAssertTrue(isAway)
 
-            let there = client(to: nas), words = await why { try await backup.compareAgain(on: there, months: Self.months) }
-            XCTAssertEqual(words, "Nasby lists photos in Photos/Phone, but none of them are there right now. They may be on a drive that isn't connected. They could be sent twice, "
-                           + "so nothing was changed. If they were deleted, try again once Nasby has looked through its folders.")
-            XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
-            nas.isElsewhere = true
-            isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
-            XCTAssertFalse(isAway, "it isn't for this account to know")
-            (nas.lists, nas.isElsewhere) = ([:], false)
-            isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
-            XCTAssertFalse(isAway, "Nasby has looked by now, and lists nothing")
-        }
+        let there = client(to: nas), words = await why { try await backup.compareAgain(on: there, months: Self.months) }
+        XCTAssertEqual(words, "Nasby lists photos in Photos/Phone, but none of them are there right now. They may be on a drive that isn't connected. They could be sent twice, "
+                       + "so nothing was changed. If they were deleted, try again once Nasby has looked through its folders.")
+        XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), Self.sent)
+        nas.isElsewhere = true
+        isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
+        XCTAssertFalse(isAway, "it isn't for this account to know")
+        (nas.lists, nas.isElsewhere) = ([:], false)
+        isAway = try await PhotoBackup.isAway("Photos/Phone", on: client(to: nas))
+        XCTAssertFalse(isAway, "Nasby has looked by now, and lists nothing")
     }
 
     /// The NAS gives the second one a number. The first one stays in the list of what's there, or it would be sent again.

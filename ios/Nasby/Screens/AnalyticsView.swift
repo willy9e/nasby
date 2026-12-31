@@ -11,8 +11,6 @@ struct AnalyticsView: View {
     /// What was just asked for, in the web app's words, until the measuring it started is over.
     @State private var said: String?
     @State private var allLargest = false
-    /// A search shows the installers, see `NasbyClient.findsInstallers`.
-    @State private var findsInstallers = false
     @AccountOption("analytics.hidden") private var hidden: [String]
     @Environment(Router.self) private var router: Router?
 
@@ -346,10 +344,9 @@ struct AnalyticsView: View {
         var id: String { title }
     }
 
-    /// The web app's six ideas, less the ones that would free nothing, the biggest first. `finds` is that a
-    /// search shows the installers: then it leads there, and otherwise to the old ones among them, which are
-    /// listed where they can go. `bins` is that there's a page of what's in the recycle folders.
-    nonisolated static func ideas(_ a: Insight.Analytics, finds: Bool = false, bins: Bool = false) -> [Idea] {
+    /// The web app's six ideas, less the ones that would free nothing, the biggest first. `bins` is that there's a
+    /// page of what's in the recycle folders.
+    nonisolated static func ideas(_ a: Insight.Analytics, bins: Bool = false) -> [Idea] {
         let c = a.index.cleanup
         func count(_ sum: Insight.Analytics.Sum?, _ one: String, _ many: String) -> String { Upkeep.count(sum?.count ?? 0, one, many) }
         return [
@@ -358,8 +355,7 @@ struct AnalyticsView: View {
             Idea(bytes: a.volume?.recycle?.whole ?? 0, title: "Recycle bin", note: "Files deleted over the network but still taking space",
                  page: bins ? ("See what's in it", Self.bins) : nil),
             Idea(bytes: c?.installers?.size ?? 0, title: "Installers and disk images", note: count(c?.installers, ".dmg, .exe, .iso or similar file", ".dmg, .exe, .iso and similar files"),
-                 search: finds ? FullSearch(saved: ["ext": Insight.installers, "sort": "largest"]) : nil,
-                 page: finds ? nil : ("Show the old ones", Page.cleanup.route)),
+                 search: FullSearch(saved: ["ext": Insight.installers, "sort": "largest"])),
             Idea(bytes: c?.bigVideos?.size ?? 0, title: "Large videos (over 1 GB)", note: count(c?.bigVideos, "video", "videos"),
                  search: FullSearch(saved: ["kind": "video", "size_min": "1024", "sort": "largest"])),
             Idea(bytes: c?.old?.size ?? 0, title: "Not changed in 5+ years", note: "\(count(c?.old, "file: a good candidate", "files: good candidates")) for an archive drive",
@@ -377,7 +373,7 @@ struct AnalyticsView: View {
 
     @ViewBuilder
     private func cleanup(_ a: Insight.Analytics) -> some View {
-        let ideas = Self.ideas(a, finds: findsInstallers, bins: looksIntoBins)
+        let ideas = Self.ideas(a, bins: looksIntoBins)
         if !ideas.isEmpty {
             TitledCard(title: "Where you could free space") {
                 Insight.Note("Nothing is deleted from here; this just points the way.")
@@ -601,15 +597,7 @@ struct AnalyticsView: View {
     }
 
     private func load() async {
-        await session.load($analytics) { c in
-            var a = try await c.analytics()
-            // An Nasby that doesn't put the forecast in this answer may still have it on its own
-            if a.forecast == nil { a.forecast = try? await c.storageForecast() }
-            return a
-        }
+        await session.load($analytics) { try await $0.analytics() }
         if analytics.value?.running != true { said = nil }
-        if !findsInstallers, analytics.value?.index.cleanup?.installers?.count ?? 0 > 0, let client = session.client {
-            findsInstallers = (try? await client.findsInstallers()) ?? false
-        }
     }
 }

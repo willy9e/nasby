@@ -33,7 +33,7 @@ extension Me {
         guard let slash = path.lastIndex(of: "/") else { return powers }
         // A private folder is called after its account, and nobody can change that here (files._not_a_home). The app can't tell which
         // those are: by the owner, who has none, all are offered another name, and by an Admin nothing that's beside their own.
-        let isBesideTheirs = hasSwitches && String(path[..<slash]).onDisk == homes?.onDisk
+        let isBesideTheirs = String(path[..<slash]).onDisk == homes?.onDisk
         if !isBesideTheirs, !keepsItsName(locked: locked), mayTakeFolder(path, .organize) { powers.insert(.allowsRenaming) }
         if mayTakeFolder(path, .delete) { powers.insert(.allowsDeleting) }
         return powers
@@ -41,7 +41,7 @@ extension Me {
 
     /// Whether the app can't tell what a folder is to an account that's kept to some: on the way to one of those, or shared with it
     /// by somebody. The NAS lists the two alike, and says which it is when it's asked (`FoldersShared`).
-    func isUnsure(of path: String, locked: Bool?) -> Bool { hasSwitches && isLimited && locked == nil && !isAmongItsFolders(path) }
+    func isUnsure(of path: String, locked: Bool?) -> Bool { isLimited && locked == nil && !isAmongItsFolders(path) }
 
     /// Whether a new folder in this one has to have its name before the NAS makes it (`FoldersUnnamed`). Files makes "untitled folder"
     /// first and lets somebody type then: where it offers no other name for one, it would be called that for good.

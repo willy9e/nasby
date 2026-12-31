@@ -123,8 +123,7 @@ struct MapView: View {
                 ForEach(MapLook.allCases.filter { $0 != .dark || $0 == look || scheme == .light }) { Text($0.title).tag($0) }
             }
             Toggle("Group nearby pins", isOn: $together)
-            // An older NAS has no such page to change
-            if config?.ui != nil {
+            if config != nil {
                 Section { Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("map")) } }
             }
         } label: {
@@ -293,27 +292,19 @@ extension [MapPin] {
     }
 }
 
-/// What was done lately with what's on the map. An older NAS sends its files as they were for up to five
-/// minutes, whatever becomes of them, and of Immich's pictures it never says which are marked: the next answer
-/// would put back what's in the Trash, and show what has just been blurred. So each answer is put right with this.
+/// What was done lately with what's on the map. The next answer can still be from before it: the NAS keeps
+/// Immich's pins for a while, and one may be on its way. So each answer is put right with this.
 struct MapNews {
     private var heard: [(news: ShotDeeds.News, at: Date)] = []
     var isEmpty: Bool { heard.isEmpty }
 
-    /// Those five minutes, and what an answer may be on its way.
+    /// How long what was done is held against the NAS's answers.
     private static let most: TimeInterval = 7 * 60
 
     mutating func hear(_ news: ShotDeeds.News, at: Date = .now) { heard.append((news, at)) }
 
     func puttingRight(_ pins: [MapPin], _ mode: SensitiveMode, now: Date = .now) -> [MapPin] {
-        heard.reduce(pins) { pins, one in
-            if now.timeIntervalSince(one.at) < Self.most { return pins.after(one.news, mode) }
-            // The NAS knows by now, but for the marks on Immich's own
-            guard case .marked = one.news.what else { return pins }
-            var news = one.news
-            news.ids = news.ids.filter { $0.hasPrefix("i") }
-            return pins.after(news, mode)
-        }
+        heard.reduce(pins) { pins, one in now.timeIntervalSince(one.at) < Self.most ? pins.after(one.news, mode) : pins }
     }
 }
 

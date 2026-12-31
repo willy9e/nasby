@@ -243,7 +243,7 @@ final class ServerTests: XCTestCase {
             await Self.forget(tag, on: owner)
             for account in (try? await owner.accounts()) ?? [] where account.name == "editor-\(tag)" { try? await owner.deleteAccount(account.id) }
         }
-        try await owner.addAccount(name: "editor-\(tag)", password: secret, role: "editor", folders: [])
+        _ = try await owner.addAccount(["name": .s("editor-\(tag)"), "password": .s(secret), "role": "editor", "folders": .strings([])])
         let other = NasbyClient(base: Self.base)
         try await other.login(password: secret, name: "editor-\(tag)")
         var way = try await other.way(into: made)
@@ -379,10 +379,10 @@ final class ServerTests: XCTestCase {
         XCTAssertTrue(s.sessions.contains { $0.current })
 
         let name = "ios-\(Int.random(in: 1000...9999))"
-        try await c.addAccount(name: name, password: "Violet-Kettle-91-Lantern", role: "viewer", folders: ["Documents"])
+        _ = try await c.addAccount(["name": .s(name), "password": .s("Violet-Kettle-91-Lantern"), "role": "viewer", "folders": .strings(["Documents"])])
         let made = try await c.accounts().first { $0.name == name }
         let account = try XCTUnwrap(made)
-        // Kept to a folder it only looks, whatever it's said to be, and from 0.27.0 the NAS answers so. So it may see everything now
+        // Kept to a folder it only looks, whatever it's said to be, and the NAS answers so. So it may see everything now
         try await c.editAccount(account.id, ["role": "editor", "folders": .strings([]), "disabled": true])
         let edited = try await c.accounts().first { $0.id == account.id }
         XCTAssertEqual(edited?.role, "editor")
@@ -623,8 +623,8 @@ final class ServerTests: XCTestCase {
         let owner = try await client()
         let tag = Int.random(in: 1000...9999)
         let secret = "Aa1-\(UUID().uuidString)"                 // made up, for two made-up accounts
-        try await owner.addAccount(name: "guest-\(tag)", password: secret, role: "editor", folders: ["Documents"])
-        try await owner.addAccount(name: "viewer-\(tag)", password: secret, role: "viewer", folders: [])
+        _ = try await owner.addAccount(["name": .s("guest-\(tag)"), "password": .s(secret), "role": "editor", "folders": .strings(["Documents"])])
+        _ = try await owner.addAccount(["name": .s("viewer-\(tag)"), "password": .s(secret), "role": "viewer", "folders": .strings([])])
         let made = try await owner.accounts().filter { $0.name.hasSuffix("-\(tag)") }
         addTeardownBlock {
             for account in made { try? await owner.deleteAccount(account.id) }
@@ -647,13 +647,10 @@ final class ServerTests: XCTestCase {
         let kept = try await guest.config().me
         XCTAssertTrue(kept.isLimited)
         XCTAssertFalse(kept.may(.organize))
-        // With switches everybody has the Trash, for what they may put back
-        XCTAssertEqual(Set(Page.allCases.filter { $0.isOpen(to: kept) }).subtracting(kept.hasSwitches ? [.trash] : []),
-                       [.files, .library, .albums, .shared, .offline, .settings, .menu])
-        if kept.hasSwitches {
-            XCTAssertTrue(Page.trash.isOpen(to: kept))
-            _ = try await guest.trash()
-        }
+        // Everybody has the Trash, for what they may put back
+        XCTAssertEqual(Set(Page.allCases.filter { $0.isOpen(to: kept) }),
+                       [.files, .library, .albums, .shared, .offline, .settings, .menu, .trash])
+        _ = try await guest.trash()
         _ = try await guest.recent(limit: 3)                    // all Home has to have
         _ = try await guest.browse("")
         _ = try await guest.library()
@@ -712,10 +709,8 @@ final class ServerTests: XCTestCase {
     }
 
     /// One's own account, for somebody who isn't the owner: who they are, where they're signed in, and a new password that leaves this iPhone in.
-    /// On a NAS with switches only, as the next one.
     func testOnesOwnAccount() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         // Made up, for a made-up account
         let name = "guest-\(Int.random(in: 1000...9999))", secret = "Aa1-\(UUID().uuidString)", next = "Bb2-\(UUID().uuidString)"
         addTeardownBlock {
@@ -762,16 +757,15 @@ final class ServerTests: XCTestCase {
         let again = try await signedIn(with: next), sameKey = try await again.me().key
         XCTAssertEqual(sameKey, me.key)
         do {
-            _ = try await phone.twoStepStart(password: next, for: me)
+            _ = try await phone.twoStepStart(password: next)
             XCTFail("Two-step sign-in is for whoever runs Nasby")
         } catch APIError.notAllowed {}
         for c in [again, phone] { await c.logout() }
     }
 
-    /// Somebody's account as the owner's app makes it, changes it and takes it away again, with what it sends for that. On a NAS with switches only.
+    /// Somebody's account as the owner's app makes it, changes it and takes it away again, with what it sends for that.
     func testSomebodyElsesAccount() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let tag = Int.random(in: 1000...9999), name = "helper-\(tag)", later = "assistant-\(tag)", secret = "Aa1-\(UUID().uuidString)", next = "Bb2-\(UUID().uuidString)"
         addTeardownBlock {
             for account in try await owner.accounts() where [name, later].contains(account.name) { try await owner.deleteAccount(account.id) }
@@ -855,7 +849,6 @@ final class ServerTests: XCTestCase {
     func testAnAdminsTwoStepSignIn() async throws {
         let owner = try await client()
         let owners = try await owner.config().me
-        guard owners.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let name = "admin-\(Int.random(in: 1000...9999))", secret = "Aa1-\(UUID().uuidString)"      // made up, for a made-up account
         addTeardownBlock {
             for account in try await owner.accounts() where account.name == name { try await owner.deleteAccount(account.id) }
@@ -868,17 +861,17 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(me.twofa, false)
 
         do {
-            _ = try await admin.twoStepNewCodes(password: secret, for: me)
+            _ = try await admin.twoStepNewCodes(password: secret)
             XCTFail("There are none to replace")
         } catch { XCTAssertEqual(error.localizedDescription, "Two-step sign-in is off") }
-        let setup = try await admin.twoStepStart(password: secret, for: me)
-        var isOn = try await admin.twoStepIsOn(for: me)
+        let setup = try await admin.twoStepStart(password: secret)
+        var isOn = try await admin.twoStepIsOn()
         XCTAssertFalse(isOn, "Not before the code")
-        let codes = try await admin.twoStepConfirm(code: Self.code(for: setup.secret), for: me).recoveryCodes
+        let codes = try await admin.twoStepConfirm(code: Self.code(for: setup.secret)).recoveryCodes
         XCTAssertGreaterThan(codes.count, 1)
-        isOn = try await admin.twoStepIsOn(for: me)
+        isOn = try await admin.twoStepIsOn()
         XCTAssertTrue(isOn)
-        let more = try await admin.twoStepNewCodes(password: secret, for: me).recoveryCodes
+        let more = try await admin.twoStepNewCodes(password: secret).recoveryCodes
         XCTAssertTrue(Set(more).isDisjoint(with: codes))
 
         let next = NasbyClient(base: Self.base)
@@ -888,8 +881,8 @@ final class ServerTests: XCTestCase {
         } catch APIError.needsCode {}
         try await next.login(password: secret, name: name, code: more.first)
         await next.logout()
-        try await admin.twoStepOff(password: secret, for: me)
-        isOn = try await admin.twoStepIsOn(for: me)
+        try await admin.twoStepOff(password: secret)
+        isOn = try await admin.twoStepIsOn()
         XCTAssertFalse(isOn)
         let after = try await owner.me()
         XCTAssertEqual(after, owners, "It's their own")
@@ -907,10 +900,9 @@ final class ServerTests: XCTestCase {
     }
 
     /// An Admin's pages ask for nothing that the NAS keeps for its owner (rights.py), and what they leave out is what
-    /// it refuses. On a NAS with switches only.
+    /// it refuses.
     func testAnAdminsPagesGetWhatTheyAskFor() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let tag = Int.random(in: 1000...9999), secret = "Aa1-\(UUID().uuidString)"      // made up, for two made-up accounts
         let name = "admin-\(tag)", other = "viewer-\(tag)"
         for (who, level) in [(name, "admin"), (other, "viewer")] {
@@ -966,7 +958,7 @@ final class ServerTests: XCTestCase {
         _ = try await admin.holdOnChanges()
         _ = try await admin.trash()
         _ = try await admin.appsInFull()
-        let _: ImportView.Answer = try await admin.get("/api/import")
+        let _: Insight.ImportState = try await admin.get("/api/import")
 
         func refused(_ what: String, _ ask: () async throws -> Void) async {
             do {
@@ -1027,7 +1019,6 @@ final class ServerTests: XCTestCase {
     /// What the share sheet sends goes there as well.
     func testPhotosOfSomebodyWhoIsKeptToSomeFolders() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let tag = "photos\(Int.random(in: 100_000...999_999))", secret = "Aa1-\(UUID().uuidString)"      // made up, for made-up accounts
         let house = "House \(tag)", below = "Empty folder/Kept \(tag)"
         addTeardownBlock {
@@ -1078,7 +1069,6 @@ final class ServerTests: XCTestCase {
     /// their own is there however deep it lies.
     func testTheFoldersThatSomebodyKeptToSomeCanFind() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let tag = "find\(Int.random(in: 100_000...999_999))", house = "House \(tag)", below = "Empty folder/Kept \(tag)"
         for path in [house, "\(house)/Homework", "\(house)/Homework/Math", below] {
             try await owner.newFolder(in: Upkeep.folder(path), name: Upkeep.name(path))
@@ -1095,13 +1085,12 @@ final class ServerTests: XCTestCase {
     /// A PDF among the books, for somebody who is kept to the folder it's in: the NAS draws its pages for the reader, and keeps their place in it.
     func testAPdfIsReadBySomebodyKeptToItsFolder() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let them = try await somebody(keptTo: ["Books"], [], tag: "reads\(Int.random(in: 100_000...999_999))", by: owner)
         let me = try await them.config().me, books = try await them.libraryList("books")
         let guide = try XCTUnwrap(books.items.first { $0.title == "Field Guide to Tides" })
         var book = try await them.libraryOne("books", id: guide.id)
         let file = try XCTUnwrap(book.files.first)
-        XCTAssertTrue(me.isLimited && LibraryOneView.reads(file, for: me))
+        XCTAssertTrue(me.isLimited && Reading.reads(file))
         let pages = try await them.pdfPages(file.id), drawn = try await them.data(them.pdfPageURL(file.id, page: 0, width: 300))
         XCTAssertGreaterThan(pages.pages.count, 0)
         XCTAssertEqual(UIImage(data: drawn)?.size.width, 300)
@@ -1112,10 +1101,9 @@ final class ServerTests: XCTestCase {
     }
 
     /// What Apple's Files app offers an account (Me.filesPowers), and what the NAS then does: whatever is offered works. What isn't
-    /// is turned down, but for the moves in `less`, which the NAS would do. On a NAS with switches only.
+    /// is turned down, but for the moves in `less`, which the NAS would do.
     func testFilesOffersWhatTheNASThenDoes() async throws {
         let owner = try await client()
-        guard try await owner.config().me.hasSwitches else { throw XCTSkip("This NAS has no switches") }
         let tag = "files\(Int.random(in: 100_000...999_999))", secret = "Aa1-\(UUID().uuidString)"      // made up, for made-up accounts
         addTeardownBlock {
             for account in try await owner.accounts() where account.name.hasSuffix(tag) { try await owner.deleteAccount(account.id) }

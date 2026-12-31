@@ -10,8 +10,6 @@ final class Pictures {
     private var emptied = 0
     private var hiding = false
     private var lines = [Task<Void, Never>?](repeating: nil, count: 6)
-    /// How many of those lines the NAS can take.
-    private var atOnce = 1
     private var turn = 0
     /// The timeline's small pictures, kept between starts. Another only in the tests.
     var kept = KeptThumbs()
@@ -27,18 +25,15 @@ final class Pictures {
         self.hiding = hiding
     }
 
-    /// Before 0.23.9 two PDF pictures at once can stop the whole NAS's web page. From then on they needn't
-    /// wait in one line, but still in a few: over https nothing else keeps a long list from asking for all at once.
-    func drawsSideBySide(_ can: Bool) { atOnce = can ? lines.count : 1 }
-
-    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns. `keep` is for the timeline's:
+    /// `oneAtATime` is for thumbnails Nasby draws from a document: they take turns in a few lines, for over https
+    /// nothing else keeps a long list from asking for all at once. `keep` is for the timeline's:
     /// true and it's kept between starts, false and it's taken from what's kept (it's marked sensitive now).
     func image(_ url: URL, from client: NasbyClient, oneAtATime: Bool = false, keep: Bool? = nil) async -> UIImage? {
         if keep == false { kept.forget(url) }
         if let hit = cached(url) { return hit }
         guard oneAtATime else { return await fetch(url, from: client, keep: keep) }
         turn += 1
-        let lane = turn % atOnce
+        let lane = turn % lines.count
         let before = lines[lane]
         // A cover scrolled past while it waited in line isn't asked for, so what's on the screen has
         // its turn. One that was asked for runs its course: the NAS draws on, whoever still listens.
@@ -383,7 +378,7 @@ final class Formats: @unchecked Sendable {
         if next != choice { choice = next }
     }
 
-    /// The NAS only keeps three letters, but an older one, or none, says nothing.
+    /// The NAS only keeps three letters. Where it hasn't said, it's dollars.
     static func currency(from code: String?) -> String {
         let code = (code ?? "").trimmingCharacters(in: .whitespaces).uppercased()
         return code.count == 3 && code.allSatisfy(\.isLetter) ? code : "USD"

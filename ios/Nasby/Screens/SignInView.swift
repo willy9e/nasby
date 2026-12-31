@@ -9,7 +9,7 @@ struct SignInView: View {
     /// What the name field is called, and what stands under it. At a NAS that doesn't say whether its owner has a name, or hasn't
     /// answered yet, that's what it always was.
     nonisolated static func nameField(at auth: AuthState?) -> (label: String, hint: String?) {
-        auth?.named == nil ? ("Name (leave empty if you're the owner)", nil) : ("Name", "The owner can leave this empty.")
+        auth == nil ? ("Name (leave empty if you're the owner)", nil) : ("Name", "The owner can leave this empty.")
     }
 
     var body: some View {

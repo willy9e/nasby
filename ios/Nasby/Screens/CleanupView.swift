@@ -117,24 +117,20 @@ struct CleanupView: View {
         ForEach(Tidy.Snag.allCases.filter { outcome.held[$0] != nil }, id: \.self) { why in
             let n = outcome.held[why]?.count ?? 0
             Upkeep.Notice(icon: "info.circle", title: n == 1 ? "1 wasn't moved" : "\(n.formatted()) weren't moved",
-                          text: Self.words(for: why, many: n > 1, options: Tidy.Choices(session.config)))
+                          text: Self.words(for: why, many: n > 1))
                 .accessibilityIdentifier("cleanupPassed")
         }
     }
 
     /// Why files that were ticked are still where they were.
-    nonisolated static func words(for why: Tidy.Snag, many: Bool, options: Tidy.Choices) -> String {
+    nonisolated static func words(for why: Tidy.Snag, many: Bool) -> String {
         switch why {
         case .gone: return many ? "With the others gone they're the ones to keep, or they have gone already."
                                 : "With the others gone it's the one to keep, or it has gone already."
         case .changed: return many ? "They have changed since Nasby last read them." : "It has changed since Nasby last read it."
         case .hidden: return "This account hides what's marked sensitive, so it couldn't be checked that one stays."
         case .damaged: return "The bit-rot check found the \(many ? "ones" : "one") to keep changed without being saved, a sign of damage."
-        case .unsure:
-            // The plan has the usual options, whatever this account's are
-            let usual = options.strict == Tidy.Choices().strict && options.exclude.isEmpty
-            return "It couldn't be checked that another photo like \(many ? "them" : "it") stays."
-                + (usual ? "" : " This page goes by “Normal” for similar photos and leaves no folder out, whatever your Options say.")
+        case .unsure: return "It couldn't be checked that another photo like \(many ? "them" : "it") stays."
         }
     }
 
@@ -194,9 +190,8 @@ struct CleanupView: View {
         Task {
             await Tidy.Underway.shared.during("Moving \(Upkeep.count(files.count, "file", "files")) to the Trash…", by: page, on: session.client) {
                 var done: CleanupOutcome?
-                let options = Tidy.Choices(session.config)
                 let failed = await session.attempt {
-                    let (outcome, trouble) = await $0.cleanUp(files.map(\.id), ticked: picked, loose: options.strict == "loose", leavesOut: !options.exclude.isEmpty)
+                    let (outcome, trouble) = await $0.cleanUp(files.map(\.id), ticked: picked)
                     done = outcome
                     if let trouble { throw trouble }
                 }

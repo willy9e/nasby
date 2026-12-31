@@ -24,7 +24,6 @@ final class Session {
             Formats.shared.follow(config)
             Prefs.shared.follow(config)
             Pictures.shared.follow(hiding: config?.sensitiveMode == .hide)
-            Pictures.shared.drawsSideBySide(config?.isAtLeast("0.23.9") == true)
             Offline.shared.belong(to: config?.me, by: client?.token)
             MusicPlayer.shared.picksUp = config?.option("music.resume")?.flag ?? true
             MusicPlayer.shared.sensitives = config?.sensitiveMode ?? .blur
@@ -53,6 +52,8 @@ final class Session {
         }
     }
     private(set) var auth: AuthState?
+    /// The NAS answered, and runs a Nasby that's older than the app works with.
+    private(set) var isTooOld = false
 
     /// The pictures kept between starts are one account's on one NAS. When that account may see other things than
     /// before, none of them stays.
@@ -192,11 +193,16 @@ final class Session {
         await check()
     }
 
-    /// Throws unless it's a Nasby that answers at the app's address. It's asked without the sign-in: on another
+    /// Throws unless it's a Nasby the app works with that answers at the app's address. It's asked without the sign-in: on another
     /// network the same address can be somebody else's. When it sends on to https, the app goes on there from now
     /// on. `c`, the app's client, stays that, for a page may be about to ask it something.
     func find(_ c: NasbyClient, within seconds: Double) async throws {
-        let old = c.base, new = try await Self.within(seconds) { try await c.answeringAddress() }
+        let old = c.base, new: URL
+        do { new = try await Self.within(seconds) { try await c.usableAddress() } } catch {
+            if client === c { isTooOld = error as? APIError == .tooOld }
+            throw error
+        }
+        if client === c { isTooOld = false }
         // Two pages can look at the same time: the first has moved it for both
         guard new != old, c.base == old, client === c else { return }
         carry(from: old, to: new)
@@ -391,7 +397,7 @@ final class Session {
         }
         guard let old = client, let token = old.token else { return try await connect(to: text, despite: agreed) }
         let c = reach(url, token)
-        c.goOn(at: try await Self.within(10) { try await c.answeringAddress() })
+        c.goOn(at: try await Self.within(10) { try await c.usableAddress() })
         if Self.isExposed(c.base), !agreed.contains(.inTheClear) { throw Doubt.inTheClear }
         let got: ServerConfig
         do {
@@ -437,7 +443,7 @@ final class Session {
             throw APIError.unreachable("That doesn't look like an address. Try something like 192.168.1.10:8484")
         }
         let c = reach(url, nil)
-        c.goOn(at: try await Self.within(10) { try await c.answeringAddress() })
+        c.goOn(at: try await Self.within(10) { try await c.usableAddress() })
         let state = try await c.authState()
         let last = (defaults.string(forKey: Self.lastKey) ?? defaults.string(forKey: Self.addressKey)).flatMap(URL.init(string:))
         if let last, try await isSame(at: c.base, typed: url, as: last, despite: agreed) { remember(nasID(for: last), for: c.base) }
@@ -707,7 +713,7 @@ final class Session {
     /// it for that account alone, whatever that's called. Nil for everybody else, and where the NAS doesn't say.
     private func former(of me: Me, by client: NasbyClient, at door: NasbyClient) async -> Me? {
         let accounts = "\(nasID(for: door.base)) account "
-        guard me.hasSwitches, !me.owner, let held = store.sending, held.address == door.base, let was = held.whose, was.hasPrefix(accounts), was != account(of: me),
+        guard !me.owner, let held = store.sending, held.address == door.base, let was = held.whose, was.hasPrefix(accounts), was != account(of: me),
               // Another Nasby can have given the same number to somebody else's key
               await door.knows(key: held.key) == true,
               let list = try? await Self.within(8, { try await client.phones() }), list.devices.contains(where: { $0.id == held.keyID }) else { return nil }
@@ -764,7 +770,7 @@ final class Session {
         guard let who = account ?? PhotoBackup.shared.who else {
             return withObservationTracking { _ = config } onChange: { [weak self] in Task { @MainActor in self?.shareSignIn() } }
         }
-        files.show(name: host, for: who, with: .init(address: client.base, token: token, me: config?.me ?? store.account?.me ?? .older(mayEdit: true)))
+        files.show(name: host, for: who, with: .init(address: client.base, token: token, me: config?.me ?? store.account?.me ?? .assumed(mayEdit: true)))
         Uploads.shared.belong(to: who, by: token, with: self)
     }
 
@@ -826,7 +832,7 @@ final class Session {
 
     /// Whether the key will do that this iPhone has for a folder. When the NAS would choose the same one for a new key, it does.
     private func sends(into folder: String, by client: NasbyClient) async -> Bool {
-        guard let me = config?.me, me.hasSwitches else { return true }
+        guard let me = config?.me else { return true }
         // The private folder is what's left to an account that adds nothing anywhere else. If this one does (again), the NAS may
         // have another for it by now, and is asked once
         let isMakeshift = folder.onDisk == me.home?.onDisk && me.may(.add) && saidFor != me.powers
@@ -936,8 +942,8 @@ final class Session {
         set { if newValue != doors { defaults.set(newValue, forKey: Self.doorsKey) } }
     }
 
-    /// The name to fill in at the door. A NAS that doesn't say whether its owner has one keeps the door it always had.
-    var doorName: String? { auth?.named == nil ? nil : atDoor }
+    /// The name to fill in at the door. None until the NAS has said what its door asks for.
+    var doorName: String? { auth == nil ? nil : atDoor }
 
     /// A password was set at `door`, or may have been. That's the owner, who signs in with it next: it goes with the name they've just chosen,
     /// or with none, and beside the name of whoever was here last it would be a wrong one. By now the app may be at another NAS, whose name stays.

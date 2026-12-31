@@ -23,8 +23,8 @@ struct Shot: Identifiable, Hashable {
     var sensitive = false
     /// A Live Photo: Immich's id for its short clip.
     var live: String?
-    /// The same for one in the NAS's own folders: the number of the short video beside it. An older NAS says it
-    /// only on the photo's own page: see `LivePlayer.learn`.
+    /// The same for one in the NAS's own folders: the number of the short video beside it. Where a list doesn't
+    /// say, the photo's own page does: see `LivePlayer.learn`.
     var liveFile: Int?
     /// The same for two copies of one picture, so a copy shows once.
     var checksum: String?
@@ -423,8 +423,7 @@ struct PhotosView: View {
                     }
                     .pickerStyle(.menu)
                 }
-                // An older NAS has no such choice to change
-                if config?.ui != nil {
+                if config != nil {
                     let locked = config?.sensitiveIsLocked == true
                     Section {
                         Picker("Photos with nudity or sexual content", selection: $sensitive) {
@@ -647,11 +646,10 @@ struct PhotosView: View {
     /// What can be picked: all that's loaded of the timeline, or what a search found.
     private var onPage: [Shot] { found ?? shots }
 
-    /// What to do about Immich when it isn't connected: whoever runs Nasby is told where that's done. An older NAS keeps
-    /// the words it had.
+    /// What to do about Immich when it isn't connected: whoever runs Nasby is told where that's done.
     static func notConnected(for me: Me?) -> String {
         let until = "Until then, the pictures in the NAS's own folders can be shown."
-        guard let me, me.hasSwitches else { return "The NAS's owner can connect it. \(until)" }
+        guard let me else { return "The NAS's owner can connect it. \(until)" }
         return me.runsIt ? "Connect it in NAS settings, under Photos & media. \(until)" : "\(Me.whoRuns(for: me).atStart) can connect it. \(until)"
     }
 

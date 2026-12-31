@@ -388,7 +388,7 @@ final class ShotDeeds {
         let all = album.mayTakeOutAll(on: session.config)
         change(shots, "Taking out \(FilesExtra.files(shots.count))…", means: .gone, with: session, tell) { client, ids in
             let before = all ? nil : try await client.albumFacts(album.id).total
-            try await client.takeOut(ids, of: album.id, cover: all ? album.cover : nil)
+            try await client.takeOut(ids, of: album.id)
             // The NAS doesn't say that it left some in
             let after = before == nil ? nil : try? await client.albumFacts(album.id).total
             return FilesExtra.takenOut(ids.count, before: before, after: after)

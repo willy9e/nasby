@@ -25,19 +25,19 @@ enum Volumes {
         /// A new choice is waiting for Nasby to restart.
         var pending: Bool
         /// Why Nasby couldn't be started with it: the last lines of the updater's log. Nil while that hasn't
-        /// been tried, and from an older NAS.
+        /// been tried.
         var error: String?
         /// Added volumes that aren't there right now, by their folder's name.
         var offline: [String]
         /// Added volumes, by their folder's name, whose files are in that folder of the main one here, with no
-        /// drive mounted on it. From Nasby after 0.29.1.
+        /// drive mounted on it.
         var inMain: [String]
-        /// The list came with a backup that was restored, and nothing is applying it. From Nasby after 0.29.1.
+        /// The list came with a backup that was restored, and nothing is applying it.
         var restored: Bool
         /// The folders Nasby leaves out, from the top of the main folder.
         var excludeFolders: [String]
         /// What the last scan left out as programs' own. Nil before the first scan, when leaving them out is
-        /// turned off, and from a NAS before 0.24.0.
+        /// turned off.
         var appFiles: AppFiles?
         /// Nasby's updater, which does that restart, is there.
         var updater: Bool
@@ -102,7 +102,7 @@ enum Volumes {
         /// Where it is from the top of the main folder: for one inside it, the folder to leave out.
         var rel: String?
         /// It's on the list, and another disk than the one that was added is in its place. The NAS leaves that one
-        /// alone until it hears that it's the new one. A newer NAS says it.
+        /// alone until it hears that it's the new one.
         var other: Bool?
 
         var id: String { path }
@@ -125,21 +125,6 @@ enum Volumes {
     static func leavingOut(_ folder: String, from now: [String]) -> [String]? {
         let list = now.filter { !$0.allSatisfy(\.isWhitespace) }
         return isLeftOut(folder, in: list) ? nil : list + [folder]
-    }
-
-    /// What's said in place of what a Nasby from before all this answers with.
-    static let notYet = "Your Nasby doesn't have this yet. It comes with an update."
-
-    /// The NAS doesn't have what was asked of it: it's a Nasby from before that. Its bare "Not
-    /// Found" is the answer to an address nobody made (what's missing behind an address that's there
-    /// has words of its own), and a setting it has never heard of it turns down by the name the
-    /// setting has inside, which is on no page.
-    static func isLacking(_ error: any Error) -> Bool {
-        switch error as? APIError {
-        case .notFound("Not Found"), .notFound(notYet), .server(405, _): true
-        case .server(400, let words): words.hasPrefix("unknown setting ")
-        default: false
-        }
     }
 }
 
@@ -182,7 +167,7 @@ enum CloudDrives {
         /// How many files were new or had changed.
         var copied: Int
         var error: String?
-        /// Its time was up before it was through: the next copy goes on with the rest. A newer NAS says it.
+        /// Its time was up before it was through: the next copy goes on with the rest.
         var more: Bool?
         /// The files of which only a part has come so far, when there's more.
         var part: [String]?
@@ -237,7 +222,7 @@ extension NasbyClient {
 
     /// Every volume on the NAS, and which of them Nasby indexes.
     func volumesLayout() async throws -> Volumes.Layout {
-        try await ifThere { try await self.get("/api/storage") }
+        try await get("/api/storage")
     }
 
     /// Whether the NAS's list at this moment is the one that was `shown`, or is what's `wanted` already.
@@ -252,26 +237,11 @@ extension NasbyClient {
     /// mounted whose place holds another disk now, which is the one to go on with.
     func index(volumes: [Volumes.Choice], newDisk: String? = nil) async throws {
         let list = J.a(volumes.map { .o(["path": .s($0.path), "name": .s($0.name)].merging($0.path == newDisk ? ["other": .b(true)] : [:]) { $1 }) })
-        try await ifThere { try await self.act("/api/storage/drives", ["drives": list], within: 120) }
+        try await act("/api/storage/drives", ["drives": list], within: 120)
     }
 
-    /// The same, with volumes that are on the NAS's list already and that it can't see right now (a drive
-    /// that's unplugged), so that they stay on it. False from a NAS too old for that: it refuses such a
-    /// list whole, before it changes anything, and has to be given one without them.
-    func index(volumes: [Volumes.Choice], keeping away: [Volumes.Choice], newDisk: String? = nil) async throws -> Bool {
-        do {
-            try await index(volumes: volumes + away, newDisk: newDisk)
-            return true
-        } catch APIError.server(status: 400, message: let words) where away.contains(where: { words == "\($0.path) isn't a volume Nasby can add" }) {
-            return false
-        }
-    }
-
-    /// What the NAS sees of its volumes and drives, as text for a bug report. A Nasby can list its
-    /// volumes and still be from before it wrote this: that's said in words, not as "Not Found".
-    func volumesDetails() async throws -> String {
-        try await ifThere { try await self.storageDetails() }
-    }
+    /// What the NAS sees of its volumes and drives, as text for a bug report.
+    func volumesDetails() async throws -> String { try await storageDetails() }
 
     /// The folders at the top of the main folder, which the web app offers to leave out with a tap.
     func topFolders() async throws -> [String] {
@@ -284,64 +254,51 @@ extension NasbyClient {
     /// them at this moment, which may be more than the page knew of. False when it was among them already.
     @discardableResult
     func leaveOut(folder: String) async throws -> Bool {
-        try await ifThere {
-            let now = try await self.nasSettings().values["exclude_folders"]?.list ?? []
-            guard let next = Volumes.leavingOut(folder, from: now) else { return false }
-            _ = try await self.save(settings: ["exclude_folders": .strings(next)])
-            return true
-        }
+        let now = try await nasSettings().values["exclude_folders"]?.list ?? []
+        guard let next = Volumes.leavingOut(folder, from: now) else { return false }
+        _ = try await save(settings: ["exclude_folders": .strings(next)])
+        return true
     }
 
     /// Has a program's folder indexed all the same, from the next scan on: it joins those the NAS has at this moment.
     /// False when it was among them already.
     @discardableResult
     func indexAnyway(folder: String) async throws -> Bool {
-        try await ifThere {
-            let now = try await self.nasSettings().values["app_files_keep"]?.list ?? []
-            guard let next = Volumes.leavingOut(folder, from: now) else { return false }
-            _ = try await self.save(settings: ["app_files_keep": .strings(next)])
-            return true
-        }
+        let now = try await nasSettings().values["app_files_keep"]?.list ?? []
+        guard let next = Volumes.leavingOut(folder, from: now) else { return false }
+        _ = try await save(settings: ["app_files_keep": .strings(next)])
+        return true
     }
 
     // Cloud drives
 
     /// The cloud drives with how each one's last copy went, and whether one is under way.
     func cloudDrives() async throws -> CloudDrives.Standing {
-        try await ifThere { try await self.get("/api/connections") }
+        try await get("/api/connections")
     }
 
     /// Adds one. For OneDrive the NAS asks Microsoft about the token first.
     func addCloudDrive(_ new: CloudDrives.New) async throws {
-        try await ifThere { try await self.act("/api/cloud", new.body, within: 60) }
+        try await act("/api/cloud", new.body, within: 60)
     }
 
     /// Stops copying one. What it copied stays on the NAS.
     func removeCloudDrive(_ name: String) async throws {
-        try await ifThere { try await self.act("/api/cloud/\(name)", method: "DELETE") }
+        try await act("/api/cloud/\(name)", method: "DELETE")
     }
 
     /// Has the NAS look into the drive, which it gives a minute. The reply says in words how it went.
     func testCloudDrive(_ name: String) async throws -> Tested {
-        try await ifThere { try await self.ask("/api/cloud/\(name)/test", within: 90) }
+        try await ask("/api/cloud/\(name)/test", within: 90)
     }
 
     /// Has every cloud drive copied now, not at its next turn. The NAS starts within the minute.
     func copyCloudDrivesNow() async throws {
-        try await ifThere { try await self.act("/api/cloud/sync") }
+        try await act("/api/cloud/sync")
     }
 
     /// How many hours pass between one copy and the next, from 1 to 168.
     func copyCloudDrives(everyHours hours: Int) async throws {
-        try await ifThere { _ = try await self.save(settings: ["cloud_interval_hours": .i(hours)]) }
-    }
-
-    /// An older Nasby answers for what it doesn't have yet with words that tell nobody anything.
-    private func ifThere<T: Sendable>(_ work: () async throws -> T) async throws -> T {
-        do {
-            return try await work()
-        } catch where Volumes.isLacking(error) {
-            throw APIError.notFound(Volumes.notYet)
-        }
+        _ = try await save(settings: ["cloud_interval_hours": .i(hours)])
     }
 }

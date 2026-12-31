@@ -199,9 +199,9 @@ struct QueueRow: Codable, Sendable, Identifiable, Hashable {
     /// Who the document is from and what kind it is, when Nasby read them in it.
     var correspondent: String?
     var docType: String?
-    /// The NAS marked it sensitive. Nil from one that doesn't say so here.
+    /// The NAS marked it sensitive.
     var sensitive: Bool?
-    /// A whole folder goes: both paths are the folder's, and the file is the biggest video in it. An older NAS suggests none.
+    /// A whole folder goes: both paths are the folder's, and the file is the biggest video in it.
     var folder: Bool?
     /// "movie" or "show" when that's what it was found for, somewhere else on the NAS.
     var found: String?
@@ -230,7 +230,7 @@ struct ReviewDecision: Codable, Sendable, Identifiable, Hashable {
     /// The file has a newer suggestion waiting, so this decision can't be taken back.
     var hasPending: Bool?
     var canUndo: Bool?
-    /// The NAS marked the file sensitive. Nil from one that doesn't say so here.
+    /// The NAS marked the file sensitive.
     var sensitive: Bool?
 }
 
@@ -256,8 +256,7 @@ struct TrashEntry: Codable, Sendable, Identifiable, Hashable {
 struct PutBack: Decodable, Sendable {
     /// Where each is now.
     var paths: [String]?
-    /// The first twenty that couldn't be, each as "path: why". An older NAS stops at the first
-    /// one instead, and says only why.
+    /// The first twenty that couldn't be, each as "path: why".
     var errors: [String]?
 }
 
@@ -266,9 +265,9 @@ struct TrashList: Codable, Sendable {
     var bytes: Int64
     var days: Int
     /// How many things are in it, and how many of those aren't listed: the NAS stops at the newest five
-    /// thousand. An older one says neither.
-    var total: Int?
-    var more: Int?
+    /// thousand.
+    var total: Int
+    var more: Int
 }
 
 struct TaskRow: Codable, Sendable, Identifiable, Hashable {
@@ -334,8 +333,7 @@ struct LibCard: Codable, Sendable, Identifiable, Hashable {
     var seen: Int
     var duration: Double?
     var cover: Int
-    /// The cover is marked sensitive: it's blurred for an account that blurs those. Nil from an
-    /// older NAS, which doesn't say: the cover is drawn as it comes.
+    /// The cover is marked sensitive: it's blurred for an account that blurs those.
     var sensitive: Bool?
 }
 
@@ -360,7 +358,7 @@ struct Library: Codable, Sendable {
     var recent: [String: [LibCard]]
     var waiting: Int
     var going: [LibGoing]
-    /// Folders with movies or shows that lie elsewhere on the NAS and wait in Review. Nil from an older one.
+    /// Folders with movies or shows that lie elsewhere on the NAS and wait in Review.
     var found: Int?
 }
 
@@ -385,7 +383,7 @@ struct LibFile: Codable, Sendable, Identifiable, Hashable {
     var done: Bool
     /// Where a book was left, in the reader's own words: a chapter and how far down it, or a page.
     var place: String? = nil
-    /// The file itself is marked sensitive: an episode's still is a picture from it. Nil from an older NAS.
+    /// The file itself is marked sensitive: an episode's still is a picture from it.
     var sensitive: Bool? = nil
 
     /// The file as its own page takes it: with its mark, so that page knows a sensitive one before it
@@ -436,7 +434,7 @@ struct FileAlbum: Codable, Sendable, Identifiable, Hashable {
     var name: String
     var smart: Bool
     var cover: Int?
-    /// The cover is marked sensitive. Nil from an older NAS, which has to be asked about the picture.
+    /// The cover is marked sensitive.
     var coverSensitive: Bool?
     var files: Int
     var mine: Bool
@@ -463,9 +461,8 @@ struct AlbumPage: Codable, Sendable {
         /// with it that lets others add. Never a smart album.
         var takesFiles: Bool { smart == nil && (mine || othersAdd == true) }
 
-        /// Whether it may take out what others put in as well. From 0.23.18 on that's for the album's owner and
-        /// whoever runs Nasby.
-        func mayTakeOutAll(on nas: ServerConfig?) -> Bool { mine || nas?.me.runsIt == true || nas?.isAtLeast("0.23.18") == false }
+        /// Whether it may take out what others put in as well. That's for the album's owner and whoever runs Nasby.
+        func mayTakeOutAll(on nas: ServerConfig?) -> Bool { mine || nas?.me.runsIt == true }
     }
     struct Person: Codable, Sendable, Hashable { var id: Int; var name: String }
     var album: Info
@@ -530,7 +527,7 @@ struct Drive: Codable, Sendable, Identifiable, Hashable {
     var device: String?
     /// The end of its serial number.
     var serial: String?
-    /// Connected by USB. Nil when the NAS can't tell, and from one before 0.23.16.
+    /// Connected by USB. Nil when the NAS can't tell.
     var usb: Bool?
     var id: String { key }
 
@@ -576,7 +573,7 @@ struct IntegrityIssue: Codable, Sendable, Identifiable, Hashable {
     var foundAt: Date?
     /// Nasby kept an earlier version with the contents the file should have.
     var hasGoodCopy: Bool
-    /// It's there, and the disk doesn't give it back. Nil from an older NAS, which looks only for changes.
+    /// It's there, and the disk doesn't give it back.
     var unreadable: Bool?
 
     var isUnreadable: Bool { unreadable == true }

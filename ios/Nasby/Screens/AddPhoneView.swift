@@ -68,7 +68,7 @@ struct AddPhoneView: View {
             }
         }
         .bareSheet(isPresented: $choosing) {
-            FolderPicker(title: "Files go into", needs: session.config?.me.hasSwitches == true ? .add : nil) { pick($0) }
+            FolderPicker(title: "Files go into", needs: .add) { pick($0) }
         }
         .bareSheet(item: $sharing) { steps in
             StepsSheet(words: steps.words) { kept = true }.presentationDetents([.medium, .large])
@@ -243,30 +243,26 @@ struct AddPhoneView: View {
 
     /// What the page starts from.
     enum Start: Equatable {
-        /// A Nasby from before phones could send.
-        case missing
         /// The NAS won't have this account add a phone, and says why.
         case refused(String)
         /// Where the files go unless another folder is chosen, and how many phones the account has.
         case ready(PhoneSetup)
     }
 
-    /// Asks the NAS what to start from. What it refuses, or doesn't know of yet, is a way of starting and
-    /// no failure: the page says so in its own words.
+    /// Asks the NAS what to start from. What it refuses is a way of starting and no failure: the page says
+    /// so in its own words.
     nonisolated static func start(at client: NasbyClient) async throws -> Start {
         do {
-            guard let setup = try await client.phoneSetup() else { return .missing }
-            return .ready(setup)
+            return .ready(try await client.phoneSetup())
         } catch APIError.notAllowed(let why) {
             return .refused(why)
         }
     }
 
-    /// What stands in the form's place when no phone can be added: for want of a Nasby that takes
-    /// files from one, of leave, or of room for another key.
+    /// What stands in the form's place when no phone can be added: for want of leave, or of room for
+    /// another key.
     nonisolated static func note(for start: Start) -> (icon: String, title: String, text: String)? {
         switch start {
-        case .missing: ("iphone.slash", "Not on this Nasby yet", NasbyClient.noPhonesYet)
         case .refused(let why): ("person.crop.circle", "Not for this account", why)
         case .ready(let setup): setup.isFull ? ("iphone", "No room for another phone", full) : nil
         }
@@ -289,21 +285,14 @@ struct AddPhoneView: View {
     nonisolated static func canAdd(name: String, folder: String) -> Bool { !named(name).isEmpty && !folder.isEmpty }
 
     /// The one folder an account's phones can send into, with what's in it: its own, for an account that
-    /// adds files nowhere else (accounts.sends_into). Nil for one that chooses. On a NAS without switches that's
-    /// the owner, and whoever files everywhere.
+    /// adds files nowhere else (accounts.sends_into). Nil for one that chooses.
     nonisolated static func ownFolder(_ me: Me?) -> String? {
         guard let me, let home = me.home, !home.isEmpty else { return nil }
-        let chooses = me.hasSwitches ? me.may(.add) : me.owner || (me.role == "editor" && !me.isLimited)
-        return chooses ? nil : home
+        return me.may(.add) ? nil : home
     }
 
-    /// Whether this account's phones may send into `folder`. Byte for byte, as the NAS compares. One that's kept to some folders can
-    /// choose no others but those that were shared with it, which the picker shows and the app isn't told: these will do as well.
-    nonisolated static func mayUse(_ folder: String, me: Me?) -> Bool {
-        if let me, me.hasSwitches { return me.may(.add, at: [folder]) }
-        guard let home = ownFolder(me) else { return true }
-        return folder.onDisk == home.onDisk || folder.onDisk.starts(with: (home + "/").onDisk)
-    }
+    /// Whether this account's phones may send into `folder`.
+    nonisolated static func mayUse(_ folder: String, me: Me?) -> Bool { me?.may(.add, at: [folder]) ?? true }
 
     /// What the NAS would answer for another folder, said before anybody picks one.
     nonisolated static func ownOnly(_ me: Me?) -> String? {

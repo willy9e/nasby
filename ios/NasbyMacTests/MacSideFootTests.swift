@@ -9,18 +9,18 @@ struct MacSideFootTests {
     }
 
     @Test func anOlderServerHasNoLineForWhatItDoesNotTell() throws {
-        let older = try side(#"{"ai_ok": true, "version": "0.26.0", "backup": {"state": "ok", "label": "Backed up"}}"#)
-        let lines = SideFootLines.of(side: older, now: nil, version: "0.26.0", isAway: false)
+        let older = try side(#"{"ai_ok": true, "version": "0.40.0", "backup": {"state": "ok", "label": "Backed up"}}"#)
+        let lines = SideFootLines.of(side: older, now: nil, version: "0.40.0", isAway: false)
         #expect(lines.disk == nil)
         #expect(lines.busy == nil)
         #expect(lines.backup == SideFootLines.Backup(words: "Backed up", ago: "", isWarn: false, needsSetUp: false))
         #expect(lines.status == "Online")
-        #expect(lines.version == "0.26.0")
+        #expect(lines.version == "0.40.0")
     }
 
     @Test func withoutAnAnswerOnlyOnlineAndTheVersionStand() {
-        let lines = SideFootLines.of(side: nil, now: nil, version: "0.26.0", isAway: false)
-        #expect(lines == SideFootLines(status: "Online", dot: .online, version: "0.26.0"))
+        let lines = SideFootLines.of(side: nil, now: nil, version: "0.40.0", isAway: false)
+        #expect(lines == SideFootLines(status: "Online", dot: .online, version: "0.40.0"))
     }
 
     @Test func whatTheNASIsBusyWithAndWhetherItAnswers() throws {

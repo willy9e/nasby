@@ -30,13 +30,13 @@ struct MenuOptionsView: View {
         } others: {
             OptionRows(fields: fields("menu.badge_review", "menu.badge_review_min", "menu.badge_due", "menu.saved"), keeper: keeper, typing: $typing)
             webMenu(plan)
-            OptionRows(fields: fields(WebMenu.merges(on: config).map(\.key)), title: "Pages that share one menu item there, as tabs at the top",
+            OptionRows(fields: fields(WebMenu.merges.map(\.key)), title: "Pages that share one menu item there, as tabs at the top",
                        keeper: keeper, typing: $typing)
             webTabs
             Section {
                 AskingButton("Back to the usual menu", question: "Put the menu back the way it comes (order, hidden items, groups, merges)?",
                              yes: "Back to the usual menu") {
-                    withAnimation { keeper.choose(MenuPlan.usualMenu(on: config)) }
+                    withAnimation { keeper.choose(MenuPlan.usualMenu) }
                     said = Said("Back to the usual menu")
                 }
                 .accessibilityIdentifier("menuUsual")
@@ -265,7 +265,7 @@ struct MenuOptionsView: View {
                 field.kind = .pick(choices.filter { has($0.value) || $0.value == now })
             default:
                 // Two pages at least, or there's nothing to share. Some are only ever a tab there
-                if let merge = WebMenu.merges(on: config).first(where: { $0.key == key }) {
+                if let merge = WebMenu.merges.first(where: { $0.key == key }) {
                     let names = merge.names.filter { name in
                         has(name) || MenuPlan.onlyHere.contains(name) && Page.allCases.contains { $0.webName == name && $0.isThere(on: config) && $0.isOpen(to: config?.me) }
                     }

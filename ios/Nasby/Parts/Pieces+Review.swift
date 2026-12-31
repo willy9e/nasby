@@ -76,7 +76,7 @@ extension FoundFilms {
 }
 
 extension SuggestionGroups {
-    /// As many as are on the list, for when that has all there are. What's in other people's own folders isn't on it.
+    /// As many as are on the list, for when that has all there are.
     func kept(to rows: [QueueRow], by filter: Filing.Filter = Filing.Filter()) -> SuggestionGroups {
         let listed = Dictionary(grouping: rows) { filter.group(of: $0).onDisk }
         let left = groups.compactMap { one in
@@ -340,11 +340,9 @@ extension Filing {
 
     /// Approves or rejects many. Those that `paths` has another place for go there first, each by
     /// itself: the NAS sends what it's asked for together where it suggested. Then the rest. `old` is
-    /// where those files are now. `byNumber` asks for each one that's listed, for a NAS that takes "all of
-    /// them" to be other people's files as well.
+    /// where those files are now.
     @MainActor
-    static func decide(_ which: Underway.Many, approve: Bool, sendingTo paths: [Int: String], from old: [Int: String] = [:],
-                       byNumber: Bool = false, on client: NasbyClient) async throws -> Outcome {
+    static func decide(_ which: Underway.Many, approve: Bool, sendingTo paths: [Int: String], from old: [Int: String] = [:], on client: NasbyClient) async throws -> Outcome {
         var all = BulkResult(done: [], failed: [])
         if approve, !paths.isEmpty {
             let some = try await inTurn(paths.keys.sorted()) { id in
@@ -362,7 +360,7 @@ extension Filing {
             // all of them, the NAS would send it where it was suggested after all: so it's asked for the others
             // by number
             let still = all.failed.contains { $0.error != notWaiting }
-            let which = try await still || byNumber ? which.byNumber(on: client) : which
+            let which = try await still ? which.byNumber(on: client) : which
             switch which {
             case .these(let ids):
                 let left = approve ? ids.filter { paths[$0] == nil } : ids

@@ -119,6 +119,13 @@ final class NasbyClient: Sendable {
     /// that way, and nobody can sign in or change anything.
     func answeringAddress() async throws -> URL { Self.goesOn(from: base, to: try await healthAndPlace().at) }
 
+    /// `answeringAddress`, of a NAS the app is going to work with: one that's too old for it is turned down.
+    func usableAddress() async throws -> URL {
+        let (said, at) = try await healthAndPlace()
+        guard ServerConfig.isAtLeast(said.version, ServerConfig.oldest) else { throw APIError.tooOld }
+        return Self.goesOn(from: base, to: at)
+    }
+
     /// Only from http to https on the very same host. Anything else that sends on may be a hotel's page for its
     /// Wi-Fi, or another machine: then the address stays as it is.
     static func goesOn(from base: URL, to answered: URL?) -> URL {
@@ -407,7 +414,7 @@ final class NasbyClient: Sendable {
 
     /// `there` when somebody is looking at the folder it goes in: that one may have been moved or renamed since, and
     /// would be made again with nothing but the new one in it. The NAS says so then. Without it the ones above are made too.
-    /// A newer NAS wants that said as well ("parents").
+    /// The NAS wants that said as well ("parents").
     @discardableResult
     func newFolder(in path: String, name: String, there: Bool = false) async throws -> PathReply {
         try await call("/api/fs/folder", method: "POST", json: NewFolder(path: path, name: name, there: there ? true : nil, parents: !there))

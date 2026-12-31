@@ -32,9 +32,8 @@ extension FakeNAS.NAS {
         guard let id = path.first.flatMap(Int.init) else {
             guard method == "POST" else { return (200, json(all)) }
             let empty: Row = ["display": "", "role": "viewer", "folders": [], "disabled": false, "ends_on": .null, "ended": false, "twofa": false, "signed_in": 0, "last_login": .null]
-            var made = with(told, empty.merging(["id": .i((all.compactMap { $0["id"].map { Int($0.number) } }.max() ?? 1) + 1)]) { $1 })
+            let made = with(told, empty.merging(["id": .i((all.compactMap { $0["id"].map { Int($0.number) } }.max() ?? 1) + 1)]) { $1 })
             if let why = trouble(made, new: true) { return why }
-            if makesAsBefore { (made["level"], made["rights"]) = (nil, nil) }
             all.append(made)
             return (200, json(made))
         }

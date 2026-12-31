@@ -9,15 +9,12 @@ final class AccountsTests: XCTestCase {
     let every = Right.allCases.map(\.rawValue)
     let owner = Me(name: "Sam", role: "owner", owner: true, home: nil, folders: [], level: "owner", rights: Right.allCases.map(\.rawValue), admin: true)
     let admin = Me(name: "Alex", role: "editor", owner: false, home: "Users/alex", folders: [], level: "admin", rights: Right.allCases.map(\.rawValue), admin: true)
-    /// As a NAS without switches tells of an account
-    private let older = Me(name: "Ana", role: "editor", owner: false, home: "Users/Ana", folders: [])
-    private let olderOwner = Me(name: "Sam", role: "owner", owner: true, home: nil, folders: [])
 
     private func mira(_ rights: [String], folders: [String] = []) -> Me {
         Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: folders, level: "viewer", rights: rights, admin: false)
     }
 
-    private func config(_ me: Me, version: String = "0.26.0", addons: String = "[]") throws -> ServerConfig {
+    private func config(_ me: Me, version: String = "0.40.0", addons: String = "[]") throws -> ServerConfig {
         var config = try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"""
             {"immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "version": "\#(version)", "addons": \#(addons), "me": {"name": "x", "role": "viewer", "owner": false}}
             """#.utf8))
@@ -29,28 +26,21 @@ final class AccountsTests: XCTestCase {
 
     /// An add-on's page takes `addons` and no folder limit. The list's "editor" is one that may organize.
     func testAnAddonsPageTakesItsSwitch() throws {
-        // A NAS with switches goes by its own word, whatever it calls itself
-        for version in ["0.26.0", "0.27.0"] {
-            let nas = try config(admin, version: version)
-            for page in ["recipes/12", "properties", "vehicles", "upkeep", "taxes", "trips"] {
-                XCTAssertTrue(WebPages.isOpen(page, to: mira(["addons"]), on: nas), page)
-                XCTAssertFalse(WebPages.isOpen(page, to: mira(["organize", "ask"]), on: nas), page)
-                XCTAssertFalse(WebPages.isOpen(page, to: mira(every, folders: ["House"]), on: nas), page)
-                XCTAssertTrue(WebPages.isOpen(page, to: admin, on: nas), page)
-            }
-            for page in ["bank", "business", "ai", "remote", "binder"] {
-                XCTAssertFalse(WebPages.isOpen(page, to: mira(every), on: nas), page)
-                XCTAssertTrue(WebPages.isOpen(page, to: admin, on: nas), page)
-            }
+        // The NAS goes by the switches, whatever it calls the account
+        for page in ["recipes/12", "properties", "vehicles", "upkeep", "taxes", "trips"] {
+            XCTAssertTrue(WebPages.isOpen(page, to: mira(["addons"])), page)
+            XCTAssertFalse(WebPages.isOpen(page, to: mira(["organize", "ask"])), page)
+            XCTAssertFalse(WebPages.isOpen(page, to: mira(every, folders: ["House"])), page)
+            XCTAssertTrue(WebPages.isOpen(page, to: admin), page)
+        }
+        for page in ["bank", "business", "ai", "remote", "binder"] {
+            XCTAssertFalse(WebPages.isOpen(page, to: mira(every)), page)
+            XCTAssertTrue(WebPages.isOpen(page, to: admin), page)
         }
         let editors = WebPages.Entry(route: "sheets", title: "Sheets", icon: "file", roles: ["editor"])
         let viewers = WebPages.Entry(route: "looks", title: "Looks", icon: "file", roles: ["viewer"])
-        let nas = try config(admin)
-        XCTAssertTrue(editors.isOpen(to: mira(["addons", "organize"]), on: nas)); XCTAssertFalse(viewers.isOpen(to: mira(["addons", "organize"]), on: nas))
-        XCTAssertFalse(editors.isOpen(to: mira(["addons"]), on: nas)); XCTAssertTrue(viewers.isOpen(to: mira(["addons"]), on: nas))
-        // Without switches as before: from 0.27.0 on, by the role
-        XCTAssertFalse(WebPages.isOpen("recipes", to: older, on: try config(older)))
-        XCTAssertTrue(WebPages.isOpen("recipes", to: older, on: try config(older, version: "0.27.0")))
+        XCTAssertTrue(editors.isOpen(to: mira(["addons", "organize"]))); XCTAssertFalse(viewers.isOpen(to: mira(["addons", "organize"])))
+        XCTAssertFalse(editors.isOpen(to: mira(["addons"]))); XCTAssertTrue(viewers.isOpen(to: mira(["addons"])))
     }
 
     func testAnAddonsCardAndButtonsGoTheSameWay() throws {
@@ -59,10 +49,9 @@ final class AccountsTests: XCTestCase {
         XCTAssertEqual(try cards(admin), ["vehicles", "business", "rentals", "subscriptions"])
         XCTAssertEqual(try cards(mira(["addons"])), ["vehicles", "rentals"])
         XCTAssertEqual(try cards(mira(["organize"])), [], "The NAS refuses the card without the switch")
-        XCTAssertEqual(try cards(older), ["vehicles", "rentals"])
         for errand in ItemPieces.Errand.allCases {
             XCTAssertTrue(errand.isOffered(to: admin))
-            if errand != .inventory { XCTAssertFalse(errand.isOffered(to: mira(every))); XCTAssertFalse(errand.isOffered(to: older)) }
+            if errand != .inventory { XCTAssertFalse(errand.isOffered(to: mira(every))) }
         }
     }
 
@@ -79,9 +68,6 @@ final class AccountsTests: XCTestCase {
         XCTAssertNil(try title(mira([])))
         XCTAssertNil(try title(mira(["organize"])))
         XCTAssertNil(try title(mira(every, folders: ["House"])))
-        // Without switches as before
-        XCTAssertEqual(try title(olderOwner), "Edit")
-        XCTAssertNil(try title(older))
         // Only with the add-on, and for what it opens
         XCTAssertNil(try title(owner, addons: "[]"))
         XCTAssertNil(try title(owner, "House/porch.jpg"))
@@ -93,11 +79,10 @@ final class AccountsTests: XCTestCase {
     private func isOwners(_ key: String) -> Bool { key == "push_relay" || ["mail_", "smtp_", "offsite_"].contains { key.hasPrefix($0) } }
 
     func testAnAdminsSettingsAreWithoutTheOwners() {
-        XCTAssertEqual(SettingGroup.shown(to: olderOwner).map(\.id), SettingGroup.all.map(\.id))
+        XCTAssertEqual(SettingGroup.shown(to: owner).map(\.id), SettingGroup.all.map(\.id))
         XCTAssertEqual(SettingGroup.shown(to: owner).flatMap(\.parts).map(\.id), SettingGroup.all.flatMap(\.parts).map(\.id))
         XCTAssertEqual(SettingGroup.shown(to: nil).map(\.id), SettingGroup.all.map(\.id), "Nothing is held back until the NAS has said who this is")
         XCTAssertEqual(SettingGroup.shown(to: mira(every)).map(\.id), [])
-        XCTAssertEqual(SettingGroup.shown(to: older).map(\.id), [])
 
         let theirs = SettingGroup.shown(to: admin)
         XCTAssertEqual(theirs.map(\.id), SettingGroup.shown(to: owner).map(\.id), "Every page of them is there")
@@ -149,15 +134,13 @@ final class AccountsTests: XCTestCase {
                            + "Other people can't see what's in it anywhere in Nasby; the owner and Admins can.", who)
             XCTAssertEqual(homes.blocks.flatMap(\.fields).map { [$0.key, $0.label] }, [["homes_folder", "Folder they're kept in"]], who)
         }
-        XCTAssertTrue(SettingPart.homes.note.contains("Other accounts can't see what's in it anywhere in Nasby; you, the owner, can see everything. Everything outside it is shared"))
-        XCTAssertEqual(SettingPart.homes.shown(to: olderOwner)?.note, SettingPart.homes.note)
 
         // Whoever finds it by its name, there or in Search, reads the same
         func found(_ place: SettingPlace?) -> String? {
             guard case .part(let part)? = place else { return nil }
             return part.note
         }
-        for me in [owner, admin, olderOwner] {
+        for me in [owner, admin] {
             let note = SettingPart.homes.shown(to: me)?.note
             XCTAssertEqual(found(SettingHit.all(for: me).first { $0.id == "homes" }?.place), note)
             guard case .setting(let place)? = GoTo.find("home folders", for: try config(me)).first?.place else { return XCTFail("not found in Search") }
@@ -173,7 +156,7 @@ final class AccountsTests: XCTestCase {
         }
         for name in ["offsite", "reset", "inbox"] {
             for one in [check("off", "#/settings/\(name)"), check("fail", "#/settings/\(name)")] {
-                for me in [owner, olderOwner, nil] {
+                for me in [owner, nil] {
                     XCTAssertEqual(StatusView.way(from: one, for: me), .setting(name)); XCTAssertEqual(CheckView.way(from: one, for: me), .setting(name))
                     XCTAssertFalse(StatusView.isOwners(one, for: me))
                 }
@@ -195,22 +178,20 @@ final class AccountsTests: XCTestCase {
     /// After a restore the NAS waits for the owner to finish the move, and an Admin is told whom it takes.
     func testWhoCanEndAHold() {
         func way(_ by: String, _ me: Me?) -> HoldNotice<EmptyView>.Way { HoldNotice<EmptyView>.way(on: Changes.Hold(text: "", by: by), for: me) }
-        for me in [owner, olderOwner, nil] { XCTAssertEqual(way("move", me), .move) }
+        for me in [owner, nil] { XCTAssertEqual(way("move", me), .move) }
         XCTAssertEqual(way("move", admin), .ownersMove)
         // Any other hold is an Admin's to end as well
         for by in ["changes", "main"] {
-            for me in [owner, admin, olderOwner, nil] { XCTAssertEqual(way(by, me), .carryOn, by) }
+            for me in [owner, admin, nil] { XCTAssertEqual(way(by, me), .carryOn, by) }
         }
-        for by in ["move", "changes", "main"] {
-            for me in [mira(every), older] { XCTAssertEqual(way(by, me), .nothing, by) }
-        }
+        for by in ["move", "changes", "main"] { XCTAssertEqual(way(by, mira(every)), .nothing, by) }
     }
 
     func testFindASettingFindsOnlyWhatIsShown() throws {
         let theirs = SettingHit.all(for: admin), owners = SettingHit.all(for: owner)
-        for me in [olderOwner, nil] { XCTAssertEqual(SettingHit.all(for: me).map(\.id), SettingHit.all.map(\.id)) }
-        // The owner of one with switches finds all of it too: the page for the recovery address by "Password reset by email", and the folder by its new name
-        XCTAssertEqual(Set(SettingHit.all.map(\.id)).subtracting(owners.map(\.id)), ["web|settings/resetRecovery email address", "homes|homes_folder|Folder for everyone's home folders"])
+        XCTAssertEqual(SettingHit.all(for: nil).map(\.id), SettingHit.all.map(\.id))
+        // The owner finds all of it: the page for the recovery address by "Password reset by email", with no row of the web's besides
+        XCTAssertEqual(Set(SettingHit.all.map(\.id)).subtracting(owners.map(\.id)), ["web|settings/resetRecovery email address"])
         XCTAssertEqual(SettingHit.all(for: mira(every)).map(\.id), [])
         XCTAssertEqual(Set(theirs.map(\.id)).count, theirs.count)
         XCTAssertEqual(theirs.map(\.id).filter { ["reset", "offsite"].contains($0) || $0.hasPrefix("reset|") || $0.hasPrefix("offsite|") }, [])
@@ -230,11 +211,10 @@ final class AccountsTests: XCTestCase {
         }
         for hit in theirs {
             switch hit.place {
-            case .password, .security: XCTFail("\(hit.label): that page is the owner's")
+            case .security: XCTFail("\(hit.label): that page is the owner's")
             default: break
             }
         }
-        XCTAssertFalse(SettingHit.all.contains { $0.path == "Your account" })
         // The owner's name and email are on theirs too, which is found by both, and once
         for typed in ["name", "email", "your name", "your email"] {
             let found = SettingHit.find(typed, in: owners).filter { $0.path == "Your account" }
@@ -246,7 +226,6 @@ final class AccountsTests: XCTestCase {
         }
         // Security has only the log, so that's where it leads
         guard case .page(.activity)? = theirs.first(where: { $0.id == "activity" })?.place else { return XCTFail("not to Activity") }
-        guard case .security? = SettingHit.all.first(where: { $0.id == "activity" })?.place else { return XCTFail("the owner's has a page around it") }
         // Search leads to them too
         XCTAssertEqual(GoTo.find("alerts", for: try config(admin)).first?.words, "Alerts")
         for (typed, words) in ["your account": "Your account", "password": "Password", "passkeys": "Passkeys"] {
@@ -269,7 +248,6 @@ final class AccountsTests: XCTestCase {
         XCTAssertEqual(Offsite.Shut.before(asking: admin), .notOwner)
         XCTAssertNil(Offsite.Shut.before(asking: admin, alsoAdmins: true))
         XCTAssertEqual(Offsite.Shut.before(asking: mira(every), alsoAdmins: true), .notOwner)
-        XCTAssertEqual(Offsite.Shut.before(asking: older, alsoAdmins: true), .notOwner)
         XCTAssertNil(Offsite.Shut.before(asking: owner, alsoAdmins: true))
         XCTAssertNil(Offsite.Shut.before(asking: nil, alsoAdmins: true))
     }
@@ -285,7 +263,7 @@ final class AccountsTests: XCTestCase {
             AccountOptions(OptionsReply(prefs: [:]), of: account, session: Session(), client: NasbyClient(base: URL(string: "http://nas.test")!)).me
         }
         let kim = theirs(try account(#", "level": "contributor", "rights": ["add", "ask"]"#))
-        XCTAssertTrue(kim.hasSwitches); XCTAssertFalse(kim.runsIt); XCTAssertFalse(kim.owner)
+        XCTAssertFalse(kim.runsIt); XCTAssertFalse(kim.owner)
         XCTAssertEqual(kim.level, "contributor")
         XCTAssertFalse(Page.review.isOpen(to: kim)); XCTAssertTrue(Page.trash.isOpen(to: kim)); XCTAssertTrue(Page.ask.isOpen(to: kim))
         let boss = theirs(try account(#", "level": "admin", "rights": []"#))
@@ -296,9 +274,6 @@ final class AccountsTests: XCTestCase {
         XCTAssertTrue(viewer.maySomewhere(.organize), "“Changing files by asking” goes by it")
         XCTAssertTrue(WebMenu.items(for: nas, added: []).contains { $0.value == "scan" })
         XCTAssertFalse(viewer.may(.add)); XCTAssertFalse(viewer.may(.organize))
-        let before = theirs(try account())
-        XCTAssertFalse(before.hasSwitches); XCTAssertNil(before.admin); XCTAssertNil(before.home)
-        XCTAssertTrue(Page.review.isOpen(to: before)); XCTAssertFalse(Page.status.isOpen(to: before))
     }
 
     /// accounts.not_an_admin
@@ -329,19 +304,15 @@ final class AccountsTests: XCTestCase {
         XCTAssertNil(AskView.shut(to: mira(["ask"], folders: ["House"])), "It's answered from its folders")
         XCTAssertEqual(AskView.shut(to: mira(["add"])), "Your account can't ask about the files on this NAS.")
         XCTAssertEqual(AskView.shut(to: mira([], folders: ["House"])), "Your account can't ask about the files on this NAS.")
-        // Without switches as before
-        XCTAssertNil(AskView.shut(to: older))
-        let kept = Me(name: "Ana", role: "viewer", owner: false, home: nil, folders: ["House"])
-        XCTAssertEqual(AskView.shut(to: kept), "It answers from all the files on the NAS, and this account is kept to some of its folders.")
     }
 
     func testWhoSomebodyIsSentTo() throws {
         XCTAssertEqual(Me.whoRuns(for: mira([])), "whoever runs Nasby")
-        // What an Admin can't do is the owner's, and an older NAS has nobody else
-        for me in [admin, owner, older, nil] { XCTAssertEqual(Me.whoRuns(for: me), "the owner") }
+        // What an Admin can't do is the owner's
+        for me in [admin, owner, nil] { XCTAssertEqual(Me.whoRuns(for: me), "the owner") }
 
         let who = Me.whoRuns(for: mira([]))
-        XCTAssertEqual(Asking.trouble("The AI stopped answering: MissingSchema", begun: false, runsIt: false, who: who, hasSwitches: true),
+        XCTAssertEqual(Asking.trouble("The AI stopped answering: MissingSchema", begun: false, runsIt: false, who: who),
                        "No AI is set up yet. Whoever runs Nasby can choose one.")
         XCTAssertEqual(SavedSearchesCard.said(on: true, name: "Bills", sends: false, runsIt: false, who: who).words,
                        "You'll get an alert when something new matches “Bills”, once whoever runs Nasby has turned on Alerts")
@@ -349,13 +320,12 @@ final class AccountsTests: XCTestCase {
         XCTAssertEqual(SmartFeaturesView.note(for: .refused, runsIt: false, who: who), "This account can't see whether it's on. Whoever runs Nasby can.")
         let off = SmartState(on: false, ready: false, downloading: false, percent: nil, error: nil, left: nil, bytes: nil)
         XCTAssertEqual(SmartFeaturesView.note(for: .said(off), runsIt: false, who: who), "Off. Whoever runs Nasby can turn it on.")
-        XCTAssertEqual(SmartFeaturesView.ownersWords(who, hasSwitches: true), "Smart features are for whoever runs Nasby to turn on and off.")
+        XCTAssertEqual(SmartFeaturesView.ownersWords(who), "Smart features are for whoever runs Nasby to turn on and off.")
         XCTAssertEqual(IndexedVolumesView.ownersOnly(who), "Your account can't do that. Ask whoever runs Nasby.")
         XCTAssertEqual(CloudDrivesView.ownersOnly(who), "Your account can't do that. Ask whoever runs Nasby.")
         var locked = try config(mira([]))
         locked.uiLocked = ["menu.hidden": ["map"].asOption]
         XCTAssertEqual(ShortcutsView.missing(.map, locked), "Off, set by whoever runs Nasby")
-        XCTAssertEqual(FilesExtra.setAddress(runsIt: false, who: who), "whoever runs Nasby can set it in NAS settings, under Alerts: “Address you open Nasby at”")
     }
 
     /// Nobody is sent to somebody else for what they can do themselves.
@@ -367,16 +337,13 @@ final class AccountsTests: XCTestCase {
         }
         XCTAssertEqual(FilesExtra.noAccounts(for: mira(every)), "\(accounts) Whoever runs Nasby adds them in NAS settings, under Accounts.")
         XCTAssertEqual(PhotosView.notConnected(for: mira(every)), "Whoever runs Nasby can connect it. \(until)")
-        // Without switches as before, whoever it is
-        for me in [olderOwner, older, nil] {
-            XCTAssertEqual(FilesExtra.noAccounts(for: me), "\(accounts) The owner adds them in NAS settings, under People & sharing.")
-            XCTAssertEqual(PhotosView.notConnected(for: me), "The NAS's owner can connect it. \(until)")
-        }
+        // Before the NAS has said who this is
+        XCTAssertEqual(PhotosView.notConnected(for: nil), "The NAS's owner can connect it. \(until)")
     }
 
     /// An account that's kept to some folders moves files too, and has no History.
     func testOnlyWhoHasHistoryIsSentThere() {
-        for me in [owner, admin, mira(every), olderOwner, older, nil] {
+        for me in [owner, admin, mira(every), nil] {
             XCTAssertEqual(Asking.wayBack(moves: true, for: me), "You can undo it here or in History.")
             XCTAssertEqual(Asking.wayBackUnheard(moves: true, for: me), "You can undo it in History.")
             XCTAssertEqual(RenameView.wayBack(for: me), "You can undo it here now, or later in History.")
@@ -386,7 +353,7 @@ final class AccountsTests: XCTestCase {
         XCTAssertEqual(Asking.wayBackUnheard(moves: true, for: kept), "Whoever runs Nasby can undo it in History.")
         XCTAssertEqual(RenameView.wayBack(for: kept), "You can undo it here now.")
         // A tag or a category isn't in History for anybody
-        for me in [mira(every), kept, older] {
+        for me in [mira(every), kept] {
             XCTAssertEqual(Asking.wayBack(moves: false, for: me), "You can undo it here.")
             XCTAssertEqual(Asking.wayBackUnheard(moves: false, for: me), "It can't be undone here.")
         }
@@ -395,9 +362,8 @@ final class AccountsTests: XCTestCase {
     /// Another account's option can have been locked by the owner or by any Admin, and an Admin's own only by the owner.
     func testWhoAFixedOptionIsPutDownTo() {
         for me in [owner, admin] { XCTAssertEqual(OptionRows.fixed(another: true, for: me), "Locked for them.") }
-        XCTAssertEqual(OptionRows.fixed(another: true, for: olderOwner), "You locked this.")
         XCTAssertEqual(OptionRows.fixed(another: false, for: mira([])), "Set by whoever runs Nasby.")
-        for me in [admin, older] { XCTAssertEqual(OptionRows.fixed(another: false, for: me), "Set by the owner.") }
+        XCTAssertEqual(OptionRows.fixed(another: false, for: admin), "Set by the owner.")
     }
 
     // ---------------------------------------------------------------- the door
@@ -406,16 +372,8 @@ final class AccountsTests: XCTestCase {
         try NasbyClient.decoder.decode(AuthState.self, from: Data(#"{"needs_password": false\#(more)}"#.utf8))
     }
 
-    /// A name can be typed for another account and for an owner who has one. A NAS that doesn't say whether its owner has (0.26.0
-    /// and older) keeps the box as it always was, and so does one that hasn't answered yet.
+    /// A name can be typed for another account and for an owner who has one. A NAS that hasn't answered yet gets the longer label.
     func testWhenADoorAsksForAName() throws {
-        for (more, asks) in [("", false), (#", "accounts": false"#, false), (#", "accounts": true"#, true)] {
-            let old = try door(more)
-            XCTAssertNil(old.named)
-            XCTAssertEqual(old.asksName, asks, more)
-            XCTAssertEqual(SignInView.nameField(at: old).label, "Name (leave empty if you're the owner)")
-            XCTAssertNil(SignInView.nameField(at: old).hint)
-        }
         for (more, asks) in [(#", "accounts": false, "named": false"#, false), (#", "accounts": true, "named": false"#, true),
                              (#", "accounts": false, "named": true"#, true), (#", "accounts": true, "named": true"#, true)] {
             let new = try door(more)
@@ -518,33 +476,11 @@ final class AccountsTests: XCTestCase {
 
     // ---------------------------------------------------------------- a new NAS
 
-    /// One that doesn't say whether its owner has a name can't be told one: it gets the password alone, whatever there is to tell.
-    func testANewNASIsToldWhoItsOwnerIsOnlyWhereItAsks() async throws {
-        let alone = ["password": "harbor lantern low", "confirm": "harbor lantern low"]
-        for (door, all) in [(#"{"needs_password": true, "accounts": false}"#, alone),
-                            (#"{"needs_password": true, "accounts": false, "named": false}"#,
-                             alone.merging(["name": "Sam Okafor", "login": "sam", "email": "sam@example.com"]) { $1 })] {
-            FakeNAS.there.value = [home: .init(door: door)]
-            let session = await FakeApp(for: self).opened(at: nil, with: nil)
-            try await session.connect(to: "home.lan")
-            try await session.createPassword("harbor lantern low", profile: sam)
-            XCTAssertEqual(told("/api/setup/password"), all, door)
-            XCTAssertEqual(session.phase, .signedIn)
-            XCTAssertEqual(session.config?.me.name, all["name"] ?? "Owner")
-            XCTAssertFalse(session.isAskingProfile, "It's been said, or there's nobody to tell it to")
-        }
-    }
-
     func testWhatTheFirstPageSays() {
-        let new = FirstPasswordDoor.words(asksWho: true, host: "home.lan"), old = FirstPasswordDoor.words(asksWho: false, host: "home.lan")
+        let new = FirstPasswordDoor.words(host: "home.lan")
         XCTAssertEqual([new.line, new.about, new.password, new.hint, new.button],
                        ["Create your account on home.lan", "You're the owner of this Nasby. You can add other people later.",
                         "Password", "At least 12 characters. A few unrelated words work well.", "Create account and continue"])
-        // Up to 0.26.0, as it always was
-        XCTAssertEqual([old.line, old.about, old.password, old.hint, old.button],
-                       ["Create your password for home.lan",
-                        "Nasby can open every file in its folder, so it always needs a password. Use at least 12 characters: a few unrelated words make a strong one that's easy to remember.",
-                        "New password", "At least 12 characters", "Create password"])
     }
 
     /// The first page of a new NAS, as it's typed in: the sign-in name comes by itself, and what's missing is asked for in turn.
@@ -612,21 +548,6 @@ final class AccountsTests: XCTestCase {
         here = await session.setUp("harbor lantern low", profile: sam)
         XCTAssertNil(here)
         XCTAssertEqual(session.phase, .signedIn)
-    }
-
-    func testTheFirstPageOfAnOlderNASHasThePasswordAlone() async throws {
-        FakeNAS.there.value = [home: .init(door: #"{"needs_password": true, "accounts": false}"#)]
-        let session = await FakeApp(for: self).opened(at: nil, with: nil)
-        try await session.connect(to: "home.lan")
-        let window = try show(UIHostingController(rootView: SignInView().environment(session)))
-        window.makeKey()
-        await until { !self.fields(window).isEmpty }
-        let all = fields(window)
-        XCTAssertEqual(all.map(\.isSecureTextEntry), [true, true])
-        for one in all { await write("harbor lantern low", in: one) }
-        all.last.map(enter)
-        await until { session.phase == .signedIn }
-        XCTAssertEqual(told("/api/setup/password"), ["password": "harbor lantern low", "confirm": "harbor lantern low"])
     }
 
     // ---------------------------------------------------------------- the question asked once
@@ -922,12 +843,6 @@ final class AccountsTests: XCTestCase {
         XCTAssertNil(again.doorName, "The NAS hasn't said yet what it asks")
         await again.refreshAuth()
         XCTAssertEqual(again.doorName, "Kim")
-        // One that doesn't say whether its owner has a name keeps the door it had
-        FakeNAS.there.value[home]?.door = #"{"needs_password": false, "accounts": true}"#
-        await again.refreshAuth()
-        XCTAssertNil(again.doorName)
-        FakeNAS.there.value[home]?.door = named
-        await again.refreshAuth()
 
         // The owner has a name too, or leaves it out: then there's none to fill in
         try await again.signIn(password: "harbor", name: "SAM", code: nil)
@@ -1218,8 +1133,6 @@ final class AccountsTests: XCTestCase {
 
         // What stands under one's name in Settings
         XCTAssertEqual([owner, admin, keptMira].map(AccountWords.what), ["Owner", "Admin", "Contributor"])
-        XCTAssertEqual(AccountWords.what(olderOwner), "The owner")
-        XCTAssertEqual(AccountWords.what(Me(name: "Ana", role: "editor", owner: false, folders: ["Photos", "Taxes"])), "Can look and file · only Photos, Taxes")
     }
 
     func testWhatSomebodyReadsThatTheyCanDo() {
@@ -1259,7 +1172,7 @@ final class AccountsTests: XCTestCase {
         for mix in 0..<64 {
             let rights = Right.allCases.enumerated().filter { mix & (1 << $0.offset) != 0 }.map(\.element.rawValue)
             for folders in [[], ["Photos"], ["Photos", "House"], ["Photos", "House", "Taxes/2026"]] {
-                let me = mira(rights, folders: folders), nas = try config(me), said = AccountWords.may(me), what = "\(rights) \(folders)"
+                let me = mira(rights, folders: folders), said = AccountWords.may(me), what = "\(rights) \(folders)"
                 let opened = said.can.components(separatedBy: ". There you can also ")
                 XCTAssertTrue(opened[0].hasPrefix("You can open and search "), what)
                 for folder in folders { XCTAssertTrue(opened[0].contains(folder), what) }
@@ -1269,7 +1182,7 @@ final class AccountsTests: XCTestCase {
                     let file = "\(place)/deed.pdf"
                     let offered: [Right: Bool] = [
                         .add: me.mayAdd(to: place), .organize: me.may(.organize, at: [file]), .delete: me.may(.delete, at: [file]),
-                        .share: me.mayLink(to: file) && me.mayGive([file]), .ask: AskView.shut(to: me) == nil, .addons: WebPages.isOpen("vehicles", to: me, on: nas),
+                        .share: me.mayLink(to: file) && me.mayGive([file]), .ask: AskView.shut(to: me) == nil, .addons: WebPages.isOpen("vehicles", to: me),
                     ]
                     for (right, name) in names {
                         XCTAssertEqual(can.contains(name), offered[right], "\(what): \(right) in “\(said.can)”")
@@ -1332,9 +1245,7 @@ final class AccountsTests: XCTestCase {
             XCTAssertEqual(MyAccountPage.twoStepLine(sam, codesLeft: left), words)
             XCTAssertNil(MyAccountPage.twoStepLine(alex, codesLeft: left))
             for isOn in [true, false] {
-                let onSecurity = SecurityView.twoStep(Security(twofa: isOn, recoveryLeft: left, sessions: []))
-                XCTAssertEqual(TwoStepView.words(isOn: isOn, codesLeft: left), onSecurity)
-                XCTAssertEqual(onSecurity.hasSuffix(" \(words)."), isOn)
+                XCTAssertEqual(TwoStepView.words(isOn: isOn, codesLeft: left).hasSuffix(" \(words)."), isOn)
             }
         }
         XCTAssertNil(MyAccountPage.twoStepLine(sam), "The NAS couldn't be asked")
@@ -1352,7 +1263,7 @@ final class AccountsTests: XCTestCase {
         XCTAssertEqual(String(DetailsView.signInNote(admin).characters), "You sign in as Alex. The owner can change that.")
         XCTAssertEqual([owner, admin, keptMira].map { InBrowserRow.url(base: home, page: MyAccountPage.passkeysPage(for: $0))?.absoluteString },
                        ["\(home)/#/settings/accounts", "\(home)/#/settings/accounts", "\(home)/#/me"])
-        for me in [owner, admin, keptMira] { XCTAssertEqual(PasskeysRow.line(for: me), "Opens in your browser") }
+        XCTAssertEqual(InBrowserRow.opens, "Opens in your browser")
         XCTAssertEqual(SignInsView.name(of: "Safari on Mac"), "Safari on Mac")
         XCTAssertEqual(SignInsView.name(of: "Nasby-iOS/0.2.0"), "Nasby on an iPhone", "As Security calls it")
         for none in ["", "unknown", nil] { XCTAssertEqual(SignInsView.name(of: none), "Unknown browser") }
@@ -1364,56 +1275,38 @@ final class AccountsTests: XCTestCase {
         }
     }
 
-    // ---------------------------------------------------------------- one's own account on an older NAS
+    // ---------------------------------------------------------------- one's own account
 
-    /// The page of an account on a NAS without switches is what it was: the same words, the password on it, and nothing more that's asked for.
-    func testAnOlderNASKeepsThePageItHad() async throws {
-        XCTAssertEqual(OlderAccountPage.sentence(older), "Your account on this Nasby: can look and file.")
-        XCTAssertEqual(OlderAccountPage.sentence(Me(name: "Ben", role: "viewer", owner: false, folders: ["Photos", "Taxes"])), "Your account on this Nasby: can look, in Photos, Taxes.")
-        for me in [older, olderOwner, nil] {
-            XCTAssertEqual(PasskeysRow.line(for: me),
-                           "Sign in with Face ID, Touch ID or a security key instead of typing your password. A passkey is added in a browser, on an https address.")
-        }
-        for (me, title, others) in [(older, "Password", "Your other"), (olderOwner, "Password", "Other")] {
-            let words = PasswordSections.words(for: me)
-            XCTAssertEqual([words.title, words.hint, words.differ, words.done],
-                           [title, "At least 12 characters. A few unrelated words make a strong password that's easy to remember.", "The new passwords don't match.",
-                            "Password changed. \(others) browsers are signed out."])
-        }
-
-        FakeNAS.there.value = [home: nas(FakeNAS.kim)]
+    /// Opened without the NAS, which hasn't said who this is: the page says so under its own title, and isn't blank.
+    func testYourAccountSaysSoUntilTheNASHasSaidWhoThisIs() async throws {
+        FakeNAS.there.value = [:]
         let session = await FakeApp(for: self).opened(), window = try await page(MyAccountView(), of: session)
-        await until { self.fields(window).count == 3 }
-        XCTAssertEqual(fields(window).map(\.placeholder), ["Current password", "New password", "Type it again"])
-        XCTAssertEqual(fields(window).map(\.isSecureTextEntry), [true, true, true])
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(asked(), [])
+        await until { self.title(window) == "Your account" }
+        XCTAssertNil(session.config)
+        XCTAssertEqual(fields(window).count, 0, "Nothing is asked for that couldn't be sent")
     }
 
     func testTwoStepSignInGoesByTheNASThatIsThere() async throws {
-        for (me, path) in [(FakeNAS.sam, "/api/me/2fa"), (FakeNAS.alex, "/api/me/2fa"), (FakeNAS.owner, "/api/security/2fa")] {
+        for me in [FakeNAS.sam, FakeNAS.alex] {
             FakeNAS.there.value = [home: nas(me)]
-            let session = await FakeApp(for: self).opened(), client = try XCTUnwrap(session.client), who = session.config?.me
+            let session = await FakeApp(for: self).opened(), client = try XCTUnwrap(session.client)
             FakeNAS.asked.value = []
-            let setup = try await client.twoStepStart(password: "harbor", for: who)
+            let setup = try await client.twoStepStart(password: "harbor")
             XCTAssertEqual(setup.secret, "MZXW6YTBOI")
-            let first = try await client.twoStepConfirm(code: "314159", for: who), second = try await client.twoStepNewCodes(password: "harbor", for: who)
+            let first = try await client.twoStepConfirm(code: "314159"), second = try await client.twoStepNewCodes(password: "harbor")
             XCTAssertEqual([first.recoveryCodes.count, second.recoveryCodes.count], [2, 2])
-            try await client.twoStepOff(password: "harbor", for: who)
-            XCTAssertEqual(FakeNAS.asked.value.filter { $0.hasPrefix("POST") }, ["start", "confirm", "recovery", "disable"].map { "POST \(home)\(path)/\($0) abc" })
+            try await client.twoStepOff(password: "harbor")
+            XCTAssertEqual(FakeNAS.asked.value.filter { $0.hasPrefix("POST") }, ["start", "confirm", "recovery", "disable"].map { "POST \(home)/api/me/2fa/\($0) abc" })
             XCTAssertEqual(asked().count { $0 == "/api/health" }, 3, "Whatever holds a password asks first whether it's a Nasby that's there")
         }
     }
 
-    // ---------------------------------------------------------------- one's own account on a NAS with switches
-
-    /// Somebody else on a NAS with switches reaches "Your account" once from Settings: the name at the top. The row under "NAS address" leads there too only for the owner, or on a NAS without switches.
+    /// Somebody else reaches "Your account" once from Settings: the name at the top. The row under "NAS address" leads there too only for whoever runs Nasby.
     func testSettingsHasNoSecondRowToYourAccountForSomebodyElse() {
         let mira = Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: [], level: "viewer", rights: Right.allCases.map(\.rawValue), admin: false)
-        XCTAssertFalse(SettingsView.hasNASRow(for: mira), "Somebody else with switches has the name at the top, not a second row")
+        XCTAssertFalse(SettingsView.hasNASRow(for: mira), "Somebody else has the name at the top, not a second row")
         XCTAssertTrue(SettingsView.hasNASRow(for: owner), "The owner's row is the web app's Settings")
         XCTAssertTrue(SettingsView.hasNASRow(for: admin), "An Admin runs it too, so the row stays")
-        XCTAssertTrue(SettingsView.hasNASRow(for: older), "A NAS without switches has no name to tap, so the row stays")
     }
 
     /// A page as it's pushed, on the screen.
@@ -1905,16 +1798,11 @@ final class AccountsTests: XCTestCase {
 
             // Turned on, without the sheet for it: nothing here can tap its button
             let client = try XCTUnwrap(session.client)
-            _ = try await client.twoStepConfirm(code: "314159", for: session.config?.me)
+            _ = try await client.twoStepConfirm(code: "314159")
             session.hasTwoStep(true, by: client)
             await until { self.rows(window) == [3] }
             XCTAssertEqual(session.config?.me.twofa, true)
         }
-        // An older NAS says it to Security, and not with who somebody is
-        FakeNAS.there.value = [home: nas(FakeNAS.owner)]
-        let session = await FakeApp(for: self).opened()
-        session.hasTwoStep(true, by: try XCTUnwrap(session.client))
-        XCTAssertNil(session.config?.me.twofa)
     }
 
     /// Other recovery codes are as many as there are now.
@@ -1930,9 +1818,6 @@ final class AccountsTests: XCTestCase {
 
         let client = try XCTUnwrap(session.client), left = await TwoStepView.codesLeft(of: session.config?.me, by: client)
         XCTAssertEqual(left, 2)
-        // Security says it on a NAS where accounts have no switches
-        let older = await TwoStepView.codesLeft(of: Me(name: "Owner", role: "owner", owner: true, twofa: true), by: client)
-        XCTAssertNil(older)
         FakeNAS.there.value[home]?.trouble = ["/api/security"]
         let none = await TwoStepView.codesLeft(of: session.config?.me, by: client)
         XCTAssertNil(none)
@@ -2092,11 +1977,11 @@ final class AccountsTests: XCTestCase {
     func testNoSecretOfOnesOwnAccountIsKept() async throws {
         let secrets = ["harbor lantern low", "314159", "MZXW6YTBOI", "dune-lark-11", "fern-wren-21"]
         FakeNAS.there.value = [home: nas(FakeNAS.sam)]
-        let app = FakeApp(for: self), session = await app.opened(), me = session.config?.me
+        let app = FakeApp(for: self), session = await app.opened()
         let why = await session.attempt {
-            _ = try await $0.twoStepStart(password: "harbor", for: me)
-            _ = try await $0.twoStepConfirm(code: "314159", for: me)
-            _ = try await $0.twoStepNewCodes(password: "harbor", for: me)
+            _ = try await $0.twoStepStart(password: "harbor")
+            _ = try await $0.twoStepConfirm(code: "314159")
+            _ = try await $0.twoStepNewCodes(password: "harbor")
         }
         XCTAssertNil(why)
         let how = await session.changePassword(from: "harbor", to: "harbor lantern low")
@@ -2116,15 +2001,15 @@ final class AccountsTests: XCTestCase {
 
     /// The pages under each heading, as this account has them.
     private func pages(_ me: Me?) -> [[String]] {
-        SettingGroup.Heading.allCases.map { heading in [heading.title(for: me)] + SettingGroup.shown(to: me).filter { $0.heading == heading }.map(\.title) }
+        SettingGroup.Heading.allCases.map { heading in [heading.rawValue] + SettingGroup.shown(to: me).filter { $0.heading == heading }.map(\.title) }
     }
 
-    /// As on the web from 0.29.0 on, and the same for the owner and an Admin. A NAS without switches has the list it had.
+    /// As on the web, and the same for the owner and an Admin.
     func testTheListHasTheWebsNewOrder() {
         let files = ["Files", "Drives & folders", "Filing", "Photos & media", "AI"]
-        for me in [owner, admin] {
+        for me in [owner, admin, nil] {
             XCTAssertEqual(pages(me), [files, ["Security", "Accounts", "Sharing", "Activity"], ["System", "Connections", "Backups", "Updates"]])
-            let new = SettingGroup.shown(to: me).filter { $0.heading == .access }
+            let new = SettingGroup.shown(to: me).filter { $0.heading == .security }
             XCTAssertEqual(new.map(\.id), ["accounts", "sharing", "security"], "Alerts lead to the last one by the name it had")
             XCTAssertEqual(new.map(\.icon), ["person.2", "square.and.arrow.up", Page.activity.icon])
             XCTAssertEqual(new.map(\.note), [
@@ -2132,9 +2017,6 @@ final class AccountsTests: XCTestCase {
                 "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone.",
                 "Who signed in and from where, and what happened in Nasby.",
             ])
-        }
-        for me in [olderOwner, nil] {
-            XCTAssertEqual(pages(me), [files, ["Access", "Connections", "People & sharing", "Security"], ["System", "Backups", "Updates"]])
         }
     }
 
@@ -2215,17 +2097,14 @@ final class AccountsTests: XCTestCase {
         func ways(_ me: Me?) -> [String: SettingPageView.Way] { new.reduce(into: [:]) { $0[$1.key] = SettingPageView.way($1.key, for: me) } }
         XCTAssertEqual(ways(owner), new)
         XCTAssertEqual(ways(admin), new.merging(["reset": .shut]) { $1 })
-        // Without switches they lead to where these things are there
-        let old = new.merging(["password": .security, "twofa": .security, "passkeys": .security, "reset": .part("reset")]) { $1 }
-        for me in [olderOwner, nil] { XCTAssertEqual(ways(me), old) }
         // Somebody who doesn't run Nasby has nothing of it but their own
-        for me in [mira([]), older] { for name in ["password", "twofa", "passkeys"] { XCTAssertEqual(SettingPageView.way(name, for: me), .me, name) } }
+        for name in ["password", "twofa", "passkeys"] { XCTAssertEqual(SettingPageView.way(name, for: mira([])), .me, name) }
 
         for name in new.keys {
             XCTAssertTrue(SettingPageView.has(name), name)
             guard case .setting(name) = Route.link("#/settings/\(name)", title: "") else { XCTFail("\(name) isn't a page of this app"); continue }
         }
-        for me in [owner, admin, olderOwner, nil] {
+        for me in [owner, admin, nil] {
             for (name, way) in ["rules": .group("filing"), "connections": .group("connections"), "alerts": .notifications, "nothing": .nowhere] as [String: SettingPageView.Way] {
                 XCTAssertEqual(SettingPageView.way(name, for: me), way, name)
             }
@@ -2235,17 +2114,12 @@ final class AccountsTests: XCTestCase {
 
     /// The page for the recovery address leads to the account that sends, and that one not back to it: the two would lead to each other for ever.
     func testTheAccountThatSendsLeadsNoFurther() {
-        XCTAssertEqual(SettingPart.reset.web(for: owner).map(\.page), [])
+        XCTAssertEqual(SettingPart.reset.rows.map(\.page), [])
         XCTAssertEqual(SettingPart.reset.shown(to: owner)?.web.map(\.page), [])
-        // An older NAS has the way to the address there
-        for me in [olderOwner, nil] {
-            XCTAssertEqual(SettingPart.reset.web(for: me).map(\.page), ["settings/reset"])
-            XCTAssertEqual(SettingPart.reset.shown(to: me)?.web.map(\.page), ["settings/reset"])
-        }
-        for part in [SettingPart.backups, .offsite, .offfiles] { XCTAssertEqual(part.web(for: owner).map(\.page), part.web.map(\.page), "The others keep theirs") }
+        for part in [SettingPart.backups, .offsite, .offfiles] { XCTAssertEqual(part.rows.map(\.page), part.web.map(\.page), "The others keep theirs") }
     }
 
-    /// Somebody is sent to where it is now, and on an older NAS to where it was.
+    /// Somebody is sent to where it is now.
     func testWordsNameThePlaceThatThereIs() {
         func sender(_ me: Me?) -> [String] {
             (SettingPart.alerts.shown(to: me)?.blocks ?? []).compactMap { block in block.note.range(of: "with the ").map { String(block.note[$0.lowerBound...]) } }
@@ -2253,11 +2127,10 @@ final class AccountsTests: XCTestCase {
         func sender(_ me: Me?, is words: String) { XCTAssertEqual(sender(me), ["with the account \(words).", "with the email account \(words)."]) }
         sender(owner, is: "under Your account, If you forget your password")
         sender(admin, is: "the owner set up for resetting the password")
-        for me in [olderOwner, nil] { sender(me, is: "in Security, Password reset by email") }
+        sender(nil, is: "under Your account, If you forget your password")
 
         let end = "can turn it off any time in NAS settings, under"
-        for (me, words) in [(owner, "You \(end) Sharing."), (admin, "You \(end) Sharing."), (mira(every), "Whoever runs Nasby \(end) Sharing."),
-                            (olderOwner, "You \(end) People & sharing."), (older, "The owner \(end) People & sharing.")] {
+        for (me, words) in [(owner, "You \(end) Sharing."), (admin, "You \(end) Sharing."), (mira(every), "Whoever runs Nasby \(end) Sharing.")] {
             XCTAssertEqual(FilesExtra.turnsOff(for: me), words)
         }
     }
@@ -2270,7 +2143,7 @@ final class AccountsTests: XCTestCase {
         for (who, whose) in [(["", "kim", ""], ["You", "kim", "You"]), (["", ""], [nil, nil]), ([nil, nil], [nil, nil])] as [([String?], [String?])] {
             let all = security(who)
             XCTAssertEqual(all.sessions.map(all.whose), whose)
-            XCTAssertEqual(all.sessions.map { SecurityView.detail($0, whose: all.whose($0)) }, whose.map { ($0.map { "\($0) · " } ?? "") + "192.168.1.20" })
+            XCTAssertEqual(all.sessions.map { Security.detail($0, whose: all.whose($0)) }, whose.map { ($0.map { "\($0) · " } ?? "") + "192.168.1.20" })
         }
     }
 
@@ -2280,16 +2153,16 @@ final class AccountsTests: XCTestCase {
         return window.rootViewController.flatMap(pages)?.topViewController?.navigationItem.title
     }
 
-    /// Each asks for what it shows, an Admin's for nothing of the owner's. On an older NAS they're the pages it had.
+    /// Each asks for what it shows, an Admin's for nothing of the owner's.
     func testThePagesOfSettingsAskForWhatTheyShow() async throws {
         let own = ["/api/accounts", "/api/me", "/api/me/sessions"], links = ["/api/phone", "/api/shares", "/api/upload-links"]
         let pane = "activity.pane", was = UserDefaults.standard.string(forKey: pane)
         addTeardownBlock { UserDefaults.standard.set(was, forKey: pane) }
         let all: [(me: String, name: String, title: String, asks: [String])] = [
-            (FakeNAS.sam, "security", "Activity", ["/api/security"]), (FakeNAS.alex, "security", "Activity", ["/api/activity"]), (FakeNAS.owner, "security", "Security", ["/api/security"]),
-            (FakeNAS.sam, "people", "Sharing", links), (FakeNAS.alex, "people", "Sharing", links), (FakeNAS.owner, "people", "People & sharing", ["/api/accounts"] + links),
-            (FakeNAS.sam, "twofa", "Your account", own + ["/api/reset/setup"]), (FakeNAS.alex, "twofa", "Your account", own), (FakeNAS.owner, "twofa", "Security", ["/api/security"]),
-            (FakeNAS.alex, "reset", "Password reset by email", []), (FakeNAS.owner, "reset", "Password reset by email", ["/api/settings"]),
+            (FakeNAS.sam, "security", "Activity", ["/api/security"]), (FakeNAS.alex, "security", "Activity", ["/api/activity"]),
+            (FakeNAS.sam, "people", "Sharing", links), (FakeNAS.alex, "people", "Sharing", links),
+            (FakeNAS.sam, "twofa", "Your account", own + ["/api/reset/setup"]), (FakeNAS.alex, "twofa", "Your account", own),
+            (FakeNAS.alex, "reset", "Password reset by email", []),
         ]
         for one in all {
             UserDefaults.standard.set("changes", forKey: pane)
@@ -2346,24 +2219,24 @@ final class AccountsTests: XCTestCase {
         let session = await FakeApp(for: self).opened(), client = try XCTUnwrap(session.client), all = try await client.security()
         XCTAssertEqual(all.sessions.map { "\($0.id): \(all.whose($0) ?? "")" }, ["abc: You", "laptop: You", "phone: alex", "tablet: mira"])
         FakeNAS.there.value[home]?.refuses["/api/security/sessions/phone/end"] = (409, "Not just now")
-        var how = await SecurityView.endOthers(on: session)
+        var how = await Security.endOthers(on: session)
         XCTAssertNil(how.said)
         let parts = Problem.parts(of: how.problem ?? "")
         XCTAssertEqual([parts.title, parts.words], ["Some are still signed in", "Signed out 2 of 3 other browsers and phones. The rest couldn't be: Not just now"])
         FakeNAS.there.value[home]?.refuses = [:]
-        how = await SecurityView.endOthers(on: session)
+        how = await Security.endOthers(on: session)
         XCTAssertEqual(how.said?.words, "Signed out 1 other browser or phone")
         XCTAssertNil(how.problem)
         XCTAssertEqual(FakeNAS.there.value[home]?.people.keys.sorted(), ["abc"])
         XCTAssertEqual(asked().filter { $0.hasPrefix("/api/me/") }, [], "Those would be one's own only")
     }
 
-    /// The page of a NAS without switches: a sign-out that fails leaves the note of the one before it where it is.
+    /// A sign-out that fails leaves the note of the one before it where it is.
     func testAFailedSignOutLeavesTheNoteThatWasThere() {
         let before = Said("Signed out")
-        let failed = SecurityView.after((nil, "Not just now"), said: before)
+        let failed = Security.after((nil, "Not just now"), said: before)
         XCTAssertEqual(failed.said?.words, "Signed out"); XCTAssertEqual(failed.problem, "Not just now")
-        let next = SecurityView.after((Said("No other browser or phone was signed in"), nil), said: before)
+        let next = Security.after((Said("No other browser or phone was signed in"), nil), said: before)
         XCTAssertEqual(next.said?.words, "No other browser or phone was signed in"); XCTAssertNil(next.problem)
     }
 

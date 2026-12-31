@@ -14,7 +14,7 @@ struct AuthState: Codable, Sendable, Equatable {
     var signedIn: Bool?
     var minLength: Int?
     var accounts: Bool?
-    /// Its owner has a name to sign in with. A NAS up to 0.26.0 doesn't send this: it knows none, and can't be told one.
+    /// Its owner has a name to sign in with.
     var named: Bool?
     var passkeys: Bool?
 
@@ -44,10 +44,10 @@ struct Me: Codable, Sendable, Equatable {
     var owner: Bool
     var home: String?
     var folders: [String]?
-    /// The owner hasn't said yet who they are. A NAS from before the Accounts page doesn't send this: its owner is only "Owner".
+    /// The owner hasn't said yet who they are.
     var needsProfile: Bool?
-    /// The name it signs in with, which its private folder goes by too. From 0.27.0 on `name` is only what somebody is
-    /// shown as: they change it as they like, and it may be the sign-in name of another account. An older NAS doesn't send this.
+    /// The name it signs in with, which its private folder goes by too. `name` is only what somebody is
+    /// shown as: they change it as they like, and it may be the sign-in name of another account.
     var login: String?
     var email: String?
     /// The level and the switches (Rights.swift), as the NAS words them: one this app doesn't know mustn't stop it reading the rest.
@@ -62,7 +62,7 @@ struct Me: Codable, Sendable, Equatable {
 
     /// How Home greets this account: the first word of its name, or nothing for an owner the NAS has no name for.
     var firstName: String? {
-        if owner, needsProfile != false { return nil }
+        if owner, needsProfile == true { return nil }
         return name.split(whereSeparator: \.isWhitespace).first.map(String.init)
     }
 }
@@ -74,14 +74,14 @@ struct ServerConfig: Codable, Sendable {
     var inbox: String
     var categories: [String]
     var thumbExts: [String]
-    /// The endings of the compressed files the NAS can look inside. A NAS before 0.33.0 names none.
+    /// The endings of the compressed files the NAS can look inside.
     var archiveExts: [String]?
     var docTypes: [String]?
-    /// The same under headings, in the order they're offered in. A NAS up to 0.24.0 has none.
+    /// The same under headings, in the order they're offered in.
     var docTypeGroups: [DocTypeGroup]?
     var setupDone: Bool?
     /// This account's interface options (prefs.py), under the web's names for them:
-    /// "photos.sensitive", "photos.group"… An older NAS sends none.
+    /// "photos.sensitive", "photos.group"…
     var ui: [String: PrefValue]?
     /// The ones the owner chose for this account, which it can't change.
     var uiLocked: [String: PrefValue]?
@@ -95,7 +95,7 @@ struct ServerConfig: Codable, Sendable {
     /// The owner can take these two out of the menu (Settings, Photos & media).
     var musicMenu: Bool?
     var libraryMenu: Bool?
-    /// The add-ons that are on. A NAS from before there were add-ons names none.
+    /// The add-ons that are on.
     var addons: [AddonOn]?
     /// The other drives in the NAS, by the names of their folders at the top.
     var drives: [String]?
@@ -114,23 +114,14 @@ struct ServerConfig: Codable, Sendable {
         var types: [String]
     }
 
-    /// Whether an add-on is on. A NAS from before there were add-ons had what's in them built in.
-    func has(addon id: String) -> Bool { addons?.contains { $0.id == id } ?? true }
+    /// Whether an add-on is on.
+    func has(addon id: String) -> Bool { addons?.contains { $0.id == id } == true }
 
-    /// Up to 0.23.17 the NAS counts the files in other people's own folders among those that wait for this account,
-    /// and "all of them" takes those along. Only its list leaves them out.
-    var countsOthersFiles: Bool { !me.owner && !isAtLeast("0.23.18") }
+    /// The oldest Nasby on a NAS that this app works with.
+    static let oldest = "0.40.0"
 
-    /// The Nasby that comes with this app's newest version, whose number is known only when it's made: the first that lets
-    /// other accounts into add-ons' pages, keeps edits apart in the activity log, and sees to a cloud drive's half-copied file.
-    static let repairs = "0.27.0"
-    /// The one whose web app has the menu under Files, Media and Add-ons, and Trash with Clean up.
-    static let tidyMenus = "0.27.0"
-
-    /// Whether the NAS runs this Nasby or a later one ("0.23.18"). One whose version isn't a number (made
-    /// from the source by hand) is taken for the newest.
-    func isAtLeast(_ wanted: String) -> Bool { Self.isAtLeast(version, wanted) }
-
+    /// Whether this version ("0.45.0") is that one or a later one. One that isn't a number (made from the source
+    /// by hand) is taken for the newest.
     static func isAtLeast(_ version: String, _ wanted: String) -> Bool {
         func parts(_ text: String) -> [Int]? {
             let all = text.drop { $0 == "v" }.prefix { $0.isNumber || $0 == "." }.split(separator: ".").map { Int($0) }
@@ -167,7 +158,7 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     var textPreview: String?
     var hasThumb: Bool?
     var liveId: Int?
-    /// In one file's details, from a Nasby after 0.29.1: what to say to save over it.
+    /// In one file's details: what to say to save over it.
     var state: String?
     // music and video
     var artist: String?
@@ -225,7 +216,7 @@ struct Due: Codable, Sendable, Hashable {
     var amount: Double?
     var link: String?
     var icon: String?
-    /// The file is marked sensitive. Nil when it isn't, and from an older NAS, which doesn't say.
+    /// The file is marked sensitive. Nil when it isn't.
     var sensitive: Bool?
 }
 
@@ -288,7 +279,7 @@ struct BrowseResult: Codable, Sendable {
     var path: String
     var folders: [BrowseFolder]
     var files: [Item]
-    /// There's no such folder on the NAS. One from before it said so answers as for an empty folder.
+    /// There's no such folder on the NAS.
     var missing: Bool?
     /// It's a locked one. Until it's opened with the password the NAS shows it as empty.
     var locked: Bool?
@@ -331,8 +322,7 @@ struct SuggestionGroup: Codable, Sendable, Hashable {
     /// How sure Nasby is, from 0 to 1, across the group.
     var avgConf: Double?
     var examples: [String]
-    /// Of all `n`, how many are whole folders, and how many files stay where they are and only get another name. An older NAS
-    /// says neither.
+    /// Of all `n`, how many are whole folders, and how many files stay where they are and only get another name.
     var folders: Int?
     var renames: Int?
 }
@@ -352,10 +342,9 @@ struct SuggestionGroups: Codable, Sendable {
     var total: Int
     var groups: [SuggestionGroup]
     /// How many the filters let through, those in groups past the 200 sent among them, and the number of the
-    /// newest one counted, for a button to take no more than that. An older NAS says neither.
+    /// newest one counted, for a button to take no more than that.
     var matching: Int?
     var newest: Int?
-    /// Nil from an older NAS.
     var found: [FoundFilms]?
 }
 
@@ -384,7 +373,7 @@ struct Photo: Codable, Sendable, Identifiable, Hashable {
     var checksum: String?
     /// The NAS found nudity or sex in it, or someone marked it so.
     var sensitive: Bool?
-    /// Width ÷ height as it's shown. An older NAS says nothing.
+    /// Width ÷ height as it's shown.
     var ratio: Double?
 
     var isVideo: Bool { type == "VIDEO" }
@@ -427,10 +416,9 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable {
     var taken: Date?
     /// The NAS found nudity or sex in it, or someone marked it so.
     var sensitive: Bool?
-    /// A Live Photo: the number of its short video, which isn't in the list itself. An older NAS lists both
-    /// and says nothing here.
+    /// A Live Photo: the number of its short video, which isn't in the list itself.
     var liveId: Int?
-    /// Width ÷ height as it's shown, and a video's length ("0:34"). An older NAS says neither.
+    /// Width ÷ height as it's shown, and a video's length ("0:34").
     var ratio: Double?
     var length: String?
     var favorite: Bool?
