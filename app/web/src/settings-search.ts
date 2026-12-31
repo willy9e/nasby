@@ -33,7 +33,8 @@ const ALSO: Record<string, string> = { ai: "ollama llm gpu gemma chatgpt ai smar
   drives: "raid volumes exclude folders index smart", library: "movies plex tmdb posters transcode graphics gpu 4k books", aipage: "ollama llm gpu gemma chatgpt ask summaries", remotepage: "tailscale cloudflare pangolin vpn away outside https", assistantspage: "claude mcp ollama lm studio chatgpt assistant connect ai", scanning: "skip exclude ignore interval speed tika reader", trashdays: "delete empty bin", photoset: "ocr photo folders videos", safety: "checksum corruption versions history", menu: "sidebar navigation tabs badges order hide", connect: "calendar ics home assistant whisper" };
 // What's on your card in Accounts: rows with a button, not boxes to fill in, so they aren't found by reading the page
 const CARD: [label: string, words: string][] = [["Change your password", "sign-in"], ["Two-step sign-in", "2fa mfa otp two-factor authenticator google recovery codes"],
-  ["Passkeys", "face id touch id fingerprint security key"], ["Where you're signed in", "devices browsers sessions logged in sign out"]];
+  ["Passkeys", "face id touch id fingerprint security key"], ["Where you're signed in", "devices browsers sessions logged in sign out"],
+  ["Signing in with another service", "google authentik authelia pocket id openid connect oidc sso"]];
 let index: Hit[] | null = null;
 
 function build(): Hit[] {

@@ -6,10 +6,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
+- Sign in with another service, beside your password and passkeys: Google, or one of your own that speaks OpenID Connect (Authentik, Authelia, Pocket ID). The owner sets it up and tests it, and everybody who has an account connects their own after typing their Nasby password. Having an account at the service opens nothing by itself, and two-step sign-in is asked for as before. Turning it off, or disconnecting, signs out whoever came in by it. A new password disconnects too, and before an app is let in this way, Nasby asks on a page of its own. The keys with which phones send files to Nasby aren't touched by any of it: remove those one by one in Settings.
 - iPhone and iPad app: the photo backup sends whole photos to a NAS that takes them: the original with its Live Photo clip, its RAW and its edit. It asks first what's there by content, so what was copied another way isn't sent again, and a big video goes on where it stopped, also after the app was closed.
 - iPhone and iPad app: the photo backup has a page of its own. It shows how far it is and the file that's going up, lets you back up only some albums, choose how the folders on the NAS are named, and see what couldn't be sent, try it again or leave it out. A photo you edited shows as edited, and its details name the files it consists of.
 
-### Fixed
+### Repaired
+- One two-step code or recovery code of the owner's lets one browser in, also when several try it at the same moment.
 - iPhone and iPad app: when the backup's folder was renamed or moved on the NAS, the backup says that it's gone and offers to choose a folder or send everything again, instead of only "Try now". A drive that isn't connected is waited for.
 - A photo that was edited again shows the new edit at once, on the web and in the apps, and not the earlier one for up to a week.
 - iPhone app: on an iPhone Duo, Photos fits the screen again after folding it or coming back from another app, and doesn't stand shifted to the side.

@@ -105,12 +105,12 @@ def _digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_session(conn, ip=None, agent=None, user_id=None):
+def new_session(conn, ip=None, agent=None, user_id=None, via=None):
     """A fresh random session token (stored only as its hash), with where it signed in from and
-    whose it is (None = the owner)."""
+    whose it is (None = the owner). `via`: it came in by the other service (oidc.py), and ends with that."""
     token = secrets.token_urlsafe(32)
-    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s)",
-                 (_digest(token), SESSION_DAYS, ip, agent, user_id))
+    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id, via) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s, %s)",
+                 (_digest(token), SESSION_DAYS, ip, agent, user_id, via))
     conn.execute("DELETE FROM sessions WHERE expires_at < now()")
     return token
 
@@ -133,18 +133,28 @@ def session_user(conn, token):
     return accounts.by_key(conn, f"user:{row['user_id']}")
 
 
+def came_by(conn, token) -> str | None:
+    """What a session came in by (new_session's `via`). None: Nasby's own ways, or there's no such session."""
+    row = conn.execute("SELECT via FROM sessions WHERE token_hash = %s", (_digest(token),)).fetchone()
+    return row["via"] if row else None
+
+
 def end_session(conn, token):
     if token:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_digest(token),))
 
 
-def end_all_sessions(conn):
-    """For a password that's new or reset: whatever got in before it is out."""
-    from . import db
+def end_all_sessions(conn) -> str:
+    """For the owner's password that's new or reset: whatever got in before it is out, and the owner's account at the other
+    service disconnected. Returns that service's name when there was one, for saying so. In one transaction with the password."""
+    from . import db, oidc
+    was = oidc.end_connection(conn, None)
+    oidc.end_waiting(conn, everybody=True)
     conn.execute("DELETE FROM sessions")
     # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
     # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
     db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])
+    return was
 
 
 def token(request: HTTPConnection) -> str:

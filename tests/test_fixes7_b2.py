@@ -384,7 +384,8 @@ AGAIN = {"loading a settings file": ("/api/config-backup/restore", {"file": {"fo
          "restoring a backup": ("/api/move/restore", {"file": "none.dump"}),
          "ending a lock": ("/api/locked/remove", {"path": "Nowhere"}),
          "opening locked folders": ("/api/locked/open", {}),
-         "a passkey": ("/api/passkeys/register/start", {})}
+         "a passkey": ("/api/passkeys/register/start", {}),
+         "connecting another service": ("/api/me/signin/start", {})}
 
 
 def _at_once(cl, n, url, body):
