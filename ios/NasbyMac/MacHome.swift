@@ -253,14 +253,13 @@ struct MacSpace: View {
     }
 
     /// The web app's chart colors (--s1 to --s5).
+    static let series: [Color] = [
+        Color(light: 0x257de0, dark: 0x338ced), Color(light: 0xf47230, dark: 0xe76624), Color(light: 0x00b894, dark: 0x00a888),
+        Color(light: 0xf2a600, dark: 0xd28e05), Color(light: 0xee7fac, dark: 0xe24d8b),
+    ]
+
     static func color(_ label: String) -> Color {
-        switch label {
-        case "Photos": Color(light: 0x257de0, dark: 0x338ced)
-        case "Videos": Color(light: 0xf47230, dark: 0xe76624)
-        case "Music": Color(light: 0x00b894, dark: 0x00a888)
-        case "Papers": Color(light: 0xf2a600, dark: 0xd28e05)
-        default: Color(light: 0xee7fac, dark: 0xe24d8b)
-        }
+        series[["Photos", "Videos", "Music", "Papers"].firstIndex(of: label) ?? 4]
     }
 }
 
