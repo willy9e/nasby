@@ -691,6 +691,52 @@ five wrong passwords from anyone lock out everyone who comes in that way.
 - **Sign-in alerts**: the owner is told when someone signs in from a browser Nasby hasn't seen, or after
   several wrong passwords. Every other account is told the same about its own sign-ins and passwords.
 
+## Signing in with another service
+
+Besides the password and passkeys, people can sign in with Google, or with a service of your own that speaks OpenID Connect (Authentik, Authelia, Pocket ID). It's a second way in. Nobody gets an account through it. Each person who has an account connects their own under **Your account**, after typing their Nasby password. Only the owner sets it up, under Settings → Accounts → **Signing in with another service** → **Set up**.
+
+Open Nasby at the address you'll use, for example `https://nas.example.com`. Out on the internet, Nasby and the service must both use https. At home, plain http works only for addresses on your home network. Google always needs https with a domain name.
+
+The box shows the **return address** that the service must send people back to, for example `https://nas.example.com/api/signin/back`. Press **Copy** and use it exactly as shown.
+
+### Google
+
+1. In the Google Cloud console, create a project for Nasby, or pick one.
+2. Open **Google Auth Platform**. Fill in **Branding**, then set the **Audience** to **External**.
+3. Open **Clients**, press **CREATE CLIENT** and choose **Web application**.
+4. Under **Authorized redirect URIs**, add the return address from Nasby.
+5. Press **CREATE**. Copy the **Client ID** and the **Client secret**.
+6. In Nasby, choose **Google**, paste both, and press **Test it**. Sign in with your Google account. When the box says it works, press **Turn on**.
+
+**Publishing Status** on the **Audience** page can stay on **Testing**. Nasby only asks Google who somebody is, and for that Google needs no list of test users.
+
+### Authentik
+
+1. In Authentik's admin page, go to **Applications**, then **Applications**, and create one together with a new provider. Give it a short slug such as `nasby`, and choose **OAuth2/OIDC** as the provider type.
+2. Keep the client type that uses a client secret (confidential). Copy the **Client ID** and **Client secret** shown on the provider.
+3. Under **Signing Key**, choose a certificate-key pair. Without one, Authentik signs with the client secret, and Nasby refuses that. With one, the answers are signed with a key Nasby can check.
+4. Under **Redirect URIs**, enter the return address from Nasby exactly. Don't use a pattern.
+5. Under **Advanced protocol settings**, leave **Issuer mode** on the default, which gives each application its own issuer.
+6. In Nasby, choose **Another one**. Type **Authentik** as the name on the button. Under **Its address**, type the issuer, which looks like `https://auth.example.com/application/o/nasby/`. Paste the Client ID and Client secret, press **Test it**, sign in, then press **Turn on**.
+
+### Authelia, Pocket ID, or any other
+
+The service must offer four things. A discovery page at `/.well-known/openid-configuration` under its address. The authorization code flow with PKCE (Nasby sends an S256 challenge). Answers signed with RS256 or ES256, never with the client secret. And an issuer name that is the same as the address you type under **Its address**, with or without the last slash. Nasby asks for the scopes `openid` and `email`. In the service, register the return address as the redirect URI, then in Nasby choose **Another one**, give the button a name, and paste its address, Client ID and Client secret. Press **Test it**, then **Turn on**.
+
+### What ends the connection
+
+- **Disconnect**, under Your account, ends that person's connection and signs out whoever came in by it.
+- **Turn off**, under Settings → Accounts, removes the button. Everybody's connection ends. Passwords and passkeys keep working.
+- Setting up another service, or changing to one, ends the connections too. A new name or secret for the same service keeps them.
+- A new or reset password ends that person's connection.
+- After a restore from a backup, nobody is connected and the service is gone. Set it up again.
+
+Two-step sign-in is still asked for when it's on (see [Security](#security)).
+
+### In the apps
+
+In the iPhone, iPad and Mac app, the button reads "Sign in with" and then the service's name, on the sign-in page. After the service has said yes, Nasby asks on its own page whether the app on that device may sign in as you. Only a yes lets the app in.
+
 ## Configuration
 
 Almost everything is in Settings. The `.env` file (see [.env.example](.env.example)) holds the
