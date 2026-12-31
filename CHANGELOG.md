@@ -8,6 +8,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Changed
 - Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, which made no page noticeably slower with 200,000 files, and the pages, the background work and the inbox start a little lighter. `DB_MEMORY` in `.env` still sets your own size.
 
+## 0.48.1 - 2026-12-31
+
+### Changed
+- Tasks shows one bar for all of the NAS's memory, with Nasby's parts in it, in place of a bar for each part. The old bars compared the parts with the biggest one, so the top one always looked full.
+
 ## 0.48.0 - 2026-12-31
 
 ### New

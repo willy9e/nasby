@@ -48,6 +48,24 @@ function row(t: Task): string {
     ${t.key === "scan" && t.state !== "running" ? `<button class="sm" data-act="taskScan">Scan now</button>` : t.key === "backup" && t.state !== "running" ? `<button class="sm" data-act="taskBackup">Back up now</button>` : ""}</div>`;
 }
 
+/** All of the NAS's memory as one bar: the five biggest parts (the server sends the biggest first), the others as one,
+    and the gray end. The list under it names every part. */
+function partsHTML(d: Tasks): string {
+  if (!d.containers.length) return "";
+  const sum = d.containers.reduce((t, c) => t + (c.mem ?? 0), 0), used = d.mem ?? sum, whole = d.mem_total || 0;
+  const looks = d.containers.map((c, i) => !c.mem ? "" : i < 5 ? `s${i + 1}` : "rest");
+  const small = d.containers.filter((_, i) => looks[i] === "rest");
+  const slices = d.containers.map((c, i) => ({ name: c.name, mem: c.mem ?? 0, look: looks[i] })).filter(x => x.look.startsWith("s"));
+  if (small.length) slices.push({ name: "Smaller parts", mem: small.reduce((t, c) => t + (c.mem ?? 0), 0), look: "rest" });
+  const said = `Memory by part: ${slices.map(x => `${x.name} ${fmtBytes(x.mem)}`).join(", ")}`;
+  const slice = (mem: number, look: string, title: string) => `<i class="${look}" style="flex-grow:${mem}" title="${esc(title)}"></i>`;
+  return `<h3>CPU and memory by part</h3><div class="card taskbox">
+    <div class="row"><span class="grow"><b>${fmtBytes(used)}</b> <span class="muted">${whole ? `of ${fmtBytes(whole)}, by Nasby` : "used by Nasby"}</span></span>${whole ? `<span class="muted">${pct(used / whole * 100)}</span>` : ""}</div>
+    <div class="segbar" role="img" aria-label="${esc(said)}">${slices.map(x => slice(x.mem, x.look, `${x.name}: ${fmtBytes(x.mem)}`)).join("")}${whole > sum ? slice(whole - sum, "free", "Free, or used by other things") : ""}</div>
+    <div class="memlist small">${d.containers.map((c, i) => `<div class="row"><b class="sw ${looks[i]}"></b><span class="grow">${esc(c.name)}</span><span class="tnum">${c.mem != null ? fmtBytes(c.mem) : "–"}</span><span class="tnum muted">${c.cpu != null ? pct(c.cpu) + " CPU" : "–"}</span></div>`).join("")}</div>
+    <div class="small muted">${whole ? "The whole bar is this NAS's memory. The gray end is free or used by other things." : "The whole bar is the memory Nasby uses."} CPU is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.</div></div>`;
+}
+
 const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 function controlHTML(d: Tasks) {
   const c = d.control, hrs = (v: number, id: string) => `<select id="${id}" aria-label="Hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? "selected" : ""}>${hour(h)}</option>`).join("")}</select>`;
@@ -67,7 +85,6 @@ export async function viewTasks() {
   const by = (...s: string[]) => d.tasks.filter(t => s.includes(t.state));
   const run = by("running"), wait = by("waiting", "paused", "failed"), idle = by("idle").filter(t => t.key !== "update"), off = by("off");
   const card = (title: string, list: Task[], none = "") => list.length || none ? `<h3>${title}</h3><div class="card tasklist">${list.length ? list.map(row).join("") : `<div class="muted small" style="padding:12px 14px">${none}</div>`}</div>` : "";
-  const top = Math.max(1, ...d.containers.map(c => c.mem ?? 0));
   const fixOpen = $maybe<HTMLDetailsElement>("#wfix")?.open;          // the page redraws every few seconds
   view().innerHTML = `<div class="toolbar phead"><h2>Tasks</h2><span class="muted count">Updates by itself</span></div>
     ${d.worker_ok ? "" : `<div class="note">${stateChip("warn", "needs attention")} The part that does the background work hasn't answered for a while. It may just be restarting.${howFix('If this stays, check the background worker on <a href="#/apps">Apps</a>.', "wfix")}</div>`}
@@ -79,8 +96,7 @@ export async function viewTasks() {
     ${controlHTML(d)}
     ${card("Working on now", run, "Nothing right now. Nasby looks for new files on its own.")}
     ${card("Waiting", wait)}
-    ${d.containers.length ? `<h3>CPU and memory by part</h3><div class="card taskbox">${d.containers.map(c => `<div class="row small"><span class="tname">${esc(c.name)}</span><span class="sfbar grow"><i style="width:${((c.mem ?? 0) / top * 100).toFixed(1)}%"></i></span><span class="tnum">${c.mem != null ? fmtBytes(c.mem) : "–"}</span><span class="tnum muted">${c.cpu != null ? pct(c.cpu) + " CPU" : "–"}</span></div>`).join("")}
-      <div class="small muted" style="margin-top:8px">The bars are memory. CPU here is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.</div></div>` : ""}
+    ${partsHTML(d)}
     ${card("Done for now", idle)}
     ${off.length ? `<p class="small muted">Turned off or not set up: ${off.map(t => esc(t.name)).join(", ")}.</p>` : ""}`;
   if (fixOpen) { const x = $maybe<HTMLDetailsElement>("#wfix"); if (x) x.open = true; }
