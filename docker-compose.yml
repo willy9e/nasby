@@ -13,9 +13,10 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     logging: *logs
-    # Tuned for a home NAS: more memory for the busiest tables, no JIT (it slows Nasby's short
+    # Tuned for a home NAS: 128 MB kept for the busiest tables (DB_MEMORY in .env sets your own; with 200,000
+    # files, twice that made no page faster and half of it made the filters slower), no JIT (it slows Nasby's short
     # queries down), and costs that suit SSDs and NAS drives with a cache.
-    command: ["postgres", "-c", "shared_buffers=${DB_MEMORY:-256MB}", "-c", "effective_cache_size=1GB",
+    command: ["postgres", "-c", "shared_buffers=${DB_MEMORY:-128MB}", "-c", "effective_cache_size=1GB",
               "-c", "work_mem=16MB", "-c", "maintenance_work_mem=128MB", "-c", "jit=off",
               "-c", "random_page_cost=1.5"]
     # Docker gives a container 64 MB of shared memory; parallel queries and vector index builds

@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, which made no page noticeably slower with 200,000 files, and the pages, the background work and the inbox start a little lighter. `DB_MEMORY` in `.env` still sets your own size.
+
 ## 0.48.0 - 2026-12-31
 
 ### New

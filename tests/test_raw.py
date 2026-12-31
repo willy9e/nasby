@@ -54,3 +54,14 @@ def test_raw_files_indexed_as_photos_with_previews():
     assert [p["name"] for p in pts] == ["20260523-A7R00124.ARW"]                      # geotagged RAW on the map
     assert cl.get(f"/api/items/{arw}").json()["has_thumb"] is True
     c.close()
+
+
+def test_the_library_is_only_loaded_for_a_raw_file():
+    """It takes memory for as long as a part of Nasby runs, so none loads it when it starts."""
+    import subprocess
+    import sys
+    from conftest import ROOT
+    for part in ("worker", "intake", "api"):
+        out = subprocess.run([sys.executable, "-c", f"import sys, nasby.{part}; print('rawpy' in sys.modules)"],
+                             cwd=os.path.join(ROOT, "app"), capture_output=True, text=True, check=True).stdout
+        assert out.split()[-1] == "False", part

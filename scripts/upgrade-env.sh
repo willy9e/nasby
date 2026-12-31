@@ -72,7 +72,7 @@ RC=tika-config.json; [ "$N" = 2 ] || RC="tika-config-$N.json"
 [ -f "$DIR/tika/$RC" ] || RC=tika-config.json
 HEAP=$(mb "$(get TIKA_MEMORY)" 1024)
 RL=$(get READER_MEMORY); [ -n "$RL" ] || RL="$(( N * (HEAP + 700) + 1000 ))m"       # each reader's own memory, what it needs around it, and the scanned pages' OCR
-DL=$(get DB_MEMORY_MAX); if [ -z "$DL" ]; then D=$(( $(mb "$(get DB_MEMORY)" 256) * 2 + 2048 )); [ "$D" -ge 4096 ] || D=4096; DL="${D}m"; fi
+DL=$(get DB_MEMORY_MAX); if [ -z "$DL" ]; then D=$(( $(mb "$(get DB_MEMORY)" 128) * 2 + 2048 )); [ "$D" -ge 4096 ] || D=4096; DL="${D}m"; fi
 for kv in "READER_CONFIG=$RC" "READER_LIMIT=$RL" "DB_LIMIT=$DL"; do
   k=${kv%%=*}
   if ! has "$k"; then add "$k" "${kv#*=}"; elif [ "$(get "$k")" != "${kv#*=}" ]; then edit "s|^$k=.*|$kv|"; fi

@@ -40,7 +40,7 @@ is() { [ "$1" = "$2" ] || { echo "FAILED: $3 (got '$1', expected '$2')"; exit 1;
 
 docker compose up -d --build --wait --wait-timeout 180 db tika updater
 sql "CREATE TABLE keepme AS SELECT 42 AS n"
-is "$(sql 'SHOW shared_buffers')" 256MB "the database's settings"
+is "$(sql 'SHOW shared_buffers')" 128MB "the database's settings"
 docker compose exec -T db df -m /dev/shm | tail -1 | awk '{exit !($2 >= 500)}'
 
 # The first time the updater's Compose handles containers another Compose version made (install.sh
@@ -58,10 +58,10 @@ is "$(cid updater)" "$up1" "updater left alone"
 
 echo "== an update that changes the database's settings and the updater's script"
 echo '{"state": "running"}' > state/update-status.json
-echo "DB_MEMORY=128MB" >> .env
+echo "DB_MEMORY=192MB" >> .env
 echo "# smoke-test marker" >> updater/updater.sh
 upgrade
-is "$(sql 'SHOW shared_buffers')" 128MB "new database settings"
+is "$(sql 'SHOW shared_buffers')" 192MB "new database settings"
 is "$(sql 'SELECT n FROM keepme')" 42 "data kept"
 is "$(cid updater)" "$up1" "updater kept while the update runs"
 echo '{"state": "done"}' > state/update-status.json

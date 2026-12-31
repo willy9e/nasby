@@ -55,5 +55,7 @@ COPY get_models.py .
 RUN python get_models.py /app/models && rm get_models.py
 COPY nasby ./nasby
 COPY --from=web /src/nasby/static/app.js /src/nasby/static/login.js /src/nasby/static/theme.js ./nasby/static/
+# Compiled ahead of time: otherwise every start compiles it all again, and the memory that takes isn't given back
+RUN python -m compileall -q nasby
 EXPOSE 8080
 CMD ["python", "-m", "nasby.serve"]
