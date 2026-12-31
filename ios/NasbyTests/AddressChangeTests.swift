@@ -26,6 +26,8 @@ final class FakeNAS: URLProtocol {
         var phonesInto: String?
         /// The numbers of the keys it lists there: those of whoever asks, and nobody else's.
         var phones: [Int] = []
+        /// The codes it gave after the other service's sign-in, with the sign-in each makes, and what the app showed of its proof.
+        var appCodes: [String: String] = [:], challenge = ""
         /// What it says of its door. That's also whether its owner has a name ("named").
         var door = #"{"needs_password": false, "accounts": true}"#
         /// What it won't have, by the path, and why.
@@ -143,6 +145,13 @@ final class FakeNAS: URLProtocol {
                 guard typed["code"] == code else { return say(#"{"detail": "Enter the code from your authenticator app", "needs_code": true}"#, status: 401) }
                 Self.there.value[address]?.code = "used"
             }
+            say(#"{"ok": true}"#, signIn: new)
+        case "/api/signin/app":
+            let proof = typed["verifier"] ?? "", code = typed["code"] ?? ""
+            guard let new = nas.appCodes[code], ServiceSignIn.challenge(for: proof) == nas.challenge else {
+                return say(#"{"detail": "That took too long", "signin": "old"}"#, status: 401)
+            }
+            Self.there.value[address]?.appCodes[code] = nil        // good once
             say(#"{"ok": true}"#, signIn: new)
         case "/api/setup/password":
             let unsaid = nas.door.contains("named") ? Self.unnamed : Self.owner

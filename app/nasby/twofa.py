@@ -90,12 +90,20 @@ def without(hashes, code):
     return next(([*hashes[:i], *hashes[i + 1:]] for i, x in enumerate(hashes) if hmac.compare_digest(x, want)), None)
 
 
-def use_recovery(conn, code, save):
-    """True if `code` is an unused recovery code of the owner's (it's then used up)."""
-    left = without(list(config.AUTH.get("recovery") or []), code)
-    if left is not None:
+def use_up(conn, code, save):
+    """Uses up a code of the owner's: "app" when it's from the authenticator app, or how many recovery codes are left when it's
+    one of those. None when it's neither. One at a time, and by what the database says then: several at the same moment
+    would each find it unused, and what this process keeps in mind may be older."""
+    with conn.transaction():
+        conn.execute("SELECT 1 FROM settings WHERE key = 'password_hash' FOR UPDATE")
+        kept = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings WHERE key IN ('totp_secret', 'totp_recovery')")}
+        if check_code(kept.get("totp_secret"), code, conn):
+            return "app"
+        left = without(list(kept.get("totp_recovery") or []), code)
+        if left is None:
+            return None
         save(conn, "totp_recovery", left)
-    return left is not None
+        return len(left)
 
 
 def enabled():

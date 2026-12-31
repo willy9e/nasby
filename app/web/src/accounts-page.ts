@@ -1,6 +1,6 @@
 // Settings → Accounts: you, everybody else who can sign in, and one person's page. And "Your account", the page of
 // one's own for everybody who doesn't run Nasby.
-import type { Account, Me, SignIn } from "./api-types";
+import type { Account, Me, PasswordChanged, SignIn } from "./api-types";
 import type { PasskeyState, ResetSetup, SecurityState } from "./state";
 import type { Actions } from "./types";
 import { hasAddon } from "./addons";
@@ -13,6 +13,8 @@ import { go, isOwner, parseHash, runsIt } from "./router";
 import { askPassword, passkeysHTML, showCodes } from "./security";
 import { PRIVACY, SET_SUB, STEP_LABEL, WZ } from "./settings";
 import { nameFor } from "./signin-name";
+import { cameBack, connectBox, disconnect, mayDisconnect, loadSignin, setupBox, signinRow, signinSection, turnOff } from "./signin-service";
+import type { Signin } from "./signin-service";
 import { S, onPage, sameAddress, view } from "./state";
 
 type Right = Me["rights"][number];
@@ -35,13 +37,13 @@ const face = (name: string, big = false) => `<span class="av ${big ? "big" : ""}
 const row = (main: string, sub: string, side: string) => `<div class="acrow"><div class="grow">${main}${sub ? `<div class="small muted">${sub}</div>` : ""}</div>${side}</div>`;
 
 // ---------------------------------------------------------------- you
-interface Mine { me: Me; signins: SignIn[]; reset?: ResetSetup; codes?: number }
+interface Mine { me: Me; signins: SignIn[]; reset?: ResetSetup; codes?: number; signin: Signin }
 let mine: Mine | null = null;
 
 export async function loadMine() {
-  const [me, signins, pk, reset, sec] = await Promise.all([api<Me>("/api/me"), api<SignIn[]>("/api/me/sessions"), api<PasskeyState>("/api/passkeys").catch(() => undefined),
-    isOwner() ? api<ResetSetup>("/api/reset/setup").catch(() => undefined) : undefined, isOwner() ? api<SecurityState>("/api/security").catch(() => undefined) : undefined]);
-  S.pk = pk; mine = { me, signins, reset, codes: sec?.recovery_left };
+  const [me, signins, pk, reset, sec, signin] = await Promise.all([api<Me>("/api/me"), api<SignIn[]>("/api/me/sessions"), api<PasskeyState>("/api/passkeys").catch(() => undefined),
+    isOwner() ? api<ResetSetup>("/api/reset/setup").catch(() => undefined) : undefined, isOwner() ? api<SecurityState>("/api/security").catch(() => undefined) : undefined, loadSignin(isOwner())]);
+  S.pk = pk; mine = { me, signins, reset, codes: sec?.recovery_left, signin };
 }
 
 /** The Remote access add-on sends an Admin here with "Turn it on", but it asks for the owner's two-step sign-in, not theirs */
@@ -56,6 +58,7 @@ export function youHTML(): string {
     ${me.admin || me.twofa ? row(`Two-step sign-in <span class="chip ${me.twofa ? "" : "lock"}">${me.twofa ? "On" : "Off"}</span>`, withRemote(me, me.twofa ? codes === undefined ? "" : `${codes} recovery code${codes === 1 ? "" : "s"} left` : me.owner ? "A code from an authenticator app on your phone, besides the password" : "You help run this Nasby, so turning it on is a good idea"), me.twofa
       ? `<button class="sm" data-act="me2faCodes">New recovery codes</button><button class="sm" data-act="me2faOff">Turn off</button>` : `<button class="sm" data-act="me2fa">Turn on</button>`) : ""}
     ${row(`Passkeys <span class="chip lock">${keys || "None"}</span>`, "", `<button class="sm" data-act="meKeys">Manage</button>`)}
+    ${signinRow(mine.signin)}
     ${row(`Where you're signed in <span class="chip lock">${n}</span>`, "", `<button class="sm" data-act="meSignins">See all</button>`)}
     ${me.owner ? row("If you forget your password", reset?.email ? (reset.can_send ? `A code goes to ${esc(reset.email)}` : "Nasby has no email account to send a code with yet") : "Email isn't set up yet, so you'd reset it on the NAS itself", `<a class="btn sm" href="#/settings/reset">${reset?.email ? "Change" : "Set up"}</a>`) : ""}</section>`;
 }
@@ -75,6 +78,8 @@ function mayHTML(me: Me): string {
 
 /** "Your account" (#/me), for everybody who has no Settings. Whoever does finds it all on the Accounts page. */
 export async function viewMe() {
+  // With what the other service came back with, which that page says
+  if (runsIt() && location.hash.includes("?signin=")) { location.replace(`#/settings/accounts${location.hash.slice(location.hash.indexOf("?"))}`); return; }
   if (runsIt()) { location.replace("#/settings/accounts"); return; }
   const here = onPage("me"); await loadMine();
   if (!here()) return;
@@ -83,7 +88,25 @@ export async function viewMe() {
   view().innerHTML = `<div style="max-width:640px"><h2>Your account</h2>${youHTML()}${mayHTML(need(mine).me)}
     ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<div class="row"><button data-act="signOut">Sign out</button><span class="small muted right">${PRIVACY}</span></div></div>`;
   wireDrag();
+  signinArrived();
 }
+
+/** Back from the other service: what came of it is said, and the owner's test goes on in its box */
+export function signinArrived() {
+  if (!mine) return;
+  const test = cameBack(mine.signin, m => toast(m, 5000));
+  const card = $maybe("#youbox"); if (card) card.outerHTML = youHTML();
+  if (test && mine.signin.setup) setupBox(mine.signin.setup, signinTurnedOn, test);
+}
+
+/** Your card and, for whoever runs Nasby, everybody's: after connecting, turning on or off */
+async function signinAgain() {
+  if (runsIt()) S.accts = await api<Account[]>("/api/accounts");
+  await loadMine();
+  const all = $maybe("#acctbox"), card = $maybe("#youbox");
+  if (all) all.outerHTML = accountsHTML(); else if (card) card.outerHTML = youHTML();
+}
+const signinTurnedOn = async () => { toast(`Turned on. The button is on the sign-in page.`, 4000); await signinAgain(); };
 
 /** After a change of one's own details: the card, and the letter at the top */
 async function mineAgain() {
@@ -148,8 +171,8 @@ export function accountsHTML(): string {
   return `<div id="acctbox">${youHTML()}
     <div class="row" style="margin:22px 0 10px"><h3 class="wsech grow" style="margin:0">Other people</h3><a class="btn primary sm" href="#/settings/accounts?person=new">Add someone</a></div>
     ${list.length ? `<div class="card aclist">${list.map(u => `<a class="acrow" href="#/settings/accounts?person=${u.id}">${face(shown(u))}<div class="grow"><b>${esc(shown(u))}</b> <span class="chip">${levelName(u)}</span>${stateChip(u)}
-      <div class="small muted">${u.level === "admin" || !u.folders.length ? "Everything" : esc(u.folders.join(", "))} · ${u.last_login ? `signed in ${fmtDate(u.last_login)}` : "hasn't signed in yet"}</div>${u.same_folder ? `<div class="small warnt">Shares a private folder with ${esc(u.same_folder.join(", "))}</div>` : ""}</div><span class="muted" aria-hidden="true">›</span></a>`).join("")}</div>`
-      : `<p class="muted small">Nobody else yet. Give family or a friend their own sign-in, and choose what they can see and do.</p>`}</div>`;
+      <div class="small muted">${u.level === "admin" || !u.folders.length ? "Everything" : esc(u.folders.join(", "))} · ${u.last_login ? `signed in ${fmtDate(u.last_login)}` : "hasn't signed in yet"}${u.signin && mine?.signin.me?.name ? ` · ${esc(mine.signin.me.name)} connected` : ""}</div>${u.same_folder ? `<div class="small warnt">Shares a private folder with ${esc(u.same_folder.join(", "))}</div>` : ""}</div><span class="muted" aria-hidden="true">›</span></a>`).join("")}</div>`
+      : `<p class="muted small">Nobody else yet. Give family or a friend their own sign-in, and choose what they can see and do.</p>`}${isOwner() && mine ? signinSection(mine.signin) : ""}</div>`;
 }
 const stateChip = (u: Account) => u.disabled ? ' <span class="chip lock">Off</span>' : u.ended ? ' <span class="chip lock">Ended</span>' : u.ends_on ? ` <span class="chip lock">Ends ${fmtDate(u.ends_on)}</span>` : "";
 
@@ -246,8 +269,10 @@ export const actions = {
   },
   mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too." : "Your other browsers are signed out."}</p>`, "Change password", async f => {
     const pw = twice(f), owner = need(mine).me.owner;
-    await api(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
-    toast(owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.", 4000); void signedInAnew(); await mineAgain(); }); },
+    const { disconnected } = await api<PasswordChanged>(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
+    const said = owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.";
+    toast(disconnected ? `${said} ${disconnected} is disconnected; connect it again if you want to.` : said, disconnected ? 7000 : 4000); void signedInAnew();
+    await (disconnected ? signinAgain() : mineAgain()); }); },
   me2fa: () => guard(async () => {
     const pw = await askPassword("Turn on two-step sign-in"); if (!pw) return;
     const here = sameAddress("over"), r = await api<{ qr: string; secret: string }>("/api/me/2fa/start", { method: "POST", body: { password: pw } });
@@ -260,6 +285,12 @@ export const actions = {
     showCodes((await api<{ recovery_codes: string[] }>("/api/me/2fa/recovery", { method: "POST", body: { password: pw } })).recovery_codes); await mineAgain(); }),
   me2faOff: () => guard(async () => { const pw = await askPassword("Turn off two-step sign-in? Signing in will need only your password."); if (!pw) return;
     await api("/api/me/2fa/disable", { method: "POST", body: { password: pw } }); toast("Two-step sign-in is off"); await mineAgain(); }),
+  meConnect: () => { const me = mine?.signin.me; if (me) connectBox(me); },
+  meDisconnect: el => guard(async () => { const me = mine?.signin.me; if (me && !mayDisconnect(me)) return; el.disabled = true; try { await disconnect(); toast("Disconnected. Your password and passkeys go on working.", 4000); await signinAgain(); } finally { el.disabled = false; } }),
+  svcSetup: () => { const s = mine?.signin.setup; if (s) setupBox(s, signinTurnedOn); },
+  svcOff: () => guard(async () => { const s = mine?.signin.setup, name = s?.service?.name; if (!s || !await turnOff(s)) return;
+    toast(`Signing in with ${name} is off. The button is gone, and who came in with it is signed out.`, 5000); await signinAgain(); }),
+  svcRetry: () => guard(signinAgain),
   meKeys: () => { ask("Passkeys", passkeysHTML(), "", async () => {}); },
   meSignins: () => { const l = need(mine).signins; ask("Where you're signed in", signinsHTML(l, "meEnd") + (l.length > 1 ? `<button type="button" class="sm" data-act="meEnd" data-id="others" style="margin-top:12px">Sign out everywhere else</button>` : ""), "", async () => {}); },
   meEnd: el => guard(async () => { const r = await api<{ ended: number }>(`/api/me/sessions/${el.dataset.id}/end`, { method: "POST" }); toast(`Signed out ${r.ended}`); el.closest(".modal-bg")?.remove(); await mineAgain(); }),

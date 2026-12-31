@@ -94,7 +94,9 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/push", _ALL),                          # one's own devices that get notifications (push.py)
     ("POST", r"/api/push(/test)?", _ALL),
     ("DELETE", r"/api/push/\d+", _ALL),
-    ("GET", r"/api/me/sessions", _ALL),
+    ("GET", r"/api/me/(sessions|signin)", _ALL),
+    ("POST", r"/api/me/signin/start", _ALL),            # connecting one's own account at the other service (oidc.py)
+    ("DELETE", r"/api/me/signin", _ALL),
     ("PUT", r"/api/me", _ALL),
     ("POST", r"/api/me/sessions/[^/]+/end", _ALL),
     ("POST", r"/api/me/2fa/(start|confirm)", _ADMIN),
@@ -150,10 +152,14 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(security/.+|settings/password|setup/(password|complete)|locked(/close|/open|/remove)?|move/(folder|ready|restore|ticket))", _OWNER),
     ("POST", r"/api/(config-backup/(preview|restore)|offsite/(test|files/(follow|restore))|reset/email(/confirm|/remove)?)", _OWNER),
     ("PUT", r"/api/move/upload", _OWNER),
+    ("GET", r"/api/signin/service", _OWNER),
+    ("PUT", r"/api/signin/service", _OWNER),
+    ("DELETE", r"/api/signin/service", _OWNER),
+    ("POST", r"/api/signin/service/test", _OWNER),
     ("POST", r"/api/shares/address/check", _ADMIN),
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
-    ("GET", r"/api/(health|ha/[^/]+)", _ALL),
-    ("POST", r"/api/(login|send|passkeys/login/(start|finish)|reset/(request|finish))", _ALL),
+    ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm))", _ALL),
+    ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish))", _ALL),
 ]
 _TABLE = [(m, re.compile(p), need) for m, p, need in TABLE]
 _ADDONS: dict[str, tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]] = {}

@@ -5,15 +5,23 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.49.3 - 2026-12-31
+## 0.50.1 - 2026-12-31
+
+### Changed
+- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, and the pages, the background work and the inbox start a little lighter. For a big library Nasby gives the database more by itself, by the library's size and the NAS's memory, each time it's updated. `DB_MEMORY` in `.env` still sets your own size.
 
 ### Fixed
 - On a NAS with much memory, Nasby's share of the memory bar in Tasks was drawn wider than it is. Now it's always its true width, in one color when its parts are too thin to tell apart.
 
-## 0.49.2 - 2026-12-31
+## 0.50.0 - 2026-12-31
 
-### Changed
-- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, and the pages, the background work and the inbox start a little lighter. For a big library Nasby gives the database more by itself, by the library's size and the NAS's memory, each time it's updated. `DB_MEMORY` in `.env` still sets your own size.
+### New
+- Sign in with another service, beside your password and passkeys: Google, or one of your own that speaks OpenID Connect (Authentik, Authelia, Pocket ID). The owner sets it up and tests it, and everybody who has an account connects their own after typing their Nasby password. Having an account at the service opens nothing by itself, and two-step sign-in is asked for as before. Turning it off, or disconnecting, signs out whoever came in by it. A new password disconnects too, and before an app is let in this way, Nasby asks on a page of its own. The keys with which phones send files to Nasby aren't touched by any of it: remove those one by one in Settings. The iPhone, iPad and Mac apps have it too: their sign-in page shows the same button.
+
+### Repaired
+- One two-step code or recovery code of the owner's lets one browser in, also when several try it at the same moment.
+- The Map opens faster with thousands of photos on it, the first time after files have changed.
+- After resetting the owner's password on the NAS itself, the old one is refused at once, and the new one works at once. It could take ten seconds.
 
 ## 0.49.1 - 2026-12-31
 

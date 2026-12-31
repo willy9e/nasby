@@ -429,10 +429,13 @@ def test_signing_in_opens_the_page_the_link_was_for(cl):
     r = TestClient(api.app).get("/", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/login"      # no # part of its own: the browser keeps the link's
     login = _src("login.ts")
-    assert 'const back = location.hash.startsWith("#/") ? location.hash : "";' in login      # only a page of the app
-    assert 'location.href = "/";' not in login and login.count('location.href = "/" + back;') == 2
-    assert 'if (st.signed_in) location.replace("/" + back);' in login      # signed in already: the page itself is what's asked for
-    assert 'location.href = creating ? "/#/setup" : "/" + back;' in login                   # the first password still starts the set-up
+    assert 'const back = location.hash.startsWith("#/") ? location.hash : word ? kept() : "";' in login      # only a page of the app
+    assert 'location.href = "/";' not in login and 'const home = () => { keep(""); location.href = "/" + back; };' in login
+    assert login.count("home(); return;") == 4                            # a passkey, a password, a reset and the two-step code
+    assert 'location.replace(word === "old" ? "/#/me?signin=old" : "/" + back);' in login      # signed in already: the page itself is what's asked for
+    assert 'if (creating) location.href = "/#/setup"; else home();' in login                   # the first password still starts the set-up
+    # The part after # doesn't survive the trip to another service: it's remembered, and only a page of the app comes back
+    assert 'return h.startsWith("#/") ? h : "";' in login and "svc.onclick = () => { keep(back);" in login
     # a request turned away in the middle of work takes its page along to the sign-in page
     assert 'location.href = "/login" + (location.hash.startsWith("#/") ? location.hash : "");' in _part(_src("signed-out.ts"), "export async function toSignIn(", "\n}")
     # Sign out doesn't: the next person to sign in there starts on their own start page. Nor does something this page

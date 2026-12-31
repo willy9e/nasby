@@ -1106,6 +1106,62 @@ class SignIn(TypedDict):
     current: bool
 
 
+class MySignin(TypedDict):
+    """One's own connection to the other service one can sign in with (GET /api/me/signin)."""
+    name: str | None            # the service's; None: there's none
+    connected: bool
+    label: str                  # the account there, as it calls itself; can be empty
+    came_by_it: bool            # this browser is signed in by it, so disconnecting signs it out
+
+
+class SigninService(TypedDict):
+    kind: Literal["google", "own"]
+    name: str
+    issuer: str                 # its address
+    client_id: str
+    address: str                # where people open Nasby
+    back: str                   # the address to give to the service
+    tested: bool
+    said: str                   # why the last test didn't work
+    plain: bool                 # it's at an http address at home: anybody on that network could pretend to be it
+
+
+class SigninSetup(TypedDict):
+    """The other service, for the owner's Settings (GET and PUT /api/signin/service). Its secret is never in it."""
+    service: SigninService | None     # the one that's on
+    draft: SigninService | None       # one that's being set up, or changed: tested, it can be turned on
+    address: str                      # to start the form with; empty when Nasby doesn't know its own
+    people: int                       # who connected it
+
+
+class SigninOff(TypedDict):
+    """Where to send the browser: the service's own page."""
+    url: str
+
+
+class SigninStep(TypedDict):
+    """After the two-step code (POST /api/signin/code)."""
+    ok: bool
+    confirm: bool               # an app asked: nobody is signed in yet, and the page goes on with GET /api/signin/confirm
+
+
+class SigninQuestion(TypedDict):
+    """Let the app on this device sign in as this person? (GET /api/signin/confirm)"""
+    id: str                     # goes along with the answer (POST), so that it's the answer to what was shown
+    name: str
+    service: str
+
+
+class SigninToApp(TypedDict):
+    """Where to send the browser after yes or no (POST /api/signin/confirm): back to the app, nasby://…"""
+    app: str
+
+
+class PasswordChanged(TypedDict):
+    ok: bool
+    disconnected: str           # the other service, where one's account was disconnected by it; empty: there was none
+
+
 class Account(TypedDict):
     id: int
     name: str
@@ -1118,6 +1174,7 @@ class Account(TypedDict):
     disabled: bool
     ended: bool
     twofa: bool
+    signin: bool                # connected the other service
     created_at: ISOTime
     last_login: ISOTime | None
     signed_in: NotRequired[int]
@@ -2214,6 +2271,15 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/me"): Me,
     ("PUT", "/api/me"): Me,
     ("GET", "/api/me/sessions"): list[SignIn],
+    ("GET", "/api/me/signin"): MySignin,
+    ("POST", "/api/me/signin/start"): SigninOff,
+    ("POST", "/api/me/password"): PasswordChanged,
+    ("POST", "/api/signin/code"): SigninStep,
+    ("GET", "/api/signin/confirm"): SigninQuestion,
+    ("POST", "/api/signin/confirm"): SigninToApp,
+    ("GET", "/api/signin/service"): SigninSetup,
+    ("PUT", "/api/signin/service"): SigninSetup,
+    ("POST", "/api/signin/service/test"): SigninOff,
     ("GET", "/api/accounts/{uid}/sessions"): list[SignIn],
     ("GET", "/api/accounts"): list[Account],
     ("POST", "/api/accounts"): Account,

@@ -30,8 +30,10 @@
       <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" maxlength="1024"></div>
       <div class="field" id="codebox" hidden><label for="code">Code from your authenticator app</label>
         <input id="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20" placeholder="123456" style="letter-spacing:.12em;font-variant-numeric:tabular-nums">
-        <div class="small muted" style="margin-top:4px">Lost your phone? <a href="javascript:void 0" id="letters">Type one of your recovery codes</a> instead.</div></div>
+        <div class="small muted" style="margin-top:4px">Lost your phone? <a href="javascript:void 0" id="letters">Type one of your recovery codes</a> instead.</div>
+        <div class="small muted" id="codewhy" style="margin-top:8px" hidden></div></div>
     </div>
+    <div id="appask" hidden><h2 style="margin:0 0 4px" id="appq"></h2><p class="small muted" id="appwhy">Only say yes if you just asked for this in the app.</p></div>
     <div id="reset" hidden>
       <h2 style="margin:0 0 6px">Reset your password</h2>
       <p class="small muted" id="rsInfo">Nasby emails a code to the recovery address set in Settings → Accounts → Password reset by email. It works once, for 15 minutes.</p>
@@ -44,8 +46,12 @@
       <p class="small muted">No email set up? Reset it on the NAS: <code>docker compose exec web python -m nasby.reset_password</code></p>
     </div>
     <div class="err small" id="e" role="alert"></div>
-    <div class="actions" style="justify-content:flex-end"><button type="button" id="pk" hidden style="margin-right:auto">Sign in with a passkey</button><button class="primary" id="go">Sign in</button></div>
-    <div class="small" style="text-align:center;margin-top:14px"><a href="javascript:void 0" id="forgot" hidden>Forgot password?</a><a href="javascript:void 0" id="back" hidden>‹ Back to sign in</a></div>
+    <button class="primary full" id="go" style="margin-top:12px">Sign in</button>
+    <div class="or" id="or" hidden>or</div>
+    <a class="btn full" id="svc" href="/api/signin/go" hidden></a>
+    <button type="button" class="full" id="pk" hidden>Sign in with a passkey</button>
+    <button type="button" class="full" id="appno" hidden>Cancel</button>
+    <div class="small doorlink" style="text-align:center;margin-top:14px"><a href="javascript:void 0" id="forgot" hidden>Forgot password?</a><a href="javascript:void 0" id="back" hidden>‹ Back to sign in</a></div>
   </form>
 </div>
 <script src="/static/login.js"></script>

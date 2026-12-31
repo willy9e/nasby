@@ -206,33 +206,35 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
             if not second:
                 return Response(json.dumps({"detail": "Also enter the code from your authenticator app, or a recovery code",
                                             "needs_twofa": True}), status_code=401, media_type="application/json")
-            if twofa.check_code(config.AUTH["totp"], second, c):
+            used = twofa.use_up(c, second, _save)
+            if used == "app":
                 how += " and the authenticator app"
-            elif twofa.use_recovery(c, second, _save):
+            elif used is not None:
                 how += " and a recovery code"
             else:
                 auth.failed(addr)
                 activity.log("signin_failed", "wrong two-step code during a password reset", request, conn=c, who="")
                 return Response(json.dumps({"detail": "That authenticator or recovery code isn't right", "needs_twofa": True}),
                                 status_code=401, media_type="application/json")
-        db.set_state(c, "reset_code", "")                     # used
-        _save(c, "password_hash", auth.hash_password(pw))
-        _reload(c)
-        auth.end_all_sessions(c)
+        with c.transaction():
+            _save(c, "password_hash", auth.hash_password(pw))
+            db.set_state(c, "reset_code", "")                 # used
+            was = auth.end_all_sessions(c)
+            ip, ag = activity.client(request)
+            token = auth.new_session(c, ip, ag)
+        _reload(c)                               # not before the database has it: it may yet refuse
         auth.succeeded(addr)
-        ip, ag = activity.client(request)
-        token = auth.new_session(c, ip, ag)
-        activity.log("security", f"Reset the password with {how}; every other browser was signed out", request, conn=c, who="")
+        activity.log("security", f"Reset the password with {how}; every other browser was signed out" + (f", {was} disconnected" if was else ""), request, conn=c, who="")
         to = recovery_email(c)
     auth.set_cookie(response, token, _secure(request))
-    _tell(to, ip, ag)
-    return {"ok": True}
+    _tell(to, ip, ag, was)
+    return {"ok": True, "disconnected": was}
 
 
-def _tell(to, ip, ag):
+def _tell(to, ip, ag, was=""):
     """Say it happened, everywhere Nasby can: a reset nobody expected is the thing to notice."""
     msg = (f"The Nasby password was just reset from {ag or 'a browser'} at {ip or 'an unknown address'}, and every other browser "
-           "was signed out.\n\nIf that wasn't you, someone can read your email: change that account's password, then reset "
+           "was signed out." + (f" Your account at {was} is no longer connected." if was else "") + "\n\nIf that wasn't you, someone can read your email: change that account's password, then reset "
            "Nasby's password on the NAS (docker compose exec web python -m nasby.reset_password).")
     try:
         if to:

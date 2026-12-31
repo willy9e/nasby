@@ -687,12 +687,42 @@ final class Session {
         try await letIn(client, as: typed, typed: typed, at: door)
     }
 
+    /// Signs in with the other service that the NAS offers, called `service`. `browser` opens a page of the NAS and says where
+    /// it ended up, or nothing when the person closed it: then nothing happens. From the session on it goes as after a password.
+    func signIn(with service: String, despite agreed: Set<Doubt.About> = [], browser: @MainActor (URL) async throws -> URL?) async throws {
+        guard let door = client else { return }
+        try await find(door, within: 8)
+        // Asked before the service is, not after: the code it comes back with is good for a minute
+        try await tellApart(at: door, despite: agreed)
+        // Made anew each time, and kept nowhere: an answer to an earlier try is no good
+        let proof = ServiceSignIn.proof()
+        guard let back = try await browser(ServiceSignIn.page(at: door, proof: proof)) else { return }
+        // Meanwhile the person may have gone to type another address
+        guard client === door, phase == .signIn else { return }
+        let client = reach(door.base, nil)
+        do {
+            let code = try ServiceSignIn.code(in: back)
+            try await Self.within(20) { try await client.signIn(appCode: code, proof: proof) }
+        } catch let no as ServiceRefusal {
+            throw ServiceSignIn.Trouble(words: ServiceSignIn.said(no.word, service))
+        }
+        toldApart = door
+        defer { toldApart = nil }
+        try await letIn(client, as: nil, typed: nil, at: door, mustKnowWho: true)
+    }
+
     /// Lets in whoever has a session now, or throws a `Guest`. The session is in a client of its own: until it's sure
     /// that somebody goes in, the app has no sign-in.
-    func letIn(_ client: NasbyClient, as name: String?, typed: String?, at door: NasbyClient) async throws {
+    /// After a password the typed name says who it is where the NAS can't be asked. Without one (`mustKnowWho`) nobody goes in
+    /// then: no name would be taken for the owner's.
+    func letIn(_ client: NasbyClient, as name: String?, typed: String?, at door: NasbyClient, mustKnowWho: Bool = false) async throws {
         // Without this the app opens all the same, and asks again before its first page. Who it is goes by the name then
         var guest = Guest(client: client, config: try? await Self.within(8) { try await client.config() }, typed: typed)
         var isAsked = false
+        if mustKnowWho, guest.config == nil {
+            turnAway(guest)
+            throw APIError.unreachable("Your Nasby didn't answer. Try again.")
+        }
         // A password that was set at the door lets in as well: what there is to ask about the NAS, the sign-in card asks
         var isStrange = false
         if toldApart !== door { isStrange = (try? await tellApart(at: door)) == nil }
