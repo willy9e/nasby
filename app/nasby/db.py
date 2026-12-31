@@ -49,8 +49,9 @@ def init():
                          (key, Jsonb(secrets.token_urlsafe(24))))
         from . import push
         push.keep_vapid(conn)           # the key pair for notifications in the browser (created once)
-        # The update source used to be a web setting; it's .env-only now, so drop any saved value
-        conn.execute("DELETE FROM settings WHERE key IN ('update_repo', 'update_branch')")
+        # The update source is .env-only, and needs no GitHub token: what an earlier version saved for either
+        # would stay in the database where no page shows it
+        conn.execute("DELETE FROM settings WHERE key IN ('update_repo', 'update_branch', 'github_token')")
         conn.execute("DELETE FROM state WHERE key = 'ollama_ok'")          # called ai_ok since 0.23.1
         from . import accounts
         rows: Any = dict_row                # (the type of a connection says which rows it was made for)

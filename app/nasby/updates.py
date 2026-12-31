@@ -26,10 +26,7 @@ def ver(tag):
 
 
 def _headers(raw=False):
-    h = {"Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json", "User-Agent": "Nasby"}
-    if config.GITHUB_TOKEN:
-        h["Authorization"] = f"Bearer {config.GITHUB_TOKEN}"
-    return h
+    return {"Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json", "User-Agent": "Nasby"}
 
 
 def _raw(repo, path, ref):
@@ -75,9 +72,10 @@ def check(conn):
         return {"ok": False, "message": "No update source is set."}
     try:
         c = requests.get(f"{config.GITHUB_API}/repos/{repo}/commits/{branch}", headers=_headers(), timeout=15)
-        if c.status_code in (401, 403, 404, 422):
-            msg = ("GitHub refused the request. For a private repo, add a token that can read it."
-                   if not config.GITHUB_TOKEN else "GitHub refused the token, or the repo/branch doesn't exist.")
+        if c.status_code in (401, 403, 404, 422, 429):
+            # 403 and 429: GitHub limits how often one address may ask, so there's nothing to change, only to wait
+            msg = ("GitHub is turning away requests from this network for now. Try again in an hour."
+                   if c.status_code in (403, 429) else f"GitHub has no public repository {repo} with a branch {branch}.")
             db.set_state(conn, "update_error", msg)
             return {"ok": False, "message": msg}
         c.raise_for_status()
@@ -87,10 +85,6 @@ def check(conn):
     except requests.RequestException as e:
         db.set_state(conn, "update_error", f"Couldn't reach GitHub ({type(e).__name__})")
         return {"ok": False, "message": "Couldn't reach GitHub."}
-    except UnicodeError:                                      # the token goes in a header, which takes plain letters only
-        msg = "The GitHub token has a character in it that can't be in a token. Copy it again, all of it."
-        db.set_state(conn, "update_error", msg)
-        return {"ok": False, "message": msg}
     m = re.search(r'__version__\s*=\s*"([^"]+)"', v.text)
     latest = "v" + m.group(1) if m and ver(m.group(1)) else ""
     if latest and ver(latest) > ver(__version__):
@@ -259,8 +253,7 @@ def apply(body: dict = Body(default={})):
     path = os.path.join(STATE_DIR, "update-request.json")
     fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"tag": tag, "sha": sha, "repo": config.UPDATE_REPO, "branch": config.UPDATE_BRANCH,
-                   "token": config.GITHUB_TOKEN or ""}, f)
+        json.dump({"tag": tag, "sha": sha, "repo": config.UPDATE_REPO, "branch": config.UPDATE_BRANCH}, f)
     # Noted as waiting before the updater can see the request, or this would be written over what it says of the update. Put
     # in place as a whole: the updater writes that file too, as a user whose file the pages can't write into. (Its own
     # unfinished one has another name)

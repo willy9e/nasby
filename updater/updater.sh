@@ -346,7 +346,7 @@ while true; do
     REQ=$(cat "$ST/update-request.json"); rm -f "$ST/update-request.json"
     TAG=$(echo "$REQ" | jq -r '.tag // ""'); SHA=$(echo "$REQ" | jq -r '.sha // ""')
     REPO=$(echo "$REQ" | jq -r '.repo // ""'); BRANCH=$(echo "$REQ" | jq -r '.branch // "main"')
-    TOKEN=$(echo "$REQ" | jq -r '.token // ""'); REQ=""
+    REQ=""
     : > "$ST/update.log"
     if ! echo "$SHA" | grep -Eq '^[0-9a-f]{40}$' || ! echo "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
       status failed "Bad update request"; continue
@@ -361,17 +361,10 @@ while true; do
     cd "$APP" || { status failed "Nasby folder not mounted"; continue; }
     [ -d .git ] || git init -q
     PREV=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
-    if [ -n "$TOKEN" ]; then
-      B64=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-      set -- -c "http.extraHeader=Authorization: Basic $B64"
-    else
-      set --
+    # A repository that isn't public makes git ask for a username: fail instead of waiting for one
+    if ! GIT_TERMINAL_PROMPT=0 git fetch -q "$GIT_BASE/$REPO.git" "$BRANCH" >> "$ST/update.log" 2>&1; then
+      status failed "Couldn't download from GitHub. Check the NAS's internet connection"; continue
     fi
-    TOKEN=""; B64=""
-    if ! git "$@" fetch -q "$GIT_BASE/$REPO.git" "$BRANCH" >> "$ST/update.log" 2>&1; then
-      status failed "Couldn't download from GitHub (check the token in Settings > Updates)"; continue
-    fi
-    set --
     if ! git cat-file -e "$SHA^{commit}" 2>/dev/null; then
       status failed "That version isn't on $BRANCH any more. Check for updates again."; continue
     fi

@@ -433,10 +433,10 @@ def test_a_request_that_gets_no_answer_is_said_in_nasby_words(cl):
 def test_what_was_typed_in_a_part_of_settings_stays_when_the_part_is_drawn_again(cl):
     """A part of Settings is drawn from what is saved. "New link", "Copy now", a cloud drive taken off and "Check now"
     draw theirs again, and so emptied what had been typed there and not saved yet: the speech-to-text boxes, a cloud
-    drive half filled in, a GitHub token typed just before the check."""
+    drive half filled in."""
     # what the boxes are drawn from: the settings as they are saved, which only Save changes
     saved = cl.get("/api/settings").json()["values"]
-    assert saved["transcribe_url"] == "" and saved["github_token"] == {"set": False}
+    assert saved["transcribe_url"] == ""
     st = _src("settings.ts")
     draw = _part(st, "export function drawPart(", "\n}\n")
     # the boxes that hold something else than they were drawn with are looked up before, and filled in again after
@@ -457,7 +457,7 @@ def test_what_was_typed_in_a_part_of_settings_stays_when_the_part_is_drawn_again
                 '<select data-k="transcribe_scope">', '<input id="cdName" ', '<select id="cdType">', '<input id="cdFolder" ', '<input id="cdDest" ', '<textarea id="cdTok" ',
                 'data-k="cloud_interval_hours" data-num="1" value="'):
         assert box in conn, box
-    assert '<input type="password" data-k="github_token" autocomplete="off"' in up and '<select data-k="update_check">' in up
+    assert '<select data-k="update_check">' in up
     # A cloud drive that was added is on the list: what was typed for it is done with, and its boxes are empty again
     acts = st[st.index("export const actions = {"):]
     add = _part(acts, "  cloudAdd: ", "\n  cloudRemove: ")

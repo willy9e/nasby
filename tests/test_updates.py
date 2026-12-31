@@ -1,5 +1,5 @@
 """Update check, update request, and the updater script (against a local git repo, fake docker)."""
-import json, os, shutil, stat, subprocess
+import json, os, shutil, stat, subprocess, sys
 from conftest import ROOT, reset_db, client
 
 
@@ -22,6 +22,7 @@ def test_update_check_and_request():
     assert stat.S_IMODE(os.stat(req).st_mode) == 0o600
     d = json.load(open(req))
     assert d["sha"] == "a" * 40 and d["repo"] == "willy9e/nasby" and d["branch"] == "main"
+    assert "token" not in d
     assert cl.get("/api/updates").json()["status"]["state"] == "queued"
     # a finished update for another version (left from an older install) isn't shown
     from nasby import __version__
@@ -30,7 +31,7 @@ def test_update_check_and_request():
     done("v" + __version__); assert cl.get("/api/updates").json()["status"]["state"] == "done"
     json.dump({"state": "failed", "tag": "v9.9.9", "message": "x"}, open("/tmp/nasby-state/update-status.json", "w"))
     assert cl.get("/api/updates").json()["status"]["state"] == "failed"     # failures still show
-    # private repo without token -> friendly error
+    # GitHub can't be reached -> friendly error
     old = config.GITHUB_API; config.GITHUB_API = "http://127.0.0.1:9"   # nothing listening
     assert cl.post("/api/updates/check").json()["check"]["ok"] is False
     config.GITHUB_API = old
@@ -59,14 +60,20 @@ def test_updater_script_installs_and_rolls_back(tmp_path):
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", APP=str(app), ST=str(st), ONCE="1",
                GIT_BASE=str(tmp_path / "gh"), HOME=str(tmp_path))
     script = os.path.join(ROOT, "updater", "updater.sh")
+    # git, noting how it was asked to fetch
+    (bin_ / "git").write_text(f'#!/bin/sh\ncase " $* " in *" fetch "*) echo "prompt=$GIT_TERMINAL_PROMPT $*" >> "{tmp_path}/git.log" ;; esac\n'
+                              f'exec "{shutil.which("git")}" "$@"\n'); (bin_ / "git").chmod(0o755)
 
-    (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": "willy9e/nasby", "branch": "main"}))
+    # the version before this one puts a "token" in its request: it still installs, and the token isn't used
+    (st / "update-request.json").write_text(json.dumps({"tag": "v2", "sha": sha2, "repo": "willy9e/nasby", "branch": "main", "token": "old"}))
     _run(f"sh {script}", env=env)
     status = json.load(open(st / "update-status.json"))
     assert status["state"] == "done", (status, (st / "update.log").read_text())
     assert (app / "VERSION").read_text() == "v2\n" and (app / ".env").read_text() == "SECRET=1\n"
     assert (app / "postgres" / "data").read_text() == "db" and (st / "deployed-version").read_text().strip() == "v2"
     assert "up -d --build --no-deps web worker intake" in (st / "update.log").read_text()
+    fetched = (tmp_path / "git.log").read_text()
+    assert fetched.startswith("prompt=0 fetch ") and "Authorization" not in fetched, fetched
 
     # a broken release rolls back
     _run(f"git rm -q docker-ok && echo v3 > VERSION && {g} commit -qam three && git push -q {origin} main", cwd=work)
@@ -116,6 +123,52 @@ def test_update_source_cant_be_set_from_the_page():
     config.apply([("update_repo", "evil/repo")])
     assert config.UPDATE_REPO == "willy9e/nasby"
     assert cl.get("/api/updates").json()["repo"] == "willy9e/nasby"
+
+
+def test_a_saved_github_token_is_dropped():
+    import psycopg
+    from psycopg.types.json import Jsonb
+    from nasby import config, db
+    cl = client()
+    assert cl.put("/api/settings", json={"github_token": "x"}).status_code == 400
+    assert "github_token" not in cl.get("/api/settings").json()["values"]
+    with psycopg.connect(config.DATABASE_URL, autocommit=True) as c:
+        c.execute("INSERT INTO settings (key, value) VALUES ('github_token', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                  (Jsonb("x"),))
+    db.init()
+    with psycopg.connect(config.DATABASE_URL, autocommit=True) as c:
+        assert c.execute("SELECT 1 FROM settings WHERE key = 'github_token'").fetchone() is None
+
+
+def test_no_request_to_github_carries_a_token():
+    """A GITHUB_TOKEN line can still be in .env: started with it, Nasby sends it nowhere."""
+    client()
+    code = """
+import requests
+seen, get = [], requests.get
+requests.get = lambda *a, **k: (seen.append(k["headers"]), get(*a, **k))[1]
+from nasby import db, updates
+with db.connect() as c:
+    assert updates.check(c)["ok"]
+assert len(seen) >= 4 and not any("Authorization" in h for h in seen), seen
+"""
+    env = dict(os.environ, GITHUB_TOKEN="x", PYTHONPATH=os.path.join(ROOT, "app"))
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_refusal_from_github_is_said_as_it_is(monkeypatch):
+    from types import SimpleNamespace
+    from nasby import db, updates
+    cl = client()
+    wait = "GitHub is turning away requests from this network for now. Try again in an hour."
+    gone = "GitHub has no public repository willy9e/nasby with a branch main."
+    for code, said in ((403, wait), (429, wait), (401, gone), (404, gone), (422, gone)):
+        monkeypatch.setattr(updates.requests, "get", lambda *a, **k: SimpleNamespace(status_code=code))
+        with db.connect() as c:
+            assert updates.check(c) == {"ok": False, "message": said}, code
+        monkeypatch.undo()
+        assert cl.get("/api/updates").json()["error"] == said
 
 
 def test_update_check_frequency():

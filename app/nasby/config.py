@@ -150,7 +150,6 @@ DOC_TYPES = doctypes.DOC_TYPES
 # web page: whoever can change it could make the updater install their own code.
 UPDATE_REPO = env("UPDATE_REPO", "willy9e/nasby")
 UPDATE_BRANCH = env("UPDATE_BRANCH", "main")
-GITHUB_TOKEN = env("GITHUB_TOKEN", "")
 UPDATE_CHECK = env("UPDATE_CHECK", "daily").lower()   # daily, weekly, monthly or off (true/false from before 0.3.1)
 GITHUB_API = env("GITHUB_API", "https://api.github.com").rstrip("/")
 
@@ -415,7 +414,6 @@ SETTINGS = {
     "scan_interval_min": ("SCAN_INTERVAL_MIN", lambda v: max(5, int(v)), False),
     "extract_workers": ("EXTRACT_WORKERS", lambda v: max(1, min(16, int(v))), False),
     "reader_rests": ("READER_RESTS", _bool, False),
-    "github_token": ("GITHUB_TOKEN", str, True),
     "update_check": ("UPDATE_CHECK", _update_freq, False),
     "inbox_folder": ("INBOX_FOLDER", _folder, False),
     "auto_file": ("AUTO_FILE", _bool, False),

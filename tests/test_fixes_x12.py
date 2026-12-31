@@ -1260,14 +1260,6 @@ def test_a_mistake_in_an_address_is_said_in_plain_words(nas, monkeypatch, url):
     assert r.status_code == 200 and r.json() == {"ok": False, "message": "Enter the API key to test this address"}
 
 
-def test_a_bad_github_token_is_said_in_plain_words(nas, monkeypatch):
-    _put_back(monkeypatch, "GITHUB_TOKEN")
-    nas.put("/api/settings", json={"github_token": "ghp_abc…"})
-    d = nas.post("/api/updates/check").json()
-    assert d["check"]["ok"] is False and "a character in it that can't be in a token" in d["check"]["message"], d
-    assert nas.get("/api/updates").json()["error"] == d["check"]["message"]
-
-
 def test_a_speech_server_that_never_answers_is_said_after_a_minute(nas, monkeypatch):
     """The test had the transcripts' own limit, an hour, and kept you waiting as long."""
     from nasby import media_text
@@ -1305,15 +1297,3 @@ def test_a_bad_movie_key_doesnt_hold_up_the_jobs_after_it(nas, monkeypatch):
         assert library.next_batch(c) == 1                                     # sorted
         assert library.next_batch(c) == 0 and library._wait_until > time.time()
         assert c.execute("SELECT looked_up FROM library").fetchone()["looked_up"] is None
-
-
-def test_adding_an_add_on_says_that_the_github_token_is_bad(nas, monkeypatch):
-    from nasby import addons, config
-    monkeypatch.delenv("NASBY_ADDONS_SRC")                                   # from the (fake) GitHub, like a NAS
-    monkeypatch.setattr(config, "GITHUB_TOKEN", "ghp_abc…")
-    # as on a NAS that never had it and hasn't listed the add-ons yet: a test file before this one may have done both
-    monkeypatch.setattr(addons, "LOADED", {k: v for k, v in addons.LOADED.items() if k != "household"})
-    monkeypatch.setattr(addons, "_catalog", (0.0, [], ""))
-    r = nas.post("/api/addons/household")
-    assert r.status_code == 502 and "a character in it that can't be in a token" in r.json()["detail"], r.text
-    assert "a character in it that can't be in a token" in nas.get("/api/addons").json()["error"]

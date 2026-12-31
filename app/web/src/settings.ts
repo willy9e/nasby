@@ -442,7 +442,7 @@ export const WZ: Record<string, () => string> = {
   cfgfile: () => `<p class="small muted">One file with your settings, filing rules, saved searches, Review views, properties, playlists and how Nasby looks: to keep somewhere safe, or to load into a new or rebuilt Nasby. It has no files and no history (the backups above have those). Every backup also keeps one of these, without passwords and keys.</p>
     <div class="card" style="padding:16px">
       ${isOwner() ? "" : `<p class="small muted">Passwords and keys can only be put in the file by the owner, and only the owner can load one.</p>`}
-      <label class="row" style="gap:8px" ${isOwner() ? "" : "hidden"}><input type="checkbox" id="cfgSecrets"> Include passwords and keys (mail, Immich, GitHub, calendar link…), locked with a passphrase</label>
+      <label class="row" style="gap:8px" ${isOwner() ? "" : "hidden"}><input type="checkbox" id="cfgSecrets"> Include passwords and keys (mail, Immich, calendar link…), locked with a passphrase</label>
       <div id="cfgPhrase" data-by="cfgSecrets" hidden style="margin-top:10px"><div class="field"><label>Passphrase for this file (8+ characters; you'll need it to load them)</label><input id="cfgP1" type="password" autocomplete="new-password" maxlength="256"></div>
         <div class="field"><label>Type it again</label><input id="cfgP2" type="password" autocomplete="new-password" maxlength="256"></div></div>
       <div class="row wrap" style="margin-top:12px"><button class="primary sm" data-act="cfgExport">${icon("download")} Download settings file</button>

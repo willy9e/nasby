@@ -298,14 +298,11 @@ class Source:
             c = requests.get(f"{config.GITHUB_API}/repos/{config.UPDATE_REPO}/commits/{config.UPDATE_BRANCH}",
                              headers=updates._headers(), timeout=15)
             if c.status_code != 200:
-                raise HTTPException(502, "Couldn't reach GitHub to get add-ons. Check the NAS's internet connection"
-                                    + ("" if config.GITHUB_TOKEN else ", or set GITHUB_TOKEN for a private repository") + ".")
+                raise HTTPException(502, "Couldn't reach GitHub to get add-ons. Check the NAS's internet connection.")
             self.ref = c.json()["sha"]
             r = self._gh("addons/index.json", self.ref)
         except requests.RequestException:
             raise HTTPException(502, "Couldn't reach GitHub to get add-ons. Check the NAS's internet connection.")
-        except UnicodeError:                                # the token goes in a header, which takes plain letters only
-            raise HTTPException(502, "The GitHub token has a character in it that can't be in a token. Copy it again, all of it (Settings → Updates).")
         if r.status_code != 200:
             raise HTTPException(502, "This version of Nasby has no add-ons on GitHub. Update Nasby first.")
         idx = r.json()

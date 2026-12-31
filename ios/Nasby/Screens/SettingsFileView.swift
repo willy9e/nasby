@@ -49,7 +49,7 @@ struct SettingsFileView: View {
     /// isn't in a file made on an iPhone, and no backups stand above on this page.
     nonisolated static let intro = "One file with your settings, filing rules, saved searches, Review views, properties and playlists: to keep somewhere safe, or to load into a new or rebuilt Nasby. It has no files and no history (the backups have those). Every backup also keeps one of these, without passwords and keys."
     nonisolated static let noLook = "How Nasby looks in a browser isn't in a file made here. Download it in that browser to keep that too."
-    nonisolated static let secretsLabel = "Include passwords and keys (mail, Immich, GitHub, calendar link…), locked with a passphrase"
+    nonisolated static let secretsLabel = "Include passwords and keys (mail, Immich, calendar link…), locked with a passphrase"
     nonisolated static let phraseLabel = "Passphrase for this file (8+ characters; you'll need it to load them)"
     nonisolated static let lockedLabel = "This file has passwords and keys. Its passphrase, to load them too (optional):"
     nonisolated static let keepPhrase = "Keep the passphrase with it, somewhere else."
