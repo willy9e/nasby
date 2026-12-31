@@ -289,11 +289,15 @@ extension Insight {
 
 // MARK: - One whole, split into parts
 
+/// Home's bar, whose arithmetic the thin one borrows: inside `Insight` its name means the thin one.
+private typealias HomeSpaceBar = SpaceBar
+
 extension Insight {
     /// A part of a whole: one of the things the NAS's space goes to, what's in use without
     /// having been measured, or what's still free.
     struct Part: Identifiable, Hashable, Sendable {
-        enum Look: Sendable { case group, unmeasured, free }
+        /// `ranked` is for parts that have no shade of their own by name: by their place, the biggest first.
+        enum Look: Hashable, Sendable { case group, ranked(Int), unmeasured, free }
 
         var name: String
         var bytes: Int64
@@ -330,6 +334,8 @@ extension Insight {
         }
     }
 
+    static let rankShades = [1, 0.8, 0.62, 0.46, 0.34]
+
     /// Where one part ends and the next begins along the bar, for the gaps between them.
     static func edges(_ parts: [Part]) -> [Double] {
         var at = 0.0
@@ -343,6 +349,12 @@ extension Insight {
     @MainActor static func color(_ part: Part) -> Color {
         switch part.look {
         case .group: Theme.shared.fill.opacity(shade(part.name))
+        #if os(macOS)
+        // The web app's chart colors, as on the Mac's Home
+        case .ranked(let rank): MacSpace.series[min(rank, MacSpace.series.count - 1)]
+        #else
+        case .ranked(let rank): Theme.shared.fill.opacity(rankShades[min(rank, rankShades.count - 1)])
+        #endif
         case .unmeasured: Theme.muted.opacity(0.55)
         case .free: Theme.line
         }
@@ -354,10 +366,34 @@ extension Insight {
         var parts: [Part]
         /// The parts as one sentence: "Your files 2.1 TB, Backups 1.4 TB, Free 8.6 TB".
         var spoken: String
+        /// No part is drawn thinner than this; 0 draws each at exactly its share.
+        var least: CGFloat = 0
+        var height: CGFloat = 12
 
         var body: some View {
+            Group {
+                if least > 0 { slices } else { chart }
+            }
+            .frame(height: height)
+            .clipShape(Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+        }
+
+        private var slices: some View {
+            GeometryReader { room in
+                let widths = HomeSpaceBar.widths(parts.map(\.bytes), of: parts.reduce(0) { $0 + $1.bytes }, in: room.size.width, least: least)
+                HStack(spacing: 2) {
+                    ForEach(Array(zip(parts, widths).enumerated()), id: \.offset) { _, one in
+                        Insight.color(one.0).frame(width: one.1)
+                    }
+                }
+            }
+        }
+
+        private var chart: some View {
             let whole = Double(max(1, parts.reduce(0) { $0 + $1.bytes }))
-            Chart {
+            return Chart {
                 ForEach(parts) { part in
                     BarMark(x: .value("Size", Double(part.bytes)))
                         .foregroundStyle(Insight.color(part))
@@ -373,10 +409,6 @@ extension Insight {
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .chartLegend(.hidden)
-            .frame(height: 12)
-            .clipShape(Capsule())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
         }
     }
 }

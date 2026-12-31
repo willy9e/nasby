@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- Tasks shows one bar for all of the NAS's memory, with Nasby's parts in it, in place of a bar for each part. The old bars compared the parts with the biggest one, so the top one always looked full.
+
 ## 0.48.0 - 2026-12-31
 
 ### New

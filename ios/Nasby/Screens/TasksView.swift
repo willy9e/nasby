@@ -5,6 +5,7 @@ import SwiftUI
 /// itself current while it's on screen.
 struct TasksView: View {
     @Environment(Session.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var tasks: Loaded<Tasks> = .waiting
     @State private var round = Round()
     /// Changes on their way to the NAS.
@@ -13,6 +14,10 @@ struct TasksView: View {
     /// The jobs asked for by hand a moment ago ("scan", "backup") and when: their rows say so
     /// until the NAS has had time to start them.
     @State private var asked: [String: Date] = [:]
+    /// The memory card's width, and the columns its figures line up in.
+    @State private var partsWidth: CGFloat = 0
+    @ScaledMetric(relativeTo: .footnote) private var memoryColumn: CGFloat = 64
+    @ScaledMetric(relativeTo: .footnote) private var cpuColumn: CGFloat = 62
 
     var body: some View {
         LoadedView(state: tasks, retry: load) { t in
@@ -37,11 +42,13 @@ struct TasksView: View {
                     if !waiting.isEmpty {
                         TitledCard(title: "Waiting") { lines(waiting) }
                     }
-                    if let parts = t.containers, !parts.isEmpty { partsCard(parts) }
+                    if !Space.shared.isTight { byPart(t) }
                     if !idle.isEmpty, !Space.shared.isTight {
                         TitledCard(title: "Done for now") { lines(idle) }
                     }
                 }
+                // Across the page on a wide screen, as on the web: its list stands in two columns there
+                if Space.shared.isTight { byPart(t) }
                 if !idle.isEmpty, Space.shared.isTight {
                     // Side by side as well: one long card among the others left half the page empty
                     SectionHeading("Done for now")
@@ -110,33 +117,88 @@ struct TasksView: View {
     /// A tile for what's used has no place while the number isn't known and the notice above says why.
     nonisolated static func showsUse(isKnown: Bool, workerOk: Bool) -> Bool { isKnown || workerOk }
 
-    /// Nasby's own parts, the hungriest first: each one's memory as a bar against the biggest.
-    private func partsCard(_ parts: [TaskPart]) -> some View {
-        let top = Double(max(1, parts.map { $0.mem ?? 0 }.max() ?? 1))
+    /// All of the NAS's memory as one bar, and under it every one of Nasby's parts.
+    struct Memory: Equatable {
+        /// What Nasby uses.
+        var used: Int64
+        /// The NAS's memory; nil when it doesn't say, and then the bar is only what Nasby uses.
+        var total: Int64?
+        /// The five biggest parts, the others as one, and what's left of the NAS's memory.
+        var bar: [Insight.Part]
+        /// Each part's color, in the order of the list; nil for one that has no slice.
+        var looks: [Insight.Part.Look?]
+    }
+
+    /// The NAS sends the parts with the biggest first.
+    nonisolated static func memory(_ parts: [TaskPart], used: Int64?, total: Int64?) -> Memory {
+        let looks: [Insight.Part.Look?] = parts.enumerated().map { at, part in
+            (part.mem ?? 0) <= 0 ? nil : at < 5 ? .ranked(at) : .unmeasured
+        }
+        var bar: [Insight.Part] = []
+        var others: Int64 = 0
+        for (part, look) in zip(parts, looks) {
+            guard let look, let bytes = part.mem else { continue }
+            if look == .unmeasured { others += bytes } else { bar.append(Insight.Part(name: part.name, bytes: bytes, look: look)) }
+        }
+        if others > 0 { bar.append(Insight.Part(name: "Smaller parts", bytes: others, look: .unmeasured)) }
+        let sum = parts.reduce(0) { $0 + ($1.mem ?? 0) }
+        let total = total.flatMap { $0 > 0 ? $0 : nil }
+        if let total, total > sum { bar.append(Insight.Part(name: "Free", bytes: total - sum, look: .free)) }
+        return Memory(used: used ?? sum, total: total, bar: bar, looks: looks)
+    }
+
+    @ViewBuilder private func byPart(_ t: Tasks) -> some View {
+        if let parts = t.containers, !parts.isEmpty { partsCard(Self.memory(parts, used: t.mem, total: t.memTotal), parts) }
+    }
+
+    private func partsCard(_ memory: Memory, _ parts: [TaskPart]) -> some View {
+        let used = Words.size(memory.used) ?? "–"
+        let of = memory.total.flatMap { Words.size($0) }.map { "of \($0), by Nasby" } ?? "used by Nasby"
+        let said = "Memory by part: " + memory.bar.filter { $0.look != .free }.map { "\($0.name) \(Words.size($0.bytes) ?? "")" }.joined(separator: ", ")
+        // Two columns where there's room for two names and their figures
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 32, alignment: .top), count: partsWidth >= 600 && !typeSize.isAccessibilitySize ? 2 : 1)
         return TitledCard(title: "CPU and memory by part") {
-            VStack(alignment: .leading, spacing: 11) {
-                ForEach(parts) { part in
-                    VStack(alignment: .leading, spacing: 5) {
-                        NameAndAmount(spacing: 22) {
-                            Text(part.name).font(.subheadline).foregroundStyle(Theme.ink)
-                        } amount: {
-                            Text(Self.use(part)).font(.footnote).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1, large: nil)
-                        }
-                        Meter(share: Double(part.mem ?? 0) / top, warns: false)
-                    }
-                    .accessibilityElement(children: .combine)
+            NameAndAmount {
+                Text("\(Text(used).bold().foregroundStyle(Theme.ink)) \(of)").font(.subheadline).foregroundStyle(Theme.muted)
+            } amount: {
+                if let total = memory.total {
+                    Text(Upkeep.percent(Double(memory.used) / Double(total) * 100)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
                 }
             }
-            Text("The bars are memory. CPU here is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.")
+            .accessibilityElement(children: .combine)
+            Insight.SpaceBar(parts: memory.bar, spoken: said, least: 3, height: 14)
+                .accessibilityIdentifier("memoryBar")
+            LazyVGrid(columns: columns, spacing: 9) {
+                ForEach(Array(zip(parts, memory.looks)), id: \.0.id) { part, look in
+                    partLine(part, look)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { partsWidth = $0 }
+            Text("\(memory.total == nil ? "The whole bar is the memory Nasby uses." : "The whole bar is this NAS's memory. The gray end is free or used by other things.") CPU is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.")
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
-    /// "312.4 MB · 1.2% CPU"
-    nonisolated static func use(_ part: TaskPart) -> String {
-        let memory = part.mem.flatMap { Words.size($0) } ?? "–"
-        let cpu = part.cpu.map { Upkeep.percent($0) + " CPU" } ?? "–"
-        return "\(memory) · \(cpu)"
+    /// One part: its color on the bar, its name, its memory and its CPU.
+    private func partLine(_ part: TaskPart, _ look: Insight.Part.Look?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(look.map { Insight.color(Insight.Part(name: part.name, bytes: 0, look: $0)) } ?? .clear)
+                .frame(width: 10, height: 10)
+                .accessibilityHidden(true)
+            NameAndAmount(spacing: 12) {
+                Text(part.name).font(.subheadline).foregroundStyle(Theme.ink)
+            } amount: {
+                HStack(spacing: 8) {
+                    Text(part.mem.flatMap { Words.size($0) } ?? "–").foregroundStyle(Theme.ink)
+                        .frame(minWidth: memoryColumn, alignment: .trailing)
+                    Text(part.cpu.map { Upkeep.percent($0) + " CPU" } ?? "–").foregroundStyle(Theme.muted)
+                        .frame(minWidth: cpuColumn, alignment: .trailing)
+                }
+                .font(.footnote).monospacedDigit().lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // ---------------------------------------------------------------- making it wait

@@ -42,4 +42,33 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(DuePieces.when(day, daysLeft: 90, reminder: reminder), reminder)
         XCTAssertEqual(DuePieces.when(day, daysLeft: -1, reminder: nil), "")
     }
+
+    func testTheMemoryBarHasTheFiveBiggestPartsTheOthersAsOneAndWhatIsLeft() {
+        let parts = [70, 60, 50, 40, 30, 20, 10].map { TaskPart(name: "p\($0)", cpu: nil, mem: Int64($0)) }
+        let memory = TasksView.memory(parts, used: 280, total: 1000)
+        XCTAssertEqual(memory.bar.map(\.name), ["p70", "p60", "p50", "p40", "p30", "Smaller parts", "Free"])
+        XCTAssertEqual(memory.bar.map(\.bytes), [70, 60, 50, 40, 30, 30, 720])
+        XCTAssertEqual(memory.looks, [.ranked(0), .ranked(1), .ranked(2), .ranked(3), .ranked(4), .unmeasured, .unmeasured])
+        XCTAssertEqual(memory.used, 280)
+        XCTAssertEqual(memory.total, 1000)
+    }
+
+    func testTheMemoryBarWithoutTheNASsTotalOrAPartsFigure() {
+        let parts = [TaskPart(name: "a", cpu: 1, mem: 30), TaskPart(name: "b", cpu: nil, mem: nil)]
+        for total in [nil, Int64(0)] {
+            let memory = TasksView.memory(parts, used: nil, total: total)
+            XCTAssertEqual(memory.bar.map(\.name), ["a"])
+            XCTAssertEqual(memory.looks, [.ranked(0), nil])
+            XCTAssertEqual(memory.used, 30)
+            XCTAssertNil(memory.total)
+        }
+        // Parts that add up to more than the NAS has leave no free end
+        XCTAssertEqual(TasksView.memory(parts, used: 30, total: 20).bar.map(\.name), ["a"])
+    }
+
+    func testTheMemoryBarNeverRunsOver() {
+        let widths = SpaceBar.widths([9000, 1, 1, 1, 1, 1, 0], of: 9005, in: 200)
+        XCTAssertTrue(widths.dropLast().allSatisfy { $0 >= 3 })
+        XCTAssertLessThanOrEqual(widths.reduce(0, +) + 2 * 6, 200.001)
+    }
 }
