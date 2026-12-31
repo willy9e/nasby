@@ -13,7 +13,7 @@ import { go, isOwner, parseHash, runsIt } from "./router";
 import { askPassword, passkeysHTML, showCodes } from "./security";
 import { PRIVACY, SET_SUB, STEP_LABEL, WZ } from "./settings";
 import { nameFor } from "./signin-name";
-import { cameBack, connectBox, disconnect, loadSignin, setupBox, signinRow, signinSection, turnOff } from "./signin-service";
+import { cameBack, connectBox, disconnect, mayDisconnect, loadSignin, setupBox, signinRow, signinSection, turnOff } from "./signin-service";
 import type { Signin } from "./signin-service";
 import { S, onPage, sameAddress, view } from "./state";
 
@@ -284,7 +284,7 @@ export const actions = {
   me2faOff: () => guard(async () => { const pw = await askPassword("Turn off two-step sign-in? Signing in will need only your password."); if (!pw) return;
     await api("/api/me/2fa/disable", { method: "POST", body: { password: pw } }); toast("Two-step sign-in is off"); await mineAgain(); }),
   meConnect: () => { const me = mine?.signin.me; if (me) connectBox(me); },
-  meDisconnect: el => guard(async () => { el.disabled = true; try { await disconnect(); toast("Disconnected. Your password and passkeys go on working.", 4000); await signinAgain(); } finally { el.disabled = false; } }),
+  meDisconnect: el => guard(async () => { const me = mine?.signin.me; if (me && !mayDisconnect(me)) return; el.disabled = true; try { await disconnect(); toast("Disconnected. Your password and passkeys go on working.", 4000); await signinAgain(); } finally { el.disabled = false; } }),
   svcSetup: () => { const s = mine?.signin.setup; if (s) setupBox(s, signinTurnedOn); },
   svcOff: () => guard(async () => { const s = mine?.signin.setup, name = s?.service?.name; if (!s || !await turnOff(s)) return;
     toast(`Signing in with ${name} is off. The button is gone, and who came in with it is signed out.`, 5000); await signinAgain(); }),

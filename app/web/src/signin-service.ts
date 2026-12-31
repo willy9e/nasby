@@ -124,6 +124,11 @@ export function connectBox(me: MySignin) {
 
 export const disconnect = () => within(api("/api/me/signin", { method: "DELETE" }));
 
+// Disconnecting signs a browser out that came in by the service, so that one is asked first.
+// GET /api/me/signin doesn't say yet which this is: nobody is asked until it sends came_by_it.
+export const mayDisconnect = (me: MySignin & { came_by_it?: boolean }): boolean =>
+  !me.came_by_it || askAnyway(`You came in with ${me.name}, so this signs you out here.`);
+
 /** As the NAS writes a service's address (oidc.py), to know whether the saved secret is for what's typed */
 const issuerOf = (url: string) => url.trim().replace(/\/\.well-known\/openid-configuration$/, "").replace(/\/+$/, "");
 interface Typed { kind: SigninService["kind"]; name: string; issuer: string; client_id: string; secret: string }
@@ -148,8 +153,7 @@ export function setupBox(setup: SigninSetup, turnedOn: () => Promise<unknown>, b
       ${google ? "" : input("name", "Name on the button", `maxlength="40" placeholder="Authentik"`) + input("issuer", "Its address", `type="url" inputmode="url" placeholder="https://auth.example.com"`)}
       <div class="field"><label>Give this address to ${google ? "Google" : "it"}</label><div class="signcopy"><code>${esc(redirect)}</code><button type="button" class="sm" data-copy>${icon("copy")} Copy</button></div></div>
       ${input("client_id", "Client ID", `maxlength="300"`)}
-      <div class="field"><label for="sg_secret">Client secret</label><input id="sg_secret" data-f="secret" type="password" autocomplete="off" maxlength="500" value="${esc(v.secret)}" placeholder="${kept() ? "Saved. Leave blank to keep it" : "Paste it here"}">
-        <div class="small muted" style="margin-top:4px">Blank keeps the saved one, only for the same service and client ID.</div></div>
+      <div class="field"><label for="sg_secret">Client secret</label><input id="sg_secret" data-f="secret" type="password" autocomplete="off" maxlength="500" value="${esc(v.secret)}" placeholder="${kept() ? "Saved. Leave blank to keep it" : "Paste it here"}"></div>
       ${off && d ? `<div class="note small">It works. ${google ? "Google" : "It"} answered and knew you. The button is on the sign-in page once you turn it on.${on && on.issuer !== d.issuer && setup.people ? ` Turning it on ends ${setup.people === 1 ? "1 person's connection" : `${setup.people} people's connections`} to ${esc(on.name)}.` : ""}</div>` : ""}
       ${buttons(off ? "Turn on" : "Test it")}`;
     $(".err", f).textContent = why;
