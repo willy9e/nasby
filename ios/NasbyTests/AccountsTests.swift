@@ -1355,7 +1355,6 @@ final class AccountsTests: XCTestCase {
         for me in [owner, admin, keptMira] { XCTAssertEqual(PasskeysRow.line(for: me), "Opens in your browser") }
         XCTAssertEqual(SignInsView.name(of: "Safari on Mac"), "Safari on Mac")
         XCTAssertEqual(SignInsView.name(of: "Nasby-iOS/0.2.0"), "Nasby on an iPhone", "As Security calls it")
-        XCTAssertEqual(SignInsView.name(of: "OneNAS-iOS/0.2.0"), "Nasby on an iPhone", "Signed in under the old name")
         for none in ["", "unknown", nil] { XCTAssertEqual(SignInsView.name(of: none), "Unknown browser") }
 
         for (me, others) in [(sam, "Every other browser is"), (admin, "Your other browsers are"), (keptMira, "Your other browsers are")] {

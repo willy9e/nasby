@@ -401,7 +401,7 @@ def test_its_containers_are_kept_small_and_private():
         assert list(s) == [f"remote-{k}"]
         s = s[f"remote-{k}"]
         assert "ports" not in s and "network_mode" not in s and "privileged" not in s and s["cap_drop"] == ["ALL"] and s["read_only"]
-        assert s["volumes"] == [f"${{APPDATA}}/${{NASBY_FOLDER:-${{ONENAS_FOLDER:-nasby}}}}/state/remote/{k}:/remote"] and "env_file" not in s    # no other secrets
+        assert s["volumes"] == [f"${{APPDATA}}/${{NASBY_FOLDER:-nasby}}/state/remote/{k}:/remote"] and "env_file" not in s    # no other secrets
         assert not s["image"].endswith("latest") and s["user"] == "${PUID:-0}:${PGID:-0}"
 
 

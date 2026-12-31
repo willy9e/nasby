@@ -1,7 +1,6 @@
 // What a browser forgets once nobody is signed in on it: after Sign out here, after being signed out from
 // somewhere else, and after a sign-in that ran out; and again as somebody signs in. This file uses nothing else of the
-// app but before.ts, so the sign-in page (a small bundle of its own) can use it too.
-import { FORGET, dropOld, oldSignedOut, tellOld } from "./before";
+// app, so the sign-in page (a small bundle of its own) can use it too.
 
 // What someone left in this browser for themselves, and the next person to sign in here shouldn't find: the
 // recent searches, the saved signature and the last name typed in Rename. (How the app looks here, its colours,
@@ -17,9 +16,9 @@ export let forgotten = false;
  *  there's no connection). */
 async function forget() {
   // (and what the NAS was told of this browser for notifications, which was for that sign-in: push.ts)
-  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at"); for (const k of THEIRS) localStorage.removeItem("nasby." + k);
-    const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); tellOld(now); } catch { /* storage is blocked: nothing was kept */ }
-  await dropOld(THEIRS);             // by their old names too: a page from before may have kept more since
+  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at");
+    for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k && THEIRS.includes(k.slice(k.indexOf(".") + 1))) localStorage.removeItem(k);
+    const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); } catch { /* storage is blocked: nothing was kept */ }
   try { await caches.delete("nasby-offline"); await caches.delete("nasby-pages-v1"); } catch { /* none, or not over HTTPS */ }
 }
 
@@ -38,18 +37,9 @@ export async function signedOut() {
  *  opened, but may have stood open since, while somebody else signed in and used another tab without signing out. */
 export const signedIn = () => signedOut();
 
-/** Somebody signed out on a page from before the update: this browser forgets now what that page didn't know of. */
-export const forgetting: Promise<void> = (async () => {
-  try {
-    if (!localStorage.getItem(FORGET)) return;
-    await forget();
-    localStorage.removeItem(FORGET);
-  } catch { /* storage is blocked */ }
-})();
-
 /** When this browser last forgot, for the pages that were opened before (leaveNothing, below). Not by a name with
  *  "nasby." in front: those are choices, which a settings file carries (browserPrefs in security.ts). */
-const lastOut = () => { try { return `${localStorage.getItem("nasby-signed-out")} ${oldSignedOut()}`; } catch { return null; } };
+const lastOut = () => { try { return localStorage.getItem("nasby-signed-out"); } catch { return null; } };
 const opened = lastOut();
 
 /** From now on: has anybody signed out since? */

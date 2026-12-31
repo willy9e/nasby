@@ -12,7 +12,7 @@ import time
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 
-from . import appfiles, before, config, own, tasks
+from . import appfiles, config, own, tasks
 
 log = logging.getLogger("nasby.scanner")
 
@@ -37,8 +37,9 @@ _pseudo: tuple[float, frozenset[str]] = (0.0, frozenset())
 # What Nasby writes under a hidden name until all of it is there: an upload, an email's attachment, a version that's put back,
 # a document from the editor (with eight letters of tempfile's own), a copy from another drive (with the number of its note:
 # organize.TMP), the folder a scan is made searchable in, and the one an archive is unpacked in. Stopped in the middle, it leaves that behind, where no list has it.
+HIDDEN = ".nasby-"              # what Nasby writes under a hidden name: left out of scans, lists, copies and archives
 # Up to 0.26.0 an attachment was called what it was going to be called, with .part after it
-UNFINISHED = re.compile("(?:" + "|".join(map(re.escape, before.HIDDEN)) + ")" + r"(?:(upload|mail|restore|edit|binder|unpack)-[a-z0-9_]{8}|\d{4}-\d\d-\d\d .+\.(part)|moving-\d+|(?!versions)[a-z0-9_]{8})")
+UNFINISHED = re.compile(re.escape(HIDDEN) + r"(?:(upload|mail|restore|edit|binder|unpack)-[a-z0-9_]{8}|\d{4}-\d\d-\d\d .+\.(part)|moving-\d+|(?!versions)[a-z0-9_]{8})")
 
 
 _excluded_for: tuple[tuple[str, ...], re.Pattern[str] | None] = ((), None)
@@ -58,7 +59,7 @@ def _excluded_pattern(patterns: Iterable[str]) -> re.Pattern[str] | None:
 def excluded(name):
     """Is it left out for its name, wherever it is? (What's Nasby's own only at the top: system_here.)"""
     rx = _excluded_pattern(config.EXCLUDE)
-    return name in SYSTEM_DIRS or name.startswith(before.HIDDEN) or (rx is not None and rx.match(name) is not None)
+    return name in SYSTEM_DIRS or name.startswith(HIDDEN) or (rx is not None and rx.match(name) is not None)
 
 
 def is_text(name: str) -> bool:

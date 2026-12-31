@@ -3,5 +3,5 @@
 FROM docker:29-cli
 ARG SYSTEM=0
 RUN echo "as of $SYSTEM" && apk add --no-cache git jq tzdata docker-cli-compose docker-cli-buildx
-COPY updater.sh start_up.sh rename.sh /
+COPY updater.sh start_up.sh /
 CMD ["sh", "/updater.sh"]

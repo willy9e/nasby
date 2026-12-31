@@ -71,7 +71,7 @@ def test_new_install_is_locked_until_a_password_is_created(fresh):
 
 @pytest.mark.parametrize("pw,why", [
     ("", "12"), ("short1A!", "12"), ("x" * 129, "128"),
-    ("Password12345!", "common"), ("Sunshine2024!!", "common"), ("MyNasby-2024!", "common"), ("MyOneNAS-2024!", "common"),
+    ("Password12345!", "common"), ("Sunshine2024!!", "common"), ("MyNasby-2024!", "common"),
     ("aaaaaaaaaaaaaa", "different"), ("abcdefghijklmn", "run"), ("12345678901234", "run"),
     ("lowercaseonly1", "Mix"), ("Tab\there-Pass99", "control"),
 ])
@@ -134,12 +134,12 @@ def test_wrong_passwords_lock_out_for_a_while(fresh):
 def test_sign_out_ends_the_session_on_the_server(fresh):
     cl = _tc()
     cl.post("/api/setup/password", json={"password": GOOD})
-    token = cl.cookies.get("onenas_session")
+    token = cl.cookies.get("nasby_session")
     assert cl.post("/api/logout").status_code == 200
-    replay = _tc(cookies={"onenas_session": token})
+    replay = _tc(cookies={"nasby_session": token})
     assert replay.get("/api/stats").status_code == 401              # a copied cookie is useless now
-    assert _tc(cookies={"onenas_session": "forged"}).get("/api/stats").status_code == 401
-    assert _tc(cookies={"onenas_session": "x" * 5000}).get("/api/stats").status_code == 401
+    assert _tc(cookies={"nasby_session": "forged"}).get("/api/stats").status_code == 401
+    assert _tc(cookies={"nasby_session": "x" * 5000}).get("/api/stats").status_code == 401
 
 
 def test_expired_sessions_dont_work(fresh):

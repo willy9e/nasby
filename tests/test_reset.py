@@ -76,7 +76,7 @@ def test_reset_by_email(env):
     assert code not in stored                                                 # only a hash is kept
     assert anon.post("/api/reset/finish", json={"code": code, "password": "weak"}).status_code == 400
     assert anon.post("/api/reset/finish", json={"code": "12345678", "password": NEW}).status_code == 400
-    old = _tc(cookies={"onenas_session": cl.cookies.get("onenas_session")})
+    old = _tc(cookies={"nasby_session": cl.cookies.get("nasby_session")})
     auth.reset_limits()
     r = anon.post("/api/reset/finish", json={"code": code[:4] + " " + code[4:], "password": NEW, "confirm": NEW})
     assert r.status_code == 200, r.text
@@ -323,3 +323,15 @@ def test_the_iphone_says_cloudflares_values():
         src = f.read()
     assert ("when there is one. To send from your own domain with Cloudflare, use server smtp.mx.cloudflare.net, port 465, "
             "user name api_token, an API token as the password, and fill in Send as.\"") in src
+
+
+def test_codes_are_kept_by_the_same_salt_from_one_version_to_the_next():
+    """A recovery code is written on paper: a change to how its hash is made would end every one of them."""
+    import hashlib
+
+    from nasby import reset, twofa
+    codes, hashes = twofa.new_recovery_codes(2)
+    assert hashes == [hashlib.sha256(("nasby-recovery:" + c.replace("-", "")).encode()).hexdigest() for c in codes]
+    assert twofa.without(hashes, codes[0]) == hashes[1:]
+    code, rec = reset._new_code()
+    assert rec["hash"] == hashlib.sha256(f"nasby-reset:{rec['salt']}:{code}".encode()).hexdigest() and reset._check(rec, code)

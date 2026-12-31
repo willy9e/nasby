@@ -10,7 +10,6 @@ in it: a restored install keeps its own.
 A copy without secrets is written to the state folder every hour, and the backup container keeps
 it next to each database backup (<name of the backup>.settings.json)."""
 import base64
-import contextlib
 import hashlib
 import json
 import logging
@@ -23,7 +22,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 
-from . import __version__, activity, auth, before, clients, config, db
+from . import __version__, activity, auth, config, db
 
 log = logging.getLogger("nasby.configbackup")
 router = APIRouter()
@@ -143,12 +142,12 @@ def _look(browser):
     nothing longer than such a choice ever is. That was cut to fit, and a signature cut in two went over a good one."""
     if not isinstance(browser, dict):
         return {}
-    look = {k: v for k, v in before.browser_keys(browser).items() if k.startswith("nasby.") and k not in THEIRS and isinstance(v, str) and len(v) <= 2000
+    look = {k: v for k, v in browser.items() if isinstance(k, str) and k.startswith("nasby.") and k not in THEIRS and isinstance(v, str) and len(v) <= 2000
             and not _odd([k, v])}               # neither a file nor the answer to the page can have such a character in it
     return dict(list(look.items())[:50])
 
 
-def build(conn, passphrase=None, browser=None, kind=FORMAT):
+def build(conn, passphrase=None, browser=None):
     data, secret = gather(conn)
     out = {"format": FORMAT, "version": VERSION, "nasby": __version__,
            "made": datetime.now(timezone.utc).isoformat(timespec="seconds"), **data}
@@ -157,7 +156,7 @@ def build(conn, passphrase=None, browser=None, kind=FORMAT):
     if isinstance(browser, dict):
         out["browser"] = _look(browser)
     if passphrase:
-        out["secrets"] = seal(secret, passphrase, kind)
+        out["secrets"] = seal(secret, passphrase)
     return out
 
 
@@ -190,8 +189,7 @@ def export(request: Request, body: dict = Body(default={})):
         with auth.trying(request):
             _need_password(request, body.get("password"))
     with db.connect() as c:
-        old = clients.old_app(request)
-        out = build(c, phrase, body.get("browser"), before.SETTINGS_FORMAT if old else FORMAT)
+        out = build(c, phrase, body.get("browser"))
         if not accounts.is_owner():
             # An Admin's has the settings as they were typed, or else as the page tells them. A text they aren't told isn't in it at all, and
             # a list has the rest: "made_by" says so in every one of them, whether anything is locked or not (_settings)
@@ -200,8 +198,6 @@ def export(request: Request, body: dict = Body(default={})):
             out = {**locked.unsaid(c, out, shut), "made_by": "admin", "settings": {
                 k: v if locked.unsaid(c, v, shut) == v else setup.as_named(k, said.get(k, told[k])) for k, v in out["settings"].items() if not isinstance(said.get(k), str)}}
             del out["locked_folders"]           # not an empty list either: that would say none is locked, where the file is loaded
-    if old:
-        out = before.old_file(out)
     activity.log("settings", "Downloaded a settings file" + (" with passwords and keys" if phrase else ""), request)
     name = f"nasby-settings-{datetime.now().strftime('%Y-%m-%d')}.json"
     return Response(json.dumps(out, indent=1, default=str), media_type="application/json",
@@ -220,11 +216,10 @@ def _load(body):
             raise HTTPException(400, "That isn't a Nasby settings file (it isn't JSON)")
         except RecursionError:              # brackets in brackets, thousands deep
             raise HTTPException(400, "That isn't a Nasby settings file")
-    if not isinstance(f, dict) or f.get("format") not in (FORMAT, before.SETTINGS_FORMAT):
+    if not isinstance(f, dict) or f.get("format") != FORMAT:
         raise HTTPException(400, "That isn't a Nasby settings file")
     if not isinstance(f.get("version"), int) or f["version"] > VERSION:
         raise HTTPException(400, "This file is from a newer Nasby. Update this one first.")
-    f = before.settings_file(f)
     # Its shape, before any of it is used: only a file written by hand or by a script is wrong here. That ended in a bare
     # "Internal Server Error", for some of these after the rest of the file had been loaded. (The look isn't kept here:
     # what's odd in it is left out by itself, in _look.)
@@ -321,8 +316,6 @@ def _settings(conn, f):
     and nothing in it says which (export): that stays in them here. Else it wouldn't go off-site any more, say, and nobody would know."""
     from . import setup
     out, skipped = _clean_settings(f.get("settings"))
-    if f.get("format") == before.SETTINGS_FORMAT:
-        out = before.old_file_places(conn, out)
     if f.get("made_by") == "admin":
         setup._reload(conn)
         said, here = setup.instead(conn, admin=True), {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
@@ -601,10 +594,7 @@ def preview(request: Request, body: dict = Body(...)):
     f = _load(body)
     secret = unseal(f["secrets"], body["passphrase"], f["format"]) if body.get("passphrase") and isinstance(f.get("secrets"), dict) else None
     with db.connect() as c:
-        out = plan(c, f, secret, bool(body.get("replace")))
-    if clients.old_app(request):
-        out[before.SETTINGS_VERSION_KEY] = out["nasby"]
-    return out
+        return plan(c, f, secret, bool(body.get("replace")))
 
 
 @router.post("/api/config-backup/restore", dependencies=[Depends(auth.one_try)])
@@ -654,8 +644,6 @@ def write_snapshot():
             json.dump(out, fh, indent=1, default=str)
         os.chmod(tmp, 0o600)
         os.replace(tmp, SNAPSHOT)
-        with contextlib.suppress(FileNotFoundError):          # the copy under the old name, now that the new one is there
-            os.remove(os.path.join(os.path.dirname(SNAPSHOT), before.SETTINGS_SNAPSHOT))
     except Exception as e:                       # the state folder may be missing in development
         log.info("settings snapshot not written: %s", e)
 

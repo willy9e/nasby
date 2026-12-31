@@ -41,7 +41,7 @@ from typing import IO, Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, before, config, db, extract, formats, locked, organize, scanner, storage
+from . import accounts, activity, config, db, extract, formats, locked, organize, scanner, storage
 
 log = logging.getLogger("nasby.importer")
 router = APIRouter()
@@ -1131,13 +1131,13 @@ def _clear(root: str, leave: Callable[[], bool] = lambda: False) -> None:
             if leave():
                 return
             dirs[:] = [d for d in dirs if d not in scanner.SYSTEM_DIRS]
-            for name in (h + "import" for h in before.HIDDEN):         # also an older Nasby's, cut off by the update
-                left = os.path.join(dp, name)
-                if name in names and os.path.isfile(left) and not os.path.islink(left):
-                    try:
-                        os.unlink(left)
-                    except OSError as ex:
-                        log.info("couldn't take away %s: %s", left, ex)
+            name = scanner.HIDDEN + "import"
+            left = os.path.join(dp, name)
+            if name in names and os.path.isfile(left) and not os.path.islink(left):
+                try:
+                    os.unlink(left)
+                except OSError as ex:
+                    log.info("couldn't take away %s: %s", left, ex)
 
 
 def run(conn, sources: list[str]) -> dict[str, Any]:

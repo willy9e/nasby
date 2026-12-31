@@ -1,11 +1,5 @@
 # The Docker project and its folder inside APPDATA are both called nasby (NASBY_FOLDER in .env).
-#
-# Installs from before 0.40.0 are called onenas, and stay so: every ${ONENAS_...} below is for them, read when
-# .env has no NASBY_ line of the same ending. Their project and database names are written down in .env by
-# scripts/upgrade-env.sh, so the nasby defaults here never apply to them. One set up by hand has no DB_USER and
-# DB_NAME until that has run, and maybe no COMPOSE_PROJECT_NAME: all were called onenas like its folder, so ONENAS_FOLDER
-# stands for them. (Under another project name a second database would start on the same files.)
-name: ${COMPOSE_PROJECT_NAME:-${ONENAS_FOLDER:-nasby}}
+name: ${COMPOSE_PROJECT_NAME:-nasby}
 
 # SYSTEM_DATE (.env, set by the updater): changes when the system tools inside the images (ffmpeg,
 # LibreOffice, Ghostscript…) should be fetched again, about once a month. See updater/updater.sh.
@@ -32,13 +26,13 @@ services:
     # DB_MEMORY_MAX in .env sets your own; scripts/upgrade-env.sh works DB_LIMIT out.
     mem_limit: ${DB_LIMIT:-4g}
     environment:
-      POSTGRES_USER: ${DB_USER:-${ONENAS_FOLDER:-nasby}}
+      POSTGRES_USER: ${DB_USER:-nasby}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME:-${ONENAS_FOLDER:-nasby}}
+      POSTGRES_DB: ${DB_NAME:-nasby}
     volumes:
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/postgres:/var/lib/postgresql/data
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-${ONENAS_FOLDER:-nasby}}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-nasby}"]
       interval: 10s
       retries: 10
 
@@ -63,7 +57,7 @@ services:
       TIKA_CONFIG: "2"
     volumes:
       # scripts/upgrade-env.sh picks the file (tika-config-3.json: three at a time) and the ceiling below
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/tika/${READER_CONFIG:-tika-config.json}:/tika-config.json:ro
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/tika/${READER_CONFIG:-tika-config.json}:/tika-config.json:ro
     # The most all its processes together may take; past it Docker restarts it and the file is tried again.
     mem_limit: ${READER_LIMIT:-4g}
     # Answers on its port, or the updater restarts it (it also stops it while there's nothing to read, and
@@ -85,9 +79,9 @@ services:
     user: "${PUID:-0}:${PGID:-0}"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${DB_USER:-${ONENAS_FOLDER:-nasby}}:${DB_PASSWORD}@db:5432/${DB_NAME:-${ONENAS_FOLDER:-nasby}}
+      DATABASE_URL: postgresql://${DB_USER:-nasby}:${DB_PASSWORD}@db:5432/${DB_NAME:-nasby}
       DATA_ROOT: /data
-      NASBY_FOLDER: ${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}
+      NASBY_FOLDER: ${NASBY_FOLDER:-nasby}
       TIKA_URL: http://tika:9998
       TZ: ${TZ:-UTC}
       VOLUME_ROOT: ${VOLUME_ROOT:-/volume1}
@@ -99,9 +93,9 @@ services:
       # Read-only view of the whole volume, for Analytics (sizes and dates only; nothing is indexed)
       - ${VOLUME_ROOT:-/volume1}:/volume:ro
       # Read-only: the add-ons you added (Settings → Add-ons), which the web container downloads
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state:ro
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state:ro
       # Thumbnails, made ahead of time while it's quiet (shared with the web container)
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/cache:/cache
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/cache:/cache
       # The graphics chip, for photo search when that's turned on (as for the pages: a folder, so it starts without one)
       - /dev/dri:/dev/dri
     device_cgroup_rules: ["c 226:* rw"]
@@ -126,20 +120,20 @@ services:
     user: "${PUID:-0}:${PGID:-0}"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${DB_USER:-${ONENAS_FOLDER:-nasby}}:${DB_PASSWORD}@db:5432/${DB_NAME:-${ONENAS_FOLDER:-nasby}}
+      DATABASE_URL: postgresql://${DB_USER:-nasby}:${DB_PASSWORD}@db:5432/${DB_NAME:-nasby}
       DATA_ROOT: /data
-      NASBY_FOLDER: ${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}
+      NASBY_FOLDER: ${NASBY_FOLDER:-nasby}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       # Read-write only so moves you approve in the Review tab can happen
       - ${NAS_ROOT}:/data
       # Thumbnail cache (safe to delete; rebuilt on demand)
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/cache:/cache
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/cache:/cache
       # Shared with the updater: update requests and progress; and the add-ons you add (state/addons)
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state
       # Nasby's own backups, read-only (listed in Status)
-      - ${BACKUP_DIR:-${APPDATA:-/volume1/docker}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/backups}:/backups:ro
+      - ${BACKUP_DIR:-${APPDATA:-/volume1/docker}/${NASBY_FOLDER:-nasby}/backups}:/backups:ro
       # The NAS's graphics chip, for converting video (the Library's player). Mounted as a folder, not
       # as "devices:", so Nasby still starts on a NAS without one, or when its driver isn't loaded.
       - /dev/dri:/dev/dri
@@ -149,7 +143,7 @@ services:
     group_add: ["${RENDER_GID:-65534}"]
     ports:
       # NASBY_BIND=127.0.0.1 keeps it off the network (for a reverse proxy on the same NAS)
-      - "${NASBY_BIND:-${ONENAS_BIND:-0.0.0.0}}:${NASBY_PORT:-${ONENAS_PORT:-8484}}:8080"
+      - "${NASBY_BIND:-0.0.0.0}:${NASBY_PORT:-8484}:8080"
     depends_on:
       db: { condition: service_healthy }
     mem_limit: ${WEB_MEMORY:-2g}
@@ -171,14 +165,14 @@ services:
     user: "${PUID:-0}:${PGID:-0}"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${DB_USER:-${ONENAS_FOLDER:-nasby}}:${DB_PASSWORD}@db:5432/${DB_NAME:-${ONENAS_FOLDER:-nasby}}
+      DATABASE_URL: postgresql://${DB_USER:-nasby}:${DB_PASSWORD}@db:5432/${DB_NAME:-nasby}
       DATA_ROOT: /data
-      NASBY_FOLDER: ${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}
+      NASBY_FOLDER: ${NASBY_FOLDER:-nasby}
     volumes:
       - ${NAS_ROOT}:/data
       # Read-only: which disk is in each drive's place (the drive health service writes it down), so nothing
       # of yours is saved onto another stick that's in the socket of one you added
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state:ro
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state:ro
     depends_on:
       db: { condition: service_healthy }
     mem_limit: ${INTAKE_MEMORY:-2g}
@@ -197,14 +191,14 @@ services:
     logging: *logs
     environment:
       # Where updates may come from (the web page can't change this)
-      UPDATE_REPO: ${UPDATE_REPO:-willy9e/onenas}
+      UPDATE_REPO: ${UPDATE_REPO:-willy9e/nasby}
       UPDATE_BRANCH: ${UPDATE_BRANCH:-main}
       # The monthly refresh of the system tools waits for the night
       TZ: ${TZ:-UTC}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}:/app
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}:/app
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state
 
   health:
     # Drive health: smartctl reads each drive's SMART data once an hour for Status, Home and
@@ -222,7 +216,7 @@ services:
       DRIVE_HEALTH: ${DRIVE_HEALTH:-on}
       TZ: ${TZ:-UTC}
     volumes:
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state
 
   backup:
     # Nightly copy of Nasby's own data (the database and .env) into BACKUP_DIR, keeping the
@@ -233,9 +227,9 @@ services:
     logging: *logs
     environment:
       PGHOST: db
-      PGUSER: ${DB_USER:-${ONENAS_FOLDER:-nasby}}
+      PGUSER: ${DB_USER:-nasby}
       PGPASSWORD: ${DB_PASSWORD}
-      PGDATABASE: ${DB_NAME:-${ONENAS_FOLDER:-nasby}}
+      PGDATABASE: ${DB_NAME:-nasby}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       BACKUP_VERIFY_DAYS: ${BACKUP_VERIFY_DAYS:-30}
@@ -243,14 +237,14 @@ services:
       PUID: ${PUID:-}
       PGID: ${PGID:-}
       # Goes up when backup.sh changes: it's mounted, so only a new container picks up the new one
-      BACKUP_SCRIPT: "8"
+      BACKUP_SCRIPT: "9"
       TZ: ${TZ:-UTC}
     volumes:
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/backup/backup.sh:/backup.sh:ro
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/.env:/app.env:ro
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/backup/backup.sh:/backup.sh:ro
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/.env:/app.env:ro
       # Put this on another disk or share (BACKUP_DIR in .env) to survive a failed drive
-      - ${BACKUP_DIR:-${APPDATA:-/volume1/docker}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/backups}:/backups
-      - ${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state:/state
+      - ${BACKUP_DIR:-${APPDATA:-/volume1/docker}/${NASBY_FOLDER:-nasby}/backups}:/backups
+      - ${APPDATA}/${NASBY_FOLDER:-nasby}/state:/state
     depends_on:
       db: { condition: service_healthy }
 

@@ -24,7 +24,6 @@ from . import (
     automations,
     background,
     backups,
-    before,
     capture,
     changes,
     cleanup,
@@ -267,7 +266,7 @@ NO_TOUCH = ("/api/play/", "/api/library/progress", "/api/library/seen", "/api/mu
 
 def _asked_by_itself(request, path):
     """Whether this comes from a page that's open, and not from somebody who's using Nasby."""
-    return path in QUIET or (request.method == "GET" and (path in WATCHED or "1" in (request.headers.get(BY_ITSELF), request.headers.get(before.BY_ITSELF))))
+    return path in QUIET or (request.method == "GET" and (path in WATCHED or request.headers.get(BY_ITSELF) == "1"))
 
 
 def _sent(request, reply):
@@ -360,11 +359,6 @@ class Guard:
                     h.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
                 for k, v in SECURITY_HEADERS.items():
                     h.setdefault(k, v)
-                # A browser signed in under the cookie's old name gets the new one with the page it opens. Only there: an answer
-                # that was long on its way mustn't put an old sign-in back over one made since
-                if user is not None and scope["method"] == "GET" and path in ("/", "/api/me") and msg["status"] < 400:
-                    for line in auth.renewed_cookie(request, setup._secure(request)):
-                        h.append("set-cookie", line)
                 if path.startswith("/api/") and (kind := h.get("content-type", "")) and not kind.startswith(("image/", "video/", "audio/")):
                     # An answer is for now. The page somebody goes Back to takes the ones the browser still has, without
                     # asking: "nobody is signed in" from before they signed in, or a list of whoever was before them.

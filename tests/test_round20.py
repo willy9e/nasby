@@ -122,7 +122,7 @@ def test_upload_link_adds_files_and_nothing_else(cl):
     a.put(path + "/file?name=y.txt&who=..%2F..", content=b"x")
     assert not os.path.exists(f"{NAS}/y.txt") and not os.path.exists(f"{NAS}/R20/y.txt")
     assert a.put(path + "/file?name=big.bin&who=Pat", content=b"0" * (1 << 20)).status_code == 413
-    assert not [n for n in os.listdir(f"{NAS}/R20/Tenant/Pat Lee") if n.startswith(".onenas")]
+    assert not [n for n in os.listdir(f"{NAS}/R20/Tenant/Pat Lee") if n.startswith(".nasby")]
     assert a.get("/api/items/1").status_code == 401
     lk = cl.get("/api/upload-links").json()[0]
     assert lk["files"] == 3 and lk["live"]

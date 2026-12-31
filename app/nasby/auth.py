@@ -14,10 +14,10 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi import HTTPException, Request, Response
+from fastapi import HTTPException, Request
 from starlette.requests import HTTPConnection
 
-from . import before, clients, config
+from . import config
 
 COOKIE = "nasby_session"
 SESSION_DAYS = 30
@@ -37,8 +37,8 @@ password passw0rd p@ssword p@ssw0rd letmein welcome welcome1 admin administrator
 qwertyuiop asdfghjkl zxcvbnm iloveyou monkey dragon football baseball basketball soccer hockey
 sunshine princess shadow master superman batman trustno1 starwars whatever freedom secret
 changeme default login access hello charlie michael jennifer jessica ashley daniel computer
-internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin nashub nasby
-""".split()) | {before.PASSWORD_WORD}
+internet samsung google apple synology qnap unraid truenas ugreen nas nasadmin nasby
+""".split())
 SEQUENCES = ("abcdefghijklmnopqrstuvwxyz", "0123456789012345678901234567890",
              "qwertyuiopasdfghjklzxcvbnm", "1qaz2wsx3edc4rfv5tgb6yhn7ujm")
 
@@ -60,7 +60,7 @@ def check_strength(pw):
         raise PasswordError("Don't use control characters (like tabs or line breaks)")
     low = pw.lower()
     core = re.sub(r"^[\W\d_]+|[\W\d_]+$", "", low)
-    if core in COMMON or low in COMMON or any(w in low for w in ("password", before.PASSWORD_WORD, "nashub", "nasby", "qwerty")):
+    if core in COMMON or low in COMMON or any(w in low for w in ("password", "nasby", "qwerty")):
         raise PasswordError("That password is too common. Try a few unrelated words together")
     if len(set(pw)) < 6:
         raise PasswordError("Use more different characters")
@@ -148,39 +148,18 @@ def end_all_sessions(conn):
 
 
 def token(request: HTTPConnection) -> str:
-    """The session token a request came with. The cookie's name from before counts only when there's none under the new one: a new one
-    whose session has ended mustn't be got round with it, or whoever signed out or was locked out would be back."""
-    had = request.cookies.get(COOKIE)
-    return had if had is not None else request.cookies.get(before.COOKIE, "")
+    """The session token a request came with."""
+    return request.cookies.get(COOKIE, "")
 
 
-def set_cookie(response, token, secure=False, request: HTTPConnection | None = None):
-    """An older iPhone app looks for the old name only. A browser gets the new one, and the old one goes. The app of today sends both
-    and keeps neither, so there's nothing of it to remove."""
-    old = request is not None and clients.old_app(request)
-    response.set_cookie(before.COOKIE if old else COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
+def set_cookie(response, token, secure=False):
+    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
                         secure=secure, path="/")
-    if request is not None and not clients.app(request):
-        response.delete_cookie(before.COOKIE, path="/")
 
 
-def drop_cookie(response, request: HTTPConnection):
+def drop_cookie(response):
     """For signing out."""
-    if not clients.old_app(request):
-        response.delete_cookie(COOKIE, path="/")
-    if clients.old_app(request) or not clients.app(request):
-        response.delete_cookie(before.COOKIE, path="/")
-
-
-def renewed_cookie(request: HTTPConnection, secure: bool) -> list[str]:
-    """The Set-Cookie lines that move a browser that's signed in under the old name to the new one (api.Guard). Not while an update may
-    still go back to a version that knows only the old one."""
-    from . import updates
-    if COOKIE in request.cookies or before.COOKIE not in request.cookies or clients.app(request) or updates.running():
-        return []
-    r = Response()
-    set_cookie(r, token(request), secure, request)
-    return [v.decode("latin-1") for k, v in r.raw_headers if k == b"set-cookie"]
+    response.delete_cookie(COOKIE, path="/")
 
 
 def has_password():

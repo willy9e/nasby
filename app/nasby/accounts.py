@@ -22,7 +22,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from . import activity, auth, before, config, db, organize, rights
+from . import activity, auth, config, db, organize, rights
 
 router = APIRouter()
 log = logging.getLogger("nasby.accounts")
@@ -645,7 +645,7 @@ def put_away(path: str) -> bool:
         vols, again = {d["name"] for d in storage.configured(c)}, scanner.main_twice(c)
     if _in(path, [*again, *scanner.ALWAYS_SKIP]):       # those two at the top: a folder of that name further down is somebody's own
         return True
-    aside, above = scanner.SYSTEM_DIRS | {versions.DIR, before.OLD_VERSIONS}, ""
+    aside, above = scanner.SYSTEM_DIRS | {versions.DIR}, ""
     for p in path.split("/"):
         here = posixpath.join(above, p)
         if scanner.excluded(p) or scanner.system_here(above, p, vols) or _in(here, [posixpath.join(above, a) for a in aside]):

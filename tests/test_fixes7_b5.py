@@ -433,7 +433,7 @@ def test_a_view_saved_while_a_settings_file_is_loaded_is_there_and_so_are_the_fi
     kim, mine, came = _account(cl, "kim"), {"name": "Sure ones", "min": 0.9}, {"name": "From the file", "max": 0.5}
     assert cl.put("/api/review/views", json=[mine]).json() == [mine]
     answer = _meanwhile(monkeypatch, "written", lambda: kim.put("/api/review/views", json=[mine, HERS]))
-    file = json.dumps({"format": "onenas-settings", "version": 1, "review_views": [came]})
+    file = json.dumps({"format": "nasby-settings", "version": 1, "review_views": [came]})
     assert cl.post("/api/config-backup/restore", json={"file": file, "password": TEST_PASSWORD, "replace": replace}).status_code == 200
     told, views = answer(), [came, HERS] if replace else [mine, came, HERS]
     assert cl.get("/api/review/views").json() == views and told == (200, views)

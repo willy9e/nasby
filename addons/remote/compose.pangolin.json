@@ -17,7 +17,7 @@
       },
       "restart": "unless-stopped",
       "volumes": [
-        "${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state/remote/pangolin:/remote"
+        "${APPDATA}/${NASBY_FOLDER:-nasby}/state/remote/pangolin:/remote"
       ],
       "read_only": true,
       "tmpfs": [

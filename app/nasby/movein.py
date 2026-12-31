@@ -32,7 +32,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
-from . import accounts, activity, addons, appfiles, auth, backups, before, changes, config, db, files, locked, offsite_files, organize, own, scanner, storage, updates
+from . import accounts, activity, addons, appfiles, auth, backups, changes, config, db, files, locked, offsite_files, organize, own, scanner, storage
 
 log = logging.getLogger("nasby.movein")
 router = APIRouter()
@@ -362,7 +362,7 @@ async def upload(request: Request):
             async for chunk in request.stream():
                 mine["at"] = time.monotonic()
                 if not size and not chunk.startswith(b"PGDMP"):
-                    raise HTTPException(400, f"That isn't a Nasby backup. Pick the file named nasby-….dump, or {before.OLD_BACKUP_SAID}")
+                    raise HTTPException(400, "That isn't a Nasby backup. Pick the file named nasby-….dump")
                 size += len(chunk)
                 if size > room:
                     raise HTTPException(*NO_ROOM)
@@ -411,8 +411,6 @@ def restore(request: Request, body: dict = Body(...)):
                 doing = "Went to the restored backup again"
             else:           # worded like what the backup service says of it then: the page goes by that for whose password it will be (movein.ts)
                 doing, waits = "Undid a restore", "Waiting to put back what was here before"
-    if updates.renaming():
-        raise HTTPException(409, "Nasby's folder is being renamed. Try again when that's done.")
     with _turn:
         if (status() or {}).get("state") == "running":
             raise HTTPException(409, "A restore is already running")

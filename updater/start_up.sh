@@ -1,6 +1,6 @@
 #!/bin/sh
-# How Nasby is started, for updater.sh and rename.sh, which both read this file in. They say where Nasby's folder ($APP) and its
-# state folder ($ST) are, and have a log() of their own.
+# How Nasby is started. updater.sh reads this file in: it says where Nasby's folder ($APP) and its state folder ($ST) are,
+# and has a log() of its own.
 
 long() { { wc -c < "$1"; } 2>/dev/null || echo 0; }                   # how long a log is, and what was written to it since it was that long
 since() { tail -c "+$(($2 + 1))" "$1"; }

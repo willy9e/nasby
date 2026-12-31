@@ -245,7 +245,7 @@ def test_a_name_that_is_taken_while_a_file_is_on_its_way_isnt_taken_from_it(cl, 
     stem, ext = os.path.splitext(rel)
     assert _read(rel) == b"somebody else's" and got == f"{stem} (2){ext}"
     assert _read(got) == b"mine" or _read(got).startswith(b"%PDF-")
-    assert not [n for n in _names(os.path.dirname(rel)) if n.startswith(".onenas")]
+    assert not [n for n in _names(os.path.dirname(rel)) if n.startswith(".nasby")]
 
 
 def test_a_new_scan_isnt_replaced_by_the_searchable_copy_of_the_one_before(cl, monkeypatch):

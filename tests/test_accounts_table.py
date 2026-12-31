@@ -92,7 +92,7 @@ def test_an_admin_has_all_but_the_owners_own():
             assert accounts.allowed(boss, m, url) == (need.kind != "owner"), (m, p)
             if need.kind == "owner":
                 shut.add(re.sub(r"^/api/([\w-]+).*", r"\1", p))
-    assert shut == {"move", "locked", "security", "settings", "config-backup", "reset", "offsite", "setup", "updates"}
+    assert shut == {"move", "locked", "security", "settings", "config-backup", "reset", "offsite", "setup"}
 
 
 @pytest.mark.parametrize("method, url", [("POST", "/api/suggestions/4/approve"), ("GET", "/api/duplicates"), ("GET", "/api/taxes/2025"), ("PUT", "/api/people/3"), ("GET", "/api/stats"),

@@ -64,17 +64,12 @@ copied() {  # copied FROM TO
   return 1
 }
 
-# Backups made while Nasby was called OneNAS (up to 0.39.0) are called onenas-…, and are looked after like the others.
-# The backups there, the newest first, by the date in their names and never by the name itself, which would put every
-# onenas- one after every nasby- one and have the newest cleared out. Two of the same minute are two: the nasby- one is
-# the later. Only names that this script gives: a copy somebody has called something else is theirs.
+# The backups there, the newest first: the date is in their names. Only names that this script gives: a copy somebody
+# has called something else is theirs.
 newest_first() {
-  for f in "$OUT"/nasby-????-??-??_????.dump "$OUT"/onenas-????-??-??_????.dump; do
-    [ -f "$f" ] || continue
-    name=${f##*/}
-    case "$name" in nasby-*) rank=1 ;; *) rank=0 ;; esac
-    echo "${name#*-} $rank $name"
-  done | sort -r | while read -r _ _ name; do printf '%s\n' "$OUT/$name"; done
+  for f in "$OUT"/nasby-????-??-??_????.dump; do
+    [ ! -f "$f" ] || printf '%s\n' "$f"
+  done | sort -r
 }
 
 run_backup() {
@@ -92,7 +87,7 @@ run_backup() {
   # the same minute too. So the three get their names once all of them are there, and the dump last: the pages and
   # the copy off-site go by that.
   base="$OUT/nasby-$stamp"; lost=
-  settings="$ST/nasby-settings.json"; [ -f "$settings" ] || settings="$ST/onenas-settings.json"
+  settings="$ST/nasby-settings.json"
   if [ -f "$ENVF" ] && ! copied "$ENVF" "$part.env.part"; then lost="The backup's copy of .env (the keys and passwords)"
   elif [ -f "$settings" ] && ! copied "$settings" "$part.settings.json.part"; then lost="The backup's copy of the settings"
   fi
@@ -152,11 +147,7 @@ verify() {
 stale_scratch=1
 clear_scratch() {
   [ -n "$stale_scratch" ] || return 0
-  left=
-  for d in "$scratch" onenas_restore_check; do      # the second: one that a check cut short before 0.40.0 left
-    [ "$d" = "${PGDATABASE:-}" ] || PGCONNECT_TIMEOUT=10 dropdb --if-exists --force "$d" 2>/dev/null || left=1
-  done
-  stale_scratch=$left
+  if [ "$scratch" = "${PGDATABASE:-}" ] || PGCONNECT_TIMEOUT=10 dropdb --if-exists --force "$scratch" 2>/dev/null; then stale_scratch=; fi
 }
 
 rstatus() {  # rstatus STATE MESSAGE [ITEMS]
@@ -345,7 +336,7 @@ restore() {  # restore FILE | undo
   fi
   case "$1" in
     upload) file="$ST/restore/upload.dump" ;;
-    nasby-*.dump|onenas-*.dump) file="$OUT/$(basename "$1")" ;;
+    nasby-*.dump) file="$OUT/$(basename "$1")" ;;
     *) rstatus failed "That isn't a Nasby backup."; return 1 ;;
   esac
   [ -f "$file" ] || { rstatus failed "The backup file isn't there."; return 1; }
@@ -383,7 +374,7 @@ cut_short() {
   left_running backup-status.json && status failed "The backup was interrupted when the backup service restarted. Press Back up now to make a new one."
   rm -f "$ST/backup-busy"
   # What there was of it, up to the size of a whole one: nothing else would ever clear it away
-  rm -f "$OUT"/.nasby-????-??-??_????.*.part "$OUT"/.onenas-????-??-??_????.*.part
+  rm -f "$OUT"/.nasby-????-??-??_????.*.part
   # A restore that was asked for just before this service was stopped, and it's started days later: Nasby has gone on
   # since, and all of that would make way for the backup. Only looked at here: in the loop below one can rightly
   # have waited this long, behind a backup or a check.
@@ -440,7 +431,7 @@ alive() {
 }
 
 cut_short
-hand_over "$OUT"/nasby-????-??-??_????.* "$OUT"/onenas-????-??-??_????.*       # those from before PUID was set
+hand_over "$OUT"/nasby-????-??-??_????.*       # those from before PUID was set
 # What an older version of this script has said was its own alone. It isn't said again before the next night, and for
 # the check that can be a month.
 chmod 644 "$ST/backup-status.json" "$ST/backup-verify.json" "$ST/restore-status.json" 2>/dev/null

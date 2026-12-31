@@ -166,10 +166,8 @@ extension WebPages {
                 || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
         }) else { return [] }
         let secure = base.scheme?.lowercased() == "https"
-        return NasbyClient.cookieNames.flatMap { name in
-            let line = "\(name)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
-            return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base)
-        }
+        let line = "\(NasbyClient.cookieName)=\(token); Path=/; HttpOnly; SameSite=Strict\(secure ? "; Secure" : "")"
+        return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: base)
     }
 
     /// Whether the web app sent the account away from the page it asked for: it shows Home, or
@@ -225,8 +223,10 @@ extension WebPages {
               var root = document.documentElement, mode = "\(name)";
               var accent = { light: \(colors(paints.light)), dark: \(colors(paints.dark)) };
               try {
-                \(kept(under: "nasby"))
-                \(kept(under: Before.storage))
+                localStorage.setItem("nasby.mode", mode);
+                localStorage.setItem("nasby.accent", "\(Theme.hex(pick))");
+                localStorage.setItem("nasby.accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
+                sessionStorage.setItem("nasby.profileLater", "1");
               } catch (e) {}
               if (mode === "auto") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
               root.dataset.mode = mode;
@@ -240,16 +240,6 @@ extension WebPages {
               if (!sheet.parentNode) root.appendChild(sheet);
               \(growing)
             })();
-            """
-        }
-
-        /// The lines that put the look in the web app's storage, under the names it goes by: a NAS from before the rename has the old ones.
-        private nonisolated func kept(under name: String) -> String {
-            """
-            localStorage.setItem("\(name).mode", mode);
-            localStorage.setItem("\(name).accent", "\(Theme.hex(pick))");
-            localStorage.setItem("\(name).accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
-            sessionStorage.setItem("\(name).profileLater", "1");
             """
         }
 

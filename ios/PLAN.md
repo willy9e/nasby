@@ -3,8 +3,7 @@
 Where the app stands and what was decided, so work can continue from here.
 
 **Where it stands** (2026-12-27, version 0.2.0): the app does what the web app does, page for page, in a look of its
-own. Since server 0.40.0 everything goes by Nasby's name. The app works with older servers too: the names
-they know (headers, the cookie, option and setting names) are in `Shared/Before.swift`. It goes with server 0.29.0 (accounts with a level and switches) and works with 0.23.4 and later; what a NAS is too old for isn't offered. All of it
+own. It works with server 0.40.0 and later; what a NAS is too old for isn't offered. All of it
 was run in the iPhone 18 Pro and iPhone Duo simulators (iOS 27.3; the Duo open and closed) against
 `dev/test_server.py` and practice NASes with made-up files; nothing below was tried on a real iPhone since the rebuild.
 
@@ -98,15 +97,15 @@ and tested on the largest and the smallest, the 13-inch Pro and the mini.
 - Ask, when the AI add-on is on (not tried: the test NAS has no add-ons).
 - Outside the app: "Nasby" in other apps' share sheet (`ShareExtension`), the NAS in Apple's Files app
   (`FilesExtension`: list, open, add, copy, rename, move and delete files; make, rename and delete folders; an
-  open folder follows the NAS within about 20 seconds; with a Nasby after 0.29.1 an app can save over a file there,
-  and what was there is kept, while an older one leaves files read-only), files kept on the iPhone (`Parts/Offline.swift`, each
+  open folder follows the NAS within about 20 seconds; an app can save over a file there,
+  and what was there is kept), files kept on the iPhone (`Parts/Offline.swift`, each
   account's own), and the photo backup (`Parts/PhotoBackup.swift`, each account's own choice).
 
 **Not native, on purpose:** the steps that set up a new NAS and the add-ons' own pages (the AI add-on's "Run it
 on this NAS" among them) open as the web's pages inside the app (`Parts/WebPage.swift`). **Not there:** passkeys
 (Apple ties them to domains the app would have to list; the row for them on "Your account" leads to the web). What the NAS has no call for: sharing an album by a link, the originals of Immich's photos
 (previews are shared), Live Photo marks in folder lists, renaming a saved search, moving something to the top of
-the NAS (0.23.4 refuses it, also from the web's own "Top of the NAS", so the app's folder chooser leaves it out).
+the NAS (the server refuses it, also from the web's own "Top of the NAS", so the app's folder chooser leaves it out).
 
 **Different from the web, on purpose:** the app asks before it deletes, replaces, restarts or signs something
 out, whatever the account's "Ask 'are you sure?'" says (the web's usual setting asks only before deleting; the
@@ -169,8 +168,7 @@ The bundle ID, team ID and app group are in `Config/Base.xcconfig`. The bundle I
   3. Photos, music and video
   4. Offline files, and the NAS inside Apple's Files app
 - After that, everything else the web app does. That's done; see the top of this file.
-- It must work with the Nasby people already run (0.23.4). Server changes are extras that the app does without
-  when they're missing.
+- It works with servers from 0.40.0. Later server changes are extras that the app does without when they're missing.
 
 ## Suggested layout
 

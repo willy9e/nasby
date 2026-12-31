@@ -74,9 +74,9 @@ def _anew(box):
 
 
 @pytest.mark.parametrize("says", [
-    "Error response from daemon: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): Bind for 0.0.0.0:8484 failed: port is already allocated",
-    "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): failed to bind host port 0.0.0.0:8484/tcp: address already in use",
-    "Error response from daemon: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): failed to bind host port for 192.168.1.5:8484:172.18.0.4:8080/tcp: cannot assign requested address"])
+    "Error response from daemon: driver failed programming external connectivity on endpoint nasby-web-1 (4e1f): Bind for 0.0.0.0:8484 failed: port is already allocated",
+    "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint nasby-web-1 (4e1f): failed to bind host port 0.0.0.0:8484/tcp: address already in use",
+    "Error response from daemon: driver failed programming external connectivity on endpoint nasby-web-1 (4e1f): failed to bind host port for 192.168.1.5:8484:172.18.0.4:8080/tcp: cannot assign requested address"])
 def test_when_the_port_is_taken_the_scanner_isnt_started_anew_every_half_hour(volumes, nas, says):
     """Another app has Nasby's port, or the address that Nasby is to answer at isn't the NAS's. Every half hour the updater tried
     without the volumes, which has nothing to do with it, and then with them again. The scanner and the inbox, which do run

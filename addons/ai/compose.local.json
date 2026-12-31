@@ -9,7 +9,7 @@
         "OLLAMA_NO_CLOUD": "1"
       },
       "volumes": [
-        "${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/ai:/root/.ollama"
+        "${APPDATA}/${NASBY_FOLDER:-nasby}/ai:/root/.ollama"
       ],
       "cap_drop": [
         "ALL"

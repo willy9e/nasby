@@ -5,7 +5,6 @@ import { $, api, esc, fmtDate, fmtDateTime, guard, icon, toast } from "./dom";
 import { S, onPage, view } from "./state";
 import { pref } from "./prefs";
 import { squidWait } from "./squid";
-import { OURS } from "./before";
 
 const ago = (s: number | null) => s == null ? "" : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
 
@@ -43,7 +42,7 @@ export async function viewApps() {
   if (!here()) return;
   const pins = pref("apps.pins").map(x => x.toLowerCase());
   const pinned = (a: App) => pins.includes(a.name.toLowerCase()) || pins.includes((a.service || "").toLowerCase());
-  const list = d.apps.filter(a => !(pref("apps.hide_stopped") && a.state !== "running" && !d.problems.includes(a.name)) && !(pref("apps.hide_nasby") && a.built_here && OURS.test(a.project + a.name)));
+  const list = d.apps.filter(a => !(pref("apps.hide_stopped") && a.state !== "running" && !d.problems.includes(a.name)) && !(pref("apps.hide_nasby") && a.built_here && /nasby/i.test(a.project + a.name)));
   const groups = new Map<string, App[]>();
   if (list.some(pinned)) groups.set("Pinned", list.filter(pinned));
   for (const a of list.filter(a => !pinned(a))) { const g = pref("apps.group") ? a.project || "Other" : "All apps"; groups.set(g, [...(groups.get(g) ?? []), a]); }

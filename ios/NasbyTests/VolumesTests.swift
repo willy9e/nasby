@@ -716,12 +716,9 @@ final class VolumesTests: XCTestCase {
         XCTAssertTrue(took)
         XCTAssertEqual(try sent("POST /api/storage/drives"), ["drives": [["path": "/mnt/usb", "name": "USB"], ["path": "/mnt/gone", "name": "Old"]]])
 
-        // Older servers call themselves OneNAS, newer ones Nasby
-        for name in [Before.name, "Nasby"] {
-            client = nas(["POST /api/storage/drives": [Reply(#"{"detail": "/mnt/gone isn't a volume \#(name) can add"}"#, status: 400)]])
-            took = try await client.index(volumes: [usb], keeping: [old])
-            XCTAssertFalse(took, name)
-        }
+        client = nas(["POST /api/storage/drives": [Reply(#"{"detail": "/mnt/gone isn't a volume Nasby can add"}"#, status: 400)]])
+        took = try await client.index(volumes: [usb], keeping: [old])
+        XCTAssertFalse(took)
 
         // Refused for another volume, or for another reason: that's for the person to read
         for words in ["/mnt/usb isn't a volume Nasby can add", "Two volumes are both called “USB”"] {

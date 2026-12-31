@@ -31,7 +31,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import accounts, activity, appfiles, before, db, files, memo, organize, scanner, tasks
+from . import accounts, activity, appfiles, db, files, memo, organize, scanner, tasks
 from .routes.items import _nas_file
 
 log = logging.getLogger("nasby.archives")
@@ -643,7 +643,7 @@ def _tidy(out: str, above: str) -> None:
             full = os.path.join(folder, n)
             st = os.lstat(full)
             is_dir = stat.S_ISDIR(st.st_mode)
-            if _junk(n) or n == "__MACOSX" or n.startswith(before.HIDDEN):
+            if _junk(n) or n == "__MACOSX" or n.startswith(scanner.HIDDEN):
                 shutil.rmtree(full) if is_dir else os.unlink(full)
                 continue
             if not is_dir and (not stat.S_ISREG(st.st_mode) or st.st_nlink > here.get((st.st_dev, st.st_ino), 0)):

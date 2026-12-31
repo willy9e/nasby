@@ -39,7 +39,7 @@ export const fmtDateTime = (d: string | number | Date | null | undefined): strin
 
 export const isPhone = () => matchMedia("(max-width:820px)").matches;
 
-// Saved in the browser (what was saved under older names is carried over first: before.ts).
+// Saved in the browser.
 export function ls(k: string): string | null;
 export function ls(k: string, v: string): void;
 export function ls(k: string, v?: string): string | null | void { try { if (v === undefined) return localStorage.getItem("nasby." + k); localStorage.setItem("nasby." + k, v); } catch { return null; } }

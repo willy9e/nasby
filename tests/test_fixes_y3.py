@@ -1365,7 +1365,7 @@ def test_a_backup_with_a_part_missing_isnt_called_done(tmp_path, lost, tool, doe
     then the night's backup was "Backed up" and the day done, with its copy of .env, every key and password, missing or empty."""
     env = _backup_env(tmp_path, BACKUP_KEEP="1")
     (tmp_path / "st").mkdir()
-    (tmp_path / "st" / "onenas-settings.json").write_text('{"settings": {}}')
+    (tmp_path / "st" / "nasby-settings.json").write_text('{"settings": {}}')
     (tmp_path / "out").mkdir()
     for name in NIGHT:
         (tmp_path / "out" / name).write_text("whole")
@@ -1403,7 +1403,7 @@ def test_a_backup_is_there_to_see_only_once_all_of_it_is(tmp_path):
     and counted as sent."""
     env = _backup_env(tmp_path)
     (tmp_path / "st").mkdir()
-    (tmp_path / "st" / "onenas-settings.json").write_text('{"settings": {}}')
+    (tmp_path / "st" / "nasby-settings.json").write_text('{"settings": {}}')
     for tool in ("cp", "mv", "chown"):                        # what's there as each of these begins, as somebody would find it
         _stands_in(tmp_path, tool, f'ls "$OUT" >> {tmp_path}/seen; echo . >> {tmp_path}/seen' + ("; exit 0" if tool == "chown" else ""))
     said, there, _ = _turn({**env, "PUID": "1026"})
@@ -1422,7 +1422,7 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
     """The check of a backup restores it into a scratch database as big as Nasby's own. Cut short (the NAS restarts, an
     update rebuilds the backup service), that stayed until the next check: a month, or for good with the check switched off."""
     import signal
-    env = _backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="onenas", ALIVE_EVERY="1")
+    env = _backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="nasby", ALIVE_EVERY="1")
     bin_, dbs, st = tmp_path / "bin", tmp_path / "databases", tmp_path / "st"
     # Postgres's tools: a database is a file in a folder, which createdb makes and dropdb removes, if the database answers
     for name, does in (("createdb", f'for last; do :; done\necho "as big as the index" > "{dbs}/$last"'),
@@ -1434,7 +1434,7 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
         (bin_ / name).chmod(0o755)
     for d in (dbs, tmp_path / "out", st):
         d.mkdir()
-    for name in ("onenas", "onenas_before_restore"):                         # Nasby's own, and what a restore has kept to go back to
+    for name in ("nasby", "nasby_before_restore"):                         # Nasby's own, and what a restore has kept to go back to
         (dbs / name).write_text("not to be touched")
     (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
@@ -1452,21 +1452,19 @@ def test_a_check_that_was_cut_short_leaves_no_scratch_database(tmp_path):
         _wait(lambda: (dbs / "nasby_restore_check").exists(), "the check never began")
     finally:
         stop(p)                                                              # the NAS restarts in the middle of the check
-    assert there() == ["nasby_restore_check", "onenas", "onenas_before_restore"]
+    assert there() == ["nasby", "nasby_before_restore", "nasby_restore_check"]
     # The backup service starts again, before the database answers: it's cleared away as soon as that does, not only at a start
     (st / "down").write_text("")
     (tmp_path / "databases.asked").unlink()
     p = service(ONCE="")
     try:
         _wait(lambda: (tmp_path / "databases.asked").exists() and len((tmp_path / "databases.asked").read_text().split()) >= 4, "it didn't try again while the database was away")
-        assert there() == ["nasby_restore_check", "onenas", "onenas_before_restore"]
+        assert there() == ["nasby", "nasby_before_restore", "nasby_restore_check"]
         (st / "down").unlink()
-        _wait(lambda: there() == ["onenas", "onenas_before_restore"], f"the scratch database is still there: {there()}")
-        # Both names are cleared one after the other: the count is taken once the second was asked for too
-        _wait(lambda: (tmp_path / "databases.asked").read_text().split()[-1] == "onenas_restore_check", "the older name wasn't asked for")
+        _wait(lambda: there() == ["nasby", "nasby_before_restore"], f"the scratch database is still there: {there()}")
         asked = (tmp_path / "databases.asked").read_text().split()
         time.sleep(4)                                                        # a turn later: it isn't asked for again and again
-        assert (tmp_path / "databases.asked").read_text().split() == asked and set(asked) == {"nasby_restore_check", "onenas_restore_check"}
+        assert (tmp_path / "databases.asked").read_text().split() == asked and set(asked) == {"nasby_restore_check"}
     finally:
         stop(p)
 
@@ -1475,7 +1473,7 @@ def test_a_check_that_takes_the_database_down_leaves_no_scratch_database(tmp_pat
     """There isn't room for a second one as big, say, and Postgres stops over that: it was asked to clear the scratch database
     away right then, while it was coming back, and never again. The disk stayed full until the next check."""
     import signal
-    env = {**_backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="onenas", ALIVE_EVERY="1"), "ONCE": ""}
+    env = {**_backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="nasby", ALIVE_EVERY="1"), "ONCE": ""}
     bin_, dbs, st = tmp_path / "bin", tmp_path / "databases", tmp_path / "st"
     for name, does in (("createdb", f'for last; do :; done\necho big > "{dbs}/$last"'),
                        ("dropdb", f'[ ! -f "{st}/down" ] || exit 1\nfor last; do :; done\nrm -f "{dbs}/$last"'),
@@ -1486,7 +1484,7 @@ def test_a_check_that_takes_the_database_down_leaves_no_scratch_database(tmp_pat
         (bin_ / name).chmod(0o755)
     for d in (dbs, tmp_path / "out", st):
         d.mkdir()
-    (dbs / "onenas").write_text("not to be touched")
+    (dbs / "nasby").write_text("not to be touched")
     (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
     (st / "verify-request").write_text("now")
@@ -1494,9 +1492,9 @@ def test_a_check_that_takes_the_database_down_leaves_no_scratch_database(tmp_pat
     try:
         _wait(lambda: (st / "backup-verify.json").exists(), "the check never ended")
         assert "server closed the connection" in json.loads((st / "backup-verify.json").read_text())["message"]
-        assert sorted(f.name for f in dbs.iterdir()) == ["nasby_restore_check", "onenas"]
+        assert sorted(f.name for f in dbs.iterdir()) == ["nasby", "nasby_restore_check"]
         (st / "down").unlink()                                               # Postgres is back
-        _wait(lambda: [f.name for f in dbs.iterdir()] == ["onenas"], "the scratch database is still there")
+        _wait(lambda: [f.name for f in dbs.iterdir()] == ["nasby"], "the scratch database is still there")
     finally:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
@@ -1570,7 +1568,7 @@ def test_a_restore_whose_end_couldnt_be_written_down_isnt_running_for_good(tmp_p
     the restore ended couldn't be written down, nor the note by which what was restored so far is cleared away: the page went on
     saying that a restore is running, every other one was refused, and the disk stayed full."""
     import signal
-    env = {**_backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="onenas", ALIVE_EVERY="1"), "ONCE": ""}
+    env = {**_backup_env(tmp_path, BACKUP_VERIFY_DAYS="0", PGDATABASE="nasby", ALIVE_EVERY="1"), "ONCE": ""}
     bin_, dbs, st = tmp_path / "bin", tmp_path / "databases", tmp_path / "st"
     # a folder in the file's way: nothing can be written there, as on a full disk
     full = " ".join(f'"{st}/{name}"' for name in ("restore-status.json.tmp", "restore-swap"))
@@ -1583,7 +1581,7 @@ def test_a_restore_whose_end_couldnt_be_written_down_isnt_running_for_good(tmp_p
         (bin_ / name).chmod(0o755)
     for d in (dbs, tmp_path / "out", st):
         d.mkdir()
-    (dbs / "onenas").write_text("not to be touched")
+    (dbs / "nasby").write_text("not to be touched")
     (tmp_path / "out" / "nasby-2026-12-20_0300.dump").write_text("PGDMP")
     (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))           # no backup is due
     (st / "restore-request").write_text("nasby-2026-12-20_0300.dump")
@@ -1594,20 +1592,20 @@ def test_a_restore_whose_end_couldnt_be_written_down_isnt_running_for_good(tmp_p
     try:
         _wait(lambda: (st / "down").exists(), "the restore was never begun")
         time.sleep(1)
-        assert said()["state"] == "running" and there() == ["onenas", "onenas_restoring"]
+        assert said()["state"] == "running" and there() == ["nasby", "nasby_restoring"]
         if restarted:                                                        # the NAS too, with the disk as full as before
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
             p = service()
             time.sleep(1)
-            assert said()["state"] == "running" and there() == ["onenas", "onenas_restoring"]
+            assert said()["state"] == "running" and there() == ["nasby", "nasby_restoring"]
         for name in ("restore-status.json.tmp", "restore-swap"):             # there's room again, and Postgres is back
             (st / name).rmdir()
         (st / "down").unlink()
         _wait(lambda: said()["state"] == "failed", "how the restore ended was never said")
         assert said()["message"] == ("The restore was interrupted when the backup service restarted, so nothing was changed. Start it again." if restarted else
                                      "The backup didn't restore, so nothing was changed: could not write to file: No space left on device"), said()
-        _wait(lambda: there() == ["onenas"], "what was restored so far is still there")
+        _wait(lambda: there() == ["nasby"], "what was restored so far is still there")
     finally:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
@@ -1642,7 +1640,7 @@ def test_a_backup_that_really_is_running_is_still_that(tmp_path, monkeypatch):
 
 def test_a_check_whose_result_couldnt_be_written_down_is_said_once_it_can(tmp_path):
     """The same for the check of a backup: the page went on showing the one before it."""
-    env, st = _backup_env(tmp_path, PGDATABASE="onenas"), tmp_path / "st"
+    env, st = _backup_env(tmp_path, PGDATABASE="nasby"), tmp_path / "st"
     for name, does in (("createdb", f'mkdir "{st}/backup-verify.json.tmp"; echo "No space left on device" >&2; exit 1'), ("dropdb", "exit 0"),
                        ("sleep", 'exec /bin/sleep $(awk "BEGIN { print $1 / 20 }")')):             # its turns, a twentieth of the time
         (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{does}\n")

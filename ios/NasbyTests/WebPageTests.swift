@@ -95,9 +95,7 @@ final class WebPageTests: XCTestCase {
         XCTAssertTrue(WebPages.Look(mode: .light, pick: 0, letters: 82).script.contains("var by = 100 / 100"))
         XCTAssertFalse(script.contains("_session"))
         XCTAssertEqual(script.matches(of: /(\w+)Storage\.setItem\("([^"]+)"/).map { "\($0.1) \($0.2)" },
-                       ["nasby", Before.storage].flatMap {        // the second for a NAS from before the rename
-                           ["local \($0).mode", "local \($0).accent", "local \($0).accentCss", "session \($0).profileLater"]
-                       })
+                       ["local nasby.mode", "local nasby.accent", "local nasby.accentCss", "session nasby.profileLater"])
         XCTAssertEqual(WebPages.printing, "window.print=function(){location.href='nasby-app:print'}")
     }
 
