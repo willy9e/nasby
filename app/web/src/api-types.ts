@@ -279,6 +279,37 @@ export interface Uploaded {
   id: number | null;
 }
 
+export interface BackupPart {
+  kind: "photo" | "video" | "motion" | "raw" | "edit" | "edit_motion";
+  missing: number[];
+}
+
+export interface BackupPhoto {
+  id: string;
+  state: "there" | "send" | "later" | "no";
+  why?: string;
+  send?: string;
+  parts?: BackupPart[];
+}
+
+/** Which of a phone's photos the NAS has (POST /api/photos/backup, photo_backup.py). */
+export interface PhotoBackup {
+  piece: number;
+  photos: BackupPhoto[];
+}
+
+/** A piece that came (PUT /api/photos/backup/{send}/{kind}/{n}). */
+export interface BackupPiece {
+  left: number;
+  done: boolean;
+  items?: number[];
+  path?: string;
+}
+
+export interface Done {
+  ok: boolean;
+}
+
 export interface TrashEntry {
   path: string;
   from: string;

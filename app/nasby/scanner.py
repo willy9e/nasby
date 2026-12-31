@@ -416,7 +416,8 @@ FROM unnest(%s::text[], %s::bigint[], %s::timestamptz[]) AS s(path, size, mtime)
 WHERE i.path = s.path AND (i.size IS DISTINCT FROM s.size OR i.mtime IS DISTINCT FROM s.mtime)
 """
 # (A file that's only just back from the Trash is added by organize.put_back, as it was: not here as a new one,
-# without the mark that says it's sensitive. And one that's just being moved has a row, which follows it.)
+# without the mark that says it's sensitive. And one that's just being moved has a row, which follows it. Nor is a part of a
+# phone's photo whose other parts are only now getting their names: photo_backup.py adds them together.)
 ADDED = """
 INSERT INTO items (path, name, ext, size, mtime, seen_at)
 SELECT s.path, s.name, s.ext, s.size, s.mtime, %s
@@ -424,6 +425,7 @@ FROM unnest(%s::text[], %s::text[], %s::text[], %s::bigint[], %s::timestamptz[])
 WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.path = s.path)
   AND NOT EXISTS (SELECT 1 FROM trash_kept k WHERE k.path = s.path)
   AND NOT EXISTS (SELECT 1 FROM moving m WHERE s.path IN (m.to_path, m.target) OR starts_with(s.path, m.to_path || '/'))
+  AND NOT EXISTS (SELECT 1 FROM photo_sends b JOIN photo_send_parts p ON p.send = b.id WHERE b.state = 'placing' AND p.path = s.path)
 ON CONFLICT (path) DO NOTHING
 RETURNING id, path
 """

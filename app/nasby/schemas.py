@@ -247,6 +247,37 @@ class Uploaded(TypedDict):
     id: int | None                  # None: a file Nasby doesn't index (.DS_Store, a program's own, a folder that's left out)
 
 
+class BackupPart(TypedDict):
+    kind: Literal["photo", "video", "motion", "raw", "edit", "edit_motion"]
+    missing: list[int]              # which pieces, from 0
+
+
+class BackupPhoto(TypedDict):
+    id: str                         # the phone's own
+    state: Literal["there", "send", "later", "no"]          # later: a large file is still being compared, or this one checked. Ask again
+    why: NotRequired[str]           # with "no"
+    send: NotRequired[str]          # with "send": where its pieces go, the same each time it's asked
+    parts: NotRequired[list[BackupPart]]
+
+
+class PhotoBackup(TypedDict):
+    """Which of a phone's photos the NAS has (POST /api/photos/backup, photo_backup.py)."""
+    piece: int                      # bytes: each piece of a file but its last has this many
+    photos: list[BackupPhoto]
+
+
+class BackupPiece(TypedDict):
+    """A piece that came (PUT /api/photos/backup/{send}/{kind}/{n})."""
+    left: int                       # pieces that are still missing, of all its parts. 0 and not done: it's still being checked. Ask again
+    done: bool
+    items: NotRequired[list[int]]   # with done: its files in the index, the photo's first
+    path: NotRequired[str]          # where the photo is now. "" when this account can't see it any more
+
+
+class Done(TypedDict):
+    ok: bool
+
+
 TrashEntry = TypedDict("TrashEntry", {
     "path": str,                    # where it is in the Trash: "_to_delete/Docs/a.txt"
     "from": str,                    # where it was
@@ -2166,6 +2197,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
     ("POST", "/api/photos/marks"): Marked,
+    ("POST", "/api/photos/backup"): PhotoBackup,
+    ("PUT", "/api/photos/backup/{send}/{kind}/{n}"): BackupPiece,
+    ("DELETE", "/api/photos/backup/{send}"): Done,
     ("GET", "/api/sensitive"): SensitiveStatus,
     ("GET", "/api/suggest"): Suggestions,
     ("GET", "/api/prefs"): Prefs,
