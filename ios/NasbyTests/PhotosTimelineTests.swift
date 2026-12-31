@@ -239,7 +239,10 @@ struct KeptThumbsTests {
         #expect(next.read(url) == Data([1, 2]))
         #expect(next.read(URL(string: "https://elsewhere/api/thumb/1?v=10")!) == Data([1, 2]))
         #expect(next.read(URL(string: "http://nas.test/api/thumb/1?v=11")!) == nil)     // the picture has changed
+        // A Mac leaves the whole caches folder out of its backups, and GitHub's doesn't tell of this mark
+        #if os(iOS)
         #expect(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        #endif
         next.belong(to: "ben")
         #expect(next.read(url) == nil)
         #expect(files(in: root).isEmpty)
