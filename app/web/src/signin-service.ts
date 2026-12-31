@@ -2,6 +2,7 @@
 // The button on the sign-in page is in login.ts.
 import type { MySignin, SigninOff, SigninService, SigninSetup } from "./api-types";
 import { $, $$, api, copyText, errText, esc, icon, within } from "./dom";
+import { askAnyway } from "./prefs";
 
 /** Who's connected, and for the owner what's set up. Left out when the NAS couldn't say */
 export interface Signin { me?: MySignin; setup?: SigninSetup }
@@ -180,7 +181,8 @@ export function setupBox(setup: SigninSetup, turnedOn: () => Promise<unknown>, b
 export async function turnOff(setup: SigninSetup): Promise<boolean> {
   const name = setup.service?.name ?? "the other service", n = setup.people;
   const whom = n === 0 ? "" : ` ${n === 1 ? "1 person's connection ends" : `${n} people's connections end`}, and whoever came in with it is signed out.`;
-  if (!confirm(`Turn off signing in with ${name}?${whom} Passwords and passkeys go on working.`)) return false;
+  // Asked also where only deleting is: everybody's connection is gone for good
+  if (!askAnyway(`Turn off signing in with ${name}?${whom} Passwords and passkeys go on working.`)) return false;
   await within(api("/api/signin/service", { method: "DELETE" }));
   return true;
 }

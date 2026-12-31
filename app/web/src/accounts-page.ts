@@ -78,8 +78,9 @@ function mayHTML(me: Me): string {
 
 /** "Your account" (#/me), for everybody who has no Settings. Whoever does finds it all on the Accounts page. */
 export async function viewMe() {
-  // (with what the other service came back with, which that page says)
-  if (runsIt()) { location.replace(`#/settings/accounts${location.hash.replace(/^[^?]*/, "")}`); return; }
+  // With what the other service came back with, which that page says
+  if (runsIt() && location.hash.includes("?signin=")) { location.replace(`#/settings/accounts${location.hash.slice(location.hash.indexOf("?"))}`); return; }
+  if (runsIt()) { location.replace("#/settings/accounts"); return; }
   const here = onPage("me"); await loadMine();
   if (!here()) return;
   S.prefTarget = null;
