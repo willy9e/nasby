@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// The NAS's door. A Nasby that has no password yet wants one made before anything else, and who
@@ -44,7 +45,12 @@ private struct SignInDoor: View {
     /// was said to it.
     @State private var doubt: Session.Doubt?
     @State private var agreed: Set<Session.Doubt.About> = []
+    /// The other service's page is open, or about to be.
+    @State private var opening = false
+    /// The last try was with the other service: what's asked before it goes on is answered for that one.
+    @State private var byService = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.webAuthenticationSession) private var web
     @FocusState private var focus: Field?
 
     enum Field { case name, password, code }
@@ -63,7 +69,7 @@ private struct SignInDoor: View {
     }
 
     var body: some View {
-        Door(line: "Sign in to \(session.host)") {
+        Door(line: "Sign in to \(session.host)", long: ServiceSignIn.offered(by: session.auth) != nil) {
             VStack(alignment: .leading, spacing: 16) {
                 if asksName {
                     let words = SignInView.nameField(at: session.auth)
@@ -117,8 +123,19 @@ private struct SignInDoor: View {
 
                 // The password was right and only the code is being asked: the web says "Verify" then.
                 DoorButton(title: wantsCode ? "Verify" : "Sign in", busy: busy) { Task { await go() } }
-                    .disabled(busy || password.isEmpty || (wantsCode && code.isEmpty))
+                    .disabled(busy || opening || password.isEmpty || (wantsCode && code.isEmpty))
                     .accessibilityIdentifier("signin")
+
+                // One way in at a time: once the password was right, only the code is left
+                if !wantsCode, let service = ServiceSignIn.offered(by: session.auth) {
+                    OrLine()
+                    Button { Task { await go(with: service) } } label: {
+                        Text(opening ? "Opening \(service)…" : "Sign in with \(service)").frame(maxWidth: .infinity, minHeight: 28)
+                    }
+                    .buttonStyle(.quiet)
+                    .disabled(busy || opening)
+                    .accessibilityIdentifier("service")
+                }
             }
             .card(padding: 20)
 
@@ -145,7 +162,8 @@ private struct SignInDoor: View {
         }
         .asks($doubt) { said in
             agreed = said
-            Task { await go() }
+            let service = byService ? ServiceSignIn.offered(by: session.auth) : nil
+            Task { if let service { await go(with: service) } else { await go() } }
         }
         // Also when the app is come back to: it may have been added since
         .task(id: scenePhase) {
@@ -176,11 +194,37 @@ private struct SignInDoor: View {
         }
     }
 
+    private func go(with service: String) async {
+        guard !busy, !opening else { return }
+        byService = true
+        opening = true
+        problem = nil
+        focus = nil
+        defer { opening = false }
+        do {
+            try await session.signIn(with: service, despite: agreed) { page in
+                // The browser's own sign-ins: who is signed in at the service needn't type it all again. It's never silent: Nasby's
+                // page asks, by name, before the app is let in
+                do { return try await web.authenticate(using: page, callbackURLScheme: ServiceSignIn.scheme, preferredBrowserSession: .shared) }
+                catch { return try ServiceSignIn.closed(by: error) }
+            }
+        } catch let guest as Session.Guest {
+            self.guest = guest
+        } catch let doubt as Session.Doubt {
+            self.doubt = doubt
+        } catch {
+            problem = error.localizedDescription
+            // It may have been turned off since the NAS was last asked: then the button goes
+            Task { await session.refreshAuth() }
+        }
+    }
+
     /// The name that was last signed in with here. What somebody has typed meanwhile stays.
     private func fillIn() { if asksName, name.isEmpty, let last = session.doorName { name = last } }
 
     private func go() async {
-        guard !busy, !password.isEmpty else { return }
+        guard !busy, !opening, !password.isEmpty else { return }
+        byService = false
         busy = true
         problem = nil
         defer { busy = false }
@@ -210,6 +254,19 @@ private struct SignInDoor: View {
             problem = error.localizedDescription
         }
     }
+}
+
+/// The web's "or" between one way in and another, with a line to either side.
+private struct OrLine: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            line
+            Text("or").font(.footnote).foregroundStyle(Theme.muted)
+            line
+        }
+    }
+
+    private var line: some View { Rectangle().fill(Theme.line).frame(height: 1) }
 }
 
 /// Before a password is typed for an address where it could be read on the way.
