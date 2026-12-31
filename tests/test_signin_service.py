@@ -250,12 +250,13 @@ def test_everybody_who_connected_gets_into_their_own_account(owner, there, kind)
     else:
         make(owner, "Ann", "admin" if kind == "admin" else "editor", **({"folders": ["Docs"]} if kind == "one folder" else {}))
         who, b, pw, page = "Ann", password("Ann"), PW, "settings/accounts" if kind == "admin" else "me"
-    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": False, "label": ""}
+    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": False, "label": "", "came_by_it": False}
     url = b.post("/api/me/signin/start", json={"password": pw}).json()["url"]
     assert where(b.get(there.allow(url, "42", email="ann@example.com"), follow_redirects=False)) == f"/login#/{page}?signin=connected"
-    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": True, "label": "ann@example.com"}
+    assert b.get("/api/me/signin").json() == {"name": "Our door", "connected": True, "label": "ann@example.com", "came_by_it": False}
     new, to = come_in(there, "42")
     assert to == "/login?signin=in" and me(new) == who
+    assert new.get("/api/me/signin").json()["came_by_it"] is True and b.get("/api/me/signin").json()["came_by_it"] is False
     assert new.get("/api/me").json()["level"] == {"owner": "owner", "admin": "admin"}.get(kind, "editor")
     assert new.get("/api/me").json()["folders"] == (["Docs"] if kind == "one folder" else [])
     [s] = rows("SELECT via, user_id FROM sessions WHERE via IS NOT NULL")

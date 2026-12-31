@@ -1136,6 +1136,7 @@ export interface MySignin {
   name: string | null;
   connected: boolean;
   label: string;
+  came_by_it: boolean;
 }
 
 export interface SigninService {

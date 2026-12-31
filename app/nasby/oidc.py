@@ -603,10 +603,11 @@ def test(request: Request, response: Response):
 
 # ---------------------------------------------------------------- one's own connection
 @router.get("/api/me/signin")
-def mine():
+def mine(request: Request):
     with db.connect() as c:
         row = c.execute("SELECT label FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (accounts.current()["id"],)).fetchone()
-        return {"name": button(c), "connected": bool(row), "label": row["label"] if row else ""}
+        return {"name": button(c), "connected": bool(row), "label": row["label"] if row else "",
+                "came_by_it": auth.came_by(c, auth.token(request)) == VIA}
 
 
 @router.post("/api/me/signin/start", dependencies=[Depends(auth.one_try)])

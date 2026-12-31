@@ -133,6 +133,12 @@ def session_user(conn, token):
     return accounts.by_key(conn, f"user:{row['user_id']}")
 
 
+def came_by(conn, token) -> str | None:
+    """What a session came in by (new_session's `via`). None: Nasby's own ways, or there's no such session."""
+    row = conn.execute("SELECT via FROM sessions WHERE token_hash = %s", (_digest(token),)).fetchone()
+    return row["via"] if row else None
+
+
 def end_session(conn, token):
     if token:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_digest(token),))

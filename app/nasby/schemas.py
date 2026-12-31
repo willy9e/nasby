@@ -1108,6 +1108,7 @@ class MySignin(TypedDict):
     name: str | None            # the service's; None: there's none
     connected: bool
     label: str                  # the account there, as it calls itself; can be empty
+    came_by_it: bool            # this browser is signed in by it, so disconnecting signs it out
 
 
 class SigninService(TypedDict):
