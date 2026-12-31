@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 from conftest import ROOT as REPO, client, reset_db
@@ -52,9 +53,17 @@ def other_drive(put):
 
 
 def crash(at, do):
+    """In a process of its own, which stops dead. Its locks are gone once Postgres has seen that too, which takes a busy
+    computer a moment: until then its move counts as one that's still running."""
+    from nasby import db
     r = subprocess.run([sys.executable, "-c", CHILD, os.path.join(REPO, "app"), os.path.dirname(os.path.abspath(__file__)), at, do],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, env=dict(os.environ, PGAPPNAME="crashed"))
     assert r.returncode == 9, r.stderr
+    with db.connect() as c:
+        until = time.monotonic() + 30
+        while c.execute("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'crashed'").fetchone():
+            assert time.monotonic() < until, "the database still hasn't seen that the process is gone"
+            time.sleep(0.02)
 
 
 @pytest.fixture
@@ -312,6 +321,20 @@ def test_a_drive_that_isnt_there_is_waited_for(nas, monkeypatch):
     assert organize.recover(nas) == 0 and nas.execute("SELECT 1 FROM moving").fetchone()
     monkeypatch.setattr(storage, "offline", lambda c: [])
     assert organize.recover(nas) == 1 and path_of(nas, i) == f"{DRIVE}/x.txt"
+
+
+def test_a_crash_is_over_only_once_the_database_has_seen_it(nas):
+    from nasby import organize
+    put(nas, "A/x.txt")
+    # Busy with a question when its process dies, the database holds on to the lock until it has answered
+    crash("", "import threading, time\n"
+              "def busy(*a):\n"
+              "    threading.Thread(target=c.execute, args=('SELECT pg_sleep(1)',), daemon=True).start()\n"
+              "    time.sleep(0.3)\n"
+              "    dead()\n"
+              "organize._transfer = busy\n"
+              f"organize.move(c, 'A/x.txt', '{DRIVE}/x.txt')")
+    assert organize.recover(nas) == 1
 
 
 # ---------------------------------------------------------------- originals of searchable PDFs
