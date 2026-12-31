@@ -130,7 +130,8 @@ extension NasbyClient {
         let shown = p.editId ?? p.id
         let film = p.editId.map { Item(id: $0, path: p.path, name: p.name, kind: p.kind) } ?? file
         var s = Shot(id: "n\(p.id)", home: .nas(p.id), name: p.name, taken: p.taken, isVideo: video, length: p.length,
-                     thumb: thumbURL(shown, size: p.size), big: thumbURL(shown, large: true, size: p.size), play: video ? .file(film) : nil)
+                     thumb: p.editV.map { thumbURL(shown, edit: $0) } ?? thumbURL(shown, size: p.size),
+                     big: p.editV.map { thumbURL(shown, large: true, edit: $0) } ?? thumbURL(shown, large: true, size: p.size), play: video ? .file(film) : nil)
         s.edit = p.editId
         s.sensitive = p.sensitive == true
         s.liveFile = video ? nil : p.clip
@@ -159,7 +160,7 @@ extension NasbyClient {
     func shot(_ item: Item) -> Shot {
         let video = item.kind == "video"
         var s = Shot(id: "n\(item.id)", home: .nas(item.id), name: item.name, taken: item.mtime, isVideo: video, length: nil,
-                     thumb: thumbURL(item.shownId, changed: item.mtime), big: thumbURL(item.shownId, large: true, changed: item.mtime),
+                     thumb: thumbURL(item.shownId, edit: item.editV, changed: item.mtime), big: thumbURL(item.shownId, large: true, edit: item.editV, changed: item.mtime),
                      play: video ? .file(item.editId.map { Item(id: $0, path: item.path, name: item.name, kind: item.kind) } ?? item) : nil)
         s.edit = item.editId
         s.sensitive = item.sensitive == true

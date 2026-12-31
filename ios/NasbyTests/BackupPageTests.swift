@@ -134,6 +134,23 @@ final class BackupPageTests: XCTestCase {
         XCTAssertEqual(plain.liveFile, 2, "and an older NAS says nothing of edits")
     }
 
+    func testALaterEditOfAPhotoHasAnotherPictureAddress() throws {
+        let client = NasbyClient(base: URL(string: "http://nas.test:8484")!, token: "abc")
+        func shot(_ version: Int) throws -> Shot {
+            client.shot(try decode(NasPhoto.self, #"{"id":1,"name":"IMG_1.HEIC","kind":"image","path":"a","size":10,"edit_id":3,"edit_v":\#(version)}"#))
+        }
+        let first = try shot(1000), later = try shot(2000)
+        XCTAssertEqual(first.thumb.query, "v=1000")
+        XCTAssertEqual(later.thumb.query, "v=2000")
+        XCTAssertTrue(later.big.query?.contains("v=2000") == true && later.big.query?.contains("size=large") == true)
+        // The same for a photo that came as a file: the edit's date counts, not the original's
+        let item = try decode(Item.self, #"{"id":1,"path":"a","name":"IMG_1.HEIC","kind":"image","edit_id":3,"edit_v":2000}"#)
+        XCTAssertEqual(client.shot(item).thumb.query, "v=2000")
+        // An older NAS says no version, and the address is as it was
+        let old = client.shot(try decode(NasPhoto.self, #"{"id":1,"name":"IMG_1.HEIC","kind":"image","path":"a","size":10,"edit_id":3}"#))
+        XCTAssertEqual(old.thumb.query, "v=10")
+    }
+
     func testDetailsNameWhatElseBelongsToAPhoto() throws {
         let item = try decode(Item.self, #"{"id":1,"path":"a","name":"IMG_1.HEIC","parts":[{"kind":"edit","id":3,"name":"IMG_E1.HEIC","size":2048},{"kind":"raw","id":4,"name":"IMG_1.DNG"}]}"#)
         let line = try XCTUnwrap(PhotoFile.line(item.parts))

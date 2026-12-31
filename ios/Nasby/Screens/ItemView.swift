@@ -853,7 +853,7 @@ struct ItemView: View {
         guard let ext = it.ext?.lowercased(), let c = session.client,
               it.hasThumb == true || session.config?.thumbExts.contains(ext) == true else { return nil }
         // A list that didn't say when the file changed has the picture asked for once, not again when the NAS has
-        return c.thumbURL(it.shownId, large: true, changed: item.mtime == nil ? nil : it.mtime)
+        return c.thumbURL(it.shownId, large: true, edit: it.editV, changed: item.mtime == nil ? nil : it.mtime)
     }
 
     /// Makes a change to this file, then reads it again. `words` are said once the NAS has taken it.

@@ -193,6 +193,7 @@ struct PhotoFacts: Decodable, Sendable, Edited {
     /// A Live Photo on the NAS: the number of the short video of the same name beside it.
     var liveId: Int?
     var editId: Int?
+    var editV: Int?
     var editLiveId: Int?
     var parts: [PhotoFile]?
     /// Where it is, and the day its file has: for a photo that came without them.

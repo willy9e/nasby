@@ -507,6 +507,7 @@ struct SimilarPhoto: Codable, Sendable, Identifiable, Hashable {
     var size: Int64?
     var liveId: Int?
     var editId: Int?
+    var editV: Int?
 
     var shownId: Int { editId ?? id }
 }

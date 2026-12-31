@@ -42,6 +42,7 @@ struct PersonPage: Decodable, Sendable {
         var face: Int
         var liveId: Int?
         var editId: Int?
+        var editV: Int?
         var editLiveId: Int?
         var favorite: Bool?
         var archived: Bool?
@@ -91,6 +92,7 @@ struct MapPoints: Decodable, Sendable {
         var track: [[Double]]?
         var sensitive: Bool?
         var editId: Int?
+        var editV: Int?
     }
 
     var immich: [Asset]

@@ -7,7 +7,7 @@
   "description": "Nasby already sorts files by rules, finds faces and searches photos and files by meaning without this. The AI reads better: it writes a summary of each file, copes with odd layouts and messy scans, picks a folder and a name, describes Immich photos, checks photos for nudity if you want them blurred, and answers questions in Ask with links to the files. Two ways to run it: on this NAS, with one click (a small model; about 8 GB to download and 13 GB on disk, for a NAS with 8 GB of memory or more; it reads a file in roughly 15 to 30 seconds, in the background), or with Ollama on another computer on your network, like a Mac or a PC with a graphics card, which is faster and can use a bigger model.",
   "files": {
     "addon_ai/__init__.py": "e29046f177f522223fb5adca7f9fe2cc2b57a0a20ea4af0fca0db6398ccf201e",
-    "addon_ai/ask.py": "b1ed47aae97af4f0e6fc7c281fb705c4378c433a2bb002c7a37df380cf800ec2",
+    "addon_ai/ask.py": "8a21baa99109d7b0b272d22b999162348ad35587346c14f0c390e5e6b435c340",
     "addon_ai/check.py": "d63a96148ce92faa5ca071cd4a8566f905bbbc61eb1e914e98690655db50c6b6",
     "addon_ai/local.py": "12d0ada7f893075f5fb0631f3afb00655ee2545bb07ff9ff540528673d433dc3",
     "addon_ai/models.py": "ed23ba4f86a4f79e467d3f87390d0411054970b24cad7c325b665ad97e30c55b",

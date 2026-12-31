@@ -150,6 +150,8 @@ struct PhotoFile: Codable, Sendable, Identifiable, Hashable {
 /// A photo as it's looked at. One that was edited shows and plays its edit; all that is done to it is done to itself.
 protocol Edited {
     var editId: Int? { get }
+    /// How new the edit's picture is, for its address: a later edit takes its place under the same number.
+    var editV: Int? { get }
     var editLiveId: Int? { get }
     var liveId: Int? { get }
 }
@@ -193,6 +195,7 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Of a photo that was edited: the edit, whose picture is shown in its place, and the edit's own clip. A NAS from before
     /// says neither.
     var editId: Int?
+    var editV: Int?
     var editLiveId: Int?
     /// In one file's details: what else belongs to this photo.
     var parts: [PhotoFile]?
@@ -457,6 +460,7 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable, Edited {
     /// A Live Photo: the number of its short video, which isn't in the list itself.
     var liveId: Int?
     var editId: Int?
+    var editV: Int?
     var editLiveId: Int?
     /// Width ÷ height as it's shown, and a video's length ("0:34").
     var ratio: Double?
@@ -473,7 +477,7 @@ extension NasPhoto {
                       path: c.decode(String.self, forKey: .path), size: c.decodeIfPresent(Int64.self, forKey: .size),
                       taken: try? c.decodeIfPresent(Date.self, forKey: .taken), sensitive: c.decodeIfPresent(Bool.self, forKey: .sensitive),
                       liveId: c.decodeIfPresent(Int.self, forKey: .liveId),
-                      editId: c.decodeIfPresent(Int.self, forKey: .editId), editLiveId: c.decodeIfPresent(Int.self, forKey: .editLiveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
+                      editId: c.decodeIfPresent(Int.self, forKey: .editId), editV: c.decodeIfPresent(Int.self, forKey: .editV), editLiveId: c.decodeIfPresent(Int.self, forKey: .editLiveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
                       length: c.decodeIfPresent(String.self, forKey: .length), favorite: c.decodeIfPresent(Bool.self, forKey: .favorite),
                       archived: c.decodeIfPresent(Bool.self, forKey: .archived))
     }

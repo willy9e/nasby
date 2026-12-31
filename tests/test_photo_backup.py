@@ -393,6 +393,29 @@ def test_a_photo_edited_while_its_sent_and_again_a_year_later(nas):  # noqa: F81
     assert nas.api.get(f"/api/items/{edit}/versions/{v['id']}/file").content == one["edit"][1]
 
 
+def test_a_later_edit_says_it_is_another_picture(nas):  # noqa: F811
+    """It takes the earlier one's place under the same id, and a browser keeps a picture for days: `edit_v` is what
+    changes in the picture's address."""
+    one, two = ({**LIVE, "edit": ("F.HEIC", bytes_(n, n))} for n in (1500, 1600))
+    out = send(nas.api, one)
+    main = out["items"][0]
+    aid = nas.api.post("/api/albums", json={"name": "Trip"}).json()["id"]
+    assert nas.api.put(f"/api/albums/{aid}", json={"add": [main]}).status_code == 200
+
+    def said():
+        rows_ = [next(r for r in nas.api.get("/api/photos/nas").json()["items"] if r["id"] == main),
+                 nas.api.get(f"/api/items/{main}").json(), nas.api.get(f"/api/albums/{aid}").json()["items"][0]]
+        got = {(r["edit_id"], r["edit_v"]) for r in rows_}
+        assert len(got) == 1, rows_
+        return got.pop()
+
+    first = said()
+    send(nas.api, two)
+    later_ = said()
+    assert later_[0] == first[0] and later_[1] > first[1]
+
+
+
 def test_who_may_only_add_doesnt_change_an_edit_thats_there(nas):  # noqa: F811
     nas.account("Con", ("add",), level="contributor")
     nas.file("Shared/IMG_0001.HEIC", LIVE["photo"][1], hash=_hash(LIVE["photo"][1]))

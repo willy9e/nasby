@@ -221,6 +221,13 @@ final class NasbyClient: Sendable {
         return url("/api/thumb/\(id)", asks)
     }
 
+    /// The picture of a photo that may have been edited. `edit` is how new the edit's picture is, where a NAS says it: then
+    /// that goes into the address, for a later edit takes the earlier one's place under the same number.
+    func thumbURL(_ id: Int, large: Bool = false, edit: Int?, changed: Date? = nil) -> URL {
+        guard let edit else { return thumbURL(id, large: large, changed: changed) }
+        return thumbURL(id, large: large, size: Int64(edit))
+    }
+
     /// A request for one of this Nasby's addresses, carrying the session. For images, downloads and
     /// anything else read as bytes.
     func authorized(_ url: URL) -> URLRequest {
