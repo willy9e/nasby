@@ -34,6 +34,10 @@ PAGES = [
     ("photos: timeline page 5", "/api/photos/nas?page=5"),
     ("photos: months", "/api/photos/nas/months"),
     ("photos: one month", "/api/photos/nas?month={month}"),
+    ("photos: favorites", "/api/photos/nas?favorites=1"),
+    ("photos: favorites' months", "/api/photos/nas/months?favorites=1"),
+    ("photos: archive", "/api/photos/nas?archived=1"),
+    ("photos: archive's months", "/api/photos/nas/months?archived=1"),
     ("map pins", "/api/map/points"),
     ("deadlines", "/api/deadlines"),
     ("review", "/api/suggestions"),
@@ -68,6 +72,10 @@ LEAST = {
     "photos: NAS timeline": (120, lambda r: len(r["items"])),
     "photos: timeline page 5": (120, lambda r: len(r["items"])),
     "photos: months": (100, lambda r: len(r["months"])),
+    "photos: favorites": (20, lambda r: len(r["items"])),
+    "photos: favorites' months": (10, lambda r: len(r["months"])),
+    "photos: archive": (20, lambda r: len(r["items"])),
+    "photos: archive's months": (10, lambda r: len(r["months"])),
     "photos: one month": (5, lambda r: len(r["items"])),
     "map pins": (200, lambda r: len(r["files"])),
     "deadlines": (5, len),
@@ -143,6 +151,9 @@ def seed(n: int) -> None:
         c.execute("""INSERT INTO image_vectors (item_id, embedding, mtime)
                      SELECT g.id, array_agg(random() - .5)::vector, max(g.mtime)
                      FROM (SELECT id, mtime FROM items WHERE kind = 'image' ORDER BY id LIMIT 4000) g, generate_series(1, 512) GROUP BY g.id""")
+        # One photo in fifty is a favorite, and one in ten in the archive
+        c.execute("""INSERT INTO photo_marks (item_id, who, favorite, archived) SELECT id, 'owner', id % 50 = 0, id % 10 = 1 FROM items
+                     WHERE kind IN ('image', 'video') AND (id % 50 = 0 OR id % 10 = 1)""")
         # and some arrivals in the last ten days: the files' own dates are spread over ten years
         c.execute("""INSERT INTO file_events (at, kind, path, size)
                      SELECT now() - (id % 240) * interval '1 hour', 'added', path, size FROM items WHERE id % 20 = 0""")

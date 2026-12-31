@@ -28,8 +28,9 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   as a calendar feed for your phone, and in a daily summary.
 - **Inbox, email and searchable PDFs**: drop scans in `Inbox` or pull attachments from email; scans
   become searchable PDFs, and the original is always kept.
-- **One Photos page**: everything by month in one timeline, a date strip to jump through the years, filters for photos
-  and videos, and selecting with Trash and Undo.
+- **One Photos page**: everything by month in one timeline, a date strip to jump through the years, filters for photos,
+  videos and favorites, an archive for what you don't want to scroll past, and selecting with Trash and Undo.
+  Favorites and the archive are each account's own.
 - **Photos and videos** through [Immich](https://immich.app): timeline, smart search, video playback, Live Photos that play when you hover or press and hold,
   AI descriptions, and a map of everything geotagged.
 - **Understands lots of file types**: documents, spreadsheets, email, camera RAW from every major
