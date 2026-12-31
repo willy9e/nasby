@@ -615,6 +615,14 @@ def test_a_renamed_folder_chosen_under_its_new_name_gets_nothing_twice(nas):  # 
     assert not (nas.root / "Renamed").exists()
 
 
+def test_an_edit_that_joins_its_photo_counts_for_the_folder_too(nas):  # noqa: F811
+    send(nas.api, LIVE)
+    rows("DELETE FROM photo_backup_folders")            # as when the photo itself came another way
+    assert send(nas.api, {**LIVE, "edit": FULL["edit"]})["done"]
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    ask(nas.api, photo(LIVE), status=409)
+
+
 def test_a_photo_thats_somewhere_else_says_nothing_about_the_folder(nas):  # noqa: F811
     send(nas.api, LIVE)
     a, = ask(nas.api, photo(LIVE), folder="New one")

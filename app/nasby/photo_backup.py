@@ -664,7 +664,7 @@ def _begin(send: str, kind: str, n: int) -> tuple[_Writer, str, int, int] | None
             organize.make_dirs(full, made=made)
             if made:
                 accounts.folder_made(c, os.path.relpath(made[0], files._root()))
-        if not s["main_id"]:
+        if accounts._in(s["folder"], [s["root"]]):          # not when it joins its photo somewhere else
             _goes_to(c, s["root"])
         with c.transaction():
             tmp = c.execute("SELECT tmp FROM photo_send_parts WHERE send = %s AND kind = %s FOR UPDATE", (send, kind)).fetchone()
