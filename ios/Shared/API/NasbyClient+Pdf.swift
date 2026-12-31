@@ -16,8 +16,8 @@ enum PdfTools {
         var pdf: Bool
         /// Each page's width and height in points, as it shows.
         var pages: [[Double]]
-        /// How many pages it really has, which can be more than the NAS lists. An older one doesn't say.
-        var total: Int?
+        /// How many pages it really has, which can be more than the NAS lists.
+        var total: Int
         /// It carries a digital signature, which any change makes invalid.
         var signed: Bool
         /// How many boxes its form has to fill in. 0 when it isn't a form.
@@ -25,7 +25,7 @@ enum PdfTools {
         /// What the file was when its pages were read (`pdfState`): what's done to a page is for that file.
         var state = ""
         /// The NAS's own word for the same. Sent along with a save, it has the NAS refuse it when the file is
-        /// another one by the time it's written, a moment after this app has looked. "" from an older one.
+        /// another one by the time it's written, a moment after this app has looked.
         var asRead: String
 
         init(from decoder: Decoder) throws {
@@ -34,11 +34,10 @@ enum PdfTools {
             name = try c.decode(String.self, forKey: .name)
             path = try c.decode(String.self, forKey: .path)
             pages = try c.decode([[Double]].self, forKey: .pages)
-            // A NAS from before it looked for forms and signatures doesn't say
             pdf = try c.decodeIfPresent(Bool.self, forKey: .pdf) ?? true
             signed = try c.decodeIfPresent(Bool.self, forKey: .signed) ?? false
             form = try c.decodeIfPresent(Int.self, forKey: .form) ?? 0
-            total = try c.decodeIfPresent(Int.self, forKey: .total)
+            total = try c.decodeIfPresent(Int.self, forKey: .total) ?? pages.count
             asRead = try c.decodeIfPresent(String.self, forKey: .asRead) ?? ""
         }
 
@@ -55,21 +54,15 @@ enum PdfTools {
         }
         /// Its name without the ending: what a new file's name starts from.
         var stem: String { PdfTools.stem(of: name) }
-        /// It has more pages than these, or may have: an older NAS lists so many, and doesn't say when there are more.
-        var isCut: Bool { total.map { $0 > pages.count } ?? (pages.count >= PdfTools.mostPages) }
+        /// It has more pages than these.
+        var isCut: Bool { total > pages.count }
 
         /// What's said of one that's cut, when it's `alone` and when others are put together with it.
         func cutNote(alone: Bool) -> String {
             let cant = alone ? ", so it can't replace the original" : ""
-            guard let total else {
-                return "Only the first \(PdfTools.mostPages.formatted()) pages of a PDF can be shown here. If \(name) has more, they won't be in what you save\(cant)."
-            }
             return "Only the first \(pages.count.formatted()) of \(alone ? "its" : "\(name)'s") \(total.formatted()) pages are shown here. The rest won't be in what you save\(cant)."
         }
     }
-
-    /// The most pages of one PDF the NAS lists.
-    static let mostPages = 3000
 
     /// Something laid on a page before saving: a black box over what should go, or a picture
     /// (a signature, typed words) stamped on it.
@@ -120,13 +113,13 @@ enum PdfTools {
         var path: String
         /// The form adds its own totals up in Adobe Reader. Nothing here does.
         var sums: Bool?
-        /// The form has more boxes than the NAS lists: `fields` is only the first of them. An older NAS doesn't say.
+        /// The form has more boxes than the NAS lists: `fields` is only the first of them.
         var more: Bool?
         var pages: [[Double]]
         var fields: [Field]
         /// What the PDF was when its boxes were read (`pdfState`).
         var state = ""
-        /// The NAS's own word for the same: see `Info.asRead`. An older one has none.
+        /// The NAS's own word for the same: see `Info.asRead`.
         var asRead: String?
 
         enum CodingKeys: String, CodingKey {
@@ -253,7 +246,7 @@ enum PdfTools {
             zip = read("me.zip")
         }
 
-        /// As the NAS sent them with everything else about this account. An older NAS sends none.
+        /// As the NAS sent them with everything else about this account.
         init(config: ServerConfig?) {
             self.init { config?.option($0)?.text }
         }

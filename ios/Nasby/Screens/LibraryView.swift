@@ -524,7 +524,7 @@ struct LibCover: View {
     var url: URL?
     var icon: String
     var big = true
-    /// The NAS marked the picture sensitive. Nil from an older NAS, which doesn't say.
+    /// The NAS marked the picture sensitive.
     var sensitive: Bool?
     /// The picture's shorter side, for how much it's blurred and how big the mark on it is.
     var size: CGFloat?
@@ -551,7 +551,7 @@ struct LibCover: View {
 
     /// Whether the picture is drawn blurred: one the NAS marked, unless the account shows those. Not
     /// where the NAS had no picture to give, as it has none for an account that hides them: the blank
-    /// stands as it is. An older NAS marks none, and its covers are drawn as they come.
+    /// stands as it is.
     nonisolated static func hides(_ sensitive: Bool?, mode: SensitiveMode, missed: Bool, tapped: Bool = false) -> Bool {
         !missed && mode.veils(sensitive, tapped: tapped)
     }

@@ -90,11 +90,7 @@ struct StatusInboxCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Upkeep.Fact(label: "Searchable PDFs", value: "\((intake.ocr["done"] ?? 0).formatted()) made")
             if let queued = intake.ocr["queued"], queued > 0 { Insight.Note("\(queued.formatted()) in line.") }
-            if let those = intake.unmade {
-                if !those.isEmpty { unmade(those) }
-            } else if let failed = intake.ocr["failed"], failed > 0 {
-                warning("\(failed.formatted()) failed.")
-            }
+            if !intake.unmade.isEmpty { unmade(intake.unmade) }
             if let scanWords {
                 Insight.Note(scanWords)
             } else if intake.pdfUnchecked > 0 {

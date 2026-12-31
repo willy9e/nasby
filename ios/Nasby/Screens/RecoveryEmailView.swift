@@ -30,7 +30,7 @@ struct RecoveryEmailView: View {
             switch standing {
             case .ready(let setup, let alerts):
                 form(setup, alerts: alerts)
-            case .notOwner, .missing:
+            case .notOwner:
                 CardList {
                     if let note = Self.note(for: standing) {
                         Section { EmptyNote(icon: note.icon, title: note.title, text: note.text) }
@@ -203,19 +203,17 @@ struct RecoveryEmailView: View {
     enum Standing: Equatable {
         /// Not the owner's account: the NAS refuses it all of this.
         case notOwner
-        /// A Nasby from before passwords could be reset by email.
-        case missing
         /// It can be set up, or is. `alerts`: the NAS can reach a phone as well, to say a password was reset.
         case ready(ResetSetup, alerts: Bool)
     }
 
-    /// Asks the NAS how it stands. What it refuses, or doesn't know of yet, is a way of standing and no
-    /// failure: the page says so in its own words.
+    /// Asks the NAS how it stands. What it refuses is a way of standing and no failure: the page says so in
+    /// its own words.
     nonisolated static func standing(at client: NasbyClient) async throws -> Standing {
         do {
             // Four words of the line over the page hang on this. Without an answer they're left out
             async let alerts = try? client.sendsAlerts()
-            guard let setup = try await client.resetSetup() else { return .missing }
+            let setup = try await client.resetSetup()
             return .ready(setup, alerts: await alerts == true)
         } catch APIError.notAllowed {
             // Before the NAS has said whose account this is
@@ -229,7 +227,6 @@ struct RecoveryEmailView: View {
         case .ready: nil
         case .notOwner: ("person.crop.circle", "For the owner",
                          "Only the owner's password is reset by email, and only the owner sets that up. If you forget yours, the owner can give you a new one.")
-        case .missing: ("envelope", "Not on this Nasby yet", "This Nasby can't reset a password by email yet. It comes with an update.")
         }
     }
 

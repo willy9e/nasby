@@ -23,8 +23,7 @@ struct WebPageView: View {
     @ScaledMetric(relativeTo: .body) private var letters = 100.0
 
     var body: some View {
-        let look = WebPages.Look(mode: Theme.shared.mode, pick: Theme.shared.pick, letters: Int(letters.rounded()),
-                                 tames: session.config?.isAtLeast("0.23.18") == false)
+        let look = WebPages.Look(mode: Theme.shared.mode, pick: Theme.shared.pick, letters: Int(letters.rounded()))
         WebPages.Host(web: page.web, page: page)
             // The web view makes room for the keyboard itself; made twice, the page would jump
             .ignoresSafeArea(.keyboard)
@@ -198,13 +197,11 @@ extension WebPages {
         var pick: UInt32
         /// In percent.
         var letters: Int
-        /// The NAS's web app is from before 0.23.18: it tames every color, also one of the person's own.
-        var tames = false
 
         /// Puts the look where the web app keeps its own (appearance.ts and theme-early.ts: the
         /// browser's storage, and the marks on the page's root), and takes away its menu and its
-        /// top bar, which this app's own bars stand in for. The web app's "Finish your account" (profile.ts,
-        /// since 0.27.0) stays away as if it had been put off there: it would come in front of every page, and
+        /// top bar, which this app's own bars stand in for. The web app's "Finish your account" (profile.ts)
+        /// stays away as if it had been put off there: it would come in front of every page, and
         /// the app asks that itself and says when it will again (`Session.asksProfile`). Everything in it is
         /// written here or is a number: no word of any page goes into it.
         nonisolated var script: String {
@@ -213,7 +210,7 @@ extension WebPages {
             case .light: "light"
             case .system: "auto"
             }
-            let paints = tames ? Theme.Paints(tamed: pick) : Theme.Paints(pick)
+            let paints = Theme.Paints(pick)
             func colors(_ paint: Theme.Paint) -> String {
                 "{ fill: \"\(Theme.hex(paint.fill))\", ink: \"\(Theme.hex(paint.ink))\", text: \"\(Theme.hex(paint.text))\" }"
             }
@@ -225,7 +222,7 @@ extension WebPages {
               try {
                 localStorage.setItem("nasby.mode", mode);
                 localStorage.setItem("nasby.accent", "\(Theme.hex(pick))");
-                localStorage.setItem("nasby.accentCss", JSON.stringify(\(tames ? "{ light: accent.light.text, dark: accent.dark.text }" : "accent")));
+                localStorage.setItem("nasby.accentCss", JSON.stringify(accent));
                 sessionStorage.setItem("nasby.profileLater", "1");
               } catch (e) {}
               if (mode === "auto") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -293,8 +290,8 @@ extension WebPages {
         /// field with letters under 16 points makes iOS zoom the page in when it's tapped, and leave
         /// it there. The list of settings pages and the box that finds a setting are the app's own to
         /// show. So are the password and the passkeys: a password changed there ends the app's own
-        /// session, and no passkey can be added in a web view. They're parts of the web's Security page,
-        /// and since 0.29.0 rows of the card about oneself on its Accounts page. The document editor's
+        /// session, and no passkey can be added in a web view. They're rows of the card about oneself on the web's
+        /// Accounts page. The document editor's
         /// Back has nothing to go back to in here. The panel for a file waits just outside the page,
         /// where its shadow would show along the edge.
         private nonisolated var styles: String {
@@ -303,7 +300,6 @@ extension WebPages {
             html[data-mode="light"]{\(Self.bases(dark: false))}
             html[data-mode="dark"]{\(Self.bases(dark: true))}
             .app>.side,.main>.top,.navfold,#tabbar,#mergetabs,.setnav,.setfind{display:none!important}
-            #ws-password,#ws-passkeys,.setjump a[href="#/settings/password"],.setjump a[href="#/settings/passkeys"]{display:none!important}
             #youbox .acrow:has([data-act="mePw"],[data-act="meKeys"]){display:none!important}
             .toolbar [onclick="history.back()"]{display:none!important}
             .app,.setwrap{grid-template-columns:minmax(0,1fr)!important}

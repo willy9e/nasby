@@ -63,15 +63,8 @@ extension PhoneSetup: Decodable {
 extension NasbyClient {
     // ---------------------------------------------------------------- password reset by email
 
-    /// How password reset by email stands. Nil from a Nasby that doesn't have it yet.
-    func resetSetup() async throws -> ResetSetup? {
-        do {
-            let setup: ResetSetup = try await get("/api/reset/setup")
-            return setup
-        } catch APIError.notFound {
-            return nil
-        }
-    }
+    /// How password reset by email stands.
+    func resetSetup() async throws -> ResetSetup { try await get("/api/reset/setup") }
 
     // Whatever takes the password asks first whether it's a Nasby that's there (`knock`): on another
     // network the same address can be somebody else's device
@@ -103,28 +96,17 @@ extension NasbyClient {
 
     // ---------------------------------------------------------------- a phone without the app
 
-    /// What adding a phone starts from. Nil from a Nasby that doesn't take files from a phone yet.
-    func phoneSetup() async throws -> PhoneSetup? {
-        do {
-            let setup: PhoneSetup = try await get("/api/phone")
-            return setup
-        } catch APIError.notFound {
-            return nil
-        }
-    }
+    /// What adding a phone starts from.
+    func phoneSetup() async throws -> PhoneSetup { try await get("/api/phone") }
 
     /// Makes a key for a phone that sends files into `folder` from its share menu. The key is in the
     /// answer and nowhere else: the NAS keeps what it needs to know it by, and not the key.
     func addPhone(named name: String, into folder: String) async throws -> DeviceKey {
         do {
             return try await makeDeviceKey(name: name, folder: folder)
-        } catch APIError.notFound(let said) {
-            // "not found" is what it says of a folder this account isn't shown. A Nasby without the page
-            // says "Not Found", as it does of any address it doesn't have.
-            throw APIError.notFound(said == "Not Found" ? Self.noPhonesYet : "Your account can't use that folder.")
+        } catch APIError.notFound {
+            // What the NAS says of a folder this account isn't shown is just "not found"
+            throw APIError.notFound("Your account can't use that folder.")
         }
     }
-
-    /// What a Nasby from before phones could send says in the page's place.
-    static let noPhonesYet = "This Nasby can't take files from a phone's share menu yet. It comes with an update."
 }

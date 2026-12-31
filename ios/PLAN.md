@@ -87,7 +87,7 @@ and tested on the largest and the smallest, the 13-inch Pro and the mini.
   with a calendar; Duplicates, Similar photos and Free up space, which never let go of the last copy.
 - Status, Storage pools, Tasks, Apps, Activity, Analytics, Import, Add-ons, a system check, Updates (also
   restarting Nasby), Move to a new NAS.
-- NAS settings: every group of the web's Settings under the same names and, on a NAS with switches, in the web's
+- NAS settings: every group of the web's Settings under the same names and in the web's
   order: under Security, Accounts, Sharing (with phones that send files) and Activity; under System, Connections
   (Immich, inbox and email, alerts, the calendar's and Home Assistant's private links, cloud drives) and Backups
   (the off-site copies with their state, "send now" and putting a folder back; the settings file). Signing in
@@ -124,8 +124,8 @@ private folder. Where the rules stand in the app: `Shared/Models/Rights.swift`, 
 (`accounts.why_not`) and the web app shows it (`router.ts`). Every page, and the Files app, asks there. The NAS has the
 last word, and its own sentence is shown when it says no.
 
-- **Everything goes by what `me.rights` says, never by a version.** A NAS from before the switches sends none: it gets
-  the two roles of before, and accounts are managed as they were.
+- **Everything goes by what `me.rights` says, never by a version.** The one version that counts is the oldest the app
+  works with (`ServerConfig.oldest`): with a NAS that runs an older Nasby the app says so, and goes no further.
 - One test in `ServerTests` (`WhoMayWhatTests.swift`) asks a real NAS whether it does what the app offers, account
   by account. Where the two differ on purpose, it says so by name.
 
@@ -192,12 +192,12 @@ Shapes: `app/nasby/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`
 | Is it Nasby? | `GET /api/health` → `{ok, version}` (no sign-in) |
 | Sign-in page's state | `GET /api/auth/state` → `needs_password`, `accounts`, `passkeys` |
 | Sign in | `POST /api/login` `{password, name?, code?}` (`name` is the sign-in name; the owner may leave it out). 401 with `needs_code: true` asks for the two-step code; 429 is locked out |
-| Who and what | `GET /api/config` → `me` (`name`, `owner`, `home`, `folders`; with switches also `login`, `level`, `rights`, `admin`), `immich`, `inbox`, `categories`, `thumb_exts` |
+| Who and what | `GET /api/config` → `me` (`name`, `owner`, `home`, `folders`, `login`, `level`, `rights`, `admin`), `immich`, `inbox`, `categories`, `thumb_exts` |
 | Home | `/api/sidebar`, `/api/deadlines?days=&past=0`, `/api/suggestions/groups`, `/api/search?sort=newest&limit=` |
 | Browse | `GET /api/browse?path=&sort=` → `folders` (some `locked`), `files` (3,000 at most) |
 | Search | `/api/search`, `/api/facets`, `/api/suggest` (as you type) |
 | A file | `/api/items/{id}`, `/api/file/{id}` (Range works), `/api/thumb/{id}?size=large` (WebP) |
-| Change files | `POST /api/fs/folder`, `rename`, `move`, `trash`; `replace?item_id=&state=` saves over a file (after 0.29.1) |
+| Change files | `POST /api/fs/folder`, `rename`, `move`, `trash`; `replace?item_id=&state=` saves over a file |
 | Upload | `POST /api/fs/upload?path=&name=`, the file as the body. Never overwrites: a taken name gets (2). With the same `key` again within a day nothing is stored |
 | Send with a device key | `POST /api/phone` makes a key; `POST /api/send` with `Authorization: Bearer on_…` |
 | Photos | with Immich: `/api/photos/timeline?page=`, `/api/photos?q=`, `/api/immich/thumb/{id}?size=preview`, `/api/immich/video/{id}`; without: `/api/photos/nas?page=`; by month (0.46 on) `…/months` and `?month=&after=` of each |
@@ -255,8 +255,8 @@ pgvector only fits Postgres 18 and 19, and Python 3.14 takes the requirements as
 
 Things the replies do that the shapes don't say: a file's `ext` has its dot (`.pdf`), and so do `thumb_exts`;
 `kind` can be `pdf`; `/api/photos/nas` includes videos; `.m4a` files come as `audio/mp4a-latm`, which AVPlayer
-won't open, so the app names the type itself (`AVURLAssetOverrideMIMETypeKey`). Up to 0.23.4 two PDF thumbnails
-drawn at once can crash Nasby, so the app asks for document thumbnails one at a time.
+won't open, so the app names the type itself (`AVURLAssetOverrideMIMETypeKey`). The NAS draws document thumbnails
+as they're asked for, so the app asks for a few at a time.
 
 `NO_IMMICH=1` runs it without the stand-in Immich. It only answers this Mac, and the simulators on it; `LISTEN=0.0.0.0`
 lets a real iPhone on the same Wi-Fi in as well. `NO_PASSWORD=1` makes it a Nasby nobody has set up yet. `PEOPLE=1`

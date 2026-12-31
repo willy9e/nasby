@@ -468,8 +468,8 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(after("Users/Sam Jr/Phone", me, was: "NAS-A account Sam Jr."), "Users/mirabel/Phone")
         // Where they're all kept can be deeper down
         XCTAssertEqual(after("Docs/Homes/Mira/Phone", mira(["add"], home: "Docs/Homes/mirabel")), "Docs/Homes/mirabel/Phone")
-        // An older NAS, and one that hasn't said who this is: as it always was
-        for older in [mira(nil, home: "Users/mirabel"), nil] { XCTAssertEqual(after("Users/mira/Phone", older), "Users/mira/Phone") }
+        // Until the NAS has said who this is: as it was
+        XCTAssertEqual(after("Users/mira/Phone", nil), "Users/mira/Phone")
         // Another sign-in is another person's
         _ = choices.belong(to: "NAS-A account Mira", by: "one")
         choices["NAS-A account Mira"] = .init(isOn: true, folder: "Users/mira/Phone")
@@ -477,26 +477,12 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(choices["NAS-A account Mira"].folder, "Users/mira/Phone")
     }
 
-    /// What a NAS without switches says holds nothing back and lets nothing go on, so there's nothing to do about it.
-    func testOnlySwitchesAreNewsToTheBackup() {
-        for (now, was) in [(mira(["add"]), nil), (mira(["add"]), mira(["ask"])), (mira(["add"]), mira(nil)), (mira(nil), mira(["ask"])),
-                           (nil, mira(["ask"]))] as [(Me?, Me?)] {
-            XCTAssertTrue(PhotoBackup.isNews(now, after: was), "\(now?.rights ?? []) after \(was?.rights ?? [])")
-        }
-        for (now, was) in [(nil, nil), (mira(nil), nil), (nil, mira(nil)), (mira(nil), mira(nil, folders: ["Docs"])), (mira(["add"]), mira(["add"]))] as [(Me?, Me?)] {
-            XCTAssertFalse(PhotoBackup.isNews(now, after: was), "\(now?.rights ?? []) after \(was?.rights ?? [])")
-        }
-    }
-
-    /// iOS starts the app at night with no screen, and away from home nobody says who this is. A NAS without switches says
-    /// no itself, as it always has.
+    /// iOS starts the app at night with no screen, and away from home nobody says who this is.
     @MainActor func testNothingIsHeldBackUntilTheNASHasSaidWhoThisIs() async {
         let backup = backupTurnedOn(to: "House/Phone")
-        for me in [nil, mira(nil), mira(nil, folders: ["Docs"])] {
-            backup.belong(to: "BackupTests owner", by: "one", as: me)
-            backup.look()
-            await settled { $0 != .stopped(Self.mayNot) }
-        }
+        backup.belong(to: "BackupTests owner", by: "one", as: nil)
+        backup.look()
+        await settled { $0 != .stopped(Self.mayNot) }
         // Signed out, and in again before the NAS has said more: it doesn't go by what was known before
         backup.belong(to: "BackupTests owner", by: "one", as: mira(["ask"]))
         await settled { $0 == .stopped(Self.mayNot) }
@@ -509,7 +495,6 @@ final class BackupTests: XCTestCase {
     func testWhatTheNASsNoComesTo() async {
         let old = "This account can't add files to the NAS."
         XCTAssertEqual(PhotoBackup.refused(nil), old)
-        XCTAssertEqual(PhotoBackup.refused(mira(nil)), old)
         XCTAssertEqual(PhotoBackup.refused(mira(["add"])), Self.mayNot)
 
         func trouble(for me: Me?, _ text: String, _ status: Int = 200) async -> PhotoBackup.Status? {
@@ -517,12 +502,11 @@ final class BackupTests: XCTestCase {
         }
         let missing = #"{"path": "House/Phone", "folders": [], "files": [], "missing": true}"#
         let there = #"{"path": "House/Phone", "folders": [{"name": "2026", "files": 0, "bytes": 0, "mtime": null, "locked": false}], "files": []}"#
-        for me in [nil, mira(nil), mira(["add"]), mira(["add"], folders: ["Docs"])] {
-            let hasSwitches = me?.hasSwitches == true
+        for me in [nil, mira(["add"]), mira(["add"], folders: ["Docs"])] {
             // To an account that may not open it (any more) the folder isn't there. "Send everything again", which is offered
             // for one that's gone, would only be turned down, and the list of what was sent would have gone for that
             var now = await trouble(for: me, #"{"detail": "not found"}"#, 404)
-            XCTAssertEqual(now, hasSwitches ? .stopped(Self.mayNot) : .gone)
+            XCTAssertEqual(now, me == nil ? .gone : .stopped(Self.mayNot))
             now = await trouble(for: me, missing)
             XCTAssertEqual(now, .gone)
             now = await trouble(for: me, there)

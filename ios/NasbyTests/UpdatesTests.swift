@@ -42,7 +42,7 @@ final class UpdatesTests: XCTestCase {
     }
 
     private func session(_ script: [String: [String?]]) -> Session {
-        Scripted.script.value = script.merging(["GET /api/health": [#"{"ok": true, "version": "0.23.4"}"#], "GET /api/config": [config("0.23.4")]]) { mine, _ in mine }
+        Scripted.script.value = script.merging(["GET /api/health": [#"{"ok": true, "version": "0.40.0"}"#], "GET /api/config": [config("0.40.0")]]) { mine, _ in mine }
         Scripted.asked.value = []
         let setup = NasbyClient.configuration()
         setup.protocolClasses = [Scripted.self]
@@ -50,22 +50,22 @@ final class UpdatesTests: XCTestCase {
     }
 
     private func config(_ version: String) -> String {
-        #"{"version": "\#(version)", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "update_available": \#(version == "0.23.4"), "update_latest": "v0.24.0"}"#
+        #"{"version": "\#(version)", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "update_available": \#(version == "0.40.0"), "update_latest": "v0.41.0"}"#
     }
 
     private func answer(_ current: String, _ state: String? = nil, _ message: String = "", log: String = "") -> String {
-        let status = state.map { #"{"state": "\#($0)", "message": "\#(message)", "tag": "v0.24.0"}"# } ?? "null"
-        return #"{"current": "\#(current)", "latest": "v0.24.0", "available": \#(current != "0.24.0"), "notes": "", "checked": null, "error": "", "updater_online": true, "status": \#(status), "log": "\#(log)", "repo": "a/b", "branch": "main", "system": {"auto": true, "done": null, "state": null, "message": "", "at": null}}"#
+        let status = state.map { #"{"state": "\#($0)", "message": "\#(message)", "tag": "v0.41.0"}"# } ?? "null"
+        return #"{"current": "\#(current)", "latest": "v0.41.0", "available": \#(current != "0.41.0"), "notes": "", "checked": null, "error": "", "updater_online": true, "status": \#(status), "log": "\#(log)", "repo": "a/b", "branch": "main", "system": {"auto": true, "done": null, "state": null, "message": "", "at": null}}"#
     }
 
     private func update(_ state: String?, _ message: String = "", log: String = "") throws -> Updates {
-        try NasbyClient.decode(Data(answer("0.23.4", state, message, log: log.replacingOccurrences(of: "\n", with: "\\n")).utf8))
+        try NasbyClient.decode(Data(answer("0.40.0", state, message, log: log.replacingOccurrences(of: "\n", with: "\\n")).utf8))
     }
 
     /// The same numbers as the web app gets out of the same log (updates.ts).
     func testHowFarAnUpdateIs() throws {
         XCTAssertEqual(try update("queued").progress(), .init(percent: 3, stage: .download, words: "Waiting for the updater to start…"))
-        XCTAssertEqual(try update("running", "Downloading v0.24.0").progress(), .init(percent: 8, stage: .download, words: "Downloading v0.24.0"))
+        XCTAssertEqual(try update("running", "Downloading v0.41.0").progress(), .init(percent: 8, stage: .download, words: "Downloading v0.41.0"))
         XCTAssertEqual(try update("running", "Rebuilding Nasby").progress(), .init(percent: 12, stage: .build, words: "Building the new version"))
         // Nine of at least eighteen steps over: half way through the building
         let half = (1...9).map { "#\($0) [web \($0)/9] RUN something\n#\($0) \($0 % 2 == 0 ? "CACHED" : "DONE 3.1s")" }.joined(separator: "\n")
@@ -78,19 +78,19 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(starting, .init(percent: 88, stage: .restart, words: "Restarting Nasby…"))
         XCTAssertEqual(try update("running", "", log: " Container a  Started\n Container b  Started").progress().percent, 94)
         XCTAssertEqual(try update("running", "", log: half).progress(offline: true).percent, 95)
-        XCTAssertEqual(try update("done", "Updated to v0.24.0").progress(), .init(percent: 100, stage: .done, words: "Updated to v0.24.0"))
+        XCTAssertEqual(try update("done", "Updated to v0.41.0").progress(), .init(percent: 100, stage: .done, words: "Updated to v0.41.0"))
         XCTAssertEqual(try update("failed", "It didn't build", log: half).progress().stage, .build)
     }
 
     func testWhatsNewIsPutTogether() throws {
         var u = try update(nil)
-        u.notes = "## 0.24.0 - 2026-12-30\n\n### New\n- **One** thing\n  that goes on\n- Another\n\nA line of its own\nand its end.\n\n## 0.23.5 - 2026-12-27\n- Last"
+        u.notes = "## 0.41.0 - 2026-12-30\n\n### New\n- **One** thing\n  that goes on\n- Another\n\nA line of its own\nand its end.\n\n## 0.40.1 - 2026-12-27\n- Last"
         XCTAssertEqual(u.news.map(\.kind), [.version, .heading, .bullet, .bullet, .text, .version, .bullet])
         XCTAssertEqual(u.news[2].text, "**One** thing that goes on")
         XCTAssertEqual(u.news[4].text, "A line of its own and its end.")
         XCTAssertEqual(String(UpdatePieces.News.marked(u.news[2].text).characters), "One thing that goes on")
-        XCTAssertEqual(UpdatePieces.News.version("0.24.0 - 2026-12-30").0, "v0.24.0")
-        XCTAssertNotNil(UpdatePieces.News.version("0.24.0 - 2026-12-30").1)
+        XCTAssertEqual(UpdatePieces.News.version("0.41.0 - 2026-12-30").0, "v0.41.0")
+        XCTAssertNotNil(UpdatePieces.News.version("0.41.0 - 2026-12-30").1)
         XCTAssertEqual(UpdatePieces.News.version("Unreleased").0, "Unreleased")
         u.notes = ""
         XCTAssertTrue(u.news.isEmpty)
@@ -99,13 +99,13 @@ final class UpdatesTests: XCTestCase {
     /// From the button to the new version: the download, the build, Nasby away while it restarts, and
     /// back as another version.
     func testAnUpdateFromTheButtonToTheNewVersion() async throws {
-        let s = session(["GET /api/updates": [answer("0.23.4"),
-                                              answer("0.23.4", "running", "Downloading v0.24.0"),
-                                              answer("0.23.4", "running", "Rebuilding Nasby", log: "#1 a\\n#1 DONE 1s"),
+        let s = session(["GET /api/updates": [answer("0.40.0"),
+                                              answer("0.40.0", "running", "Downloading v0.41.0"),
+                                              answer("0.40.0", "running", "Rebuilding Nasby", log: "#1 a\\n#1 DONE 1s"),
                                               nil, nil,
-                                              answer("0.24.0", "running", "Rebuilding Nasby")],
-                         "GET /api/config": [config("0.23.4"), config("0.24.0")],
-                         "POST /api/updates/apply": [#"{"ok": true, "tag": "v0.24.0"}"#]])
+                                              answer("0.41.0", "running", "Rebuilding Nasby")],
+                         "GET /api/config": [config("0.40.0"), config("0.41.0")],
+                         "POST /api/updates/apply": [#"{"ok": true, "tag": "v0.41.0"}"#]])
         let u = Updating(pace: 0.01)
         await u.follow(s)
         XCTAssertEqual(u.now?.available, true)
@@ -123,20 +123,20 @@ final class UpdatesTests: XCTestCase {
 
         await u.follow(s)
         XCTAssertEqual(u.now?.status?.state, "done")
-        XCTAssertEqual(u.now?.status?.message, "Updated to v0.24.0")
+        XCTAssertEqual(u.now?.status?.message, "Updated to v0.41.0")
         XCTAssertEqual(u.furthest, 100)
         XCTAssertFalse(u.offline)
         XCTAssertFalse(u.isBusy)
         // The rest of the app hears of the new version, and that there isn't a newer one
-        for _ in 0..<100 where s.config?.version != "0.24.0" { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(s.config?.version, "0.24.0")
+        for _ in 0..<100 where s.config?.version != "0.41.0" { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(s.config?.version, "0.41.0")
         XCTAssertEqual(s.config?.updateAvailable, false)
     }
 
     /// One that fails stops where it got to, and can be tried again.
     func testAnUpdateThatFails() async throws {
         let log = (1...6).map { "#\($0) x\\n#\($0) DONE 1s" }.joined(separator: "\\n")
-        let s = session(["GET /api/updates": [answer("0.23.4", "running", "Rebuilding Nasby", log: log), answer("0.23.4", "failed", "It didn't build")]])
+        let s = session(["GET /api/updates": [answer("0.40.0", "running", "Rebuilding Nasby", log: log), answer("0.40.0", "failed", "It didn't build")]])
         let u = Updating(pace: 0.01)
         await u.follow(s)
         XCTAssertEqual(u.now?.status?.state, "failed")
@@ -148,8 +148,8 @@ final class UpdatesTests: XCTestCase {
 
     /// A restart is over once Nasby has been away and answers again.
     func testARestart() async throws {
-        let well = #"{"ok": true, "version": "0.23.4"}"#
-        let s = session(["GET /api/health": [well, well, nil, nil, well], "POST /api/updates/restart": [#"{"ok": true}"#], "GET /api/updates": [answer("0.23.4")]])
+        let well = #"{"ok": true, "version": "0.40.0"}"#
+        let s = session(["GET /api/health": [well, well, nil, nil, well], "POST /api/updates/restart": [#"{"ok": true}"#], "GET /api/updates": [answer("0.40.0")]])
         let u = Updating(pace: 0.05)
         let problem = await u.restart(s)
         XCTAssertNil(problem)
@@ -164,18 +164,18 @@ final class UpdatesTests: XCTestCase {
 
     /// A server can say more in the reply than the app knows of: the rest is read as ever.
     func testAReplyWithAPartTheAppDoesntKnow() async throws {
-        let more = String(answer("0.23.4").dropLast()) + #", "rename": {"folder": "x", "apps": [], "state": "", "message": ""}}"#
+        let more = String(answer("0.40.0").dropLast()) + #", "rename": {"folder": "x", "apps": [], "state": "", "message": ""}}"#
         let s = session(["GET /api/updates": [more]])
         let u = Updating(pace: 0.01)
         await u.follow(s)
-        XCTAssertEqual(u.now?.current, "0.23.4")
+        XCTAssertEqual(u.now?.current, "0.40.0")
         XCTAssertEqual(u.now?.system?.auto, true)
         XCTAssertFalse(u.isBusy)
     }
 
     func testTheProgramsAreRefreshed() async throws {
         let tools = { (state: String, auto: Bool) in #"{"auto": \#(auto), "done": null, "state": "\#(state)", "message": "Fetching", "at": null}"# }
-        let s = session(["GET /api/updates": [answer("0.23.4")], "POST /api/updates/system": [tools("done", false), tools("queued", false)]])
+        let s = session(["GET /api/updates": [answer("0.40.0")], "POST /api/updates/system": [tools("done", false), tools("queued", false)]])
         let u = Updating(pace: 0.01)
         await u.follow(s)
         XCTAssertEqual(u.now?.system?.auto, true)

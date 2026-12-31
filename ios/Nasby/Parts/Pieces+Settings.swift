@@ -225,24 +225,8 @@ struct AccountAvatar: View {
     }
 }
 
-/// What an account is, in the web app's words (app/web/src/accounts-page.ts, and security.ts for a NAS without switches).
+/// What an account is, in the web app's words (app/web/src/accounts-page.ts).
 enum AccountWords {
-    /// "Can look", "Can look and file". Any role this app doesn't know is named as the NAS names it.
-    static func role(_ role: String) -> String {
-        switch role {
-        case "owner": "The owner"
-        case "editor": "Can look and file"
-        case "viewer": "Can look"
-        default: role.prefix(1).uppercased() + role.dropFirst()
-        }
-    }
-
-    /// "The owner", "Can look", "Can look and file · only Photos, Taxes" for an account kept to folders.
-    static func what(role: String, owner: Bool = false, folders: [String]) -> String {
-        if owner { return Self.role("owner") }
-        return folders.isEmpty ? Self.role(role) : "\(Self.role(role)) · only \(folders.joined(separator: ", "))"
-    }
-
     /// "Editor". One this app doesn't know is named as the NAS names it.
     static func level(_ level: String) -> String { level.atStart }
 
@@ -252,9 +236,7 @@ enum AccountWords {
         return Self.level(level) + ", changed"
     }
 
-    static func what(_ me: Me) -> String {
-        me.hasSwitches ? level(me.level ?? me.role) : what(role: me.role, owner: me.owner, folders: me.folders ?? [])
-    }
+    static func what(_ me: Me) -> String { level(me.level ?? me.role) }
 
     /// What somebody may do on this NAS and what not, for their own page, and which folder is theirs alone.
     static func may(_ me: Me) -> (can: String, cannot: String?, home: String?) {

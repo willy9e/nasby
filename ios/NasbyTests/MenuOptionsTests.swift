@@ -50,34 +50,19 @@ final class MenuOptionsTests: XCTestCase {
         XCTAssertEqual(MenuPlan(groupOf: ["review": "Organize"]).group(of: .page(.review)), .organize)
     }
 
-    /// An older NAS has no page for its recycle bin, and its web app has Trash with History.
-    func testWhatAnOlderNASHasNot() throws {
-        func nas(_ version: String) throws -> ServerConfig {
-            try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Sam", \#(Self.owner)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
-        }
-        XCTAssertFalse(items(try nas("0.25.0")).contains(.page(.recycle)))
-        XCTAssertTrue(items(try nas("0.26.0")).contains(.page(.recycle)))
-        func tabs(_ nas: ServerConfig?, _ key: String) -> [String]? { WebMenu.merges(on: nas).first { $0.key == key }?.names }
-        XCTAssertEqual(tabs(try nas("0.26.0"), "menu.merge_history"), ["history", "trash"])
-        XCTAssertEqual(tabs(try nas("0.26.0"), "menu.merge_cleanup"), ["dupes", "similar", "cleanup"])
-        XCTAssertEqual(tabs(try nas(ServerConfig.tidyMenus), "menu.merge_history"), ["history", "changes"])
-        XCTAssertEqual(tabs(nil, "menu.merge_cleanup"), ["dupes", "similar", "cleanup", "trash", "recycle"])
-    }
-
-    /// The web app lets the other accounts in to an add-on's page from the release with the repairs on.
+    /// The web app lets the other accounts in to an add-on's page with the switch for add-ons.
     func testWhoGetsAnAddonsPages() throws {
-        func pages(_ version: String, _ me: String) throws -> [String] {
-            let nas: ServerConfig = try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Ann", \#(me)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": [], "addons": [{"id": "recipes", "name": "Recipes"}, {"id": "ai", "name": "AI"}]}"#.utf8))
+        func pages(_ me: String) throws -> [String] {
+            let nas: ServerConfig = try NasbyClient.decode(Data(#"{"version": "0.40.0", "me": {"name": "Ann", \#(me)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": [], "addons": [{"id": "recipes", "name": "Recipes"}, {"id": "ai", "name": "AI"}]}"#.utf8))
             return items(nas).filter(\.isAddon).map(\.name)
         }
-        let editor = #""role": "editor", "owner": false"#
-        XCTAssertEqual(try pages("0.23.19", editor), [])
-        XCTAssertEqual(try pages("0.26.0", editor), [])
-        let mine = try pages(ServerConfig.repairs, editor)
+        let editor = #""role": "editor", "owner": false, "rights": ["add", "organize", "delete", "share", "ask", "addons"]"#
+        let mine = try pages(editor)
         XCTAssertTrue(mine.contains("recipes"))
         XCTAssertFalse(mine.contains("ai"), "the AI's page is in NAS settings")
-        XCTAssertEqual(try pages(ServerConfig.repairs, #""role": "editor", "owner": false, "folders": ["Bills"]"#), [], "kept to folders")
-        XCTAssertEqual(try pages("0.23.19", Self.owner), ["recipes"])
+        XCTAssertEqual(try pages(editor + #", "folders": ["Bills"]"#), [], "kept to folders")
+        XCTAssertEqual(try pages(#""role": "editor", "owner": false, "rights": ["add"]"#), [], "without the switch")
+        XCTAssertEqual(try pages(Self.owner), ["recipes"])
     }
 
     /// Those that were placed first, then the rest as they usually come. A page that only this app has
@@ -203,7 +188,7 @@ final class MenuOptionsTests: XCTestCase {
 
     func testBackToTheUsualMenu() {
         // The web app's own list: what's hidden, moved and merged, and neither the counts nor the tabs
-        XCTAssertEqual(MenuPlan.usualMenu(on: nil), [
+        XCTAssertEqual(MenuPlan.usualMenu, [
             "menu.order": .list([]), "menu.hidden": .list([]), "menu.group_of": .named([:]), "menu.groups": .flag(true), "menu.collapsed": .list([]),
             "menu.merge_files": .flag(true), "menu.merge_photos": .flag(true), "menu.merge_cleanup": .flag(true), "menu.merge_history": .flag(true),
             "menu.merge_system": .flag(true), "menu.merge_review": .flag(true), "addons.group": .flag(true),
@@ -222,15 +207,19 @@ final class MenuOptionsTests: XCTestCase {
         XCTAssertEqual(try there(Self.owner), ["home", "search", "ask", "deadlines", "review", "rules", "automations", "browse", "shared", "offline", "scan",
                                                "dupes", "similar", "trash", "history", "photos", "videos", "map", "people", "albums", "music", "library",
                                                "properties", "bank", "addons", "status", "tasks", "apps", "analytics"])
-        let viewer = ["home", "search", "ask", "deadlines", "browse", "shared", "offline", "photos", "videos", "map", "people", "albums", "music", "library"]
-        // The rentals' Properties are for them too, its Bank isn't
-        XCTAssertEqual(try there(#""role": "viewer", "owner": false"#), viewer + ["properties"])
-        XCTAssertEqual(Set(try there(#""role": "editor", "owner": false"#)), Set(viewer + ["properties", "scan", "review", "dupes", "similar", "history", "trash"]))
-        XCTAssertEqual(try there(#""role": "editor", "owner": false, "folders": ["Kids"]"#), ["search", "browse", "shared", "offline", "albums", "library"])
+        let viewer = ["home", "search", "ask", "deadlines", "browse", "shared", "offline", "trash", "history", "photos", "videos", "map", "people",
+                      "albums", "music", "library"]
+        let every = #", "rights": ["add", "organize", "delete", "share", "ask", "addons"]"#
+        XCTAssertEqual(try there(#""role": "viewer", "owner": false, "rights": ["ask"]"#), viewer)
+        // With the switch for add-ons the rentals' Properties are for them too, its Bank isn't
+        XCTAssertEqual(try there(#""role": "viewer", "owner": false, "rights": ["ask", "addons"]"#), viewer + ["properties"])
+        XCTAssertEqual(Set(try there(#""role": "editor", "owner": false"# + every)), Set(viewer + ["properties", "scan", "review", "dupes", "similar"]))
+        XCTAssertEqual(try there(#""role": "editor", "owner": false, "folders": ["Kids"]"# + every),
+                       ["search", "ask", "browse", "shared", "offline", "scan", "trash", "albums", "library"])
         // Videos are in with the photos, Ask needs its add-on, and Music can be taken out
         let less = try there(Self.owner, #", "addons": [], "media_tabs": "together", "music_menu": false"#)
         for gone in ["videos", "ask", "music"] { XCTAssertFalse(less.contains(gone), gone) }
-        for merge in WebMenu.merges(on: nil) { XCTAssertNotNil(Options.usual[merge.key], merge.key) }
+        for merge in WebMenu.merges { XCTAssertNotNil(Options.usual[merge.key], merge.key) }
     }
 
     /// The NAS wants four different ones.
@@ -253,7 +242,7 @@ final class MenuOptionsTests: XCTestCase {
         XCTAssertFalse(mine.isLockedOff("map"), "That one the account hid itself")
         XCTAssertFalse(Page.trash.isOffered(by: mine))
         XCTAssertTrue(Page.map.isOffered(by: mine))
-        XCTAssertEqual(ShortcutsView.missing(.trash, mine), "Off, set by the owner")
+        XCTAssertEqual(ShortcutsView.missing(.trash, mine), "Off, set by whoever runs Nasby")
         XCTAssertNil(ShortcutsView.missing(.map, mine))
         XCTAssertTrue(items(mine).contains(.page(.trash)), "The menu's options still say so")
         XCTAssertTrue(Page.trash.isOffered(by: mine.unlocked))
@@ -295,8 +284,6 @@ final class MenuOptionsTests: XCTestCase {
         var locked: [String: PrefValue] = [:]
         var refuses: Set<String> = []
         var isThere = true
-        /// A newer NAS: it takes pages to be locked off or let go of one by one, beside what's locked by then.
-        var takesTurns = false
         /// The pages another device locks off in the very moment that a change of this one's comes in.
         var meanwhile: [String] = []
         /// What each change held, in the order they came.
@@ -325,25 +312,25 @@ final class MenuOptionsTests: XCTestCase {
         private func answer(_ url: URL) -> (Int, String) {
             func text(_ v: some Encodable) -> String { String(decoding: (try? JSONEncoder().encode(v)) ?? Data(), as: UTF8.self) }
             switch (request.httpMethod ?? "GET", url.path) {
-            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.23.4"}"#)
+            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.40.0"}"#)
             case ("GET", "/api/config"):
-                return (200, #"{"version": "0.23.4", "me": {"name": "Sam", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": {"photos.group": "day"}}"#)
+                return (200, #"{"version": "0.40.0", "me": {"name": "Sam", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": {"photos.group": "day"}}"#)
             case ("PUT", "/api/accounts/7/prefs"):
                 struct Turn: Decodable { var lock_pages: [String]?, unlock_pages: [String]? }
                 let data = sentData(), sent = (try? JSONDecoder().decode([String: [String: PrefValue]].self, from: data)) ?? [:]
                 if !sent.isEmpty { Self.desk.value.changes.append(sent) }
-                if Self.desk.value.takesTurns {
-                    let turn = try? JSONDecoder().decode(Turn.self, from: data)
+                // As the NAS does it: pages can be locked off or let go of one by one, beside what's locked by then
+                if let turn = try? JSONDecoder().decode(Turn.self, from: data), turn.lock_pages != nil || turn.unlock_pages != nil {
                     let there = (Self.desk.value.locked["menu.hidden"]?.words ?? []) + Self.desk.value.meanwhile
-                    let left = there.filter { turn?.unlock_pages?.contains($0) != true }
-                    let all = left + (turn?.lock_pages ?? []).filter { !left.contains($0) }
+                    let left = there.filter { turn.unlock_pages?.contains($0) != true }
+                    let all = left + (turn.lock_pages ?? []).filter { !left.contains($0) }
                     Self.desk.value.meanwhile = []
                     Self.desk.value.locked["menu.hidden"] = all.isEmpty ? nil : .list(all.map { .text($0) })
                 }
                 if let bad = (sent["prefs"] ?? [:]).keys.sorted().first(where: Self.desk.value.refuses.contains) { return (400, #"{"detail": "\#(bad): something else"}"#) }
                 Self.desk.value.prefs.merge(sent["prefs"] ?? [:]) { $1 }
-                // As the NAS does it: all that's fixed is what came, less what's empty
-                if let locked = sent["locked"] { Self.desk.value.locked = locked.filter { $0.value != .nothing && $0.value != .list([]) } }
+                // And only the locks that are named change: an empty one lets go
+                for (name, value) in sent["locked"] ?? [:] { Self.desk.value.locked[name] = value == .nothing || value == .list([]) ? nil : value }
             default: break
             }
             return (200, #"{"prefs": \#(text(Self.desk.value.prefs)), "defaults": \#(text(Options.usual)), "locked": \#(text(Self.desk.value.locked)), "name": "Ann"}"#)
@@ -398,8 +385,8 @@ final class MenuOptionsTests: XCTestCase {
         XCTAssertEqual(ann.option("search.limit"), 100, "Another page's")
     }
 
-    /// The NAS lets go of what it isn't sent, so all that's fixed goes each time.
-    func testWhatsLockedIsSentWhole() async throws {
+    /// Each lock goes by itself, and the others stay as they are.
+    func testEachLockGoesByItself() async throws {
         let (ann, session) = try await ann()
         ann.lock("music", true)
         XCTAssertEqual(ann.lockedOff, ["music"])
@@ -436,10 +423,9 @@ final class MenuOptionsTests: XCTestCase {
     }
 
     /// The whole list, sent back a moment after it was read, took off again what another device had
-    /// locked off in between. A newer NAS is told of the one page.
+    /// locked off in between. The NAS is told of the one page.
     func testAPageLockedOffElsewhereInTheSameMomentStaysLocked() async throws {
         let (ann, session) = try await ann()
-        Told.desk.value.takesTurns = true
         Told.desk.value.meanwhile = ["trash"]
         ann.lock("music", true)
         await until("both are on the NAS") { Set(Told.desk.value.locked["menu.hidden"]?.words ?? []) == ["trash", "music"] }

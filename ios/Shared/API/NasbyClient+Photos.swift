@@ -343,18 +343,6 @@ extension NasbyClient {
     /// What the camera wrote into a file on the NAS, and whether it's marked sensitive.
     func photoFacts(_ id: Int) async throws -> PhotoFacts { try await get("/api/items/\(id)") }
 
-    /// Whether a file in an album is a picture the NAS marked sensitive: for the cover of an album, when the
-    /// list of albums doesn't say (`FileAlbum.coverSensitive`). Nil when the NAS wouldn't say either.
-    func isSensitive(item id: Int, in album: Int, mine: Bool) async -> Bool? {
-        // The file answers for itself, when it's this account's to ask about
-        if let facts = try? await photoFacts(id) { return facts.sensitive == true }
-        // In an album someone else shared it may not be. The album answers for what's in it.
-        if !mine, let page = try? await photoAlbum(album), let item = page.items.first(where: { $0.id == id }) {
-            return item.sensitive == true
-        }
-        return nil
-    }
-
     /// Says a picture on the NAS is sensitive, or isn't. A person's say wins over the NAS's own
     /// guess from then on. For the owner and editors.
     func markSensitive(item id: Int, on: Bool) async throws {

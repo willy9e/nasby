@@ -227,7 +227,6 @@ private struct FoundSetting: View {
         case .part(let part) where part.id == "alerts": NotificationsView()
         case .part(let part): SettingsForm(part: part)
         case .security: SecurityPage()
-        case .password: PasswordView()
         case .me: MyAccountView()
         case .accounts: AccountsView()
         case .links: LinksView()

@@ -37,7 +37,7 @@ struct AddonPagesView: View {
         let me = session.config?.me
         return all.compactMap { addon in
             var mine = addon
-            mine.entries = addon.entries.filter { $0.isOpen(to: me, on: session.config) }
+            mine.entries = addon.entries.filter { $0.isOpen(to: me) }
             return mine.entries.isEmpty && !runsIt ? nil : mine
         }
     }
@@ -66,8 +66,8 @@ struct AddonPagesView: View {
             }
         } else {
             EmptyNote(icon: "puzzlepiece.extension", title: othersHave ? "Nothing here for your account" : "No add-ons",
-                          text: othersHave ? "This NAS has add-ons, and \(session.config?.me.hasSwitches == true ? "none of their pages are for your account" : "their pages are the owner's")."
-                              : "Add-ons add pages for particular jobs, like rentals or taxes. \(session.config?.me.hasSwitches == true ? session.whoRuns.atStart : "The owner of this NAS") adds them.")
+                          text: othersHave ? "This NAS has add-ons, and none of their pages are for your account."
+                              : "Add-ons add pages for particular jobs, like rentals or taxes. \(session.whoRuns.atStart) adds them.")
         }
     }
 

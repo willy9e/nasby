@@ -12,6 +12,8 @@ final class FakeNAS: URLProtocol {
         var keys: Set<String> = []
         /// A code that has to be typed as well. It's good for one sign-in, as an authenticator's is.
         var code: String?
+        /// The Nasby it runs.
+        var version = "0.40.0"
         /// What it has trouble with.
         var trouble: Set<String> = []
         /// What it does without the iPhone hearing of it: the answer is lost on the way.
@@ -24,7 +26,7 @@ final class FakeNAS: URLProtocol {
         var phonesInto: String?
         /// The numbers of the keys it lists there: those of whoever asks, and nobody else's.
         var phones: [Int] = []
-        /// What it says of its door. From 0.27.0 on that's also whether its owner has a name ("named").
+        /// What it says of its door. That's also whether its owner has a name ("named").
         var door = #"{"needs_password": false, "accounts": true}"#
         /// What it won't have, by the path, and why.
         var refuses: [String: (status: Int, why: String)] = [:]
@@ -46,18 +48,18 @@ final class FakeNAS: URLProtocol {
         var homes = "Users"
         /// A private folder can't follow the name of its account just now.
         var isStuck = false
-        /// It makes an account as one without switches does.
-        var makesAsBefore = false
     }
 
-    static let owner = #"{"owner": true, "name": "Owner", "role": "owner"}"#
-    static let kim = #"{"owner": false, "name": "Kim", "role": "editor"}"#
-    /// An owner from 0.27.0 on: one who hasn't said yet who they are, and one who has.
-    static let unnamed = #"{"owner": true, "name": "Owner", "login": "", "email": "", "role": "owner", "needs_profile": true}"#
+    static let owner = with(["owner": true, "name": "Owner", "role": "owner"], in: runs)
+    static let kim = with(["owner": false, "name": "Kim", "role": "editor", "level": "editor", "rights": Right.allCases.map(\.rawValue), "admin": false, "folders": [String]()])
+    /// An owner who hasn't said yet who they are, and one who has.
+    static let unnamed = with(["owner": true, "name": "Owner", "login": "", "email": "", "role": "owner", "needs_profile": true], in: runs)
     static func known(as name: String, login: String, email: String = "") -> String {
-        #"{"owner": true, "name": "\#(name)", "login": "\#(login)", "email": "\#(email)", "role": "owner", "needs_profile": false}"#
+        with(["owner": true, "name": name, "login": login, "email": email, "role": "owner", "needs_profile": false], in: runs)
     }
-    /// Somebody as a NAS with switches tells of them.
+    /// What the NAS says of its owner besides: every switch.
+    private static let runs = with(["level": "owner", "rights": Right.allCases.map(\.rawValue), "admin": true, "folders": [String]()])
+    /// Somebody as the NAS tells of them.
     static func person(_ name: String, login: String? = nil, level: String, rights: [Right] = Right.allCases, folders: [String] = [], email: String = "",
                        twofa: Bool = false) -> String {
         let login = login ?? name.lowercased(), isOwner = level == "owner"
@@ -129,11 +131,11 @@ final class FakeNAS: URLProtocol {
         case "/api/send":           // with nothing in it, which is how the app asks whether a key is known here
             let key = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "") ?? ""
             if nas.keys.contains(key) { say(#"{"detail": "Nothing was sent."}"#, status: 400) } else { say(#"{"detail": "This key isn't valid."}"#, status: 401) }
-        case "/api/health": say(#"{"ok": true, "version": "0.27.0"}"#)
+        case "/api/health": say(#"{"ok": true, "version": "\#(nas.version)"}"#)
         case "/api/auth/state": say(nas.door)
         case "/api/config":
             guard let me = sign.flatMap({ nas.people[$0] }) else { return say(#"{"detail": "Please sign in"}"#, status: 401) }
-            say(#"{"version": "0.27.0", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": \#(nas.options ?? "null")}"#)
+            say(#"{"version": "\#(nas.version)", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": \#(nas.options ?? "null")}"#)
         case "/api/login", "/api/reset/finish":
             guard request.httpMethod == "POST" else { return say(#"{"detail": "Method Not Allowed"}"#, status: 405) }
             guard let new = nas.passwords[typed["name"]?.lowercased() ?? ""] else { return say(#"{"detail": "Wrong password"}"#, status: 401) }
@@ -169,7 +171,7 @@ final class FakeNAS: URLProtocol {
 
     /// What somebody sees and changes of their own account, by the rules of accounts.py and setup.py.
     private func own(_ path: String, of me: String, signedInWith sign: String, _ typed: [String: String]) {
-        let who = Self.who(me), isOwners = who == "the owner", hasSwitches = Self.read(me)["rights"] != nil
+        let who = Self.who(me), isOwners = who == "the owner"
         let runsIt = isOwners || Self.read(me)["admin"] as? Bool == true
         let theirs = nas.people.filter { Self.who($0.value) == who }.keys.sorted()
         func no(_ status: Int, _ why: String) { say(#"{"detail": "\#(why)"}"#, status: status) }
@@ -189,10 +191,10 @@ final class FakeNAS: URLProtocol {
         case "/api/me":
             guard typed["login"] == nil else { return no(403, "Only whoever runs Nasby can change the name you sign in with") }
             say(change(["name": typed["name"].flatMap { $0.isEmpty ? nil : $0 } ?? who]))
-        case "/api/me/sessions" where hasSwitches:
+        case "/api/me/sessions":
             let when = #""created": "2026-01-17T09:00:00Z", "last_seen": "2026-03-17T09:00:00Z""#
             say("[" + theirs.map { #"{"id": "\#($0)", "ip": "192.168.1.20", "agent": "Safari on Mac", \#(when), "current": \#($0 == sign)}"# }.joined(separator: ", ") + "]")
-        case let path where path.hasPrefix("/api/me/sessions/") && hasSwitches:
+        case let path where path.hasPrefix("/api/me/sessions/"):
             let out = theirs.filter { $0 != sign && [$0, "others"].contains(parts[4]) }
             signOut(out)
             say(#"{"ended": \#(out.count)}"#)
@@ -220,19 +222,19 @@ final class FakeNAS: URLProtocol {
             Self.there.value[address]?.people = [new: me]
             perform(#selector(renew), with: new, afterDelay: nas.takesToRenew)
         case "/api/security" where isOwners: say(#"{"twofa": \#(Self.read(me)["twofa"] as? Bool ?? false), "recovery_left": \#(nas.codesLeft), "sessions": []}"#)
-        case "/api/me/2fa/start" where hasSwitches && runsIt, "/api/security/2fa/start" where isOwners:
+        case "/api/me/2fa/start" where runsIt:
             guard typed["password"] == nas.secret else { return no(403, "Your password isn't right") }
             say(#"{"secret": "MZXW6YTBOI", "uri": "otpauth://totp/Nasby?secret=MZXW6YTBOI", "qr": ""}"#)
-        case "/api/me/2fa/confirm" where hasSwitches && runsIt, "/api/security/2fa/confirm" where isOwners:
+        case "/api/me/2fa/confirm" where runsIt:
             guard typed["code"] == "314159" else { return no(400, "That code isn't right. Check the time on your phone is set automatically, and try the newest code") }
             _ = change(["twofa": true])
             Self.there.value[address]?.codesLeft = 2
             say(#"{"ok": true, "recovery_codes": ["dune-lark-11", "dune-lark-12"]}"#)
-        case "/api/me/2fa/recovery" where hasSwitches, "/api/security/2fa/recovery" where isOwners:
+        case "/api/me/2fa/recovery":
             guard typed["password"] == nas.secret else { return no(403, "Your password isn't right") }
             Self.there.value[address]?.codesLeft = 2
             say(#"{"recovery_codes": ["fern-wren-21", "fern-wren-22"]}"#)
-        case "/api/me/2fa/disable" where hasSwitches, "/api/security/2fa/disable" where isOwners:
+        case "/api/me/2fa/disable":
             guard typed["password"] == nas.secret else { return no(403, "Your password isn't right") }
             _ = change(["twofa": false])
             say(#"{"ok": true}"#)
@@ -785,5 +787,67 @@ final class AddressChangeTests: XCTestCase {
         uploads.belong(to: "theirs owner", by: "abc", with: session)
         XCTAssertFalse(uploads.busy)
         XCTAssertEqual(uploads.unsentScans, 1, "It's asked about, for no address leads to its own any more")
+    }
+
+    // ---------------------------------------------------------------- a Nasby from before 0.40.0
+
+    private static let tooOld = "This Nasby is too old for this app, which needs 0.40.0 or later. Update Nasby on the NAS."
+
+    /// One that's older isn't gone on with: it's said in words, and where to put it right.
+    func testATooOldNASIsNotConnectedTo() async throws {
+        FakeNAS.there.value = ["http://home.lan": .init(version: "0.39.9")]
+        let app = FakeApp(for: self), session = await app.opened(at: nil, with: nil)
+        do {
+            try await session.connect(to: "home.lan")
+            XCTFail("It was gone on with")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, Self.tooOld)
+        }
+        XCTAssertEqual(session.phase, .connect)
+        XCTAssertEqual(FakeNAS.asked.value, ["GET http://home.lan/api/health"], "nothing else is asked of it")
+    }
+
+    /// The sign-in is kept for when it has been updated, and then the app goes in.
+    func testASignInToATooOldNASWaitsForTheUpdate() async throws {
+        FakeNAS.there.value = ["http://home.lan": .init(people: ["abc": FakeNAS.owner], version: "0.39.9")]
+        let app = FakeApp(for: self), session = await app.opened()
+        XCTAssertEqual(session.phase, .unreachable)
+        XCTAssertTrue(session.isTooOld)
+        XCTAssertEqual(app.keychain.get(Session.tokenKey), "abc")
+        FakeNAS.there.value["http://home.lan"]?.version = "0.40.0"
+        await session.check()
+        XCTAssertEqual(session.phase, .signedIn)
+        XCTAssertFalse(session.isTooOld)
+    }
+
+    /// Signing out ends the session there all the same: a sign-in doesn't outlive the tap because the NAS is old.
+    func testSigningOutOfATooOldNASStillTellsIt() async throws {
+        FakeNAS.there.value = ["http://home.lan": .init(people: ["abc": FakeNAS.owner], version: "0.39.9")]
+        let app = FakeApp(for: self), session = await app.opened()
+        FakeNAS.asked.value = []
+        await session.signOut()
+        for _ in 0..<50 where !FakeNAS.asked.value.contains("POST http://home.lan/api/logout abc") {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(FakeNAS.asked.value.contains("POST http://home.lan/api/logout abc"), "\(FakeNAS.asked.value)")
+    }
+
+    /// The page that's shown then doesn't say that it isn't answering: it is.
+    func testThePageSaysThatTheNASIsTooOld() {
+        let old = ReachView.words(at: "home.lan", isTooOld: true, atHome: true)
+        XCTAssertEqual(old.what, "Your Nasby at home.lan is too old for this app.")
+        XCTAssertEqual(old.why, "It needs 0.40.0 or later. Update Nasby on the NAS.")
+        let gone = ReachView.words(at: "home.lan", isTooOld: false, atHome: false)
+        XCTAssertEqual(gone.what, "Your Nasby at home.lan isn't answering.")
+        XCTAssertEqual(gone.why, ReachView.causes(atHome: false))
+    }
+
+    /// Into a NAS that's too old there's no going: only to what's kept here.
+    func testThereIsNoWayIntoATooOldNASButToTheKeptFiles() {
+        let kept = "Open the files kept on this \(ThisDevice.name)"
+        XCTAssertEqual(ReachView.inAnyway(keeps: false, isTooOld: false), "Open the app anyway")
+        XCTAssertEqual(ReachView.inAnyway(keeps: true, isTooOld: false), kept)
+        XCTAssertEqual(ReachView.inAnyway(keeps: true, isTooOld: true), kept)
+        XCTAssertNil(ReachView.inAnyway(keeps: false, isTooOld: true))
     }
 }

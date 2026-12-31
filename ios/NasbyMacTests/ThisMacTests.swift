@@ -7,6 +7,6 @@ struct ThisMacTests {
         #expect(ThisDevice.name == "Mac")
         #expect(NasbyClient.userAgent.hasPrefix("Nasby-iOS/"))
         #expect(NasbyClient.userAgent.hasSuffix(" (Mac)"))
-        #expect(SecurityView.device(NasbyClient.userAgent) == "Nasby on a Mac")
+        #expect(Security.device(NasbyClient.userAgent) == "Nasby on a Mac")
     }
 }

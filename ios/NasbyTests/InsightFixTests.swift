@@ -82,19 +82,16 @@ final class InsightFixTests: XCTestCase {
         XCTAssertEqual(ImportView.starting(60, of: 60), "Import all 60")
     }
 
-    func testALongListOfExportsGoesInRounds() {
+    func testWhatALongImportTookIsNotTickedAgain() {
         let all = (0..<120).map { "Downloads/takeout-\($0).zip" }
-        XCTAssertEqual(ImportView.gone(from: all, last: Array(all[..<50])), Set(all[..<50]))
-        XCTAssertEqual(ImportView.gone(from: all, last: Array(all[50..<100])), Set(all[..<100]))
-        // The last of them, and any import that fits in one round, leave nothing to pick up
-        XCTAssertEqual(ImportView.gone(from: all, last: Array(all[100...])), [])
-        XCTAssertEqual(ImportView.gone(from: Array(all[..<50]), last: Array(all[..<50])), [])
-        XCTAssertEqual(ImportView.gone(from: Array(all[..<3]), last: Array(all[..<3])), [])
-        // The ones that went were deleted since: what's there is all still to go
-        XCTAssertEqual(ImportView.gone(from: Array(all[50...]), last: Array(all[..<50])), [])
-        // A newer NAS takes the whole list at once: only what it was given has gone, not what stands before it
+        // Only what was given has gone, not what stands before it: also when it was just fifty
         XCTAssertEqual(ImportView.gone(from: all, last: Array(all[10..<90])), Set(all[10..<90]))
+        XCTAssertEqual(ImportView.gone(from: all, last: Array(all[10..<60])), Set(all[10..<60]))
+        // Fewer than fifty, or the whole list: every one comes ticked
+        XCTAssertEqual(ImportView.gone(from: all, last: Array(all[10..<59])), [])
         XCTAssertEqual(ImportView.gone(from: all, last: all), [])
+        // The ones that went were deleted since: what's there is all still to go
+        XCTAssertEqual(ImportView.gone(from: Array(all[60...]), last: Array(all[..<60])), [])
     }
 
     func testReadsWhichExportsTheLastImportWasGiven() throws {
@@ -103,12 +100,11 @@ final class InsightFixTests: XCTestCase {
         XCTAssertEqual(done.sources, ["a.zip"])
         XCTAssertEqual(done.state.status?.state, "done")
         XCTAssertEqual(done.state.candidates.map(\.path), ["a.zip"])
-        // Before the first import, and a NAS that doesn't say
+        // Before the first import
         XCTAssertEqual(try read(#"{"candidates": [], "status": null}"#).sources, [])
-        XCTAssertEqual(try read(#"{"candidates": [], "status": {"state": "done"}}"#).sources, [])
     }
 
-    /// The NAS lists the first fifty files it couldn't import, and a newer one says how many there
+    /// The NAS lists the first fifty files it couldn't import and says how many there
     /// were: the page says that number, in the web's words (app/web/src/import.ts).
     func testAnImportSaysHowManyFilesItCouldntTake() throws {
         func status(_ more: String, listed: Int = 50) throws -> Insight.ImportState.Status {
@@ -123,7 +119,7 @@ final class InsightFixTests: XCTestCase {
         // All of them are listed
         XCTAssertEqual(words(try status(#", "failed": 50"#)), "50 files couldn't be imported")
         XCTAssertEqual(words(try status(#", "failed": 1"#, listed: 1)), "1 file couldn't be imported")
-        // An older NAS doesn't say how many there were: the listed ones are counted, as before
+        // An import from before the NAS counted them has only the list
         let old = try status("")
         XCTAssertNil(old.failed)
         XCTAssertEqual(words(old), "50 files couldn't be imported")
@@ -137,7 +133,7 @@ final class InsightFixTests: XCTestCase {
 
     /// A folder that's only called iCloud Photos isn't on the list, though the NAS finds others an iCloud
     /// export was unpacked into. Over the path the page says why, and that this one goes by its path too,
-    /// in the web's words (app/web/src/import.ts). It's the same with an older NAS, which lists none of them.
+    /// in the web's words (app/web/src/import.ts).
     func testAFolderOnlyCalledICloudPhotosGoesByItsPath() {
         let web = "For an unpacked folder that's only called iCloud Photos or iCloud Drive, too: those aren't listed, since a computer that keeps up with iCloud has folders of the same names."
         XCTAssertEqual(ImportView.byItsPath, "Or name another: a .zip, .tgz or .tar file, or a folder one was unpacked into, by its path from the top of the NAS. " + web)

@@ -30,8 +30,8 @@ final class FilesMoreTests: XCTestCase {
     }
 
     private static let there: [String: (status: Int, text: String)] = [
-        "/api/health": (200, #"{"ok": true, "version": "0.24.0"}"#),
-        "/api/config": (200, #"{"version": "0.24.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#),
+        "/api/health": (200, #"{"ok": true, "version": "0.40.0"}"#),
+        "/api/config": (200, #"{"version": "0.40.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#),
         "/api/fs/upload": (200, #"{"path": "Documents/Lease.pdf"}"#),
     ]
 
@@ -168,7 +168,7 @@ final class FilesMoreTests: XCTestCase {
     // ------------------------------------------------------------ what add-ons do with a file
 
     private func config(_ addons: String?, me: String) throws -> ServerConfig {
-        let text = #"{"version": "0.23.4", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []\#(addons.map { #", "addons": \#($0)"# } ?? "")}"#
+        let text = #"{"version": "0.40.0", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []\#(addons.map { #", "addons": \#($0)"# } ?? "")}"#
         return try NasbyClient.decode(Data(text.utf8))
     }
 
@@ -193,7 +193,8 @@ final class FilesMoreTests: XCTestCase {
     func testAnAddonIsOfferedOnlyWhereItIsOnAndToWhomItIsFor() throws {
         let bill = Item(id: 1, path: "a.pdf", name: "a.pdf", kind: "pdf", docType: "invoice", amount: 20)
         let both = #"[{"id": "household"}, {"id": "business"}]"#
-        let owner = #"{"name": "", "role": "owner", "owner": true}"#, editor = #"{"name": "Ann", "role": "editor", "owner": false}"#
+        let owner = #"{"name": "", "role": "owner", "owner": true}"#
+        let editor = #"{"name": "Ann", "role": "editor", "owner": false, "rights": ["add", "organize", "delete", "share", "ask", "addons"]}"#
         XCTAssertEqual(ItemPieces.errands(for: bill, with: try config(both, me: owner)), [.invoice, .inventory])
         XCTAssertEqual(ItemPieces.errands(for: bill, with: try config(both, me: editor)), [.inventory])
         XCTAssertEqual(ItemPieces.errands(for: bill, with: try config(both, me: #"{"name": "Bo", "role": "viewer", "owner": false}"#)), [])
@@ -489,16 +490,16 @@ final class FilesMoreTests: XCTestCase {
     private static let mira = #""name": "Mira", "role": "viewer", "owner": false, "folders": ["Kids", "Family/Garden"], "home": "Users/mira""#
     private static let miras = #"["Kids", "Kids/Homework", "Kids/Homework/Math"]"#
 
-    /// She's signed in to a NAS with switches, or without `rights` to one from before there were any. At the top it lists only the way down
-    /// for her, and doesn't say of those folders whether they're locked.
-    private func kept(_ rights: String?, folders: (status: Int, text: String) = (200, miras)) async -> Session {
+    /// She's signed in, with these switches. At the top the NAS lists only the way down for her, and doesn't say of those folders
+    /// whether they're locked.
+    private func kept(_ rights: String, folders: (status: Int, text: String) = (200, miras)) async -> Session {
         await signedIn(mira: Self.mira, rights, lists: ["Family", "Kids", "Users"], locked: nil, folders: folders)
     }
 
-    private func signedIn(mira: String, _ rights: String?, lists: [String], locked: Bool?, folders: (status: Int, text: String) = (200, "[]")) async -> Session {
-        let me = "{\(mira)\(rights.map { #", "rights": \#($0)"# } ?? "")}", version = rights == nil ? "0.26.0" : "0.27.0"
+    private func signedIn(mira: String, _ rights: String, lists: [String], locked: Bool?, folders: (status: Int, text: String) = (200, "[]")) async -> Session {
+        let me = #"{\#(mira), "rights": \#(rights)}"#
         let all = lists.map { #"{"name": "\#($0)", "files": 3, "bytes": 1000\#(locked.map { #", "locked": \#($0)"# } ?? "")}"# }.joined(separator: ", ")
-        let session = session(["/api/config": (200, #"{"version": "\#(version)", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#),
+        let session = session(["/api/config": (200, #"{"version": "0.40.0", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#),
                                "/api/browse": (200, #"{"path": "", "folders": [\#(all)], "files": []}"#), "/api/folders": folders])
         await session.refreshConfig()
         return session
@@ -506,31 +507,29 @@ final class FilesMoreTests: XCTestCase {
 
     private func fields(_ view: UIView) -> [UITextField] { (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(fields) }
 
-    /// "Find a folder" looks inside the folders that somebody is kept to as well. An older NAS has no list for them, and isn't asked for one.
+    /// "Find a folder" looks inside the folders that somebody is kept to as well.
     func testFindAFolderLooksInsideTheOnesAnAccountIsKeptTo() async throws {
-        for (rights, found) in [(#"["add", "organize"]"#, 2), (nil, 1)] {
-            let session = await kept(rights)
-            let window = try show(UIHostingController(rootView: FolderPicker(title: "Move to") { _ in }.environment(session)))
-            window.makeKey()
-            // On a wide page the rows stand in two lists beside each other
-            func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
-            func rows() -> Int { lists(window).flatMap { list in (0..<list.numberOfSections).map(list.numberOfItems) }.reduce(0, +) }
-            await until { rows() == 3 && !self.fields(window).isEmpty }
-            let field = try XCTUnwrap(fields(window).first)
-            XCTAssertTrue(field.becomeFirstResponder())
-            field.insertText("homework")
-            for _ in 0..<60 where rows() != found { try await Task.sleep(for: .milliseconds(50)) }
-            // Homework and what's in it, or the one row that says nothing was found
-            XCTAssertEqual(rows(), found, rights ?? "without switches")
-            try await Task.sleep(for: .milliseconds(200))
-            XCTAssertEqual(Scripted.asked.value.contains("/api/folders"), rights != nil)
-        }
+        let session = await kept(#"["add", "organize"]"#)
+        let window = try show(UIHostingController(rootView: FolderPicker(title: "Move to") { _ in }.environment(session)))
+        window.makeKey()
+        // On a wide page the rows stand in two lists beside each other
+        func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
+        func rows() -> Int { lists(window).flatMap { list in (0..<list.numberOfSections).map(list.numberOfItems) }.reduce(0, +) }
+        await until { rows() == 3 && !self.fields(window).isEmpty }
+        let field = try XCTUnwrap(fields(window).first)
+        XCTAssertTrue(field.becomeFirstResponder())
+        field.insertText("homework")
+        for _ in 0..<60 where rows() != 2 { try await Task.sleep(for: .milliseconds(50)) }
+        // Homework and what's in it
+        XCTAssertEqual(rows(), 2)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(Scripted.asked.value.contains("/api/folders"))
     }
 
     /// Its own folders come first, and each is there once, byte for byte. The NAS's list leaves some of them out, and has others twice.
     func testTheFoldersToFindOneAmong() async throws {
         let split = "Bu\u{308}cher", whole = "B\u{FC}cher", list = #"["Kids", "\#(whole)", "\#(split)", "Kids/Homework"]"#
-        func found(_ rights: String?, _ change: (inout Me) -> Void = { _ in }) async throws -> [String] {
+        func found(_ rights: String, _ change: (inout Me) -> Void = { _ in }) async throws -> [String] {
             let session = await kept(rights, folders: (200, list))
             var me = try XCTUnwrap(session.config?.me)
             change(&me)
@@ -538,32 +537,26 @@ final class FilesMoreTests: XCTestCase {
         }
         var all = try await found(#"["add"]"#) { $0.folders = ["Kids", "Family/Garden", split] }
         XCTAssertEqual(all.map(\.onDisk), ["Kids", "Family/Garden", split, "Users/mira", whole, "Kids/Homework"].map(\.onDisk))
-        all = try await found(nil)
-        XCTAssertEqual(all, ["Kids", "Family/Garden", "Users/mira"])
-        // Whoever has it all goes by the NAS's list, on either NAS
-        for rights in [#"["add"]"#, nil] {
-            all = try await found(rights) { $0.folders = [] }
-            XCTAssertEqual(all.map(\.onDisk), ["Kids", whole, split, "Kids/Homework"].map(\.onDisk))
-        }
+        // Whoever has it all goes by the NAS's list
+        all = try await found(#"["add"]"#) { $0.folders = [] }
+        XCTAssertEqual(all.map(\.onDisk), ["Kids", whole, split, "Kids/Homework"].map(\.onDisk))
     }
 
     /// What's in the private folder isn't in that list either, so for them it isn't said that all is looked through.
     func testWhatIsSaidWhereNoFolderIsFound() async throws {
         let usual = "Nasby looks through folders up to four deep. Walk down to one that's deeper."
-        for (rights, words) in [(#"["add"]"#, "Not every folder is found this way. Walk down to one that isn't here."), (nil, usual)] {
-            var me = await kept(rights).config?.me
-            XCTAssertEqual(FolderPicker.elsewhere(for: me), words)
-            me?.folders = []
-            XCTAssertEqual(FolderPicker.elsewhere(for: me), usual)
-        }
+        var me = await kept(#"["add"]"#).config?.me
+        XCTAssertEqual(FolderPicker.elsewhere(for: me), "Not every folder is found this way. Walk down to one that isn't here.")
+        me?.folders = []
+        XCTAssertEqual(FolderPicker.elsewhere(for: me), usual)
         XCTAssertEqual(FolderPicker.elsewhere(for: nil), usual)
     }
 
     /// The search's filters go by the same folders, and by the account's own ones where the NAS has no answer.
     func testTheFiltersKnowTheFoldersInsideTheOnesAnAccountIsKeptTo() async throws {
         let on = #"["add", "organize"]"#, sent = "kids/homework"
-        for (rights, status, typed, meant) in [(on, 200, sent, "Kids/Homework"), (on, 500, "kids", "Kids"), (nil, 200, "kids", "Kids"), (nil, 200, sent, sent)] {
-            let session = await kept(rights, folders: (status, Self.miras))
+        for (status, typed, meant) in [(200, sent, "Kids/Homework"), (500, "kids", "Kids")] {
+            let session = await kept(on, folders: (status, Self.miras))
             var asked: FullSearch?
             let sheet = SearchFiltersSheet(FullSearch(), facets: nil, ways: SearchWays(sort: .relevance, limit: 50, exact: false)) { asked = $0 }
             let window = try show(UIHostingController(rootView: sheet.environment(session)))
@@ -582,9 +575,9 @@ final class FilesMoreTests: XCTestCase {
                 let done = try XCTUnwrap(bar(window.rootViewController)?.trailingItemGroups.flatMap(\.barButtonItems).first)
                 if let action = done.primaryAction { action.performWithSender(nil, target: nil) } else { _ = UIApplication.shared.sendAction(try XCTUnwrap(done.action), to: done.target, from: done, for: nil) }
             }
-            XCTAssertEqual(asked?.folder, meant, rights ?? "without switches")
+            XCTAssertEqual(asked?.folder, meant, typed)
             try await Task.sleep(for: .milliseconds(200))
-            XCTAssertEqual(Scripted.asked.value.contains("/api/folders"), rights != nil)
+            XCTAssertTrue(Scripted.asked.value.contains("/api/folders"))
         }
     }
 
@@ -628,18 +621,16 @@ final class FilesMoreTests: XCTestCase {
         XCTAssertEqual(there, [Array(whole.dropFirst())], "Kids alone has a menu, the others are the way down")
         there = try await menus(at: "Kids", for: await signedIn(mira: Self.mira, on, lists: ["Homework"], locked: false))
         XCTAssertEqual(there, [whole])
-        there = try await menus(for: await kept(nil))
-        XCTAssertEqual(there, [["Share folder"]], "An older NAS lets her do nothing else")
     }
 
     /// Everybody's private folders can be in a folder of the house, here in Family. Nobody but whoever runs Nasby gives that one another name
-    /// or place, deletes or shares it. An older NAS says so itself, as it did.
+    /// or place, deletes or shares it.
     func testTheFolderWithEverybodysPrivateOnesStaysAsItIs() async throws {
         let mira = #""name": "Mira", "role": "editor", "owner": false, "folders": [], "home": "Family/Users/mira""#
         let on = #"["add", "organize", "delete", "share"]"#
-        for (who, rights, offered) in [(mira, on, 1), (mira + #", "admin": true"#, on, 2), (mira, nil, 2)] {
+        for (who, rights, offered) in [(mira, on, 1), (mira + #", "admin": true"#, on, 2)] {
             let there = try await menus(for: await signedIn(mira: who, rights, lists: ["Fam", "Family"], locked: false))
-            XCTAssertEqual(there.map { $0.filter(whole.contains) }, Array(repeating: whole, count: offered), "\(who) \(rights ?? "without switches")")
+            XCTAssertEqual(there.map { $0.filter(whole.contains) }, Array(repeating: whole, count: offered), "\(who) \(rights)")
         }
     }
 

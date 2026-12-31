@@ -18,8 +18,6 @@ struct PhotoAlbumsView: View {
     @State private var made: FileAlbum?
     @State private var said: Said?
     @State private var problem: String?
-    /// How many times the list has been read: see `AlbumCover`.
-    @State private var round = 0
     @State private var asking = Round()
 
     private static let about = "Pick photos and files for an album in Photos or Browse (Select, then Album), or make a smart album: a search that keeps itself up to date (“receipts this year”, “Anna at the beach”). \(ThisDevice.Hold) an album to share it with the other accounts on this NAS."
@@ -114,7 +112,7 @@ struct PhotoAlbumsView: View {
         let large = typeSize.isAccessibilitySize
         return NavigationLink(value: album) {
             VStack(alignment: .leading, spacing: 8) {
-                AlbumCover(album: album, round: round)
+                AlbumCover(album: album)
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line.opacity(0.7)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -175,7 +173,6 @@ struct PhotoAlbumsView: View {
 
     private func load() async {
         await session.load($albums, round: $asking) { try await $0.photoAlbums() }
-        round += 1
     }
 }
 
@@ -389,7 +386,7 @@ struct PhotoAlbumView: View {
                 }
             }
             if page.album.mine, let with = page.sharedWith?.map(\.name) ?? album.sharedWith, !with.isEmpty {
-                Text("Shared with \(with.joined(separator: ", ")).\(page.album.takesFiles && page.album.othersAdd == true ? " They can \(FilesExtra.othersMay(on: session.config))." : "")")
+                Text("Shared with \(with.joined(separator: ", ")).\(page.album.takesFiles && page.album.othersAdd == true ? " They can \(FilesExtra.othersMay)." : "")")
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
             }

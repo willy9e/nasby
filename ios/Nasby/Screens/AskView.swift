@@ -34,12 +34,10 @@ struct AskView: View {
     }
 
     private var me: Me? { session.config?.me }
-    /// Why this account can't ask, if it can't: it takes the switch. Without switches the NAS takes no questions
-    /// from an account kept to some folders.
+    /// Why this account can't ask, if it can't: it takes the switch.
     nonisolated static func shut(to me: Me?) -> String? {
         guard let me, !me.may(.ask) else { return nil }
-        return me.hasSwitches ? "Your account can't ask about the files on this NAS."
-            : "It answers from all the files on the NAS, and this account is kept to some of its folders."
+        return "Your account can't ask about the files on this NAS."
     }
     private var shut: String? { Self.shut(to: me) }
     private var who: Asking.Owner {
@@ -73,8 +71,7 @@ struct AskView: View {
                         .accessibilityIdentifier("askNew")
                     Menu("More", systemImage: "ellipsis.circle") {
                         folderChoices
-                        // An older NAS keeps no options
-                        if session.config?.ui != nil {
+                        if session.config != nil {
                             Section {
                                 Button("Options…", systemImage: "slider.horizontal.3") { router?.push(.options("ask")) }.accessibilityIdentifier("askOptions")
                             }
@@ -229,7 +226,7 @@ struct AskView: View {
 
     /// The web's words for a page with nothing on it yet, and its examples, each a tap from being asked.
     private var welcome: some View {
-        let examples = Asking.examples.filter { (mayChange || !$0.changes) && $0.since.map { session.config?.isAtLeast($0) == true } ?? true }
+        let examples = Asking.examples.filter { mayChange || !$0.changes }
         return VStack(spacing: 14) {
             EmptyNote(icon: "questionmark.bubble", title: "Ask your files",
                         text: "Answers come only from your own indexed files, with links to the sources.")
@@ -274,7 +271,7 @@ struct AskView: View {
                 empty("Ask needs the AI add-on",
                       "It answers questions from your own files, with links to them. "
                           + (me?.runsIt == true ? "It runs on this NAS or on another computer on your network. You add it in Settings, NAS settings, Add-ons."
-                             : "\(me?.hasSwitches == true ? session.whoRuns.atStart : "The owner of this NAS") can add it."))
+                             : "\(session.whoRuns.atStart) can add it."))
                 if me?.runsIt == true {
                     PageLink { AddonsView() } label: { Text("Open Add-ons") }
                         .buttonStyle(.primary)

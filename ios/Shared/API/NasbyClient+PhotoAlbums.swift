@@ -50,7 +50,7 @@ struct AlbumRule: Equatable, Sendable {
 
     /// The NAS's word for "no category".
     static let uncategorized = "__none__"
-    /// How much the NAS keeps of each part. An older one cuts the rest off without a word.
+    /// How much the NAS keeps of each part.
     static let most = 200
 
     init() {}
@@ -117,13 +117,6 @@ struct AlbumRule: Equatable, Sendable {
         return sizes.contains(nil) || (sizes.count == 2 && (sizes[0] ?? 0) > (sizes[1] ?? 0))
     }
 
-    /// An album with this rule that the NAS has as `kept` holds files of any size. One from before albums went by
-    /// size drops it without a word.
-    func lostSize(in kept: [String: String]) -> Bool {
-        let now = AlbumRule(kept)
-        return (!atLeast.isEmpty && now.atLeast.isEmpty) || (!atMost.isEmpty && now.atMost.isEmpty)
-    }
-
     /// More in one part than the NAS keeps.
     var isTooLong: Bool { sent.values.contains { $0.unicodeScalars.count > Self.most } }
     /// It ends before it begins, so nothing could ever match.
@@ -156,12 +149,9 @@ extension NasbyClient {
         try await act("/api/albums/\(album)", method: "PUT", ["cover": item.map(J.i) ?? .null])
     }
 
-    /// Takes files out of an album. A picture that was chosen as its cover goes from there too: an older NAS
-    /// would keep it on the front of an album it isn't in any more.
-    func takeOut(_ items: [Int], of album: Int, cover: Int?) async throws {
-        var body: [String: J] = ["remove": .ints(items)]
-        if let cover, items.contains(cover) { body["cover"] = .null }
-        try await act("/api/albums/\(album)", method: "PUT", .o(body))
+    /// Takes files out of an album. A picture that was chosen as its cover goes from there too.
+    func takeOut(_ items: [Int], of album: Int) async throws {
+        try await act("/api/albums/\(album)", method: "PUT", ["remove": .ints(items)])
     }
 
     /// An album without what's in it: its name, whose it is and who it's shared with.

@@ -81,7 +81,7 @@ final class SmartFeaturesTests: XCTestCase {
     private typealias Reply = (status: Int, body: String)
 
     private static func said(_ body: String) -> Reply { (200, body) }
-    /// What FastAPI says at an address it doesn't know: an older Nasby, which hasn't got the route.
+    /// What FastAPI says at an address it doesn't know.
     private static let notFound: Reply = (404, #"{"detail": "Not Found"}"#)
     /// What the NAS says to an account that isn't the owner's (the Guard in app/nasby/api.py).
     private static let notTheOwner: Reply = (403, #"{"detail": "Your account can't do that. Ask the owner."}"#)
@@ -118,7 +118,7 @@ final class SmartFeaturesTests: XCTestCase {
 
     /// The web turns one off by its setting, and sends that setting alone: the others stay as they are.
     func testTurningOffSendsTheOneSetting() async throws {
-        let client = nas { _ in (200, #"{"values": {"meaning_search": false}, "version": "0.24.0"}"#) }
+        let client = nas { _ in (200, #"{"values": {"meaning_search": false}, "version": "0.40.0"}"#) }
         try await client.turnOff(.meaning)
         try await client.turnOff(.pictures)
         XCTAssertEqual(Told.asked.value, ["PUT /api/settings", "PUT /api/settings"])
@@ -162,10 +162,10 @@ final class SmartFeaturesTests: XCTestCase {
     func testAButtonThatFailsSaysWhy() async {
         let session = Session(signedInTo: nas { path in
             switch path {
-            case "/api/health": (200, #"{"ok": true, "version": "0.24.0"}"#)
+            case "/api/health": (200, #"{"ok": true, "version": "0.40.0"}"#)
             case "/api/meaning/setup": (403, #"{"detail": "Only the owner can turn this on"}"#)
             case "/api/pictures/setup": nil
-            case "/api/settings": (200, #"{"values": {}, "version": "0.24.0"}"#)
+            case "/api/settings": (200, #"{"values": {}, "version": "0.40.0"}"#)
             default: (500, "")
             }
         })
@@ -190,7 +190,7 @@ final class SmartFeaturesTests: XCTestCase {
             }
         }
         let page = try await both(of: client)
-        // Photo search works, so it's asked about the graphics chip too. This NAS hasn't got that yet
+        // Photo search works, so it's asked about the graphics chip too. No word of one
         XCTAssertEqual(Told.asked.value.sorted(), ["GET /api/meaning", "GET /api/pictures", "GET /api/pictures/chip"])
         XCTAssertNil(page.chip)
         XCTAssertEqual(page.meaning, .said(state(on: true, ready: false)))
@@ -202,22 +202,6 @@ final class SmartFeaturesTests: XCTestCase {
         XCTAssertEqual(SmartFeaturesView.turnOn(meaning), "Turn on (131.2\u{00A0}MB)")
         XCTAssertEqual(SmartFeaturesView.chip(for: pictures), "On")
         XCTAssertNil(SmartFeaturesView.pace(page), "Nothing is on its way")
-    }
-
-    /// An older Nasby has photo search and not yet search by meaning, or neither: that's said on
-    /// the card, and isn't a page that failed.
-    func testAnOlderNASSaysWhatItHasntGot() async throws {
-        let half = nas { $0 == "/api/pictures" ? Self.said(Self.reply(bytes: Self.picturesBytes)) : Self.notFound }
-        var page = try await both(of: half)
-        XCTAssertEqual(page.meaning, .missing)
-        XCTAssertEqual(page.pictures, .said(state(bytes: Self.picturesBytes)))
-        XCTAssertTrue(SmartFeaturesView.runsIt(nil, page), "A NAS that hasn't got it says nothing of whose account this is")
-
-        let neither = nas { _ in Self.notFound }
-        page = try await both(of: neither)
-        XCTAssertEqual(page, SmartFeaturesView.Both(meaning: .missing, pictures: .missing))
-        XCTAssertNil(SmartFeaturesView.pace(page))
-        XCTAssertEqual(SmartFeaturesView.note(for: page.meaning, runsIt: true), "Your Nasby doesn't have this yet. It comes with an update.")
     }
 
     /// The NAS tells only the owner about search by meaning, and an account kept to some folders
@@ -277,7 +261,7 @@ final class SmartFeaturesTests: XCTestCase {
             XCTAssertEqual(error as? APIError, .unreachable("Nasby didn't answer at that address."))
         }
         // The same with a page from before, which then stays as it is
-        let before = SmartFeaturesView.Both(meaning: .said(state(on: true, ready: true)), pictures: .missing)
+        let before = SmartFeaturesView.Both(meaning: .said(state(on: true, ready: true)), pictures: .refused)
         do {
             _ = try await both(of: quiet, over: before)
             XCTFail("The app should hear that the NAS is quiet")
@@ -295,7 +279,7 @@ final class SmartFeaturesTests: XCTestCase {
         // With a page from before, that one stays, marked as old
         let kept = try? await both(of: broken, over: before)
         XCTAssertEqual(kept?.meaning, before.meaning)
-        XCTAssertEqual(kept?.pictures, .missing)
+        XCTAssertEqual(kept?.pictures, .refused)
         XCTAssertEqual(kept?.behind, Set(SmartFeature.allCases))
     }
 
@@ -408,11 +392,10 @@ final class SmartFeaturesTests: XCTestCase {
         XCTAssertNil(SmartFeaturesView.note(for: .said(going), runsIt: false), "The bar says it's on its way")
         // When the NAS said nothing of it, whoever asks
         for owner in [true, false] {
-            XCTAssertEqual(SmartFeaturesView.note(for: .missing, runsIt: owner), "Your Nasby doesn't have this yet. It comes with an update.")
             XCTAssertEqual(SmartFeaturesView.note(for: .refused, runsIt: owner), "This account can't see whether it's on. The owner can.")
             XCTAssertEqual(SmartFeaturesView.note(for: .unread, runsIt: owner), "Couldn't be read just now. \(ThisDevice.PullDown) to try again.")
         }
-        XCTAssertEqual(SmartFeaturesView.ownersWords(), "Smart features are the owner's to turn on and off.")
+        XCTAssertEqual(SmartFeaturesView.ownersWords(), "Smart features are for the owner to turn on and off.")
         XCTAssertTrue(SmartFeaturesView.behindWords.hasPrefix("Couldn't be read just now: this is from before."))
     }
 
@@ -426,10 +409,10 @@ final class SmartFeaturesTests: XCTestCase {
         let going = SmartFeaturesView.Heard.said(state(downloading: true, percent: 5)), learning = SmartFeaturesView.Heard.said(state(on: true, ready: true, left: 80))
         XCTAssertNil(pace(off, off))
         XCTAssertNil(pace(done, off))
-        XCTAssertNil(pace(.missing, .refused))
+        XCTAssertNil(pace(.unread, .refused))
         XCTAssertNil(pace(.unread, done))
         XCTAssertEqual(pace(going, off), 2)
-        XCTAssertEqual(pace(.missing, going), 2)
+        XCTAssertEqual(pace(.refused, going), 2)
         XCTAssertEqual(pace(learning, going), 2, "The download is what's waited for")
         XCTAssertEqual(pace(learning, done), 30)
         XCTAssertEqual(pace(off, learning), 30)

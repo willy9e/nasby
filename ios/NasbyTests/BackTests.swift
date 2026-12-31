@@ -54,32 +54,6 @@ final class BackTests: XCTestCase {
         }
     }
 
-    /// An account's own page has a button to save. Changed and not saved, it's left by a Cancel that asks; and what was typed is
-    /// still there after its options have been looked at.
-    func testAChangedAccountIsNotLeftWithoutAsking() async throws {
-        func field(_ view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap(field).first }
-        let page = AccountEditor(account: Account(id: 7, name: "Ann", role: "viewer")) {}.environment(Session())
-        for inTheRow in [false, true] {
-            try await stack(page, inTheRow: inTheRow) { stack, row in
-                let view = try XCTUnwrap(stack.topViewController?.view), item = try XCTUnwrap(stack.topViewController).navigationItem
-                for _ in 0..<40 where field(view)?.text != "Ann" { try await Task.sleep(for: .milliseconds(100)) }
-                let name = try XCTUnwrap(field(view))
-                XCTAssertEqual(name.text, "Ann")
-                XCTAssertFalse(row.hidesBack, "nothing to lose yet")
-                XCTAssertTrue(name.becomeFirstResponder())
-                name.insertText("a")
-                for _ in 0..<40 where !row.hidesBack { try await Task.sleep(for: .milliseconds(100)) }
-                XCTAssertTrue(row.hidesBack, "“Anna” isn't saved")
-                XCTAssertTrue(item.hidesBackButton)
-                XCTAssertFalse(self.isLed(stack).contains(true), "nor a swipe")
-                XCTAssertEqual(item.leadingItemGroups.flatMap(\.barButtonItems).count, 1, "Cancel stands there")
-                name.deleteBackward()
-                for _ in 0..<40 where row.hidesBack { try await Task.sleep(for: .milliseconds(100)) }
-                XCTAssertFalse(row.hidesBack, "it's as it was")
-            }
-        }
-    }
-
     /// Signed in to a NAS with switches, as the owner, and what's filled in about one of the others.
     private func somebody() async -> (session: Session, form: AccountForm) {
         FakeNAS.there.value = ["http://home.lan": .init(people: ["abc": FakeNAS.sam], accounts: #"""

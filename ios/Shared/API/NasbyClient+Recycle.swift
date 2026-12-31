@@ -1,8 +1,8 @@
 import Foundation
 
 /// The NAS's own recycle folders: where what's deleted over the network, or in the NAS's file app, can wait and still
-/// take space. Nasby finds and measures them as it measures the volume (Analytics), and shows them to whoever runs it,
-/// from 0.26.0 on. It changes nothing in there.
+/// take space. Nasby finds and measures them as it measures the volume (Analytics), and shows them to whoever runs it.
+/// It changes nothing in there.
 enum Recycle {
     /// A file in a recycle folder, by its path inside that folder.
     struct File: Decodable, Sendable, Hashable, Identifiable {
@@ -72,7 +72,7 @@ enum Recycle {
         var more: Int?
     }
 
-    static func isThere(on nas: ServerConfig?) -> Bool { nas?.me.runsIt == true && nas?.isAtLeast("0.26.0") == true }
+    static func isThere(on nas: ServerConfig?) -> Bool { nas?.me.runsIt == true }
 }
 
 extension NasbyClient {

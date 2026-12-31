@@ -20,8 +20,6 @@ enum Level: String, CaseIterable, Codable, Sendable {
 }
 
 extension Me {
-    /// A NAS from before there were switches sends none, and goes by two roles.
-    var hasSwitches: Bool { rights != nil }
     /// The owner, and an Admin.
     var runsIt: Bool { admin ?? owner }
     /// Kept to some folders: the NAS answers such an account only about its files, albums and the library.
@@ -29,11 +27,10 @@ extension Me {
 
     /// Whether the account may do this: to these files or folders, or without any, at all. In its own private
     /// folder everything goes, and what somebody shared from theirs is for looking at. For something that's to
-    /// be put into a folder, give the folder. Without switches the paths make no difference.
+    /// be put into a folder, give the folder.
     func may(_ right: Right, at paths: [String] = []) -> Bool {
         if runsIt { return true }
-        guard let rights else { return !isLimited && (role == "editor" || right == .ask || right == .addons) }
-        let on = rights.contains(right.rawValue)
+        let on = rights?.contains(right.rawValue) == true
         if paths.isEmpty { return on }
         let homes = homes
         return paths.allSatisfy { Self.path($0, isIn: home) || (on && !Self.path($0, isIn: homes)) }
@@ -62,9 +59,9 @@ extension Me {
     /// Whether an account that's kept to some folders has this in one of them. Any other has it all.
     func isAmongItsFolders(_ path: String) -> Bool { !isLimited || itsFolders.contains { Self.path(path, isIn: $0) } }
 
-    /// Who can do what this account can't, for a sentence that sends somebody there. With switches there may be Admins
-    /// too. What an Admin can't do is the owner's.
-    static func whoRuns(for me: Me?) -> String { me.map { $0.hasSwitches && !$0.runsIt } == true ? "whoever runs Nasby" : "the owner" }
+    /// Who can do what this account can't, for a sentence that sends somebody there. There may be Admins besides the
+    /// owner. What an Admin can't do is the owner's.
+    static func whoRuns(for me: Me?) -> String { me.map { !$0.runsIt } == true ? "whoever runs Nasby" : "the owner" }
 
     // ---------------------------------------------------------------- what takes more than one switch, or another
 
@@ -72,15 +69,15 @@ extension Me {
     func maySomewhere(_ right: Right) -> Bool { may(right) || home.map { may(right, at: [$0]) } == true }
 
     /// Renaming or moving a folder (`organize`), or putting it in the Trash (`delete`). One's own private folder stays
-    /// where it is, whoever asks. A NAS without switches says that itself.
+    /// where it is, whoever asks.
     func mayTakeFolder(_ path: String, _ right: Right) -> Bool {
-        may(right, at: [path]) && !(hasSwitches && path.onDisk == home?.onDisk) && !hasTheHomes(path)
+        may(right, at: [path]) && path.onDisk != home?.onDisk && !hasTheHomes(path)
     }
 
     /// Whether everybody's private folders are in this folder. They'd go along with it, so what's done with all that's in one is for
     /// whoever runs Nasby then (accounts.check_whole): its name and place, the Trash, a link to it and sharing it. Things are put into
-    /// it as into any other. A NAS without switches says this itself too.
-    private func hasTheHomes(_ path: String) -> Bool { hasSwitches && !runsIt && homes.map { Self.path($0, isIn: path) } == true }
+    /// it as into any other.
+    private func hasTheHomes(_ path: String) -> Bool { !runsIt && homes.map { Self.path($0, isIn: path) } == true }
 
     /// Whether a folder has to go on being called what it is: one that an account is kept to, or that was shared with such an account.
     /// Under another name it wouldn't be the account's any more, so the NAS says no (files._not_ours). It lists those as it does the
@@ -96,9 +93,8 @@ extension Me {
     func mayGetFiles(in folder: String) -> Bool { may(.share) && may(.share, at: [folder]) && may(.add, at: [folder]) }
 
     /// Sharing files or folders with other accounts. Again not what was only shared with this one.
-    /// On a NAS without switches every account may.
     func mayGive(_ paths: [String]) -> Bool {
-        !hasSwitches || (may(.share, at: paths) && paths.allSatisfy { isAmongItsFolders($0) && !hasTheHomes($0) })
+        may(.share, at: paths) && paths.allSatisfy { isAmongItsFolders($0) && !hasTheHomes($0) }
     }
 
     /// Sharing an album that these files are in, or putting them in one that's shared. What was only shared with this

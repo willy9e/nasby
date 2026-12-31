@@ -44,10 +44,10 @@ final class OptionsTests: XCTestCase {
         private func answer(_ url: URL) -> (Int, String) {
             func text(_ v: some Encodable) -> String { String(decoding: (try? JSONEncoder().encode(v)) ?? Data(), as: UTF8.self) }
             switch (request.httpMethod ?? "GET", url.path) {
-            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.23.4"}"#)
+            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.40.0"}"#)
             case ("GET", "/api/config"):
                 let desk = Self.desk.value
-                return (200, #"{"version": "0.23.4", "me": {"name": "\#(desk.me)", "role": "editor", "owner": false}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": \#(text(desk.prefs)), "ui_locked": \#(text(desk.locked))}"#)
+                return (200, #"{"version": "0.40.0", "me": {"name": "\#(desk.me)", "role": "editor", "owner": false}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": \#(text(desk.prefs)), "ui_locked": \#(text(desk.locked))}"#)
             case ("PUT", "/api/prefs"):
                 let stream = request.httpBodyStream
                 stream?.open()
@@ -343,9 +343,7 @@ extension ServerTests {
     /// The list in the app is the NAS's own (prefs.py, SPEC): every option, and what each is at first.
     func testOptionsAreTheNASs() async throws {
         let reply = try await client().options()
-        // An older NAS lacks the ones that came after it, and the app doesn't offer them there
-        let version = try await client().config(), later = Set(Options.sections.flatMap(\.fields).filter { $0.since.map { !version.isAtLeast($0) } ?? false }.map(\.key))
-        let theirs = try XCTUnwrap(reply.defaults), ours = Options.usual(on: version).filter { !later.contains($0.key) }
+        let theirs = try XCTUnwrap(reply.defaults), ours = Options.usual
         XCTAssertEqual(Set(theirs.keys).subtracting(ours.keys), [], "New on the NAS")
         XCTAssertEqual(Set(ours.keys).subtracting(theirs.keys), [], "Not on the NAS")
         for (key, value) in ours { XCTAssertEqual(theirs[key], value, key) }

@@ -2,7 +2,7 @@ import XCTest
 @testable import Nasby
 
 /// What the app does with what a newer Nasby can do: a sender's own key with an upload, a folder that
-/// isn't made inside one that's gone, and saving over a file. An older NAS is asked for nothing it lacks.
+/// isn't made inside one that's gone, and saving over a file.
 @MainActor
 final class NewAbilitiesTests: XCTestCase {
     struct Asked: Sendable {
@@ -32,7 +32,7 @@ final class NewAbilitiesTests: XCTestCase {
             }
             let asked = Asked(what: "\(request.httpMethod ?? "GET") \(url.path)", url: url, body: body)
             Self.asked.value.append(asked)
-            let (status, text) = asked.what == "GET /api/health" ? (200, #"{"ok": true, "version": "0.29.1"}"#) : Self.says.value(asked)
+            let (status, text) = asked.what == "GET /api/health" ? (200, #"{"ok": true, "version": "0.40.0"}"#) : Self.says.value(asked)
             guard let http = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }
             client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(text.utf8))
@@ -144,8 +144,8 @@ extension NewAbilitiesTests {
         XCTAssertFalse(me(["add", "delete"]).filesPowers(file: "House/a.pdf", savesOver: true).contains(.allowsWriting))
     }
 
-    func testOnlyANewerNASIsTakenToSaveOver() async throws {
-        for (status, saves) in [(404, false), (405, false), (403, false), (422, true)] {
+    func testOnlyAnAccountThatMayIsTakenToSaveOver() async throws {
+        for (status, saves) in [(403, false), (422, true)] {
             let answer = try await nas { _ in (status, #"{"detail": "No"}"#) }.savesOver()
             XCTAssertEqual(answer, saves, "\(status)")
         }

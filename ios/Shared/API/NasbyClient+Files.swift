@@ -158,7 +158,7 @@ enum FilesExtra {
     struct SharedLinkMade: Decodable, Sendable, Equatable {
         var url: String
         var expiresAt: Date?
-        /// Who can open it: "public" or "private". Nil from a NAS before 0.34.0.
+        /// Who can open it: "public" or "private".
         var reach: String?
     }
 
@@ -285,7 +285,7 @@ extension NasbyClient {
     enum Way { case open, locked, missing }
 
     /// What the NAS says of a folder when something is to go into it. Browse tells only the owner of a locked one: for anybody
-    /// else it isn't there. Nothing is moved, though versions up to 0.26.0 write that down, and look through their folders again.
+    /// else it isn't there. Nothing is moved.
     func way(into folder: String) async throws -> Way {
         do {
             try await act("/api/fs/move", ["item_ids": [], "folders": [], "to": .s(folder)])
@@ -341,7 +341,7 @@ extension NasbyClient {
         return try await ask("/api/shares", .o(body))
     }
 
-    /// Who will be able to open a link. A NAS before 0.34.0 doesn't know the address.
+    /// Who will be able to open a link.
     func shareAddress() async throws -> FilesExtra.ShareAddress { try await get("/api/shares/address") }
 
     /// Tries the public address for real, which can take the NAS some seconds.

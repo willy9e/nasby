@@ -159,7 +159,7 @@ final class PhotosFixTests: XCTestCase {
         store.removePersistentDomain(forName: "photos-tests")
         let blurs = Session(defaults: store), shows = Session(signedInTo: nas { request in
             switch request.url?.path {
-            case "/api/health": (200, #"{"ok": true, "version": "0.27.0"}"#)
+            case "/api/health": (200, #"{"ok": true, "version": "0.40.0"}"#)
             case "/api/config": (200, Self.config(immich: false, #""photos.sensitive": "show""#))
             default: (404, #"{"detail": "Not Found"}"#)
             }
@@ -204,18 +204,16 @@ final class PhotosFixTests: XCTestCase {
         XCTAssertFalse(plain)
     }
 
-    /// The list of albums names a cover without saying what it is, also to an account that hides them.
-    func testACoverIsDrawnOnlyOnceTheNASHasSaidWhatItIs() {
-        XCTAssertEqual(AlbumCover.look(.show, asked: false, sensitive: nil), .picture)
+    /// A cover the NAS marked sensitive is blurred or left out, as the account chose, and so is one that
+    /// nothing was said about, unless the account shows them all.
+    func testACoverIsDrawnAsTheListSaysItIs() {
+        XCTAssertEqual(AlbumCover.look(.show, sensitive: nil), .picture)
         for mode in [SensitiveMode.blur, .hide] {
-            XCTAssertEqual(AlbumCover.look(mode, asked: false, sensitive: nil), .waiting)
-            // What was said is about the cover before this one
-            XCTAssertEqual(AlbumCover.look(mode, asked: false, sensitive: false), .waiting)
-            XCTAssertEqual(AlbumCover.look(mode, asked: true, sensitive: nil), .mark)
-            XCTAssertEqual(AlbumCover.look(mode, asked: true, sensitive: false), .picture)
+            XCTAssertEqual(AlbumCover.look(mode, sensitive: nil), .mark)
+            XCTAssertEqual(AlbumCover.look(mode, sensitive: false), .picture)
         }
-        XCTAssertEqual(AlbumCover.look(.blur, asked: true, sensitive: true), .blurred)
-        XCTAssertEqual(AlbumCover.look(.hide, asked: true, sensitive: true), .mark)
+        XCTAssertEqual(AlbumCover.look(.blur, sensitive: true), .blurred)
+        XCTAssertEqual(AlbumCover.look(.hide, sensitive: true), .mark)
     }
 
     /// Not every page is told which of its pictures are sensitive. Once an account hides them, none that
@@ -316,7 +314,7 @@ final class PhotosFixTests: XCTestCase {
         XCTAssertEqual(shots.first?.liveFile, 5)
         XCTAssertEqual(Told.asked.value, [1, 21, 41].map { "/api/photos/nas?page=\($0)&screenshots=1" })
 
-        // An older NAS, and any with photos on its first page: that page, and nothing more is asked
+        // With photos on its first page: that page, and nothing more is asked
         c = nas { _ in (200, #"{"items": [{"id": 4, "name": "a.jpg", "kind": "image", "path": "a.jpg"}], "next": 2}"#) }
         shots = await HomeView.photos(from: c, feed, orItsOwn: false)
         XCTAssertEqual(shots.map(\.id), ["n4"])

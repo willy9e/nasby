@@ -56,8 +56,8 @@ extension Filing {
         var filter: Filter
         /// The group's name as the NAS gave it: "" is the top folder. Nil is every group.
         var group: String?
-        /// The newest of them there was when they were counted. What has come in since isn't one of them. Nil
-        /// with a NAS that doesn't say (`SuggestionGroups.newest`): that one takes what's waiting when it's asked.
+        /// The newest of them there was when they were counted. What has come in since isn't one of them. Nil when
+        /// none was counted: then the NAS takes what's waiting when it's asked.
         var upto: Int?
         /// Only whole folders with "movie" or "show" in them, that were found elsewhere.
         var found: String?
@@ -174,9 +174,7 @@ extension String {
 
 extension TrashList {
     /// These are all there is. The NAS stops listing at five thousand.
-    var isWhole: Bool { more.map { $0 <= 0 } ?? (items.count < 5000) }
-    /// How many things are in it, as far as the NAS says.
-    var count: Int { total ?? items.count }
+    var isWhole: Bool { more <= 0 }
 }
 
 extension Tidy {
@@ -195,8 +193,7 @@ extension Tidy {
     struct Deleted: Decodable, Sendable, Equatable {
         var deleted: Int
         var bytes: Int64
-        /// Why others are still there: "path: why", for the first twenty of them. Nil when there are none, and
-        /// from a NAS before 0.27.0, which stops at the first and answers with that alone.
+        /// Why others are still there: "path: why", for the first twenty of them. Nil when there are none.
         var errors: [String]?
     }
 }
@@ -222,7 +219,7 @@ extension NasbyClient {
     }
 
     /// Approves or rejects ("approve", "reject") all of a lot, up to 5,000 of them: as it was counted, or,
-    /// with a NAS that can't tell, as it stands when it's asked. Each goes where Nasby suggested.
+    /// with no `upto`, as it stands when it's asked. Each goes where Nasby suggested.
     func bulk(_ action: String, lot: Filing.Lot) async throws -> BulkResult {
         try await ask("/api/suggestions/bulk", ["action": .s(action), "group": lot.body], within: Self.movingFiles)
     }
@@ -280,9 +277,8 @@ extension NasbyClient {
 
     // The Trash. Who may put something back goes by what it is, and deleting for good is for whoever runs Nasby.
 
-    /// Puts several things back where they were, and says how many it was. An older NAS stops
-    /// at the first one that isn't in the Trash any more, and says nothing of those it had put back
-    /// already: so it's asked what's there first, and only for that.
+    /// Puts several things back where they were, and says how many it was. What's in the Trash is asked
+    /// first, and only that is asked for: what has gone from it meanwhile is counted as that.
     func putBack(_ paths: [String]) async throws -> Tidy.Returned {
         let there = Set(try await trashList().items.map(\.path.onDisk))
         let left = paths.filter { there.contains($0.onDisk) }
@@ -312,7 +308,7 @@ extension NasbyClient {
     }
 
     /// Empties the Trash: everything `trash` lists is deleted for good, and nothing that came in since,
-    /// which whoever said yes hasn't seen there. Only when there may be more than it lists is it left
+    /// which whoever said yes hasn't seen there. Only when there's more than it lists is it left
     /// to the NAS to look.
     func empty(_ trash: TrashList) async throws -> Tidy.Deleted {
         if trash.isWhole { return try await deleteTrash(trash.items.map(\.path)) }

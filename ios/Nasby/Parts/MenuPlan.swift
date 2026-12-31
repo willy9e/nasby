@@ -51,7 +51,7 @@ enum MenuItem: Identifiable, Hashable, Sendable {
     /// All that an account can have in its Menu, those the owner locked off as well.
     static func all(for config: ServerConfig?, added: [WebPages.Entry]) -> [MenuItem] {
         Page.allCases.filter { $0 != .menu && $0 != .settings && $0.isThere(on: config) && $0.isOpen(to: config?.me) }.map(MenuItem.page)
-            + added.filter { !setUp.contains($0.route) && $0.isOpen(to: config?.me, on: config) }.map(MenuItem.addon)
+            + added.filter { !setUp.contains($0.route) && $0.isOpen(to: config?.me) }.map(MenuItem.addon)
     }
 }
 
@@ -262,9 +262,9 @@ struct MenuPlan: Equatable, Sendable {
     }
 
     /// What "Back to the usual menu" sets: the options it does in the web app, and no others.
-    static func usualMenu(on nas: ServerConfig?) -> [String: PrefValue] {
-        let keys = ["menu.order", "menu.hidden", "menu.group_of", "menu.groups", "menu.collapsed", "addons.group"] + WebMenu.merges(on: nas).map(\.key)
-        return Options.usual(on: nas).filter { keys.contains($0.key) }
+    static var usualMenu: [String: PrefValue] {
+        let keys = ["menu.order", "menu.hidden", "menu.group_of", "menu.groups", "menu.collapsed", "addons.group"] + WebMenu.merges.map(\.key)
+        return Options.usual.filter { keys.contains($0.key) }
     }
 }
 
@@ -301,7 +301,7 @@ enum WebMenu {
         for case .page(let page) in MenuItem.all(for: config, added: []) where !MenuPlan.onlyHere.contains(page.menuName) {
             titles[page.menuName] = title(of: page)
         }
-        for entry in added where !MenuItem.setUp.contains(entry.route) && entry.isOpen(to: me, on: config) { titles[entry.route] = entry.title }
+        for entry in added where !MenuItem.setUp.contains(entry.route) && entry.isOpen(to: me) { titles[entry.route] = entry.title }
         return MenuPlan.usual(added: added.map(\.route)).compactMap { name in titles[name].map { Options.Choice(name, $0) } }
     }
 
@@ -338,14 +338,12 @@ enum WebMenu {
         var names: [String]
     }
 
-    /// Trash goes with Clean up from the release with the tidier menus on. Before that it's with History.
-    static func merges(on nas: ServerConfig?) -> [Merge] {
-        let isTidy = nas?.isAtLeast(ServerConfig.tidyMenus) != false
-        return [
+    static var merges: [Merge] {
+        [
             Merge(key: "menu.merge_files", title: "Browse", names: ["browse", "shared", "offline"]),
             Merge(key: "menu.merge_photos", title: "Photos", names: ["photos", "videos", "map", "people", "albums"]),
-            Merge(key: "menu.merge_cleanup", title: "Clean up", names: ["dupes", "similar", "cleanup"] + (isTidy ? ["trash", "recycle"] : [])),
-            Merge(key: "menu.merge_history", title: "History", names: ["history", isTidy ? "changes" : "trash"]),
+            Merge(key: "menu.merge_cleanup", title: "Clean up", names: ["dupes", "similar", "cleanup", "trash", "recycle"]),
+            Merge(key: "menu.merge_history", title: "History", names: ["history", "changes"]),
             Merge(key: "menu.merge_system", title: "System", names: ["status", "tasks", "apps", "analytics"]),
             Merge(key: "menu.merge_review", title: "Review", names: ["review", "rules", "automations"]),
         ]

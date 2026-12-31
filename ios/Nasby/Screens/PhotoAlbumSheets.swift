@@ -130,7 +130,7 @@ struct AlbumShareSheet: View {
                         // A smart album fills itself
                         if !album.smart, !sharing.chosen.isEmpty {
                             Section {
-                                Toggle("They can \(FilesExtra.othersMay(on: session.config))", isOn: $sharing.othersAdd).accessibilityIdentifier("albumOthersAdd")
+                                Toggle("They can \(FilesExtra.othersMay)", isOn: $sharing.othersAdd).accessibilityIdentifier("albumOthersAdd")
                             }
                         }
                     }
@@ -215,15 +215,11 @@ struct SmartAlbumForm: View {
     @State private var working = false
     @State private var problem: String?
     /// The album is there, only without the size.
-    @State private var sizeless: FileAlbum?
 
     struct Draft: Equatable {
         var name = ""
         var rule = AlbumRule()
     }
-
-    /// Said when the NAS is from before albums went by size: it drops that without a word.
-    nonisolated static let noSizes = "This Nasby can't go by size in an album yet."
 
     /// Said when the NAS's answer to making one never came.
     nonisolated static let doubt = "It may have made the album all the same: look in Albums before you make it again."
@@ -262,11 +258,6 @@ struct SmartAlbumForm: View {
                 }
                 .bareSheet(isPresented: $choosing) { FolderPicker(title: "In which folder?") { draft.rule.folder = $0 } }
                 .problem($problem)
-                .alert("The size isn't kept", isPresented: Binding(get: { sizeless != nil }, set: { if !$0 { finish(sizeless) } })) {
-                    Button("OK") {}
-                } message: {
-                    Text("\(Self.noSizes) Files of any size are in it. Set the size again once Nasby is updated.")
-                }
                 .task { if was.value == nil { await open() } }
                 .task { await lists.load(from: session) }
                 .task(id: draft.rule.sent) { await test() }
@@ -393,23 +384,12 @@ struct SmartAlbumForm: View {
                     now = FileAlbum(id: try await $0.makeAlbum(name, rule: rule), name: name, smart: true, files: 0, mine: true)
                 }
             }
-            // There was something to look for here, so all that the NAS missed is the size
-            if problem?.contains("needs something to look for") == true {
-                problem = "\(Self.noSizes) Look for something else as well, or update Nasby."
-            }
-            guard let now else { return }
-            if await isSizeless(now, for: rule) { sizeless = now } else { finish(now) }
+            finish(now)
         }
-    }
-
-    private func isSizeless(_ album: FileAlbum, for rule: AlbumRule) async -> Bool {
-        guard rule.lostSize(in: [:]), let kept = try? await session.client?.albumFacts(album.id).album else { return false }
-        return rule.lostSize(in: kept.smart ?? [:])
     }
 
     private func finish(_ album: FileAlbum?) {
         guard let album else { return }
-        sizeless = nil
         saved(album)
         dismiss()
     }

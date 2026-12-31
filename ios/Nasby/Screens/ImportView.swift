@@ -25,7 +25,7 @@ struct ImportView: View {
 
     private var running: Bool { state.value?.status?.state == "running" }
 
-    /// The exports that have gone in full rounds, when there are more on the list after them.
+    /// The exports the last import took, when they were many and the list has others too.
     private var gone: Set<String> {
         guard let now = state.value, now.status?.state == "done" else { return [] }
         return Self.gone(from: now.candidates.map(\.path), last: sources)
@@ -50,7 +50,7 @@ struct ImportView: View {
         .bareSheet(isPresented: $picking) {
             FolderPicker(title: "An unpacked export") { path = $0 }
         }
-        // With a round done, the ticks are on what's left: here, and when the page is opened again
+        // After a long one the ticks are on what's left: here, and when the page is opened again
         .onChange(of: gone, initial: true) { _, gone in unticked.formUnion(gone) }
         .task { await load() }
         .task(id: started) {
@@ -131,8 +131,7 @@ struct ImportView: View {
     }
 
     /// How many files couldn't be imported, in the web app's words. The NAS lists the first fifty of
-    /// them and a newer one says how many there were. An older one doesn't: then it's the listed ones
-    /// that are counted.
+    /// them and says how many there were. An import from before it counted them has only the list.
     nonisolated static func failed(_ all: Int?, listed: Int) -> String {
         let failed = all ?? listed
         return "\(Upkeep.count(failed, "file", "files")) couldn't be imported" + (failed > listed ? " (the first \(listed.formatted()) are listed)" : "")
@@ -175,10 +174,8 @@ struct ImportView: View {
 
     // ---------------------------------------------------------------- the exports to import
 
-    /// How many exports an older NAS takes at a time. It leaves out the rest without saying so (start() in
-    /// app/nasby/importer.py), so a longer list goes to it in rounds. A newer one takes them all, and has to
-    /// have them all at once: a photo's date can be in another part of the export than the photo.
-    nonisolated static let most = 50
+    /// From so many exports on, those the last import took aren't ticked again.
+    nonisolated static let many = 50
 
     /// The words on the button: how much of the list goes.
     nonisolated static func starting(_ ticked: Int, of all: Int) -> String {
@@ -186,13 +183,11 @@ struct ImportView: View {
         return ticked == all ? "Import all \(ticked.formatted())" : "Import the \(ticked.formatted()) ticked"
     }
 
-    /// The exports that needn't go again: `round`, what the last import took, when that was at least as
-    /// many as an older NAS takes and the list goes on after them; and what comes before them, which went
-    /// in the rounds before that one, on such a NAS. None once everything has gone: then the list starts over.
-    nonisolated static func gone(from all: [String], last round: [String]) -> Set<String> {
-        let went = Set(round)
-        guard round.count >= most, let first = all.firstIndex(where: went.contains) else { return [] }
-        let gone = went.intersection(all).union(round.count == most ? all[..<first] : [])
+    /// The exports that needn't go again: `given`, what the last import took, when that was many. None once
+    /// everything has gone: then the list starts over.
+    nonisolated static func gone(from all: [String], last given: [String]) -> Set<String> {
+        guard given.count >= many else { return [] }
+        let gone = Set(given).intersection(all)
         return gone.count == all.count ? [] : gone
     }
 
@@ -217,9 +212,7 @@ struct ImportView: View {
                 .disabled(ticked.isEmpty || sending || started != nil)
                 .padding(.top, 6)
                 .accessibilityIdentifier("importStart")
-                if ticked.count > Self.most {
-                    Insight.Note("An older Nasby imports \(Self.most) at a time. If some are left when it's done, they're ticked here: start them too.")
-                } else if !gone.isEmpty {
+                if !gone.isEmpty {
                     // Said before anybody deletes the lot, going by "Last import" alone
                     Insight.Note("\(Upkeep.count(s.candidates.count - gone.count, "export hasn't", "exports haven't")) been imported yet.")
                 }
@@ -258,8 +251,7 @@ struct ImportView: View {
     }
 
     /// What's said over the path. The second sentence is the web app's, for whoever looks on the list
-    /// for a folder that's only called iCloud Photos. An older NAS lists no folder of iCloud's at all,
-    /// and takes one by its path as a newer one does.
+    /// for a folder that's only called iCloud Photos.
     nonisolated static let byItsPath = "Or name another: a .zip, .tgz or .tar file, or a folder one was unpacked into, by its path from the top of the NAS. For an unpacked folder that's only called iCloud Photos or iCloud Drive, too: those aren't listed, since a computer that keeps up with iCloud has folders of the same names."
 
     /// Any other export: its path as the web app has it typed, or a folder picked.

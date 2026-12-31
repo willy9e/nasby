@@ -1,7 +1,7 @@
 import Foundation
 
-// Saving over a file, which a Nasby after 0.29.1 does: what was there is kept as an earlier version or in its
-// Trash. Here and not with the Files extension, where no test can look.
+// Saving over a file: what was there is kept as an earlier version or in Nasby's Trash. Here and not with the
+// Files extension, where no test can look.
 
 /// What saving a changed file came to.
 enum SavedOver: Equatable {
@@ -14,8 +14,8 @@ enum SavedOver: Equatable {
 private let saving = Locked<[URL: (yes: Bool, at: ContinuousClock.Instant)]>([:])
 
 extension NasbyClient {
-    /// Whether the NAS can save over a file. It's asked without saying which one, so nothing can be written: a NAS
-    /// that can says what's missing, and an older one has no such address. Any other answer, or none, is thrown: taken
+    /// Whether this account may save over files on the NAS. It's asked without saying which file, so nothing can be
+    /// written: the NAS says what's missing, or that the account may not. Any other answer, or none, is thrown: taken
     /// for a no, it would leave what an app wrote on this iPhone for good.
     func savesOver() async throws -> Bool {
         if let known = saving.value[base], ContinuousClock.now - known.at < .seconds(600) { return known.yes }
@@ -25,7 +25,7 @@ extension NasbyClient {
             try Self.check(reply, body)
         } catch APIError.server(status: 422, _) {
             yes = true
-        } catch APIError.notFound, APIError.notAllowed, APIError.server(status: 405, _) {}
+        } catch APIError.notAllowed {}
         saving.value[base] = (yes, .now)
         return yes
     }

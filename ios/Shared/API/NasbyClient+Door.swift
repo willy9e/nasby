@@ -29,11 +29,10 @@ extension NasbyClient {
         return try Self.session(in: try await knock("/api/reset/finish", .o(body)))
     }
 
-    /// The first password of a Nasby that has none, and the session that comes with it. Who its owner is goes along only to one that
-    /// asks for that (`AuthState.named`).
-    func createPassword(_ password: String, profile: Profile?) async throws -> String {
+    /// The first password of a Nasby that has none, with who its owner is, and the session that comes with it.
+    func createPassword(_ password: String, profile: Profile) async throws -> String {
         let body: [String: J] = ["password": .s(password), "confirm": .s(password)]
-        return try Self.session(in: try await knock("/api/setup/password", .o(body.merging(profile?.fields ?? [:]) { $1 })))
+        return try Self.session(in: try await knock("/api/setup/password", .o(body.merging(profile.fields) { $1 })))
     }
 
     /// Asks something at the door. Nobody is signed in there, so a "no" is about what was typed, and

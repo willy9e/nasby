@@ -340,14 +340,14 @@ final class PlaceTests: XCTestCase {
     private final class Folder: URLProtocol {
         static let answer = Locked("")
         static let config = Locked("")
-        static func config(roomy: Bool) -> String { #"{"ui": {"browse.roomy": \#(roomy)}, "version": "0.31.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"# }
+        static func config(roomy: Bool) -> String { #"{"ui": {"browse.roomy": \#(roomy)}, "version": "0.40.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"# }
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func stopLoading() {}
 
         override func startLoading() {
-            let known = ["/api/browse": Self.answer.value, "/api/health": #"{"ok": true, "version": "0.24.0"}"#, "/api/config": Self.config.value]
+            let known = ["/api/browse": Self.answer.value, "/api/health": #"{"ok": true, "version": "0.40.0"}"#, "/api/config": Self.config.value]
             guard let url = request.url, let http = HTTPURLResponse(url: url, statusCode: known[url.path] == nil ? 404 : 200, httpVersion: "HTTP/1.1",
                                                                     headerFields: ["Content-Type": "application/json"]) else { return }
             client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)

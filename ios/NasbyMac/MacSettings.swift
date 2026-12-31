@@ -104,7 +104,7 @@ struct MacSettingsPage: View {
         for heading in SettingGroup.Heading.allCases {
             var rows = shown.filter { $0.heading == heading }.map { Row(spot: .group($0.id), title: $0.title) }
             if heading == .system { rows.append(Row(spot: .addons, title: "Add-ons")) }
-            if !rows.isEmpty { list.append(Heading(title: heading.title(for: me), rows: rows)) }
+            if !rows.isEmpty { list.append(Heading(title: heading.rawValue, rows: rows)) }
         }
         return list
     }

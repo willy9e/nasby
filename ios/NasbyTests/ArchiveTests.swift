@@ -81,7 +81,7 @@ final class ArchiveTests: XCTestCase {
 
     func testOnlyWhatTheNASNamesIsOfferedAndAnOlderNASNamesNothing() throws {
         let zip = Item(id: 7, path: "Docs/Trip.ZIP", name: "Trip.ZIP", ext: ".ZIP")
-        var config = try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "0.23.4", "me": {"name": "Ann", "owner": true, "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#.utf8))
+        var config = try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "0.40.0", "me": {"name": "Ann", "owner": true, "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#.utf8))
         XCTAssertFalse(Archives.isOne(zip, config))
         config.archiveExts = [".zip", ".7z"]
         XCTAssertTrue(Archives.isOne(zip, config))
@@ -184,7 +184,7 @@ final class ArchiveTests: XCTestCase {
     }
 
     func testUnpackingGoesByTheRightToAddInTheFolder() {
-        let viewer = Me.older(mayEdit: false), editor = Me.older(mayEdit: true)
+        let viewer = Me.assumed(mayEdit: false), editor = Me.assumed(mayEdit: true)
         XCTAssertFalse(viewer.may(.add, at: ["Docs"]))
         XCTAssertTrue(editor.may(.add, at: ["Docs"]))
     }

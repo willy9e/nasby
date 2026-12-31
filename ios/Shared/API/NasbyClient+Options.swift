@@ -41,17 +41,14 @@ extension NasbyClient {
     }
 
     /// Locks pages off for another account, or lets go of them (with a no), and leaves the others as
-    /// they are by then. Nil from an older NAS: it takes no notice, and wants the whole list (`fix`).
-    func lock(pages: [String: Bool], for account: Int) async throws -> OptionsReply? {
+    /// they are by then.
+    func lock(pages: [String: Bool], for account: Int) async throws -> OptionsReply {
         let on = pages.filter(\.value).keys.sorted(), off = pages.filter { !$0.value }.keys.sorted()
-        let reply: OptionsReply = try await call("/api/accounts/\(account)/prefs", method: "PUT", json: ["lock_pages": on, "unlock_pages": off])
-        let now = Set(reply.locked?["menu.hidden"]?.words ?? [])
-        return now.isSuperset(of: on) && now.isDisjoint(with: off) ? reply : nil
+        return try await call("/api/accounts/\(account)/prefs", method: "PUT", json: ["lock_pages": on, "unlock_pages": off])
     }
 
     /// Fixes options for another account, which then can't change them: `menu.hidden` and
-    /// `photos.sensitive` are the two that the NAS lets be fixed. All that stays fixed is to be named: an older
-    /// NAS lets go of what isn't.
+    /// `photos.sensitive` are the two that the NAS lets be fixed. Only what's named changes.
     func fix(options: [String: PrefValue], for account: Int) async throws -> OptionsReply {
         try await call("/api/accounts/\(account)/prefs", method: "PUT", json: ["locked": options])
     }

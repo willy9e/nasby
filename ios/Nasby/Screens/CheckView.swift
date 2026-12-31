@@ -214,22 +214,15 @@ struct CheckView: View {
     }
 
     nonisolated static let diagnosticsWords = "One text file to send along with a problem: versions, containers, what's indexed and what failed, the last scans, the drives, and the last warnings. No file contents, passwords or keys; it does name files that couldn't be read."
-    /// For a Nasby from before there was such a file.
-    nonisolated static let tooOld = "Your Nasby doesn't have this yet. It comes with an update."
-
     private func gather() {
         gathering = true
         Task {
             var got: BackupCopy?
             let why = await session.attempt { client in
-                do {
-                    let file = try await client.diagnostics()
-                    let copy = try BackupCopy(named: file.name)
-                    try file.data.write(to: copy.file)
-                    got = copy
-                } catch APIError.notFound {
-                    throw APIError.notFound(Self.tooOld)
-                }
+                let file = try await client.diagnostics()
+                let copy = try BackupCopy(named: file.name)
+                try file.data.write(to: copy.file)
+                got = copy
             }
             gathering = false
             problem = why

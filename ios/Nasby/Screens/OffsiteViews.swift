@@ -6,31 +6,17 @@ import SwiftUI
 // last copy went and the buttons that start one.
 
 /// What those pages share, and the settings file's with them: the words that stand in a page's place
-/// when it isn't this account's or isn't on this NAS yet, and how a copy's standing is drawn.
+/// when it isn't this account's, and how a copy's standing is drawn.
 enum Offsite {
     /// Why a page has nothing of its own to show.
     enum Shut: Equatable, Sendable {
         /// It isn't for this account. The off-site copy is the owner's page, as among the web's Settings, though the NAS
         /// lets an Admin read it (rights.py); the off-site files and the settings file are for Admins as well.
         case notOwner
-        /// A Nasby from before it had the page.
-        case tooOld
 
-        var icon: String { self == .notOwner ? "lock" : "arrow.down.circle" }
-
-        var title: String {
-            switch self {
-            case .notOwner: "For the owner"
-            case .tooOld: "Your Nasby doesn't have this yet"
-            }
-        }
-
-        var text: String {
-            switch self {
-            case .notOwner: "Your account can't open this page. Ask the owner."
-            case .tooOld: "It comes with an update."
-            }
-        }
+        var icon: String { "lock" }
+        var title: String { "For the owner" }
+        var text: String { "Your account can't open this page. Ask the owner." }
 
         /// What's known before the NAS is asked for anything: it has said who this is, and it isn't the
         /// owner, nor for a page that's theirs too an Admin. Nothing is held back until it has said.
@@ -51,13 +37,11 @@ enum Offsite {
         }
     }
 
-    /// Asks for a page of the owner's that a Nasby may be too old to have: `work` gives nil then.
-    /// Neither that nor being turned away is a fault to show in the page's place, and the page says
-    /// each in plain words. Anything else that goes wrong is thrown on.
-    @MainActor static func found<T>(_ work: () async throws -> T?) async throws -> Found<T> {
+    /// Asks for a page of the owner's. Being turned away isn't a fault to show in the page's place:
+    /// the page says so in plain words. Anything else that goes wrong is thrown on.
+    @MainActor static func found<T>(_ work: () async throws -> T) async throws -> Found<T> {
         do {
-            guard let value = try await work() else { return .shut(.tooOld) }
-            return .here(value)
+            return .here(try await work())
         } catch APIError.notAllowed {
             return .shut(.notOwner)
         }
@@ -126,13 +110,6 @@ enum Offsite {
         }
     }
 
-    /// Why something didn't work, for a person. A Nasby from before it could do what's asked answers
-    /// with its framework's own "Not Found", which says nothing to anybody: in its place, what the
-    /// pages say of such a Nasby.
-    static func plain(_ why: String?) -> String? {
-        why == "Not Found" ? "\(Shut.tooOld.title). \(Shut.tooOld.text)" : why
-    }
-
     /// When the NAS wrote something down, as the app writes a moment: "Today 3:01 AM", "Dec 21 3:01 AM".
     static func when(_ at: String?) -> String? { Upkeep.dayTime(Upkeep.moment(at)) }
 
@@ -148,7 +125,7 @@ extension Offsite.Found: Equatable where Value: Equatable {}
 
 extension Session {
     /// `load`, for a page of the owner's: see `Offsite.found`.
-    func loadOwners<T>(_ into: Binding<Loaded<Offsite.Found<T>>>, round: Binding<Round>, _ work: (NasbyClient) async throws -> T?) async {
+    func loadOwners<T>(_ into: Binding<Loaded<Offsite.Found<T>>>, round: Binding<Round>, _ work: (NasbyClient) async throws -> T) async {
         await load(into, round: round) { client in
             try await Offsite.found { try await work(client) }
         }
@@ -158,9 +135,8 @@ extension Session {
 // MARK: - What the pages are made of
 
 extension Offsite {
-    /// One of these pages around what it loads. For an account that it isn't for, and on a Nasby
-    /// from before it had the page, a few plain words stand in its place: there are no buttons then
-    /// that the NAS would only refuse.
+    /// One of these pages around what it loads. For an account that it isn't for, a few plain words
+    /// stand in its place: there are no buttons then that the NAS would only refuse.
     struct OwnersPage<Value, Content: View>: View {
         @Environment(Session.self) private var session
         /// An Admin has the page too.
@@ -183,16 +159,14 @@ extension Offsite {
         }
     }
 
-    /// In a page's place: why there's nothing of it, and for a Nasby that's too old, the way to a newer one.
+    /// In a page's place: why there's nothing of it.
     struct ShutNote: View {
         var why: Shut
 
         var body: some View {
             ScrollView {
-                EmptyNote(icon: why.icon, title: why.title, text: why.text) {
-                    if why == .tooOld { TextLink("Updates", to: .setting("updates")) }
-                }
-                .padding(.horizontal, 16)
+                EmptyNote(icon: why.icon, title: why.title, text: why.text)
+                    .padding(.horizontal, 16)
             }
         }
     }
@@ -416,7 +390,7 @@ struct OffsiteBackupView: View {
             guard session.client === asked else { return }
             if worked {
                 tested = Offsite.Outcome(words: Self.works, ok: true)
-            } else if let why = Offsite.plain(why) {
+            } else if let why {
                 tested = Offsite.Outcome(words: why, ok: false)
             }
         }
@@ -427,10 +401,10 @@ struct OffsiteBackupView: View {
         Task {
             defer { sending = false }
             var began = false
-            problem = Offsite.plain(await session.attempt(inDoubt: "It may be sending all the same: look again in a while.") {
+            problem = await session.attempt(inDoubt: "It may be sending all the same: look again in a while.") {
                 try await $0.sendBackupOffsite()
                 began = true
-            })
+            }
             if began {
                 expecting = Offsite.Expecting(before: before)
                 said = Said(Self.sendingNow)

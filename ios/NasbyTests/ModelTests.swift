@@ -295,9 +295,6 @@ final class ModelTests: XCTestCase {
             XCTAssertEqual(Theme.Paint(pick, dark: false), .init(fill: light, ink: Theme.Paint.white, text: light))
             XCTAssertEqual(Theme.Paint(pick, dark: true), .init(fill: dark, ink: Theme.Paint.black, text: dark))
         }
-        // A NAS before 0.23.18 tames all of them in its web pages
-        XCTAssertEqual(Theme.Paints(tamed: 0xff0000).light, .init(fill: 0x9c4439, ink: 0xffffff, text: 0x9c4439))
-        XCTAssertEqual(Theme.Paints(tamed: 0xff0000).dark, .init(fill: 0xfb998a, ink: 0x0d0d0f, text: 0xfb998a))
     }
 
     /// iOS draws the knob of a switch in white. On a white that somebody picked, one that was on was a plain
@@ -334,12 +331,9 @@ final class ModelTests: XCTestCase {
     }
 
     func testWhichNasbyItIs() throws {
-        func config(_ version: String) throws -> ServerConfig {
-            try decode(#"{"version":"\#(version)","me":{"name":"owner","role":"owner","owner":true,"folders":[]},"immich":false,"inbox":"Inbox","categories":[],"thumb_exts":[]}"#)
-        }
-        for (version, isNew) in [("0.23.18", true), ("0.23.19", true), ("0.24", true), ("1.0", true), ("v0.23.18", true), ("0.23.18-2", true),
-                                 ("0.23.17", false), ("0.23.4", false), ("0.23", false), ("0.9.99", false), ("dev", true), ("", true)] {
-            XCTAssertEqual(try config(version).isAtLeast("0.23.18"), isNew, version)
+        for (version, isNew) in [("0.40.0", true), ("0.40.1", true), ("0.46", true), ("1.0", true), ("v0.40.0", true), ("0.40.0-2", true),
+                                 ("0.39.9", false), ("0.4", false), ("0.9.99", false), ("dev", true), ("", true)] {
+            XCTAssertEqual(ServerConfig.isAtLeast(version, ServerConfig.oldest), isNew, version)
         }
     }
 
@@ -478,16 +472,16 @@ final class ModelTests: XCTestCase {
     /// The web app's menu, by role (app/web/src/router.ts, ROLE_NAV).
     func testEachAccountGetsThePagesTheWebAppGivesIt() {
         let owner = Me(name: "Sam", role: "owner", owner: true, home: nil, folders: [])
-        let editor = Me(name: "Ana", role: "editor", owner: false, home: "Users/Ana", folders: [])
-        let viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Users/Kit", folders: nil)
-        let limited = Me(name: "Guest", role: "editor", owner: false, home: nil, folders: ["Photos/Trips"])
+        let editor = Me(name: "Ana", role: "editor", owner: false, home: "Users/Ana", folders: [], rights: Right.allCases.map(\.rawValue))
+        let viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Users/Kit", folders: nil, rights: ["ask"])
+        let limited = Me(name: "Guest", role: "editor", owner: false, home: "Users/Guest", folders: ["Photos/Trips"], rights: ["add", "organize"])
         func pages(_ me: Me?) -> Set<Page> { Set(Page.allCases.filter { $0.isOpen(to: me) }) }
 
         XCTAssertEqual(pages(nil), Set(Page.allCases))              // before the NAS has said who this is
         XCTAssertEqual(pages(owner), Set(Page.allCases))
         XCTAssertEqual(pages(editor), [.ask, .files, .photos, .map, .people, .library, .music, .review, .due, .albums, .shared, .offline, .dupes, .similar, .moves, .trash, .settings, .menu])
-        XCTAssertEqual(pages(viewer), [.ask, .files, .photos, .map, .people, .library, .music, .due, .albums, .shared, .offline, .settings, .menu])
-        XCTAssertEqual(pages(limited), [.files, .library, .albums, .shared, .offline, .settings, .menu])   // an editor, but kept to a folder
+        XCTAssertEqual(pages(viewer), [.ask, .files, .photos, .map, .people, .library, .music, .due, .albums, .shared, .offline, .moves, .trash, .settings, .menu])
+        XCTAssertEqual(pages(limited), [.files, .library, .albums, .shared, .offline, .trash, .settings, .menu])   // an editor, but kept to a folder
 
         // The menu has every page once: all but itself and Settings are in one of the web's groups
         let grouped = Page.Group.allCases.flatMap(\.pages)
@@ -495,7 +489,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(Set(grouped), Set(Page.allCases).subtracting([.menu, .settings]))
 
         XCTAssertTrue(limited.isLimited)
-        XCTAssertFalse(limited.may(.organize))
+        XCTAssertFalse(limited.mayEverywhere(.organize))
         XCTAssertTrue(editor.may(.organize))
         XCTAssertFalse(viewer.may(.organize))
         XCTAssertFalse(owner.isLimited)
@@ -620,7 +614,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(formats.currency, "USD")
         formats.follow(try config(#", "ui": {"ui.currency": "EUR", "photos.sensitive": "show", "ui.toast": 2600, "nav.hide": ["scan"], "something.new": {"a": [1, null]}}"#))
         XCTAssertEqual(formats.currency, "EUR")
-        formats.follow(try config(""))                               // an older NAS, which sends no options
+        formats.follow(try config(""))                               // with none sent, the usual ones
         XCTAssertEqual(formats.currency, "USD")
         formats.follow(nil)
         XCTAssertEqual(formats.currency, "USD")
@@ -766,7 +760,7 @@ final class ModelTests: XCTestCase {
 
         // What the NAS sends for its bottom card and for Review's groups
         let side = try NasbyClient.decoder.decode(Sidebar.self, from: Data(#"""
-            {"ai_ok": true, "version": "0.23.4", "disk": {"used": 5, "total": 10},
+            {"ai_ok": true, "version": "0.40.0", "disk": {"used": 5, "total": 10},
              "backup": {"state": "ok", "label": "Backed up", "day": "2026-12-22", "time": "03:10", "verified": {"ok": false, "at": null}}}
             """#.utf8))
         XCTAssertFalse(side.backup.isBad)

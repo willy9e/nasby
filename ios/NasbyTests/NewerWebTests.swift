@@ -1,11 +1,11 @@
 import XCTest
 @testable import Nasby
 
-/// What the web app has gained since Nasby 0.23.4, and the app with it: PDFs that need a password, photo
+/// What the web app gained, and the app with it: PDFs that need a password, photo
 /// search on the graphics chip, the diagnostics file, compacting the database, and leaving out the
 /// set-up steps. And what its replies say more of: what couldn't be put back or changed, how full the
-/// Trash is and how long it keeps things. What each call sends, what the pages say for each answer, and
-/// that an older Nasby, which knows none of it, is no trouble. No server needed: the replies are made here.
+/// Trash is and how long it keeps things. What each call sends, and what the pages say for each answer.
+/// No server needed: the replies are made here.
 @MainActor
 final class NewerWebTests: XCTestCase {
     private struct Sent: Sendable, Equatable {
@@ -14,7 +14,7 @@ final class NewerWebTests: XCTestCase {
     }
 
     /// Answers each address as it's told to, and keeps what was asked. One it knows nothing of gets what
-    /// FastAPI says to one nobody made: that's an older Nasby.
+    /// FastAPI says to one nobody made.
     private final class Told: URLProtocol {
         static let replies = Locked<[String: (status: Int, body: String, headers: [String: String])]>([:])
         static let sent = Locked<[Sent]>([])
@@ -63,13 +63,6 @@ final class NewerWebTests: XCTestCase {
         XCTAssertEqual(files, [LockedPdf(id: 7, name: "return.pdf", path: "Docs/return.pdf")])
         let item = LockedPdfs.item(for: files[0])
         XCTAssertEqual([item.id.description, item.name, item.folder, item.type, item.kind], ["7", "return.pdf", "Docs", "pdf", "pdf"])
-
-        do {
-            _ = try await nas([:]).lockedPdfs()
-            XCTFail("An older Nasby has no such list")
-        } catch {
-            XCTAssertEqual(error as? APIError, .notFound("Not Found"))
-        }
     }
 
     /// The password goes to the file's own address and nowhere else, just as it was typed.
@@ -99,7 +92,7 @@ final class NewerWebTests: XCTestCase {
         XCTAssertEqual(Told.sent.value, [Sent(what: "POST /api/items/7/pdf-password", body: #"{"skip":true}"#), Sent(what: "POST /api/locked-pdfs/skip", body: "{}")])
     }
 
-    /// The file's page hears how its password stands. A file without one, one from an older Nasby, and
+    /// The file's page hears how its password stands. A file without one, and
     /// a word this app doesn't know are all a file like any other.
     func testAFilesPageHearsOfItsLock() async throws {
         func lock(_ field: String) async throws -> PdfLock? {
@@ -164,11 +157,11 @@ final class NewerWebTests: XCTestCase {
         XCTAssertFalse(Told.sent.value.contains { $0.what == "GET /api/pictures/chip" })
     }
 
-    /// No row on a NAS without such a chip, on an older Nasby, and for an account it isn't told to.
+    /// No row on a NAS without such a chip, and for an account it isn't told to.
     func testNoChipIsNothingToSay() async throws {
         let base = ["GET /api/meaning": said(Self.works), "GET /api/pictures": said(Self.works)]
         for reply in [said(#"{"there": false, "on": false, "building": false, "failed": false, "test": null}"#),
-                      (404, #"{"detail": "Not Found"}"#, [:]), (403, #"{"detail": "Only the owner can see this"}"#, [:])] {
+                      (403, #"{"detail": "Only the owner can see this"}"#, [:])] {
             let both = try await page(of: nas(base.merging(["GET /api/pictures/chip": reply]) { $1 }))
             XCTAssertNil(both.chip)
             XCTAssertEqual(both.pictures.state?.works, true)
@@ -234,14 +227,7 @@ final class NewerWebTests: XCTestCase {
             XCTFail("That isn't the file")
         } catch {
             XCTAssertEqual(error as? APIError, .notNasby)
-        }
-        do {
-            _ = try await nas([:]).diagnostics()
-            XCTFail("An older Nasby hasn't got it")
-        } catch {
-            XCTAssertEqual(error as? APIError, .notFound("Not Found"))
-        }
-    }
+        }    }
 
     func testCompactingTheDatabase() async throws {
         let client = nas(["POST /api/database/compact": said(#"{"ok": true}"#),
@@ -282,7 +268,7 @@ final class NewerWebTests: XCTestCase {
     // ---------------------------------------------------------------- a PDF that changes while it's open
 
     /// The NAS says what a PDF was when it read it, and refuses a save that says another one than it is by
-    /// then. An older one has no word for it, and is sent none.
+    /// then. Where there's no word for it, none is sent.
     func testASaveSaysWhatThePDFWasWhenItWasOpened() async throws {
         func info(_ id: Int, _ state: String?) throws -> PdfTools.Info {
             let state = state.map { #", "state": "\#($0)""# } ?? ""
@@ -315,14 +301,13 @@ final class NewerWebTests: XCTestCase {
     }
 
     /// A form with thousands of boxes is listed up to a limit, and the NAS says there are more. The page says so
-    /// in the web's words; an older NAS, which doesn't say, shows the form as before.
+    /// in the web's words.
     func testAFormWithMoreBoxesThanAreListedSaysSo() throws {
         func form(_ more: String) throws -> PdfTools.Form {
             try NasbyClient.decoder.decode(PdfTools.Form.self, from: Data(#"{"id": 7, "name": "a.pdf", "path": "a.pdf", "sums": false, \#(more)"pages": [], "fields": []}"#.utf8))
         }
         XCTAssertEqual(try form(#""more": true, "#).more, true)
         XCTAssertEqual(try form(#""more": false, "#).more, false)
-        XCTAssertNil(try form("").more)
         XCTAssertEqual(PdfFormView.moreNote(2000), "This form has more boxes than can be shown here: only the first \(2000.formatted()) are. Fill in the others in Adobe Reader.")
     }
 
@@ -361,10 +346,6 @@ final class NewerWebTests: XCTestCase {
         XCTAssertEqual(marks.veil?.covers(6, kind: "pdf"), false)
         await marks.look(with: nas(["GET /api/search": said(Self.marked)]))
         XCTAssertEqual(marks.veil?.marked, [5])
-        // One from before there were marks takes the question for a search without it: none are marked
-        let old = Marks()
-        await old.look(with: nas(["GET /api/search": said(#"{"results": [{"id": 9, "path": "b.jpg", "name": "b.jpg", "kind": "image"}], "total": 1}"#)]))
-        XCTAssertEqual(old.veil?.marked, [])
     }
 
     func testRowsSayItOnceTheNASDoes() throws {
@@ -378,7 +359,7 @@ final class NewerWebTests: XCTestCase {
     }
 
     /// The Library's covers, an episode's still and the rows to carry on with: the NAS says which
-    /// pictures are marked, and those are blurred as a file's square is. An older NAS doesn't say.
+    /// pictures are marked, and those are blurred as a file's square is.
     func testTheLibrarySaysWhichCoversAreSensitive() throws {
         let read = NasbyClient.decoder
         func card(_ more: String) throws -> LibCard {
@@ -401,13 +382,6 @@ final class NewerWebTests: XCTestCase {
         let show = try one(#", "sensitive": false"#, file: #", "sensitive": true"#)
         XCTAssertEqual(show.sensitive, false)
         XCTAssertEqual(show.files.map(\.sensitive), [true])
-
-        // An older NAS marks none: every cover is drawn as it comes, as it was
-        XCTAssertNil(try card("").sensitive)
-        XCTAssertNil(try going("").sensitive)
-        let old = try one("", file: "")
-        XCTAssertNil(old.sensitive)
-        XCTAssertEqual(old.files.map(\.sensitive), [nil])
         for mode in SensitiveMode.allCases {
             XCTAssertFalse(LibCover.hides(nil, mode: mode, missed: false))
             XCTAssertFalse(LibCover.hides(false, mode: mode, missed: false))
@@ -438,7 +412,7 @@ final class NewerWebTests: XCTestCase {
         XCTAssertEqual(marked.sensitive, true)
         XCTAssertTrue(SensitiveMode.blur.veils(marked.sensitive))
         XCTAssertEqual(try file(#", "sensitive": false"#).item.sensitive, false)
-        // An older NAS doesn't say, and nothing is taken for said: the page learns it when it reads the file, as before
+        // A list that doesn't say: nothing is taken for said, and the page learns it when it reads the file
         XCTAssertNil(try file("").item.sensitive)
         XCTAssertNil(try file(#", "sensitive": null"#).item.sensitive)
         // The rest of it is as it was
@@ -454,7 +428,7 @@ final class NewerWebTests: XCTestCase {
         let gone = try await client.browse("Bills/2019")
         XCTAssertEqual(gone.missing, true)
         let empty = try await nas(["GET /api/browse": said(#"{"path": "Bills/2019", "folders": [], "files": []}"#)]).browse("Bills/2019")
-        XCTAssertNil(empty.missing, "that's what an older NAS says of both")
+        XCTAssertNil(empty.missing, "it's there, with nothing in it")
     }
 
     // ---------------------------------------------------------------- the Trash
@@ -471,7 +445,7 @@ final class NewerWebTests: XCTestCase {
         XCTAssertEqual(TrashView.returned(.init(done: 1, left: 2)).why, "They're still in the Trash.")
 
         // Somebody else was there first
-        let one = nas(["GET /api/trash": said(#"{"items": [{"path": "_to_delete/a.pdf", "from": "a.pdf", "folder": false, "bytes": 1}], "bytes": 1, "days": 30}"#),
+        let one = nas(["GET /api/trash": said(#"{"items": [{"path": "_to_delete/a.pdf", "from": "a.pdf", "folder": false, "bytes": 1}], "bytes": 1, "days": 30, "total": 1, "more": 0}"#),
                        "POST /api/trash/restore": said(#"{"restored": 1, "paths": ["a.pdf"]}"#)])
         let rest = try await one.putBack(["_to_delete/a.pdf", "_to_delete/b.pdf"])
         XCTAssertEqual(rest, .init(done: 1, gone: 1))
@@ -500,7 +474,7 @@ final class NewerWebTests: XCTestCase {
         let many = try await told(Array(repeating: "_to_delete/b.pdf: Read-only file system", count: 20))
         XCTAssertEqual(many.map(\.words), Array(repeating: "Deleted 8 (\(size)); 20 or more couldn't be deleted", count: 3))
 
-        // All of it went, and an older NAS says no more than that
+        // All of it went
         for none in [[], nil] as [[String]?] {
             let went = try await told(none)
             XCTAssertEqual(went, [.init(words: "Deleted 8 (\(size))"), .init(words: "Emptied: \(size) freed"), .init(words: "Emptied: \(size) freed")])
@@ -509,15 +483,13 @@ final class NewerWebTests: XCTestCase {
 
     /// The NAS lists the newest five thousand, and says how many there are.
     func testATrashThatIsntListedToItsEnd() async throws {
-        func trash(_ total: Int?, _ more: Int?) -> TrashList {
+        func trash(_ total: Int, _ more: Int) -> TrashList {
             TrashList(items: [TrashEntry(path: "_to_delete/a.pdf", from: "a.pdf", folder: false, bytes: 1)], bytes: 1, days: 30, total: total, more: more)
         }
-        XCTAssertEqual(trash(5012, 5011).count, 5012)
         XCTAssertEqual(TrashView.items(trash(5012, 5011)), "items")
         XCTAssertEqual(TrashView.unlisted(trash(5012, 5011)), "Showing the newest 1; \(5011.formatted()) more are in the Trash too.")
         XCTAssertEqual(TrashView.unlisted(trash(2, 1)), "Showing the newest 1; 1 more is in the Trash too.")
         XCTAssertNil(TrashView.unlisted(trash(1, 0)))
-        XCTAssertNil(TrashView.unlisted(trash(nil, nil)), "an older NAS doesn't say")
         // Emptying it is about what's listed, and only when that isn't all is it left to the NAS to look
         let client = nas(["POST /api/trash/delete": said(#"{"deleted": 1, "bytes": 1}"#)])
         _ = try await client.empty(trash(1, 0))
@@ -537,22 +509,14 @@ final class NewerWebTests: XCTestCase {
                        back + " Each is deleted for good 1 day after it went in (change it in Settings, NAS settings, Drives & folders, Trash).")
         XCTAssertEqual(DuplicatesView.note(trashDays: 0, runsIt: true), back + " Nothing is deleted until you empty the Trash.")
         XCTAssertEqual(DuplicatesView.note(trashDays: 0, runsIt: false), back + " Nothing is deleted until the owner empties the Trash.")
-        XCTAssertEqual(DuplicatesView.note(trashDays: nil, runsIt: true), back + " How long they stay there is on the Trash's page.")
     }
 
-    /// The link is there once the NAS looks for several endings at a time.
-    func testInstallersAreASearchOfTheirOwn() async throws {
-        func found(_ n: Int) -> NasbyClient { nas(["GET /api/search": said(#"{"total": \#(n), "results": []}"#)]) }
-        let new = try await found(3).findsInstallers(), old = try await found(0).findsInstallers()
-        XCTAssertTrue(new)
-        XCTAssertFalse(old)
-
+    /// The link is a search of its own.
+    func testInstallersAreASearchOfTheirOwn() throws {
         let a = try NasbyClient.decoder.decode(Insight.Analytics.self, from: Data(#"{"index": {"cleanup": {"installers": {"files": 3, "bytes": 3000}}}}"#.utf8))
-        let without = try XCTUnwrap(AnalyticsView.ideas(a).first), with = try XCTUnwrap(AnalyticsView.ideas(a, finds: true).first)
-        XCTAssertNil(without.search)
-        XCTAssertEqual(without.page?.title, "Show the old ones")
-        XCTAssertNil(with.page)
-        let search = try XCTUnwrap(with.search), ways = SearchWays(sort: .relevance, limit: 50, exact: false, withoutKinds: ["archive"], withoutCategories: ["Mail"])
+        let idea = try XCTUnwrap(AnalyticsView.ideas(a).first)
+        XCTAssertNil(idea.page)
+        let search = try XCTUnwrap(idea.search), ways = SearchWays(sort: .relevance, limit: 50, exact: false, withoutKinds: ["archive"], withoutCategories: ["Mail"])
         // Archives are left out otherwise, and .dmg files are archives
         XCTAssertEqual(search.params(by: ways), ["ext": "dmg,.pkg,.exe,.msi,.iso,.appimage,.deb,.rpm", "sort": "largest", "limit": "50", "not_category": "Mail"])
         XCTAssertEqual(Narrowing.ending.words(in: search), ".dmg, .pkg and 6 more")
@@ -581,13 +545,11 @@ final class NewerWebTests: XCTestCase {
     // ---------------------------------------------------------------- Ask, albums
 
     func testHowManyAChangeCouldntBeMadeTo() throws {
-        let plan = Asking.Plan(kind: "tag", what: "bills", target: "tax", count: 320, tooMany: false, ids: [], items: [])
         func applied(_ failed: String) throws -> Asking.Applied {
             let errors = Array(repeating: #""a.pdf: no""#, count: 20).joined(separator: ",")
             return try NasbyClient.decoder.decode(Asking.Applied.self, from: Data(#"{"done": 280, "errors": [\#(errors)], "action_id": 7, "message": ""\#(failed)}"#.utf8))
         }
-        XCTAssertEqual(Asking.failed(try applied(#", "failed": 31"#), of: plan), 31, "the rest were as asked already")
-        XCTAssertEqual(Asking.failed(try applied(""), of: plan), 40, "an older NAS doesn't count them")
+        XCTAssertEqual(Asking.failed(try applied(#", "failed": 31"#)), 31, "the rest were as asked already")
     }
 
     // ---------------------------------------------------------------- the days a total is of
@@ -604,7 +566,7 @@ final class NewerWebTests: XCTestCase {
         let both = try totals(#""years": [2024, 2025], "days": [["2026-11-01", "2026-11-30"]], "n": 1"#)
         XCTAssertEqual(Asking.across(both), "across 1 document mentioning hvac in 2024, 2025 and from \(first) to \(last)")
         XCTAssertEqual(Asking.across(try totals(#""years": [], "days": [["2026-11-01", "2026-11-01"]], "n": 1"#)), "across 1 document mentioning hvac on \(first)")
-        // An older NAS names the years only
+        // Years, and no stretch of days
         XCTAssertEqual(Asking.across(try totals(#""years": [2024], "n": 2"#)), "across 2 documents mentioning hvac in 2024")
         XCTAssertEqual(Asking.across(try totals(#""years": [], "n": 2"#)), "across 2 documents mentioning hvac")
     }
@@ -683,7 +645,7 @@ final class NewerWebTests: XCTestCase {
         XCTAssertNil(SettingsFileView.rows(of: plan, replace: false).first { $0.label == "Properties" })
         XCTAssertEqual(SettingsFileView.rows(of: plan, replace: false).first { $0.label == "Filing rules" }?.note, "12 new")
 
-        // An older NAS doesn't count what's here: as before
+        // Without a count of what's here
         let older = try NasbyClient.decoder.decode(SettingsFilePlan.self, from: Data(#"""
             {"rules": {"in_file": 12, "add": 3}, "properties": {"in_file": 0, "add": 0}, "review_views": {"in_file": 1}}
             """#.utf8))

@@ -2,9 +2,9 @@ import Foundation
 
 /// What a file's own page is told about the file beyond what a list knows. It comes in the same
 /// reply as the file (GET /api/items/{id}). Every part of it is optional and read on its own, so
-/// an older Nasby, or a newer one that says something differently, still shows the file.
+/// a Nasby that says something differently still shows the file.
 struct ItemExtras: Decodable, Sendable {
-    /// A package, as Nasby read it off a label or a paper (0.24.0 and later).
+    /// A package, as Nasby read it off a label or a paper.
     struct Shipping: Decodable, Sendable, Hashable {
         /// A postal address. What the label doesn't say is left out.
         struct Address: Decodable, Sendable, Hashable {
@@ -247,8 +247,8 @@ struct FullSearch: Sendable, Hashable {
          "not_category": base.category.isEmpty ? ways.withoutCategories.joined(separator: ",") : ""].filter { !$0.value.isEmpty }
     }
 
-    /// The request for how many files each filter would leave. An older NAS counts without
-    /// minding who's in a photo, so among somebody's photos there are no numbers.
+    /// The request for how many files each filter would leave. It doesn't say who's in a photo, and among
+    /// somebody's photos no numbers are shown: they'd be those of all there is.
     func facetParams(by ways: SearchWays) -> [String: String] {
         var p = base.filterParams.merging(bounds) { $1 }.merging(never(by: ways)) { mine, _ in mine }
         p["person"] = nil
@@ -394,9 +394,8 @@ extension NasbyClient {
 
     /// The folders this account can pick from by name, each once. One that's kept to some has those first: on its way down from the top
     /// the NAS's list stops at a folder that isn't among them, so it leaves out what lies in such a one, as its private folder does.
-    /// A NAS from before there were switches has no list for such an account.
     func folders(for me: Me?, deep: Int = 3) async throws -> [String] {
-        let own = me?.itsFolders ?? [], all = own.isEmpty || me?.hasSwitches == true ? try await folders(deep: deep) : []
+        let own = me?.itsFolders ?? [], all = try await folders(deep: deep)
         var seen = Set<[UInt8]>()
         return (own + all).filter { seen.insert($0.onDisk).inserted }
     }

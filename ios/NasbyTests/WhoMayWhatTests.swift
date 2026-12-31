@@ -17,7 +17,7 @@ extension ServerTests {
         let table = WhoMayWhat(owner: owner, config: config)
         addTeardownBlock { try await table.clear() }
         let rows = try await table.rows(), faults = table.faults(in: rows)
-        XCTAssertGreaterThan(rows.count, table.isOld ? 500 : 2000)
+        XCTAssertGreaterThan(rows.count, 2000)
         if !faults.isEmpty { XCTFail("\(faults.count) of \(rows.count) questions:\n" + faults.joined(separator: "\n")) }
     }
 }
@@ -45,10 +45,6 @@ private struct WhoMayWhat: Sendable {
     let owner: NasbyClient
     /// What the NAS says of itself: its version, and what it has.
     let config: ServerConfig
-    /// A NAS from before there were switches. It knows editors and viewers.
-    var isOld: Bool { !config.me.hasSwitches }
-    /// From 0.23.18 on a NAS keeps the accounts' private files apart, and turns some of what one does to another's down.
-    var keepsApart: Bool { config.isAtLeast("0.23.18") }
     let tag = "table\(Int.random(in: 100_000...999_999))", secret = "Aa1-\(UUID().uuidString)"          // made up, for made-up accounts
 
     // MARK: - One line
@@ -143,11 +139,6 @@ private struct WhoMayWhat: Sendable {
     }
 
     private var kinds: [Kind] {
-        if isOld {
-            return [Kind(key: "editor", who: "an editor", level: .editor, rights: []), Kind(key: "viewer", who: "a viewer", level: .viewer, rights: []),
-                    Kind(key: "kept-editor", who: "an editor kept to folders", level: .editor, rights: [], isKept: true),
-                    Kind(key: "kept-viewer", who: "a viewer kept to folders", level: .viewer, rights: [], isKept: true)]
-        }
         return [Kind(key: "admin", who: "an Admin", level: .admin, rights: Level.admin.starts), Kind(key: "editor", who: "an Editor", level: .editor, rights: Level.editor.starts),
                 Kind(key: "no-delete", who: "an Editor without Delete", level: .editor, rights: Level.editor.starts.subtracting([.delete])),
                 Kind(key: "contributor", who: "a Contributor", level: .contributor, rights: Level.contributor.starts), Kind(key: "viewer", who: "a Viewer", level: .viewer, rights: Level.viewer.starts)]
@@ -176,7 +167,6 @@ private struct WhoMayWhat: Sendable {
         let corner = "Empty folder/Corner \(kind.key) \(tag)"
         if kind.isKept { for path in ["Kept", "Kept too", "Given", "Given too", "Given with more/In it", "Outside"].map({ "\(corner)/\($0)" }) { try await owner.newFolder(in: Upkeep.folder(path), name: Upkeep.name(path)) } }
         let folders = kind.isKept ? ["Documents", "Books", house, "\(corner)/Kept", "\(corner)/Kept too"] : [], name = "\(kind.key)-\(tag)"
-        if isOld { return try await owner.addAccount(name: name, password: secret, role: kind.level.rawValue, folders: folders) }
         var asked: [String: J] = ["name": .s(name), "password": .s(secret), "level": .s(kind.level.rawValue), "folders": .strings(folders), "everything": .b(folders.isEmpty)]
         if kind.level != .admin { asked["rights"] = .strings(kind.rights.map(\.rawValue)) }
         try await owner.act("/api/accounts", .o(asked))
@@ -209,12 +199,10 @@ private struct WhoMayWhat: Sendable {
                    Place(name: "somebody else's private folder", path: "\(theirs)/\(p.key)"), Place(name: "what somebody shared from theirs", path: "\(theirs)/For all/\(p.key)"),
                    Place(name: "somebody's private folder itself", path: theirs, hasFiles: false, without: p.me.runsIt ? ["trash it"] : []),
                    Place(name: "a locked folder", path: "\(common)/Locked", hasFiles: false),
-                   // A NAS that doesn't keep the accounts apart lets an editor rename, move and trash this one and their private folder, which would
-                   // take them from under what else is being asked. So there the two come after all the rest, one at a time
-                   Place(name: "the folder with all private ones", path: "Users", hasFiles: false, without: p.me.runsIt ? ["rename it", "move it", "trash it"] : [], isLast: !keepsApart),
+                   Place(name: "the folder with all private ones", path: "Users", hasFiles: false, without: p.me.runsIt ? ["rename it", "move it", "trash it"] : []),
                    Place(name: "a folder with that one in it", path: house, hasFiles: false, without: p.me.runsIt ? ["trash it"] : [], isLast: true)]
         if p.me.home != nil {
-            all += [Place(name: "in the private folder", path: "\(p.own)/Mine"), Place(name: "the private folder itself", path: p.own, hasFiles: false, isLast: !keepsApart)]
+            all += [Place(name: "in the private folder", path: "\(p.own)/Mine"), Place(name: "the private folder itself", path: p.own, hasFiles: false)]
         }
         if let corner = p.corner {
             all += [Place(name: "the folder it's kept to", path: "\(corner)/Kept", twin: "\(corner)/Kept too"), Place(name: "a folder outside its own", path: "\(corner)/Outside"),
@@ -279,24 +267,10 @@ private struct WhoMayWhat: Sendable {
         // locked or unlocked at the same moment it can forget one
         let first = visits.filter { !$0.place.isLast }, now = people, about = world
         async let owners = asks(first.filter { $0.person.key == "owner" }, by: now, 1, about)
-        var rows = try await asks(first.filter { $0.person.key != "owner" }, by: now, isOld ? 6 : 15, about)         // an older NAS drops some of more
+        var rows = try await asks(first.filter { $0.person.key != "owner" }, by: now, 15, about)
         rows += try await owners
         world.locked = try await locked(for: people)
         rows += try await sideBySide(8, people) { [world] in try await asksEverywhere($0, world) }.flatMap(\.self)
-
-        // A NAS from before there were switches can't move a folder back to the top, so it keeps them where they are
-        if isOld {
-            if keepsApart { return rows }
-            // There the folders that were left for last come now, when nothing else needs what's in them
-            // The one with all private ones at the very end: trashing it takes everybody's files with it for a moment
-            let left = visits.filter { $0.place.isLast && $0.place.path != house }
-            rows += try await asks(left.filter { $0.place.path != "Users" }, by: people, 1, world)
-            // What was in the Trash and is back has another number once the NAS has looked again
-            try await owner.scanNow()
-            var all = left.filter { $0.place.path == "Users" }
-            for n in all.indices { all[n].spare = try await numbers(of: ["spare \(all[n].person.key) \(tag).txt"], in: all[n].aside)[0] }
-            return try await rows + asks(all, by: people, 1, world)
-        }
 
         // Everybody's private folders can be moved, and the NAS goes by where they are then. In one that isn't at the top there are other
         // things as well: an account may open it and add to it, and what would take the others' along is for whoever runs Nasby
@@ -354,7 +328,6 @@ private struct WhoMayWhat: Sendable {
             try await owner.upload(pdf, name: "pages \(name).pdf", to: path)
             try await owner.upload(picture, name: "picture \(name).png", to: path)
         }
-        if isOld { try await owner.scanNow() }                  // it lists a file once it has looked through its folders
         return try await sideBySide(16, visits) { visit in
             var visit = visit
             let name = "\(visit.person.key) \(tag)"
@@ -387,14 +360,12 @@ private struct WhoMayWhat: Sendable {
         let pdf = drawnPDF(CGRect(x: 0, y: 0, width: 200, height: 200), pages: 1, info: secrets)
         #endif
         _ = try await sideBySide(8, keys) { try await owner.upload(pdf, name: "locked \($0) \(tag).pdf", to: "\(common)/Aside") }
-        if isOld { try await owner.scanNow() }
     }
 
     /// A rule of the owner's puts a file into Review for each account.
     private func waiting(for people: [Person]) async throws -> [String: Int] {
         let folder = "\(common)/Aside", names = people.map { "to review \($0.key) \(tag).txt" }
         _ = try await sideBySide(8, names) { try await owner.upload(Data("made up".utf8), name: $0, to: folder) }
-        if isOld { try await owner.scanNow() }
         _ = try await numbers(of: names, in: folder)
         var rule = Filing.Rule.blank
         (rule.name, rule.field, rule.matchType, rule.pattern, rule.targetFolder) = ("Review \(tag)", "name", "regex", "^to review .* \(tag)", "\(common)/Below")
@@ -433,9 +404,7 @@ private struct WhoMayWhat: Sendable {
         let p = v.person, me = p.me, nas = p.nas, path = v.place.path, name = Upkeep.name(path), mine = "\(p.key) \(tag)"
         var sheet = Sheet(who: p.who, place: v.place.name)
         let listed = try await shown(Upkeep.folder(path), to: p)?.folders.first { $0.name == name }
-        // A NAS from before there were switches answers for a locked folder as for an empty one. Nobody gets to its page there: the
-        // owner's list says it's locked, and nobody else's has it
-        let page = listed?.locked == true || (isOld && listed == nil && path == "\(common)/Locked") ? nil : try await shown(path, to: p)
+        let page = listed?.locked == true ? nil : try await shown(path, to: p)
         let here = page.map { FilesExtra.FolderPowers(page: path, showing: $0.folders, me: me) }
         let inList = listed.map { FilesExtra.FolderPowers(listed: $0, at: path, me: me) }
         /// The sheet for choosing a folder, which has a button for this one when it may be used.
@@ -446,7 +415,7 @@ private struct WhoMayWhat: Sendable {
         await sheet.ask("make a folder", ["its page": here?.adds, "the chooser": picks(.add)]) { try await nas.newFolder(in: path, name: "Made by \(mine)", there: true) }
         await sheet.count("move a file there", ["the chooser": picks(.organize)]) { let r = try await nas.move(items: [v.spare], to: path); return (r.moved, r.errors) }
         await sheet.ask("get files by a link", ["its page": here?.gets]) { _ = try await nas.dropLink(into: path, .init(title: tag)) }
-        await sheet.ask("have a phone send there", ["Add a phone": page.map { _ in (!me.hasSwitches || picks(.add) == true) && AddPhoneView.mayUse(path, me: me) }]) {
+        await sheet.ask("have a phone send there", ["Add a phone": page.map { _ in picks(.add) == true && AddPhoneView.mayUse(path, me: me) }]) {
             try await nas.removeDeviceKey(nas.makeDeviceKey(name: mine, folder: path).id)
         }
         await sheet.ask("make a link to it", ["its page": here?.links, "its menu": inList?.links]) { _ = try await nas.shareLink(to: .folder(path), .init(note: tag)) }
@@ -461,30 +430,22 @@ private struct WhoMayWhat: Sendable {
 
         // The folder itself comes last. It goes back where it was, for what's asked next
         let above = Upkeep.folder(path), aside = Me.path(v.aside, isIn: path) ? common : v.aside, without = v.place.without
-        // A NAS that lets an account do this makes a private folder again as soon as its account asks for anything, so what was renamed or moved couldn't go
-        // back beside the new one. There the two are asked to take the name they have, and to go into themselves: the NAS looks first
-        // at whether this account may, and saying that there's one already, or that it can't go there, is a yes
-        let isStuck = !keepsApart && (path == "Users" || path == p.own)
         if !without.contains("rename it"), await sheet.ask("rename it", ["its menu": inList?.renames], {
-            try await nas.rename(folder: path, to: isStuck ? name : "\(name) renamed")
-        }), !isStuck {
+            try await nas.rename(folder: path, to: "\(name) renamed")
+        }) {
             try await owner.rename(folder: "\(above)/\(name) renamed", to: name)
         }
         if !without.contains("move it"), await sheet.count("move it", ["its menu": inList?.moves], {
-            let r = try await nas.move(folders: [v.place.twin ?? path], to: isStuck ? path : aside)
-            if isStuck, r.errors.contains(where: { $0.contains("into itself") }) { return (1, []) }
+            let r = try await nas.move(folders: [v.place.twin ?? path], to: aside)
             return (r.moved, r.errors)
-        }), v.place.twin == nil, !isStuck {
+        }), v.place.twin == nil {
             try await owner.move(folders: ["\(aside)/\(name)"], to: above).checked()
         }
-        if !without.contains("trash it"), await sheet.count("trash it", ["its menu": inList?.trashes], {
-            let r = try await nas.trash(folders: [path])
-            return (r.trashed, r.errors)
-        }), isStuck {
-            // The next account is asked about it too
-            let entry = try await owner.trashList().items.first { $0.from == path && $0.folder }
-            _ = try await owner.trash(folders: [path])                  // the new one, so that the old one gets its name back
-            try await owner.restore([XCTUnwrap(entry, path).path])
+        if !without.contains("trash it") {
+            await sheet.count("trash it", ["its menu": inList?.trashes]) {
+                let r = try await nas.trash(folders: [path])
+                return (r.trashed, r.errors)
+            }
         }
         return sheet.rows
     }
@@ -641,10 +602,9 @@ private struct WhoMayWhat: Sendable {
         await sheet.ask("keep one of several like it", ["Similar photos": Page.similar.isOpen(to: me)], isMadeUp: true) {
             try await nas.act("/api/similar/keep", ["keep": .i(madeUp), "remove": .ints([madeUp + 1])])
         }
-        // One that's kept to its folders gets the pages of a PDF there as the reader shows them
         var book: LibFile?
         if let its = try await nas.libraryList("books").items.first(where: { $0.title == "Field Guide to Tides" }) { book = try await nas.libraryOne("books", id: its.id).files.first }
-        await sheet.ask("read a PDF book", ["its page": book.map { LibraryOneView.reads($0, for: me) }]) {
+        await sheet.ask("read a PDF book", ["its page": book.map { Reading.reads($0) }]) {
             guard let book else { throw Nothing(words: "it isn't shown") }
             _ = try await nas.pdfPages(book.id)
             try await nas.reading(book.id, position: 0.5, place: "1")
@@ -653,7 +613,7 @@ private struct WhoMayWhat: Sendable {
 
         // What's for whoever runs Nasby, and for the owner alone
         let settings = await MainActor.run { SettingGroup.shown(to: me).map { (id: $0.id, keys: $0.parts.flatMap(\.blocks).flatMap(\.fields).map(\.key)) } }
-        let accounts = settings.contains { ["accounts", "people"].contains($0.id) }     // with switches, and before them
+        let accounts = settings.contains { ["accounts", "people"].contains($0.id) }
         await sheet.ask("change the settings", ["NAS settings": !settings.isEmpty]) { _ = try await nas.save(settings: [:]) }
         // Its page sends all that it has: what's the same as before is nobody's to refuse
         let mail = "mail_folder", now = try await owner.nasSettings().values[mail] ?? .s("")
@@ -711,7 +671,7 @@ private struct WhoMayWhat: Sendable {
         case .analytics: return { _ = try await $0.analytics() }
         case .pools: return { _ = try await $0.volumesLayout() }
         case .apps: return { _ = try await $0.appsInFull() }
-        case .importing: return { let _: ImportView.Answer = try await $0.get("/api/import") }
+        case .importing: return { let _: Insight.ImportState = try await $0.get("/api/import") }
         case .addons: return { _ = try await $0.addons() }
         case .shared: return { _ = try await $0.sharedPage() }
         case .dupes: return { _ = try await $0.duplicates(limit: 1) }
@@ -743,7 +703,6 @@ private struct WhoMayWhat: Sendable {
     /// The document editor's "Edit" isn't asked here: the test server hasn't got that add-on. It goes by the switch for add-ons, as on the
     /// web, while the NAS keeps what's saved for whoever may organize at the file. Apple's Files has a test of its own.
     private var known: [Known] {
-        if isOld { return knownBefore }
         let kept = ["a Contributor kept to folders", "an Editor kept to folders"], onlys = Right.allCases.map { "only \($0)" }
         let others = ["an Editor", "an Editor without Delete", "a Contributor", "a Viewer"] + onlys
         let takenBack = ["take back a file's new name", "take back that it was trashed"]
@@ -773,46 +732,6 @@ private struct WhoMayWhat: Sendable {
             Known(.hidden, ["add a file at the top", "make a folder at the top"], for: ["the owner", "an Admin", "an Editor", "an Editor without Delete", "a Contributor", "only add"],
                   "Nasby's top folders are its own: things are added inside them"),
         ]
-    }
-
-    /// The same on a NAS from before there were switches. The app goes by the role there, as it always has: what such a NAS turns down
-    /// is shown in its words.
-    private var knownBefore: [Known] {
-        let kept = ["an editor kept to folders", "a viewer kept to folders"], both = ["an editor", "a viewer"]
-        let locked = ["a locked folder"], theirsGiven = ["what somebody shared from theirs"], all = ["the folder with all private ones"]
-        let passedOn = "What was shared with an account is for whoever's it is to pass on. Such a NAS doesn't say so beforehand"
-        let others = "With everybody's private folders in it, it's the owner's to do that with all of it. Such a NAS doesn't say so beforehand"
-        let apart = [
-            Known(.offered, ["share it with somebody"], for: both + kept, in: theirsGiven, passedOn),
-            Known(.offered, ["share it with somebody"], for: kept, in: ["a folder shared with it", "a folder in one shared with it"], passedOn),
-            Known(.offered, ["make a link to it", "make a link to a file"], for: ["an editor"], in: theirsGiven, passedOn),
-            Known(.offered, ["share it with somebody"], for: both, in: all, others),
-            Known(.offered, ["add a file", "make a folder", "move a file there", "get files by a link", "have a phone send there", "make a link to it",
-                             "rename it", "move it", "trash it"], for: ["an editor"], in: all, others),
-            Known(.offered, ["rename it", "move it", "trash it"], for: ["an editor"], in: ["the private folder itself"],
-                  "One's own private folder stays where it is. Such a NAS doesn't say so beforehand"),
-        ]
-        let together = [
-            Known(.hidden, ["tag two files", "rename files by a pattern"], for: ["an editor"], in: ["somebody else's private folder"],
-                  "Such a NAS changes these by their numbers, wherever they are. The app has no page there"),
-            Known(.hidden, ["share it with somebody"], for: kept, in: ["a folder shared with it"],
-                  "Browse can't tell a shared folder from the way down to its own, so its menu there offers no sharing. Its page does"),
-        ]
-        return [
-            Known(.hidden, ["open Rules", "open Analytics", "open Manage add-ons"], for: both, "For whoever runs Nasby, as in the web's menu"),
-            Known(.hidden, ["open Review", "open Trash", "open History", "open Duplicates", "open Similar photos"], for: ["a viewer"], "A viewer only looks, as in the web's menu"),
-            Known(.hidden, ["open People"], for: kept, "An account that's kept to folders has no People page, on the web neither"),
-            Known(.hidden, ["find it"], for: kept, in: ["a folder everybody has", "one further down", "in the private folder", "a folder shared with it",
-                                                        "a folder in one shared with it", "what somebody shared from theirs", "somebody's private folder itself",
-                                                        "the folder with all private ones", "the way down to its own"],
-                  "Such a NAS has no list of folders for it: \"Find a folder\" has the ones it's kept to and no more"),
-            Known(.offered, ["find it"], for: both, in: ["somebody else's private folder", "somebody's private folder itself"],
-                  "Such a NAS lists other people's private folders by name, and says they aren't there when one is opened"),
-            Known(.offered, ["find it"], for: ["the owner"] + both, in: locked, "Such a NAS still lists a locked folder"),
-            Known(.hidden, ["share it with somebody"], for: ["the owner"] + both + kept, in: locked, "A locked folder has Open and nothing else. Such a NAS would share it"),
-            Known(.hidden, ["change what's in it by asking"], for: ["an editor"], in: ["somebody's private folder itself"],
-                  "The app has no page there, so there is nothing to ask from"),
-        ] + (keepsApart ? apart : together)
     }
 
     /// A line for each that isn't known, and for what's known and doesn't differ any more.

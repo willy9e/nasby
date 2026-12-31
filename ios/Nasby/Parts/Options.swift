@@ -93,16 +93,11 @@ extension OptionsKeeper {
         Binding(get: { self.option(key) }, set: { self.choose(key, $0) })
     }
 
-    /// The same for a row of choices: what's kept is read as one of them (`Options.chosen`).
-    func choice(_ key: String) -> Binding<String> {
-        Binding(get: { Options.chosen(self.option(key), for: key) }, set: { self.choose(key, $0) })
-    }
-
     /// The options on a page back to how they come, and no others. The NAS can do it to all whose names
     /// begin alike, but those aren't the ones on the page: History has "trash.confirm", and Coming up's
     /// reminder times are chosen elsewhere.
     func reset(_ fields: [Options.Field]) {
-        choose(Options.usual(on: config).filter { usual in !isFixed(usual.key) && fields.contains { $0.key == usual.key } })
+        choose(Options.usual.filter { usual in !isFixed(usual.key) && fields.contains { $0.key == usual.key } })
     }
 }
 
@@ -164,8 +159,6 @@ enum Options {
         var isOwners = false
         /// Not for an account that may organize nothing.
         var isEditors = false
-        /// The first Nasby that has it, if it's younger than this app's own list: an older one would turn it down.
-        var since: String?
         var id: String { key }
     }
 
@@ -220,20 +213,6 @@ enum Options {
     }
 
     static func section(_ id: String) -> Section? { sections.first { $0.id == id || $0.also.contains(id) } }
-
-    /// What's kept for a row of choices, as one of them. An older NAS may still keep one that's off
-    /// the list by now: "The largest" copy to keep, which was the oldest all along.
-    static func chosen(_ kept: String, for key: String) -> String {
-        key == "dupes.keep" ? Tidy.Keep(kept: kept)?.rawValue ?? kept : kept
-    }
-
-    /// What some came as before a release made it otherwise: the release, and what they were until then.
-    private static let before: [String: (release: String, was: PrefValue)] = ["addons.group": (ServerConfig.tidyMenus, .flag(false))]
-
-    /// What each is on this NAS until somebody chooses.
-    static func usual(on nas: ServerConfig?) -> [String: PrefValue] {
-        usual.merging(before.filter { nas?.isAtLeast($0.value.release) == false }.mapValues(\.was)) { $1 }
-    }
 
     /// What each is until somebody chooses.
     static let usual: [String: PrefValue] = [

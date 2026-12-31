@@ -166,7 +166,7 @@ extension ServerTests {
     func testAFolderIsSharedWithAnAccount() async throws {
         let owner = try await client()
         let name = "guest-\(Int.random(in: 1000...9999))", secret = "Aa1-\(UUID().uuidString)"
-        try await owner.addAccount(name: name, password: secret, role: "viewer", folders: ["Documents"])
+        _ = try await owner.addAccount(["name": .s(name), "password": .s(secret), "role": "viewer", "folders": .strings(["Documents"])])
         let accounts = try await owner.accounts()
         let account = try XCTUnwrap(accounts.first { $0.name == name })
         addTeardownBlock { try? await owner.deleteAccount(account.id) }

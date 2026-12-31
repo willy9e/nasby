@@ -1,6 +1,6 @@
 import Foundation
 
-// Compressed files (Nasby 0.33.0 on): what's in one, one file out of it, and unpacking it beside itself.
+// Compressed files: what's in one, one file out of it, and unpacking it beside itself.
 // A password goes in the body of a request and nowhere else.
 
 /// What's in a compressed file. Every name in it is the archive's own, and not to be trusted as a path.
