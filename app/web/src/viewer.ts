@@ -497,7 +497,7 @@ function make(v: Viewing, asked: Set<string>) {
   const press: Record<string, (s: Shot) => unknown> = {
     close: () => shut(true), prev: () => go(-1), next: () => go(1), more: openMenu, slides: slide, download, move: moveTo, rename, sensitive: mark, trash, cover,
     fav: s => setMark(s, "favorite"), archive: s => setMark(s, "archived"),
-    share: s => shareDialog({ item_id: Number(s.id), label: s.name }),
+    share: s => shareDialog({ item_id: Number(s.edit ?? s.id), label: s.name }),
     album: s => guard(() => addToAlbum([Number(s.id)])),
     info: () => { showInfo = !showInfo; ls("vinfo", showInfo ? "1" : "0"); const l = list(); bars(l[where(l)] as Shot, where(l), l.length); drawInfo(); $maybe(`${isPhone() ? ".vwrow" : ".vwwide"} [data-v="info"]`, box)?.focus(); },
     play: () => video?.play(), live: () => { if (!held) livePlayOnce(); held = false; },

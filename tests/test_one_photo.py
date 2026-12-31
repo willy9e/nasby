@@ -335,6 +335,10 @@ def test_a_smart_album_and_one_lent_to_somebody(cl):
     assert not {"edit_id", "edit_live_id", "live_id", "parts"} & set(page["items"][0])
     for n in KINDS:
         assert kit.get(f"/api/file/{got[n]}").status_code in (403, 404), n
+    # As it was edited: what was cropped away isn't lent. Whoever can open the folder gets the file they ask for
+    at = f"/api/albums/{aid}/file/{got['IMG_0001.HEIC']}"
+    assert kit.get(at).content == b"Pics/IMG_E0001.HEIC"
+    assert cl.get(at).content == b"Pics/IMG_0001.HEIC"
 
 
 def test_cleanup_offers_no_photo_against_its_own_files(cl):

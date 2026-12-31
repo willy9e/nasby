@@ -263,7 +263,8 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
             items, total = _smart(a, limit, offset)
         # An album lends an account the files that were put in it, and nothing more. Of one it can't open itself the folder
         # isn't told (its name says enough), nor what's known of it, and its other files aren't lent with it: a Live
-        # Photo's few seconds don't play, and of one that was edited it's the original that was put in, so that's what's shown. The path stays, empty: released apps don't read an item without one.
+        # Photo's few seconds don't play. (One that was edited is shown as edited: _album_item.) The path stays, empty: released
+        # apps don't read an item without one.
         for it in _live_pairs(c, items, edits=True):            # first: they are found by the path
             if not accounts.in_scope(it["path"]):
                 it["path"] = ""
@@ -369,8 +370,10 @@ def share_album(aid: int, body: dict = Body(...)):
     return {"ok": True, "users": sorted(valid)}
 
 
-def _album_item(c, aid: int, item_id: int) -> dict[str, Any]:
-    """A file shown through an album the account may see (the album is the permission)."""
+def _album_item(c, aid: int, item_id: int, file: bool = False) -> dict[str, Any]:
+    """What an album shows of a file in it, to an account that may see the album (the album is the permission). Of a photo that was
+    edited that's the edit, as whoever put it in sees it: what they cropped away isn't lent with it. Who can open the
+    folder gets the `file` they asked for."""
     a = _album(c, aid)
     if a["smart"] is None:
         sc, sp = _open_to(c, [aid])
@@ -384,6 +387,10 @@ def _album_item(c, aid: int, item_id: int) -> dict[str, Any]:
             sensitive.check_item(c, item_id)
     if not it:
         raise HTTPException(404, "not found")
+    if not (file and accounts.in_scope(it["path"])) and (edit := _live_pairs(c, [{"path": it["path"]}], edits=True)[0].get("edit_id")):
+        it = c.execute("SELECT id, path, name, ext, mtime, kind, title, left(text_content, 6000) AS text FROM items WHERE id = %s", (edit,)).fetchone()
+        if not it:                          # gone this moment: rather nothing than the picture from before the edit
+            raise HTTPException(404, "not found")
     return dict(it)
 
 
@@ -391,8 +398,6 @@ def _album_item(c, aid: int, item_id: int) -> dict[str, Any]:
 def album_thumb(aid: int, item_id: int, size: str = ""):
     with db.connect() as c:
         it = _album_item(c, aid, item_id)
-        if accounts.in_scope(it["path"]) and (edit := _live_pairs(c, [{"path": it["path"]}], edits=True)[0].get("edit_id")):
-            it = c.execute("SELECT id, path, name, ext, mtime, kind, title, left(text_content, 6000) AS text FROM items WHERE id = %s", (edit,)).fetchone() or it
     out = thumbs.get(it, thumbs.LARGE if size == "large" else thumbs.SIZE)
     if not out:
         raise HTTPException(404)
@@ -404,7 +409,7 @@ def album_file(aid: int, item_id: int, request: Request, download: bool = False)
     import os
     from . import config
     with db.connect() as c:
-        it = _album_item(c, aid, item_id)
+        it = _album_item(c, aid, item_id, file=True)
     full = os.path.join(config.DATA_ROOT, it["path"])
     if not os.path.isfile(full):
         raise HTTPException(404)
