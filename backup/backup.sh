@@ -177,8 +177,9 @@ SQL
 # A backup remembers who was signed in and what was open on its day. Before database $1 takes Nasby's place
 # (restored, or gone back to), whatever has ended since stays ended: everyone signs in again, and notifications,
 # phones' keys and assistants' keys (by access_ended_at, as after a new password) go with that. A phone's key
-# that's been removed leaves no trace, so none of them stays. Nor does who is connected to the service one can also
-# sign in with (Google, say): with their password everybody can connect again.
+# that's been removed leaves no trace, so none of them stays. Nor does the service one can also sign in with (Google,
+# say), who is connected to it, and its secret: it may have been turned off since. Everybody gets in with their
+# password, and the owner can set it up again.
 # Share and upload links that are off in the database that's there now are turned off in $1 as well. Their
 # names are kept in it too: the next backup put back may have one that this one has never heard of. When what's
 # there now can't be read (which can be why somebody restores), every link is turned off.
@@ -209,7 +210,9 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['push_devices', 'sessions', 'device_keys', 'signin_links'] LOOP
     IF to_regclass(t) IS NOT NULL THEN EXECUTE format('DELETE FROM %I', t); END IF;
   END LOOP;
+  IF to_regclass('settings') IS NOT NULL THEN DELETE FROM settings WHERE key IN ('signin_service', 'signin_draft'); END IF;
   IF to_regclass('state') IS NOT NULL THEN
+    DELETE FROM state WHERE key LIKE 'signin:%';
     INSERT INTO links_off SELECT e.key, e.value::timestamptz FROM state s, json_each_text(s.value::json) e WHERE s.key = 'links_off';
     INSERT INTO state (key, value) SELECT 'links_off', json_object_agg(token, at)::text
       FROM (SELECT token, max(at) AS at FROM links_off GROUP BY token) l HAVING count(*) > 0
