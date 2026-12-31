@@ -65,10 +65,15 @@ FILES = "albums a JOIN album_items x ON x.album_id = a.id JOIN items i ON i.id =
 def _parts_in(c, aids: list[int], sc: str, sp: list[Any]) -> tuple[str, list[Any]]:
     """SQL (over album_items x) that leaves out what is only a part of a photo that's in the same album. Where the photo isn't
     shown to the person looking (sc and sp, from _open_to), the part is what they have; but a sensitive one is hidden with its parts."""
-    which = "photo_name(i.path) = ANY(ARRAY(SELECT photo_name(n.path) FROM album_items x JOIN items n ON n.id = x.item_id WHERE x.album_id = ANY(%s)))"
-    rows = c.execute(f"""SELECT a.id AS album, b.part FROM ({_belong(which)}) b JOIN album_items x ON x.item_id = b.photo JOIN albums a ON a.id = x.album_id
-                         JOIN items i ON i.id = x.item_id JOIN album_items y ON y.album_id = a.id AND y.item_id = b.part
-                         WHERE a.id = ANY(%s) AND ({"i.sensitive OR " if sensitive.hiding() else ""}true{sc})""", ([], [], aids, aids, *sp)).fetchall() if aids else []
+    which = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(n.path) FROM album_items x JOIN items n ON n.id = x.item_id WHERE x.album_id = ANY(%s)))"
+    of = c.execute(_belong(which), ([], [], aids)).fetchall() if aids else []
+    if not of:
+        return "", []
+    # Put together here: the database compared each photo of an album with each of its parts, millions of times for one of some thousands
+    here = {(r["album"], r["item"]) for r in c.execute(f"""SELECT a.id AS album, x.item_id AS item FROM album_items x JOIN albums a ON a.id = x.album_id
+                         JOIN items i ON i.id = x.item_id WHERE a.id = ANY(%s) AND x.item_id = ANY(%s)
+                         AND ({"i.sensitive OR " if sensitive.hiding() else ""}true{sc})""", (aids, [r["photo"] for r in of], *sp))}
+    rows = [{"album": a, "part": r["part"]} for r in of for a in aids if (a, r["photo"]) in here]
     return (" AND (x.album_id, x.item_id) NOT IN (SELECT * FROM unnest(%s::bigint[], %s::bigint[]))",
             [[r["album"] for r in rows], [r["part"] for r in rows]]) if rows else ("", [])
 

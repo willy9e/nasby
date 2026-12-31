@@ -13,7 +13,7 @@ from PIL import Image
 
 from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
 from ..connectors import immich
-from .common import MEDIA, _belong, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _Parts, _taken_said, _taken_sql, conn
+from .common import MEDIA, _csv, _endings, _every_part, _like_prefix, _live_halves, _live_pairs, _Parts, _taken_said, _taken_sql, conn
 
 log = logging.getLogger("nasby.api")
 
@@ -281,7 +281,6 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorite
         # took seconds, but favorites and the archive are few: from month to month everything between them was passed over. The files
         # that the timeline leaves out as only a part of a photo are found in one go (as _live_halves finds them, for a page), and counted off.
         taken = _taken_sql()
-        # A file name's own ending is cut off by its length: both have one, of four letters and the dot
         rows = c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items WHERE {where} AND {taken} IS NOT NULL
                              GROUP BY 1 ORDER BY 1 DESC""", params).fetchall() if favorites or archived else c.execute(f"""
             WITH RECURSIVE months AS (
@@ -294,11 +293,8 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorite
         n = {f"{r['m']:%Y-%m}".zfill(7): r["n"] for r in rows}
         if none := c.execute(f"SELECT count(*) AS n FROM items WHERE {where} AND {taken} IS NULL", params).fetchone()["n"]:
             n[UNDATED] = none
-        # The database takes these files for one or two, and then compares each with every photo: seconds, with some
-        # thousands of files. Until this transaction ends it may only match them all in one pass
-        c.execute("SET LOCAL enable_nestloop = off")
         for r in c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items
-                               WHERE id IN (SELECT part FROM ({_belong()}) b) AND {where} GROUP BY 1""", [[], [], *params]):
+                               WHERE id = ANY(%s::bigint[]) AND {where} GROUP BY 1""", [_every_part(c), *params]):
             n[f"{r['m']:%Y-%m}".zfill(7) if r["m"] else UNDATED] -= r["n"]
         return [{"month": m, "n": k} for m, k in n.items() if k > 0]
 

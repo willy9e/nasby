@@ -322,6 +322,10 @@ def _role(alias: str) -> str:
                     CASE WHEN ({alias}size IS NULL OR {alias}size < 50000000) AND coalesce({alias}meta->>'Length', '0:00') LIKE '0:0%%' THEN 'clip' ELSE 'film' END END"""
 
 
+# What can be an edit by its name: photo_name has the last word. For the others it only takes the ending off, which is quicker done here
+EDITED = "(i.path LIKE '%%IMG\\_E%%' OR i.path LIKE '%%-edited%%')"
+
+
 def _belong(which: str = "true") -> str:
     """SQL for which file belongs to which photo, among the photos and videos (items i) that `which` picks. It has to pick all
     of one photo's files or none, so by their photo_name. Each row has `photo`, `part`, and what the part is to it: its motion,
@@ -331,24 +335,27 @@ def _belong(which: str = "true") -> str:
     A wrong pair is worse than one that's missed. So a RAW or an edit that says it was taken at another moment is another
     phone's, whose photo had the same name. (Two videos can tell the time by different clocks: whole quarters of an hour are
     nothing.) And what's marked sensitive belongs to no photo that isn't: it would be shown, or named, by that one."""
-    off = f"abs(extract(epoch FROM {_camera_sql('a.')}::timestamp - {_camera_sql('b.')}::timestamp))"
+    # (Looked up for each pair. Joined, the database reads the whole table for the few photos of a page)
+    at = lambda f: f"(SELECT {_camera_sql('a.')}::timestamp FROM items a WHERE a.id = {f}.id)"        # noqa: E731
+    off = f"abs(extract(epoch FROM {at('s')} - {at('p')}))"
     first = "lower(p.path), p.path"            # of two that would do, everywhere the same: the phone's own .mov before an .mp4
     return f"""
         WITH f AS MATERIALIZED (
-            SELECT i.id, i.path, photo_name(i.path) AS photo, photo_name(i.path) <> left(i.path, -length(i.ext)) AS edited, {_role('i.')} AS role,
+            SELECT i.id, i.path, n.photo COLLATE "C" AS photo, n.photo <> left(i.path, -length(i.ext)) AS edited, {_role('i.')} AS role,
                    coalesce(g.marked, i.sensitive, false) AS marked
-            FROM items i LEFT JOIN unnest(%s::text[], %s::bool[]) AS g(path, marked) ON g.path = i.path WHERE i.{MEDIA} AND {which}),
+            FROM items i CROSS JOIN LATERAL (SELECT CASE WHEN {EDITED} THEN photo_name(i.path) ELSE left(i.path, -length(i.ext)) END AS photo OFFSET 0) n
+                 LEFT JOIN unnest(%s::text[], %s::bool[]) AS g(path, marked) ON g.path = i.path WHERE i.{MEDIA} AND {which}),
         e AS MATERIALIZED (SELECT * FROM f WHERE edited AND role <> 'raw'),
         stills AS MATERIALIZED (SELECT photo, bool_or(NOT edited) AS own FROM f WHERE role IN ('live', 'still') AND photo IN (SELECT photo FROM e) GROUP BY 1)
         (SELECT DISTINCT ON (s.id) s.id AS photo, s.path AS at, p.id AS part, 'motion' AS kind
          FROM f s JOIN f p ON p.photo = s.photo AND p.edited = s.edited
          WHERE s.role = 'live' AND p.role = 'clip' AND (s.marked OR NOT p.marked) ORDER BY s.id, {first})
         UNION ALL
-        (SELECT s.id, s.path, p.id, 'raw' FROM f s JOIN f p ON p.photo = s.photo AND p.edited = s.edited JOIN items a ON a.id = s.id JOIN items b ON b.id = p.id
+        (SELECT s.id, s.path, p.id, 'raw' FROM f s JOIN f p ON p.photo = s.photo AND p.edited = s.edited
          WHERE s.role IN ('live', 'still') AND p.role = 'raw' AND (s.marked OR NOT p.marked) AND coalesce({off} < 5, true) ORDER BY s.id, {first})
         UNION ALL
         (SELECT DISTINCT ON (s.id) s.id, s.path, p.id, 'edit'
-         FROM e p JOIN f s ON s.photo = p.photo AND NOT s.edited JOIN items a ON a.id = s.id JOIN items b ON b.id = p.id LEFT JOIN stills t ON t.photo = p.photo
+         FROM e p JOIN f s ON s.photo = p.photo AND NOT s.edited LEFT JOIN stills t ON t.photo = p.photo
          WHERE (s.marked OR NOT p.marked)
            AND CASE WHEN p.role IN ('live', 'still') THEN (s.role IN ('live', 'still') OR s.role = 'raw' AND NOT t.own) AND coalesce({off} < 5, true)
                     ELSE s.role IN ('clip', 'film') AND t.photo IS NULL AND coalesce({off} < 5 OR {off} < 50400 AND {off} %% 900 NOT BETWEEN 5 AND 895, true) END
@@ -356,7 +363,7 @@ def _belong(which: str = "true") -> str:
 
 
 # For _belong: the photos that these paths (one more parameter) are of
-THESE = "photo_name(i.path) = ANY(ARRAY(SELECT photo_name(p) FROM unnest(%s::text[]) p))"
+THESE = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(p) FROM unnest(%s::text[]) p))"
 
 
 def _could_be_a_part(path: str) -> bool:
@@ -439,9 +446,11 @@ def _parts(c, row) -> list[dict[str, Any]]:
     return [{"kind": kind, **{k: known[i][k] for k in ("id", "name", "size")}} for kind, i in has if i in known]
 
 
-def _all_parts(c, which: str = "true", params: Any = ()) -> list[int]:
-    """The ids of all files that are only a part of a photo, of those that `which` picks (_belong)."""
-    return [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong(which)}) b", ([], [], *params))]
+def _every_part(c) -> list[int]:
+    """The ids of all files that are only a part of a photo: kept until files change, or for the few seconds that a page of
+    months is, as with a hundred thousand of them it takes most of a second."""
+    from .. import memo
+    return memo.get(c, "photo-parts", lambda: [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong()}) b", ([], []))], stale=20, own=True)
 
 
 def _photo_of(c, which: str, params: Any = ()) -> dict[int, int]:
@@ -452,7 +461,7 @@ def _photo_of(c, which: str, params: Any = ()) -> dict[int, int]:
 
 
 def _not_a_part(c) -> tuple[str, list[Any]]:
-    """SQL for a list of files with photos in it: " AND it isn't only a part of a photo"."""
-    from .. import memo
-    ids = memo.get(c, "photo-parts", lambda: _all_parts(c), stale=20, own=True)
-    return (" AND id <> ALL(%s)", [ids]) if ids else ("", [])
+    """SQL for a list of files with photos in it: " AND it isn't only a part of a photo". (By the type of the
+    ids the database looks each up in the list. As smaller numbers it went through all of it for every file: 20 seconds.)"""
+    ids = _every_part(c)
+    return (" AND id <> ALL(%s::bigint[])", [ids]) if ids else ("", [])

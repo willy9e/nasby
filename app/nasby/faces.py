@@ -193,7 +193,7 @@ def _seen(alias: str = "i") -> tuple[str, list]:
 def _whole(c, pid: int | None = None) -> tuple[str, list[Any]]:
     """SQL for the photos (items i) that the faces (f) are in, or only this person's: somebody in a photo's edit, or in its RAW,
     is in that photo, which is one however many files it has."""
-    of = _photo_of(c, r"""photo_name(i.path) = ANY(ARRAY(SELECT photo_name(n.path) FROM faces f JOIN items n ON n.id = f.item_id
+    of = _photo_of(c, r"""photo_name(i.path) COLLATE "C" = ANY(ARRAY(SELECT photo_name(n.path) FROM faces f JOIN items n ON n.id = f.item_id
                           WHERE (n.ext = ANY(%s) OR n.path LIKE '%%IMG\_E%%' OR n.path LIKE '%%-edited%%') AND (%s::bigint IS NULL OR f.person_id = %s)))""",
                    (list(config.RAW_EXT), pid, pid))
     if not of:

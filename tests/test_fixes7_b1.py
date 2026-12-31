@@ -693,6 +693,8 @@ def test_what_was_left_behind_in_review_before_can_be_approved_at_the_next_look(
 # ---------------------------------------------------------------- the two halves of a Live Photo
 def _live(*stems):
     ids = [(_known(f"{s}.HEIC"), _known(f"{s}.MOV")) for s in stems]
+    _run("UPDATE items SET ext = lower(right(path, 5)) WHERE path LIKE '%%.HEIC'")       # _known has every file down as a .jpg
+    _run("UPDATE items SET ext = lower(right(path, 4)) WHERE path LIKE '%%.MOV'")
     return ids[0] if len(ids) == 1 else ids
 
 

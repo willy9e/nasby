@@ -61,7 +61,7 @@ def _extra_copies(conn, hashes: list[str], never: tuple[str, ...], damaged: bool
         return []
     return conn.execute(f"""SELECT {COLS} FROM (
               SELECT *, row_number() OVER (PARTITION BY hash ORDER BY length(path), id) AS n, count(*) OVER (PARTITION BY hash) AS c
-              FROM items WHERE hash = ANY(%s) AND size > 0 AND {_not_trash()}{similar._excluded_sql(never)}{"" if damaged else undamaged()} AND id <> ALL(%s)) d
+              FROM items WHERE hash = ANY(%s) AND size > 0 AND {_not_trash()}{similar._excluded_sql(never)}{"" if damaged else undamaged()} AND id <> ALL(%s::bigint[])) d
               WHERE c > 1 AND n > 1{sensitive.sql()} ORDER BY size DESC""", (hashes, own_twins(conn, hashes))).fetchall()
 
 

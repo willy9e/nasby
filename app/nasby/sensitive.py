@@ -94,7 +94,7 @@ def pass_on(conn) -> int:
     in Browse and played, also for an account made to hide such pictures. So the worker does this by itself, every minute.
     Not a file that somebody said something of by itself, and not a film beside its poster (_parts)."""
     from .routes.common import _belong
-    which = "photo_name(i.path) = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE sensitive AND kind IN ('image', 'video')))"
+    which = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE sensitive AND kind IN ('image', 'video')))"
     found = conn.execute(f"SELECT b.part, b.photo, coalesce(i.sensitive, false) AS marked FROM ({_belong(which)}) b JOIN items i ON i.id = b.photo", ([], [])).fetchall()
     parts = {r["part"] for r in found if r["marked"]}
     parts |= {r["part"] for r in found if r["photo"] in parts}             # the edit's own video goes with it

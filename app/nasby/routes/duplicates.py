@@ -236,7 +236,7 @@ def own_twins(c, hashes: list[str]) -> list[int]:
     """Of the files with these checksums, the ones that are only a part of a photo while another file of that very photo holds the
     same: an edit saved without a change, or its clip, which is the photo's clip once more. Those are no copies to clear: the
     photo would lose its original or its edit. In a set with copies elsewhere the photo counts once."""
-    of = _photo_of(c, """photo_name(i.path) = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE hash = ANY(%s) AND size > 0
+    of = _photo_of(c, """photo_name(i.path) COLLATE "C" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE hash = ANY(%s) AND size > 0
                          AND (path LIKE '%%IMG\\_E%%' OR path LIKE '%%-edited%%')))""", (hashes,))
     out, had = [], set()
     for r in c.execute("SELECT id, hash FROM items WHERE id = ANY(%s) AND hash = ANY(%s) ORDER BY id = ANY(%s), id",
@@ -273,7 +273,7 @@ def _shown_sets(c) -> list[tuple[str, int, int]]:
     if not (sc or hide or bad["n"] or never or own):
         return every                     # every copy counts: the list read from the index alone
     return memo.get(c, ("dupe-sets", sc, tuple(map(str, sp)), hide, bad["n"], bad["last"], never), lambda: [(r["hash"], r["n"], int(r["sz"])) for r in c.execute(
-        f"""SELECT hash, count(*) AS n, max(size) AS sz FROM items WHERE hash = ANY(%s) AND size > 0{sc}{hide}{undamaged()}{never} AND id <> ALL(%s)
+        f"""SELECT hash, count(*) AS n, max(size) AS sz FROM items WHERE hash = ANY(%s) AND size > 0{sc}{hide}{undamaged()}{never} AND id <> ALL(%s::bigint[])
             GROUP BY hash HAVING count(*) > 1 ORDER BY (count(*) - 1) * max(size) DESC, hash""", [[h for h, _, _ in every], *sp, own])])
 
 
@@ -296,7 +296,7 @@ def duplicates(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=
             for r in c.execute(
                     f"""SELECT hash, json_agg(json_build_object('id', id, 'path', path, 'mtime', mtime, 'ext', ext,
                               'kind', kind) ORDER BY mtime) AS files
-                       FROM items WHERE hash = ANY(%s) AND size > 0{hide}{undamaged()}{_never(c)} AND id <> ALL(%s) GROUP BY hash""",
+                       FROM items WHERE hash = ANY(%s) AND size > 0{hide}{undamaged()}{_never(c)} AND id <> ALL(%s::bigint[]) GROUP BY hash""",
                     ([h for h, _, _ in page], _own_twins(c))):
                 files[r["hash"]] = r["files"]
         groups: list[dict[str, Any]] = [{"hash": h, "copies": n, "size": sz, "wasted": (n - 1) * sz, "files": files.get(h, [])}
