@@ -286,6 +286,9 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = ""):
         if none := c.execute(f"SELECT count(*) AS n FROM items WHERE {where} AND {taken} IS NULL", params).fetchone()["n"]:
             n[UNDATED] = none
         if kind != "photos":
+            # The database takes these videos for one or two, and then compares each with every photo: seconds, with some
+            # thousands of files. Until this transaction ends it may only match them all in one pass
+            c.execute("SET LOCAL enable_nestloop = off")
             for r in c.execute(f"""
                     WITH half AS (
                         SELECT DISTINCT ON (s.id) v.id FROM items s JOIN items v ON left(v.path, -4) = left(s.path, -length(s.ext))
