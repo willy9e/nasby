@@ -152,3 +152,16 @@ def test_a_mark_shows_at_once(cl, monkeypatch):
     assert _months(cl) == {"2025-05": 1} and _months(cl, archived=1) == {"2025-06": 1}
     _mark(cl, a, archived=False)
     assert _months(cl) == {"2025-06": 1, "2025-05": 1}
+
+
+def test_many_at_once(cl):
+    """The same photos marked by several requests at a time, in one order and the other: none is refused, and the last word counts."""
+    from concurrent.futures import ThreadPoolExecutor
+    ids = [_shot(f"Pics/{i:03}.jpg", "2025-06-01T10:00:00") for i in range(200)]
+
+    def go(k):
+        return {_mark(cl, *ids[::-1 if k % 2 else 1], **{"favorite" if k % 3 else "archived": bool(k // 6 % 2)}).status_code for _ in range(2)}
+    with ThreadPoolExecutor(8) as pool:
+        assert set().union(*pool.map(go, range(48))) == {200}
+    _mark(cl, *ids, favorite=True, archived=False)
+    assert _months(cl, favorites=1) == {"2025-06": 200}

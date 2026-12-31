@@ -54,6 +54,8 @@ def mark(body: dict = Body(...)):
     ids = _ids(body, "ids")
     fav, arch = new.get("favorite"), new.get("archived")
     with db.connect() as c, c.transaction():
+        # An account's marks one after the other: two requests for the same photos, in another order, stood in each other's way
+        c.execute("SELECT pg_advisory_xact_lock(770242, hashtext(%s))", (me(),))
         # Held until this is saved: a file that goes to the Trash meanwhile would be gone when its mark is written
         ok = [r["id"] for r in c.execute(f"SELECT id FROM items WHERE id = ANY(%s) AND {MEDIA} ORDER BY id FOR KEY SHARE", (accounts.seen(c, ids),))]
         if fav or arch:
