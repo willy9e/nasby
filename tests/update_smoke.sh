@@ -165,7 +165,9 @@ update_to() {  # asks for one, as the page does, and waits for how it ended and 
 }
 stayed() {  # its .env, folder, project, database and data, and still signed in
   healthy
-  cmp .env "$T/env.before" || { echo "FAILED: $1: .env changed"; diff "$T/env.before" .env | sed 's/^\([<>] DB_PASSWORD=\).*/\1.../'; exit 1; }
+  # One line may be new: the database's memory, which 0.44.2 doesn't read
+  grep -vx 'DB_CACHE=[0-9]*MB' .env > "$T/env.now"
+  cmp "$T/env.now" "$T/env.before" || { echo "FAILED: $1: .env changed"; diff "$T/env.before" "$T/env.now" | sed 's/^\([<>] DB_PASSWORD=\).*/\1.../'; exit 1; }
   is "$(q 'SELECT n FROM keepme')" 42 "$1: data"
   is "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q web)")" nasby "$1: project"
   mounts() { docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(docker compose ps -q "$1")"; }
