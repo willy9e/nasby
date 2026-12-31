@@ -48,6 +48,12 @@ struct MonthSection: Identifiable, Equatable {
         return date.formatted(.dateTime.month(.wide).year())
     }
 
+    /// "Dec 2026", for where there's little room.
+    var shortTitle: String {
+        guard let date = Self.date(month) else { return "Undated" }
+        return date.formatted(.dateTime.month(.abbreviated).year())
+    }
+
     var year: String { String(month.prefix(4)) }
 
     /// Which of the photos are the first of their day, and so carry its date: none without one.

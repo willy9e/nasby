@@ -465,7 +465,9 @@ struct PhotosView: View {
                 Text("Archive").font(.headline).foregroundStyle(Theme.ink)
                 if byMonth == true { Text(timeline.sections.reduce(0) { $0 + $1.count }.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit() }
             } else if found == nil, let section = shownMonth {
-                Text(section.title).font(.headline).foregroundStyle(Theme.ink)
+                // Beside a folded iPhone Duo's clock a whole month's name pushed the switch into the menu button
+                Text(Space.shared.isTight && !PageBarRoom.holds() ? section.shortTitle : section.title).font(.headline).foregroundStyle(Theme.ink)
+                    .accessibilityLabel(section.title)
                 // Read a page at a time, what's here isn't all there is: no count then. Nor, as on the web, among the favorites on a Mac
                 if byMonth == true, !(ThisDevice.isMac && isFavorites) {
                     Text(section.count.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
