@@ -61,6 +61,14 @@ class Suggestion(TypedDict):
     to_path: str
 
 
+class PhotoPart(TypedDict):
+    """Another file of a photo: its clip, its RAW, its edit, or the edit's clip."""
+    kind: Literal["motion", "raw", "edit", "edit_motion"]
+    id: int
+    name: str
+    size: int | None
+
+
 class _ItemFields(TypedDict, total=False):
     ext: str | None
     kind: str | None
@@ -71,6 +79,9 @@ class _ItemFields(TypedDict, total=False):
     category: str | None
     tags: list[str]
     live_id: int | None             # for a Live Photo: the id of its video half
+    edit_id: int | None             # of a photo that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: int | None        # and of the edit's own video half, which plays then in place of live_id
+    parts: list[PhotoPart]          # in a file's details: what else belongs to this photo
     favorite: bool                  # in an album: of the account that's looking, for what it can open itself
     archived: bool                  # the same
     status: str
@@ -236,6 +247,37 @@ class Uploaded(TypedDict):
     id: int | None                  # None: a file Nasby doesn't index (.DS_Store, a program's own, a folder that's left out)
 
 
+class BackupPart(TypedDict):
+    kind: Literal["photo", "video", "motion", "raw", "edit", "edit_motion"]
+    missing: list[int]              # which pieces, from 0
+
+
+class BackupPhoto(TypedDict):
+    id: str                         # the phone's own
+    state: Literal["there", "send", "later", "no"]          # later: a large file is still being compared, or this one checked. Ask again
+    why: NotRequired[str]           # with "no"
+    send: NotRequired[str]          # with "send": where its pieces go, the same each time it's asked
+    parts: NotRequired[list[BackupPart]]
+
+
+class PhotoBackup(TypedDict):
+    """Which of a phone's photos the NAS has (POST /api/photos/backup, photo_backup.py)."""
+    piece: int                      # bytes: each piece of a file but its last has this many
+    photos: list[BackupPhoto]
+
+
+class BackupPiece(TypedDict):
+    """A piece that came (PUT /api/photos/backup/{send}/{kind}/{n})."""
+    left: int                       # pieces that are still missing, of all its parts. 0 and not done: it's still being checked. Ask again
+    done: bool
+    items: NotRequired[list[int]]   # with done: its files in the index, the photo's first
+    path: NotRequired[str]          # where the photo is now. "" when this account can't see it any more
+
+
+class Done(TypedDict):
+    ok: bool
+
+
 TrashEntry = TypedDict("TrashEntry", {
     "path": str,                    # where it is in the Trash: "_to_delete/Docs/a.txt"
     "from": str,                    # where it was
@@ -352,6 +394,7 @@ class MapFile(TypedDict):
     folder: str
     track: NotRequired[list[tuple[float, float]]]
     sensitive: NotRequired[bool]    # only on the ones marked sensitive, and then true
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
 
 
 class MapPoints(TypedDict):
@@ -999,6 +1042,8 @@ class NasPhoto(TypedDict):
     ratio: float | None             # width ÷ height, as it's shown
     length: str | None              # of a video: "0:34"
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 
@@ -1116,6 +1161,8 @@ class PersonPhoto(TypedDict):
     sensitive: bool | None              # as for any file (sensitive.py); None: not checked yet
     face: int
     live_id: NotRequired[int]           # for a Live Photo: the id of its video half
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 
@@ -1736,6 +1783,8 @@ class PictureHit(TypedDict):
     sensitive: bool | None
     score: float
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 
@@ -2148,6 +2197,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
     ("POST", "/api/photos/marks"): Marked,
+    ("POST", "/api/photos/backup"): PhotoBackup,
+    ("PUT", "/api/photos/backup/{send}/{kind}/{n}"): BackupPiece,
+    ("DELETE", "/api/photos/backup/{send}"): Done,
     ("GET", "/api/sensitive"): SensitiveStatus,
     ("GET", "/api/suggest"): Suggestions,
     ("GET", "/api/prefs"): Prefs,

@@ -12,6 +12,7 @@ import { dueChip, extBadge, itemHTML, money } from "./items";
 import { cameraRows, detailRows } from "./photos";
 import { inTurn, pref } from "./prefs";
 import { addonRole, can, mayOpen, parseHash, runsIt } from "./router";
+import { partsHTML } from "./shots";
 import { S, view } from "./state";
 
 /** How far the NAS is with a file, for a person: the NAS's own words for it (items.status) say little. The iPhone app says the same */
@@ -121,6 +122,7 @@ export async function openPreview(id: number) {
         <div>Location</div><div>${esc(it.path)}</div>
         <div>Type</div><div>${esc(KIND_LABEL[it.kind ?? ""] || it.kind || "")} ${esc(ext)}</div>
         <div>Size</div><div>${fmtBytes(it.size)}</div>
+        ${it.parts?.length ? `<div>Photo's files</div><div>${partsHTML(it)}</div>` : ""}
         <div>Modified</div><div>${it.mtime ? fmtDateTime(it.mtime) : ""}</div>
         ${cameraRows(it.meta)}${detailRows(it.meta)}
         <div>Status</div><div>${esc(STATUS_WORDS[it.status ?? ""] || it.status)}${it.ocr_source === "vision" ? " · text read by AI vision" : ""}${it.error ? ` · <span class="err">${esc(it.error)}</span>` : ""}</div>

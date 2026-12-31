@@ -15,8 +15,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, livephoto, organize, sensitive
-from .routes.common import _id
+from . import accounts, activity, config, db, files, livephoto, organize, sensitive
+from .routes.common import _id, part_name
 
 router = APIRouter()
 MAX_FILES = 2000
@@ -69,12 +69,13 @@ def plan(c, ids, pattern, start=1):
         if k not in TOKENS:
             raise HTTPException(400, f"unknown {{{k}}}; use " + ", ".join("{" + t + "}" for t in TOKENS))
     ids = accounts.seen(c, ids)
+    ids += accounts.seen(c, files._clips(c, ids))           # a photo's parts keep its name, also when only the photo was picked
     rows = c.execute(f"""SELECT id, path, name, ext, title, correspondent, doc_type, amount, doc_date, mtime, sensitive, {livephoto.KNOWN}
                          FROM items WHERE id = ANY(%s)""", (ids,)).fetchall()
     order = {i: k for k, i in enumerate(ids)}
     rows.sort(key=lambda r: order[r["id"]])
     names = livephoto.Names(c, rows)
-    rows.sort(key=lambda r: r["id"] in names.photo)         # the clip of a Live Photo comes after its photo
+    rows.sort(key=lambda r: r["id"] in names.photo)         # the parts of a photo come after it
     taken: set[str] = set()
     out: dict[int, dict] = {}
     for n, it in enumerate(rows, start=start):
@@ -84,7 +85,8 @@ def plan(c, ids, pattern, start=1):
             its = out[names.photo[it["id"]]]
             row["error"] = its["error"]
             if its["to"]:
-                row["to"], row["same"] = posixpath.splitext(its["to"])[0] + ext, its["same"]
+                row["to"] = part_name(posixpath.splitext(its["to"])[0], *names.other(it))
+                row["same"] = row["to"] == it["path"]
         elif config.in_library(it["path"]):
             row["error"] = "part of an app library"
         elif why := accounts.why_not("organize", it["path"]):
@@ -94,13 +96,14 @@ def plan(c, ids, pattern, start=1):
             if not stem:
                 row["error"] = "the pattern leaves nothing for this file"
             else:
-                base, ends = posixpath.join(posixpath.dirname(it["path"]), stem), [ext, *names.ends.get(it["id"], [])]
-                at, k = base, 2
-                while any((at + e).lower() in taken for e in ends) or (at + ext != it["path"] and (
-                        os.path.exists(os.path.join(config.DATA_ROOT, at + ext)) and not _its_own(it["path"], at + ext) or names.anothers(it, at + ext))):
+                base, ends = posixpath.join(posixpath.dirname(it["path"]), stem), [(False, ext), *names.ends.get(it["id"], [])]
+                at, k, own = base, 2, [it["path"], *names.paths.get(it["id"], [])]
+                while any(part_name(at, *e).lower() in taken for e in ends) or (at + ext != it["path"] and (
+                        any(os.path.exists(os.path.join(config.DATA_ROOT, to)) and not any(_its_own(x, to) for x in own) for to in (part_name(at, *e) for e in ends))
+                        or names.anothers(it, at + ext))):
                     at = f"{base} ({k})"
                     k += 1
-                taken.update((at + e).lower() for e in ends)
+                taken.update(part_name(at, *e).lower() for e in ends)
                 names.give(it, at + ext)
                 row["to"] = at + ext
                 row["same"] = at + ext == it["path"]
