@@ -393,6 +393,29 @@ def test_a_photo_edited_while_its_sent_and_again_a_year_later(nas):  # noqa: F81
     assert nas.api.get(f"/api/items/{edit}/versions/{v['id']}/file").content == one["edit"][1]
 
 
+def test_a_later_edit_says_it_is_another_picture(nas):  # noqa: F811
+    """It takes the earlier one's place under the same id, and a browser keeps a picture for days: `edit_v` is what
+    changes in the picture's address."""
+    one, two = ({**LIVE, "edit": ("F.HEIC", bytes_(n, n))} for n in (1500, 1600))
+    out = send(nas.api, one)
+    main = out["items"][0]
+    aid = nas.api.post("/api/albums", json={"name": "Trip"}).json()["id"]
+    assert nas.api.put(f"/api/albums/{aid}", json={"add": [main]}).status_code == 200
+
+    def said():
+        rows_ = [next(r for r in nas.api.get("/api/photos/nas").json()["items"] if r["id"] == main),
+                 nas.api.get(f"/api/items/{main}").json(), nas.api.get(f"/api/albums/{aid}").json()["items"][0]]
+        got = {(r["edit_id"], r["edit_v"]) for r in rows_}
+        assert len(got) == 1, rows_
+        return got.pop()
+
+    first = said()
+    send(nas.api, two)
+    later_ = said()
+    assert later_[0] == first[0] and later_[1] > first[1]
+
+
+
 def test_who_may_only_add_doesnt_change_an_edit_thats_there(nas):  # noqa: F811
     nas.account("Con", ("add",), level="contributor")
     nas.file("Shared/IMG_0001.HEIC", LIVE["photo"][1], hash=_hash(LIVE["photo"][1]))
@@ -552,6 +575,59 @@ def test_a_drive_thats_unplugged_in_the_middle(nas, monkeypatch):  # noqa: F811
     b, = ask(nas.api, photo(LIVE))
     assert b["send"] == a["send"] and b["parts"][0]["missing"] == [1, 2]
     send(nas.api, LIVE)
+
+
+def _refusal(nas, folder="Photos"):
+    r = nas.api.post("/api/photos/backup", json={"folder": folder, "device": "iPhone", "photos": [photo(LIVE)]})
+    assert r.status_code == 409, r.text
+    return r.json()
+
+
+def test_the_refusal_says_whether_the_folder_is_gone_or_a_drive_away(nas, monkeypatch):  # noqa: F811
+    """An app shows two different pages for them, and doesn't go by the words."""
+    from nasby import storage
+    send(nas.api, LIVE)
+    no = storage.not_there
+    monkeypatch.setattr(storage, "not_there", lambda c, rel: "The drive Photos isn't connected" if rel.startswith("Photos") else no(c, rel))
+    assert _refusal(nas) == {"detail": "The drive Photos isn't connected", "gone": False}
+    monkeypatch.setattr(storage, "not_there", no)
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    said = _refusal(nas)
+    assert said["gone"] is True and "aren't there any more" in said["detail"]
+    from nasby import db
+    with db.connect() as c:
+        assert db.get_state(c, "scan_requested") == "1"             # Nasby looks at once where they are now
+    (nas.root / "Photos").mkdir()                       # there again, and empty
+    assert _refusal(nas)["gone"] is True
+
+
+def test_a_renamed_folder_chosen_under_its_new_name_gets_nothing_twice(nas):  # noqa: F811
+    from nasby import db, scanner
+    send(nas.api, LIVE)
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    with db.connect() as c:
+        scanner.scan(c)                                 # until it has, the app waits: it lists no files there
+    a, = later(nas.api, photo(LIVE), folder="Renamed")  # no `again`: nobody was asked to make anything
+    assert a["state"] == "there", a
+    assert not (nas.root / "Photos").exists()
+    (nas.root / "Renamed").rename(nas.root / "Once more")          # nothing was ever sent to it under that name
+    assert "aren't there any more" in ask(nas.api, photo(LIVE), folder="Renamed", status=409)
+    assert not (nas.root / "Renamed").exists()
+
+
+def test_an_edit_that_joins_its_photo_counts_for_the_folder_too(nas):  # noqa: F811
+    send(nas.api, LIVE)
+    rows("DELETE FROM photo_backup_folders")            # as when the photo itself came another way
+    assert send(nas.api, {**LIVE, "edit": FULL["edit"]})["done"]
+    (nas.root / "Photos").rename(nas.root / "Renamed")
+    ask(nas.api, photo(LIVE), status=409)
+
+
+def test_a_photo_thats_somewhere_else_says_nothing_about_the_folder(nas):  # noqa: F811
+    send(nas.api, LIVE)
+    a, = ask(nas.api, photo(LIVE), folder="New one")
+    assert a["state"] == "there"
+    ask(nas.api, photo(LIVE), folder="New one")         # it isn't there yet, and that's no reason to stop
 
 
 def test_a_folder_that_was_emptied_isnt_filled_again_by_itself(nas):  # noqa: F811
@@ -719,6 +795,25 @@ def test_a_large_file_doesnt_hold_the_last_piece_for_minutes(nas, monkeypatch): 
     assert ask(nas.api, photo(one))[0]["state"] == "later"
     go.set()
     assert later(nas.api, photo(one))[0]["state"] == "there" and len(there(nas)) == 1
+
+
+def test_asked_at_the_moment_it_gets_its_place_it_isnt_sent_again(nas, monkeypatch):  # noqa: F811
+    from nasby import photo_backup
+    one, real = {"photo": ("a.jpg", b"right")}, photo_backup._open
+    a, = ask(nas.api, photo(one))
+
+    def slow(*its):                             # it was looked for, and wasn't there yet: now it comes
+        monkeypatch.setattr(photo_backup, "_open", real)
+        assert put(nas.api, a["send"], "photo", 0, b"right")["done"]
+        return real(*its)
+    monkeypatch.setattr(photo_backup, "_open", slow)
+    assert ask(nas.api, photo(one))[0]["state"] == "later"
+    assert ask(nas.api, photo(one))[0]["state"] == "there" and len(there(nas)) == 1
+    assert not rows("SELECT 1 FROM photo_sends WHERE state <> 'done'")
+    # thrown away since, it's a new one again
+    next((nas.root / "Photos").rglob("a.jpg")).unlink()
+    rows("DELETE FROM items")
+    assert ask(nas.api, photo(one), again=True)[0]["state"] == "send"
 
 
 def test_what_nobody_sent_on_is_cleared_after_a_week(nas, monkeypatch):  # noqa: F811

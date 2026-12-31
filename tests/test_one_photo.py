@@ -332,13 +332,25 @@ def test_a_smart_album_and_one_lent_to_somebody(cl):
     kit = _signin("Kit")
     page = kit.get(f"/api/albums/{aid}").json()
     assert (page["total"], _ids(page["items"])) == (1, [got["IMG_0001.HEIC"]])
-    assert not {"edit_id", "edit_live_id", "live_id", "parts"} & set(page["items"][0])
+    assert not {"edit_id", "edit_v", "edit_live_id", "live_id", "parts"} & set(page["items"][0])
     for n in KINDS:
         assert kit.get(f"/api/file/{got[n]}").status_code in (403, 404), n
     # As it was edited: what was cropped away isn't lent. Whoever can open the folder gets the file they ask for
     at = f"/api/albums/{aid}/file/{got['IMG_0001.HEIC']}"
     assert kit.get(at).content == b"Pics/IMG_E0001.HEIC"
     assert cl.get(at).content == b"Pics/IMG_0001.HEIC"
+    # Nor how new its edit is. So its picture's address stays when a later edit takes the earlier one's place, and it's
+    # asked for again each time: unchanged, the NAS says just that
+    from PIL import Image
+
+    from nasby import config
+    for n in ("IMG_0001.HEIC", "IMG_E0001.HEIC"):
+        Image.new("RGB", (60, 40), "red" if "E" in n else "blue").save(os.path.join(config.DATA_ROOT, "Pics", n), "JPEG")
+    small = f"/api/albums/{aid}/thumb/{got['IMG_0001.HEIC']}"
+    lent, mine = kit.get(small), cl.get(small)
+    assert lent.status_code == mine.status_code == 200
+    assert lent.headers["cache-control"] == "private, no-cache" and mine.headers["cache-control"] == "private, max-age=604800"
+    assert kit.get(small, headers={"If-None-Match": lent.headers["etag"]}).status_code == 304
 
 
 def test_cleanup_offers_no_photo_against_its_own_files(cl):

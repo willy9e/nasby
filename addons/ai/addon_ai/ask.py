@@ -284,7 +284,7 @@ def ask(body: dict = Body(...)):
                     pics, said = find_photos(c, wanted, folder)
                     if pics:
                         # a Live Photo is marked and plays its few seconds here too, as in Photos
-                        yield json.dumps({"photos": [{k: r[k] for k in ("id", "name", "kind", "sensitive", "live_id", "edit_id", "edit_live_id") if k in r}
+                        yield json.dumps({"photos": [{k: r[k] for k in ("id", "name", "kind", "sensitive", "live_id", "edit_id", "edit_v", "edit_live_id") if k in r}
                                                      for r in pics]}) + "\n"
                     yield json.dumps({"t": said}) + "\n"
                     yield json.dumps({"done": True}) + "\n"

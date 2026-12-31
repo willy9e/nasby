@@ -50,7 +50,7 @@ final class LivePlayer {
         let mayMove = !shot.isLive && Self.canMove(shot)
         guard case .nas(let id) = shot.home, mayMove || shot.hasFileDay, !asked.contains(shot.id), let facts = try? await client.photoFacts(id) else { return }
         asked.insert(shot.id)
-        if mayMove { found[shot.id] = facts.liveId.map(client.fileURL) }
+        if mayMove { found[shot.id] = facts.clip.map(client.fileURL) }
         if shot.hasFileDay { taken[shot.id] = facts.taken }
     }
 
@@ -64,7 +64,7 @@ final class LivePlayer {
         if let shared = shot.inAlbum { return client.albumFileURL(shared.album, item: shared.item.id) }
         return switch shot.home {
         case .immich(let id): client.immichVideoURL(id)
-        case .nas(let id): client.fileURL(id)
+        case .nas(let id): client.fileURL(shot.edit ?? id)
         }
     }
 

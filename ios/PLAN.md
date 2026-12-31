@@ -220,7 +220,12 @@ Shapes: `app/nasby/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`
   Password and two-step code instead, with an optional Face ID lock on the app itself.
 - **Plain http** is normal at home and over Tailscale, so the app needs `NSAllowsArbitraryLoads` with a reason
   for App Review, `NSLocalNetworkUsageDescription`, and a warning for http on a public address.
-- **Photo backup:** upload into `<chosen folder>/2026/2026-12`, making folders first (409 means it's there). Compare
+- **Photo backup, on a NAS that takes whole photos** (`POST /api/photos/backup`, design in
+  `docs/superpowers/plans/2026-12-31-phone-backup.md`): the phone says what it has by content, the NAS what's missing. All
+  pieces of a photo are lined up at once in the background session. What it's made of is written down beside the copies, so
+  it goes on after the app was closed. Whether the NAS can is found out by asking for no folder: 400 is a yes. The list of what's
+  there keeps its file; a line without the photo's state is from before, and is asked about once more if there's more to it.
+- **Photo backup, on an older one:** upload into `<chosen folder>/2026/2026-12`, making folders first (409 means it's there). Compare
   name and size with `/api/browse` first, or reinstalling the app sends everything again as (2) copies. Use a
   background `URLSession` from files, plus `BGProcessingTask`. Say plainly that people who use Immich's own app
   don't need both. One file goes for each photo or video, as it was taken: not the motion of a Live Photo, edits,
