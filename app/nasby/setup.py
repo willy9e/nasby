@@ -151,11 +151,12 @@ def owners_code(conn, code, request) -> tuple[str, str]:
         return "", ""
     if not code:
         return "", "Enter the code from your authenticator app"
-    if twofa.check_code(config.AUTH["totp"], code, conn):
+    used = twofa.use_up(conn, code, _save)
+    if used == "app":
         return " and code", ""
-    if twofa.use_recovery(conn, code, _save):
+    if used is not None:
         _reload(conn)
-        left = len(config.AUTH["recovery"])
+        left = used
         activity.log("security", f"Recovery code used; {left} left", request, conn=conn)
         return f" and a recovery code ({left} left)", ""
     return "", "That code isn't right. Check your authenticator app's time is correct, or use a recovery code."

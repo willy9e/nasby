@@ -206,9 +206,10 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
             if not second:
                 return Response(json.dumps({"detail": "Also enter the code from your authenticator app, or a recovery code",
                                             "needs_twofa": True}), status_code=401, media_type="application/json")
-            if twofa.check_code(config.AUTH["totp"], second, c):
+            used = twofa.use_up(c, second, _save)
+            if used == "app":
                 how += " and the authenticator app"
-            elif twofa.use_recovery(c, second, _save):
+            elif used is not None:
                 how += " and a recovery code"
             else:
                 auth.failed(addr)
