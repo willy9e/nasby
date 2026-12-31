@@ -37,6 +37,8 @@ export interface Config {
   alerts?: boolean;
   /** Browsers and phones can be told of things (push.py) */
   push?: boolean;
+  /** Photos can be favorites, and archived (marks.py) */
+  photo_marks?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
   /** This account's interface options (prefs.ts), and what the owner locked on it */

@@ -71,6 +71,8 @@ class _ItemFields(TypedDict, total=False):
     category: str | None
     tags: list[str]
     live_id: int | None             # for a Live Photo: the id of its video half
+    favorite: bool                  # in an album: of the account that's looking, for what it can open itself
+    archived: bool                  # the same
     status: str
     hash: str | None
     locked: bool
@@ -997,12 +999,19 @@ class NasPhoto(TypedDict):
     ratio: float | None             # width ÷ height, as it's shown
     length: str | None              # of a video: "0:34"
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
+    favorite: bool                  # of the account that's looking
+    archived: bool                  # by it: kept out of its Photos
 
 
 class NasPhotos(TypedDict):
     items: list[NasPhoto]
     next: int | None
     after: NotRequired[str | None]  # asked for by month: what to send for the rest of it. None: that was all
+
+
+class Marked(TypedDict):
+    ok: bool
+    ids: list[int]                  # what it was done to
 
 
 class SensitiveStatus(TypedDict):
@@ -1107,6 +1116,8 @@ class PersonPhoto(TypedDict):
     sensitive: bool | None              # as for any file (sensitive.py); None: not checked yet
     face: int
     live_id: NotRequired[int]           # for a Live Photo: the id of its video half
+    favorite: bool                  # of the account that's looking
+    archived: bool                  # by it: kept out of its Photos
 
 
 class PersonInfo(TypedDict):
@@ -1725,6 +1736,8 @@ class PictureHit(TypedDict):
     sensitive: bool | None
     score: float
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half
+    favorite: bool                  # of the account that's looking
+    archived: bool                  # by it: kept out of its Photos
 
 
 class PictureHits(TypedDict):
@@ -2134,6 +2147,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/import"): ImportState,
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
+    ("POST", "/api/photos/marks"): Marked,
     ("GET", "/api/sensitive"): SensitiveStatus,
     ("GET", "/api/suggest"): Suggestions,
     ("GET", "/api/prefs"): Prefs,

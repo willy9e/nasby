@@ -23,7 +23,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import accounts, config, db, sensitive, tasks
+from . import accounts, config, db, marks, sensitive, tasks
 
 log = logging.getLogger("nasby.pictures")
 router = APIRouter()
@@ -591,9 +591,9 @@ def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(6
             # ".zip" looks like nothing: asked for "a photo of .zip", the model gave whatever came nearest. So these are the
             # pictures and videos whose names end so, newest first, and for .zip there are none
             w, p = build_where({"ending": ending, "kind": {"photos": "image", "videos": "video"}.get(kind, "image,video")})
-            return {"on": True, "items": c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
-                                                       WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall()}
+            return {"on": True, "items": marks.put(c, c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
+                                                       WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall())}
         # A Live Photo's short video looks like the photo, so both are found: one tile, as in the timeline
-        items = _live_pairs(c, search(c, q, limit, kind))
+        items = marks.put(c, _live_pairs(c, search(c, q, limit, kind)))
         halves = {r.get("live_id") for r in items}
         return {"on": True, "items": [r for r in items if r["id"] not in halves]}

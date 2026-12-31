@@ -52,6 +52,8 @@ export interface Item {
   category?: string | null;
   tags?: string[];
   live_id?: number | null;
+  favorite?: boolean;
+  archived?: boolean;
   status?: string;
   hash?: string | null;
   locked?: boolean;
@@ -107,6 +109,8 @@ export interface Due {
   category?: string | null;
   tags?: string[];
   live_id?: number | null;
+  favorite?: boolean;
+  archived?: boolean;
   status?: string;
   hash?: string | null;
   locked?: boolean;
@@ -1024,12 +1028,19 @@ export interface NasPhoto {
   ratio: number | null;
   length: string | null;
   live_id?: number;
+  favorite: boolean;
+  archived: boolean;
 }
 
 export interface NasPhotos {
   items: NasPhoto[];
   next: number | null;
   after?: string | null;
+}
+
+export interface Marked {
+  ok: boolean;
+  ids: number[];
 }
 
 export interface SensitiveStatus {
@@ -1129,6 +1140,8 @@ export interface PersonPhoto {
   sensitive: boolean | null;
   face: number;
   live_id?: number;
+  favorite: boolean;
+  archived: boolean;
 }
 
 export interface PersonInfo {
@@ -1747,6 +1760,8 @@ export interface PictureHit {
   sensitive: boolean | null;
   score: number;
   live_id?: number;
+  favorite: boolean;
+  archived: boolean;
 }
 
 export interface PictureHits {

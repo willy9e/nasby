@@ -987,3 +987,14 @@ SELECT coalesce(substring($1->>'exif:DateTimeOriginal' FROM '^(?:[1-9]\d{3}-(?:(
 CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS timestamp LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
 SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
 CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');
+
+-- ---- favorites and the archive of Photos, each account's own (marks.py) ----
+CREATE TABLE IF NOT EXISTS photo_marks (
+    item_id     BIGINT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    who         TEXT NOT NULL,                    -- owner | user:<id>
+    favorite    BOOLEAN NOT NULL DEFAULT false,
+    archived    BOOLEAN NOT NULL DEFAULT false,
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (item_id, who)
+);
+CREATE INDEX IF NOT EXISTS photo_marks_who_idx ON photo_marks (who, item_id);

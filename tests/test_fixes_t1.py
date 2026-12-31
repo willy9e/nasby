@@ -97,6 +97,7 @@ def _known(rel):
                         ("INSERT INTO library_progress (who, item_id, position) VALUES ('owner', %s, 0.5)", i),
                         ("INSERT INTO listen_progress (who, item_id, position, duration) VALUES ('owner', %s, 31.5, 600)", i),
                         ("INSERT INTO watch_told (item_id, search_id) VALUES (%s, %s)", i, watch),
+                        ("INSERT INTO photo_marks (item_id, who, favorite, archived) VALUES (%s, 'owner', true, false), (%s, 'user:7', false, true)", i, i),
                         ("INSERT INTO sensitive_aside (item_id) VALUES (%s)", i)):
             c.execute(sql, a)
     return i

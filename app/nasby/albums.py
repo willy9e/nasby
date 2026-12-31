@@ -229,6 +229,7 @@ def _add(c, aid: int, ids: list[int]) -> int:
 
 @router.get("/api/albums/{aid}")
 def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Query(200, ge=1, le=500)):
+    from . import marks
     from .routes import search
     with db.connect() as c:
         a = _album(c, aid)
@@ -248,6 +249,7 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
                 it["path"] = ""
                 for k in ("live_id", "tags", "summary", "category"):
                     it.pop(k, None)
+        marks.put(c, [it for it in items if it["path"]])        # what it can't open itself it can't mark either
         names = _owner_names(c)
         chosen, cp = _cover_sql(sc, sp)
         cover = c.execute(f"SELECT {chosen} AS cover FROM albums a WHERE a.id = %s", (*cp, aid)).fetchone()["cover"]

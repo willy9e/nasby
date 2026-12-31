@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from . import accounts, config, db, organize, sensitive, tasks
+from . import accounts, config, db, marks, organize, sensitive, tasks
 from .routes.common import _id, _live_pairs, _taken_said, _taken_sql
 
 log = logging.getLogger("nasby.faces")
@@ -252,6 +252,7 @@ def person(pid: int, offset: int = Query(0, ge=0), limit: int = Query(120, ge=1,
                            [pid, *sp, limit, offset]).fetchall()
         total = c.execute(f"SELECT count(DISTINCT f.item_id) AS n FROM faces f JOIN items i ON i.id = f.item_id "
                           f"WHERE f.person_id = %s AND NOT f.rejected {sc}", [pid, *sp]).fetchone()["n"]
+        marks.put(c, photos)
         _live_pairs(c, photos)              # a Live Photo plays its few seconds here too, as in Photos
     return {"person": p, "photos": [dict(r) for r in photos], "total": total}
 
