@@ -16,6 +16,9 @@ export interface Shot {
   /** The address of a Live Photo's few seconds, where it has them */
   live: string | null;
   sensitive: boolean;
+  /** What this account marked it as. Not there where it can't: Immich's, or a picture only lent */
+  favorite?: boolean;
+  archived?: boolean;
   path: string | null;
   place: string | null;
   /** What Immich says of it, for its details */
@@ -30,11 +33,12 @@ export interface Shot {
   open?: string;
 }
 
-type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length">> & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
+type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length" | "favorite" | "archived">> & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
 
 export const nasShot = (p: OnNas): Shot => ({
   key: `n${p.id}`, home: "nas", id: String(p.id), name: p.name, taken: p.taken ?? p.mtime ?? null, video: p.kind === "video", length: p.length ?? null, ratio: p.ratio ?? null,
   live: p.live_id ? `/api/file/${p.live_id}` : null, sensitive: !!p.sensitive, path: p.path ?? null, place: null, photo: null,
+  ...(typeof p.favorite === "boolean" ? { favorite: p.favorite, archived: !!p.archived } : {}),
 });
 export const immichShot = (p: Photo): Shot => ({
   key: `i${p.id}`, home: "immich", id: p.id, name: p.name ?? "", taken: p.taken ?? null, video: p.type === "VIDEO", length: p.duration ?? null, ratio: p.ratio ?? null,

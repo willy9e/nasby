@@ -1,8 +1,8 @@
 // Photos' own grid (#/photos): months laid out from their counts, filled as they come near the screen, a date rail down the
 // right edge, and selecting. A search shows its results in the same grid. The viewer only hears of shots (viewer.ts).
 import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
-import { $, $maybe, api, errText, esc, icon, isPhone, ls, toast } from "./dom";
-import { can, go, mayOpen, parseHash } from "./router";
+import { $, $maybe, api, errText, esc, icon, isPhone, ls, toast, undoToast, within } from "./dom";
+import { can, go, mayOpen, parseHash, render } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref, askAnyway } from "./prefs";
 import { PREF_DEFAULTS } from "./prefs-types";
@@ -10,8 +10,9 @@ import { immichShot, nasShot, takenAt, thumbOf, veiled, type Shot } from "./shot
 import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
 import { squidWait } from "./squid";
+import { canMark, counted, setMarks, type MarkField, type MarkPage } from "./marks";
 
-export interface TimelineOpts { nas: boolean; kind: "" | "photos" | "videos"; q: string; ready?: () => unknown }
+export interface TimelineOpts { nas: boolean; kind: "" | "photos" | "videos"; q: string; favorites: boolean; archive: boolean; ready?: () => unknown }
 
 interface Row { from: number; to: number; y: number; h: number; widths: number[] }
 interface Block {
@@ -19,7 +20,7 @@ interface Block {
   loading: Promise<void> | null; failed: string; el: HTMLElement; body: HTMLElement; rows: Row[]; height: number; drawn: Map<string, HTMLElement>;
 }
 
-const GAP = 4, PHONE_GAP = 2, PHONE_MIN = 88, AT_ONCE = 3, REST = 120, PATIENCE = 30_000;
+const GAP = 4, PHONE_GAP = 2, PHONE_MIN = 88, AT_ONCE = 3, REST = 120;
 const SHOT_NAME = /^(screenshot|screen shot|scr_)|_screenshot/i;
 
 /** The height of a row: what this browser's slider says, else the account's own choice, else 170 */
@@ -31,12 +32,6 @@ const rowHeight = () => {
 const monthTitle = (m: string) => m === "undated" ? "Undated" : new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString(undefined, { year: "numeric", month: "long" });
 const dayLabel = (d: Date) => `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`;
 
-/** Nothing just hangs: a NAS that hasn't answered in half a minute is said to be that */
-function within<T>(asked: Promise<T>): Promise<T> {
-  let t: ReturnType<typeof setTimeout>;
-  return Promise.race([asked, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("The NAS didn't answer in time")), PATIENCE); })]).finally(() => clearTimeout(t));
-}
-
 let now: { dispose: () => void } | null = null;
 
 export async function showTimeline(o: TimelineOpts) {
@@ -47,18 +42,24 @@ export async function showTimeline(o: TimelineOpts) {
   const count = (n: number) => `${n.toLocaleString()} ${unit}${n === 1 ? "" : "s"}`;
   const link = (kind: string) => { const p = new URLSearchParams({ ...(kind ? { kind } : {}), ...(o.q ? { q: o.q } : {}) }).toString(); return `#/photos${p ? "?" + p : ""}`; };
 
-  view().innerHTML = `<div class="tlpage"><div class="tlbar"></div><div id="pbody" class="tl">${squidWait()}</div>
+  const marking = o.nas && canMark();
+  const note = o.archive ? `<p class="tlnote">Kept out of Photos, for you only. They're still in their folders, albums and Search.</p>` : "";
+
+  view().innerHTML = `<div class="tlpage"><div class="tlbar"></div>${note}<div id="pbody" class="tl">${squidWait()}</div>
     <div class="tlrail hidden" role="slider" tabindex="0" aria-label="Jump to a month" aria-orientation="vertical" aria-valuemin="0"><span class="now"></span><span class="bubble"></span></div></div>`;
   const page = $(".tlpage"), bar = $(".tlbar"), body = $("#pbody"), rail = $(".tlrail"), marker = $(".now", rail), bubble = $(".bubble", rail);
 
   let blocks: Block[] = [], dead = false, width = 0, picking = false, current = -1, lastKey = "", inflight = 0, dragging = false, hovering = -1;
   let restT: ReturnType<typeof setTimeout> | undefined, idleT: ReturnType<typeof setTimeout> | undefined, holdT: ReturnType<typeof setTimeout> | undefined, frame = 0, held = false, pumpY = 0;
   const drawn = new Set<Block>(), shown = new Set<string>(), paths = new Map<number, string>();
+  // Also those that have left the grid, to bring them back to their month
+  const known = new Map<number, { s: Shot; month: string }>(), stale = new Set<string>();
   const stop = new AbortController(), on = { signal: stop.signal };
 
   // ------------------------------------------------------------ the line above the photos
-  const filters = (cls: string) => [["", "All"], ["photos", "Photos"], ["videos", "Videos"]].map(([k, l]) => `<a href="${link(k)}" class="${cls}${o.kind === k ? " on" : ""}">${l}</a>`).join("");
-  const button = (act: string, ic: string, label: string, extra = "") => `<button type="button" class="iconbtn" ${act} aria-label="${label}" title="${label}" ${extra}>${icon(ic)}</button>`;
+  const kinds = [["", "All"], ["photos", "Photos"], ["videos", "Videos"], ...(marking && !results ? [["favorites", "Favorites"]] : [])] as [string, string][];
+  const filters = (cls: string) => kinds.map(([k, l]) => `<a href="${link(k)}" class="${cls}${(o.favorites ? "favorites" : o.kind) === k ? " on" : ""}">${l}</a>`).join("");
+  const button = (act: string, ic: string, label: string, extra = "", cls = "") => `<button type="button" class="iconbtn${cls ? ` ${cls}` : ""}" ${act} aria-label="${label}" title="${label}" ${extra}>${icon(ic)}</button>`;
 
   function selectedPaths() { return [...S.sel].map(id => paths.get(id)); }
 
@@ -68,18 +69,20 @@ export async function showTimeline(o: TimelineOpts) {
     if (picking) {
       const n = S.sel.size, p = selectedPaths(), move = n > 0 && can("organize", ...p), del = n > 0 && can("delete", ...p), share = n > 0 && can("share", ...p);
       const off = n ? "" : "disabled";
+      const picked = chosen(), faved = n > 0 && picked.every(s => s.favorite), away = n > 0 ? picked.every(s => s.archived) : o.archive;
+      const heart = marking ? button('data-tl="fav"', "heart", faved ? "Not a favorite" : "Favorite", off, faved ? "faved" : "") : "";
       const album = button('data-act="albumAddSel"', "album", "Add to album", off), shareB = share || !n ? button('data-tl="share"', "link", "Share", off) : "";
-      const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move", move], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
-      bar.innerHTML = `${button('data-tl="done"', "x", "Stop selecting")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${album}${shareB}
+      const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move", move], ['data-tl="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive", marking], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
+      bar.innerHTML = `${button('data-tl="done"', "x", "Stop selecting")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${heart}${album}${shareB}
         <span class="wide row">${rest.filter(r => r[3]).map(([a, i, l]) => button(a, i, l, off)).join("")}</span>
         <details class="bmore phone"><summary title="More" aria-label="More">⋯</summary><span>${rest.filter(r => r[3]).map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("")}</span></details>`;
       return;
     }
-    bar.innerHTML = `<h2 class="grow-phone"></h2>${results ? button('data-tl="clear"', "x", "Clear the search") : ""}<div class="segl wide">${filters("")}</div><span class="grow wide"></span>
+    bar.innerHTML = `${o.archive ? button('data-tl="leave"', "back", "Back to Photos") : ""}<h2 class="grow-phone"></h2>${results ? button('data-tl="clear"', "x", "Clear the search") : ""}${o.archive ? "" : `<div class="segl wide">${filters("")}</div>`}<span class="grow wide"></span>
       <label class="psize muted wide" title="Photo size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${rowHeight()}" data-act="ptile" aria-label="Photo size"></label>
       ${o.nas ? button('data-tl="select"', "check", "Select") : ""}
       <details class="bmore"><summary title="More" aria-label="More">⋯</summary><span><button type="button" data-tl="slideshow">${icon("film")}<span>Slideshow</span></button>
-        <span class="phone tlkinds">${filters("")}</span>${optsButton("photos")}</span></details>`;
+        ${o.archive ? "" : `<span class="phone tlkinds">${filters("")}</span>`}${marking && !o.archive ? `<button type="button" data-tl="archive">${icon("archive")}<span>Archive</span></button>` : ""}${optsButton("photos")}</span></details>`;
     current = -1; heading();
   }
 
@@ -87,10 +90,11 @@ export async function showTimeline(o: TimelineOpts) {
   function heading() {
     const h = bar.querySelector("h2"); if (!h) return;
     if (results) { const b = blocks[0]; h.innerHTML = `Results${b?.done && !b.failed ? `<small>${b.items.length.toLocaleString()} found</small>` : ""}`; return; }
+    if (o.archive) { const n = blocks.reduce((sum, b) => sum + b.n, 0); h.innerHTML = `Archive${blocks.length ? `<small>${count(n)}</small>` : ""}`; return; }
     const i = blockAt(anchorY()); if (i === current && h.textContent) return;
     current = i;
     const b = blocks[i];
-    h.innerHTML = b ? `${esc(b.title)}<small>${count(b.n)}</small>` : "Photos";
+    h.innerHTML = b?.n ? `${esc(b.title)}${o.favorites ? "" : `<small>${count(b.n)}</small>`}` : o.favorites ? "Favorites" : "Photos";
   }
 
   // ------------------------------------------------------------ where things are
@@ -152,10 +156,12 @@ export async function showTimeline(o: TimelineOpts) {
     const moving = s.live && pref("photos.live"), hov = !moving && s.video && pref("photos.autoplay");
     const first = !results && d && d.getDate() !== (b.items[i - 1] ? takenAt(b.items[i - 1]!) : null)?.getDate();
     const sel = S.sel.has(Number(s.id));
-    const label = [p?.caption || s.name, d ? d.toLocaleDateString(undefined, { dateStyle: "long" }) : "", s.place, s.video ? "video" : ""].filter(Boolean).join(", ");
+    const label = [p?.caption || s.name, d ? d.toLocaleDateString(undefined, { dateStyle: "long" }) : "", s.place, s.video ? "video" : "", s.favorite ? "favorite" : "", results && s.archived ? "archived" : ""].filter(Boolean).join(", ");
     const motion = moving ? (s.home === "nas" ? `data-live-src="${esc(s.live!)}"` : `data-live="${esc(p?.live ?? "")}"`) : hov ? `data-live-src="${s.home === "nas" ? `/api/file/${s.id}` : `/api/immich/video/${esc(s.id)}`}"` : "";
+    // Only a search shows archived ones among the others, so only there they're told apart
+    const marks = `${results && s.archived ? `<span class="mkbox">${icon("archive")}</span>` : ""}${s.favorite ? `<span class="mkfav">${icon("heart")}</span>` : ""}`;
     return `<a href="javascript:void 0" class="ph${s.video ? " isvid" : ""}${hov ? " hoverplay" : ""}${moving ? " islive" : ""}${veiled(s) && !shown.has(s.key) ? " sens" : ""}${sel ? " on" : ""}" style="width:${w.toFixed(2)}px" data-k="${esc(s.key)}" ${motion} aria-label="${esc(label)}"${picking ? ` role="checkbox" aria-checked="${sel}"` : ""}>
-      <img loading="lazy" decoding="async" src="${esc(thumbOf(s))}" alt="" draggable="false" onerror="this.parentNode.classList.add('nothumb');this.remove()">${o.nas ? `<span class="pick" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>` : ""}${s.video || moving ? `<span class="mk">${s.video ? `${esc(s.length ?? "")}${icon("play")}` : `<span class="livebadge">LIVE</span>`}</span>` : ""}${first ? `<span class="day"><b>${esc(dayLabel(d))}</b>${s.place ? `<span> · ${esc(s.place)}</span>` : ""}</span>` : ""}</a>`;
+      <img loading="lazy" decoding="async" src="${esc(thumbOf(s))}" alt="" draggable="false" onerror="this.parentNode.classList.add('nothumb');this.remove()">${o.nas ? `<span class="pick" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>` : ""}${s.video || moving || marks ? `<span class="mk">${s.video ? `${esc(s.length ?? "")}${icon("play")}` : moving ? `<span class="livebadge">LIVE</span>` : ""}${marks}</span>` : ""}${first ? `<span class="day"><b>${esc(dayLabel(d))}</b>${s.place ? `<span> · ${esc(s.place)}</span>` : ""}</span>` : ""}</a>`;
   }
 
   /** Only the rows near the screen are in the page: `lo` to `hi`, from the top of the block's own body */
@@ -164,7 +170,7 @@ export async function showTimeline(o: TimelineOpts) {
     let a = 0, z = b.rows.length;
     while (a < z) { const m = (a + z) >> 1; if (b.rows[m]!.y + b.rows[m]!.h < lo) a = m + 1; else z = m; }
     for (let i = a; i < b.rows.length && b.rows[i]!.y <= hi; i++) {
-      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => s.key).join(",")}:${picking}`;
+      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => `${s.key}${s.favorite ? "f" : ""}${s.archived ? "a" : ""}`).join(",")}:${picking}`;
       let el = b.drawn.get(sig);
       if (!el) {
         el = document.createElement("div"); el.className = "tlr";
@@ -231,11 +237,12 @@ export async function showTimeline(o: TimelineOpts) {
       const k = s.photo?.checksum || s.key;
       if (b.seen.has(s.key) || b.seen.has(k)) continue;
       b.seen.add(s.key); b.seen.add(k); b.items.push(s);
+      known.set(Number(s.id), { s, month: b.month });
       if (s.path) paths.set(Number(s.id), s.path);
     }
   }
   const showIt = (p: Photo) => pref("photos.screenshots") || !SHOT_NAME.test(p.name || "");
-  const nasQuery = () => `kind=${o.kind}&screenshots=${pref("photos.screenshots") ? 1 : 0}&exclude=${encodeURIComponent(pref("photos.exclude").join(","))}`;
+  const nasQuery = () => `kind=${o.kind}&screenshots=${pref("photos.screenshots") ? 1 : 0}&exclude=${encodeURIComponent(pref("photos.exclude").join(","))}${o.favorites ? "&favorites=1" : ""}${o.archive ? "&archived=1" : ""}`;
 
   async function askMonth(month: string, after: string | null): Promise<{ items: Shot[]; after: string | null }> {
     const q = `month=${month}${after ? "&after=" + encodeURIComponent(after) : ""}`;
@@ -440,6 +447,8 @@ export async function showTimeline(o: TimelineOpts) {
         else if (months.has(b.month)) { b.done = false; b.items = []; b.seen.clear(); b.after = null; }
         layout(b);
       }
+      // What was said to be empty has something again
+      if (live().length && !body.querySelector(".tlm")) { body.replaceChildren(...blocks.map(b => b.el)); relayout(); }
       draw();
     });
     current = -1; heading(); drawRail();
@@ -451,15 +460,6 @@ export async function showTimeline(o: TimelineOpts) {
     try { await refresh(months); } catch (e) { if (!dead) toast(`The page couldn't be brought up to date: ${errText(e)}`, 6000); }
   }
 
-  function undoable(msg: string, undo: () => Promise<void>) {
-    const t = document.createElement("div"); t.className = "toast undo"; t.setAttribute("role", "status");
-    t.innerHTML = `<span>${esc(msg)}</span><button type="button">Undo</button>`;
-    const b = t.querySelector("button")!;
-    b.onclick = () => { b.disabled = true; undo().then(() => t.remove(), e => { t.remove(); toast(`Couldn't undo: ${errText(e)}. It's in the Trash.`, 6000); }); };
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 10_000);
-  }
-
   async function trashed(ids: number[], r: FsResult) {
     const months = monthsOf(ids), list = blocks.flatMap(b => b.items).filter(s => ids.includes(Number(s.id)));
     S.sel.clear(); setPicking(false);
@@ -469,7 +469,7 @@ export async function showTimeline(o: TimelineOpts) {
     if (!r.trashed || dead && !list.length) return;
     const stayed = new Set(blocks.flatMap(b => b.items.map(s => s.id)));
     const went = list.filter(s => !stayed.has(s.id) && s.path);
-    undoable(`${count(r.trashed)} moved to Trash${left && `; ${left}`}`, async () => {
+    undoToast(`${count(r.trashed)} moved to Trash${left && `; ${left}`}`, async () => {
       // The Trash is asked where each of them lies now. A Live Photo's short video went along under its own name
       const trash = await api<{ items: { path: string; from: string }[] }>("/api/trash");
       const stem = (p: string) => p.replace(/\.[^./]*$/, "");
@@ -484,10 +484,53 @@ export async function showTimeline(o: TimelineOpts) {
       const back = await api<{ restored: number; errors: string[] }>("/api/trash/restore", { method: "POST", body: { paths: found } });
       if (back.errors.length) toast(back.errors[0]!, 6000);
       await changed(months);
-    });
+    }, e => `Couldn't undo: ${errText(e)}. It's in the Trash.`);
   }
   S.photosTrashed = trashed;
   S.photosMoved = async ids => { const months = monthsOf(ids); S.sel.clear(); setPicking(false); await changed(months); };
+
+  // ------------------------------------------------------------ favorites and the archive
+  const belongs = (s: Shot) => results || !!s.archived === o.archive && (!o.favorites || !!s.favorite);
+  const viewing = () => document.documentElement.classList.contains("viewing");
+  /** What isn't of this page any more leaves the grid: of `ids`, or of all there is */
+  function drop(ids?: number[]) {
+    const out = (s: Shot) => !belongs(s) && (!ids || ids.includes(Number(s.id)));
+    steady(() => {
+      for (const b of blocks) {
+        const stay = b.items.filter(s => !out(s)), gone = b.items.length - stay.length;
+        if (gone) { for (const s of b.items) if (out(s)) S.sel.delete(Number(s.id)); b.items = stay; b.n -= gone; stale.add(b.month); layout(b); }
+      }
+      draw();
+    });
+    current = -1; heading(); drawRail();
+    if (blocks.length && !live().length) none();
+  }
+  const catchUp = () => { if (!stale.size) return; const months = new Set(stale); stale.clear(); void changed(months); };
+  const marks: MarkPage = {
+    show(ids, field: MarkField, value) {
+      if (dead) return;
+      for (const id of ids) { const k = known.get(id); if (k) k.s[field] = value; }
+      // A heart taken off in the viewer: the photo stays in there, and leaves the grid when that's closed
+      if (field === "favorite" && viewing()) draw(); else drop(ids);
+    },
+    settled(ids) {
+      // Undo pressed after this grid was left: the one that's there now is drawn anew
+      if (dead) { if (["photos", "videos"].includes(parseHash().route) && !viewing()) void render(); return; }
+      for (const id of ids) { const k = known.get(id); if (k && (!belongs(k.s) || !find(k.s.key))) stale.add(k.month); }
+      if (!viewing()) catchUp();
+    },
+  };
+  function markChosen(field: MarkField) {
+    const list = chosen(); if (!list.length) return;
+    // All of them have it: it's taken off. Else all of them get it
+    const value = !list.every(s => s[field]), todo = list.filter(s => !!s[field] !== value);
+    const said = (done: number[]) => {
+      const n = counted(todo.filter(s => done.includes(Number(s.id))));
+      return field === "favorite" ? `${n} ${value ? "added to" : "taken out of"} Favorites` : `${n} ${value ? "archived" : "back in Photos"}`;
+    };
+    setPicking(false);
+    void setMarks(todo.map(s => Number(s.id)), field, value, marks, said);
+  }
 
   // ------------------------------------------------------------ the viewer
   /** From the month it was opened in, as far as what's there goes on without a gap */
@@ -514,7 +557,9 @@ export async function showTimeline(o: TimelineOpts) {
       }
     };
     const closed = (k: string) => {
-      const f = find(k); if (!f || dead) return;
+      if (dead) return;
+      drop(); catchUp();
+      const f = find(k); if (!f) return;
       const b = blocks[f[0]]!, r = rowOf(b, f[1]); if (!r) return;
       const y = topOf(b.body) + r.y, lo = anchorY();
       if (y < lo || y + r.h > scrollY + innerHeight) scrollTo(0, y - (innerHeight - r.h) / 2);
@@ -533,7 +578,7 @@ export async function showTimeline(o: TimelineOpts) {
     };
     // Put back: its month is asked for again, and the page stays where it is
     const back = (k: string) => { const m = left.get(k); if (dead || !m || !live().length) return false; void changed(new Set([m])); return true; };
-    const v: Viewing = { shots, at: key, more, closed, gone, back };
+    const v: Viewing = { shots, at: key, more, closed, gone, back, marks: { ...marks, leaves: s => !results && !!s.archived !== o.archive } };
     if (slides) slideshow(v); else openViewer(v);
   }
 
@@ -545,6 +590,10 @@ export async function showTimeline(o: TimelineOpts) {
       if (act === "select") setPicking(true);
       if (act === "done") setPicking(false);
       if (act === "clear") go("photos", o.kind ? { kind: o.kind } : {});
+      if (act === "archive") go("photos", {}, "archive");
+      if (act === "leave") go("photos");
+      if (act === "fav") markChosen("favorite");
+      if (act === "arch") markChosen("archived");
       if (act === "download") download();
       if (act === "share") share();
       if (act === "slideshow") { const first = body.querySelectorAll<HTMLElement>(".ph"), y = barTop() + bar.offsetHeight; const at = [...first].find(el => el.getBoundingClientRect().top >= y - 4) ?? first[0]; if (at) open(at.dataset.k!, true); }
@@ -608,7 +657,8 @@ export async function showTimeline(o: TimelineOpts) {
     return { month, title, n, items: [], seen: new Set(), after: null, done: false, loading: null, failed: "", el, body: el.lastElementChild as HTMLElement, rows: [], height: 0, drawn: new Map() };
   }
   const none = () => {
-    body.innerHTML = `<div class="empty">${results ? `No ${what} look like that. Try simpler words, like the main thing in the picture.`
+    body.innerHTML = `<div class="empty">${o.archive ? "The archive is empty. Photos you archive leave the timeline and wait here." : o.favorites ? "No favorites yet. Open a photo and press the heart."
+      : results ? `No ${what} look like that. Try simpler words, like the main thing in the picture.`
       : o.nas ? `No ${what} found in the NAS's folders.` : `No ${what} yet. Has Immich finished scanning your library?`}</div>`;
     rail.classList.add("hidden");
   };
@@ -674,7 +724,7 @@ export function photoBox(on: boolean, q = "") {
   if (!on) shut();
 }
 const searchFor = (q: string) => {
-  const { route, params } = parseHash(), kind = route === "videos" ? "videos" : params.kind || "";
+  const { route, params } = parseHash(), kind = route === "videos" ? "videos" : params.kind === "favorites" ? "" : params.kind || "";
   go("photos", { ...(kind ? { kind } : {}), ...(q ? { q } : {}) });
 };
 export const photoSubmit = () => { shut(); searchFor(box().value.trim()); };

@@ -16,7 +16,8 @@ const SMART_LABEL: Record<string, string> = { q: "words", kind: "kind", category
   date_to: "to", size_min: "at least", size_max: "at most", doc_type: "document type", correspondent: "from", person: "person", sort: "order" };
 
 function cover(a: AlbumCard) {
-  const src = a.cover ? (a.mine ? `/api/thumb/${a.cover}` : `/api/albums/${a.id}/thumb/${a.cover}`) : "";
+  // Through the album's own address: the cover of one's own album can be somebody else's photo, which this account can't open
+  const src = a.cover ? `/api/albums/${a.id}/thumb/${a.cover}` : "";
   // A sensitive cover is blurred for an account that blurs them. Not with Photos' "tap to show": a tap on the card opens the album.
   const blur = a.cover_sensitive && pref("photos.sensitive") === "blur";
   return src ? `<img src="${src}" alt="" loading="lazy" decoding="async" onerror="this.remove()"${blur ? ' class="blurred"' : ""}>` : `<span class="albumicon">${icon(a.smart ? "search" : "album")}</span>`;
@@ -36,8 +37,12 @@ export async function viewAlbums(_p: unknown, rest?: string) {
     ${shared.length ? `<h3>Shared with you</h3><div class="albumgrid">${shared.map(albumCard).join("")}</div>` : ""}`;
 }
 
+/** Shown through the album's own addresses: everything of an album shared with this account, and in one's own what somebody
+ *  else added and this account can't open itself (the NAS leaves its path blank) */
+const lent = (a: AlbumPage["album"], it: Item) => !a.mine || !it.path;
+
 function tileFor(a: AlbumPage["album"], it: Item) {
-  const src = a.mine ? `/api/thumb/${it.id}` : `/api/albums/${a.id}/thumb/${it.id}`;
+  const src = lent(a, it) ? `/api/albums/${a.id}/thumb/${it.id}` : `/api/thumb/${it.id}`;
   // A sensitive picture is blurred until tapped, for an account that blurs them, as in Photos. While choosing
   // files a tap ticks it, so there it's blurred and nothing more.
   const blur = !!it.sensitive && pref("photos.sensitive") === "blur";
@@ -107,7 +112,7 @@ function shots(): Shot[] {
   const a = p.album;
   return p.items.map(it => {
     const s: Shot = { ...nasShot(it), album: { id: a.id, name: a.name, mine: a.mine } };
-    if (!a.mine) Object.assign(s, { path: null, thumb: `/api/albums/${a.id}/thumb/${it.id}`, large: `/api/albums/${a.id}/thumb/${it.id}?size=large`, file: `/api/albums/${a.id}/file/${it.id}` });
+    if (lent(a, it)) Object.assign(s, { path: null, thumb: `/api/albums/${a.id}/thumb/${it.id}`, large: `/api/albums/${a.id}/thumb/${it.id}?size=large`, file: `/api/albums/${a.id}/file/${it.id}` });
     if (it.kind !== "image" && it.kind !== "video") s.open = s.file ?? `/api/file/${it.id}`;
     return s;
   });
@@ -119,6 +124,8 @@ function show(id: number) {
     shots, at: `n${id}`,
     more: async () => { const p = A.page; if (!p || p.album.id !== aid || A.shown >= p.total) return false; const n = p.items.length; await viewAlbum(aid, true); return (A.page?.items.length ?? 0) > n; },
     closed: key => backTo(`.pgrid a[data-id="${key.slice(1)}"]`),
+    // It stays in the album, marked or not
+    marks: { show: (ids, field, value) => { for (const it of A.page?.items ?? []) if (ids.includes(it.id)) it[field] = value; } },
     gone: key => {
       const p = A.page, at = p?.items.findIndex(x => `n${x.id}` === key) ?? -1; if (!p || at < 0) return;
       $maybe(`.pgrid a[data-id="${p.items[at].id}"]`)?.remove(); p.items.splice(at, 1); p.total--; A.shown--;

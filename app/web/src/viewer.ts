@@ -3,6 +3,7 @@ import { addToAlbum } from "./albums";
 import { pickFolder } from "./browse";
 import { $, $maybe, api, dirOf, errText, esc, fmtBytes, fmtTime, guard, icon, isPhone, ls, toast } from "./dom";
 import { atWork } from "./items";
+import { markable, setMarks, type MarkField, type MarkPage } from "./marks";
 import { inPlace, type InPlace, type PlayState } from "./player";
 import { pref } from "./prefs";
 import { showMarked } from "./preview";
@@ -25,6 +26,8 @@ export interface Viewing {
   gone?: (key: string) => void;
   /** This one was put back from there. Whether the page sees to it itself: else it's drawn anew */
   back?: (key: string) => boolean;
+  /** The page's part in favorites and the archive. `leaves`: marked like this it isn't among the page's photos any more */
+  marks?: MarkPage & { leaves?: (s: Shot) => boolean };
 }
 
 const SHOWABLE = /\.(jpe?g|png|gif|webp|avif|bmp)$/i;      // what a browser shows from the file itself; HEIC and RAW keep the large preview
@@ -130,8 +133,8 @@ function make(v: Viewing, asked: Set<string>) {
 
   const nasPath = (s: Shot) => s.home === "nas" ? s.path : null;
   function actionsFor(s: Shot, row: boolean) {
-    const path = nasPath(s);
-    return (path && can("share", path) ? button("share", "link", "Share") : "") + button("info", "info", "Details", showInfo ? "on" : "")
+    const path = nasPath(s), heart = markable(s) ? button("fav", "heart", s.favorite ? "Not a favorite" : "Favorite", s.favorite ? "faved" : "") : "";
+    return heart + (path && can("share", path) ? button("share", "link", "Share") : "") + button("info", "info", "Details", showInfo ? "on" : "")
       + (row && path && can("delete", path) ? button("trash", "trash", "Move to Trash") : "") + button("more", "more", "More");
   }
 
@@ -363,7 +366,8 @@ function make(v: Viewing, asked: Set<string>) {
     const path = nasPath(s), file = fileOf(s), edit = !!path && can("organize", path), how = pref("photos.sensitive");
     const items: [string, string, string, boolean][] = [
       ["slides", "play", "Slideshow", true], ["download", "download", "Download", s.home === "nas" && !!file], ["album", "album", "Add to album", !!path],
-      ["cover", "photo", "Use as cover", !!s.album?.mine && !s.open], ["move", "folder", "Move to…", edit], ["rename", "pen", "Rename", edit],
+      ["cover", "photo", "Use as cover", !!s.album?.mine && !s.open], ["move", "folder", "Move to…", edit],
+      ["archive", s.archived ? "unarchive" : "archive", s.archived ? "Put back in Photos" : "Archive", markable(s)], ["rename", "pen", "Rename", edit],
       ["sensitive", "eye", s.sensitive ? "Not sensitive" : "Mark as sensitive", edit && !s.open && !(s.sensitive && how === "hide")],
       ["trash", "trash", "Move to Trash", !isPhone() && !!path && can("delete", path)],
     ];
@@ -407,9 +411,31 @@ function make(v: Viewing, asked: Set<string>) {
   /** It isn't in the list any more: on to the one after it, or before it */
   function leave(k: string) {
     removed.add(k); v.gone?.(k);
-    if (dead || key !== k) return;
+    if (!dead && key === k) onward();
+  }
+  function onward() {
     const l = list(); if (!l.length) return void shut(true);
     key = (l[Math.min(last, l.length - 1)] as Shot).key; show();
+  }
+
+  function setMark(s: Shot, field: MarkField) {
+    if (!markable(s)) return;
+    const value = !s[field], l = list(), before = l[l.findIndex(x => x.key === s.key) - 1]?.key;
+    const page: MarkPage = {
+      show: (ids, f, on) => {
+        patch(s.key, { [f]: on }); v.marks?.show(ids, f, on);
+        if (v.marks?.leaves?.({ ...s, ...patches.get(s.key) })) { removed.add(s.key); if (!dead && key === s.key) onward(); }
+        else if (removed.delete(s.key)) {
+          // Back again: the page may not have asked for it anew yet
+          if (dead) return;
+          if (!v.shots().some(x => x.key === s.key)) restored.push({ shot: s, after: before });
+          key = s.key; show();
+        } else if (!dead && key === s.key) { const now = list(), at = where(now); bars(now[at] as Shot, at, now.length); }
+      },
+      settled: ids => v.marks?.settled?.(ids),
+    };
+    // The heart shows for itself what happened
+    void setMarks([Number(s.id)], field, value, page, field === "archived" ? () => value ? "Archived" : "Back in Photos" : undefined);
   }
 
   const trash = (s: Shot) => guard(async () => {
@@ -470,6 +496,7 @@ function make(v: Viewing, asked: Set<string>) {
   // ------------------------------------------------------------ pressing, dragging, keys
   const press: Record<string, (s: Shot) => unknown> = {
     close: () => shut(true), prev: () => go(-1), next: () => go(1), more: openMenu, slides: slide, download, move: moveTo, rename, sensitive: mark, trash, cover,
+    fav: s => setMark(s, "favorite"), archive: s => setMark(s, "archived"),
     share: s => shareDialog({ item_id: Number(s.id), label: s.name }),
     album: s => guard(() => addToAlbum([Number(s.id)])),
     info: () => { showInfo = !showInfo; ls("vinfo", showInfo ? "1" : "0"); const l = list(); bars(l[where(l)] as Shot, where(l), l.length); drawInfo(); $maybe(`${isPhone() ? ".vwrow" : ".vwwide"} [data-v="info"]`, box)?.focus(); },
@@ -556,7 +583,7 @@ function make(v: Viewing, asked: Set<string>) {
     if (on.tagName === "VIDEO" && /^(Arrow| )/.test(e.key)) { e.stopPropagation(); return; }       // the video's own keys
     const f: Record<string, () => unknown> = {
       ArrowLeft: () => go(-1), ArrowRight: () => go(1), "+": () => zoom(z * 1.5), "=": () => zoom(z * 1.5), "-": () => zoom(z / 1.5), "0": () => zoom(1),
-      i: () => press.info?.(current() as Shot), "/": () => {}, ...(video && on.tagName !== "BUTTON" ? { " ": () => video?.play() } : {}),
+      i: () => press.info?.(current() as Shot), f: () => press.fav?.(current() as Shot), a: () => press.archive?.(current() as Shot), "/": () => {}, ...(video && on.tagName !== "BUTTON" ? { " ": () => video?.play() } : {}),
     };
     if (f[e.key]) { eat(); f[e.key]?.(); } else e.stopPropagation();
   };

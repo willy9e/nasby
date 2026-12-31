@@ -63,6 +63,8 @@ function show(id: number) {
     shots: () => (P.page?.photos ?? []).map(ph => nasShot(ph)), at: `n${id}`,
     more: async () => { const n = P.page?.photos.length ?? 0; if (P.page?.person.id !== pid || n === 0 || !$maybe('[data-act="personMore"]')) return false; await viewPerson(pid, true); return (P.page?.photos.length ?? 0) > n; },
     closed: key => backTo(`.pgrid a[data-id="${key.slice(1)}"]`),
+    // It stays on the person's page, marked or not
+    marks: { show: (ids, field, value) => { for (const ph of P.page?.photos ?? []) if (ids.includes(ph.id)) ph[field] = value; } },
     gone: key => {
       const at = P.page?.photos.findIndex(x => `n${x.id}` === key) ?? -1; if (!P.page || at < 0) return;
       $maybe(`.pgrid a[data-id="${P.page.photos[at].id}"]`)?.remove(); P.page.photos.splice(at, 1); P.shown--;
