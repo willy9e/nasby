@@ -1147,6 +1147,7 @@ export interface SigninService {
   back: string;
   tested: boolean;
   said: string;
+  plain: boolean;
 }
 
 /** The other service, for the owner's Settings (GET and PUT /api/signin/service). Its secret is never in it. */
@@ -1160,6 +1161,28 @@ export interface SigninSetup {
 /** Where to send the browser: the service's own page. */
 export interface SigninOff {
   url: string;
+}
+
+/** After the two-step code (POST /api/signin/code). */
+export interface SigninStep {
+  ok: boolean;
+  confirm: boolean;
+}
+
+/** Let the app on this device sign in as this person? (GET /api/signin/confirm) */
+export interface SigninQuestion {
+  name: string;
+  service: string;
+}
+
+/** Where to send the browser after yes or no (POST /api/signin/confirm): back to the app, nasby://… */
+export interface SigninToApp {
+  app: string;
+}
+
+export interface PasswordChanged {
+  ok: boolean;
+  disconnected: string;
 }
 
 export interface Account {

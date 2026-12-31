@@ -151,11 +151,12 @@ def owners_code(conn, code, request) -> tuple[str, str]:
         return "", ""
     if not code:
         return "", "Enter the code from your authenticator app"
-    if twofa.check_code(config.AUTH["totp"], code, conn):
+    used = twofa.use_up(conn, code, _save)
+    if used == "app":
         return " and code", ""
-    if twofa.use_recovery(conn, code, _save):
+    if used is not None:
         _reload(conn)
-        left = len(config.AUTH["recovery"])
+        left = used
         activity.log("security", f"Recovery code used; {left} left", request, conn=conn)
         return f" and a recovery code ({left} left)", ""
     return "", "That code isn't right. Check your authenticator app's time is correct, or use a recovery code."
@@ -472,14 +473,15 @@ def change_password(request: Request, response: Response, body: dict = Body(...)
     except auth.PasswordError as e:
         raise HTTPException(400, str(e))
     with db.connect() as c:
-        _save(c, "password_hash", auth.hash_password(pw))
-        _reload(c)
-        auth.end_all_sessions(c)
-        ip, ag = activity.client(request)
-        token = auth.new_session(c, ip, ag)
-        activity.log("security", "Password changed; every other browser signed out", request, conn=c)
+        with c.transaction():
+            _save(c, "password_hash", auth.hash_password(pw))
+            _reload(c)
+            was = auth.end_all_sessions(c)
+            ip, ag = activity.client(request)
+            token = auth.new_session(c, ip, ag)
+        activity.log("security", "Password changed; every other browser signed out" + (f", {was} disconnected" if was else ""), request, conn=c)
     auth.set_cookie(response, token, _secure(request))   # stay signed in on this browser
-    return {"ok": True, "has_password": True}
+    return {"ok": True, "has_password": True, "disconnected": was}
 
 
 # ---------------------------------------------------------------- Settings → Accounts and Activity
@@ -512,9 +514,11 @@ def security(request: Request):
 # "others" was read as a session's id and refused as a bad one, so nobody was ever signed out.
 @router.post("/api/security/sessions/others/end")
 def end_others(request: Request):
+    from . import oidc
     with db.connect() as c:
         gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
                          (auth._digest(auth.token(request)),)).fetchall()
+        oidc.end_waiting(c, everybody=True)
         n = sum(r["live"] for r in gone)       # one that had run out wasn't signed in any more, nor on the list
         activity.log("security", f"Signed out {n} other browser{'s' if n != 1 else ''}", request, conn=c)
     return {"ended": n}

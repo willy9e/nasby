@@ -85,6 +85,10 @@ def full(nas):
         _upload(nas, f"u-{token}")
     _phone(nas, "phone")
     nas.sql("INSERT INTO signin_links (iss, sub) VALUES ('https://auth.invalid', '1')")
+    for key in ("signin_service", "signin_draft"):
+        nas.sql(f"INSERT INTO settings (key, value) VALUES ('{key}', '{{\"secret\": \"made up\"}}')")
+    nas.sql("INSERT INTO settings (key, value) VALUES ('password_hash', '\"x\"')")
+    nas.sql("INSERT INTO state (key, value) VALUES ('signin:waits', '{}')")
     nas.sql("INSERT INTO assistants (name, app, key_hash) VALUES ('Helper', 'other', 'k')")
     nas.backup = _backup(nas, "nasby-2026-01-02_0300.dump")
     return nas
@@ -97,12 +101,15 @@ def test_what_ended_since_the_backup_stays_ended(full):
     _turn_off(nas, "shares", "s-off")
     _turn_off(nas, "upload_links", "u-off")
     nas.sql("DELETE FROM device_keys")                                   # the phone is removed
-    nas.sql("DELETE FROM signin_links")                                  # and the other service disconnected
+    nas.sql("DELETE FROM signin_links")                                  # and the other service turned off
+    nas.sql("DELETE FROM settings WHERE key LIKE 'signin%'")
     when = nas.sql("SELECT revoked_at FROM shares WHERE token = 's-off'")
     said, _ = nas.script(nas.backup)
     assert said["state"] == "swapped", said
     assert (_count(nas, "sessions"), _count(nas, "push_devices"), _count(nas, "device_keys")) == (0, 0, 0)
     assert _count(nas, "signin_links") == 0
+    assert nas.sql("SELECT string_agg(key, ',') FROM settings") == "password_hash"         # it doesn't come back with its secret
+    assert nas.sql("SELECT count(*) FROM state WHERE key LIKE 'signin:%'") == "0"
     assert _later(nas, made)
     # what the Assistants add-on goes by when it turns their keys off
     assert nas.sql("SELECT count(*) FROM assistants WHERE created_at <= (SELECT value::timestamptz FROM state WHERE key = 'access_ended_at')") == "1"

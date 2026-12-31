@@ -175,7 +175,7 @@ addons.attach(app)          # add-ons' routes join as they're loaded
 
 # Reachable without signing in. The calendar feed and Home Assistant check their own token.
 OPEN_EXACT = {"/login", "/sw.js", "/api/login", "/api/health", "/api/auth/state", "/api/passkeys/login/start",
-              "/api/passkeys/login/finish", "/api/signin/go", "/api/signin/back", "/api/signin/code", "/api/signin/app", "/api/reset/request", "/api/reset/finish", "/api/send",    # /api/send: a phone's own key (phone.py)
+              "/api/passkeys/login/finish", "/api/signin/go", "/api/signin/back", "/api/signin/code", "/api/signin/app", "/api/signin/confirm", "/api/reset/request", "/api/reset/finish", "/api/send",    # /api/send: a phone's own key (phone.py)
               "/mcp"}                                                       # an assistant's own key (the Assistants add-on)
 # /docedit/: the Document editor's server fetching and saving a file; each link carries a signature
 # only Nasby can make (addons/docedit), checked there

@@ -11,18 +11,26 @@ How it stays safe:
   - Where people are sent back to is the address the owner set up, never what a request says its address is.
   - Two-step sign-in, where it's on, is asked for as well. A passkey stands in for it because the device checked who holds
     it; of a service that isn't known.
-  - Turning the service off, changing to another, or disconnecting ends the sessions that came in by it (sessions.via).
-  - An app gets a code, never the session: good once, for a minute, and only for the app that began (PKCE).
+  - Turning the service off, changing to another, or disconnecting ends the sessions that came in by it (sessions.via). The
+    keys with which a phone sends files (phone.py) go on, as they do after a new password: they're ended one by one.
+  - A new password ends that person's connection, and what has begun or waits (end_connection): it may be new because somebody
+    else connected an account of theirs.
+  - An app gets a code, never the session: good once, for a minute, and only for the app that began (PKCE). Any app on the
+    device can begin, and catch nasby://, so there's no code before somebody said yes on a page of Nasby's (question).
+  - Nothing here counts as a wrong password but a wrong two-step code. Another website can send a browser here, and a service
+    can be badly set up: neither may shut people out of their passwords.
 
 What the service says is somebody else's text: none of it goes into an error, the activity log or an address. The reasons
 given here are Nasby's own words."""
 import base64
+import contextvars
 import hashlib
 import hmac
 import ipaddress
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 from typing import Any
@@ -36,6 +44,8 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from psycopg.types.json import Jsonb
+from requests.adapters import HTTPAdapter
 
 from . import accounts, activity, auth, config, db, public, targets, twofa
 
@@ -47,6 +57,8 @@ LEEWAY = 60                        # seconds that the service's clock may be off
 KEYS_FOR, KEYS_GAP = 600, 30       # how long its keys are kept, and how soon they're asked for again for one that isn't among them
 ABOUT_FOR, AWAY_FOR = 3600, 15     # how long what it says of itself is kept, and that it doesn't answer
 MOST, PATIENCE = 256 * 1024, 10    # bytes and seconds for one answer of the service
+WHOLE = 20                         # seconds for all that's asked of it on the way back
+BEGINS, BEGINS_FOR = 30, 300       # how often one address may set out for the service, in so many seconds
 GOOGLE = "https://accounts.google.com"
 WELL_KNOWN = "/.well-known/openid-configuration"
 APP = "nasby://signin"             # the apps' own address (ASWebAuthenticationSession)
@@ -62,17 +74,17 @@ SAID = {
 
 
 class Stop(Exception):
-    """It ends here. `word` goes along to the page or the app; `why` is a sentence for whoever set the service up. `guess`: it's
-    the visitor's doing, and counts as a wrong password does. What's wrong with the service doesn't: that would shut people out
-    of their password too."""
+    """It ends here. `word` goes along to the page or the app; `why` is a sentence for whoever set the service up."""
 
-    def __init__(self, word: str, why: str = "", guess: bool = False) -> None:
+    def __init__(self, word: str, why: str = "") -> None:
         super().__init__(word)
-        self.word, self.why, self.guess = word, why or SAID.get(word, word), guess
+        self.word, self.why = word, why or SAID.get(word, word)
 
 
 # ---------------------------------------------------------------- asking the service
+ASKS = "asks the service"                        # the threads' name
 _asking = threading.BoundedSemaphore(8)          # a service that hangs may hold up this many requests, not all of Nasby
+_until: contextvars.ContextVar[float] = contextvars.ContextVar("until", default=float("inf"))       # when all of this has to be over (WHOLE)
 _about: dict[str, tuple[float, dict[str, Any] | Stop]] = {}
 _keys: dict[str, tuple[float, list[Any]]] = {}
 
@@ -118,32 +130,87 @@ def _json(raw: bytes) -> dict[str, Any]:
     return d
 
 
+class _Line(HTTPAdapter):
+    """Connects as usual, and can be cut off from outside while it listens."""
+    over = False
+    conn: Any = None
+
+    def get_connection_with_tls_context(self, *a: Any, **kw: Any) -> Any:
+        pool, line = super().get_connection_with_tls_context(*a, **kw), self
+
+        class Held(pool.ConnectionCls):          # type: ignore[name-defined]
+            def connect(self) -> None:
+                if line.over:
+                    raise OSError("too late")
+                super().connect()
+                line.conn = self
+                if line.over:                    # cut off while it connected
+                    line.cut()
+        pool.ConnectionCls = Held
+        return pool
+
+    def cut(self) -> None:
+        self.over = True
+        if sock := getattr(self.conn, "sock", None):
+            try:
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)       # what waits for the next byte wakes up. (Not TLS's own, which waits for an answer)
+            except OSError:
+                pass
+
+
 def _ask(url: str, issuer: str, **kw: Any) -> tuple[int, bytes]:
-    """One request, with a limit on how long and how much. A redirect isn't followed: it could lead anywhere."""
+    """One request, with a limit on how long and how much. The time is for all of it, from the name to the last byte: the limits
+    that requests knows begin anew with every line, so it's asked on a thread of its own, which is cut off."""
     if not _fits(url, issuer):
         raise Stop("refused", "It names an address that Nasby doesn't use for signing in")
-    if not _asking.acquire(timeout=1):
+    end, places, line = min(time.monotonic() + PATIENCE, _until.get()), _asking, _Line()
+    if end <= time.monotonic() or not places.acquire(timeout=1):
         raise Stop("away", "It isn't answering")
+    got: list[tuple[int, bytes] | Exception] = []
+
+    def ask() -> None:
+        try:
+            got.append(_fetched(url, line, **kw))
+        except Exception as e:
+            got.append(e)
+        finally:
+            places.release()                     # only now: while it still hangs, it takes up a place
+    t = threading.Thread(target=ask, name=ASKS, daemon=True)
+    try:
+        t.start()
+    except RuntimeError:                         # no more threads to be had
+        places.release()
+        raise Stop("away", "It isn't answering") from None
+    t.join(max(0, end - time.monotonic()))
+    if not got:
+        line.cut()
+        raise Stop("away", "It takes too long to answer")
+    if isinstance(got[0], Exception):
+        raise got[0]
+    return got[0]
+
+
+def _fetched(url: str, line: _Line, **kw: Any) -> tuple[int, bytes]:
+    """A redirect isn't followed: it could lead anywhere."""
     try:
         targets.check(url)
-        end, body = time.monotonic() + PATIENCE, b""
-        with requests.request("POST" if "data" in kw else "GET", url, timeout=(5, 5), allow_redirects=False, stream=True, **kw,
-                              headers={"Accept": "application/json", "Accept-Encoding": "identity"}) as r:
-            while part := r.raw.read1(65536, decode_content=False):
-                body += part
-                if len(body) > MOST:
-                    raise Stop("refused", "Its answer is far too long")
-                if time.monotonic() > end:
-                    raise Stop("away", "It takes too long to answer")
-            return r.status_code, body
+        body = b""
+        with requests.Session() as s:
+            s.mount("http://", line)
+            s.mount("https://", line)
+            with s.request("POST" if "data" in kw else "GET", url, timeout=(5, 5), allow_redirects=False, stream=True, **kw,
+                           headers={"Accept": "application/json", "Accept-Encoding": "identity"}) as r:
+                while part := r.raw.read1(65536, decode_content=False):
+                    body += part
+                    if len(body) > MOST:
+                        raise Stop("refused", "Its answer is far too long")
+                return r.status_code, body
     except targets.BadTarget:
         raise Stop("refused", "It names an address that Nasby doesn't use for signing in") from None
     except requests.exceptions.SSLError:
         raise Stop("away", "Its certificate isn't one that Nasby can trust") from None
     except (requests.RequestException, urllib3.exceptions.HTTPError, OSError, ValueError):
         raise Stop("away", "It isn't answering") from None
-    finally:
-        _asking.release()
 
 
 def _get(url: str, issuer: str) -> dict[str, Any]:
@@ -296,7 +363,7 @@ def _answer(service: dict[str, Any], begun: dict[str, Any], code: Any) -> dict[s
     if status != 200:
         if status == 401 or status == 400 and _json(body).get("error") in ("invalid_client", "unauthorized_client"):
             raise Stop("refused", "It doesn't take the client ID or the client secret")
-        raise Stop("refused", "It didn't take the code that the browser brought", guess=True)
+        raise Stop("refused", "It didn't take the code that the browser brought")
     return check_token(_json(body).get("id_token"), service["issuer"], service["client_id"], begun["nonce"], d["jwks_uri"])
 
 
@@ -338,13 +405,38 @@ def _home(typed: Any, kind: str) -> str:
 
 def _shown(s: dict[str, Any] | None) -> dict[str, Any] | None:
     """The service as the owner's page gets it: whether there's a secret, and never which."""
-    return s and {**{k: s[k] for k in ("kind", "name", "issuer", "client_id", "address", "tested", "said")}, "back": _back(s)}
+    return s and {**{k: s[k] for k in ("kind", "name", "issuer", "client_id", "address", "tested", "said")}, "back": _back(s), "plain": s["issuer"].startswith("http:")}
 
 
 def _drop(conn, uid: int | None = None, everybody: bool = False) -> None:
     """Ends the connections, and at once what came in by them: also phones, whose notifications go with their session."""
     conn.execute("DELETE FROM signin_links WHERE %s OR user_id IS NOT DISTINCT FROM %s", (everybody, uid))
     conn.execute("DELETE FROM sessions WHERE via IS NOT NULL AND (%s OR user_id IS NOT DISTINCT FROM %s)", (everybody, uid))
+
+
+def _hold(conn, uid: int | None) -> None:
+    """Nobody can set this person a new password until the transaction is over, and one that's being set is waited for: what's
+    connected or let in at that very moment is there first, and ends with the old password, or doesn't come about."""
+    if uid is None:
+        conn.execute("SELECT 1 FROM settings WHERE key = 'password_hash' FOR UPDATE")
+    else:
+        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (uid,))
+
+
+def end_waiting(conn, uid: int | None = None, everybody: bool = False) -> None:
+    """For signing out everywhere: what has begun or waits for this person and isn't a session yet (a two-step code, a yes, an app
+    on its way with its code). Who has only set out for the service isn't known yet, and has to come through there first."""
+    conn.execute("DELETE FROM state WHERE key LIKE 'signin:%%' AND (%s OR value::jsonb->'user' = %s)", (everybody, Jsonb(uid)))
+
+
+def end_connection(conn, uid: int | None) -> str:
+    """For a password that's new or reset: whoever connected an account there got in with the old one. Returns what the
+    service is called when there was a connection, for saying so."""
+    with conn.transaction():
+        _hold(conn, uid)
+        had = conn.execute("DELETE FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (uid,)).rowcount
+        end_waiting(conn, uid)                   # after the connection: what comes through by it at this moment is there by then
+        return (button(conn) or "the other service") if had else ""
 
 
 @router.get("/api/signin/service")
@@ -449,21 +541,32 @@ def _take(conn, key: Any, *kinds: str) -> dict[str, Any] | None:
     """What was begun under this key. It's gone with that, whatever comes of it."""
     if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", key):
         return None
-    row = conn.execute("DELETE FROM state WHERE key = %s RETURNING value", (f"signin:{auth._digest(key)}",)).fetchone()
+    row = conn.execute("DELETE FROM state WHERE key = %s AND value::jsonb->>'kind' = ANY(%s) RETURNING value", (f"signin:{auth._digest(key)}", list(kinds))).fetchone()
     d = json.loads(row["value"]) if row else None
-    return d if d and d["kind"] in kinds and d["exp"] >= time.time() else None
+    return d if d and d["exp"] >= time.time() else None
+
+
+def _waiting(conn, request: Request, kind: str) -> tuple[dict[str, Any], str]:
+    """What waits in this browser, by its cookie, and the key it's under. Taken: two at once wait for each other here."""
+    for secure in (True, False):
+        key = request.cookies.get(_cookie(secure), "")
+        if (d := _take(conn, key, kind)) and d["secure"] == secure:
+            return d, key
+    raise Stop("old")
 
 
 def _s256(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
-def _begin(conn, service: dict[str, Any], kind: str, **more: Any) -> tuple[str, str]:
-    """Where to send the browser, and the cookie that says it was this one."""
+def _begin(service: dict[str, Any], kind: str, **more: Any) -> tuple[str, str]:
+    """Where to send the browser, and the cookie that says it was this one. The service may be slow, so it's asked before
+    anything is borrowed from the database."""
     d = about(service["issuer"])
     browser, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
-    state = _remember(conn, kind, {"service": service["id"], "browser": auth._digest(browser), "nonce": nonce, "verifier": verifier,
-                                   "secure": service["address"].startswith("https:"), **more})
+    with db.connect() as c:
+        state = _remember(c, kind, {"service": service["id"], "browser": auth._digest(browser), "nonce": nonce, "verifier": verifier,
+                                    "secure": service["address"].startswith("https:"), **more})
     to = d["authorization_endpoint"]
     return to + ("&" if "?" in to else "?") + urlencode({
         "response_type": "code", "client_id": service["client_id"], "redirect_uri": _back(service), "scope": "openid email", "state": state,
@@ -477,12 +580,12 @@ def _is_at(request: Request, address: str) -> bool:
     return here.lower() == address
 
 
-def _signed_in_begin(request: Request, response: Response, conn, service: dict[str, Any], kind: str) -> dict[str, str]:
+def _signed_in_begin(request: Request, response: Response, service: dict[str, Any], kind: str) -> dict[str, str]:
     """For connecting and the test, which go on as whoever is signed in here now."""
     if not _is_at(request, service["address"]):
         raise HTTPException(409, f"{service['name']} only sends you back to {service['address']}. Open Nasby there, then try again.")
     try:
-        url, browser = _begin(conn, service, kind, user=accounts.current()["id"], session=auth._digest(auth.token(request)))
+        url, browser = _begin(service, kind, user=accounts.current()["id"], session=auth._digest(auth.token(request)))
     except Stop as e:
         raise HTTPException(502, f"{service['name']}: {e.why}.") from None
     _set(response, browser, service["address"].startswith("https:"))
@@ -495,7 +598,7 @@ def test(request: Request, response: Response):
         draft = _kept(c, DRAFT)
         if not draft:
             raise HTTPException(409, "Set up a service first")
-        return _signed_in_begin(request, response, c, draft, "test")
+    return _signed_in_begin(request, response, draft, "test")
 
 
 # ---------------------------------------------------------------- one's own connection
@@ -515,7 +618,7 @@ def connect(request: Request, response: Response, body: dict = Body(...)):
             raise HTTPException(409, "Signing in with another service is off")
         if c.execute("SELECT 1 FROM signin_links WHERE user_id IS NOT DISTINCT FROM %s", (accounts.current()["id"],)).fetchone():
             raise HTTPException(409, f"You're connected already. Disconnect {live['name']} first to use another account there.")
-        return _signed_in_begin(request, response, c, live, "connect")
+    return _signed_in_begin(request, response, live, "connect")
 
 
 @router.delete("/api/me/signin")
@@ -546,6 +649,7 @@ def _connected(conn, request: Request, d: dict[str, Any], service: dict[str, Any
     with conn.transaction():
         if (_kept(conn, LIVE, "FOR SHARE") or {}).get("id") != d["service"]:
             raise Stop("off")
+        _hold(conn, d["user"])
         user = _still_there(conn, d)
         conn.execute("INSERT INTO signin_links (user_id, iss, sub, label) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
                      (d["user"], said["iss"], said["sub"], _label(said)))
@@ -572,15 +676,19 @@ def _tested(conn, d: dict[str, Any], ok: bool, why: str = "") -> str:
 # ---------------------------------------------------------------- signing in (no session yet)
 def _whose(conn, d: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The service that's on and the account that's connected, both held as they are until the session is there: turning off or
-    disconnecting at this very moment waits, and ends it. An account that's off or has ended is told what one nobody has is."""
+    disconnecting at this very moment waits, and ends it. So does a new password. (_hold comes before the connection, in the
+    order that a new password goes in: the other way round the two would wait for each other.) An account that's off or has
+    ended is told what one nobody has is."""
     live = _kept(conn, LIVE, "FOR SHARE")
     if not live or live["id"] != d["service"]:
         raise Stop("off")
-    row = conn.execute(f"""SELECT l.user_id, coalesce(u.name, '') AS name, u.id IS NOT NULL AND NOT {accounts.live_sql('u')} AS shut,
+    if whose := conn.execute("SELECT user_id FROM signin_links WHERE iss = %s AND sub = %s", (live["issuer"], d["sub"])).fetchone():
+        _hold(conn, whose["user_id"])
+    row = conn.execute(f"""SELECT l.user_id, coalesce(u.name, '') AS name, coalesce(nullif(u.display, ''), u.name, '') AS shown, u.id IS NOT NULL AND NOT {accounts.live_sql('u')} AS shut,
                                   coalesce(u.totp_secret, '') <> '' AS totp FROM signin_links l LEFT JOIN users u ON u.id = l.user_id
                            WHERE l.iss = %s AND l.sub = %s FOR SHARE OF l""", (live["issuer"], d["sub"])).fetchone()
-    if not row or row["shut"] or (row["user_id"] is None and not auth.has_password()):
-        raise Stop("unknown", "an account that's turned off" if row else "an account there that nobody here has connected", guess=True)
+    if not whose or not row or row["user_id"] != whose["user_id"] or row["shut"] or (row["user_id"] is None and not auth.has_password()):
+        raise Stop("unknown", "an account that's turned off" if row else "an account there that nobody here has connected")
     return live, row
 
 
@@ -611,25 +719,46 @@ def _out(d: dict[str, Any], word: str) -> RedirectResponse:
     return _to(f"{APP}?error={word}" if d.get("app") else f"/login?signin={word}")
 
 
+_begun: dict[str, list[float]] = {}
+_begun_lock = threading.Lock()
+
+
+def _too_often(addr: str) -> bool:
+    """A limit of its own, which the password sign-in knows nothing of: another website can send browsers here."""
+    now = time.monotonic()
+    with _begun_lock:
+        if len(_begun) > 10000:                  # don't grow forever under a flood of addresses
+            _begun.clear()
+        _begun[addr] = [t for t in _begun.get(addr, []) if now - t < BEGINS_FOR]
+        if len(_begun[addr]) >= BEGINS:
+            return True
+        _begun[addr].append(now)
+    return False
+
+
 @router.get("/api/signin/go")
 def go(request: Request):
     """Off to the service. `app`: an app's PKCE challenge, for one that goes on with a code (from_app)."""
     app = request.query_params.get("app") or ""
     if app and not re.fullmatch(r"[A-Za-z0-9_-]{43}", app):
         raise HTTPException(400, "That isn't a challenge")
+    if app and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):       # an app opens its sheet itself: "none"
+        raise HTTPException(403, "Request blocked: it came from another website")
     d = {"kind": "signin", "app": app}
     with db.connect() as c:
         live = _kept(c, LIVE)
         if not live or not auth.has_password():
             return _out(d, "off")
-        if auth.locked_for(_client(request)):
-            return _out(d, "wait")
-        if not _is_at(request, live["address"]) and "here" not in request.query_params:      # once: a proxy may not say how it was reached
-            return _to(f"{live['address']}/api/signin/go?here=1" + (f"&app={app}" if app else ""))
-        try:
-            url, browser = _begin(c, live, "signin", app=app)
-        except Stop as e:
-            return _out(d, e.word)
+    if auth.locked_for(_client(request)):
+        return _out(d, "wait")
+    if not _is_at(request, live["address"]) and "here" not in request.query_params:          # once: a proxy may not say how it was reached
+        return _to(f"{live['address']}/api/signin/go?here=1" + (f"&app={app}" if app else ""))
+    if _too_often(_client(request)):
+        return _out(d, "wait")
+    try:
+        url, browser = _begin(live, "signin", app=app)
+    except Stop as e:
+        return _out(d, e.word)
     r = _to(url)
     _set(r, browser, live["address"].startswith("https:"))
     return r
@@ -650,14 +779,13 @@ def back(request: Request):
         if not service or service["id"] != d["service"]:
             raise Stop("old" if d["kind"] == "test" else "off")
         if d["kind"] == "signin":
-            with auth.trying(request):
-                r = _sign_in(request, d, service, q)
+            if auth.locked_for(_client(request)):
+                raise Stop("wait")
+            r = _sign_in(request, d, service, q)
         else:
             said = _read(service, d, q)
             with db.connect() as c:
                 r = _out(d, _tested(c, d, True) if d["kind"] == "test" else _connected(c, request, d, service, said))
-    except HTTPException:                        # too many tries
-        r = _out(d, "wait")
     except Stop as e:
         if d["kind"] == "test":
             try:
@@ -676,7 +804,14 @@ def _read(service: dict[str, Any], d: dict[str, Any], q: Any) -> dict[str, Any]:
         raise Stop(*(("cancelled", "It was cancelled there") if q["error"] == "access_denied" else ("refused", "It refused, and showed why on its own page")))
     if q.get("iss", service["issuer"]) != service["issuer"]:          # RFC 9207
         raise Stop("refused", "Its answer is from another service")
-    return _answer(service, d, q.get("code"))
+    was = _until.set(time.monotonic() + WHOLE)
+    try:
+        return _answer(service, d, q.get("code"))
+    finally:
+        _until.reset(was)
+
+
+KEEP = ("service", "sub", "app", "secure")       # what goes along from one wait to the next, beside whose it is
 
 
 def _sign_in(request: Request, d: dict[str, Any], service: dict[str, Any], q: Any) -> RedirectResponse:
@@ -684,27 +819,23 @@ def _sign_in(request: Request, d: dict[str, Any], service: dict[str, Any], q: An
         d["sub"] = _read(service, d, q)["sub"]
         with db.connect() as c, c.transaction():
             live, row = _whose(c, d)
-            keep = {k: d[k] for k in ("service", "sub", "app", "secure")}
+            keep = {**{k: d[k] for k in KEEP}, "user": row["user_id"]}
             if row["totp"] if row["user_id"] else twofa.enabled():
                 r = _to("/login?signin=code")
                 _set(r, _remember(c, "code", {**keep, "tries": 0}), d["secure"])
                 d["waits"] = True
             elif d["app"]:
-                r = _to(_for_app(c, keep))
+                r = _to("/login?signin=app")
+                _set(r, _remember(c, "question", {**keep, "coded": ""}), d["secure"])
+                d["waits"] = True
             else:
                 r = _out(d, "in")
                 _let_in(c, request, r, live, row)
             return r
     except Stop as e:
-        if e.guess:
-            auth.failed(_client(request))
-        if e.guess or e.word == "refused":
-            activity.log("signin_failed", f"{service['name']}: {e.why}", request, who="", dedupe=0 if e.guess else 600)
+        if e.word in ("refused", "unknown"):
+            activity.log("signin_failed", f"{service['name']}: {e.why}", request, who="", dedupe=600)
         raise
-
-
-def _for_app(conn, keep: dict[str, Any], coded: str = "") -> str:
-    return f"{APP}?code={_remember(conn, 'app', {**keep, 'coded': coded}, APP_TTL)}"
 
 
 def _no(word: str, status: int = 401) -> JSONResponse:
@@ -716,24 +847,18 @@ def second_step(request: Request, body: dict = Body(...)):
     """The two-step code, after the service said who it is. Only in the browser that came back from there."""
     from . import setup
     typed, addr = str(body.get("code") or "").strip()[:100], _client(request)
-    r = JSONResponse({"ok": True, "app": None})
     with db.connect() as c:
         try:
-            with c.transaction():                # two at once: the second waits here, and finds it used
-                d, key = None, ""
-                for secure in (True, False):
-                    key = request.cookies.get(_cookie(secure), "")
-                    if (d := _take(c, key, "code")) and d["secure"] == secure:
-                        break
-                    d = None
-                if not d:
-                    raise Stop("old")
+            with c.transaction():
+                d, key = _waiting(c, request, "code")
+                r = JSONResponse({"ok": True, "confirm": bool(d["app"])})
                 live, row = _whose(c, d)
                 coded, wrong = (" and code", accounts.second_step(c, row["user_id"], typed)) if row["user_id"] else setup.owners_code(c, typed, request)
                 if not wrong and d["app"]:
-                    r = JSONResponse({"ok": True, "app": _for_app(c, {k: d[k] for k in ("service", "sub", "app", "secure")}, coded)})
+                    _set(r, _remember(c, "question", {**{k: d[k] for k in KEEP}, "user": row["user_id"], "coded": coded}), d["secure"])
                 elif not wrong:
                     _let_in(c, request, r, live, row, coded)
+                    _unset(r, d["secure"])
                 else:
                     d["tries"] += bool(typed)
                     if d["tries"] < TRIES:
@@ -745,6 +870,51 @@ def second_step(request: Request, body: dict = Body(...)):
                 auth.failed(addr)
                 activity.log("signin_failed", "wrong two-step code", request, conn=c, who=row["name"])
             return JSONResponse({"detail": wrong, "needs_code": True}, status_code=401)
+    return r
+
+
+@router.get("/api/signin/confirm")
+def question(request: Request):
+    """What the page asks before an app gets its code: "Let the app on this device sign in as Ann?" Only in the browser that
+    came back from the service, and after the two-step code where it's on. Looking uses nothing up."""
+    with db.connect() as c:
+        try:
+            with c.transaction():
+                d, key = _waiting(c, request, "question")
+                _put(c, key, d)
+                live, row = _whose(c, d)
+        except Stop as e:
+            return _no(e.word)
+        return {"name": row["shown"] if row["user_id"] else accounts.owner_profile(c)["name"] or "Owner", "service": live["name"]}
+
+
+def _own_page(request: Request) -> bool:
+    """Whether a page of Nasby's sends this, as the browser says it. Stricter than for the rest (api._cross_site): who says
+    nothing is refused too. Over plain http only Origin is sent."""
+    site, origin = request.headers.get("sec-fetch-site"), request.headers.get("origin")
+    if site and site != "same-origin":
+        return False
+    return urlsplit(origin).netloc.lower() == (request.headers.get("host") or "").lower() if origin else bool(site)
+
+
+@router.post("/api/signin/confirm")
+def answer(request: Request, body: dict = Body(...)):
+    """Yes or no to that: the address that takes the browser back to the app, with its code or without."""
+    if not _own_page(request):
+        raise HTTPException(403, "Request blocked: it came from another website")
+    if not isinstance(body.get("allow"), bool):
+        raise HTTPException(400, "Say yes or no")
+    with db.connect() as c:
+        try:
+            with c.transaction():
+                d, _ = _waiting(c, request, "question")
+                to = "error=cancelled"
+                if body["allow"]:
+                    _whose(c, d)
+                    to = f"code={_remember(c, 'app', {k: d[k] for k in (*KEEP, 'user', 'coded')}, APP_TTL)}"
+        except Stop as e:
+            return _no(e.word)
+    r = JSONResponse({"app": f"{APP}?{to}"})
     _unset(r, d["secure"])
     return r
 
@@ -762,7 +932,6 @@ def from_app(request: Request, body: dict = Body(...)):
                 live, row = _whose(c, d)
                 _let_in(c, request, r, live, row, d["coded"])
         except Stop as e:
-            auth.failed(_client(request))
-            activity.log("signin_failed", "an app's code that wasn't good", request, conn=c, who="")
+            activity.log("signin_failed", "an app's code that wasn't good", request, conn=c, who="", dedupe=600)
             return _no(e.word)
     return r

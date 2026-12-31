@@ -248,7 +248,7 @@ Nasby has now is kept, so you can go back to it.
 
 A backup doesn't bring back access that has ended since it was made. After a restore, and after going back, everyone signs in
 again on every device, Shortcuts that send files from a phone and assistants have to be added again, and share and upload
-links that were turned off stay off. If what was there can't be read, every share and upload link is turned off. Passwords,
+links that were turned off stay off. Signing in with another service (Google, say) is off until you set it up again. If what was there can't be read, every share and upload link is turned off. Passwords,
 accounts and what they may do are as they were on the backup's day, so look them over in Settings → Accounts.
 
 If you can't get to that page, ask the backup service for it yourself, with the name the backup has in

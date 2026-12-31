@@ -138,13 +138,17 @@ def end_session(conn, token):
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_digest(token),))
 
 
-def end_all_sessions(conn):
-    """For a password that's new or reset: whatever got in before it is out."""
-    from . import db
+def end_all_sessions(conn) -> str:
+    """For the owner's password that's new or reset: whatever got in before it is out, and the owner's account at the other
+    service disconnected. Returns that service's name when there was one, for saying so. In one transaction with the password."""
+    from . import db, oidc
+    was = oidc.end_connection(conn, None)
+    oidc.end_waiting(conn, everybody=True)
     conn.execute("DELETE FROM sessions")
     # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
     # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
     db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])
+    return was
 
 
 def token(request: HTTPConnection) -> str:
