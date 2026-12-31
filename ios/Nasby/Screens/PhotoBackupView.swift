@@ -59,7 +59,7 @@ struct PhotoBackupView: View {
 
     static func facts(_ backup: PhotoBackup, _ session: Session) -> BackupCard.Facts {
         .init(isOn: backup.isOn, status: backup.status, settled: backup.settled, progress: backup.progress, lastArrived: backup.lastArrived,
-              isLimited: backup.isLimited, isWhole: backup.isWhole, folder: backup.folder, hiding: session.config?.sensitiveMode == .hide, canAsk: backup.canAsk)
+              isLimited: backup.isLimited, isWhole: backup.isWhole, ofAlbums: backup.albums != nil, folder: backup.folder, hiding: session.config?.sensitiveMode == .hide, canAsk: backup.canAsk)
     }
 
     // ---------------------------------------------------------------- how it's going

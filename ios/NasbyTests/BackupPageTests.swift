@@ -63,7 +63,11 @@ final class BackupPageTests: XCTestCase {
         XCTAssertEqual(some.title, "All 214 you picked are there")
         XCTAssertEqual(some.presses, [.allowAll])
         XCTAssertFalse(BackupCard.of(facts(.upToDate, isWhole: false)).detail.contains("confirmed"), "an older NAS goes by name and size")
-        XCTAssertEqual(BackupCard.of(facts(.upToDate, there: 0, of: 0)).title, "Nothing to copy yet")
+        var none = facts(.upToDate, there: 0, of: 0)
+        XCTAssertEqual(BackupCard.of(none).title, "Nothing to copy yet")
+        XCTAssertTrue(BackupCard.of(none).detail.contains("as you take them"))
+        none.ofAlbums = true
+        XCTAssertFalse(BackupCard.of(none).detail.contains("as you take them"), "one that's in no picked album stays")
     }
 
     func testTheButtonsStayWhileItLooksAgain() {

@@ -26,6 +26,8 @@ struct BackupCard: Equatable {
         var lastArrived: Date?
         var isLimited = false
         var isWhole = false
+        /// Only what's in some albums goes.
+        var ofAlbums = false
         var folder = ""
         /// The account hides what's marked sensitive: those may be sent once more.
         var hiding = false
@@ -73,7 +75,7 @@ struct BackupCard: Equatable {
                 return .init(mark: .done, title: p.of == 1 ? "The one you picked is there" : "All \(p.of.formatted()) you picked are there",
                              detail: "iOS shows Nasby only the photos you picked. The others aren\u{2019}t backed up.", presses: [.allowAll])
             }
-            guard p.of > 0 else { return .init(mark: .done, title: "Nothing to copy yet", detail: "New photos go as you take them.") }
+            guard p.of > 0 else { return .init(mark: .done, title: "Nothing to copy yet", detail: f.ofAlbums ? "Photos go once they\u{2019}re in an album you picked." : "New photos go as you take them.") }
             let how = f.isWhole ? "Each one confirmed by your NAS." : "As they were taken. What isn\u{2019}t copied is named below."
             return .init(mark: .done, title: p.of == 1 ? "1 of 1 is there" : "All \(p.of.formatted()) are there", detail: how + last)
         case .needsAccess:
