@@ -25,6 +25,16 @@ Authorization code with PKCE, `state`, `nonce`. One new module `oidc.py`, shaped
 - The secret is kept like the other keys and never shown again.
 - Apps: `ASWebAuthenticationSession`, back by the app's own address with a code that is good once, for a minute, and only with the app's PKCE proof. Never the session itself in an address.
 
+## As built (task 1)
+- No new library: `cryptography` checks the token, and `oidc.py` is small enough to read whole.
+- Three more addresses: `POST /api/signin/code` (the two-step code, after the service said yes), `POST /api/signin/app` (an app hands in its code), `GET /api/me/signin` (whether one is connected).
+- What's being set up or changed is a draft beside the service that's on. That one goes on until the draft was tested and turned on (`PUT` with `on: true`).
+- Turning it off forgets the service, its secret and who was connected. Changing to another service does the last too; a new secret or name for the same one keeps everybody connected.
+- Connecting and the test start only from the address that was set up: the cookie that binds them to the browser is kept there. Signing in may start at any address of the NAS, and goes on at that one.
+- The way back leads by `/login`, because the browser holds the session's cookie back until a page of Nasby itself asks: `/login?signin=WORD` after signing in, `/login#/settings/accounts?signin=WORD` or `/login#/me?signin=WORD` after connecting and the test. Only ever a word, never a text.
+- The apps' address is `nasby://signin`. Nothing had one before; `ASWebAuthenticationSession` needs none in the Info.plist. The app begins at `/api/signin/go?app=CHALLENGE` (base64url of the SHA-256 of its proof), and comes back with `?code=` or `?error=WORD`. Connecting is done on the web.
+- After a restore from a backup nobody is connected, as nobody is signed in: a connection that ended since would be back otherwise.
+
 ## Tasks
 1. Server and tests (Opus). Then a second reader (Opus): it's the front door.
 2. Web: sign-in page, Your account, Settings (Sonnet).
