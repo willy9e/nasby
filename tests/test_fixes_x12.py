@@ -261,8 +261,8 @@ class _Box:
         self.sock.bind(str(at / "sock"))
         self.docker("")
         self.on_github("v1")
-        _run(f"git clone -q --bare {self.work} {at}/gh/willy9e/onenas.git && git clone -q {at}/gh/willy9e/onenas.git {self.app}")
-        (self.app / ".env").write_text("ONENAS_PORT=8484\n")
+        _run(f"git clone -q --bare {self.work} {at}/gh/willy9e/nasby.git && git clone -q {at}/gh/willy9e/nasby.git {self.app}")
+        (self.app / ".env").write_text("NASBY_PORT=8484\n")
 
     def on_github(self, version, builds=True):
         """Its number, for a request to install it."""
@@ -271,11 +271,11 @@ class _Box:
         (self.work / "VERSION").write_text(version)
         (self.work / "BUILDS").write_text("yes" if builds else "no")
         _run(f"{'git init -q -b main && ' if first else ''}{g} add . && {g} commit -qm {version}"
-             + ("" if first else f" && git push -q {self.at}/gh/willy9e/onenas.git main"), cwd=self.work)
+             + ("" if first else f" && git push -q {self.at}/gh/willy9e/nasby.git main"), cwd=self.work)
         return _run("git rev-parse HEAD", cwd=self.work)
 
     def update_to(self, version, builds=True):
-        self.leave("update-request.json", {"tag": version, "sha": self.on_github(version, builds), "repo": "willy9e/onenas", "branch": "main"})
+        self.leave("update-request.json", {"tag": version, "sha": self.on_github(version, builds), "repo": "willy9e/nasby", "branch": "main"})
 
     def leave(self, name, what=""):
         (self.st / name).write_text(what if isinstance(what, str) else json.dumps(what))
@@ -335,19 +335,19 @@ case "$*" in
   *--build*|"compose build "*) [ "$(cat BUILDS)" = yes ] || { echo "ERROR: failed to solve: exit code 1" >&2; exit 1; } ;;
 esac
 case "$*" in
-  "compose up "*w*|"compose restart "*|"restart c1"|"restart onenas-web-1") cd "$APP"; start ;;
+  "compose up "*w*|"compose restart "*|"restart c1"|"restart nasby-web-1") cd "$APP"; start ;;
   "compose run "*) [ -z "$DEAD" ] || ! grep -q "$DEAD" "$ST/drives.compose.yml" || { echo "$SAYS" >&2; exit 1; } ;;
   "compose exec "*) [ ! -f "$HOME/tools-broken" ] || { rm "$HOME/tools-broken"; exit 1; }; [ -f "$HOME/nasby" ] ;;
   "compose ps -q --status running "*) [ ! -f "$HOME/nasby" ] || printf 'c1\\nc2\\nc3\\n' ;;
   "compose ps -q "*) echo c1 ;;
-  "ps -a --format "*Names*) echo onenas-web-1 ;;
-  "compose config "*) echo '{"name": "onenas"}' ;;
+  "ps -a --format "*Names*) echo nasby-web-1 ;;
+  "compose config "*) echo '{"name": "nasby"}' ;;
   "ps -q --filter health=unhealthy "*) [ ! -f "$HOME/hangs" ] || { rm "$HOME/hangs"; echo c1; } ;;
   "ps -aq --filter status=exited --filter status=created "*) [ ! -f "$HOME/stopped" ] || echo c1 ;;
   "inspect --format "*State.Error*) echo "web $(cat "$HOME/stopped")" ;;
-  "inspect --format "*compose.project*compose.service*) echo onenas/web ;;
+  "inspect --format "*compose.project*compose.service*) echo nasby/web ;;
   "inspect --format "*compose.service*) echo web ;;
-  "inspect -f "*) echo onenas-web ;;
+  "inspect -f "*) echo nasby-web ;;
 esac
 """
 
@@ -396,7 +396,7 @@ def test_a_drive_that_docker_refuses_doesnt_keep_nasby_down(volumes, nas, does):
     elif does == "a restart":
         volumes.leave("restart-request", str(int(time.time())))
     elif "Apps" in does:
-        volumes.leave("apps-request.json", {"action": "restart", "name": "onenas-web-1", "at": time.time()})
+        volumes.leave("apps-request.json", {"action": "restart", "name": "nasby-web-1", "at": time.time()})
     elif "hangs" in does:
         (volumes.at / "hangs").write_text("")
     else:
@@ -556,14 +556,14 @@ def test_so_does_a_build_for_the_graphics_chip_and_an_add_ons_download(box, nas,
     from nasby import addon_services, pictures
     monkeypatch.setattr(pictures, "STATE_DIR", str(box.st))
     monkeypatch.setenv("STATE_DIR", str(box.st))
-    (box.app / ".env").write_text("ONENAS_PORT=8484\nPHOTO_CHIP=openvino\n")
+    (box.app / ".env").write_text("NASBY_PORT=8484\nPHOTO_CHIP=openvino\n")
     box.leave("chip-status", "building\n")
     box.leave("addons-pulling", "docedit\n")
     assert nas.get("/api/pictures/chip").json()["building"] is True and addon_services.status("docedit")["pulling"] is True
     box.turn()
     now = nas.get("/api/pictures/chip").json()
     assert (now["building"], now["failed"], now["on"]) == (False, True, False) and "interrupted" in box.log()
-    assert (box.app / ".env").read_text() == "ONENAS_PORT=8484\n" and addon_services.status("docedit")["pulling"] is False
+    assert (box.app / ".env").read_text() == "NASBY_PORT=8484\n" and addon_services.status("docedit")["pulling"] is False
     # one that ended is left as it is
     box.leave("chip-status", "openvino\n")
     box.turn()

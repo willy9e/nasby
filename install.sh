@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nasby installer. Run it ON your NAS (or any Linux machine with Docker), as root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/willy9e/onenas/main/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/willy9e/nasby/main/install.sh -o install.sh
 #   sudo bash install.sh
 #
 # Works on Synology, UGREEN, QNAP, Unraid, TrueNAS SCALE, Asustor, TerraMaster and plain Linux.
@@ -10,10 +10,9 @@
 # NONINTERACTIVE=1 accepts every default.
 set -euo pipefail
 
-# ONENAS_*: the names before 0.40.0, still in the YAML people pasted into their Docker app then
-REPO="${NASBY_REPO:-${ONENAS_REPO:-willy9e/onenas}}"
-BRANCH="${NASBY_BRANCH:-${ONENAS_BRANCH:-main}}"
-NASBY_PORT="${NASBY_PORT:-${ONENAS_PORT:-}}"      # ONENAS_PORT: the same, before 0.40.0
+REPO="${NASBY_REPO:-willy9e/nasby}"
+BRANCH="${NASBY_BRANCH:-main}"
+NASBY_PORT="${NASBY_PORT:-}"
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -30,8 +29,6 @@ setkv() { # setkv KEY VALUE FILE
   local esc; esc=$(printf '%s' "$2" | sed 's/[|&\\]/\\&/g')
   if grep -q "^$1=" "$3"; then T=$(mktemp); sed "s|^$1=.*|$1=$esc|" "$3" > "$T" && cat "$T" > "$3"; rm -f "$T"; else printf '%s=%s\n' "$1" "$2" >> "$3"; fi
 }
-# A setting under its name, and under the one before 0.40.0 where .env has that too
-setname() { setkv "NASBY_$1" "$2" "$ENVF"; if grep -q "^ONENAS_$1=" "$ENVF"; then setkv "ONENAS_$1" "$2" "$ENVF"; fi; }
 fetch() { if command -v curl >/dev/null 2>&1; then curl -fsSL "$1"; else wget -qO- "$1"; fi; }
 
 [ "$(id -u)" = "0" ] || die "Please run as root:  sudo bash install.sh"
@@ -58,40 +55,9 @@ bold "Nasby installer ($PLATFORM)"
 
 ask APPDATA "Folder for app data (Nasby's database and settings go in a nasby folder inside it)" "$DEF_APP"
 
-# Its folder is just being given its new name (Settings → Updates; updater/rename.sh), and half of it could be in each place.
-# That goes on by itself, also after a restart, as long as its container is there: it's started, or made again.
-if [ -s "$APPDATA/.nasby-rename/journal" ] && ! grep -q ' end$' "$APPDATA/.nasby-rename/journal"; then
-  going=""
-  if docker start nasby-rename >/dev/null 2>&1; then going=1
-  elif [ -s "$APPDATA/.nasby-rename/names" ]; then
-    { read -r at; read -r was; read -r now; } < "$APPDATA/.nasby-rename/names"
-    for i in "$now-updater" "$was-updater"; do
-      docker image inspect "$i" >/dev/null 2>&1 || continue
-      docker run -d --pull never --name nasby-rename --restart always --network none --label com.docker.compose.project= --label com.docker.compose.service= \
-        -e RENAME_IN="$at" -e RENAME_AGAIN=again -v /var/run/docker.sock:/var/run/docker.sock -v "$at:$at" "$i" sh /rename.sh >/dev/null && { going=1; break; }
-    done
-  fi
-  [ -z "$going" ] || die "Nasby's folder is just being renamed. Open Nasby again in a few minutes: by then that's finished, or undone. Nothing was changed by this."
-  # Up to "stop" it had only been asked for. From there on nothing else may touch it
-  if grep -q ' stop$' "$APPDATA/.nasby-rename/journal"; then
-    die "Renaming Nasby's folder was cut short, and it can't go on: Docker doesn't start the container that does it (nasby-rename). Nothing was changed by this."
-  fi
-fi
-
-# An install from before 0.40.0 is in a folder called onenas. It's updated there, keeping its folder, Docker
-# project and database. With a nasby folder beside it, the one with a database (or else the code) is taken.
-there() { [ -f "$1/.env" ] || [ -f "$1/postgres/PG_VERSION" ]; }
-rank() { if [ -f "$1/postgres/PG_VERSION" ]; then echo 2; elif [ -f "$1/docker-compose.yml" ] && [ -d "$1/app" ]; then echo 1; else echo 0; fi; }
 FOLDER=nasby
-OLD="$APPDATA/onenas"                             # before 0.40.0
-if there "$OLD"; then
-  if ! there "$APPDATA/nasby" || [ "$(rank "$OLD")" -gt "$(rank "$APPDATA/nasby")" ]; then FOLDER=onenas; fi      # before 0.40.0
-fi
 DIR="$APPDATA/$FOLDER"
 ENVF="$DIR/.env"
-if there "$OLD" && there "$APPDATA/nasby"; then
-  bold "There are both $APPDATA/nasby and $OLD. Taking $DIR; the other one is left as it is."
-fi
 if [ -f "$DIR/postgres/PG_VERSION" ] && [ ! -f "$ENVF" ]; then
   die "There's a database in $DIR but no $DIR/.env, which holds its password. Put the .env back (there's a copy beside Nasby's backups) and run this again. Nothing was changed."
 fi
@@ -99,13 +65,11 @@ if [ -f "$ENVF" ]; then
   bold "Existing install found at $DIR: updating it (settings and index are kept)."
 else
   # Never a second, empty install beside one that's here already, with its data somewhere else
-  for p in nasby onenas; do                       # onenas: an install from before 0.40.0
-    for c in $(docker ps -aq --filter "label=com.docker.compose.project=$p" --filter label=com.docker.compose.service=db 2>/dev/null); do
-      at=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$c" 2>/dev/null | grep '/postgres$' | head -1) || true
-      if [ -n "$at" ] && [ "$at" != "$DIR/postgres" ]; then
-        die "Nasby is already installed here, with its data in ${at%/postgres}. To update it, run this again and give the folder that one is in (APPDATA). If you took it off, remove its containers in your Docker app first. Nothing was changed."
-      fi
-    done
+  for c in $(docker ps -aq --filter label=com.docker.compose.project=nasby --filter label=com.docker.compose.service=db 2>/dev/null); do
+    at=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$c" 2>/dev/null | grep '/postgres$' | head -1) || true
+    if [ -n "$at" ] && [ "$at" != "$DIR/postgres" ]; then
+      die "Nasby is already installed here, with its data in ${at%/postgres}. To update it, run this again and give the folder that one is in (APPDATA). If you took it off, remove its containers in your Docker app first. Nothing was changed."
+    fi
   done
 fi
 PROJECT=$(envget COMPOSE_PROJECT_NAME "$ENVF")
@@ -130,8 +94,7 @@ if [ -f /.dockerenv ]; then
   done
 fi
 [ -d "$NAS_ROOT" ] || die "$NAS_ROOT doesn't exist."
-# ONENAS_PORT: before 0.40.0; HUB_PORT: before 0.1.0
-ask NASBY_PORT "Port for the web page" "$( { envget NASBY_PORT "$ENVF"; envget ONENAS_PORT "$ENVF"; envget HUB_PORT "$ENVF"; } | grep . | head -1 || echo 8484)"
+ask NASBY_PORT "Port for the web page" "$(envget NASBY_PORT "$ENVF" | grep . || echo 8484)"
 
 # The volume that folder lives on, for Analytics (read-only, sizes and dates only)
 DEF_VOL=$(df -P "$NAS_ROOT" 2>/dev/null | awk 'NR==2{print $6}')
@@ -169,10 +132,10 @@ fi
 chmod 600 "$ENVF"
 setkv NAS_ROOT "$NAS_ROOT" "$ENVF"
 setkv APPDATA "$APPDATA" "$ENVF"
-setname PORT "$NASBY_PORT"
+setkv NASBY_PORT "$NASBY_PORT" "$ENVF"
 setkv VOLUME_ROOT "$VOLUME_ROOT" "$ENVF"
 setkv TZ "$TZ" "$ENVF"
-setname FOLDER "$FOLDER"
+setkv NASBY_FOLDER "$FOLDER" "$ENVF"
 setkv COMPOSE_PROJECT_NAME "$PROJECT" "$ENVF"
 sh "$DIR/scripts/upgrade-env.sh" "$DIR"   # older .env files and databases; BACKUP_DIR
 mkdir -p "$DIR/postgres" "$DIR/cache" "$DIR/state" "$(envget BACKUP_DIR "$ENVF")"

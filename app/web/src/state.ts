@@ -23,8 +23,6 @@ export interface UpdateState {
   updater_online?: boolean; log?: string; repo?: string; branch?: string; auto_check?: string; deployed?: string;
   status?: { state?: string; message?: string; tag?: string } | null;
   check?: { ok: boolean; message?: string; latest?: string } | null;
-  /** Only for the owner, and only while Nasby's folder has its old name */
-  rename?: { folder: string; apps: string[]; override: boolean; state: string; message: string } | null;
 }
 export interface SecurityState { twofa: boolean; recovery_left: number; sessions: Session[] }
 export interface PasskeyState { usable: boolean; here: string; passkeys: Passkey[] }

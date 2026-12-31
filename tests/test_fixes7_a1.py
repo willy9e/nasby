@@ -708,7 +708,7 @@ def test_a_wish_for_the_graphics_chip_isnt_lost_when_the_updater_looks_just_then
     monkeypatch.setattr(pictures, "open", opened, raising=False)
     built = lambda: [x for x in volumes.asked() if x.startswith("compose up ")]
     built()
-    for on, status, env in ((True, "openvino", ["ONENAS_PORT=8484", "PHOTO_CHIP=openvino"]), (False, "off", ["ONENAS_PORT=8484"])):
+    for on, status, env in ((True, "openvino", ["NASBY_PORT=8484", "PHOTO_CHIP=openvino"]), (False, "off", ["NASBY_PORT=8484"])):
         assert nas.post("/api/pictures/chip", json={"on": on}).json() == {"ok": True} and looked.pop() and not looked
         assert built() == [] and nas.get("/api/pictures/chip").json()["building"] is True
         volumes.turn()                                                      # and a few seconds later once more

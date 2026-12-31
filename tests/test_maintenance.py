@@ -139,7 +139,7 @@ DOCKER = """#!/bin/sh
 echo "$*" >> {d}/calls
 case "$*" in
   "compose ps -q"*) echo "c-$4" ;;
-  "inspect -f {{{{.Config.Image}}}}"*) echo "onenas-${{4#c-}}" ;;
+  "inspect -f {{{{.Config.Image}}}}"*) echo "nasby-${{4#c-}}" ;;
   "compose build"*) [ ! -f {d}/nobuild ] ;;
   "compose run"*imagecheck) [ ! -f {d}/badimage ] ;;
   "compose exec"*) if [ -f {d}/nostart ] && [ ! -f {d}/back ]; then exit 1; fi ;;
@@ -180,7 +180,7 @@ def test_refresh_switches_only_to_an_image_that_works(nas):
     inode = nas.env.stat().st_ino
     state, calls, env = nas()
     assert state == "done" and "compose build --pull web worker intake health" in calls and "compose up -d --no-deps web worker intake health" in calls
-    assert calls.index("imagecheck") < calls.index("up -d") and "image rm onenas-web:before-refresh" in calls and "tag onenas-web:before-refresh onenas-web" not in calls
+    assert calls.index("imagecheck") < calls.index("up -d") and "image rm nasby-web:before-refresh" in calls and "tag nasby-web:before-refresh nasby-web" not in calls
     assert "SYSTEM_DATE=2026-11-01" not in env and env.count("SYSTEM_DATE=") == 1 and "DB_PASSWORD=x\n" in env and nas.env.stat().st_ino == inode
     state, calls, _ = nas()                              # not again until a month has passed
     assert "compose build" not in calls
@@ -188,7 +188,7 @@ def test_refresh_switches_only_to_an_image_that_works(nas):
         (nas.d / f).write_text(""); (nas.st / "system-refresh-now").write_text("")
         before = nas.env.read_text()
         state, calls, env = nas()
-        assert state == "failed" and "up -d" not in calls and "tag onenas-web:before-refresh onenas-web" in calls and env == before, f
+        assert state == "failed" and "up -d" not in calls and "tag nasby-web:before-refresh nasby-web" in calls and env == before, f
         (nas.d / f).unlink()
 
 
@@ -196,7 +196,7 @@ def test_refresh_goes_back_when_nasby_doesnt_start(nas):
     (nas.d / "nostart").write_text("")
     state, calls, env = nas()
     assert state == "failed" and calls.count("up -d --no-deps web worker intake health") == 2 and "SYSTEM_DATE=2026-11-01T0400" in env
-    put_back, again = calls.index("tag onenas-web:before-refresh onenas-web"), calls.rindex("up -d")
+    put_back, again = calls.index("tag nasby-web:before-refresh nasby-web"), calls.rindex("up -d")
     assert put_back < again
     assert not (nas.st / "system-refreshed").exists()
 
@@ -238,11 +238,11 @@ def test_refresh_settings(cl, tmp_path, monkeypatch):
 def test_env_stays_the_same_file_when_its_brought_up_to_date(tmp_path):
     import subprocess
     env = tmp_path / ".env"
-    env.write_text("HUB_PORT=8484\nDB_USER=onenas\nAPPDATA=/a\nCOMPOSE_FILE=docker-compose.yml\nLAST=1")
+    env.write_text("NASBY_PORT=8484\nAPPDATA=/a\nCOMPOSE_FILE=docker-compose.yml\nLAST=1")
     inode = env.stat().st_ino
     script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "upgrade-env.sh")
     subprocess.run(["sh", script, str(tmp_path)], check=True)
     first = env.read_text()
-    assert env.stat().st_ino == inode and "ONENAS_PORT=8484" in first and "HUB_" not in first and "\nLAST=1\n" in first and "state/addons.compose.yml\n" in first
+    assert env.stat().st_ino == inode and "NASBY_PORT=8484" in first and "\nDB_USER=nasby\n" in first and "\nLAST=1\n" in first and "state/addons.compose.yml\n" in first
     subprocess.run(["sh", script, str(tmp_path)], check=True)
     assert env.read_text() == first

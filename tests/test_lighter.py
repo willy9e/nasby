@@ -185,7 +185,7 @@ def test_download_diagnostics(cl, tmp_path, monkeypatch):
         scanner.scan(c)
         c.execute("INSERT INTO items (path, name, size, status, error) VALUES ('Docs/big 1.pdf', 'big 1.pdf', 1, 'error', 'extract: 408 from http://tika:9998/rmeta for /data/Docs/big 1.pdf'), "
                   "('Docs/big 2.pdf', 'big 2.pdf', 1, 'error', 'extract: 408 from http://tika:9998/rmeta for /data/Docs/big 2.pdf')")
-        c.execute("INSERT INTO log_lines (proc, level, name, text) VALUES ('worker', 'WARNING', 'onenas.ai', 'no answer; token=abc123 Authorization: Bearer_xyz sent to someone@example.com')")
+        c.execute("INSERT INTO log_lines (proc, level, name, text) VALUES ('worker', 'WARNING', 'nasby.ai', 'no answer; token=abc123 Authorization: Bearer_xyz sent to someone@example.com')")
     r = cl.get("/api/diagnostics")
     t = r.text
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"] and "nasby-diagnostics-" in r.headers["content-disposition"]

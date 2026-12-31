@@ -3,8 +3,7 @@
 // What was kept is cleared when nobody is signed in any more (signed-out.ts).
 import type { Actions, Item } from "./types";
 import { $, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
-import { forgetting, sinceNow, toSignIn } from "./signed-out";
-import { carryCaches } from "./before";
+import { sinceNow, toSignIn } from "./signed-out";
 import { S, onPage, view } from "./state";
 
 const FILES = "nasby-offline";
@@ -19,11 +18,7 @@ export function startOffline() {
   navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(e => console.warn("offline mode unavailable:", e));
 }
 
-// What was kept under the old names is moved first; whatever reads or changes the list waits for that
-const carried = forgetting.then(() => carryCaches(sinceNow())).catch(e => console.warn("couldn't move the files kept offline yet:", e));
-
 async function list(): Promise<Kept[]> {
-  await carried;
   try {
     const r = await (await caches.open(FILES)).match(LIST);
     return r ? await r.json() as Kept[] : [];
@@ -39,7 +34,6 @@ async function saveList(k: Kept[]) {
 export async function keep(items: { id: number; name: string; kind?: string | null; size?: number | null }[]) {
   if (!offlineReady()) { toast("Keeping files offline needs Nasby opened over HTTPS (the Remote access add-on sets that up)"); return; }
   const over = sinceNow();
-  await carried;
   const c = await caches.open(FILES), have = await list(), done: Kept[] = [];
   // Kept here and nowhere else: the browser's ordinary cache would keep a second copy, for weeks, that signing out
   // can't take away. (And what it has from before may be older than the file is now.)

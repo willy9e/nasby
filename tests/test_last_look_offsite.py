@@ -77,7 +77,7 @@ def test_a_settings_file_brings_the_folder_for_private_ones_to_another_nas(nas):
     x2._account(nas, "Ann"), x2._account(nas, "Bob")
     diary, ann, bob = x2._file("Family/Private/Ann/diary.txt"), x2._signin("Ann"), x2._signin("Bob")
     share = x2._links(bob, "Family")[0]
-    text = json.dumps({"format": "onenas-settings", "version": 1, "settings": {"homes_folder": "Family/Private"}})
+    text = json.dumps({"format": "nasby-settings", "version": 1, "settings": {"homes_folder": "Family/Private"}})
     assert nas.post("/api/config-backup/restore", json={"file": text, "password": TEST_PASSWORD}).status_code == 200 and config.HOMES_FOLDER == "Family/Private"
     assert bob.get(f"/api/items/{diary}").status_code == 404 and x2._finds(ann) == ["Family/Private/Ann/diary.txt"]
     assert x2._anyone().get(share).status_code == 404 and os.path.isdir(x2._full("Family/Private/Bob"))
@@ -100,3 +100,14 @@ def test_sentences_name_the_parts_of_settings_as_they_are_called():
     box = re.search(r'\["disk", "([^":]+)', src("app/web/src/connections.ts"))[1]
     for name in ("status.ts", "storage.ts"):
         assert f"alerts for “{box}” are on" in src(f"app/web/src/{name}")
+
+
+def test_the_folders_used_when_none_is_chosen(monkeypatch):
+    """Copies and filed mail are looked for where these say: another default would not find what's there."""
+    from nasby import config, offsite
+    assert config.MAIL_MOVE_TO == "Nasby" and config.OFFSITE_PATH == "nasby"
+    monkeypatch.setattr(offsite, "_obscure", lambda s: s)
+    for attr, v in (("OFFSITE_KIND", "sftp"), ("OFFSITE_PATH", "")):       # over SFTP an emptied field means this folder
+        monkeypatch.setattr(config, attr, v)
+    monkeypatch.delenv("OFFSITE_TEST_DIR", raising=False)
+    assert offsite._env()["RCLONE_CONFIG_SAFE_REMOTE"] == "off:nasby-backups"

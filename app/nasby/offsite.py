@@ -21,7 +21,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import activity, before, config, db
+from . import activity, config, db
+from .backups import BACKUP
 
 log = logging.getLogger("nasby.offsite")
 router = APIRouter()
@@ -201,7 +202,7 @@ def status(conn):
 
 def local_backups():
     try:
-        names = sorted((n for n in os.listdir(BACKUP_DIR) if before.BACKUP.match(n)), key=before.backup_order, reverse=True)
+        names = sorted((n for n in os.listdir(BACKUP_DIR) if BACKUP.match(n)), reverse=True)
     except OSError:
         return []
     return names
@@ -278,7 +279,7 @@ def prune():
     """Keep the newest OFFSITE_KEEP backups there. Returns how many are kept."""
     out = _rclone(["lsf", "safe:", "--files-only"], timeout=600)
     stems = {n.split(".", 1)[0] for n in out.splitlines() if "." in n}
-    there = sorted((s for s in stems if before.BACKUP.match(s + ".dump")), key=lambda s: before.backup_order(s + ".dump"), reverse=True)
+    there = sorted((s for s in stems if BACKUP.match(s + ".dump")), reverse=True)
     keep = max(1, config.OFFSITE_KEEP)
     for stem in there[keep:]:
         for ext in (".dump", ".env", ".settings.json"):

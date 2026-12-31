@@ -29,7 +29,7 @@ final class ModelTests: XCTestCase {
     func testTheSessionGoesAsACookieAndNothingElse() {
         let c = NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc")
         let req = c.authorized(c.fileURL(1))
-        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc; \(Before.cookieName)=abc")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "nasby_session=abc")
         XCTAssertNil(req.value(forHTTPHeaderField: "Origin"))
         XCTAssertEqual(c.sessionCookies.first?.value, "abc")
     }
@@ -38,6 +38,13 @@ final class ModelTests: XCTestCase {
         let http = HTTPURLResponse(url: URL(string: "http://nas:8484/api/login")!, statusCode: 200, httpVersion: nil,
                                    headerFields: ["Set-Cookie": "nasby_session=tok123; HttpOnly; Max-Age=2592000; Path=/; SameSite=strict"])!
         XCTAssertEqual(NasbyClient.sessionToken(in: http), "tok123")
+    }
+
+    func testReadsAFilesStateFromTheReply() {
+        let url = URL(string: "http://nas:8484/api/file/1")!
+        let reply = { HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: $0)! }
+        XCTAssertEqual(NasbyClient.state(in: reply(["X-Nasby-State": "new"])), "new")
+        XCTAssertNil(NasbyClient.state(in: reply([:])))
     }
 
     func testDates() {

@@ -4,13 +4,15 @@ The web page only reads what that container writes (status in /state, files in /
 asks it for a backup now by leaving a request file. It never runs pg_dump itself."""
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from . import before
+# A backup's database (backup/backup.sh): its .env and settings lie beside it under the same name
+BACKUP = re.compile(r"^nasby-(?P<when>\d{4}-\d{2}-\d{2}_\d{4})\.dump$")
 
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
 BACKUP_DIR = os.environ.get("BACKUPS_MOUNT", "/backups")
@@ -33,7 +35,7 @@ def listing():
     except OSError:
         return out
     for n in names:
-        m = before.BACKUP.match(n)
+        m = BACKUP.match(n)
         if not m:
             continue
         try:
@@ -44,7 +46,7 @@ def listing():
         out.append({"file": n, "day": day, "time": f"{at[:2]}:{at[2:]}", "bytes": size,
                     "env": os.path.exists(os.path.join(BACKUP_DIR, n[:-5] + ".env")),
                     "settings": os.path.exists(os.path.join(BACKUP_DIR, n[:-5] + ".settings.json"))})
-    return sorted(out, key=lambda b: before.backup_order(b["file"]), reverse=True)
+    return sorted(out, key=lambda b: b["file"], reverse=True)    # the date is in the name
 
 
 def said() -> dict[str, Any] | None:
@@ -98,9 +100,6 @@ def get_backups():
 def _ask(name):
     """Leave the backup service a request (backup.sh). It goes by the file being there, and that much can be done on a full disk
     too; the time in it is only for somebody who looks."""
-    from . import updates
-    if updates.renaming():                  # it has a backup of its own made and checked, and stops this service then
-        raise HTTPException(409, "Nasby is busy with something else. Try again when it's done.")
     path = os.path.join(STATE_DIR, name)
     os.makedirs(STATE_DIR, exist_ok=True)
     try:

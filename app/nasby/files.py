@@ -28,7 +28,7 @@ from typing import Any, AsyncIterator, Callable, Iterable, Iterator
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
 
-from . import accounts, activity, appfiles, before, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks
+from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks
 from .routes.common import _id, _ids
 
 router = APIRouter()
@@ -185,7 +185,7 @@ def _abs(rel):
 
 def _name(n):
     n = str(n or "").strip()
-    if not n or n in (".", "..") or any(ch in BAD_NAME for ch in n) or n.startswith(before.HIDDEN):
+    if not n or n in (".", "..") or any(ch in BAD_NAME for ch in n) or n.startswith(scanner.HIDDEN):
         raise HTTPException(400, 'Names can\'t be empty or use \\ / : * ? " < > |')
     if any(ord(ch) in organize.UNSEEN for ch in n):
         raise HTTPException(400, UNWRITABLE)
@@ -257,9 +257,9 @@ def _not_ours(rel):
     it would lose sight of them, or give somebody a private folder."""
     for at in (rel, _leads(rel)):
         *folders, name = at.split("/")
-        if at in scanner.ALWAYS_SKIP or name.startswith(before.HIDDEN):
+        if at in scanner.ALWAYS_SKIP or name.startswith(scanner.HIDDEN):
             raise HTTPException(400, "Nasby keeps that name for itself")
-        if folders and folders[0] in scanner.ALWAYS_SKIP or any(f.startswith(before.HIDDEN) for f in folders):
+        if folders and folders[0] in scanner.ALWAYS_SKIP or any(f.startswith(scanner.HIDDEN) for f in folders):
             raise HTTPException(400, "Nasby keeps that folder for itself")
         if not _in_reach(at):
             raise HTTPException(400, f"Everybody's private folders are in {config.HOMES_FOLDER}, so only the owner can do that")
@@ -275,7 +275,7 @@ def _not_the_nas(conn, rel: str, folder: bool = False) -> None:
     vols = {d["name"] for d in storage.configured(conn)}
     for at in (rel, _leads(rel, conn=conn)):
         *folders, name = at.split("/")
-        if any(f.startswith(before.HIDDEN) or not n and f in scanner.ALWAYS_SKIP for n, f in enumerate(folders)):
+        if any(f.startswith(scanner.HIDDEN) or not n and f in scanner.ALWAYS_SKIP for n, f in enumerate(folders)):
             raise HTTPException(400, "Nasby keeps that folder for itself")
         if any(scanner.system_here("/".join(folders[:n]), f, vols) for n, f in enumerate(folders)):
             raise HTTPException(400, "The NAS keeps that folder for itself")
@@ -427,7 +427,7 @@ def new_folder(request: Request, body: dict = Body(...)):
     rel, full = _abs(body.get("path"))
     name = _name(body.get("name"))
     _not_ours(posixpath.join(rel, name))
-    on_the_way = body["parents"] is True if "parents" in body else request.headers.get("user-agent", "").startswith(("Nasby-iOS/", before.USER_AGENT + "/"))
+    on_the_way = body["parents"] is True if "parents" in body else request.headers.get("user-agent", "").startswith("Nasby-iOS/")
     there_only = body.get("there") or not on_the_way and rel           # only in a folder that's there already
 
     def away() -> None:
@@ -986,7 +986,7 @@ def _entries() -> Iterator[dict[str, Any]]:
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = os.path.relpath(dirpath, _root())
         links = [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]       # to a folder: that's not in here
-        dirnames[:] = [d for d in dirnames if d not in links and not d.startswith(organize.TMPS)]          # still being copied in
+        dirnames[:] = [d for d in dirnames if d not in links and not d.startswith(organize.TMP)]          # still being copied in
         for d in list(dirnames):
             rel = posixpath.join(rel_dir, d)
             if rel in moved and not _came_singly(rel, moved):      # a folder trashed whole: one entry
@@ -1183,7 +1183,7 @@ def _in_trash(rel):
     rel = organize.safe_rel(rel or "", exact=True)
     if not rel or not rel.startswith(TRASH + "/"):
         raise HTTPException(400, "That isn't in the Trash")
-    if any("/" + t in rel for t in organize.TMPS):                       # still being copied in: a file out of there, and the copy isn't whole
+    if "/" + organize.TMP in rel:                       # still being copied in: a file out of there, and the copy isn't whole
         raise HTTPException(404, NOT_IN_TRASH)
     # (Not where a link leads to, when it is one: that's something else, or nothing)
     full = os.path.join(os.path.realpath(os.path.join(_root(), posixpath.dirname(rel))), posixpath.basename(rel))
@@ -1453,7 +1453,7 @@ def _half(full: str) -> str:
     its = scanner.UNFINISHED.fullmatch(name)
     if not its or os.path.islink(full) or not os.path.exists(full):
         return ""
-    if name.startswith(organize.TMPS):          # a file too: up to 0.26.0 there was no folder around the copy of one
+    if name.startswith(organize.TMP):          # a file too: up to 0.26.0 there was no folder around the copy of one
         return "copy"
     if its[1] == "unpack":                       # a folder (archives.py)
         return "unpacking" if os.path.isdir(full) else ""
@@ -1471,7 +1471,7 @@ def clear_unfinished(conn) -> int:
     from . import changes
     if changes.held(conn):
         return 0
-    n, noted, copies = 0, organize.noted(conn), {f"{t}{m['id']}" for t in organize.TMPS for m in organize._notes(conn)}
+    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)}
     for rel in organize._text(scanner.unfinished(conn)):
         full = os.path.join(_root(), rel)
         try:

@@ -31,7 +31,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, before, config, db, offsite, organize
+from . import accounts, activity, config, db, offsite, organize, scanner
 
 log = logging.getLogger("nasby.offsite_files")
 router = APIRouter()
@@ -355,7 +355,7 @@ def _links(done: list[str]) -> list[str]:
                             to = _leads(e.path, places)
                             if to is None or (os.path.exists(to) and not copied(to)):
                                 out[e.path] = _told(os.path.join(_name(f), os.path.relpath(e.path, top)), os.path.relpath(e.path, root), shut)
-                        elif (e.is_dir(follow_symlinks=False) and not e.name.startswith(before.HIDDEN) and e.name not in scanner.SYSTEM_DIRS
+                        elif (e.is_dir(follow_symlinks=False) and not e.name.startswith(scanner.HIDDEN) and e.name not in scanner.SYSTEM_DIRS
                               and not (d == top and e.name in at_top)):
                             folders.append(e.path)
             except OSError:                      # a folder that can't be read, or that went meanwhile: the copy went well all the same
@@ -417,9 +417,7 @@ def _others(conn) -> dict[str, Any]:
 
 def _address() -> str:
     """Where copies go to, to tell whether it's another place than on the last night. Nobody has to read it, so it's only a digest."""
-    # over SFTP no folder meant this one, which is written down by its name since 0.40.0 (before.keep_names)
-    path = "" if config.OFFSITE_KIND == "sftp" and config.OFFSITE_PATH == before.SFTP_FOLDER else config.OFFSITE_PATH
-    at = [config.OFFSITE_KIND, path, *([config.OFFSITE_HOST, config.OFFSITE_PORT, config.OFFSITE_USER] if config.OFFSITE_KIND == "sftp" else
+    at = [config.OFFSITE_KIND, config.OFFSITE_PATH, *([config.OFFSITE_HOST, config.OFFSITE_PORT, config.OFFSITE_USER] if config.OFFSITE_KIND == "sftp" else
                                                       [config.OFFSITE_ENDPOINT, config.OFFSITE_BUCKET])]
     return hashlib.sha256(json.dumps(at).encode()).hexdigest()[:16]
 
@@ -651,9 +649,9 @@ def _bare(place: str) -> bool:
     unlocked, or a disk mounted in the main folder that isn't there, looks just like one that somebody emptied."""
     from . import scanner
     for _, dirs, names in os.walk(os.path.join(config.DATA_ROOT, place)):
-        if any(n not in (".DS_Store", "Icon\r") and not n.startswith(("._", *before.HIDDEN)) for n in names):
+        if any(n not in (".DS_Store", "Icon\r") and not n.startswith(("._", scanner.HIDDEN)) for n in names):
             return False
-        dirs[:] = [d for d in dirs if d not in scanner.SYSTEM_DIRS and not d.startswith(before.HIDDEN)]
+        dirs[:] = [d for d in dirs if d not in scanner.SYSTEM_DIRS and not d.startswith(scanner.HIDDEN)]
     return True
 
 
@@ -708,7 +706,7 @@ def _copied(conn, f: str, today: str) -> bool | None:
                 offsite._rclone([how, os.path.join(config.DATA_ROOT, place), f"files:current/{_name(f)}",
                                  "--backup-dir", f"files:versions/{today}/{_name(f)}",
                                  # Nasby's hidden folders, and the files it's still writing (an upload under way: half of one is no use there)
-                                 *[a for h in before.HIDDEN for p in (f"{h}*/**", f"{h}*") for a in ("--exclude", p)],
+                                 *[a for p in (f"{scanner.HIDDEN}*/**", f"{scanner.HIDDEN}*") for a in ("--exclude", p)],
                                  *[a for p in (*linked, *away, *_own(conn, place)) for a in ("--exclude", p)],
                                  # What an older Nasby sent there of the NAS's own goes like anything that's gone from the folder: kept
                                  # for the days set. Not where another chosen folder's copy is in what's left out, which would go with it.

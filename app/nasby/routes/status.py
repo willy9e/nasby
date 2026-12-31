@@ -165,9 +165,9 @@ def _ui(request: Request):
         with conn() as c:
             u = accounts.current()
             from .. import storage
-            return {**prefs.told(request, ui=prefs.effective(c, u), ui_locked=prefs.locks_for(c, u)), "drives": [d["name"] for d in storage.configured(c)]}
+            return {"ui": prefs.effective(c, u), "ui_locked": prefs.locks_for(c, u), "drives": [d["name"] for d in storage.configured(c)]}
     except Exception:
-        return {**prefs.told(request, ui=prefs.defaults(), ui_locked={}), "drives": []}
+        return {"ui": prefs.defaults(), "ui_locked": {}, "drives": []}
 
 
 _COUNTS: tuple[int, float, tuple] = (-1, 0.0, ())      # the files' change counter, when, and the counts

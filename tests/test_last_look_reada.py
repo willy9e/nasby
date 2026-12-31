@@ -11,9 +11,9 @@ from test_last_look_eyes import SCANNER, _anew, _full, _listed, _rows, _scan, _w
 
 # ---------------------------------------------------------------- the updater, when Docker refuses to start Nasby
 @pytest.mark.parametrize("says", [
-    "Error response from daemon: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f):  (iptables failed: iptables --wait -t nat -A DOCKER -p tcp "
+    "Error response from daemon: driver failed programming external connectivity on endpoint nasby-web-1 (4e1f):  (iptables failed: iptables --wait -t nat -A DOCKER -p tcp "
     "-d 0/0 --dport 8484 -j DNAT --to-destination 172.18.0.5:8080 ! -i br-4e1f: iptables: No chain/target/match by that name.\n (exit status 1))",
-    "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint onenas-web-1 (4e1f): Unable to enable DIRECT "
+    "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint nasby-web-1 (4e1f): Unable to enable DIRECT "
     "ACCESS FILTERING - DROP rule:  (iptables failed: iptables --wait -t raw -A PREROUTING -p tcp -d 172.18.0.5 --dport 8080 ! -i br-4e1f -j DROP: iptables v1.8.7 (legacy): "
     "can't initialize iptables table `raw': Table does not exist (do you need to insmod?)\nPerhaps iptables or your kernel needs to be upgraded.\n (exit status 3))"])
 def test_when_dockers_firewall_rules_are_gone_the_scanner_isnt_started_anew_every_half_hour(volumes, nas, says):

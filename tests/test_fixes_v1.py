@@ -330,7 +330,7 @@ def test_a_file_sent_under_a_name_longer_than_a_name_can_be_arrives(cl):
     # sent again, a cut one is known; another page whose title begins the same is another file
     one = sent("v" * 250 + " one.pdf", body=b"%PDF-1.7 one")
     assert sent("v" * 250 + " one.pdf", body=b"%PDF-1.7 one") == one == "v" * 180 + ".pdf" and sent("v" * 250 + " two.pdf") == "v" * 180 + " (2).pdf"
-    assert not [x for x in os.listdir(f"{NAS}/V1/Phone") if x.startswith(".onenas")]
+    assert not [x for x in os.listdir(f"{NAS}/V1/Phone") if x.startswith(".nasby")]
 
 
 def test_a_file_sent_into_a_folder_that_takes_only_short_names_arrives(cl, monkeypatch):
@@ -357,4 +357,4 @@ def test_a_file_sent_into_a_folder_that_takes_only_short_names_arrives(cl, monke
     assert sent(title + ".pdf") == title[:36] + ".pdf" and sent(title + ".pdf") == title[:36] + " (2).pdf"
     assert sent("x" * 300 + ".pdf") == "x" * 108 + ".pdf" and sent("y" * 141, "application/octet-stream") == "y" * 108 + ".pdf"
     assert [sent("z" * 124 + ".pdf"), sent("z" * 124 + ".pdf")] == ["z" * 124 + ".pdf", "z" * 124 + " (2).pdf"]         # one that fits stays as it is
-    assert not [x for x in os.listdir(f"{NAS}/V1/Phone") if x.startswith(".onenas")]
+    assert not [x for x in os.listdir(f"{NAS}/V1/Phone") if x.startswith(".nasby")]

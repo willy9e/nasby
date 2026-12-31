@@ -1,6 +1,6 @@
 """Backups of Nasby itself: the backup container's script (with a fake pg_dump) and the page's API."""
 import json, os, stat, subprocess, time
-from conftest import ROOT, reset_db, client
+from conftest import ROOT, TEST_PASSWORD, reset_db, client
 
 SCRIPT = os.path.join(ROOT, "backup", "backup.sh")
 
@@ -46,7 +46,71 @@ def test_backup_script_reports_failure(tmp_path):
     env = _env(tmp_path, FAIL="1")
     st = _run(env)
     assert st["state"] == "failed" and "connection refused" in st["message"]
-    assert not list((tmp_path / "out").glob("*.part")) and not list((tmp_path / "out").glob("onenas-*"))
+    assert not list((tmp_path / "out").glob("*.part"))
+
+
+def _backups(out, stamps, exts=("dump", "env", "settings.json")):
+    out.mkdir(exist_ok=True)
+    for d in stamps:
+        for ext in exts:
+            (out / f"nasby-{d}.{ext}").write_text("PGDMP" if ext == "dump" else "x")
+
+
+def _stub(tmp_path, name, does):
+    p = tmp_path / "bin" / name
+    p.write_text(f"#!/bin/sh\n{does}\n")
+    p.chmod(0o755)
+
+
+def test_the_newest_by_date_stay_and_a_copy_under_another_name_is_left(tmp_path):
+    env = _env(tmp_path, BACKUP_KEEP="3")                  # the one made now, and the two newest there
+    out = tmp_path / "a folder with spaces"
+    env["OUT"] = str(out)
+    _backups(out, ("2026-01-03_0300", "2026-01-01_0300", "2026-01-02_0300"))
+    (out / "nasby-before-the-move.dump").write_text("x")      # somebody's own copy: not Nasby's to clear
+    assert _run(env)["state"] == "done"
+    assert sorted(p.name for p in out.glob("nasby-2026-01-*.dump")) == ["nasby-2026-01-02_0300.dump", "nasby-2026-01-03_0300.dump"]
+    assert (out / "nasby-before-the-move.dump").exists()
+    assert (out / "nasby-2026-01-02_0300.env").exists() and (out / "nasby-2026-01-02_0300.settings.json").exists()
+    assert not (out / "nasby-2026-01-01_0300.env").exists() and not (out / "nasby-2026-01-01_0300.settings.json").exists()
+
+
+def test_a_half_made_backup_is_cleared_away(tmp_path):
+    env = _env(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    for n in (".nasby-2026-01-05_0300.dump.part", ".nasby-2026-01-05_0300.env.part"):
+        (out / n).write_text("half")
+    _run(env)
+    assert not list(out.glob(".*.part"))
+
+
+def test_the_check_takes_the_newest_backup(tmp_path):
+    env = _env(tmp_path, BACKUP_VERIFY_DAYS="0")
+    st, out = tmp_path / "st", tmp_path / "out"
+    st.mkdir()
+    _backups(out, ("2026-01-06_0300", "2026-01-04_0300", "2026-01-05_0300"), ("dump",))
+    for tool in ("createdb", "psql", "dropdb"):
+        _stub(tmp_path, tool, "cat > /dev/null 2>&1; echo 0")
+    _stub(tmp_path, "pg_restore", f'for last; do :; done; echo "$last" >> "{tmp_path}/restored"')
+    (st / "backup-last-day").write_text(time.strftime("%Y-%m-%d"))          # no backup is due
+    (st / "verify-request").write_text("now")
+    subprocess.run(["sh", SCRIPT], env=env, check=True, timeout=30)
+    assert (tmp_path / "restored").read_text().split() == [str(out / "nasby-2026-01-06_0300.dump")]
+
+
+def test_the_page_lists_the_newest_first_and_hands_out_the_one_asked_for(tmp_path, monkeypatch):
+    reset_db()
+    from nasby import backups
+    monkeypatch.setattr(backups, "STATE_DIR", str(tmp_path / "st"))
+    monkeypatch.setattr(backups, "BACKUP_DIR", str(tmp_path / "out"))
+    _backups(tmp_path / "out", ("2026-01-02_0300", "2026-01-03_0300", "2026-01-01_0300"))
+    want = [f"nasby-2026-01-0{d}_0300.dump" for d in (3, 2, 1)]
+    cl = client()
+    assert [f["file"] for f in cl.get("/api/backups").json()["files"]] == want
+    r = cl.post("/api/move/ticket", json={"password": TEST_PASSWORD, "file": want[1]})
+    assert r.status_code == 200, r.text
+    assert cl.get(r.json()["url"]).content == b"PGDMP"
 
 
 def test_backups_api(tmp_path, monkeypatch):

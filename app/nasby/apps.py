@@ -18,7 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import accounts, activity, before, updates
+from . import accounts, activity, updates
 
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
@@ -83,8 +83,8 @@ def _wanted() -> None:
 
 def ours(ref: str, project: str, service: str) -> bool:
     """One of the images Nasby builds: no registry or owner in front of its name, which is its compose project's
-    and service's (nasby-web). The project is this install's (.env), or one of the two names Nasby goes by."""
-    return project in {"nasby", before.PROJECT, os.environ.get("COMPOSE_PROJECT_NAME")} and ref.removesuffix(":latest") == f"{project}-{service}"
+    and service's (nasby-web). The project is this install's (.env), or Nasby's own name."""
+    return project in {"nasby", os.environ.get("COMPOSE_PROJECT_NAME")} and ref.removesuffix(":latest") == f"{project}-{service}"
 
 
 def listing() -> dict[str, Any]:

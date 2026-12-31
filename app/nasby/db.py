@@ -10,7 +10,7 @@ from pgvector.psycopg import register_vector
 from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
 
-from . import before, config
+from . import config
 
 log = logging.getLogger("nasby.db")
 
@@ -52,17 +52,10 @@ def init():
         # The update source used to be a web setting; it's .env-only now, so drop any saved value
         conn.execute("DELETE FROM settings WHERE key IN ('update_repo', 'update_branch')")
         conn.execute("DELETE FROM state WHERE key = 'ollama_ok'")          # called ai_ok since 0.23.1
-        # Settings saved under their names from before 0.1.0 (when the code was called "hub")
-        before.rename_in_database(conn)
-        for old, new in (("hub_password_hash", "password_hash"), ("hub_url", "nasby_url")):
-            conn.execute("INSERT INTO settings (key, value, updated_at) SELECT %s, value, updated_at FROM settings "
-                         "WHERE key = %s ON CONFLICT (key) DO NOTHING", (new, old))
-            conn.execute("DELETE FROM settings WHERE key = %s", (old,))
         from . import accounts
         rows: Any = dict_row                # (the type of a connection says which rows it was made for)
         conn.row_factory = rows
         accounts.reconcile(conn)            # what an older Nasby made or changed of the accounts
-        before.keep_names(conn)             # once: before a new default names another folder or machine
 
 
 def delete_many(conn, table: str, where: str, params: tuple | list = (), size: int = 5000) -> int:

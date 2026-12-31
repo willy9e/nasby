@@ -58,7 +58,7 @@ OWNERS = [("GET", "/api/move"), ("POST", "/api/move/ticket"), ("POST", "/api/mov
           ("POST", "/api/reset/email/confirm"), ("POST", "/api/reset/email/remove"), ("GET", "/api/security"), ("POST", "/api/security/sessions/others/end"),
           ("POST", "/api/security/2fa/start"), ("POST", "/api/security/2fa/disable"), ("POST", "/api/settings/password"), ("GET", "/api/locked"), ("POST", "/api/locked"),
           ("POST", "/api/locked/open"), ("GET", "/api/locked/list?path=Vault"), ("POST", "/api/locked/remove"), ("POST", "/api/offsite/test"),
-          ("POST", "/api/offsite/files/restore"), ("POST", "/api/offsite/files/follow"), ("POST", "/api/updates/rename")]
+          ("POST", "/api/offsite/files/restore"), ("POST", "/api/offsite/files/follow")]
 
 
 @pytest.mark.parametrize("method, url", OWNERS)

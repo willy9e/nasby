@@ -10,7 +10,7 @@ import struct
 import time
 import unicodedata
 
-from . import before, config, db
+from . import config, db
 
 STEP, DIGITS, WINDOW = 30, 6, 1          # a code is good for its 30 s and the ones either side
 ISSUER = "Nasby"
@@ -86,8 +86,8 @@ def without(hashes, code):
     # be any of a dozen, and what was copied may have marks in it that nobody sees.
     plain = "".join(digits(ch) or ch for ch in unicodedata.normalize("NFKC", str(code or "")))
     typed = "".join(ch for ch in plain if ch in string.hexdigits)
-    both = (_hash(typed), before.recovery_hash(_plain(typed)))         # a code that was handed out before counts too
-    return next(([*hashes[:i], *hashes[i + 1:]] for i, x in enumerate(hashes) if any([hmac.compare_digest(x, h) for h in both])), None)
+    want = _hash(typed)
+    return next(([*hashes[:i], *hashes[i + 1:]] for i, x in enumerate(hashes) if hmac.compare_digest(x, want)), None)
 
 
 def use_recovery(conn, code, save):

@@ -13,8 +13,6 @@ extension NasbyClient {
     func installUpdate() async throws { try await act("/api/updates/apply") }
     /// Restarts Nasby's own pages, worker and inbox. It answers first, and is gone a moment later.
     func restartNasby() async throws { try await act("/api/updates/restart") }
-    /// Gives Nasby's folder on the NAS its new name. That's asked for, not waited for: `updates()` says how it goes.
-    func renameFolder() async throws { try await act("/api/updates/rename") }
     /// Fetches the programs Nasby works with afresh, now.
     func refreshTools() async throws -> Updates.Tools { try await ask("/api/updates/system", ["now": .b(true)]) }
     /// Whether they're fetched afresh about once a month, or only when asked for.
@@ -35,20 +33,6 @@ struct Updates: Codable, Sendable {
         var auto: Bool
         /// When that last worked.
         var done: String?
-        var state: String?
-        var message: String?
-
-        var isBusy: Bool { state == "queued" || state == "running" }
-    }
-    /// An install from before that still has the old name on the NAS, and how giving it the new one goes. Only the owner is told, and
-    /// only by a server that can do it.
-    struct Rename: Codable, Sendable {
-        var folder: String
-        /// Other containers that use that folder: the person changes those.
-        var apps: [String]?
-        /// The person's own docker-compose.override.yml names it, and is changed along.
-        var override: Bool?
-        /// "queued", "running" or "failed", and empty before.
         var state: String?
         var message: String?
 
@@ -78,7 +62,6 @@ struct Updates: Codable, Sendable {
     var repo: String?
     var branch: String?
     var system: Tools?
-    var rename: Rename?
     /// Only in the answer to asking GitHub.
     var check: Check?
 

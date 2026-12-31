@@ -15,7 +15,7 @@
       ],
       "restart": "unless-stopped",
       "volumes": [
-        "${APPDATA}/${NASBY_FOLDER:-${ONENAS_FOLDER:-nasby}}/state/remote/tailscale:/remote"
+        "${APPDATA}/${NASBY_FOLDER:-nasby}/state/remote/tailscale:/remote"
       ],
       "read_only": true,
       "tmpfs": [

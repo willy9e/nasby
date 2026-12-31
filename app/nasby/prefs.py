@@ -11,9 +11,9 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException
 
-from . import accounts, before, clients, db, organize
+from . import accounts, db, organize
 
 router = APIRouter()
 
@@ -314,23 +314,16 @@ def owner_prefs(c) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- API
-def told(request: Request, **parts: Any) -> dict[str, Any]:
-    """A reply's lists of options; an older app finds those that were renamed under their old names as well."""
-    old = clients.old_app(request)
-    return {k: before.also_old(v, before.OPTIONS) if old and isinstance(v, dict) else v for k, v in parts.items()}
-
-
 @router.get("/api/prefs")
-def get_prefs(request: Request):
+def get_prefs():
     u = accounts.current()
     with db.connect() as c:
-        return told(request, prefs=effective(c, u), defaults=defaults(), locked=locks_for(c, u))
+        return {"prefs": effective(c, u), "defaults": defaults(), "locked": locks_for(c, u)}
 
 
 @router.put("/api/prefs")
-def put_prefs(request: Request, body: dict = Body(...)):
+def put_prefs(body: dict = Body(...)):
     u = accounts.current()
-    body = before.renamed(body, before.OPTIONS)
     with db.connect() as c:
         v = clean(body, _load(c, _who(u)))
         locks = locks_for(c, u)
@@ -344,18 +337,18 @@ def put_prefs(request: Request, body: dict = Body(...)):
                 off = set(locks["menu.hidden"])
                 v["menu.hidden"] = [r for r in v["menu.hidden"] if r not in off] + [r for r in cur.get("menu.hidden") or [] if r in off]
             cur.update(v)
-        return told(request, prefs=effective(c, u), defaults=defaults(), locked=locks)
+        return {"prefs": effective(c, u), "defaults": defaults(), "locked": locks}
 
 
 @router.delete("/api/prefs")
-def reset_prefs(request: Request, section: str = ""):
+def reset_prefs(section: str = ""):
     """Back to the defaults: everything, or one section ("search", "menu"...)."""
     u = accounts.current()
     with db.connect() as c:
         with _changing(c, _who(u)) as cur:
             for k in [k for k in cur if not section or k.startswith(section + ".")]:
                 del cur[k]
-        return told(request, prefs=effective(c, u), defaults=defaults(), locked=locks_for(c, u))
+        return {"prefs": effective(c, u), "defaults": defaults(), "locked": locks_for(c, u)}
 
 
 def _account(c, uid: int) -> dict[str, Any]:
@@ -368,16 +361,16 @@ def _account(c, uid: int) -> dict[str, Any]:
 
 
 @router.get("/api/accounts/{uid}/prefs")
-def get_account_prefs(uid: int, request: Request):
+def get_account_prefs(uid: int):
     with db.connect() as c:
         u = _account(c, uid)
         own = _load(c, _who(u))
-        return told(request, prefs={**defaults(), **{k: v for k, v in own.items() if k in SPEC}}, defaults=defaults(), locked=locks_for(c, u),
-                    name=u["name"])
+        return {"prefs": {**defaults(), **{k: v for k, v in own.items() if k in SPEC}}, "defaults": defaults(), "locked": locks_for(c, u),
+                "name": u["name"]}
 
 
 @router.put("/api/accounts/{uid}/prefs")
-def put_account_prefs(uid: int, request: Request, body: dict = Body(...)):
+def put_account_prefs(uid: int, body: dict = Body(...)):
     """body: {prefs: {...}, locked: {"menu.hidden": [...], "photos.sensitive": "hide" | null},
               lock_pages: [...], unlock_pages: [...]}
     Only the locks named in `locked` change: null, "" or [] lets one go, and one left out stays as
@@ -391,7 +384,7 @@ def put_account_prefs(uid: int, request: Request, body: dict = Body(...)):
         for part in ("prefs", "locked"):
             if body.get(part) is not None and not isinstance(body[part], dict):
                 raise HTTPException(400, f"“{part}” is a list of options and values")
-        own = clean(before.renamed(body.get("prefs") or {}, before.OPTIONS), _load(c, _who(u)))
+        own = clean(body.get("prefs") or {}, _load(c, _who(u)))
         lk = body.get("locked") or {}
         locks: dict[str, Any] = {}
         for k in LOCKABLE:
@@ -429,4 +422,4 @@ def put_account_prefs(uid: int, request: Request, body: dict = Body(...)):
                             out["menu.hidden"] = off[:SPEC["menu.hidden"][2]]
                         else:
                             out.pop("menu.hidden", None)
-    return get_account_prefs(uid, request)
+    return get_account_prefs(uid)

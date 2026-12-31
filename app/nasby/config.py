@@ -5,15 +5,12 @@ import os
 import re
 from typing import Any
 
-from . import before, doctypes
+from . import doctypes
 
 
 def env(key, default=None):
-    """From .env. One of Nasby's own (NASBY_…) is also read under the name it had before (before.py), but not when its line is there and
-    empty: somebody took out what it said, a proxy to be trusted for one."""
+    """From .env. A line that's there and empty counts as none."""
     v = os.environ.get(key)
-    if v is None and key.startswith("NASBY_"):
-        v = os.environ.get(before.env_name(key))
     return v if v not in (None, "") else default
 
 
@@ -151,7 +148,7 @@ DOC_TYPES = doctypes.DOC_TYPES
 
 # Updates from GitHub (Settings > Updates). The source is set here in .env only, never from the
 # web page: whoever can change it could make the updater install their own code.
-UPDATE_REPO = env("UPDATE_REPO", "willy9e/onenas")
+UPDATE_REPO = env("UPDATE_REPO", "willy9e/nasby")
 UPDATE_BRANCH = env("UPDATE_BRANCH", "main")
 GITHUB_TOKEN = env("GITHUB_TOKEN", "")
 UPDATE_CHECK = env("UPDATE_CHECK", "daily").lower()   # daily, weekly, monthly or off (true/false from before 0.3.1)
@@ -255,7 +252,7 @@ VOLUME_SCAN = env("VOLUME_SCAN", "true").lower() == "true"       # measure the w
 BACKUP_WARN_DAYS = int(env("BACKUP_WARN_DAYS", "3"))             # a backup older than this is "overdue"
 
 # ---- connections
-NASBY_URL = env("NASBY_URL", env("HUB_URL", "")).rstrip("/")              # the address you open Nasby at (for links in alerts)
+NASBY_URL = env("NASBY_URL", "").rstrip("/")                               # the address you open Nasby at (for links in alerts)
 SHARE_URL = env("SHARE_URL", "")                # a public address for shared links only (public.py)
 PUSH_RELAY = env("PUSH_RELAY", "https://push.nasby.app")      # passes the iPhone app's notifications to Apple; "" = none
 # Notifications: off | ntfy | pushover | telegram | webhook

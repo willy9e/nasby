@@ -203,11 +203,11 @@ def test_email_import(nas):
     assert db.get_state(nas, "mail_error") == ""
 
     # sender filter + move after import (falls back to "mark read" without MOVE support)
-    _mail_config(MAIL_FROM=["duke-energy"], MAIL_AFTER="move", MAIL_MOVE_TO="OneNAS")
+    _mail_config(MAIL_FROM=["duke-energy"], MAIL_AFTER="move", MAIL_MOVE_TO="Nasby")
     new = [_mail('"Duke Energy" <billing@duke-energy.com>', "January bill", [("jan.pdf", pdf, "application/pdf")], auth="mx.google.com; dkim=pass header.i=@duke-energy.com; spf=pass smtp.mailfrom=bounce.duke-energy.com; dmarc=pass header.from=duke-energy.com"),
            _mail("spam@shop.com", "Deal", [("deal.pdf", pdf, "application/pdf")])]
     imap = FakeIMAP(new)
-    assert mail.run(nas, client=imap) == 1 and imap.moved == [b"1"] and imap.created == ['"OneNAS"']
+    assert mail.run(nas, client=imap) == 1 and imap.moved == [b"1"] and imap.created == ['"Nasby"']
     assert imap.flags[b"2"] == set()
     imap = FakeIMAP([_mail("billing@duke-energy.com", "Feb", [("feb.pdf", pdf, "application/pdf")], auth="mx.google.com; dkim=pass header.i=@duke-energy.com; spf=pass smtp.mailfrom=bounce.duke-energy.com; dmarc=pass header.from=duke-energy.com")], move_ok=False)
     assert mail.run(nas, client=imap) == 1 and imap.flags[b"1"] == {"\\Seen"}

@@ -4,7 +4,7 @@
 # Installs REPO's BRANCH from GitHub, so the branch has to be pushed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-REPO=${REPO:-willy9e/onenas}; BRANCH=${BRANCH:-main}
+REPO=${REPO:-willy9e/nasby}; BRANCH=${BRANCH:-main}
 docker info >/dev/null 2>&1 || { echo "Docker isn't running here"; exit 1; }
 T=$(mktemp -d); mkdir -p "$T/docker" "$T/files"; echo hello > "$T/files/note.txt"
 D="$T/docker/nasby"; Y="$T/nasby-install.yml"
@@ -20,7 +20,7 @@ trap finish EXIT
 
 sed -e "s|NAS_ROOT: /volume1/your-folder |NAS_ROOT: $T/files |" -e "s|APPDATA: /volume1/docker |APPDATA: $T/docker |" \
     -e "s|- /volume1:/volume1|- $T:$T|" -e 's|NASBY_PORT: "8484"|NASBY_PORT: "8499"|' \
-    -e "s|willy9e/onenas/main/install.sh|$REPO/$BRANCH/install.sh|" \
+    -e "s|willy9e/nasby/main/install.sh|$REPO/$BRANCH/install.sh|" \
     -e "s|^\( *\)NONINTERACTIVE: .*|&\n\1NASBY_REPO: $REPO\n\1NASBY_BRANCH: $BRANCH|" "$ROOT/nasby-install.yml" > "$Y"
 install() { docker compose -f "$1" up --abort-on-container-exit --exit-code-from install; }
 

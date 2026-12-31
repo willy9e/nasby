@@ -312,8 +312,8 @@ def apps_dir(tmp_path, monkeypatch):
            "service": "immich-server", "ports": {"2283/tcp": [{"HostIp": "0.0.0.0", "HostPort": "2283"}]}},
           {"name": "tailscale", "image": "tailscale/tailscale:latest", "image_id": "sha256:bbb", "state": "exited", "health": None,
            "started": "2026-12-19T10:00:00Z", "restarts": 3, "exit_code": 1, "project": "", "service": "", "ports": {}},
-          {"name": "onenas-updater-1", "image": "onenas-updater", "image_id": "sha256:ccc", "state": "running", "health": None,
-           "started": "2026-12-21T10:00:00Z", "restarts": 0, "exit_code": 0, "project": "onenas", "service": "updater", "ports": {}}]
+          {"name": "nasby-updater-1", "image": "nasby-updater", "image_id": "sha256:ccc", "state": "running", "health": None,
+           "started": "2026-12-21T10:00:00Z", "restarts": 0, "exit_code": 0, "project": "nasby", "service": "updater", "ports": {}}]
     (d / "containers.jsonl").write_text("\n".join(json.dumps(x) for x in cs) + "\nnot json\n")
     (d / "stats.jsonl").write_text(json.dumps({"Name": "immich_server", "CPUPerc": "3.25%", "MemUsage": "512MiB / 8GiB", "MemPerc": "6.25%"}))
     (d / "images.jsonl").write_text(json.dumps({"id": "sha256:aaa", "digests": ["ghcr.io/immich-app/immich-server@sha256:old"]}))
@@ -331,12 +331,12 @@ def test_apps_listing(apps_dir):
     assert im["cpu"] == 3.25 and im["mem"] == "512MiB" and im["update"] is True and im["ports"] == ["2283→2283"] and im["up_seconds"] > 0
     assert by["tailscale"]["up_seconds"] is None and d["problems"] == ["tailscale"]
     assert d["updates"] == ["immich_server"]
-    assert not by["onenas-updater-1"]["can_restart"] and by["onenas-updater-1"]["built_here"]
+    assert not by["nasby-updater-1"]["can_restart"] and by["nasby-updater-1"]["built_here"]
 
 
 def test_apps_restart_and_logs(apps_dir):
     c, tmp = apps_dir
-    assert c.post("/api/apps/onenas-updater-1/restart").status_code == 400
+    assert c.post("/api/apps/nasby-updater-1/restart").status_code == 400
     assert c.post("/api/apps/nope/restart").status_code == 404
     assert c.post("/api/apps/bad%20name/restart").status_code == 400
     assert c.post("/api/apps/tailscale/restart").status_code == 200

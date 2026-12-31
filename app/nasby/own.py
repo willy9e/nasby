@@ -8,7 +8,7 @@ import os
 import posixpath
 from typing import Any
 
-from . import before, config
+from . import config
 
 SAID = "Nasby keeps its own files there, so nothing goes in or out"
 
@@ -64,7 +64,7 @@ def places(conn: Any) -> set[str]:
     from . import storage
     app = config.env("APPDATA")
     folder = config.env("NASBY_FOLDER")
-    folders = [folder] if folder else ["nasby", before.APP_FOLDER]          # .env names none: a new install's, or one from before
+    folders = [folder or "nasby"]
     theirs = [os.path.normpath(p) for p in (*(app and os.path.join(app, f) for f in folders), config.env("BACKUP_DIR")) if p]
     tops = [("", storage.host_root())] if config.env("NAS_ROOT") else []
     tops += [(d["name"], os.path.normpath(d["path"])) for d in storage.configured(conn)]

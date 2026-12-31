@@ -20,7 +20,7 @@ import time
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from . import activity, auth, before, config, db, mailer, twofa
+from . import activity, auth, config, db, mailer, twofa
 
 router = APIRouter()
 TTL = 15 * 60
@@ -48,8 +48,7 @@ def _check(rec, code):
     code = twofa.digits(code)
     if not rec or rec["exp"] < time.time() or rec["tries"] >= MAX_TRIES or len(code) != 8:
         return False
-    # (one that was sent before the update is good for its quarter of an hour too)
-    return any([hmac.compare_digest(rec["hash"], h(rec["salt"], code)) for h in (_hash, before.reset_hash)])
+    return hmac.compare_digest(rec["hash"], _hash(rec["salt"], code))
 
 
 def _state(conn, key):
@@ -225,7 +224,7 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
         token = auth.new_session(c, ip, ag)
         activity.log("security", f"Reset the password with {how}; every other browser was signed out", request, conn=c, who="")
         to = recovery_email(c)
-    auth.set_cookie(response, token, _secure(request), request)
+    auth.set_cookie(response, token, _secure(request))
     _tell(to, ip, ag)
     return {"ok": True}
 

@@ -63,7 +63,7 @@ Recipes, Emergency binder, Travel, Resumes, Shipping, Remote access, Assistants 
 Turn on SSH in your NAS's settings, connect (`ssh you@your-nas`) and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/willy9e/onenas/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/willy9e/nasby/main/install.sh -o install.sh
 sudo bash install.sh
 ```
 
@@ -112,7 +112,7 @@ services:
       - -c
       - >-
         apk add --no-cache bash &&
-        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/onenas/main/install.sh &&
+        wget -qO /install.sh https://raw.githubusercontent.com/willy9e/nasby/main/install.sh &&
         bash /install.sh
 ```
 
@@ -121,10 +121,7 @@ services:
 
 `nasby-install` then stops, and Nasby runs in containers of its own, in a project called `nasby`. You
 can delete `nasby-install`, or keep it and start it again to repair Nasby. Updates install from
-Settings → Updates. An install from before 0.40.0 is in a folder called `onenas`, with its containers in a project of that name, and stays so when it updates.
-To give it the new name, go to Settings → Updates → Rename Nasby's folder: a backup is made first, and if anything goes wrong it all goes back
-to how it was. Afterwards change the folder in scripts, proxies and backup jobs of your own, and if Nasby is a project in your NAS's own Docker
-app, delete that project: it keeps the old folder.
+Settings → Updates.
 
 - **On a UGREEN**, a shared folder is `/volume1/<its name>`. Your personal folder is `/home/<you>`: to
   organize that one, also add `- /home:/home` under `volumes:`.
@@ -137,7 +134,7 @@ app, delete that project: it keeps the old folder.
 ### Option 3: by hand on any Linux machine
 
 ```bash
-git clone https://github.com/willy9e/onenas.git /opt/nasby && cd /opt/nasby
+git clone https://github.com/willy9e/nasby.git /opt/nasby && cd /opt/nasby
 cp .env.example .env && nano .env          # NAS_ROOT, APPDATA=/opt, DB_PASSWORD, VOLUME_ROOT, TZ
 mkdir -p postgres cache state
 sh scripts/upgrade-env.sh .                # sizes the document reader for this machine
@@ -221,13 +218,10 @@ can also re-run `install.sh`. Versions are listed in [CHANGELOG.md](CHANGELOG.md
 new version once a day by default; Settings → Updates can make that once a week, once a month or
 never. It only tells you; nothing installs until you click Update.
 
-Installed a test version before 0.1.0 (it showed 0.2 to 0.12)? Those numbers came before a restart, so
-Settings → Updates won't offer 0.1.0 or later. Run `install.sh` once; your settings and index are kept.
-
 Running your own fork? Set `UPDATE_REPO=you/your-fork` (and `UPDATE_BRANCH` if it isn't `main`) in
 `.env` and run `docker compose up -d`. The update source can only be set there, not in the web page,
 so a signed-in session can't point the updater at someone else's code. A private repository needs a
-GitHub token with read-only "Contents" access (Settings → Updates). Setting names from before 0.40.0 that start with `ONENAS_` still work.
+GitHub token with read-only "Contents" access (Settings → Updates).
 
 ## Backups
 
@@ -248,7 +242,7 @@ know it would work (`BACKUP_VERIFY_DAYS`, 0 to stop). Status shows when it last 
 ### Putting a backup back
 
 Settings → Backups → Move to a new NAS lists the backups on this NAS, each with **Put back**. What
-Nasby has now is kept, so you can go back to it. Backups from before 0.40.0 are called `onenas-<date>.dump` and are restored the same way.
+Nasby has now is kept, so you can go back to it.
 
 A backup doesn't bring back access that has ended since it was made. After a restore, and after going back, everyone signs in
 again on every device, Shortcuts that send files from a phone and assistants have to be added again, and share and upload
@@ -259,7 +253,7 @@ If you can't get to that page, ask the backup service for it yourself, with the 
 `backups`, or in the folder that `BACKUP_DIR` in `.env` names (from Nasby's folder on the NAS):
 
 ```bash
-cd /volume1/docker/nasby          # onenas on an install from before 0.40.0 that wasn't renamed
+cd /volume1/docker/nasby
 sudo docker compose up -d backup
 echo nasby-2026-12-20_0300.dump | sudo tee state/restore-request
 ```

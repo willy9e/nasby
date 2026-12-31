@@ -53,7 +53,6 @@ async function page(t, me, keep = true) {
   const ask = need("ask");
   ask.restoreChat?.();           // main.ts, once it knows who is signed in
   const out = need("signed-out");
-  await out.forgetting;
   return { S, ask, out };
 }
 """
@@ -207,7 +206,7 @@ t.globals.fetch = async url => url === "/api/auth/state" ? reply(200, { signed_i
 load("login", t.globals, modules(t, { b64: {}, "signin-name": {} }));
 await soon();
 // somebody else signs in in another tab, and uses it
-const theirs = ["nasby.recentSearches", "nasby.sign", "nasby.renamePattern"];
+const theirs = ["nasby.recentSearches", "nasby.sign", "nasby.renamePattern", "earlier.sign"];
 for (const k of theirs) browser.setItem(k, "theirs");
 browser.setItem("nasby.mode", "dark");
 const told = browser.getItem("nasby-signed-out"), left = () => theirs.filter(k => browser.getItem(k) !== null).length;
@@ -217,8 +216,8 @@ const wrong = left();
 right = true; await submit();
 console.log(JSON.stringify({ wrong, right: left(), mode: browser.getItem("nasby.mode"), tabs: browser.getItem("nasby-signed-out") !== told, at: t.location.href }));
 """)
-    assert got["wrong"] == 3, "a wrong password made the browser forget"
-    assert got == {"wrong": 3, "right": 0, "mode": "dark", "tabs": True, "at": "/"}
+    assert got["wrong"] == 4, "a wrong password made the browser forget"
+    assert got == {"wrong": 4, "right": 0, "mode": "dark", "tabs": True, "at": "/"}
 
 
 def test_every_way_of_signing_in_forgets_first():

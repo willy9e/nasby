@@ -26,8 +26,8 @@ PATHS = ["Music/.DS_Store", "Music/._x", "a/b/._x", "node_modules/x.js", "a/node
 
 def _old_excluded(name, patterns):
     """The loop the scanner had before: one fnmatch per pattern, and nothing for an empty list."""
-    from nasby import before, scanner
-    return name in scanner.SYSTEM_DIRS or name.startswith(before.HIDDEN) or any(fnmatch.fnmatch(name, p) for p in patterns)
+    from nasby import scanner
+    return name in scanner.SYSTEM_DIRS or name.startswith(scanner.HIDDEN) or any(fnmatch.fnmatch(name, p) for p in patterns)
 
 
 # ---------------------------------------------------------------- scanner: the exclude list
@@ -45,7 +45,7 @@ def test_an_empty_exclude_list_matches_nothing(monkeypatch):
     from nasby import config, scanner
     monkeypatch.setattr(config, "EXCLUDE", [])
     assert scanner._excluded_pattern(()) is None
-    assert not any(scanner.excluded(n) for n in NAMES if n not in scanner.SYSTEM_DIRS and not n.startswith((".nasby-", ".onenas-")))
+    assert not any(scanner.excluded(n) for n in NAMES if n not in scanner.SYSTEM_DIRS and not n.startswith(".nasby-"))
 
 
 def test_one_compiled_pattern_is_kept_while_the_list_stays_the_same():

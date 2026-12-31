@@ -262,7 +262,7 @@ extension NasbyClient {
         do {
             try await index(volumes: volumes + away, newDisk: newDisk)
             return true
-        } catch APIError.server(status: 400, message: let words) where away.contains(where: { volume in [Before.name, "Nasby"].contains { words == "\(volume.path) isn't a volume \($0) can add" } }) {
+        } catch APIError.server(status: 400, message: let words) where away.contains(where: { words == "\($0.path) isn't a volume Nasby can add" }) {
             return false
         }
     }
