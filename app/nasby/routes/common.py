@@ -398,7 +398,8 @@ class _Parts:
 
 def _live_pairs(c, rows, edits=False):
     """Says of the photos among these files that are Live Photos which video they play (`live_id`). With `edits`, for a page of
-    photos, also which picture is shown for one that was edited (`edit_id`), and what that plays (`edit_live_id`)."""
+    photos, also which picture is shown for one that was edited (`edit_id`, and `edit_v` for its address), and what that plays
+    (`edit_live_id`)."""
     parts = _Parts(c, rows)
     for r in rows:
         has = parts.at.get(r.get("path") or "", {})
@@ -408,7 +409,21 @@ def _live_pairs(c, rows, edits=False):
             r["edit_id"] = has["edit"][0]
             if its := parts.id.get(r["edit_id"], {}).get("motion"):
                 r["edit_live_id"] = its[0]
+    _edit_versions(c, rows)
     return rows
+
+
+def _edit_versions(c, rows) -> None:
+    """Says beside each `edit_id` how new the edit's picture is (`edit_v`): a later edit takes the earlier one's place under
+    the same id, and a picture's address is kept by the browser and the apps for days. One question for the whole page."""
+    ids = [r["edit_id"] for r in rows if "edit_id" in r]
+    if not ids:
+        return
+    at = {f["id"]: f["v"] for f in c.execute("SELECT id, floor(extract(epoch FROM mtime))::bigint AS v FROM items "
+                                             "WHERE id = ANY(%s) AND mtime IS NOT NULL", (ids,))}
+    for r in rows:
+        if r.get("edit_id") in at:
+            r["edit_v"] = at[r["edit_id"]]
 
 
 def _live_halves(c, rows):

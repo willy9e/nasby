@@ -4,7 +4,7 @@ import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
 import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
 import { parseHash, runsIt } from "./router";
-import { asShown, nasShot, type Shot } from "./shots";
+import { asShown, nasShot, thumbAt, type Shot } from "./shots";
 import { S, onPage, sameAddress, view } from "./state";
 import { backTo, openViewer } from "./viewer";
 
@@ -43,7 +43,7 @@ const lent = (a: AlbumPage["album"], it: Item) => !a.mine || !it.path;
 
 function tileFor(a: AlbumPage["album"], file: Item) {
   const it = asShown(file);
-  const src = lent(a, it) ? `/api/albums/${a.id}/thumb/${it.id}` : `/api/thumb/${it.pic}`;
+  const src = lent(a, it) ? `/api/albums/${a.id}/thumb/${it.id}` : thumbAt(it.pic, it.edit_v);
   // A sensitive picture is blurred until tapped, for an account that blurs them, as in Photos. While choosing
   // files a tap ticks it, so there it's blurred and nothing more.
   const blur = !!it.sensitive && pref("photos.sensitive") === "blur";

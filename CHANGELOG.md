@@ -5,10 +5,22 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.48.1 - 2026-12-31
+## 0.49.1 - 2026-12-31
 
 ### Changed
 - Tasks shows one bar for all of the NAS's memory, with Nasby's parts in it, in place of a bar for each part. The old bars compared the parts with the biggest one, so the top one always looked full.
+
+## 0.49.0 - 2026-12-31
+
+### New
+- iPhone and iPad app: the photo backup sends whole photos to a NAS that takes them: the original with its Live Photo clip, its RAW and its edit. It asks first what's there by content, so what was copied another way isn't sent again, and a big video goes on where it stopped, also after the app was closed.
+- iPhone and iPad app: the photo backup has a page of its own. It shows how far it is and the file that's going up, lets you back up only some albums, choose how the folders on the NAS are named, and see what couldn't be sent, try it again or leave it out. A photo you edited shows as edited, and its details name the files it consists of.
+
+### Repaired
+- iPhone and iPad app: when the backup's folder was renamed or moved on the NAS, the backup says that it's gone and offers to choose a folder or send everything again, instead of only "Try now". A drive that isn't connected is waited for.
+- A photo or video that has just arrived from a phone isn't asked for a second time when the phone asks at that very moment.
+- A photo that was edited again shows the new edit at once, on the web and in the apps, and not the earlier one for up to a week.
+- iPhone app: on an iPhone Duo, Photos fits the screen again after folding it or coming back from another app, and doesn't stand shifted to the side.
 
 ## 0.48.0 - 2026-12-31
 

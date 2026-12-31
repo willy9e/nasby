@@ -221,6 +221,13 @@ final class NasbyClient: Sendable {
         return url("/api/thumb/\(id)", asks)
     }
 
+    /// The picture of a photo that may have been edited. `edit` is how new the edit's picture is, where a NAS says it: then
+    /// that goes into the address, for a later edit takes the earlier one's place under the same number.
+    func thumbURL(_ id: Int, large: Bool = false, edit: Int?, changed: Date? = nil) -> URL {
+        guard let edit else { return thumbURL(id, large: large, changed: changed) }
+        return thumbURL(id, large: large, size: Int64(edit))
+    }
+
     /// A request for one of this Nasby's addresses, carrying the session. For images, downloads and
     /// anything else read as bytes.
     func authorized(_ url: URL) -> URLRequest {
@@ -833,6 +840,8 @@ final class NasbyClient: Sendable {
         var detail: String?
         var needsCode: Bool?
         var needsPassword: Bool?
+        /// Beside the 409 of the photo backup: see `APIError.backupFolder`.
+        var gone: Bool?
 
         /// Of a value the NAS won't look at at all (a search that's too long, a number that isn't one): FastAPI
         /// refuses that itself, with a list of what's wrong.
@@ -855,9 +864,10 @@ final class NasbyClient: Sendable {
             detail = (try? c.decode(String.self, forKey: .detail)) ?? (try? c.decode([Unfit].self, forKey: .detail))?.first?.words
             needsCode = try? c.decode(Bool.self, forKey: .needsCode)
             needsPassword = try? c.decode(Bool.self, forKey: .needsPassword)
+            gone = try? c.decode(Bool.self, forKey: .gone)
         }
 
-        enum CodingKeys: String, CodingKey { case detail, needsCode, needsPassword }
+        enum CodingKeys: String, CodingKey { case detail, needsCode, needsPassword, gone }
     }
 
     static func check(_ http: HTTPURLResponse, _ data: Data) throws {
@@ -879,6 +889,7 @@ final class NasbyClient: Sendable {
         case 404: throw APIError.notFound(detail ?? "That isn't there any more.")
         // Nor is this the NAS's: a proxy or a tunnel in front of it has a limit of its own
         case 413 where detail == nil: throw APIError.server(status: 413, message: "Something on the way to your NAS doesn't let files this big through.")
+        case 409 where said.gone != nil: throw APIError.backupFolder(isGone: said.gone == true, message: detail ?? "That folder isn't there any more.")
         case 429: throw APIError.lockedOut(detail ?? "Too many tries. Wait a little.")
         default: throw APIError.server(status: http.statusCode, message: detail ?? "Nasby had a problem (\(http.statusCode)).")
         }

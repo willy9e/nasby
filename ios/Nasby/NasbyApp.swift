@@ -404,7 +404,7 @@ enum Route: Hashable {
     /// A search with all that its page can ask for, under the name it was saved by when it has one.
     case asking(FullSearch, name: String? = nil)
     case settings
-    /// The same page, come up at the photo backup.
+    /// The photo backup's page.
     case photoBackup
     /// One page of the NAS's settings, by the web app's name for it: "backups", "immich".
     case setting(String)
@@ -576,7 +576,11 @@ struct RouteView: View {
         #else
         case .settings: SettingsView()
         #endif
-        case .photoBackup: SettingsView(atBackup: true)
+        #if os(macOS)     // the Mac has no page for it
+        case .photoBackup: MacSettingsLink()
+        #else
+        case .photoBackup: PhotoBackupView()
+        #endif
         case .setting(let name): SettingPageView(name: name)
         case .options(let name): if let section = Options.section(name) { OptionsPage(section: section) }
         case .offline: OfflineView()

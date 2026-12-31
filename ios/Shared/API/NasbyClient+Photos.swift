@@ -187,11 +187,15 @@ struct PictureSearchState: Decodable, Sendable, Equatable {
 
 /// The part of a file's own page that Photos reads: whether it's marked sensitive, and what the
 /// camera wrote into it.
-struct PhotoFacts: Decodable, Sendable {
+struct PhotoFacts: Decodable, Sendable, Edited {
     var sensitive: Bool?
     var meta: [String: PrefValue]?
     /// A Live Photo on the NAS: the number of the short video of the same name beside it.
     var liveId: Int?
+    var editId: Int?
+    var editV: Int?
+    var editLiveId: Int?
+    var parts: [PhotoFile]?
     /// Where it is, and the day its file has: for a photo that came without them.
     var path: String?
     var mtime: Date?

@@ -13,7 +13,7 @@ from PIL import Image
 
 from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
 from ..connectors import immich
-from .common import MEDIA, _csv, _endings, _every_part, _like_prefix, _live_halves, _live_pairs, _Parts, _taken_said, _taken_sql, conn
+from .common import MEDIA, _csv, _endings, _every_part, _like_prefix, _live_halves, _live_pairs, _Parts, _edit_versions, _taken_said, _taken_sql, conn
 
 log = logging.getLogger("nasby.api")
 
@@ -133,6 +133,7 @@ def _map_files(c) -> tuple[list[dict[str, Any]], str]:
                 halves.add(i)
                 if kind == "edit":
                     f["edit_id"] = i
+    _edit_versions(c, [f for _, f in pins])
     files = [f for r, f in pins if f["id"] not in halves and not (hide and r["sensitive"])]
     return files, json.dumps([{k: v for k, v in f.items() if k != "path"} for f in files], separators=(",", ":"))
 

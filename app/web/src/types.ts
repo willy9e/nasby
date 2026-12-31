@@ -68,7 +68,7 @@ export interface ShareAddress { url: string; by: "typed" | "cloudflare" | "pango
 export interface Passkey { id: number; name: string; rp_id: string; created_at: ISOTime; last_used: ISOTime | null }
 export interface Session { id: string; ip: string | null; agent: string | null; created: ISOTime; last_seen: ISOTime; current: boolean; who?: string }
 export interface ActivityRow { id: number; at: ISOTime; kind: string; detail: string; ip: string | null; agent: string | null; who: string }
-export interface SimilarGroup { best: number; bytes_saved: number; photos: { id: number; path: string; name: string; sharp: number; px: number | null; size: number; sensitive?: boolean; live_id?: number; edit_id?: number; edit_live_id?: number }[] }
+export interface SimilarGroup { best: number; bytes_saved: number; photos: { id: number; path: string; name: string; sharp: number; px: number | null; size: number; sensitive?: boolean; live_id?: number; edit_id?: number; edit_v?: number; edit_live_id?: number }[] }
 /** `folder`: the one a question was asked about, with "Only in <folder>" */
 export interface ChatMsg { role: "user" | "assistant"; content: string; folder?: string; pending?: boolean; error?: string; action?: AskAction; request?: string; applied?: AskApplied; undone?: boolean; sources?: { n: number; id: number; title: string; path: string; amount?: number | null; date?: string | null }[]; totals?: AskTotals; photos?: AskPhoto[] }
 /** A photo Ask found by what's in it */

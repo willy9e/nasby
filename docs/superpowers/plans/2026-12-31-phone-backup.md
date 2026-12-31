@@ -21,7 +21,7 @@ A number for a taken name goes on all of them: `IMG_0001 (2).HEIC`, `IMG_E0001 (
 `{"folder": "Photos", "pattern": "{year}/{year}-{month}", "device": "iPhone", "again": false, "photos": [{"id": "<the phone's>", "taken": "2026-12-24T18:03:11+01:00", "parts": [{"kind": "photo", "name": "IMG_0001.HEIC", "size": 1, "hash": "<extract.file_hash>", "sha256": "<of every byte>"}]}]}`, at most 50 photos.
 → `{"piece": 67108864, "photos": [{"id", "state": "there" | "send" | "later" | "no", "why"?, "send"?, "parts"?: [{"kind", "missing": [0, 1]}]}]}`
 - `there`: every part is on the NAS now. `send`: these pieces are missing; asking again about the same photo gives the same `send` and what is still missing, which is how it resumes. `later`: the NAS is still comparing a large file, ask again. `no`: with why (too large, no room).
-- `again`: make the folder if it isn't there. Without it a missing or empty folder that photos were sent to is 409, as nothing may be sent again by itself.
+- `again`: make the folder if it isn't there. Without it a missing or empty folder that photos were sent to is 409, as nothing may be sent again by itself. A 409 to this question has `gone` beside `detail`: true for that folder (the app says it isn't there, and offers to choose one or to send everything again), false for a drive that isn't there just now (the app waits).
 
 **`PUT /api/photos/backup/{send}/{kind}/{n}`**, the piece as the body → `{"left": 3, "done": false}`; the last one `{"left": 0, "done": true, "items": [ids], "path": "…"}`. In any order, two at once, the same twice.
 **`DELETE /api/photos/backup/{send}`** gives up on one.

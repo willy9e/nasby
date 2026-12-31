@@ -590,7 +590,7 @@ struct ShotCopy: Sendable {
         switch shot.home {
         case .nas(let id):
             // Asked for anew: a list can be old, and Photos' own doesn't say when a file changed
-            let now = try await client.item(id)
+            let now = try await client.item(shot.edit ?? id)
             if let kept = Offline.shared.file(for: now) { return ShotCopy(file: kept, isPassing: false) }
             return ShotCopy(file: try await Opened.shared.file(for: now, from: client, progress: progress), isPassing: false)
         case .immich(let id):

@@ -240,6 +240,8 @@ extension Tidy {
         var id: Int
         /// A sensitive one, for an account that blurs those: drawn as Photos draws it on a tile.
         var veiled = false
+        /// How new an edit's picture is, where `id` is an edit.
+        var edit: Int? = nil
         @State private var image: UIImage?
         @State private var missed = false
 
@@ -256,8 +258,8 @@ extension Tidy {
                 }
             }
             .onAppear { if let url { image = Shrunk.shared.cached(url) } }
-            .task(id: id) {
-                guard image == nil, let url, let client = session.client else { return }
+            .task(id: url) {
+                guard let url, let client = session.client else { return }
                 let got = await Shrunk.shared.image(url, from: client)
                 if Task.isCancelled { return }
                 image = got
@@ -268,7 +270,7 @@ extension Tidy {
             .accessibilityHidden(true)
         }
 
-        private var url: URL? { session.client?.thumbURL(id, large: true) }
+        private var url: URL? { session.client?.thumbURL(id, large: true, edit: edit) }
     }
 
     /// Pictures made smaller as they come in, with the last few kept in memory.

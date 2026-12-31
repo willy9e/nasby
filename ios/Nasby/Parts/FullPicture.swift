@@ -13,8 +13,7 @@ enum FullPicture {
     static func address(of shot: Shot, on client: NasbyClient) -> URL? {
         guard !shot.isVideo, (shot.bytes ?? 0) <= most else { return nil }
         if let album = shot.inAlbum { return client.albumFileURL(album.album, item: album.item.id) }
-        if case .nas(let id) = shot.home { return client.fileURL(id) }
-        return nil
+        return shot.shownFile.map(client.fileURL)
     }
 
     /// Whether a picture zoomed this far is shown with more pixels of the screen than the preview has: the
