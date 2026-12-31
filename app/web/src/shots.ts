@@ -29,6 +29,8 @@ export interface Shot {
   /** Other addresses than the usual ones: an album shared with this account lends its pictures through the album's own */
   thumb?: string;
   large?: string;
+  /** How new the edit's picture is, for its address */
+  editV?: number | null;
   file?: string;
   /** The album it was opened from. One of this account's own can have it as its cover */
   album?: { id: number; name: string; mine: boolean };
@@ -38,8 +40,14 @@ export interface Shot {
 
 type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length" | "favorite" | "archived">> & Edited & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
 
-interface Edited { edit_id?: number | null; edit_live_id?: number | null }
+interface Edited { edit_id?: number | null; edit_v?: number | null; edit_live_id?: number | null }
 /** A photo as it's looked at: `pic` is the file that's shown, its edit where it has one, and then the few seconds are the edit's own */
+/** The address of a small or large picture. An edit's says how new it is (`v`): a later edit takes its place under the same
+ *  number, and the browser keeps a picture for days */
+export const thumbAt = (id: number | string, v?: number | null, large = false) => {
+  const q = [large ? "size=large" : "", v ? `v=${v}` : ""].filter(Boolean).join("&");
+  return `/api/thumb/${id}${q ? `?${q}` : ""}`;
+};
 export const asShown = <T extends { id: number; live_id?: number | null }>(p: T & Edited): T & { pic: number } =>
   p.edit_id ? { ...p, pic: p.edit_id, live_id: p.edit_live_id ?? undefined } : { ...p, pic: p.id };
 
@@ -52,7 +60,7 @@ export const partsHTML = (it: Item) => it.parts?.length ? [{ id: it.id, name: it
 const shotOf = (p: OnNas & { pic: number }): Shot => ({
   key: `n${p.id}`, home: "nas", id: String(p.id), name: p.name, taken: p.taken ?? p.mtime ?? null, video: p.kind === "video", length: p.length ?? null, ratio: p.ratio ?? null,
   live: p.live_id ? `/api/file/${p.live_id}` : null, sensitive: !!p.sensitive, path: p.path ?? null, place: null, photo: null,
-  ...(p.pic !== p.id ? { edit: String(p.pic) } : {}),
+  ...(p.pic !== p.id ? { edit: String(p.pic), editV: p.edit_v ?? null } : {}),
   ...(typeof p.favorite === "boolean" ? { favorite: p.favorite, archived: !!p.archived } : {}),
 });
 export const nasShot = (p: OnNas): Shot => shotOf(asShown(p));
@@ -68,7 +76,7 @@ export const takenAt = (s: Shot): Date | null => {
   return d && !isNaN(d.getTime()) ? d : null;
 };
 
-export const thumbOf = (s: Shot, large = false) => (large ? s.large : s.thumb) ?? (s.home === "nas" ? `/api/thumb/${s.edit ?? s.id}${large ? "?size=large" : ""}`
+export const thumbOf = (s: Shot, large = false) => (large ? s.large : s.thumb) ?? (s.home === "nas" ? thumbAt(s.edit ?? s.id, s.editV, large)
   : `/api/immich/thumb/${encodeURIComponent(s.id)}?size=${large ? "preview" : "thumbnail"}${s.video ? "&kind=video" : ""}`);
 
 /** Marked sensitive, and this account wants those blurred until they're tapped */

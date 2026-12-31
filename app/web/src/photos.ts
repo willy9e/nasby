@@ -3,7 +3,7 @@ import { $, $maybe, api, errText, esc, fmtBytes, fmtDateTime, guard, icon, isPho
 import { render, renderNav, runsIt } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref } from "./prefs";
-import { asShown, immichShot } from "./shots";
+import { asShown, immichShot, thumbAt } from "./shots";
 import { backTo, openViewer } from "./viewer";
 import { squidWait } from "./squid";
 import { canMark } from "./marks";
@@ -25,9 +25,9 @@ export async function viewPhotos(params: Params, rest?: string) {
 const blurred = (sens: boolean | null | undefined) => !!sens && pref("photos.sensitive") === "blur";
 
 /** A photo or video on the NAS, in a grid */
-export const nasTile = (p: { id: number; name: string; kind: string | null; sensitive?: boolean | null; live_id?: number; edit_id?: number; edit_live_id?: number }) => { const a = asShown(p); const live = a.live_id && pref("photos.live") ? a.live_id : null;
+export const nasTile = (p: { id: number; name: string; kind: string | null; sensitive?: boolean | null; live_id?: number; edit_id?: number; edit_v?: number; edit_live_id?: number }) => { const a = asShown(p); const live = a.live_id && pref("photos.live") ? a.live_id : null;
   return `<a href="javascript:void 0" data-act="open" data-id="${a.id}" class="${a.kind === "video" ? "isvid" : ""}${live ? " islive" : ""}${blurred(a.sensitive) ? " sens" : ""}" ${live ? `data-live-src="/api/file/${live}"` : ""} aria-label="${esc(a.name)}">
-        <img loading="lazy" decoding="async" src="/api/thumb/${a.pic}" alt="" onerror="this.parentNode.classList.add('nothumb');this.remove()">${a.kind === "video" ? `<span class="vid">${icon("play")}</span>` : ""}${live ? `<span class="livebadge">LIVE</span>` : ""}</a>`; };
+        <img loading="lazy" decoding="async" src="${thumbAt(a.pic, a.edit_id ? a.edit_v : null)}" alt="" onerror="this.parentNode.classList.add('nothumb');this.remove()">${a.kind === "video" ? `<span class="vid">${icon("play")}</span>` : ""}${live ? `<span class="livebadge">LIVE</span>` : ""}</a>`; };
 
 /** Turning on search by what's in the picture, and how far it's got */
 async function pictureNote() {
@@ -105,7 +105,7 @@ export async function viewMap(params: Params) {
   const media = show !== "files" ? pts.immich : [], mine = show !== "files" ? own : [], files = show !== "media" ? other : [];
   // A file of the NAS's own: its thumbnail for a pin, and a card that opens it
   const filePin = (p: MapFile, cls: string) => {
-    const thumb = `/api/thumb/${p.edit_id ?? p.id}`, veil = veiled(p);
+    const thumb = thumbAt(p.edit_id ?? p.id, p.edit_v), veil = veiled(p);
     const m = L.marker([p.lat, p.lon], { icon: pin(thumb, cls, veil), thumb, veil } as ThumbMarkerOptions);
     m.bindPopup(() => `<div class="mpop">${card(`<img src="${thumb}" alt="" onerror="this.remove()">`, veil)}<b class="small">${esc(p.name)}</b><div class="small muted">${esc(p.folder || "/")}</div>
         <div class="row" style="gap:6px;margin-top:6px"><button class="sm primary" data-act="open" data-id="${p.id}">Open</button></div></div>`, { minWidth: 180 });

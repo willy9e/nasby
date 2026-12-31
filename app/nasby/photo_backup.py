@@ -28,6 +28,7 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from . import accounts, activity, config, db, extract, files, formats, integrity, locked, memo, organize, scanner, sensitive, storage, tasks, versions
 from .albums import me
@@ -314,10 +315,20 @@ def _was_sent_to(c, root: str) -> bool:
     return bool(c.execute("SELECT 1 FROM photo_backup_folders WHERE who = %s AND folder = %s", (me(), root)).fetchone())
 
 
+def _goes_to(c, root: str) -> None:
+    """This account's photos are in there, so it's to be there from now on."""
+    c.execute("INSERT INTO photo_backup_folders (who, folder) VALUES (%s, %s) ON CONFLICT DO NOTHING", (me(), root))
+
+
 def _bare(full: str) -> bool:
     """Nothing in it, but for what a NAS or a computer puts there by itself. (A photo that's on its way counts.)"""
     with files._disk():
         return all(scanner.excluded(n) and not n.startswith(scanner.HIDDEN) for n in os.listdir(full))
+
+
+class _Gone(HTTPException):
+    """The backup folder that photos were sent to isn't there any more, or is empty. The app offers to choose another
+    or to send everything again, and for any other 409 it waits: so the reply says which it is (`gone`), beside why."""
 
 
 def _root(c, body: dict[str, Any]) -> str:
@@ -330,7 +341,8 @@ def _root(c, body: dict[str, Any]) -> str:
     if body.get("again") is True:
         c.execute("DELETE FROM photo_backup_folders WHERE who = %s AND folder = %s", (me(), rel))
     elif _was_sent_to(c, rel) and (not os.path.isdir(full) or _bare(full)):
-        raise HTTPException(409, f"The photos that were sent to {rel} aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.")
+        files._rescan(c)                        # until it's looked, the index has them at the old place, and nobody can go on at the new one
+        raise _Gone(409, f"The photos that were sent to {rel} aren't there any more. The folder may have been moved or emptied, or its drive isn't connected.")
     if not os.path.isdir(full):
         files._no_lock_left(c, rel)
     return rel
@@ -463,7 +475,12 @@ def ask(body: dict = Body(...)):
     _folders(pattern, date(2000, 1, 1), device)             # wrong for one is wrong for all
     out: list[dict[str, Any]] = []
     with db.connect() as c:
-        root = _root(c, body)
+        try:
+            root = _root(c, body)
+        except HTTPException as e:
+            if e.status_code != 409:
+                raise
+            return JSONResponse({"detail": e.detail, "gone": isinstance(e, _Gone)}, status_code=409)
         look, room = Look(c, [p for x in its for p in x["parts"]]), Room(c)
         for x in its:
             try:
@@ -482,6 +499,8 @@ def _answer(c, x: dict[str, Any], root: str, pattern: str, device: str, look: Lo
             unsure += maybe
     if all(alike.values()):
         _forget(c, device, x["id"])
+        if any(accounts._in(r["path"], [root]) for r in alike[x["parts"][0]["kind"]]):
+            _goes_to(c, root)                   # a folder that was renamed and chosen again: when it goes once more, that's noticed too
         return {"state": "there"}
     if unsure:
         _compare(unsure)
@@ -537,6 +556,10 @@ def _open(c, photo: str, device: str, want: dict[str, Any], room: Room) -> dict[
             _finishing(placing["id"])
             return {"state": "later"}
         s, had = next(((old, parts) for old, parts in known if key(old) == key(want) and {same(p) for p in parts} == {same(p) for p in want["parts"]}), (None, []))
+        if s is None and c.execute("SELECT 1 FROM photo_sends WHERE who = %s AND device = %s AND photo = %s AND state = 'done' LIMIT 1", (me(), device, photo)).fetchone():
+            look = Look(c, want["parts"])       # it can have got its place since it was looked for: then it isn't sent a second time
+            if all(look.of(p)[0] for p in want["parts"]):
+                return {"state": "later"}
         if s and s["tries"] >= TRIES:
             return {"state": "no", "why": WRONG}
         if s and (why := _failed.pop(s["id"], None)):
@@ -645,8 +668,8 @@ def _begin(send: str, kind: str, n: int) -> tuple[_Writer, str, int, int] | None
             organize.make_dirs(full, made=made)
             if made:
                 accounts.folder_made(c, os.path.relpath(made[0], files._root()))
-        if not s["main_id"]:
-            c.execute("INSERT INTO photo_backup_folders (who, folder) VALUES (%s, %s) ON CONFLICT DO NOTHING", (me(), s["root"]))
+        if accounts._in(s["folder"], [s["root"]]):          # not when it joins its photo somewhere else
+            _goes_to(c, s["root"])
         with c.transaction():
             tmp = c.execute("SELECT tmp FROM photo_send_parts WHERE send = %s AND kind = %s FOR UPDATE", (send, kind)).fetchone()
             if not tmp:

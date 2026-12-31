@@ -268,7 +268,7 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
         for it in _live_pairs(c, items, edits=True):            # first: they are found by the path
             if not accounts.in_scope(it["path"]):
                 it["path"] = ""
-                for k in ("live_id", "edit_id", "edit_live_id", "tags", "summary", "category"):
+                for k in ("live_id", "edit_id", "edit_v", "edit_live_id", "tags", "summary", "category"):
                     it.pop(k, None)
         marks.put(c, [it for it in items if it["path"]])        # what it can't open itself it can't mark either
         names = _owner_names(c)
@@ -395,12 +395,15 @@ def _album_item(c, aid: int, item_id: int, file: bool = False) -> dict[str, Any]
 
 
 @router.get("/api/albums/{aid}/thumb/{item_id}")
-def album_thumb(aid: int, item_id: int, size: str = ""):
+def album_thumb(aid: int, item_id: int, request: Request, size: str = ""):
     with db.connect() as c:
         it = _album_item(c, aid, item_id)
+        own = accounts.in_scope(it["path"])
     out = thumbs.get(it, thumbs.LARGE if size == "large" else thumbs.SIZE)
     if not out:
         raise HTTPException(404)
+    if not own:     # a later edit comes under the same address, and whoever it's lent to isn't told of one: asked each time
+        return delivery.file_reply(request, out, media_type=thumbs.media_type(out))
     return FileResponse(out, media_type=thumbs.media_type(out), headers={"Cache-Control": "private, max-age=604800"})
 
 

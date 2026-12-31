@@ -61,6 +61,7 @@ export interface Item {
   tags?: string[];
   live_id?: number | null;
   edit_id?: number | null;
+  edit_v?: number | null;
   edit_live_id?: number | null;
   parts?: PhotoPart[];
   favorite?: boolean;
@@ -121,6 +122,7 @@ export interface Due {
   tags?: string[];
   live_id?: number | null;
   edit_id?: number | null;
+  edit_v?: number | null;
   edit_live_id?: number | null;
   parts?: PhotoPart[];
   favorite?: boolean;
@@ -422,6 +424,7 @@ export interface MapFile {
   track?: ([number, number])[];
   sensitive?: boolean;
   edit_id?: number;
+  edit_v?: number;
 }
 
 /** Geotagged Immich photos and NAS files. */
@@ -1075,6 +1078,7 @@ export interface NasPhoto {
   length: string | null;
   live_id?: number;
   edit_id?: number;
+  edit_v?: number;
   edit_live_id?: number;
   favorite: boolean;
   archived: boolean;
@@ -1189,6 +1193,7 @@ export interface PersonPhoto {
   face: number;
   live_id?: number;
   edit_id?: number;
+  edit_v?: number;
   edit_live_id?: number;
   favorite: boolean;
   archived: boolean;
@@ -1811,6 +1816,7 @@ export interface PictureHit {
   score: number;
   live_id?: number;
   edit_id?: number;
+  edit_v?: number;
   edit_live_id?: number;
   favorite: boolean;
   archived: boolean;

@@ -233,7 +233,7 @@ struct ItemThumb: View {
               item.hasThumb == true || session.config?.thumbExts.contains(ext) == true else { return nil }
         // The NAS's small picture (400 pixels) for every tile and row, as the web app uses: its large
         // one is 1600, sixteen times the memory, and is for looking at one file.
-        return client.thumbURL(item.id, changed: item.mtime)
+        return client.thumbURL(item.shownId, edit: item.editV, changed: item.mtime)
     }
 }
 
@@ -513,7 +513,7 @@ struct ItemTile: View {
         let large = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 6) {
             ItemThumb(item: item, size: nil)
-                .overlay(alignment: .topLeading) { if item.liveId != nil, !picks { LiveMark().dynamicTypeSize(...DynamicTypeSize.accessibility1) } }
+                .overlay(alignment: .topLeading) { if item.clip != nil, !picks { LiveMark().dynamicTypeSize(...DynamicTypeSize.accessibility1) } }
             Text(item.displayName).font(.caption).foregroundStyle(Theme.ink).lineLimit(large ? 3 : 2).multilineTextAlignment(.leading)
             Text([item.type.isEmpty ? nil : item.type.uppercased(), Words.size(item.size)].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption2).foregroundStyle(Theme.muted).lineLimit(large ? 2 : 1)

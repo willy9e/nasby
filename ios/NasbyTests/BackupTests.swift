@@ -402,10 +402,10 @@ final class BackupTests: XCTestCase {
     /// Nothing on the page showed that the NAS is asked first: the folder before and "Stopped" stayed, and another one chosen meanwhile was dropped without a word.
     func testNoOtherFolderIsChosenWhileTheNASIsAskedAboutOne() {
         let stopped = PhotoBackup.Status.stopped(Self.mayNot)
-        XCTAssertTrue(SettingsView.asksFirst(stopped, isComparing: true))
-        XCTAssertFalse(SettingsView.asksFirst(stopped, isComparing: false), "nothing was chosen yet")
+        XCTAssertTrue(PhotoBackupView.asksFirst(stopped, isComparing: true))
+        XCTAssertFalse(PhotoBackupView.asksFirst(stopped, isComparing: false), "nothing was chosen yet")
         // "Send everything again" has the wheel then, or "Compare with the NAS again"
-        for status in [.gone, .upToDate, .checking, .stopped("The NAS is full")] as [PhotoBackup.Status] { XCTAssertFalse(SettingsView.asksFirst(status, isComparing: true)) }
+        for status in [.gone, .upToDate, .checking, .stopped("The NAS is full")] as [PhotoBackup.Status] { XCTAssertFalse(PhotoBackupView.asksFirst(status, isComparing: true)) }
     }
 
     /// The page's wheel and its shut rows were its own: left and opened again while the NAS was still being asked, it had neither.
@@ -602,20 +602,6 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(PhotoBackup.words(.missed(2, why: "The NAS is full")), "2 photos or videos couldn't be sent. The NAS is full.")
         XCTAssertEqual(PhotoBackup.words(.away("Your Nasby isn't answering.")), "Waiting: Your Nasby isn't answering.")
         XCTAssertEqual(PhotoBackup.words(.stopped("The NAS is full")), "Stopped: The NAS is full.")
-    }
-
-    /// Settings is long, and the backup isn't at its top.
-    @MainActor func testWhatHomeSaysLeadsToTheBackup() async throws {
-        backupInUse().isOn = true
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
-        window.rootViewController = UIHostingController(rootView: NavigationStack { SettingsView(atBackup: true) }.environment(Session(signedInTo: nas("{}"))))
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true; window.rootViewController = nil }
-        func scrolled(_ view: UIView) -> CGFloat { (view as? UIScrollView)?.contentOffset.y ?? view.subviews.map(scrolled).max() ?? 0 }
-        for _ in 0..<100 where scrolled(window) < 300 { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertGreaterThan(scrolled(window), 300)
     }
 
     // What couldn't be sent

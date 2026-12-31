@@ -74,7 +74,9 @@ struct TimelineScroll<Lead: View, Tile: View, Heading: View, Foot: View>: View {
                 VStack(spacing: 0) {
                     if width > 0 { rows(layout) }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                // Never as wide as the rows ask for: theirs is the width from before. It would stay when a phone is folded, or was
+                // shown wider for a moment in the background
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0.rounded(.down) }
                 foot
             }

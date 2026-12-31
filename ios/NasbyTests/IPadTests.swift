@@ -37,6 +37,34 @@ final class IPadTests: XCTestCase {
         XCTAssertEqual(Upkeep.Scroll { EmptyView() }.most, Space.widest)
     }
 
+    /// A phone is folded, or iOS lays the page out wider for a moment while it's in the background: Photos gets narrower again.
+    func testTheTimelineGetsNarrowerAgain() async throws {
+        final class Seen { var month: CGRect? }
+        let timeline = Timeline(), seen = Seen()
+        timeline.set([PhotoMonth(month: "2026-12", n: 24)])
+        let page = TimelineScroll(model: timeline, size: .nearest(0), want: { _ in }, month: .constant(0)) {
+            Text("Above").frame(maxWidth: .infinity)
+        } tile: { _, _, _ in
+            Color.clear
+        } heading: { _ in
+            Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { seen.month = $0 }
+        } foot: {
+            EmptyView()
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), host = UIHostingController(rootView: page)
+        host.safeAreaRegions = []
+        window.rootViewController = host
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for width in [400.0, 900, 400] {
+            window.frame = CGRect(x: 0, y: 0, width: width, height: 700)
+            window.makeKeyAndVisible()
+            func fits() -> Bool { seen.month.map { $0.minX >= 0 && $0.maxX <= width && $0.width > width - 80 } ?? false }
+            for _ in 0..<40 where !fits() { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertTrue(fits(), "\(width) wide: \(String(describing: seen.month))")
+        }
+    }
+
     /// Search's "File type" fills the row beside the searches, and takes two columns at the least.
     func testFileTypeTakesWhatTheOtherCardsLeave() {
         /// How wide the last card is, in columns, beside cards of one each.
