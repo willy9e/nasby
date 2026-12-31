@@ -6,14 +6,25 @@ struct Said: Equatable {
     /// A way to what it's about, at the end of the words: "Trash", for files that went there.
     var link: String
     var to: Route?
+    /// Something to be done about it, at the end of the words: "Undo".
+    var act: Act?
     /// Saying the same thing twice is two toasts.
     private let id = UUID()
 
-    init(_ words: String, link: String = "", to: Route? = nil) {
+    struct Act {
+        var title: String
+        var run: @MainActor () -> Void
+    }
+
+    init(_ words: String, link: String = "", to: Route? = nil, act: Act? = nil) {
         self.words = words
         self.link = link
         self.to = to
+        self.act = act
     }
+
+    /// Each one said is its own.
+    static func == (a: Said, b: Said) -> Bool { a.id == b.id && a.words == b.words }
 
     /// With the way to a page, for an account that has it.
     init(_ words: String, see page: Page, me: Me?) {
@@ -23,8 +34,9 @@ struct Said: Equatable {
     /// Long enough to read: four seconds, as the web app gives its longer ones, up to eight. With
     /// somewhere to go, six at least, and long enough to be found when it's heard and not seen.
     @MainActor var seconds: Double {
-        if to != nil, Spoken.isVoiceOverOn { return 30 }
-        return min(8, max(to == nil ? 4 : 6, Double(words.count) / 14))
+        let goesOn = to != nil || act != nil
+        if goesOn, Spoken.isVoiceOverOn { return 30 }
+        return min(8, max(goesOn ? 6 : 4, Double(words.count) / 14))
     }
 }
 
@@ -42,11 +54,13 @@ extension View {
 extension View {
     /// Says what was done at the foot of the page, for a few seconds or until it's tapped away.
     /// VoiceOver reads it out, wherever on the page it is.
-    func said(_ said: Binding<Said?>) -> some View { modifier(Toast(said: said)) }
+    func said(_ said: Binding<Said?>, lift: CGFloat = 0) -> some View { modifier(Toast(said: said, lift: lift)) }
 }
 
 private struct Toast: ViewModifier {
     @Binding var said: Said?
+    /// What stands at the foot of the page that it mustn't cover.
+    var lift: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
@@ -91,13 +105,22 @@ private struct Toast: ViewModifier {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open \(now.link)")
             }
+            if let act = now.act {
+                Button {
+                    said = nil
+                    act.run()
+                } label: {
+                    Text(act.title).font(.subheadline.weight(.bold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .foregroundStyle(Theme.bg)
         .padding(.horizontal, 16)
         .background(Theme.ink, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .frame(maxWidth: 480)
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.bottom, 12 + lift)
         .onTapGesture { said = nil }
         .accessibilityIdentifier("said")
     }

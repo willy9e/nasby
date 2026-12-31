@@ -86,6 +86,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/(duplicates|duplicates/folders|similar|moves|suggestions|suggestions/groups|suggestions/history|rules|locked-pdfs|saved|review/views|storage/forecast)", _FULL),
     ("GET", r"/api/suggestions/\d+/rule", _FULL),
     ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
+    ("POST", r"/api/photos/marks", _FULL),                 # one's own favorites and archive: nobody else has them (marks.py)
     ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", _FULL),
     # an account's own things
     ("GET", r"/api/unpack/[^/]+", _ALL),                  # an unpacking it started: to anybody else it isn't there (archives.py)

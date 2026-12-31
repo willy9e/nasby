@@ -5,6 +5,16 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.47.0 - 2026-12-31
+
+### New
+- Favorites: press the heart on a photo or video, one by one or many at once, and Photos shows them by themselves. On the web, and in the iPhone, iPad and Mac apps.
+- Archive: photos you don't want to scroll past leave Photos, and stay in their folder, in albums and in Search. The archive is in Photos' menu, and from there they go back.
+- Both are each account's own: nobody else's Photos changes, and nobody sees what you marked. They stay with a photo when it's moved, renamed, or put back from the Trash.
+
+### Repaired
+- A photo that somebody else added to your album showed as an empty tile when you can't open its folder. Now it's there, as the album's picture too.
+
 ## 0.46.3 - 2026-12-31
 
 ### Changed

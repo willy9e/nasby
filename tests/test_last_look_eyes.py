@@ -170,7 +170,7 @@ def test_what_is_answered_for_a_programs_file_is_true(cl):
 def test_a_programs_file_comes_back_from_the_trash_as_scans_have_it(cl, how, monkeypatch):
     """Put back, it was listed until the next scan. But those that somebody did something with stay, and with all that's known of them."""
     from nasby import config, db, organize
-    names = ["old.dump", "edited.dump", "album.dump", "played.dump", "letter.txt"]
+    names = ["old.dump", "edited.dump", "album.dump", "played.dump", "marked.dump", "letter.txt"]
     monkeypatch.setattr(config, "APP_FILES", False)                     # Nasby listed them all, before it knew of programs' files
     _write(*(f"In/{n}" for n in names))
     _scan()
@@ -181,6 +181,7 @@ def test_a_programs_file_comes_back_from_the_trash_as_scans_have_it(cl, how, mon
         c.execute("INSERT INTO album_items (album_id, item_id) VALUES (%s, %s)", (a, ids["album.dump"]))
         p = c.execute("INSERT INTO playlists (name) VALUES ('P') RETURNING id").fetchone()["id"]
         c.execute("INSERT INTO playlist_items (playlist_id, item_id, pos) VALUES (%s, %s, 1)", (p, ids["played.dump"]))
+        c.execute("INSERT INTO photo_marks (item_id, who, favorite) VALUES (%s, 'owner', true)", (ids["marked.dump"],))
     monkeypatch.setattr(config, "APP_FILES", True)
     assert cl.post("/api/fs/trash", json={"item_ids": list(ids.values())}).json()["trashed"] == len(ids) and _listed() == []
     if how == "Undo":

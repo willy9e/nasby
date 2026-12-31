@@ -41,6 +41,9 @@ struct Shot: Identifiable, Hashable {
     /// Width ÷ height as it's shown, where the NAS says.
     var ratio: Double?
     var bytes: Int64?
+    /// This account's marks. Nil where the NAS doesn't say, and nothing is offered then.
+    var favorite: Bool?
+    var archived: Bool?
     /// On the NAS: the file itself, for its own page.
     var file: Item?
     /// In an album that somebody else shared: what it's played through, in place of `play`.
@@ -126,6 +129,8 @@ extension NasbyClient {
         s.liveFile = video ? nil : p.liveId
         s.ratio = p.ratio
         s.bytes = p.size
+        s.favorite = p.favorite
+        s.archived = p.archived
         s.file = file
         return s
     }
@@ -134,7 +139,8 @@ extension NasbyClient {
     /// `raw` is how many the NAS sent, before any was left out here.
     func shots(_ feed: PhotoFeed, month: String, after: String?) async throws -> (shots: [Shot], after: String?) {
         if feed.nas {
-            let p = try await nasPhotos(month: month, after: after, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude)
+            let p = try await nasPhotos(month: month, after: after, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude,
+                                        favorites: feed.favorites, archived: feed.archived)
             return (p.items.map { shot($0) }, p.after)
         }
         let p = try await photoTimeline(month: month, after: after, kind: feed.kind)
@@ -151,6 +157,8 @@ extension NasbyClient {
         s.sensitive = item.sensitive == true
         s.liveFile = video ? nil : item.liveId
         s.bytes = item.size
+        s.favorite = item.favorite
+        s.archived = item.archived
         s.file = item
         s.hasFileDay = true
         return s
@@ -168,7 +176,8 @@ extension NasbyClient {
     func shots(_ feed: PhotoFeed, page: Int = 1) async throws -> (shots: [Shot], next: Int?) {
         guard feed.nas || feed.immich else { return ([], nil) }
         if feed.nas {
-            let p = try await nasPhotos(page: page, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude)
+            let p = try await nasPhotos(page: page, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude,
+                                        favorites: feed.favorites, archived: feed.archived)
             return (p.items.map { shot($0) }, p.next)
         }
         let p = try await photoTimeline(page: page, kind: feed.kind)
@@ -184,6 +193,8 @@ extension NasbyClient {
 struct PhotosView: View {
     /// "videos" where it's opened on them, as the web app has an address for those.
     var starts: String?
+    /// The archive: the same page with what was archived, opened from Photos' menu.
+    var isArchive = false
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router: Router?
     /// The photos by month: all of them laid out, those near the screen here.
@@ -233,6 +244,10 @@ struct PhotosView: View {
     @State private var shown: Set<String> = []
     @State private var width: CGFloat = 0
     @State private var pushed: Item?
+    /// The archive, on its way to being opened.
+    @State private var archive: Pushed?
+    /// Marked while the viewer is open: what no longer belongs here goes when it's closed.
+    @State private var unsettled: Set<String> = []
     @AccountOption("photos.group") private var grouping: Grouping
     @AccountOption("photos.source") private var source: String
     @AccountOption("photos.sensitive") private var sensitive: SensitiveMode
@@ -262,7 +277,10 @@ struct PhotosView: View {
 
     private var config: ServerConfig? { session.config }
     /// Everything the timeline is asked for with. When any of it changes, the timeline starts over.
-    private var feed: PhotoFeed { PhotoFeed(config, kind: kind) }
+    private var feed: PhotoFeed { PhotoFeed(config, kind: kind, archived: isArchive) }
+    /// Favorites and the archive are of the NAS's own pictures.
+    private var marks: Bool { config?.marksPhotos == true && PhotoFeed(config).nas }
+    private var isFavorites: Bool { kind == "favorites" }
     private var immich: Bool { feed.immich }
     private var nas: Bool { feed.nas }
     private var mode: SensitiveMode { config?.sensitiveMode ?? .blur }
@@ -272,12 +290,15 @@ struct PhotosView: View {
     private var together: Bool { config?.mediaTabs != "separate" }
     /// The web's "kind": "photos", "videos", or "" for both, which is only on offer when they're together.
     private var kind: String {
-        let chosen = picked ?? starts ?? ""
+        // The archive is all there is in it
+        if isArchive { return "" }
+        var chosen = picked ?? starts ?? ""
+        if chosen == "favorites", !marks { chosen = "" }
         return chosen.isEmpty && !together ? "photos" : chosen
     }
     private var tile: PhotoTile.Size { .nearest(tileChoice) }
     private var showsLive: Bool { config?.showsLivePhotos ?? true }
-    private var canSearch: Bool { nas ? config?.pictures == true : immich }
+    private var canSearch: Bool { !isArchive && (nas ? config?.pictures == true : immich) }
     private var what: String { kind == "videos" ? "videos" : kind == "photos" ? "photos" : "photos and videos" }
     private var columns: [GridItem] { PhotoTile.columns(tile, in: width) }
     private var shownMonth: MonthSection? { timeline.sections.indices.contains(month) ? timeline.sections[month] : timeline.sections.first }
@@ -318,14 +339,17 @@ struct PhotosView: View {
             HStack(spacing: 12) {
                 monthName
                 #if os(iOS)
-                kindSwitch
+                if !isArchive { kindSwitch }
+                #else
+                // The sidebar has Videos; Favorites is what the page itself still has to offer
+                if !isArchive, marks { kindSwitch }
                 #endif
             }
         }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
         .shotDesk(deeds, $picks, of: onPage, heard)
-        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
+        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : isArchive ? "Archive" : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
         .toolbar {
             if picks.on {
                 PicksTools(picks: $picks, all: onPage.map(\.id))
@@ -350,15 +374,21 @@ struct PhotosView: View {
         .whenBack { Task { await readOn() } }
         .catchesUp { await catchUp() }
         .tryOut("viewer") { if let first = shots.first { viewing = Viewing(id: first.id, month: timeline.sections.first?.id ?? "") } }
-        .bareCover(item: $viewing, onDismiss: { if owed || searchOwed { Task { await catchUp() } } }) { v in
+        .bareCover(item: $viewing, onDismiss: {
+            sweep(unsettled)
+            unsettled = []
+            if owed || searchOwed { Task { await catchUp() } }
+        }) { v in
             PhotoViewer(shots: v.searching ? found ?? [] : viewed(from: v.month), start: v.id, mode: mode, shown: $shown, showsLive: showsLive,
                         onNearEnd: { if !v.searching { Task { await older(than: v.month) } } },
                         onNearStart: { if !v.searching { Task { await newer(than: v.month) } } },
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
-                        onNews: heardInViewer)
+                        onNews: heardInViewer,
+                        leaving: v.searching ? nil : !isArchive)
         }
         .opens($pushed) { Route.item($0) }
+        .opens($archive) { $0 }
     }
 
     // ---------------------------------------------------------------- the page
@@ -370,33 +400,41 @@ struct PhotosView: View {
                 Button("Select", systemImage: "checkmark.circle") { picks.start() }
                     .disabled(onPage.isEmpty)
             }
-            Picker("Group by", selection: $grouping) {
-                ForEach(Grouping.allCases) { Text($0.title).tag($0) }
+            if !isArchive, marks {
+                Section {
+                    Button("Archive", systemImage: "archivebox") { archive = Pushed { PhotosView(isArchive: true) } }
+                }
             }
-            .pickerStyle(.menu)
-            Picker("Tile size", selection: Binding(get: { tile }, set: { tileChoice = $0.rawValue })) {
-                ForEach(PhotoTile.Size.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            if immich || source == "immich" {
-                Picker("Show photos from", selection: $source) {
-                    Text("Immich, or the NAS's folders without it").tag("both")
-                    Text("Immich").tag("immich")
-                    Text("The NAS's own folders").tag("nas")
+            // The archive's menu has Select alone
+            if !isArchive {
+                Picker("Group by", selection: $grouping) {
+                    ForEach(Grouping.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.menu)
-            }
-            if config != nil {
-                let locked = config?.sensitiveIsLocked == true
-                Section {
-                    Picker("Photos with nudity or sexual content", selection: $sensitive) {
-                        ForEach(SensitiveMode.allCases) { Text($0.title).tag($0) }
+                Picker("Tile size", selection: Binding(get: { tile }, set: { tileChoice = $0.rawValue })) {
+                    ForEach(PhotoTile.Size.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                if immich || source == "immich" {
+                    Picker("Show photos from", selection: $source) {
+                        Text("Immich, or the NAS's folders without it").tag("both")
+                        Text("Immich").tag("immich")
+                        Text("The NAS's own folders").tag("nas")
                     }
                     .pickerStyle(.menu)
-                    .disabled(locked)
-                    Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("photos")) }
-                } header: {
-                    if locked { Text("\(session.whoRuns.atStart) set this for your account") }
+                }
+                if config != nil {
+                    let locked = config?.sensitiveIsLocked == true
+                    Section {
+                        Picker("Photos with nudity or sexual content", selection: $sensitive) {
+                            ForEach(SensitiveMode.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .disabled(locked)
+                        Button("More options…", systemImage: "slider.horizontal.3") { router?.push(.options("photos")) }
+                    } header: {
+                        if locked { Text("\(session.whoRuns.atStart) set this for your account") }
+                    }
                 }
             }
         } label: {
@@ -409,7 +447,11 @@ struct PhotosView: View {
     /// between All, Photos and Videos, as the NAS's owner set it up. Here they're one page either way, so the two tabs are the
     /// switch's two halves.
     private var kindSwitch: some View {
-        BarTabs(tabs: together ? ["", "photos", "videos"] : ["photos", "videos"], tab: Binding(get: { kind }, set: { picked = $0 })) {
+        var tabs = together ? ["", "photos", "videos"] : ["photos", "videos"]
+        // On a Mac the sidebar's two pages are its Photos and Videos
+        if ThisDevice.isMac { tabs = [starts ?? (together ? "" : "photos")] }
+        if marks { tabs.append("favorites") }
+        return BarTabs(tabs: tabs, tab: Binding(get: { kind }, set: { picked = $0 }), icon: { $0 == "favorites" ? "heart" : nil }) {
             $0.isEmpty ? "All" : $0.capitalized
         }
         .accessibilityIdentifier("photoKind")
@@ -418,12 +460,19 @@ struct PhotosView: View {
     /// The month being looked at, with how many it has.
     private var monthName: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if found == nil, let section = shownMonth {
-                Text(section.title).font(.headline).foregroundStyle(Theme.ink)
-                // Read a page at a time, what's here isn't all there is: no count then
-                if byMonth == true { Text(section.count.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit() }
+            if isArchive {
+                Text("Archive").font(.headline).foregroundStyle(Theme.ink)
+                if byMonth == true { Text(timeline.sections.reduce(0) { $0 + $1.count }.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit() }
+            } else if found == nil, let section = shownMonth {
+                // Beside a folded iPhone Duo's clock a whole month's name pushed the switch into the menu button
+                Text(Space.shared.isTight && !PageBarRoom.holds() ? section.shortTitle : section.title).font(.headline).foregroundStyle(Theme.ink)
+                    .accessibilityLabel(section.title)
+                // Read a page at a time, what's here isn't all there is: no count then. Nor, as on the web, among the favorites on a Mac
+                if byMonth == true, !(ThisDevice.isMac && isFavorites) {
+                    Text(section.count.formatted()).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                }
             } else {
-                Text(kind == "videos" ? "Videos" : "Photos").font(.headline).foregroundStyle(Theme.ink)
+                Text(kind == "videos" ? "Videos" : isFavorites ? "Favorites" : "Photos").font(.headline).foregroundStyle(Theme.ink)
             }
         }
         .lineLimit(1)
@@ -436,7 +485,14 @@ struct PhotosView: View {
 
     /// Above the pictures. It stays where it is while pictures are being picked, or they'd all move up under the finger.
     @ViewBuilder private var above: some View {
-        if nas, config?.me.runsIt == true { PictureSearchNote(pulls: pulls).disabled(picks.on) }
+        if nas, !isArchive, config?.me.runsIt == true { PictureSearchNote(pulls: pulls).disabled(picks.on) }
+        if isArchive, !timeline.sections.isEmpty {
+            Text("Kept out of Photos, for you only. They're still in their folders, albums and Search.")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 6)
+        }
     }
 
     private var scroll: some View {
@@ -563,6 +619,7 @@ struct PhotosView: View {
 
     private func cell(_ shot: Shot, searching: Bool = false, month: String = "", day: String? = nil, fills: Bool = false) -> some View {
         let veiled = isVeiled(shot), lives = shot.isLive && showsLive
+        let loved = shot.has(.favorite), boxed = searching && shot.has(.archived)
         return Button {
             if picks.on {
                 picks.tap(shot.id)
@@ -575,11 +632,11 @@ struct PhotosView: View {
         } label: {
             // The mark that it's picked goes where the one for a Live Photo is
             PhotoTile(url: shot.thumb, video: shot.isVideo, length: shot.length, live: lives && !picks.on, veiled: veiled, tapShows: !picks.on,
-                      fills: fills, day: picks.on && picks.ids.contains(shot.id) ? nil : day, keep: !shot.sensitive)
+                      fills: fills, day: picks.on && picks.ids.contains(shot.id) ? nil : day, keep: !shot.sensitive, favorite: loved, archived: boxed)
         }
         .buttonStyle(.plain)
         .pickable(picks, shot.id, away: ShotDeeds.isAway(shot, on: session.client))
-        .accessibilityLabel(PhotoTile.spoken(video: shot.isVideo, length: shot.length, live: lives, veiled: veiled, shot.taken?.asMoment))
+        .accessibilityLabel(PhotoTile.spoken(video: shot.isVideo, length: shot.length, live: lives, veiled: veiled, favorite: loved, archived: boxed, shot.taken?.asMoment))
         .accessibilityHint(veiled && !picks.on ? "Shows it" : "")
         .heldForMenu(shot, veiled: veiled, $picks, deeds, session, open: { pushed = $0 }, tell: heard)
     }
@@ -603,6 +660,10 @@ struct PhotosView: View {
                 Button("Show the NAS's own folders") { source = "nas" }.buttonStyle(.quiet)
                 if config?.me.runsIt == true { TextLink("Connect Immich", to: .setting("immich")) }
             }
+        } else if isArchive {
+            EmptyNote(icon: "archivebox", title: "The archive is empty", text: "Photos you archive leave the timeline and wait here.")
+        } else if isFavorites {
+            EmptyNote(icon: "heart", title: "No favorites yet", text: "Open a photo and \(ThisDevice.isMac ? "press" : "tap") the heart.")
         } else if nas {
             EmptyNote(icon: "photo.on.rectangle", title: "No \(what) found", text: "Pictures and videos in the NAS's folders show up here.")
         } else {
@@ -619,7 +680,10 @@ struct PhotosView: View {
 
     private func counts(_ c: NasbyClient, _ feed: PhotoFeed) async throws -> PhotoMonths? {
         guard feed.nas || feed.immich else { return nil }
-        let got = try await deeds.latest { try await c.photoMonths(nas: feed.nas, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude) }
+        let got = try await deeds.latest {
+            try await c.photoMonths(nas: feed.nas, kind: feed.kind, screenshots: feed.screenshots, exclude: feed.exclude,
+                                    favorites: feed.favorites, archived: feed.archived)
+        }
         if let e = got?.error, got?.months.isEmpty == true { throw APIError.server(status: 502, message: e) }
         return got
     }
@@ -846,6 +910,7 @@ struct PhotosView: View {
         wanted = [:]
         seen = []
         shown = []
+        unsettled = []
         next = 1
         // With nothing loaded, the end is on the screen. Said here, and not left to the scrolling
         // to report: that tells of a change, and to a page just made nothing has changed yet.
@@ -879,7 +944,10 @@ struct PhotosView: View {
         }
         do {
             let (hits, note) = try await deeds.latest { () -> ([Shot], String?) in
-                if nas { return (try await c.pictureSearch(asked, kind: kind).items.map { c.shot($0) }, nil) }
+                if nas {
+                    let items = try await c.pictureSearch(asked, kind: feed.kind).items.map { c.shot($0) }
+                    return (feed.favorites ? items.filter { $0.has(.favorite) } : items, nil)
+                }
                 let r = try await c.photoSearch(asked, kind: kind), screenshots = feed.screenshots
                 return (r.results.filter { screenshots || !Shot.isScreenshot($0.name) }.map { c.shot($0) }, r.error)
             }
@@ -941,8 +1009,43 @@ struct PhotosView: View {
                 searchOwed = found != nil
                 await catchUp()
             }
+        case .favorite(let on):
+            change(news.ids) { $0.favorite = on }
+            marked(news.ids, comesBack: on && isFavorites)
+        case .archived(let on):
+            change(news.ids) { $0.archived = on }
+            marked(news.ids, comesBack: on == isArchive)
         case .gone, .changed, .cover: break
         }
+    }
+
+    /// What was marked may belong here no more, or again. Nothing goes from under the open viewer; one that
+    /// was undone after it had gone is read back from the NAS.
+    private func marked(_ ids: Set<String>, comesBack: Bool) {
+        let back = comesBack && !ids.isSubset(of: Set(shots.map(\.id)))
+        if viewing == nil {
+            sweep(ids)
+            if back { Task { await renew() } }
+        } else {
+            unsettled.formUnion(ids)
+            if back { owed = true }
+        }
+    }
+
+    /// Takes from the page what its marks say isn't of it any more.
+    private func sweep(_ ids: Set<String>) {
+        let out = Set(shots.filter { ids.contains($0.id) && !Self.belongs($0, archive: isArchive, favorites: isFavorites) }.map(\.id))
+        let unloved = isFavorites ? Set((found ?? []).filter { ids.contains($0.id) && !$0.has(.favorite) }.map(\.id)) : []
+        guard !out.isEmpty || !unloved.isEmpty else { return }
+        withAnimation(.easeOut(duration: 0.2)) {
+            if !out.isEmpty { timeline.drop(out) }
+            found?.removeAll { unloved.contains($0.id) }
+        }
+    }
+
+    /// Whether the timeline, the favorites or the archive has this one.
+    nonisolated static func belongs(_ shot: Shot, archive: Bool, favorites: Bool) -> Bool {
+        shot.has(.archived) == archive && (!favorites || shot.has(.favorite))
     }
 
     /// The same from the viewer. When it closes, with the last picture it had, what was done with that is
@@ -950,7 +1053,8 @@ struct PhotosView: View {
     private func heardInViewer(_ news: ShotDeeds.News) {
         if news.closes {
             viewing = nil
-            deeds.said = news.said
+            // Its Undo must be this page's: the viewer's goes with it
+            if let done = news.marked { deeds.say(done, with: session, heard) } else { deeds.said = news.said }
         }
         heard(news)
     }
@@ -1021,6 +1125,10 @@ struct PhotoViewer: View {
     var album: AlbumPage.Info?
     /// Told what became of a picture that something was done with here. Without it nothing can be.
     var onNews: ShotDeeds.Teller?
+    /// What being archived has to be for a picture to leave this page: see `ShotDeeds.News.isGone`.
+    var leaving: Bool?
+    /// Those that left the page while this was open: the page lets go of them when it's closed.
+    @State private var away: Set<String> = []
     @State private var deeds = ShotDeeds()
     @State private var live = LivePlayer()
     @State private var at: String?
@@ -1034,7 +1142,10 @@ struct PhotoViewer: View {
     /// The picture that's zoomed into, if one is.
     @State private var zoomed: String?
 
-    private var shot: Shot? { shots.first { $0.id == at } }
+    /// What's swiped through.
+    private var pages: [Shot] { away.isEmpty ? shots : shots.filter { !away.contains($0.id) } }
+    private var shot: Shot? { pages.first { $0.id == at } }
+    private func hasHeart(_ shot: Shot) -> Bool { onNews != nil && shot.markable(on: session.config) }
 
     private func isVeiled(_ shot: Shot) -> Bool { mode.veils(shot.sensitive, tapped: shown.contains(shot.id)) }
     /// Where the clip of a Live Photo is, for an account that wants them to move.
@@ -1043,10 +1154,10 @@ struct PhotoViewer: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            ScrollViewReader { pages in
+            ScrollViewReader { reader in
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
-                        ForEach(shots) { shot in
+                        ForEach(pages) { shot in
                             ZoomablePhoto(shot: shot, veiled: isVeiled(shot), live: live,
                                           onHold: liveClip(shot) == nil ? nil : { held in if held { move(shot, aloud: true) } else { live.rest() } },
                                           onTap: { withAnimation { chrome.toggle() } },
@@ -1070,12 +1181,12 @@ struct PhotoViewer: View {
                 .onScrollPhaseChange { _, phase in
                     if phase == .idle, let at { settled = at }
                 }
-                .onChange(of: shots.map(\.id)) { was, now in
+                .onChange(of: pages.map(\.id)) { was, now in
                     // Some have gone from among them, or newer ones have come in before: the pages have moved, so
                     // stay with the one that's there
                     guard let here = settled, was.firstIndex(of: here) != now.firstIndex(of: here) else { return }
                     Task {
-                        pages.scrollTo(here, anchor: .leading)
+                        reader.scrollTo(here, anchor: .leading)
                         at = here
                     }
                 }
@@ -1085,7 +1196,7 @@ struct PhotoViewer: View {
                     // the one that was showing.
                     guard let here = settled else { return }
                     Task {
-                        pages.scrollTo(here, anchor: .leading)
+                        reader.scrollTo(here, anchor: .leading)
                         at = here
                     }
                 }
@@ -1108,6 +1219,10 @@ struct PhotoViewer: View {
                         .layoutPriority(1)
                     }
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        // As on the web, first of the buttons
+                        if let shot, hasHeart(shot) { heart(shot) }
+                        #endif
                         if let shot, onNews != nil { menu(shot) }
                         Button { details = true } label: { Self.mark("info") }
                             .accessibilityLabel("Details")
@@ -1121,7 +1236,19 @@ struct PhotoViewer: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
-                if chrome, let shot, !isVeiled(shot) { foot(shot) }
+                if chrome, let shot {
+                    #if os(iOS)
+                    ZStack(alignment: .bottomTrailing) {
+                        Group {
+                            if !isVeiled(shot) { foot(shot).padding(.horizontal, hasHeart(shot) ? 56 : 0) }
+                        }
+                        .frame(maxWidth: .infinity)
+                        if hasHeart(shot) { heart(shot).padding(.trailing).padding(.bottom, 8) }
+                    }
+                    #else
+                    if !isVeiled(shot) { foot(shot) }
+                    #endif
+                }
                 // The way to stop it stays when the rest is tapped away
                 if deeds.work.busy { OneByOneStrip(work: deeds.work).transition(.opacity) }
             }
@@ -1130,11 +1257,14 @@ struct PhotoViewer: View {
         // The pictures are on black whatever the app's look, so what's drawn over them is the dark kind
         .environment(\.colorScheme, .dark)
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
-        .shotAsks(deeds, heard)
+        .shotAsks(deeds, lift: ThisDevice.isMac ? 0 : 64, heard)
         .problem($live.problem)
         .statusBarHidden(!chrome)
         #if os(macOS)
-        .modifier(MacViewerKeys(step: step, close: { dismiss() }))
+        .modifier(MacViewerKeys(step: step, close: { dismiss() }, mark: { mark in
+            guard let shot, hasHeart(shot) else { return }
+            deeds.set(mark, !shot.has(mark), of: [shot], say: .one, with: session, heard)
+        }))
         #endif
         .onAppear {
             if at == nil {
@@ -1144,9 +1274,9 @@ struct PhotoViewer: View {
         }
         .onChange(of: at) {
             if live.on != at { live.leave() }
-            guard let at, let i = shots.firstIndex(where: { $0.id == at }) else { return }
-            onArrive(shots[i])
-            if i >= shots.count - 6 { onNearEnd() }
+            guard let at, let i = pages.firstIndex(where: { $0.id == at }) else { return }
+            onArrive(pages[i])
+            if i >= pages.count - 6 { onNearEnd() }
             if i < 6 { onNearStart() }
         }
         .task(id: landing) { await land() }
@@ -1160,15 +1290,26 @@ struct PhotoViewer: View {
 
     #if os(macOS)
     private func step(_ by: Int) {
-        guard let i = shots.firstIndex(where: { $0.id == at }), shots.indices.contains(i + by) else { return }
-        withAnimation(reduceMotion ? nil : .snappy) { at = shots[i + by].id }
-        settled = shots[i + by].id
+        guard let i = pages.firstIndex(where: { $0.id == at }), pages.indices.contains(i + by) else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { at = pages[i + by].id }
+        settled = pages[i + by].id
     }
     #endif
 
     /// One of the round marks over the picture.
     private static func mark(_ icon: String) -> some View {
         Image(systemName: icon).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+    }
+
+    private func heart(_ shot: Shot) -> some View {
+        let loved = shot.has(.favorite)
+        return Button {
+            deeds.set(.favorite, !loved, of: [shot], say: .nothing, with: session, heard)
+        } label: {
+            Self.mark(loved ? "heart.fill" : "heart")
+        }
+        .accessibilityLabel(loved ? "Not a favorite" : "Favorite")
+        .accessibilityIdentifier("photoFavorite")
     }
 
     /// What can be done with the picture that's open.
@@ -1186,8 +1327,17 @@ struct PhotoViewer: View {
 
     private func heard(_ news: ShotDeeds.News) {
         var news = news
-        if news.isGone(mode), let here = at, news.ids.contains(here) {
-            if let next = Self.next(after: here, in: shots.map(\.id), without: news.ids) {
+        // Undone: it's among them again, and on the screen
+        if case .archived(let on) = news.what, on != leaving, !away.isDisjoint(with: news.ids) {
+            let back = shots.first { news.ids.contains($0.id) && away.contains($0.id) }?.id
+            away.subtract(news.ids)
+            if let back { (at, settled) = (back, back) }
+        }
+        let gone = news.isGone(mode, leaving: leaving)
+        // An archived one is still in the page's list while this is open
+        defer { if gone, case .archived = news.what, !news.closes { away.formUnion(news.ids) } }
+        if gone, let here = at, news.ids.contains(here) {
+            if let next = Self.next(after: here, in: pages.map(\.id), without: news.ids) {
                 at = next
                 settled = next
             } else {
@@ -1217,14 +1367,14 @@ struct PhotoViewer: View {
     }
 
     private var landing: Landing {
-        let shot = shots.first { $0.id == settled }
+        let shot = pages.first { $0.id == settled }
         return Landing(on: shot?.id, live: shot?.isLive == true, veiled: shot.map(isVeiled) ?? true)
     }
 
     /// A Live Photo that's come to moves once, quietly, as on the web: but not for someone who wants less of
     /// that, nor while the iPhone is saving its battery.
     private func land() async {
-        guard let shot = shots.first(where: { $0.id == settled }), let client = session.client else { return }
+        guard let shot = pages.first(where: { $0.id == settled }), let client = session.client else { return }
         async let known: Void = live.learn(shot, from: client)
         guard showsLive, !isVeiled(shot) else { return await known }
         // Swiping on from picture to picture fetches no clips

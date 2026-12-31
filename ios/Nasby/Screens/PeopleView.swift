@@ -344,11 +344,12 @@ struct PersonView: View {
                 viewing = Viewing(id: key)
             }
         } label: {
-            PhotoTile(url: session.client?.thumbURL(photo.id, changed: photo.mtime), video: photo.kind == "video", veiled: veiled, tapShows: !picks.on)
+            PhotoTile(url: session.client?.thumbURL(photo.id, changed: photo.mtime), video: photo.kind == "video", veiled: veiled, tapShows: !picks.on,
+                      favorite: photo.favorite == true)
         }
         .buttonStyle(.plain)
         .pickable(picks, key, away: shot.map { ShotDeeds.isAway($0, on: session.client) } ?? false)
-        .accessibilityLabel(veiled ? "Sensitive, blurred" : photo.name)
+        .accessibilityLabel((veiled ? "Sensitive, blurred" : photo.name) + (photo.favorite == true ? ", favorite" : ""))
         .accessibilityHint(veiled && !picks.on ? "Shows it" : "")
         .heldForMenu(shot, veiled: veiled, $picks, deeds, session, open: { pushed = $0 }, tell: heard) {
             if session.mayEverywhere(.organize) {
@@ -369,6 +370,8 @@ struct PersonView: View {
     private func shot(of photo: PersonPage.Picture) -> Shot? {
         guard var shot = session.client?.shot(Item(id: photo.id, path: photo.path, name: photo.name, kind: photo.kind, mtime: photo.mtime)) else { return nil }
         shot.sensitive = photo.sensitive == true
+        shot.favorite = photo.favorite
+        shot.archived = photo.archived
         return shot
     }
 
@@ -505,6 +508,10 @@ struct PersonView: View {
             shown.subtract(news.ids)
             for i in now.photos.indices where these.contains(now.photos[i].id) { now.photos[i].sensitive = on }
         }
+        for i in now.photos.indices where these.contains(now.photos[i].id) {
+            if case .favorite(let on) = news.what { now.photos[i].favorite = on }
+            if case .archived(let on) = news.what { now.photos[i].archived = on }
+        }
         if news.isGone(mode) {
             now.photos.removeAll { these.contains($0.id) }
             now.total = max(0, now.total - these.count)
@@ -521,7 +528,7 @@ struct PersonView: View {
     private func heardInViewer(_ news: ShotDeeds.News) {
         if news.closes {
             viewing = nil
-            deeds.said = news.said
+            if let done = news.marked { deeds.say(done, with: session, heard) } else { deeds.said = news.said }
         }
         heard(news)
     }

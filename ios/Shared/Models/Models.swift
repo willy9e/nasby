@@ -101,6 +101,8 @@ struct ServerConfig: Codable, Sendable {
     var drives: [String]?
     /// The NAS sends notifications to phones. Older ones don't say.
     var push: Bool?
+    /// The NAS keeps favorites and an archive of Photos, each account's own. Older ones don't say.
+    var photoMarks: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String
@@ -167,6 +169,9 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     var year: TextOrNumber?
     var genre: String?
     var duration: Double?
+    /// This account's own marks on a photo or video, where the NAS says them.
+    var favorite: Bool?
+    var archived: Bool?
 
     /// The folder the file is in ("" at the top).
     var folder: String { path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : "" }
@@ -416,6 +421,8 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable {
     /// Width ÷ height as it's shown, and a video's length ("0:34").
     var ratio: Double?
     var length: String?
+    var favorite: Bool?
+    var archived: Bool?
 }
 
 extension NasPhoto {
@@ -426,7 +433,8 @@ extension NasPhoto {
                       path: c.decode(String.self, forKey: .path), size: c.decodeIfPresent(Int64.self, forKey: .size),
                       taken: try? c.decodeIfPresent(Date.self, forKey: .taken), sensitive: c.decodeIfPresent(Bool.self, forKey: .sensitive),
                       liveId: c.decodeIfPresent(Int.self, forKey: .liveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
-                      length: c.decodeIfPresent(String.self, forKey: .length))
+                      length: c.decodeIfPresent(String.self, forKey: .length), favorite: c.decodeIfPresent(Bool.self, forKey: .favorite),
+                      archived: c.decodeIfPresent(Bool.self, forKey: .archived))
     }
 }
 

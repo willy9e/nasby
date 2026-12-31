@@ -268,7 +268,7 @@ struct MapView: View {
         // Which of them went isn't known
         case .partly, .unsure: Task { await load() }
         // Nothing a map shows: it needn't be made again
-        case .changed, .cover: break
+        case .changed, .cover, .favorite, .archived: break
         case .gone, .marked, .moved:
             lately.hear(news)
             if let before = places.value { places = .here(Places(before.all.after(news, mode), trouble: before.trouble)) }

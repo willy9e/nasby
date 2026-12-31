@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from PIL import Image
 
-from .. import accounts, extract, media_text, memo, prefs, thumbs
+from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
 from ..connectors import immich
 from .common import LIVE_STILL, MEDIA, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_said, _taken_sql, conn
 
@@ -211,7 +211,7 @@ def _left_out(sent: str) -> list[str]:
     return mine if sent == ",".join(mine) else _csv(sent, names=True)
 
 
-def _nas_where(kind: str, screenshots: int, exclude: str) -> tuple[str, list[Any]]:
+def _nas_where(kind: str, screenshots: int, exclude: str, favorites: int = 0, archived: int = 0) -> tuple[str, list[Any]]:
     """Which of the NAS's photos and videos this account's Photos shows. The months count with the same."""
     from .. import sensitive
     where = [{"videos": "kind = 'video'", "photos": "kind = 'image'"}.get(kind, MEDIA), "path NOT LIKE '\\_to\\_delete/%%'"]
@@ -222,8 +222,9 @@ def _nas_where(kind: str, screenshots: int, exclude: str) -> tuple[str, list[Any
     for f in _left_out(exclude)[:50]:
         where.append("path NOT LIKE %s")
         params.append(_like_prefix(f.strip("/")))
+    mine, mp = marks.where(bool(favorites), bool(archived))
     sc, sp = accounts.scope_sql()
-    return " AND ".join(where) + sc + sensitive.sql(), [*params, *sp]
+    return " AND ".join([*where, mine]) + sc + sensitive.sql(), [*params, *mp, *sp]
 
 
 AFTER = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?|-)~(\d{1,18})")
@@ -263,18 +264,19 @@ def _details(c, rows: list[dict[str, Any]]) -> None:
 
 
 @router.get("/api/photos/nas/months")
-def nas_months(kind: str = "", screenshots: int = 1, exclude: str = ""):
+def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0):
     """How many photos and videos the NAS's own Photos has in each month, newest first: what a page of them is laid out by
-    before they're there, and jumps through. A Live Photo is one."""
-    where, params = _nas_where(kind, screenshots, exclude)
+    before they're there, and jumps through. A Live Photo is one. `favorites` and `archived` as in nas_timeline."""
+    where, params = _nas_where(kind, screenshots, exclude, favorites, archived)
 
     def count(c) -> list[dict[str, Any]]:
         # From one month there are photos in to the next, each found through the index by date. To work out every photo's month
-        # took seconds. Those short videos of Live Photos that the timeline leaves out are found in one go (as _live_halves
+        # took seconds, but favorites and the archive are few: from month to month everything between them was passed over. Those short videos of Live Photos that the timeline leaves out are found in one go (as _live_halves
         # finds them, for a page), and counted off.
         taken = _taken_sql()
         # A file name's own ending is cut off by its length: both have one, of four letters and the dot
-        rows = c.execute(f"""
+        rows = c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items WHERE {where} AND {taken} IS NOT NULL
+                             GROUP BY 1 ORDER BY 1 DESC""", params).fetchall() if favorites or archived else c.execute(f"""
             WITH RECURSIVE months AS (
                 (SELECT date_trunc('month', {taken}) AS m FROM items WHERE {where} AND {taken} IS NOT NULL ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT 1)
                 UNION ALL
@@ -303,20 +305,21 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = ""):
 
     with conn() as c, c.transaction():
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        return {"months": memo.get(c, ("photo-months", where, tuple(map(str, params))), lambda: count(c), stale=20, own=True)}
+        return {"months": memo.get(c, ("photo-months", where, tuple(map(str, params)), marks.version(c)), lambda: count(c), stale=20, own=True)}
 
 
 @router.get("/api/photos/nas")
-def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = "",
+def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0,
                  month: str = Query("", pattern=f"{MONTH}|^$"), after: str = Query("", max_length=60)):
     """Photos and videos on the NAS itself, newest first by when they were taken: for Photos without
     Immich, or when its options say to show the NAS's own. A Live Photo is one thing here, as in Immich:
-    the photo, which carries its short video's id.
+    the photo, which carries its short video's id. What this account archived is left out, or with `archived` it's all there
+    is; `favorites` keeps to those.
 
     Asked for by month, it answers with that month's alone, up to IN_A_MONTH of them, and `after`: what to send along for the
     rest. That says where the last one stood and not how many came before, so what's added or goes meanwhile moves nothing."""
     size, (ahead, far) = (IN_A_MONTH, (IN_A_MONTH * 2, IN_A_MONTH * 48)) if month else (120, NAS_READS)
-    where, params = _nas_where(kind, screenshots, exclude)
+    where, params = _nas_where(kind, screenshots, exclude, favorites, archived)
     taken = _taken_sql()
     if month:
         since, to = _month(month)
@@ -368,6 +371,7 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
             stood = c.execute(f"SELECT {taken} AS t FROM items WHERE id = %s", (last["id"],)).fetchone()["t"]
             rest = f"{stood.isoformat() if stood else '-'}~{last['id']}"
         _details(c, items)
+        marks.put(c, items)
     if month:
         return {"items": items, "next": None, "after": rest}
     return {"items": items, "next": page if more else None}

@@ -40,6 +40,8 @@ struct PersonPage: Decodable, Sendable {
         var sensitive: Bool?
         /// Which of the faces in it is theirs.
         var face: Int
+        var favorite: Bool?
+        var archived: Bool?
     }
 
     var person: Person

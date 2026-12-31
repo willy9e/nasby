@@ -38,6 +38,9 @@ struct PhotoTile: View {
     var day: String?
     /// Whether the picture is kept between starts (true), mustn't be any more (false), or neither.
     var keep: Bool?
+    var favorite = false
+    /// In what a search found: it's in the archive.
+    var archived = false
     @State private var fetched: Fetched?
     @State private var missing = false
 
@@ -77,7 +80,8 @@ struct PhotoTile: View {
                 Color.clear
                     .overlay { if veiled, picture != nil { veil } }
                     .overlay(alignment: .topLeading) { if live, !veiled { LiveMark() } }
-                    .overlay(alignment: day == nil ? .bottomTrailing : .topTrailing) { if video { videoMark } }
+                    .overlay(alignment: .bottomTrailing) { if video, day == nil { videoMark } }
+                    .overlay(alignment: .topTrailing) { topMarks }
                     .overlay(alignment: .bottomLeading) { if let day, !veiled { dayMark(day) } }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
@@ -125,6 +129,26 @@ struct PhotoTile: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .top, endPoint: .bottom))
             .allowsHitTesting(false)
+    }
+
+    /// Top right: that it's a favorite or archived, and, where the date stands at the foot, a video's length.
+    private var topMarks: some View {
+        HStack(spacing: 0) {
+            if video, day != nil { videoMark }
+            if favorite || archived {
+                HStack(spacing: 5) {
+                    if archived { Image(systemName: "archivebox") }
+                    if favorite { Image(systemName: "heart.fill") }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+                .padding(.vertical, 7)
+                .padding(.trailing, 6)
+                .padding(.leading, video && day != nil ? -1 : 6)
+                .allowsHitTesting(false)
+            }
+        }
     }
 
     private var videoMark: some View {
@@ -269,9 +293,10 @@ struct PictureSearchNote: View {
 extension PhotoTile {
     /// What's drawn on a tile, for VoiceOver to say: that it's blurred, what it is and how long a
     /// video runs. `rest` is what else there is to tell it by: when it was taken, or its name.
-    nonisolated static func spoken(video: Bool, length: String? = nil, live: Bool = false, veiled: Bool, _ rest: String?) -> String {
+    nonisolated static func spoken(video: Bool, length: String? = nil, live: Bool = false, veiled: Bool, favorite: Bool = false,
+                                   archived: Bool = false, _ rest: String?) -> String {
         [veiled ? "Sensitive, blurred" : nil, video ? "Video" : live && !veiled ? "Live Photo" : "Photo",
-         video ? inWords(length) : nil, rest].compactMap { $0 }.joined(separator: ", ")
+         video ? inWords(length) : nil, rest, favorite ? "favorite" : nil, archived ? "archived" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// A video's length as it's said and not as it's written: "1 minute, 5 seconds" for "1:05".
@@ -369,10 +394,10 @@ struct AlbumCover: View {
                   icon: album.smart ? "magnifyingglass" : "rectangle.stack", corner: corner)
     }
 
-    /// An album's own is this account's file. One that was shared is asked for through the album,
-    /// which is the permission: the file may be in a folder this account can't open.
+    /// Asked for through the album, which is the permission: also in one's own album the file may be
+    /// in a folder this account can't open, added by somebody else.
     private var url: URL? {
         guard let client = session.client, let cover = album.cover else { return nil }
-        return album.mine ? client.thumbURL(cover) : client.albumThumbURL(album.id, item: cover)
+        return client.albumThumbURL(album.id, item: cover)
     }
 }

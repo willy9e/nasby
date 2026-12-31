@@ -92,6 +92,24 @@ export function toast(msg: string, ms?: number) {
   setTimeout(() => t.remove(), ms === undefined ? UI.toast : Math.max(ms, msg.length * 60));
 }
 
+/** A line with a way back */
+export function undoToast(msg: string, undo: () => Promise<unknown>, failed = (e: unknown) => `Couldn't undo: ${errText(e)}`) {
+  for (const old of document.querySelectorAll(".vwsay, .toast.undo")) old.remove();
+  const t = document.createElement("div"); t.className = document.documentElement.classList.contains("viewing") ? "vwsay" : "toast undo"; t.setAttribute("role", "status");
+  t.innerHTML = `<span>${esc(msg)}</span><button type="button">Undo</button>`;
+  const b = t.querySelector("button")!;
+  b.onclick = () => { b.disabled = true; undo().then(() => t.remove(), e => { t.remove(); toast(failed(e), 6000); }); };
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 10_000);
+}
+
+const PATIENCE = 30_000;
+/** Nothing just hangs: a NAS that hasn't answered in half a minute is said to be that */
+export function within<T>(asked: Promise<T>): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([asked, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("The NAS didn't answer in time")), PATIENCE); })]).finally(() => clearTimeout(t));
+}
+
 /** Put text on the clipboard. Browsers only offer their clipboard on https (or localhost); over plain http, as
  *  on most home networks, the older way through a hidden text box works, and failing that the text is shown to copy by hand. */
 export async function copyText(text: string, said = "Copied"): Promise<boolean> {
@@ -115,6 +133,9 @@ export async function guard<T>(fn: () => T | Promise<T>): Promise<T | undefined>
 }
 
 export const ICONS: Record<string, string> = {
+  heart: '<path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.5c0 6.2-8.5 11.1-8.5 11.1z"/>',
+  archive: '<path d="M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8M3 4h18v4H3zM10 12h4"/>',
+  unarchive: '<path d="M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8M3 4h18v4H3zM12 17v-6M9.5 13.2 12 10.7l2.5 2.5"/>',
   bank: '<path d="M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
