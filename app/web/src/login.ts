@@ -146,13 +146,13 @@ const keep = (h: string) => { try { if (h) sessionStorage.setItem(KEPT, h); else
 
   // An app asked to be let in, and the other service has said who it is: nobody gets in before a yes here
   const no = el<HTMLButtonElement>("appno");
-  /** The NAS turned the question down: the ordinary sign-in page, saying why */
+  /** The NAS turned the question down. Signing in on this page would let nobody into the app, so there's no way in here */
   const unask = (why: string) => {
-    history.replaceState(null, "", "/login" + back);
-    if (why === "off") st.service = null;          // its button was drawn before it was turned off
-    for (const id of ["appask", "appno"]) el(id).hidden = true;
-    go.hidden = false; go.disabled = false; go.onclick = null; go.textContent = "Sign in";
-    el("signin").hidden = false; ways(); say(cameBackSaying(why, service)); field("pw").focus();
+    for (const id of ["go", "appno"]) el(id).hidden = true;
+    el("appq").textContent = "Go back to the app and start again.";
+    el("appwhy").textContent = why === "off" ? "Signing in with another service is off. Your password works as always."
+      : "This question can't be answered any more.";
+    el("appask").hidden = false;
   };
   async function answer(allow: boolean, id: string) {
     say(""); go.disabled = true; no.disabled = true;           // once: the NAS takes one answer
@@ -192,7 +192,7 @@ const keep = (h: string) => { try { if (h) sessionStorage.setItem(KEPT, h); else
     go.onclick = e => { e.preventDefault(); void answer(true, q.id); };
   }
 
-  // The question stands in place of the form. What follows still has to run: a question the NAS turns down leaves the form
+  // The question stands in place of the form
   if (asking) void askForApp(); else el(creating ? "create" : "signin").hidden = false;
   if (asking) { /* nothing to focus */ }
   else if (creating) { go.textContent = "Create account and continue"; document.title = "Create your account · Nasby"; suggestName(field("on"), field("ol")); field("on").focus(); }
