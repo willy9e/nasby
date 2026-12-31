@@ -87,6 +87,15 @@ function fillBar(d: Tasks) {
 }
 
 const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
+const share = (v: number) => v === 100 ? "the whole processor" : `${v}% of the processor`;
+/** The memory in the size people know: the system's own figure is a little under it. */
+const usualGB = (bytes: number) => [1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 20, 24, 32, 40, 48, 64, 96, 128, 192, 256, 512].find(gb => gb >= bytes / 2 ** 30) ?? Math.ceil(bytes / 2 ** 30);
+/** The line under "May use": what Automatic made of this NAS, or what it would. */
+function automaticHTML(d: Tasks) {
+  const c = d.control, nas = `this NAS, ${d.cores} ${d.cores === 1 ? "core" : "cores"}${d.mem_total ? ` and ${usualGB(d.mem_total)} GB` : ""}`;
+  return `<div class="small muted tcown">${c.cpu_auto ? `Set for ${nas}: reads ${c.files === 1 ? "one file at a time" : `${c.files} files at once`}.`
+    : `You chose ${share(c.cpu)}. For ${nas}, Nasby would take ${share(c.cpu_fit)}. <button data-act="taskAuto">Use Automatic</button>`}</div>`;
+}
 function controlHTML(d: Tasks) {
   const c = d.control, hrs = (v: number, id: string) => `<select id="${id}" aria-label="Hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? "selected" : ""}>${hour(h)}</option>`).join("")}</select>`;
   const until = c.paused_until && c.paused_until * 1000 < Date.now() + 30 * 864e5 ? ` until ${fmtDateTime(new Date(c.paused_until * 1000))}` : "";
@@ -95,7 +104,8 @@ function controlHTML(d: Tasks) {
     : `<div class="row wrap"><span class="grow">Background work</span><button class="sm" data-act="taskPause" data-v="60">Pause for an hour</button><button class="sm" data-act="taskPause" data-v="morning">Until morning</button><button class="sm" data-act="taskPause" data-v="on">Until I say</button></div>`}
     <div class="row wrap tctl2"><label>Runs <select id="tcNight"><option value="">at any hour</option><option value="1" ${c.night_all ? "selected" : ""}>only at night</option></select></label>
       <label>Night is ${hrs(c.night[0], "tcA")} to ${hrs(c.night[1], "tcB")}</label>
-      <label>May use <select id="tcCpu">${[25, 50, 75, 100].map(v => `<option value="${v}" ${v === c.cpu ? "selected" : ""}>${v === 100 ? "the whole processor" : `${v}% of the processor`}</option>`).join("")}</select></label></div></div>`;
+      <label>May use <select id="tcCpu"><option value="auto" ${c.cpu_auto ? "selected" : ""}>Automatic: ${share(c.cpu_fit)}</option>${[25, 50, 75, 100].map(v => `<option value="${v}" ${!c.cpu_auto && v === c.cpu ? "selected" : ""}>${share(v)}</option>`).join("")}</select></label></div>
+    ${automaticHTML(d)}</div>`;
 }
 const control = (b: Record<string, unknown>) => guard(async () => { await api("/api/tasks/control", { method: "PUT", body: b }); await viewTasks(); });
 
@@ -124,7 +134,7 @@ export async function viewTasks() {
   $$<HTMLSelectElement>(".tmode").forEach(x => { x.onchange = () => control({ jobs: { [x.dataset.job ?? ""]: x.value } }); });
   $<HTMLSelectElement>("#tcNight").onchange = e => control({ night_all: !!(e.target as HTMLSelectElement).value });
   $("#tcA").onchange = $("#tcB").onchange = () => control({ night: [Number($<HTMLSelectElement>("#tcA").value), Number($<HTMLSelectElement>("#tcB").value)] });
-  $<HTMLSelectElement>("#tcCpu").onchange = e => control({ cpu: Number((e.target as HTMLSelectElement).value) });
+  $<HTMLSelectElement>("#tcCpu").onchange = e => { const v = (e.target as HTMLSelectElement).value; control({ cpu: v === "auto" ? v : Number(v) }); };
   clearTimeout(timer);
   const again = () => { if (parseHash().route !== "tasks") return; if (document.hidden || document.activeElement?.tagName === "SELECT") { timer = setTimeout(again, 4000); return; } viewTasks().catch(() => { timer = setTimeout(again, 15000); }); };
   timer = setTimeout(again, 4000);
@@ -132,6 +142,7 @@ export async function viewTasks() {
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 export const actions = {
+  taskAuto: () => control({ cpu: "auto" }),
   taskPause: el => control({ pause: /^\d+$/.test(el.dataset.v ?? "") ? Number(el.dataset.v) : el.dataset.v }),
   taskScan: () => guard(async () => { await api("/api/scan", { method: "POST" }); toast("Asked for a scan; it starts within a minute"); }),
   taskBackup: () => guard(async () => { await api("/api/backups/run", { method: "POST" }); toast("Asked for a backup; it takes a minute or so"); }),

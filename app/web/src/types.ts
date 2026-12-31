@@ -56,6 +56,8 @@ export interface Config {
 export interface SettingsState {
   values: SettingValues; setup_done: boolean; has_password: boolean; version: string; data_root: string; embed_dim: number;
   doc_types: string[]; top_folders: string[];
+  /** How many files Automatic reads at once on this NAS */
+  extract_workers_fit: number;
 }
 
 

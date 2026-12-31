@@ -215,6 +215,8 @@ struct NasSettings: Decodable, Sendable {
     var values: [String: J]
     var version: String?
     var dataRoot: String?
+    /// How many files Automatic reads at once on this NAS. Nil from a NAS before Automatic.
+    var extractWorkersFit: Int?
 }
 
 struct Security: Decodable, Sendable {

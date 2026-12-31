@@ -296,7 +296,14 @@ struct TaskControl: Codable, Sendable, Hashable {
     var nightAll: Bool
     var night: [Int]
     var isNight: Bool
+    /// The share of the processor in force, in percent.
     var cpu: Int
+    /// Nobody chose the share: it's what fits this NAS. Nil, as the two below, from a NAS before Automatic.
+    var cpuAuto: Bool?
+    /// What Automatic takes on this NAS.
+    var cpuFit: Int?
+    /// How many files are read at once.
+    var files: Int?
 }
 
 /// One of Nasby's own parts (its pages, the background work, the database) and what it's using.
