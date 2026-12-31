@@ -126,6 +126,32 @@ def _env(tmp_path, text):
     return dict(ln.split("=", 1) for ln in (tmp_path / ".env").read_text().splitlines() if "=" in ln and not ln.startswith("#"))
 
 
+def test_a_big_library_gives_the_database_more_memory(tmp_path, monkeypatch):
+    """By the room the database takes on disk, and never more than the NAS can spare."""
+    (tmp_path / "bin").mkdir()
+    base = tmp_path / "postgres" / "base"
+    base.mkdir(parents=True)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+
+    def cache(gb, more=""):
+        for tool, says in (("du", f"{int(gb * 1024 * 1024)} {base}"), ("awk", None)):
+            f = tmp_path / "bin" / tool
+            f.write_text(f"#!/bin/sh\necho '{says}'\n" if says else
+                         f"#!/bin/sh\ncase \"$1\" in *MemTotal*) echo {memory};; *) exec /usr/bin/awk \"$@\";; esac\n")
+            f.chmod(0o755)
+        return _env(tmp_path, "APPDATA=/a\nDB_USER=o\nDB_NAME=o\n" + more)
+
+    memory = 64000
+    assert [cache(gb)["DB_CACHE"] for gb in (0, 2, 4, 8, 16, 200)] == ["128MB", "128MB", "256MB", "512MB", "1024MB", "1024MB"]
+    for memory, most in ((3800, "128MB"), (7800, "256MB"), (15800, "512MB"), (31800, "1024MB")):
+        assert cache(200)["DB_CACHE"] == most, memory
+    e = cache(200, "DB_MEMORY=64MB\nDB_CACHE=128MB\n")
+    assert e["DB_MEMORY"] == "64MB" and e["DB_CACHE"] == "1024MB"                  # your own size wins: docker-compose.yml looks at it first
+    assert "shared_buffers=${DB_MEMORY:-${DB_CACHE:-128MB}}" in open(os.path.join(ROOT, "docker-compose.yml")).read()
+    base.rmdir()                                                                 # its folder isn't there to look at
+    assert cache(0)["DB_CACHE"] == "128MB" and cache(0, "DB_CACHE=512MB\n")["DB_CACHE"] == "512MB"
+
+
 def test_the_reader_and_database_get_a_size_and_a_ceiling(tmp_path):
     base = json.load(open(os.path.join(ROOT, "tika", "tika-config.json")))
     assert base["pipes"]["numClients"] == 2

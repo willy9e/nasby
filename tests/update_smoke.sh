@@ -56,6 +56,15 @@ is "$(cid db)" "$db1" "database left alone"
 is "$(cid tika)" "$tika1" "Tika left alone"
 is "$(cid updater)" "$up1" "updater left alone"
 
+echo "== a library that has grown big: the database gets more memory by itself, once"
+docker compose exec -T updater sh -c 'fallocate -l 4G /app/postgres/base/smoke-test-size || dd if=/dev/zero of=/app/postgres/base/smoke-test-size bs=1M count=4096 2>/dev/null'
+upgrade
+is "$(sql 'SHOW shared_buffers')" 256MB "more memory for a big library"
+is "$(sql 'SELECT n FROM keepme')" 42 "data kept when the database gets more memory"
+db1=$(cid db); upgrade
+is "$(cid db)" "$db1" "database left alone while its size stays"
+docker compose exec -T updater rm /app/postgres/base/smoke-test-size
+
 echo "== an update that changes the database's settings and the updater's script"
 echo '{"state": "running"}' > state/update-status.json
 echo "DB_MEMORY=192MB" >> .env
