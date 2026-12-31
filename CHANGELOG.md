@@ -13,6 +13,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Recovery codes for two-step sign-in that were made before 29 December 2026 no longer work. Make new ones in Settings → Accounts.
 - Updating to this version, and the iPhone app, need 0.40.0 or later on the NAS.
 
+### Repaired
+- What `.env` says for `UPDATE_REPO`, `UPDATE_BRANCH` and `TZ` reaches the updater with every update. Until now it kept what it had been started with.
+
 ## 0.44.2 - 2026-12-30
 
 ### Repaired

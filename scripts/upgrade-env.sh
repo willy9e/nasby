@@ -97,13 +97,15 @@ if [ "$DIR" = /app ] && [ -S /var/run/docker.sock ] && command -v docker >/dev/n
   docker compose up -d --build --no-deps backup health || echo "Couldn't start the backup or drive health service; run install.sh to start them."
   # The updater can't replace its own container (it would stop halfway), so during an update a
   # short-lived helper waits for the update to end, then brings the updater to the version in place
-  # (the new one, or the previous one after a rollback). Unchanged, it's left running.
+  # (the new one, or the previous one after a rollback). Unchanged, it's left running. The helper starts with
+  # the running updater's settings, and Compose puts those above .env and docker-compose.yml: they go first.
   if [ "$(jq -r '.state // ""' state/update-status.json 2>/dev/null)" = running ]; then
     # shellcheck disable=SC2016
     docker compose run -d --rm --no-deps --name "$(get COMPOSE_PROJECT_NAME | grep . || echo nasby)-updater-refresh" updater sh -c '
       cd /app; n=0
       while [ "$(jq -r .state state/update-status.json 2>/dev/null)" = running ] && [ $n -lt 720 ]; do sleep 5; n=$((n+1)); done
       sleep 2; echo "refreshing the updater" >> state/update.log
+      unset UPDATE_REPO UPDATE_BRANCH TZ
       docker compose up -d --build --no-deps updater >> state/update.log 2>&1' \
       || echo "Couldn't refresh the updater; run install.sh to bring it up to date."
   fi

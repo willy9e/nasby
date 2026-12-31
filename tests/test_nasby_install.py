@@ -321,3 +321,28 @@ def test_ollamas_setting_is_written_once(tmp_path):
                        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "OLLAMA_CONF_DIR": str(conf)})
         assert [f.name for f in conf.iterdir()] == ["nasby.conf"]
         assert (conf / "nasby.conf").read_text() == '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0"\n'
+
+
+def test_the_updater_that_comes_with_an_update_takes_its_settings_from_the_files(tmp_path):
+    """What starts it has the settings of the updater before in its environment, and Compose puts those above .env and the
+    defaults in docker-compose.yml: it would go on taking updates only from where the version before did."""
+    d = install_of(tmp_path, env_of_an_install(tmp_path))
+    (d / "state").mkdir()
+    (d / "state" / "update-status.json").write_text('{"state": "running"}')
+    script, bin_ = tmp_path / "upgrade-env.sh", tmp_path / "bin"
+    text = read("scripts", "upgrade-env.sh")
+    assert "[ -S /var/run/docker.sock ]" in text
+    script.write_text(text.replace("[ -S /var/run/docker.sock ]", "true").replace('"$DIR" = /app', f'"$DIR" = {d}').replace("cd /app;", f"cd {d};"))
+    bin_.mkdir()
+    (bin_ / "docker").write_text(f"""#!/bin/sh
+case "$*" in
+  *" run "*) echo '{{"state": "done"}}' > {d}/state/update-status.json; while [ "$1" != sh ]; do shift; done; exec "$@" ;;
+  *" up "*" updater") echo "${{UPDATE_REPO-unset}} ${{UPDATE_BRANCH-unset}} ${{TZ-unset}}" > {tmp_path}/started ;;
+esac
+""")
+    (bin_ / "sleep").write_text("#!/bin/sh\n")
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    subprocess.run(["sh", str(script), str(d)], check=True,
+                   env=dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", UPDATE_REPO="example/before", UPDATE_BRANCH="before", TZ="Europe/Vienna"))
+    assert (tmp_path / "started").read_text() == "unset unset unset\n"
