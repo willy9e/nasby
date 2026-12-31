@@ -13,6 +13,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### Repaired
 - iPhone and iPad app: when the backup's folder was renamed or moved on the NAS, the backup says that it's gone and offers to choose a folder or send everything again, instead of only "Try now". A drive that isn't connected is waited for.
+- A photo or video that has just arrived from a phone isn't asked for a second time when the phone asks at that very moment.
 - A photo that was edited again shows the new edit at once, on the web and in the apps, and not the earlier one for up to a week.
 - iPhone app: on an iPhone Duo, Photos fits the screen again after folding it or coming back from another app, and doesn't stand shifted to the side.
 

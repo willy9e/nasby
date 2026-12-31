@@ -797,6 +797,25 @@ def test_a_large_file_doesnt_hold_the_last_piece_for_minutes(nas, monkeypatch): 
     assert later(nas.api, photo(one))[0]["state"] == "there" and len(there(nas)) == 1
 
 
+def test_asked_at_the_moment_it_gets_its_place_it_isnt_sent_again(nas, monkeypatch):  # noqa: F811
+    from nasby import photo_backup
+    one, real = {"photo": ("a.jpg", b"right")}, photo_backup._open
+    a, = ask(nas.api, photo(one))
+
+    def slow(*its):                             # it was looked for, and wasn't there yet: now it comes
+        monkeypatch.setattr(photo_backup, "_open", real)
+        assert put(nas.api, a["send"], "photo", 0, b"right")["done"]
+        return real(*its)
+    monkeypatch.setattr(photo_backup, "_open", slow)
+    assert ask(nas.api, photo(one))[0]["state"] == "later"
+    assert ask(nas.api, photo(one))[0]["state"] == "there" and len(there(nas)) == 1
+    assert not rows("SELECT 1 FROM photo_sends WHERE state <> 'done'")
+    # thrown away since, it's a new one again
+    next((nas.root / "Photos").rglob("a.jpg")).unlink()
+    rows("DELETE FROM items")
+    assert ask(nas.api, photo(one), again=True)[0]["state"] == "send"
+
+
 def test_what_nobody_sent_on_is_cleared_after_a_week(nas, monkeypatch):  # noqa: F811
     from nasby import db, files, photo_backup, storage
     a, = ask(nas.api, photo(LIVE))

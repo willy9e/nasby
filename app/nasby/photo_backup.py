@@ -556,6 +556,10 @@ def _open(c, photo: str, device: str, want: dict[str, Any], room: Room) -> dict[
             _finishing(placing["id"])
             return {"state": "later"}
         s, had = next(((old, parts) for old, parts in known if key(old) == key(want) and {same(p) for p in parts} == {same(p) for p in want["parts"]}), (None, []))
+        if s is None and c.execute("SELECT 1 FROM photo_sends WHERE who = %s AND device = %s AND photo = %s AND state = 'done' LIMIT 1", (me(), device, photo)).fetchone():
+            look = Look(c, want["parts"])       # it can have got its place since it was looked for: then it isn't sent a second time
+            if all(look.of(p)[0] for p in want["parts"]):
+                return {"state": "later"}
         if s and s["tries"] >= TRIES:
             return {"state": "no", "why": WRONG}
         if s and (why := _failed.pop(s["id"], None)):
