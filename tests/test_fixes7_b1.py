@@ -1470,7 +1470,8 @@ def test_an_automation_files_into_a_locked_folder_one_after_the_other(cl):  # no
     with db.connect() as c:
         assert automations.next_batch(c) == 2 and automations.next_batch(c) == 0
     assert _files() == ["Vault/one bill.txt", "Vault/two bill.txt"] and _paths() == {}
-    assert [r["to_path"] for r in _rows("SELECT to_path FROM moves ORDER BY id")] == ["Vault/one bill.txt", "Vault/two bill.txt"]
+    # (which goes first is up to the disk: files are indexed in the order it lists them)
+    assert sorted(r["to_path"] for r in _rows("SELECT to_path FROM moves")) == ["Vault/one bill.txt", "Vault/two bill.txt"]
 
 
 def test_a_pdf_of_yours_among_a_programs_files_is_read_again_when_its_changed(cl, monkeypatch):  # noqa: F811
