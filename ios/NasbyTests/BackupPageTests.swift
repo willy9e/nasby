@@ -85,12 +85,14 @@ final class BackupPageTests: XCTestCase {
         XCTAssertTrue(new[1].hasSuffix("you don’t need this."))
     }
 
+    #if os(iOS)      // the Mac has no such page: its photos don't go up from there
     func testComparingIsOfferedOnlyWhereItHelps() {
         XCTAssertTrue(PhotoBackupView.offersComparing(isOn: true, folder: "Photos", settled: .upToDate))
         XCTAssertFalse(PhotoBackupView.offersComparing(isOn: false, folder: "Photos", settled: .upToDate))
         XCTAssertFalse(PhotoBackupView.offersComparing(isOn: true, folder: "", settled: .needsFolder))
         XCTAssertFalse(PhotoBackupView.offersComparing(isOn: true, folder: "Photos", settled: .stopped(PhotoBackup.mayNotAdd)))
     }
+    #endif
 
     func testSortingSaysWhereAPhotoGoes() {
         var parts = DateComponents()
@@ -107,10 +109,12 @@ final class BackupPageTests: XCTestCase {
         XCTAssertEqual(BackupCard.albumsWord(["a", "b", "c"]), "3 albums")
     }
 
+    #if os(iOS)      // the Mac has no such page: its photos don't go up from there
     func testNotEverythingElseIsThereWhileItIsStillSending() {
         XCTAssertTrue(BackupFailuresView.note(.missed(1, why: "x"), device: "iPhone").hasPrefix("Everything else is on your NAS."))
         XCTAssertFalse(BackupFailuresView.note(.sending(left: 4), device: "iPhone").contains("Everything else"))
     }
+    #endif
 
     // Photos that were edited
 
