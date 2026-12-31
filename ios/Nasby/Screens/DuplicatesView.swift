@@ -57,8 +57,8 @@ struct DuplicatesView: View {
         var before: Int
         /// None counted of all that were looked through for this.
         var noneCounts: Bool
-        /// How many days the Trash keeps what's set aside, if the NAS says.
-        var trashDays: Int?
+        /// How many days the Trash keeps what's set aside.
+        var trashDays: Int
         var options: Tidy.Choices
 
         /// `reply` is the sets `from` one place in the NAS's list `to` another.
@@ -194,11 +194,9 @@ struct DuplicatesView: View {
         }
     }
 
-    /// Where the extra copies go, and for how long, in the web app's words. An older NAS doesn't say how long
-    /// here: the Trash's own page does.
-    nonisolated static func note(trashDays days: Int?, runsIt: Bool, who: String = "the owner") -> String {
+    /// Where the extra copies go, and for how long, in the web app's words.
+    nonisolated static func note(trashDays days: Int, runsIt: Bool, who: String = "the owner") -> String {
         let back = "Extra copies go to the Trash, a _to_delete folder in your share. Put them back from there, or undo from History."
-        guard let days else { return "\(back) How long they stay there is on the Trash's page." }
         guard days > 0 else { return "\(back) Nothing is deleted until \(runsIt ? "you empty" : "\(who) empties") the Trash." }
         return "\(back) Each is deleted for good \(Upkeep.count(days, "day", "days")) after it went in\(runsIt ? " (change it in \(TrashView.place))" : "")."
     }

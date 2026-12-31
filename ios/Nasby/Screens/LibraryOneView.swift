@@ -196,7 +196,7 @@ struct LibraryOneView: View {
         if let next = Self.next(in: one) {
             let all = one.files.allSatisfy(\.done)
             // Whether it's read here, or opens on its file's page
-            let read = ref.tab != "books" || Self.reads(next, for: session.config?.me)
+            let read = ref.tab != "books" || Reading.reads(next)
             VStack(alignment: .leading, spacing: 10) {
                 Button { start(next, in: one) } label: {
                     Label(read ? Self.verb(for: next, in: one, tab: ref.tab) : "Open", systemImage: ref.tab == "books" ? "book.fill" : "play.fill")
@@ -534,14 +534,8 @@ struct LibraryOneView: View {
             }
             music.play(items, at: one.files.firstIndex(of: file) ?? 0, from: c, asBook: true, place: from)
         default:
-            if Self.reads(file, for: session.config?.me) { reading = file } else { pushed = file.item }
+            if Reading.reads(file) { reading = file } else { pushed = file.item }
         }
-    }
-
-    /// Whether a book opens in a reader here. A NAS from before there were switches doesn't draw a PDF's
-    /// pages for an account that's kept to some folders: there it opens as the file it is.
-    nonisolated static func reads(_ file: LibFile, for me: Me?) -> Bool {
-        Reading.reads(file) && !(file.type == "pdf" && me.map { $0.isLimited && !$0.hasSwitches } == true)
     }
 
     private func mark(_ ids: [Int], done: Bool) {

@@ -37,7 +37,7 @@ final class LivePlayer {
     @ObservationIgnored private var lifted = Date.distantPast
 
     /// Where a picture's clip is, if it's a Live Photo as far as is known. Immich says so with the picture,
-    /// and so does a NAS that isn't an older one.
+    /// and so does the NAS where its list has it.
     func clip(of shot: Shot, on client: NasbyClient?) -> URL? {
         guard !shot.isVideo else { return nil }
         return shot.live.flatMap { client?.immichVideoURL($0) } ?? shot.liveFile.flatMap { client?.fileURL($0) } ?? found[shot.id]

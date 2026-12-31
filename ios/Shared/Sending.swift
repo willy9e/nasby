@@ -28,7 +28,7 @@ extension NasbyClient {
 }
 
 /// What goes with an upload so that a second try stores nothing, when the NAS had all of the first and only its
-/// answer was lost: the sender's own word for the file. An older NAS ignores it.
+/// answer was lost: the sender's own word for the file.
 enum UploadKey {
     static func new() -> String { UUID().uuidString }
 

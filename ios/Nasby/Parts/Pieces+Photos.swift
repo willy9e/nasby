@@ -26,8 +26,6 @@ struct PhotoTile: View {
     var veiled = false
     /// A tap shows a blurred picture, and the tile says so. Off where a tap does something else.
     var tapShows = true
-    /// Whether it may be shown isn't known yet: the picture is fetched, and nothing is drawn.
-    var held = false
     /// The mark for a tile with no picture. Nil is a photo, or a play mark for a video.
     var icon: String?
     /// The web's 6 for a photo. An album's cover is rounder.
@@ -59,7 +57,7 @@ struct PhotoTile: View {
         // Only ever the picture of the address the tile has now. One whose address was taken away, or
         // is another by now, goes at once, and not when the next has come: it may be one that isn't to
         // be seen. A tile scrolled back into view has its picture at once, not a frame later.
-        let picture = held ? nil : url.flatMap { fetched?.url == $0 ? fetched?.image : Pictures.shared.cached($0) }
+        let picture = url.flatMap { fetched?.url == $0 ? fetched?.image : Pictures.shared.cached($0) }
         Theme.shared.chip
             .squared(!fills)
             .overlay {
@@ -68,7 +66,7 @@ struct PhotoTile: View {
                         // The web's blur(22px) saturate(.6). Opaque, so the edges don't fade to the tile behind.
                         .blur(radius: veiled ? 22 : 0, opaque: veiled)
                         .saturation(veiled ? 0.6 : 1)
-                } else if missing, !held {
+                } else if missing {
                     Image(systemName: icon ?? (video ? "play.fill" : "photo"))
                         .font(.title2)
                         .foregroundStyle(Theme.muted.opacity(0.45))
@@ -78,9 +76,9 @@ struct PhotoTile: View {
                 // The tile doesn't grow with the type: past a point these words would only be cut off
                 Color.clear
                     .overlay { if veiled, picture != nil { veil } }
-                    .overlay(alignment: .topLeading) { if live, !veiled, !held { LiveMark() } }
-                    .overlay(alignment: day == nil ? .bottomTrailing : .topTrailing) { if video, !held { videoMark } }
-                    .overlay(alignment: .bottomLeading) { if let day, !held, !veiled { dayMark(day) } }
+                    .overlay(alignment: .topLeading) { if live, !veiled { LiveMark() } }
+                    .overlay(alignment: day == nil ? .bottomTrailing : .topTrailing) { if video { videoMark } }
+                    .overlay(alignment: .bottomLeading) { if let day, !veiled { dayMark(day) } }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
@@ -344,61 +342,31 @@ extension PhotoTile {
 }
 
 /// An album's cover, wherever albums are listed. The list names a picture for each, and says whether
-/// that's one the NAS marked sensitive. An older NAS doesn't, and with "hide" it names one
-/// that's hidden all the same. So there, unless this account shows them, nothing is drawn until the NAS
-/// has been asked about the picture. A sensitive one is then blurred, and stays so (the album still opens, and in it the picture
-/// can be tapped to show), or isn't there at all, as this account chose.
+/// that's one the NAS marked sensitive: blurred then (the album still opens, and in it the picture can be
+/// tapped to show), or not there at all, as this account chose.
 struct AlbumCover: View {
     @Environment(Session.self) private var session
     var album: FileAlbum
-    /// Goes up each time the list is read again: time to ask again, a picture may have been marked since.
-    var round = 0
     var corner: CGFloat = 12
-    @State private var answer: Answer?
-
-    /// What the NAS said about a cover. Nil when it wouldn't say.
-    private struct Answer {
-        var cover: Int
-        var sensitive: Bool?
-    }
-
-    /// When there's something to ask: about another picture, with a list that was read again, and
-    /// once the NAS is back.
-    private struct Asking: Equatable {
-        var cover: Int?
-        var round: Int
-        var returns: Int
-    }
 
     /// What stands where the picture would.
     enum Look: Equatable {
         case picture, blurred
-        /// A bare tile, until the NAS has said what the picture is.
-        case waiting
         /// The mark albums have without a picture.
         case mark
     }
 
-    /// `asked` is that the NAS has answered for this very picture, and `sensitive` what it said, nil
-    /// when it wouldn't say. That isn't a picture to show either.
-    nonisolated static func look(_ mode: SensitiveMode, asked: Bool, sensitive: Bool?) -> Look {
+    /// `sensitive` is what the list said, nil when it didn't say. That isn't a picture to show either.
+    nonisolated static func look(_ mode: SensitiveMode, sensitive: Bool?) -> Look {
         if mode == .show { return .picture }
-        guard asked else { return .waiting }
         guard sensitive != nil, !mode.leavesOut(sensitive) else { return .mark }
         return mode.veils(sensitive) ? .blurred : .picture
     }
 
     var body: some View {
-        let mode = session.config?.sensitiveMode ?? .blur
-        let asks = album.cover != nil && album.coverSensitive == nil && mode != .show
-        let look = Self.look(mode, asked: !asks || answer?.cover == album.cover, sensitive: album.coverSensitive ?? answer?.sensitive)
-        PhotoTile(url: look == .mark ? nil : url, veiled: look == .blurred, tapShows: false, held: look == .waiting,
+        let look = Self.look(session.config?.sensitiveMode ?? .blur, sensitive: album.coverSensitive)
+        PhotoTile(url: look == .mark ? nil : url, veiled: look == .blurred, tapShows: false,
                   icon: album.smart ? "magnifyingglass" : "rectangle.stack", corner: corner)
-            .task(id: Asking(cover: asks ? album.cover : nil, round: round, returns: session.returns)) {
-                guard asks, let cover = album.cover, let client = session.client else { return }
-                let sensitive = await client.isSensitive(item: cover, in: album.id, mine: album.mine)
-                if !Task.isCancelled { answer = Answer(cover: cover, sensitive: sensitive) }
-            }
     }
 
     /// An album's own is this account's file. One that was shared is asked for through the album,

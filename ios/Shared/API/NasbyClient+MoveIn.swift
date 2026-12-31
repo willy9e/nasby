@@ -7,7 +7,7 @@ struct MoveState: Decodable, Sendable {
         var state: String
         var message: String?
         /// "failed" only now: the backup is in place, Nasby can't bring it up to its version, and what was
-        /// here before it is kept. A newer NAS says it.
+        /// here before it is kept.
         var stuck: Bool?
     }
 
@@ -38,10 +38,10 @@ struct MoveState: Decodable, Sendable {
     /// Where on the NAS its files are kept.
     var dataRoot: String
     /// What was here before a restore is still kept, to go back to: also after Nasby has restarted, and
-    /// when a later restore stopped halfway. A newer NAS says it.
+    /// when a later restore stopped halfway.
     var kept: Bool?
-    /// Somebody has gone back to that since, so what's kept is the backup that was restored. A NAS that says
-    /// whether it was offers the way back also while it's looking the backup over.
+    /// Somebody has gone back to that since, so what's kept is the backup that was restored. The way back is
+    /// offered also while the NAS is looking the backup over.
     var wentBack: Bool?
     /// A restore, and going back, sign everyone out and end phones' keys. A newer NAS says it.
     var endsAccess: Bool?
@@ -94,23 +94,12 @@ extension NasbyClient {
         try await act("/api/move/restore", ["file": .s(what), "password": .s(password)])
     }
 
-    /// A folder of the old NAS's has another name here: its files, and all that's known about them,
-    /// are looked for there from now on.
-    func movedFolder(_ old: String, isNow new: String) async throws {
-        try await act("/api/move/folder", ["from": .s(old), "to": .s(new)], within: Self.movingFiles)
-    }
-
-    /// The same for several folders, all told at once and by the names the backup had: the only way to tell
-    /// of two that have taken each other's names. No from an older NAS, that hears of one at a time,
-    /// which has changed nothing then.
-    func movedFolders(_ moved: [(old: String, new: String)]) async throws -> Bool {
+    /// Folders of the old NAS's have other names here: their files, and all that's known about them, are looked
+    /// for there from now on. All are told at once and by the names the backup had: the only way to tell of
+    /// two that have taken each other's names.
+    func movedFolders(_ moved: [(old: String, new: String)]) async throws {
         let pairs = moved.map { J.o(["from": .s($0.old), "to": .s($0.new)]) }
-        do {
-            try await act("/api/move/folder", ["pairs": .a(pairs)], within: Self.movingFiles)
-            return true
-        } catch APIError.server(status: 400, message: let words) where words.hasPrefix("Say which folder it was") {
-            return false
-        }
+        try await act("/api/move/folder", ["pairs": .a(pairs)], within: Self.movingFiles)
     }
 
     /// The files are here: Nasby scans again. It turns that down while many of them are missing,

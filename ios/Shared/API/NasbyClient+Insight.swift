@@ -3,7 +3,7 @@ import Foundation
 // What the pages behind Status's cards ask the NAS for, and the shapes of its answers: Analytics,
 // one drive in full, the apps on the NAS, its volumes and pools, and Import. The shapes are the
 // web app's own (app/web/src/types.ts and api-types.ts), under one name so none can collide with
-// another page's. A field an older Nasby may not send is optional, or empty when it's a list:
+// another page's. A field the NAS may leave out is optional, or empty when it's a list:
 // one missing number shouldn't cost the whole page.
 
 /// The pages behind Status's cards: what takes the space (Analytics), one drive in full, the apps
@@ -83,7 +83,7 @@ extension Insight {
         var running: Bool?
         /// How many days old a scheduled backup may get before it's flagged.
         var backupWarnDays: Int?
-        /// When the NAS will be full. An older Nasby doesn't send it here.
+        /// When the NAS will be full.
         var forecast: Forecast?
     }
 }
@@ -265,7 +265,7 @@ extension Insight.Analytics {
         var thumbCache: Insight.Amount?
     }
 
-    /// When the NAS will be full at the rate it has been filling: also GET /api/storage/forecast.
+    /// When the NAS will be full at the rate it has been filling.
     struct Forecast: Decodable, Sendable {
         /// Nil until there's a daily measurement at all.
         var used: Insight.Amount?
@@ -636,8 +636,7 @@ extension Insight {
 }
 
 extension Insight.ImportState {
-    /// An archive named like Takeout's or iCloud's, or a folder one was unpacked into: an older NAS
-    /// finds those called Takeout, a newer one iCloud's too.
+    /// An archive named like Takeout's or iCloud's, or a folder one was unpacked into.
     struct Candidate: Decodable, Sendable, Hashable, Identifiable {
         var path: String
         var size: Insight.Amount?
@@ -658,7 +657,7 @@ extension Insight.ImportState {
         var bytes: Insight.Amount?
         /// The first 50 files that couldn't be imported, each with why.
         var errors: [String]?
-        /// How many couldn't be imported in all. Nil from an older NAS, and for an import that one did.
+        /// How many couldn't be imported in all. Nil for an import from before they were counted.
         var failed: Int?
         /// Where the files went.
         var folders: [String]?
@@ -673,14 +672,6 @@ extension Insight.ImportState {
 extension NasbyClient {
     // Analytics
     func analytics() async throws -> Insight.Analytics { try await get("/api/analytics") }
-    /// Whether a search shows the files that "Installers and disk images" counts. That takes several endings
-    /// at once, which an older NAS looks for in one piece, and finds nothing.
-    func findsInstallers() async throws -> Bool {
-        let found: SearchResult = try await get("/api/search", ["ext": Insight.installers, "limit": "1"])
-        return found.total > 0
-    }
-    /// When the NAS will be full. Every analytics answer carries this too, from the Nasby that has it.
-    func storageForecast() async throws -> Insight.Analytics.Forecast { try await get("/api/storage/forecast") }
     /// Asks for the whole volume to be measured again. The worker does it in the background.
     func measureStorage() async throws { try await act("/api/analytics/scan") }
 

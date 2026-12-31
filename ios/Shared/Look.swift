@@ -162,13 +162,6 @@ final class Theme {
         var light: Paint, dark: Paint
 
         nonisolated init(_ pick: UInt32) { (light, dark) = (Paint(pick, dark: false), Paint(pick, dark: true)) }
-
-        /// As the web app of a NAS before 0.23.18 has it: every color is tamed, also somebody's own.
-        nonisolated init(tamed pick: UInt32) {
-            let light = Theme.tame(pick, dark: false), dark = Theme.tame(pick, dark: true)
-            self.light = Paint(fill: light, ink: Paint.white, text: light)
-            self.dark = Paint(fill: dark, ink: Paint.black, text: dark)
-        }
     }
 
     /// The accent for words and symbols, right for whichever of dark and light is showing.

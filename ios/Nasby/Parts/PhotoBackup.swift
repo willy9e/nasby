@@ -134,7 +134,7 @@ final class PhotoBackup {
     /// Somebody has signed in, or out (nil). `token` tells an account that was given another name
     /// from another account, and `me` is what it may do, once the NAS has said.
     func belong(to account: String?, by token: String?, as me: Me? = nil) {
-        let chosen = choices.belong(to: account, by: token, as: me), isNews = Self.isNews(me, after: self.me)
+        let chosen = choices.belong(to: account, by: token, as: me), isNews = me != self.me
         self.me = me
         guard account != who else {
             // It stops at its folder now, or goes on with it again, and nobody has to do anything
@@ -147,21 +147,18 @@ final class PhotoBackup {
         look()
     }
 
-    /// Nil when iOS has started the app with no screen, or away from home. Nothing is held back then: the NAS says no itself,
-    /// as one without switches always does.
+    /// Nil when iOS has started the app with no screen, or away from home. Nothing is held back then: the NAS says no itself.
     @ObservationIgnored private var me: Me?
-    private var mayAdd: Bool { me.map { !$0.hasSwitches || folder.isEmpty || $0.may(.add, at: [folder]) } ?? true }
+    private var mayAdd: Bool { me.map { folder.isEmpty || $0.may(.add, at: [folder]) } ?? true }
     private var isStuck: Bool {
         switch status {
         case .gone, .stopped: true
         default: false
         }
     }
-    /// What a NAS without switches says neither holds it back nor lets it go on.
-    nonisolated static func isNews(_ me: Me?, after was: Me?) -> Bool { me != was && [me, was].contains { $0?.hasSwitches == true } }
     nonisolated static let mayNotAdd = "Your account can't add files to that folder any more. Choose another."
     /// What the NAS's no comes to. To one photo it's the answer for all of them.
-    nonisolated static func refused(_ me: Me?) -> String { me?.hasSwitches == true ? mayNotAdd : "This account can't add files to the NAS." }
+    nonisolated static func refused(_ me: Me?) -> String { me == nil ? "This account can't add files to the NAS." : mayNotAdd }
 
     /// The same NAS is at another address now: what's on its way goes to the old one.
     func moved() {
@@ -461,7 +458,7 @@ final class PhotoBackup {
                 pending?.insert(next, at: 0)
                 return wait(for: mine, with: client, words)
             } catch APIError.notAllowed,
-                    APIError.notFound where me?.hasSwitches == true {
+                    APIError.notFound where me != nil {
                 // An account that may only look, or not even that (see `trouble`): one refusal is the answer for every photo
                 pending?.insert(next, at: 0)
                 return status = .stopped(Self.refused(me))
@@ -958,7 +955,7 @@ extension PhotoBackup {
     /// Where the backup of an account goes on that was called something else (`was`, as in `who`). The NAS calls a private folder after
     /// its account, and has renamed the two together: what was sent there is in the new one, so the list goes along.
     nonisolated static func place(of folder: String, for was: String, now me: Me?) -> String {
-        guard let me, me.hasSwitches, let home = me.home, let homes = me.homes, let name = was.range(of: " account ")?.upperBound,
+        guard let me, let home = me.home, let homes = me.homes, let name = was.range(of: " account ")?.upperBound,
               let end = folder.range(of: "\(homes)/" + was[name...].trimmingCharacters(in: [" ", "."]), options: [.anchored, .caseInsensitive])?.upperBound
         else { return folder }
         let rest = folder[end...], new = home + rest
@@ -1024,8 +1021,8 @@ extension PhotoBackup {
         return false
     }
 
-    /// Whether nothing is there of all that Nasby lists in this folder. It goes on listing what's on a drive that isn't connected, and
-    /// what's sent then ends up in the empty folder that the drive has left. (Versions from 0.27.0 on don't take it.)
+    /// Whether nothing is there of all that Nasby lists in this folder. It goes on listing what's on a drive that isn't connected,
+    /// and the NAS takes nothing into the empty folder that the drive has left.
     nonisolated static func isAway(_ folder: String, on client: NasbyClient) async throws -> Bool {
         do {
             let years = try await client.browse(folder).folders.map { "\(folder)/\($0.name)" }
@@ -1056,13 +1053,13 @@ extension PhotoBackup {
         do {
             let there = try await client.browse(folder)
             return there.missing == true || (there.folders.isEmpty && there.files.isEmpty && there.locked != true)
-        } catch APIError.notFound where me?.hasSwitches != true {
+        } catch APIError.notFound where me == nil {
             return true         // for this account there's none (any more)
         }
     }
 
-    /// What stands in the way of sending more to a folder that photos were sent to. With switches "not found" is what the NAS
-    /// says of one that this account may not open (any more). "Send everything again" would lead nowhere there.
+    /// What stands in the way of sending more to a folder that photos were sent to. Once the app knows who's signed in, "not found"
+    /// is what the NAS says of one that this account may not open (any more). "Send everything again" would lead nowhere there.
     nonisolated static func trouble(with folder: String, for me: Me?, on client: NasbyClient) async -> Status? {
         do {
             return try await isGone(folder, for: me, on: client) ? .gone : nil
@@ -1075,7 +1072,7 @@ extension PhotoBackup {
 
     /// The latest of these months' folders that's there and has no file listed: Nasby doesn't index it, or hasn't looked
     /// through it yet, or it's locked. That one takes nothing now, but once it's unlocked it's a while until all of it is
-    /// listed. Of a month itself versions up to 0.26.0 say the same when it isn't there, so its year is asked.
+    /// listed. A year that isn't there is asked about once, and not each of its months.
     nonisolated static func unlisted(_ months: Set<String>, on client: NasbyClient) async throws -> String? {
         var unseen: [(year: String, months: [String], isYearSeen: Bool)] = [], listsSome = false
         for (year, months) in Dictionary(grouping: months, by: Upkeep.folder).sorted(by: { $0.key > $1.key }) {

@@ -44,7 +44,9 @@ struct ReachView: View {
                     signingOut.callOff()
                     readdressing = true
                 }
-                Button(Offline.shared.items.isEmpty ? "Open the app anyway" : "Open the files kept on this \(ThisDevice.name)") { session.carryOn() }
+                if let title = Self.inAnyway(keeps: !Offline.shared.items.isEmpty, isTooOld: session.isTooOld) {
+                    Button(title) { session.carryOn() }
+                }
                 SignOutButton(signingOut: signingOut) { isLooking in
                     // The wheel beside the words, however large the type is, and those stay where they are
                     Text("Sign out").overlay(alignment: .trailing) {
@@ -88,8 +90,20 @@ struct ReachView: View {
             + (atHome ? ", or Local Network may be off for Nasby in this \(ThisDevice.name)'s Settings." : ".")
     }
 
+    /// What's said when the app can't get in, in two lines: what, and what to do about it.
+    nonisolated static func words(at address: String, isTooOld: Bool, atHome: Bool) -> (what: String, why: String) {
+        isTooOld ? ("Your Nasby at \(address) is too old for this app.", "It needs \(ServerConfig.oldest) or later. Update Nasby on the NAS.")
+            : ("Your Nasby at \(address) isn't answering.", causes(atHome: atHome))
+    }
+
+    /// The button that goes into the app without the NAS. None with one that's too old and nothing kept here:
+    /// there'd be nothing to see.
+    nonisolated static func inAnyway(keeps: Bool, isTooOld: Bool) -> String? {
+        keeps ? "Open the files kept on this \(ThisDevice.name)" : isTooOld ? nil : "Open the app anyway"
+    }
+
     private var answer: some View {
-        let what = "Your Nasby at \(session.shortAddress) isn't answering.", why = Self.causes(atHome: session.client?.isAtHome == true)
+        let (what, why) = Self.words(at: session.shortAddress, isTooOld: session.isTooOld, atHome: session.client?.isAtHome == true)
         return VStack(spacing: 16) {
             VStack(spacing: 6) {
                 Text(what)

@@ -83,8 +83,8 @@ final class ReviewHeadTests: XCTestCase {
             let isKept = url.query()?.contains("bill") == true, n = isKept ? 1200 : 4200
             if isKept { Self.looked.value += 1 }
             let reply = switch url.path {
-            case "/api/health": #"{"ok": true, "version": "0.29.0"}"#
-            case "/api/config": #"{"version": "0.27.0", "me": {"name": "Owner", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#
+            case "/api/health": #"{"ok": true, "version": "0.40.0"}"#
+            case "/api/config": #"{"version": "0.40.0", "me": {"name": "Owner", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#
             case "/api/suggestions/groups": #"{"total": 4200, "matching": \#(n), "groups": [{"key": "Bills", "n": \#(n), "avg_conf": 0.9, "examples": []}]}"#
             case "/api/suggestions": #"[{"id": 1, "item_id": 1, "from_path": "Inbox/bill.pdf", "to_path": "Bills/bill.pdf", "confidence": 0.9, "status": "pending"}]"#
             default: "[]"

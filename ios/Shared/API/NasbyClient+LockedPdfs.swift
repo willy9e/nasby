@@ -4,8 +4,7 @@ import Foundation
 // so it files it by its name, and lists it until somebody types the password or says not to ask. A
 // password is used once, to read the words: the NAS saves it nowhere, and neither does the app.
 
-/// How a PDF with a password stands. One that opens without has none of this, and neither has any file
-/// on a Nasby from before 0.23.14.
+/// How a PDF with a password stands. One that opens without has none of this.
 enum PdfLock: String, Decodable, Sendable {
     /// It waits for its password.
     case ask

@@ -1,7 +1,7 @@
 import XCTest
 @testable import Nasby
 
-/// From 0.27.0 on somebody is shown by a name of their own choosing. What this iPhone keeps for them stays theirs whatever they
+/// Somebody is shown by a name of their own choosing. What this iPhone keeps for them stays theirs whatever they
 /// choose, and doesn't become somebody else's who chooses it.
 @MainActor
 final class AccountNamesTests: XCTestCase {
@@ -13,7 +13,7 @@ final class AccountNamesTests: XCTestCase {
         let mira = try me(#""name": "mira", "login": "mira", "owner": false"#)
         XCTAssertEqual(mira.key, "account mira")
         XCTAssertEqual(try me(#""name": "Mira Vale", "login": "mira", "owner": false"#).key, mira.key, "she's shown by another name now")
-        XCTAssertEqual(try me(#""name": "mira", "owner": false"#).key, mira.key, "as a NAS up to 0.26.0 tells it")
+        XCTAssertEqual(try me(#""name": "mira", "owner": false"#).key, mira.key, "where no name to sign in with came along")
         XCTAssertNotEqual(try me(#""name": "mira", "login": "ben", "owner": false"#).key, mira.key, "Ben calls himself what she signs in with")
     }
 

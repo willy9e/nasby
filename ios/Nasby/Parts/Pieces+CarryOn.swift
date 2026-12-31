@@ -148,7 +148,7 @@ struct GoingShelf: View {
         default:
             var file = file
             if let place = unheard[file.id] { (file.position, file.place) = (place.share, place.words) }
-            if LibraryOneView.reads(file, for: session.config?.me) {
+            if Reading.reads(file) {
                 desk.book = GoingDesk.Book(file: file, title: title.title?.nilIfEmpty ?? file.title)
             } else {
                 self.file = file.item

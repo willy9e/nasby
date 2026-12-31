@@ -190,20 +190,10 @@ final class MusicTests: XCTestCase {
         XCTAssertNil(left[1].who)
     }
 
-    /// Not music, but opened from the same place as an audiobook: a book, also for an account that's kept to some folders.
-    /// A NAS with switches draws a PDF's pages for that one too, and one from before them doesn't.
+    /// Not music, but opened from the same place as an audiobook: a book.
     func testWhichBooksAreReadHere() {
         func book(_ ext: String) -> LibFile { LibFile(id: 1, title: "T", name: "f\(ext)", path: "x/f\(ext)", ext: ext, position: 0, done: false) }
-        func kept(to folders: [String], _ rights: [String]?) -> Me {
-            Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: folders, rights: rights, admin: rights == nil ? nil : false)
-        }
-        XCTAssertTrue(LibraryOneView.reads(book(".pdf"), for: kept(to: ["Books"], [])), "with switches")
-        XCTAssertFalse(LibraryOneView.reads(book(".pdf"), for: kept(to: ["Books"], nil)), "without them")
-        for me in [nil, kept(to: [], []), kept(to: [], nil)] { XCTAssertTrue(LibraryOneView.reads(book(".pdf"), for: me)) }
-        for me in [nil, kept(to: ["Books"], []), kept(to: ["Books"], nil)] {
-            XCTAssertTrue(LibraryOneView.reads(book(".epub"), for: me))
-            XCTAssertTrue(LibraryOneView.reads(book(".cbz"), for: me))
-            XCTAssertFalse(LibraryOneView.reads(book(".mobi"), for: me))
-        }
+        for ext in [".pdf", ".epub", ".cbz"] { XCTAssertTrue(Reading.reads(book(ext)), ext) }
+        XCTAssertFalse(Reading.reads(book(".mobi")))
     }
 }

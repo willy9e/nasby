@@ -1,8 +1,8 @@
 import XCTest
 @testable import Nasby
 
-/// What came with Nasby 0.24 to 0.26 and with the repairs after it: what's asked of the NAS for each, and what the app
-/// does on an older one. No server needed: the replies are made here.
+/// The NAS's recycle folders, document types under headings, files that belong to apps, links that are over and more:
+/// what's asked of the NAS for each. No server needed: the replies are made here.
 @MainActor
 final class LatestNASTests: XCTestCase {
     private struct Sent: Sendable {
@@ -64,12 +64,11 @@ final class LatestNASTests: XCTestCase {
         try decoded(#"{"version": "\#(version)", "me": {"name": "Sam", "role": "\#(owner ? "owner" : "editor")", "owner": \#(owner)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []\#(more)}"#)
     }
 
-    // ---------------------------------------------------------------- the NAS's recycle folders (0.26.0)
+    // ---------------------------------------------------------------- the NAS's recycle folders
 
-    func testTheRecycleFoldersAreTheOwnersOnANASThatLooksIntoThem() throws {
-        XCTAssertTrue(Recycle.isThere(on: try config("0.26.0")))
-        XCTAssertFalse(Recycle.isThere(on: try config("0.25.1")))
-        XCTAssertFalse(Recycle.isThere(on: try config("0.26.0", owner: false)))
+    func testTheRecycleFoldersAreForWhoRunsNasby() throws {
+        XCTAssertTrue(Recycle.isThere(on: try config("0.40.0")))
+        XCTAssertFalse(Recycle.isThere(on: try config("0.40.0", owner: false)))
         XCTAssertFalse(Recycle.isThere(on: nil))
     }
 
@@ -172,14 +171,12 @@ final class LatestNASTests: XCTestCase {
         XCTAssertNotNil(try page(#""https://t.17track.net/en#nums=1""#))
         let none: ItemExtras = try decoded(#"{"id": 5, "shipping": null}"#)
         XCTAssertNil(none.shipping)
-        let older: ItemExtras = try decoded(#"{"id": 5}"#)
-        XCTAssertNil(older.shipping)
     }
 
-    // ---------------------------------------------------------------- document types under headings (0.24.1)
+    // ---------------------------------------------------------------- document types under headings
 
     func testDocumentTypesUnderTheNASsHeadings() throws {
-        let nas = try config("0.24.1", #", "doc_types": ["bill", "letter", "my own", "other", "passport"], "doc_type_groups": [{"label": "Money", "types": ["bill"]}, {"label": "People", "types": ["passport", "letter"]}, {"label": "Else", "types": ["other"]}]"#)
+        let nas = try config("0.40.0", #", "doc_types": ["bill", "letter", "my own", "other", "passport"], "doc_type_groups": [{"label": "Money", "types": ["bill"]}, {"label": "People", "types": ["passport", "letter"]}, {"label": "Else", "types": ["other"]}]"#)
         let all = DocTypes.all(on: nas)
         XCTAssertEqual(all.map(\.label), ["Money", "People", "Else", ""])
         XCTAssertEqual(all.map(\.types), [["bill"], ["passport", "letter"], ["other"], ["my own"]])
@@ -188,9 +185,8 @@ final class LatestNASTests: XCTestCase {
         XCTAssertEqual(DocTypes.title("other"), "Uncategorized")
         XCTAssertEqual(DocTypes.title("vital record"), "Vital Record")
 
-        // An older one has a plain list
-        let old = try config("0.23.23", #", "doc_types": ["bill", "other"]"#)
-        XCTAssertEqual(DocTypes.all(on: old), [DocTypes.Group(label: "", types: ["bill", "other"])])
+        // With no headings it's a plain list
+        XCTAssertEqual(DocTypes.sorted(["bill", "other"], by: nil), [DocTypes.Group(label: "", types: ["bill", "other"])])
 
         // In the search filters what's under no heading is said to be so, but only beside others that are
         XCTAssertEqual(SearchFiltersSheet.headed(["letter", "my own", "bill"], .docType, by: nas.docTypeGroups).map(\.label), ["Money", "People", "Not sorted"])
@@ -202,8 +198,6 @@ final class LatestNASTests: XCTestCase {
         let stats = #""totals": {"n": 10, "bytes": 2048}, "kinds": [], "pending": 0, "errors": [], "status": [{"status": "done", "n": 10}], "state": {}, "immich": false"#
         let counts: Insight.Counts = try decoded("{\(stats), \"uncategorized\": 12}")
         XCTAssertEqual(counts.uncategorized, 12)
-        let older: Insight.Counts = try decoded("{\(stats)}")
-        XCTAssertEqual(older.uncategorized, 0)
         XCTAssertEqual(StatusDetailsCard.untyped(1), "1 file has no document type.")
         XCTAssertEqual(StatusDetailsCard.untyped(1204), "1,204 files have no document type.")
         let client = nas(["POST /api/reprocess": #"{"ok": true, "queued": 12}"#])
@@ -211,7 +205,7 @@ final class LatestNASTests: XCTestCase {
         XCTAssertEqual(try sent("POST /api/reprocess"), ["scope": "uncategorized"])
     }
 
-    // ---------------------------------------------------------------- files that belong to apps (0.24.0)
+    // ---------------------------------------------------------------- files that belong to apps
 
     func testWhatTheLastScanLeftOutAsProgramsOwn() throws {
         func layout(_ more: String) throws -> Volumes.Layout { try decoded(#"{"available": true, "main": "/nas"\#(more)}"#) }
@@ -221,7 +215,6 @@ final class LatestNASTests: XCTestCase {
         XCTAssertEqual(IndexedVolumesView.leftOutOf(.init(folders: [], count: 1, files: 0)), "The last scan left out 1 folder.")
         XCTAssertEqual(IndexedVolumesView.leftOutOf(.init(folders: [], count: 0, files: 2)), "The last scan left out 2 single files.")
         XCTAssertNil(try layout(#", "app_files": null"#).appFiles)
-        XCTAssertNil(try layout("").appFiles, "an older one has no such thing")
     }
 
     func testAProgramsFolderIsIndexedBesideTheOnesTheNASHasNow() async throws {
@@ -272,29 +265,17 @@ final class LatestNASTests: XCTestCase {
 
     // ---------------------------------------------------------------- the activity log, and the account's own options
 
-    func testEditsAreAChoiceOnANASThatKeepsThemApart() throws {
-        func offered(_ version: String) throws -> Bool { ActivityView.choices(on: try config(version)).contains { $0.value == "edit" } }
-        XCTAssertTrue(try offered(ServerConfig.repairs))
-        XCTAssertFalse(try offered("0.26.0"))
+    func testAnEditIsCalledSo() {
         XCTAssertEqual(ActivityView.label("edit"), "Edited")
     }
 
     // ---------------------------------------------------------------- what the repairs changed for people, Ask and the menu
 
-    func testDeletingAnAccountEndsItsLinksWhereItDoes() throws {
-        for newer in ["0.23.18", "0.26.0", ServerConfig.repairs] {
-            XCTAssertEqual(AccountsView.leaving(on: try config(newer)), "They're signed out everywhere, and the links they made stop working.", newer)
-        }
-        for older in [try config("0.23.17"), nil] {
-            XCTAssertEqual(AccountsView.leaving(on: older), "They're signed out everywhere. Their share links keep working until they end.")
-        }
-    }
-
     func testTwoAccountsWithOnePrivateFolderAreTold() async throws {
         let client = nas(["GET /api/accounts": #"[{"id": 1, "name": "Ann", "role": "editor", "folders": [], "disabled": false, "same_folder": ["Ann."]}, {"id": 2, "name": "Bo", "role": "viewer"}]"#])
         let people = try await client.accounts()
-        XCTAssertEqual(AccountsView.shared(people[0])?.hasPrefix("Has the same private folder as Ann., so each can open what the other keeps there."), true)
-        XCTAssertNil(AccountsView.shared(people[1]))
+        XCTAssertEqual(OtherPeopleView.shared(people[0]), "Shares a private folder with Ann.")
+        XCTAssertNil(OtherPeopleView.shared(people[1]))
     }
 
     func testTheYesToAChangeSaysOnWhichDayItsListWasMade() async throws {
@@ -307,25 +288,8 @@ final class LatestNASTests: XCTestCase {
         var later = made
         later.day = "2026-12-26"
         XCTAssertEqual(made.left(by: later).day, "2026-12-25")
-        // An older NAS names no day, and gets none
-        var old = made
-        old.day = nil
-        _ = try await client.askApply("tag last month's receipts as tax", plan: old)
-        XCTAssertEqual(try sent("POST /api/ask/apply"), ["text": "tag last month's receipts as tax", "ids": [4], "folder": ""])
     }
 
-    func testTheUsualMenuIsTheNASsOwn() throws {
-        XCTAssertEqual(MenuPlan.usualMenu(on: try config(ServerConfig.tidyMenus))["addons.group"], .flag(true))
-        XCTAssertEqual(MenuPlan.usualMenu(on: try config("0.26.0"))["addons.group"], .flag(false))
-        XCTAssertEqual(Options.usual(on: nil), Options.usual)
-    }
-
-    func testOnlyTheOlderNASHasNoAddressesOfOnesOwn() throws {
-        let field = try XCTUnwrap(Options.sections.flatMap(\.fields).first { $0.key == "me.addresses" })
-        XCTAssertEqual(field.since, "0.24.0")
-        XCTAssertTrue(try config("0.24.0").isAtLeast("0.24.0"))
-        XCTAssertFalse(try config("0.23.23").isAtLeast("0.24.0"))
-    }
 }
 
 /// `XCTUnwrap` for something that's waited for.

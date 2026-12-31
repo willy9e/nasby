@@ -125,7 +125,7 @@ final class SettingsFixTests: XCTestCase {
     /// The web app's sections, and where links to those that were split up go.
     func testTheSectionsAreTheWebs() {
         XCTAssertEqual(SettingGroup.Heading.allCases.map { heading in SettingGroup.all.filter { $0.heading == heading }.map(\.title) }, [
-            ["Drives & folders", "Filing", "Photos & media", "AI"], ["Connections", "People & sharing", "Security"], ["Backups", "Updates"],
+            ["Drives & folders", "Filing", "Photos & media", "AI"], ["Accounts", "Sharing", "Activity"], ["Connections", "Backups", "Updates"],
         ])
         for link in ["general", "rules", "filing", "drives", "scanning", "trashdays", "photos", "photoset", "immich", "music", "library", "ai", "aiaddon", "welcome",
                      "organize", "connections", "inbox", "alerts", "notifications", "connect", "people", "security", "backups", "updates"] {
@@ -367,23 +367,23 @@ final class SettingsFixTests: XCTestCase {
     func testAnAnswerThatGotLostLeavesADoubtThatIsSaid() async {
         let session = Session(signedInTo: nas { path in
             switch path {
-            case "/api/health": (200, #"{"ok": true, "version": "0.23.4"}"#)
-            case "/api/security/2fa/recovery": nil
-            case "/api/security/2fa/disable": (403, #"{"detail": "Your password isn't right"}"#)
+            case "/api/health": (200, #"{"ok": true, "version": "0.40.0"}"#)
+            case "/api/me/2fa/recovery": nil
+            case "/api/me/2fa/disable": (403, #"{"detail": "Your password isn't right"}"#)
             default: (500, "")
             }
         })
-        let refused = await session.attempt(inDoubt: "It may be done.") { try await $0.twoStepOff(password: "x", for: nil) }
+        let refused = await session.attempt(inDoubt: "It may be done.") { try await $0.twoStepOff(password: "x") }
         XCTAssertEqual(refused, "Your password isn't right")
-        let lost = await session.attempt(inDoubt: "It may be done.") { _ = try await $0.twoStepNewCodes(password: "x", for: nil) }
+        let lost = await session.attempt(inDoubt: "It may be done.") { _ = try await $0.twoStepNewCodes(password: "x") }
         XCTAssertEqual(lost, "Nasby didn't answer at that address. It may be done.")
-        let bare = await session.attempt(inDoubt: "") { _ = try await $0.twoStepNewCodes(password: "x", for: nil) }
+        let bare = await session.attempt(inDoubt: "") { _ = try await $0.twoStepNewCodes(password: "x") }
         XCTAssertEqual(bare, "Nasby didn't answer at that address.", "There's nothing to add")
 
         let gone = Session(signedInTo: nas { _ in nil })
-        let unsent = await gone.attempt(inDoubt: "It may be done.") { _ = try await $0.twoStepNewCodes(password: "x", for: nil) }
+        let unsent = await gone.attempt(inDoubt: "It may be done.") { _ = try await $0.twoStepNewCodes(password: "x") }
         XCTAssertEqual(unsent, "Your Nasby isn't answering.")
-        XCTAssertFalse(Told.asked.value.contains("/api/security/2fa/recovery"))
+        XCTAssertFalse(Told.asked.value.contains("/api/me/2fa/recovery"))
     }
 
     // ---------------------------------------------------------------- signing everyone else out
@@ -413,7 +413,7 @@ final class SettingsFixTests: XCTestCase {
         }
         let out = try await client.endOtherSessions()
         XCTAssertEqual(out, SignedOut(ended: 1, left: 1, why: "Nasby had a problem (500)."))
-        XCTAssertEqual(SecurityView.stillIn(out), "Signed out 1 of 2 other browsers and phones. The rest couldn't be: Nasby had a problem (500).")
+        XCTAssertEqual(Security.stillIn(out), "Signed out 1 of 2 other browsers and phones. The rest couldn't be: Nasby had a problem (500).")
     }
 
     func testANASThatGoesAwayIsntAskedForEveryOne() async throws {
@@ -443,12 +443,12 @@ final class SettingsFixTests: XCTestCase {
     }
 
     func testHowSigningOutWentInWords() {
-        XCTAssertEqual(SecurityView.signedOut(1), "Signed out 1 other browser or phone")
-        XCTAssertEqual(SecurityView.signedOut(3), "Signed out 3 other browsers and phones")
-        XCTAssertEqual(SecurityView.signedOut(0), "No other browser or phone was signed in")
-        XCTAssertNil(SecurityView.stillIn(SignedOut(ended: 3, left: 0)))
+        XCTAssertEqual(Security.signedOut(1), "Signed out 1 other browser or phone")
+        XCTAssertEqual(Security.signedOut(3), "Signed out 3 other browsers and phones")
+        XCTAssertEqual(Security.signedOut(0), "No other browser or phone was signed in")
+        XCTAssertNil(Security.stillIn(SignedOut(ended: 3, left: 0)))
         // None of them could: why is all there is to say
-        XCTAssertEqual(SecurityView.stillIn(SignedOut(ended: 0, left: 2, why: "Nasby had a problem (500).")), "Nasby had a problem (500).")
+        XCTAssertEqual(Security.stillIn(SignedOut(ended: 0, left: 2, why: "Nasby had a problem (500).")), "Nasby had a problem (500).")
     }
 
     func testWhoseSignInsTheseAreAndWhoElseGoesOut() throws {
@@ -458,19 +458,15 @@ final class SettingsFixTests: XCTestCase {
               {"id": "aaaaaaaaaaaaaaaa", "created": null, "last_seen": null, "ip": "192.168.1.20", "agent": "Nasby-iOS/1.0", "current": true, "who": ""},
               {"id": "bbbbbbbbbbbbbbbb", "created": null, "last_seen": null, "ip": "192.168.1.31", "agent": "Mozilla/5.0 (Windows NT 10.0)", "current": false, "who": "Robin"}]}
             """#.utf8))
-        XCTAssertEqual(family.sessions.map(SecurityView.detail), ["192.168.1.20", "Robin · 192.168.1.31"])
+        XCTAssertEqual(family.sessions.map { Security.detail($0) }, ["192.168.1.20", "Robin · 192.168.1.31"])
         XCTAssertTrue(family.hasOthers)
-        XCTAssertEqual(SecurityView.passwordLine(family), "A password protects Nasby. Changing it signs out every other browser, the other accounts' too.")
-        XCTAssertEqual(SecurityView.endingOthersMeans(family), "That signs out the other accounts too. They'll need the password again.")
+        XCTAssertEqual(Security.endingOthersMeans(family), "That signs out the other accounts too. They'll need the password again.")
 
-        // Only the owner's, or a NAS that doesn't say whose they are
+        // Only the owner's
         var alone = family
         alone.sessions.removeLast()
         XCTAssertFalse(alone.hasOthers)
-        XCTAssertEqual(SecurityView.passwordLine(alone), "A password protects Nasby. Changing it signs out every other browser.")
-        XCTAssertEqual(SecurityView.endingOthersMeans(alone), "They'll need the password again.")
-        let older: Security = try NasbyClient.decode(Data(Self.signedIn.utf8))
-        XCTAssertFalse(older.hasOthers)
+        XCTAssertEqual(Security.endingOthersMeans(alone), "They'll need the password again.")
     }
 
     // ---------------------------------------------------------------- counts

@@ -5,60 +5,6 @@ import XCTest
 /// Other people's accounts, for whoever runs Nasby: the list, somebody's page and a new account. What the NAS is told, what it isn't, and what
 /// stays when it says no.
 extension AccountsTests {
-    // ---------------------------------------------------------------- a NAS from before accounts had switches
-
-    /// There the list and the form are what they were, and so is what they send.
-    func testAnOlderNASHasTheListAndTheFormItHad() async throws {
-        let ann = Account(id: 7, name: "Ann", role: "viewer", folders: ["Photos", "Taxes"]), ben = Account(id: 8, name: "Ben", role: "editor", folders: [], lastLogin: .now)
-        XCTAssertEqual(AccountsView.detail(ann), "Can look · only Photos, Taxes · hasn't signed in yet")
-        XCTAssertEqual(AccountsView.detail(ben), "Can look and file · every folder · last signed in today")
-        XCTAssertEqual(AccountsView.shared(Account(id: 9, name: "Bo", role: "viewer", sameFolder: ["Bo."])),
-                       "Has the same private folder as Bo., so each can open what the other keeps there. Give one of them another name: "
-                           + "that one gets a new folder, and all that's in this one stays with the other.")
-
-        FakeNAS.there.value = [home: nas(FakeNAS.owner)]
-        FakeNAS.there.value[home]?.accounts = #"[{"id": 7, "name": "Ann", "role": "viewer", "folders": ["Photos"], "disabled": false}]"#
-        let session = await FakeApp(for: self).opened()
-        _ = try await page(AccountsView(), of: session)
-        await until { self.asked().contains("/api/accounts") }
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(asked(), ["/api/accounts"], "Nothing that only a newer NAS has")
-    }
-
-    func testAnOlderNASIsToldWhatItWasTold() async throws {
-        FakeNAS.there.value = [home: nas(FakeNAS.owner)]
-        let session = await FakeApp(for: self).opened()
-        var changes = 0
-
-        // A new account, as the form is when it's opened: it may look at everything
-        var window = try await page(AccountEditor(account: nil) { changes += 1 }, of: session)
-        await until { self.fields(window).count == 2 }
-        XCTAssertEqual(fields(window).map(\.placeholder), ["Name", "Password"])
-        XCTAssertEqual(fields(window)[1].textContentType, .newPassword)
-        await write("Ann", in: fields(window)[0])
-        await write("Violet-Kettle-91-Lantern", in: fields(window)[1])
-        try await press("Add", in: window)
-        await until { changes == 1 }
-        XCTAssertEqual(sent(), ["POST /api/accounts": ["name": "Ann", "password": "Violet-Kettle-91-Lantern", "role": "viewer", "folders": []]])
-
-        // One that's there keeps its password, and all of it is sent again
-        let ann = Account(id: 7, name: "Ann", role: "editor", folders: ["Photos"], disabled: true)
-        FakeNAS.there.value[home]?.accounts = #"[{"id": 7, "name": "Ann", "role": "editor", "folders": ["Photos"], "disabled": true}]"#
-        for (typed, more) in [("", [:]), ("Copper-Kettle-73-Meadow", ["password": "Copper-Kettle-73-Meadow"])] as [(String, [String: J])] {
-            FakeNAS.sent.value = []
-            window = try await page(AccountEditor(account: ann) { changes += 1 }, of: session)
-            await until { self.fields(window).first?.text == "Ann" }
-            XCTAssertEqual(fields(window).last?.placeholder, "New password (leave empty to keep it)")
-            XCTAssertTrue(fields(window)[0].becomeFirstResponder())
-            fields(window)[0].insertText("a")
-            if !typed.isEmpty { await write(typed, in: fields(window)[1]) }
-            let before = changes
-            try await press("Save", in: window)
-            await until { changes == before + 1 }
-            XCTAssertEqual(sent(), ["PUT /api/accounts/7": .o(["name": "Anna", "role": "editor", "folders": ["Photos"], "disabled": true].merging(more) { $1 })])
-        }
-    }
-
     // ---------------------------------------------------------------- what the NAS says of somebody
 
     func testAnAccountSaysAllThatTheNASSaysOfIt() throws {
@@ -116,7 +62,7 @@ extension AccountsTests {
             XCTAssertEqual(kind("helper", to: me), .unknown)
             XCTAssertEqual(kind("viewer", ["ask", "fly"], to: me), .unknown)
             XCTAssertEqual(kind("viewer", nil, to: me), .unknown)
-            XCTAssertEqual(kind(nil, to: me), .unknown, "It has no switches, and the older form is the one for it")
+            XCTAssertEqual(kind(nil, to: me), .unknown)
         }
         XCTAssertEqual(RoleView.roles(for: owner), [.viewer, .contributor, .editor, .admin])
         XCTAssertEqual(RoleView.roles(for: admin), [.viewer, .contributor, .editor])
@@ -719,33 +665,6 @@ extension AccountsTests {
         XCTAssertEqual(form.draft.password, "", "It's never shown again")
     }
 
-    /// The NAS was put back to one without switches while the form was open. It would make an account that looks and never ends.
-    func testNobodyIsMadeOnANASThatLostItsSwitches() async throws {
-        let session = try await opened(), people = OtherPeople(), form = AccountForm(of: nil, among: people)
-        form.draft.display = "Tax helper"
-        (form.draft.password, form.draft.everything) = (secret, true)
-        form.draft.choose(.viewer)
-        form.draft.lastDay = "2027-01-31"
-        let filled = form.draft
-        FakeNAS.there.value[home]?.people["abc"] = FakeNAS.owner
-        let isMade = await form.make(session)
-        XCTAssertFalse(isMade); XCTAssertEqual(sent(), [:]); XCTAssertNil(people.said)
-        XCTAssertEqual(form.trouble, "This NAS has an older Nasby now, so no account was made.")
-        XCTAssertEqual(form.draft, filled)
-    }
-
-    /// Put back between that question and the account itself: it's there, without what was chosen, and that's said.
-    func testAnAccountMadeWithoutWhatWasChosenIsSaidToBe() async throws {
-        let session = try await opened(), people = OtherPeople(), form = AccountForm(of: nil, among: people)
-        form.draft.display = "Tax helper"
-        (form.draft.name, form.draft.password, form.draft.everything) = ("tax", secret, true)
-        form.draft.choose(.viewer)
-        FakeNAS.there.value[home]?.makesAsBefore = true
-        let isMade = await form.make(session)
-        XCTAssertFalse(isMade); XCTAssertNil(people.said); XCTAssertEqual(form.draft.password, "")
-        XCTAssertEqual(form.trouble, "Account made, but without the role, switches and last day chosen here: this NAS has an older Nasby now. Look in the list.")
-    }
-
     func testANewAccountWhoseAnswerIsLostIsntMadeTwice() async throws {
         let session = try await opened(), people = OtherPeople(), form = AccountForm(of: nil, among: people)
         form.draft.display = "Tax helper"
@@ -896,23 +815,6 @@ extension AccountsTests {
         FakeNAS.there.value = [home: nas(FakeNAS.sam)]
         FakeNAS.there.value[home]?.accounts = "[" + all.joined(separator: ", ") + "]"
         try await goesOnWhereItWas(OtherPeopleView(), of: await FakeApp(for: self).opened(), rows: all.count)
-    }
-
-    /// Which list there is goes by what the NAS says now: it may have been updated since the app was opened, or put back.
-    func testTheListFollowsTheNAS() async throws {
-        var session = try await opened()
-        FakeNAS.there.value[home]?.people["abc"] = FakeNAS.owner
-        FakeNAS.there.value[home]?.accounts = #"[{"id": 7, "name": "Ann", "role": "viewer", "folders": ["Photos"], "disabled": false}]"#
-        _ = try await page(AccountsView(), of: session)
-        await until { session.config?.me.hasSwitches == false }
-
-        FakeNAS.there.value = [home: nas(FakeNAS.owner)]
-        session = await FakeApp(for: self).opened()
-        XCTAssertEqual(session.config?.me.hasSwitches, false)
-        FakeNAS.there.value[home]?.people["abc"] = FakeNAS.sam
-        try put(everybody)
-        _ = try await page(AccountsView(), of: session)
-        await until { session.config?.me.hasSwitches == true }
     }
 
     /// The app calls somebody by the name the list has, also where their options are changed. Their folder goes by the other one.

@@ -76,12 +76,9 @@ final class TuneT2Tests: XCTestCase {
         return held
     }
 
-    func testDocumentPicturesComeSideBySideWhereTheNASCanDrawThem() async throws {
-        let new = try await underWay(2, of: "0.40.0")
-        XCTAssertEqual(new, 2)
-        // Before 0.23.9 two at once could stop the NAS's web page
-        let old = try await underWay(2, of: "0.23.8")
-        XCTAssertEqual(old, 1)
+    func testDocumentPicturesComeSideBySide() async throws {
+        let held = try await underWay(2, of: "0.40.0")
+        XCTAssertEqual(held, 2)
     }
 
     /// Over https one line can carry a hundred requests, so the app keeps count itself.

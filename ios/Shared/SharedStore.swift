@@ -25,7 +25,7 @@ struct SharedStore: Sendable {
         /// What the account may do. What it may not isn't offered in Files. Who it is isn't kept there.
         let me: Me
 
-        init(address: URL, token: String, me: Me = .older(mayEdit: true)) { (self.address, self.token, self.me) = (address, token, me.powers) }
+        init(address: URL, token: String, me: Me = .assumed(mayEdit: true)) { (self.address, self.token, self.me) = (address, token, me.powers) }
     }
 
     /// `Account.me` as it's kept. Any of it can be missing: another version of the app may have written it.
@@ -46,12 +46,13 @@ struct SharedStore: Sendable {
         get {
             guard let text = defaults.string(forKey: "account.address"), let url = URL(string: text),
                   let token = keychain.get("account.token") else { return nil }
-            var me = Me.older(mayEdit: defaults.object(forKey: "account.canEdit") as? Bool ?? true)
+            var me = Me.assumed(mayEdit: defaults.object(forKey: "account.canEdit") as? Bool ?? true)
             // Not when it's for another sign-in: the app was an earlier version for a while, and that knows only the one above
             if defaults.string(forKey: "account.meFor") == FilesMemory.name(token),
                let kept = defaults.data(forKey: "account.me").flatMap({ try? JSONDecoder().decode(Powers.self, from: $0) }) {
-                me = Me(name: "", role: kept.role ?? me.role, owner: kept.owner ?? false, home: kept.home, folders: kept.folders,
-                        level: kept.level, rights: kept.rights, admin: kept.admin)
+                let role = kept.role ?? me.role
+                me = Me(name: "", role: role, owner: kept.owner ?? false, home: kept.home, folders: kept.folders,
+                        level: kept.level, rights: kept.rights ?? Me.assumed(mayEdit: role == "editor").rights, admin: kept.admin)
             }
             return Account(address: url, token: token, me: me)
         }
@@ -113,8 +114,11 @@ struct SharedStore: Sendable {
 }
 
 extension Me {
-    /// Somebody on a NAS from before there were switches, where it was one or the other.
-    static func older(mayEdit: Bool) -> Me { Me(name: "", role: mayEdit ? "editor" : "viewer", owner: false) }
+    /// What the app goes by until the NAS has said who this is: somebody who may do it all, or only look.
+    static func assumed(mayEdit: Bool) -> Me {
+        let rights: [Right] = mayEdit ? Right.allCases : [.ask, .addons]
+        return Me(name: "", role: mayEdit ? "editor" : "viewer", owner: false, rights: rights.map(\.rawValue))
+    }
 
     /// What the account may do, without who it is.
     var powers: Me { Me(name: "", role: role, owner: owner, home: home, folders: folders, level: level, rights: rights, admin: admin) }

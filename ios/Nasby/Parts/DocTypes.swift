@@ -17,7 +17,7 @@ enum DocTypes {
     }
 
     /// `types` under the NAS's headings, in the headings' order; within each they stay in the order they came in. What's
-    /// under none of them (a type of one's own, one from before) comes last. A NAS up to 0.24.0 has no headings.
+    /// under none of them (a type of one's own, one from before) comes last.
     nonisolated static func sorted(_ types: [String], by groups: [ServerConfig.DocTypeGroup]?) -> [Group] {
         let groups = groups ?? [], had = Set(groups.flatMap(\.types))
         let under = groups.map { group in Group(label: group.label, types: types.filter(Set(group.types).contains)) }

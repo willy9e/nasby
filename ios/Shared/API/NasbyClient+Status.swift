@@ -20,7 +20,7 @@ extension Insight {
         var dueSoon: Int
         /// Documents that were read before Nasby took key details out of them.
         var missingDetails: Int
-        /// Files that no document type was found for. A NAS up to 0.24.0 doesn't count them, or sort them again.
+        /// Files that no document type was found for.
         var uncategorized: Int
         /// The fullest first.
         var categories: [Category]
@@ -31,7 +31,7 @@ extension Insight {
         init(from decoder: Decoder) throws {
             stats = try Stats(from: decoder)
             let c = try decoder.container(keyedBy: Keys.self)
-            // An older NAS that doesn't count these is still one whose other numbers show
+            // One of these that can't be read doesn't take the other numbers with it
             dueSoon = (try? c.decode(Int.self, forKey: .due30)) ?? 0
             missingDetails = (try? c.decode(Int.self, forKey: .missingDetails)) ?? 0
             uncategorized = (try? c.decode(Int.self, forKey: .uncategorized)) ?? 0
@@ -60,9 +60,8 @@ extension Insight {
         var mailFiles: Int
         /// PDFs by how far they've got: "queued", "done", "failed"…
         var ocr: [String: Int]
-        /// Those that couldn't be made searchable, `mostUnmade` at most: first the ones with a password. Nil from a
-        /// NAS before 0.23.18, which says only how many.
-        var unmade: [Unmade]?
+        /// Those that couldn't be made searchable, `mostUnmade` at most: first the ones with a password.
+        var unmade: [Unmade]
         static let mostUnmade = 200
         /// PDFs nobody has looked at yet, to see whether they're scans.
         var pdfUnchecked: Int
@@ -102,7 +101,7 @@ extension Insight {
             mailEnabled = isOn(.mailEnabled)
             mailLast = words(.mailLast)
             mailError = words(.mailError)
-            unmade = try? c.decode([Unmade].self, forKey: .ocrFailed)
+            unmade = (try? c.decode([Unmade].self, forKey: .ocrFailed)) ?? []
             mailEmails = number(.mailEmails)
             mailFiles = number(.mailFiles)
             ocr = (try? c.decode([String: Int].self, forKey: .ocr)) ?? [:]

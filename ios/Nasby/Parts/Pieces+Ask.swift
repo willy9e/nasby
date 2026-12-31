@@ -50,13 +50,13 @@ extension Asking {
             waiting = false
         }
 
-        func hear(_ line: Line, runsIt: Bool, who: String = "the owner", hasSwitches: Bool = false) {
+        func hear(_ line: Line, runsIt: Bool, who: String = "the owner") {
             if let files = line.sources { sources = files }
             if let found = line.photos { pictures = found }
             if let sum = line.totals { totals = sum }
             if let more = line.t { words += more }
             if let said = line.error {
-                trouble = Asking.trouble(said, begun: hasWords, runsIt: runsIt, who: who, hasSwitches: hasSwitches)
+                trouble = Asking.trouble(said, begun: hasWords, runsIt: runsIt, who: who)
                 aiFailed = true
             }
         }
@@ -280,13 +280,13 @@ extension Asking {
                 held = folder
                 exchange.folder = folder
                 // "Move all 2024 Duke bills into Bills/Duke" is a change to files, and shown first
-                if session.mayChangeByAsking(in: folder), session.config?.askChanges ?? true, let plan = try await planned(exchange.question, in: folder, from: client) {
+                if session.mayChangeByAsking(in: folder), session.config?.askChanges ?? true, let plan = try await client.askPlan(exchange.question, folder: folder) {
                     exchange.plan = plan
                     return
                 }
-                let me = session.config?.me, runsIt = me?.runsIt == true, who = session.whoRuns, hasSwitches = me?.hasSwitches == true
+                let runsIt = session.config?.me.runsIt == true, who = session.whoRuns
                 let finished = try await client.askQuestion(messages, folder: folder, detailed: session.config?.askDetailed ?? false) {
-                    exchange.hear($0, runsIt: runsIt, who: who, hasSwitches: hasSwitches)
+                    exchange.hear($0, runsIt: runsIt, who: who)
                 }
                 // With no file about it the NAS says so in a sentence, and doesn't add that it's done
                 let saidAll = finished || (exchange.sources.isEmpty && exchange.hasWords)
@@ -348,11 +348,6 @@ extension Asking {
             } else {
                 _ = try await Session.within(8) { try await client.health() }
             }
-        }
-
-        /// A NAS from before Ask could change files has nothing at that address: then it's a question.
-        private func planned(_ text: String, in folder: String, from client: NasbyClient) async throws -> Plan? {
-            do { return try await client.askPlan(text, folder: folder) } catch APIError.notFound { return nil }
         }
 
         // ---------------------------------------------------------------- changing files
@@ -446,8 +441,6 @@ extension Asking {
         var text: String
         /// It changes files, so it's for accounts that may.
         var changes = false
-        /// The Nasby that can first answer it.
-        var since: String?
         var id: String { text }
     }
 
@@ -456,7 +449,7 @@ extension Asking {
         Example(icon: "bolt", text: "How much did I pay for electricity last year?"),
         Example(icon: "checkmark.shield", text: "Which warranties expire in the next 3 months?"),
         Example(icon: "book.closed", text: "Find the manual for the dishwasher"),
-        Example(icon: "photo", text: "Show me photos with a dog in them", since: "0.23.18"),
+        Example(icon: "photo", text: "Show me photos with a dog in them"),
         Example(icon: "folder", text: "Move all 2024 Duke bills into Bills/Duke", changes: true),
     ]
 
@@ -507,13 +500,12 @@ extension Asking {
 
     /// Why the AI gave no answer, for whoever asked. The NAS ends its own words with the name that
     /// its program has for what went wrong: "The AI stopped answering: MissingSchema" is what it says
-    /// before an AI has been chosen. `begun` is when part of the answer had come. A NAS without switches keeps the
-    /// words it had.
-    static func trouble(_ said: String, begun: Bool, runsIt: Bool, who: String = "the owner", hasSwitches: Bool = false) -> String {
+    /// before an AI has been chosen. `begun` is when part of the answer had come.
+    static func trouble(_ said: String, begun: Bool, runsIt: Bool, who: String = "the owner") -> String {
         let start = "The AI stopped answering: "
         guard said.hasPrefix(start), !said.dropFirst(start.count).contains(" ") else { return said }
         if ["MissingSchema", "InvalidSchema", "InvalidURL"].contains(String(said.dropFirst(start.count))) {
-            return "No AI is set up yet." + (runsIt ? "" : " \(hasSwitches ? who.atStart : "The owner of this NAS") can choose one.")
+            return "No AI is set up yet." + (runsIt ? "" : " \(who.atStart) can choose one.")
         }
         return begun ? "The AI stopped answering." : "The AI isn't answering right now."
     }
@@ -542,14 +534,12 @@ extension Asking {
         return applied.message.replacingOccurrences(of: "file(s)", with: applied.done == 1 ? "file" : "files") + "."
     }
 
-    /// How many files a change couldn't be made to: the NAS names no more than twenty, and not every one
-    /// says how many there are.
-    static func failed(_ applied: Applied, of plan: Plan) -> Int {
-        applied.failed ?? (applied.errors.count < 20 ? applied.errors.count : max(applied.errors.count, plan.count - applied.done))
-    }
+    /// How many files a change couldn't be made to: the NAS names no more than twenty, and says how many
+    /// there are.
+    static func failed(_ applied: Applied) -> Int { applied.failed ?? applied.errors.count }
 
     /// What came of taking a change back: a file whose old place is taken by now stays where it is, and one
-    /// whose tag or category was changed by hand since keeps that (an older NAS put it back all the same).
+    /// whose tag or category was changed by hand since keeps that.
     static func undone(_ back: Filing.BatchUndone, of applied: Applied) -> String {
         guard let why = back.skipped.first?.reason else {
             let kept = applied.batch == nil ? max(0, applied.done - back.done) : 0
@@ -1260,7 +1250,7 @@ extension Asking {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Asking.said(applied)).foregroundStyle(Theme.ink)
                 if let first = applied.errors.first {
-                    Text("\(Asking.failed(applied, of: plan).formatted()) couldn't: \(first)").font(.footnote).foregroundStyle(Theme.warn)
+                    Text("\(Asking.failed(applied).formatted()) couldn't: \(first)").font(.footnote).foregroundStyle(Theme.warn)
                 }
                 if let back = exchange.putBack {
                     Text(Asking.undone(back, of: applied)).font(.footnote).foregroundStyle(back.skipped.isEmpty ? Theme.muted : Theme.warn)

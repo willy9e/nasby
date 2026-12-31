@@ -12,7 +12,7 @@ struct AddonHomeCard: View {
     var me: Me?
 
     /// The add-on's own page, if this account can open it.
-    private var page: WebPages.Entry? { WebPages.known[card.id]?.entries.first.flatMap { $0.isOpen(to: me, on: session.config) ? $0 : nil } }
+    private var page: WebPages.Entry? { WebPages.known[card.id]?.entries.first.flatMap { $0.isOpen(to: me) ? $0 : nil } }
 
     /// As many properties or cars as the web app's card names. All of them are on the add-on's page.
     private static let most = 4

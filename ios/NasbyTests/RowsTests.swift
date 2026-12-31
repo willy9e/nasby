@@ -168,8 +168,8 @@ final class RowsTests: XCTestCase {
         static let rows = ["What was paid for the house in the spring of this year, and more", "Short", "What was paid for the house in the fall of this year, and more"]
             .enumerated().map { #"{"id": \#($0.offset + 1), "from_path": "Inbox/\#($0.element).pdf", "to_path": "Bills/Utilities/\#($0.element).pdf", "status": "approved", "can_undo": true}"# }
         static let known = [
-            "/api/health": #"{"ok": true, "version": "0.24.0"}"#,
-            "/api/config": #"{"version": "0.24.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#,
+            "/api/health": #"{"ok": true, "version": "0.40.0"}"#,
+            "/api/config": #"{"version": "0.40.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#,
             "/api/suggestions/history": #"{"total": 3, "counts": {"approved": 3}, "rows": [\#(rows.joined(separator: ","))]}"#,
         ]
 

@@ -47,7 +47,7 @@ final class PhotosMoreTests: XCTestCase {
     /// Somebody signed in to a NAS that's there, and takes what it's told.
     @MainActor private func session() -> Session {
         Session(signedInTo: nas { request in
-            (200, request.url?.path == "/api/health" ? #"{"ok": true, "version": "0.24.0"}"# : #"{"ok": true}"#)
+            (200, request.url?.path == "/api/health" ? #"{"ok": true, "version": "0.40.0"}"# : #"{"ok": true}"#)
         })
     }
 
@@ -115,7 +115,8 @@ final class PhotosMoreTests: XCTestCase {
     }
 
     /// Accounts of a NAS that has no switches: one that may change files, and one that only looks.
-    private let editor = Me(name: "Ana", role: "editor", owner: false, home: "Users/Ana"), viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Users/Kit")
+    private let editor = Me(name: "Ana", role: "editor", owner: false, home: "Users/Ana", rights: Right.allCases.map(\.rawValue))
+    private let viewer = Me(name: "Kit", role: "viewer", owner: false, home: "Users/Kit", rights: ["ask"])
 
     /// One of a NAS that has them.
     private func me(_ rights: [String], folders: [String] = []) -> Me {
@@ -126,7 +127,7 @@ final class PhotosMoreTests: XCTestCase {
         let all = ShotPowers([file(1), file(2)], me: editor)
         XCTAssertTrue(all.files && all.organizes && all.deletes && all.links && all.makes && all.marks)
         XCTAssertFalse(all.takesOut)
-        for me in [viewer, Me(name: "Guest", role: "editor", owner: false, home: "Users/Guest", folders: ["Pictures"])] {
+        for me in [viewer, Me(name: "Guest", role: "viewer", owner: false, home: "Users/Guest", folders: ["Pictures"], rights: ["ask"])] {
             let looks = ShotPowers([file(1), file(2, "Users/Kit/a.jpg")], me: me)       // an account that only looks: albums are every account's
             XCTAssertTrue(looks.files)
             XCTAssertFalse(looks.organizes || looks.deletes || looks.links || looks.makes || looks.marks)
@@ -243,8 +244,7 @@ final class PhotosMoreTests: XCTestCase {
         XCTAssertEqual(pins.after(.init(what: .changed, ids: ["n1"]), .hide), pins)
     }
 
-    /// The NAS sends the map's files as they were for up to five minutes, and never says of Immich's pictures
-    /// that they're marked.
+    /// The NAS keeps Immich's pins for a while, so what was done is held against its answers meanwhile.
     func testAnOldAnswerDoesNotPutBackOnTheMapWhatHasGone() {
         let now = Date.now, pins = [MapPin(home: .file(1), lat: 1, lon: 1), MapPin(home: .file(2), lat: 1, lon: 1), MapPin(home: .immich("x"), lat: 1, lon: 1)]
         var lately = MapNews()
@@ -254,11 +254,9 @@ final class PhotosMoreTests: XCTestCase {
         let soon = lately.puttingRight(pins, .blur, now: now + 300)
         XCTAssertEqual(soon.map(\.id), ["n2", "ix"])
         XCTAssertEqual(soon.map(\.sensitive), [true, true])
-        // An hour on, what the NAS says of its own files counts again: one may be back from the Trash
-        let later = lately.puttingRight(pins, .blur, now: now + 3600)
-        XCTAssertEqual(later.map(\.id), ["n1", "n2", "ix"])
-        XCTAssertEqual(later.map(\.sensitive), [false, false, true])
-        XCTAssertEqual(lately.puttingRight(pins, .hide, now: now + 3600).map(\.id), ["n1", "n2"])
+        // An hour on, what the NAS says counts again: one may be back from the Trash
+        XCTAssertEqual(lately.puttingRight(pins, .blur, now: now + 3600), pins)
+        XCTAssertEqual(lately.puttingRight(pins, .hide, now: now + 3600), pins)
     }
 
     /// Something goes to the Trash while the NAS is still putting together what's on the page.
@@ -386,14 +384,6 @@ final class PhotosMoreTests: XCTestCase {
         XCTAssertFalse(AlbumRule(["size_min": "big"]).isFit)
     }
 
-    /// A NAS from before albums went by size drops it without a word: the app has to say what the album holds.
-    func testASizeThatTheNASDidntKeepIsNoticed() {
-        let rule = AlbumRule(["kind": "video", "size_min": "500"])
-        XCTAssertFalse(rule.lostSize(in: ["kind": "video", "sizeMin": "500"]))
-        XCTAssertTrue(rule.lostSize(in: ["kind": "video"]))
-        XCTAssertFalse(AlbumRule(["kind": "video"]).lostSize(in: ["kind": "video"]))
-    }
-
     func testASearchBecomesAnAlbum() {
         var search = FullSearch(SearchQuery(text: "beach", kind: "image", tag: "trip,2026", person: 3))
         XCTAssertEqual(AlbumRule(search).sent, ["q": "beach", "kind": "image", "tag": "trip,2026", "person": "3", "sort": "newest"])
@@ -434,18 +424,16 @@ final class PhotosMoreTests: XCTestCase {
         XCTAssertEqual(PhotoAlbumView.rules(["correspondent": "Acme, Inc.,Roofers"]), ["from: Acme, Inc., Roofers"])
     }
 
-    /// From 0.23.18 on, what others put into an album that isn't one's own stays there, and the NAS doesn't say so.
+    /// What others put into an album that isn't one's own stays there, and the NAS doesn't say so.
     func testWhatOthersPutInAnAlbumStaysInIt() throws {
-        func nas(_ version: String, owner: Bool) throws -> ServerConfig {
-            try NasbyClient.decode(Data(#"{"version": "\#(version)", "me": {"name": "Sam", "role": "\#(owner ? "owner" : "editor")", "owner": \#(owner)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
+        func nas(owner: Bool) throws -> ServerConfig {
+            try NasbyClient.decode(Data(#"{"version": "0.40.0", "me": {"name": "Sam", "role": "\#(owner ? "owner" : "editor")", "owner": \#(owner)}, "immich": false, "inbox": "", "categories": [], "thumb_exts": []}"#.utf8))
         }
         let theirs = AlbumPage.Info(id: 12, name: "Trip", mine: false, othersAdd: true), own = AlbumPage.Info(id: 13, name: "Trip", mine: true)
-        XCTAssertFalse(theirs.mayTakeOutAll(on: try nas("0.23.18", owner: false)))
-        XCTAssertTrue(theirs.mayTakeOutAll(on: try nas("0.23.17", owner: false)))
-        XCTAssertTrue(theirs.mayTakeOutAll(on: try nas("0.23.18", owner: true)))
-        XCTAssertTrue(own.mayTakeOutAll(on: try nas("0.23.18", owner: false)))
-        XCTAssertEqual(FilesExtra.othersMay(on: try nas("0.23.18", owner: true)), "add files, and take out their own")
-        XCTAssertEqual(FilesExtra.othersMay(on: try nas("0.23.17", owner: true)), "add and take out files")
+        XCTAssertFalse(theirs.mayTakeOutAll(on: try nas(owner: false)))
+        XCTAssertTrue(theirs.mayTakeOutAll(on: try nas(owner: true)))
+        XCTAssertTrue(own.mayTakeOutAll(on: try nas(owner: false)))
+        XCTAssertEqual(FilesExtra.othersMay, "add files, and take out their own")
 
         XCTAssertEqual(FilesExtra.takenOut(3, before: nil, after: nil), .init(words: "Took out 3"))
         XCTAssertEqual(FilesExtra.takenOut(3, before: 10, after: 7), .init(words: "Took out 3"))
@@ -469,14 +457,11 @@ final class PhotosMoreTests: XCTestCase {
         XCTAssertEqual(try sent(1), ["users": [3, 4]])
         try await c.letOthersAdd(true, to: 12)
         XCTAssertEqual(try sent(2), ["others_add": true])
-        // The picture on its front goes from there with it, and any other one doesn't
-        try await c.takeOut([5, 6], of: 12, cover: 6)
-        XCTAssertEqual(try sent(3), ["remove": [5, 6], "cover": NSNull()])
-        try await c.takeOut([5], of: 12, cover: 6)
-        XCTAssertEqual(try sent(4), ["remove": [5]])
+        try await c.takeOut([5, 6], of: 12)
+        XCTAssertEqual(try sent(3), ["remove": [5, 6]])
         try await c.setCover(of: 12, to: nil)
-        XCTAssertEqual(try sent(5), ["cover": NSNull()])
-        XCTAssertEqual(Told.asked.value, ["POST /api/albums", "PUT /api/albums/12/share", "PUT /api/albums/12", "PUT /api/albums/12", "PUT /api/albums/12", "PUT /api/albums/12"])
+        XCTAssertEqual(try sent(4), ["cover": NSNull()])
+        XCTAssertEqual(Told.asked.value, ["POST /api/albums", "PUT /api/albums/12/share", "PUT /api/albums/12", "PUT /api/albums/12", "PUT /api/albums/12"])
     }
 
     /// The first half of it was taken and the other refused. What's ticked stays ticked, and the next try goes by how the album is by then.
@@ -484,7 +469,7 @@ final class PhotosMoreTests: XCTestCase {
         let album = Locked((adds: true, with: [3])), isStrict = Locked(true)
         let session = Session(signedInTo: nas { request in
             switch (request.httpMethod ?? "", request.url?.path ?? "") {
-            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.29.0"}"#)
+            case (_, "/api/health"): return (200, #"{"ok": true, "version": "0.40.0"}"#)
             case (_, "/api/shared"): return (200, #"{"users": [{"id": 3, "name": "Ana"}, {"id": 4, "name": "Mira"}]}"#)
             case ("GET", "/api/albums/12"):
                 let with = album.value.with.map { #"{"id": \#($0), "name": "x"}"# }.joined(separator: ", ")
@@ -557,7 +542,7 @@ final class PhotosMoreTests: XCTestCase {
         XCTAssertEqual(live.clip(of: page.shots[0], on: c), c.fileURL(9))
         await live.learn(page.shots[0], from: c)
         XCTAssertEqual(Told.asked.value.count, 1, "it's known already")
-        // An older NAS says so only on the photo's own page
+        // One the list doesn't say it of: the photo's own page does
         XCTAssertNil(live.clip(of: page.shots[1], on: c))
         await live.learn(page.shots[1], from: c)
         XCTAssertEqual(live.clip(of: page.shots[1], on: c), c.fileURL(12))

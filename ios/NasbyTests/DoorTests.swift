@@ -43,7 +43,7 @@ final class DoorTests: XCTestCase {
 
     /// Whether there's a Nasby at an address is asked before anything is shown to it.
     func testLookingForTheNASDoesNotShowTheSession() async throws {
-        let c = client(200, #"{"ok": true, "version": "0.23.9"}"#)
+        let c = client(200, #"{"ok": true, "version": "0.40.0"}"#)
         _ = try await c.health()
         XCTAssertEqual(Answering.asked.value.map(\.url?.path), ["/api/health"])
         XCTAssertNil(Answering.asked.value.first?.value(forHTTPHeaderField: "Cookie"))

@@ -48,7 +48,6 @@ extension NasbyClient {
     func timedChecks() async throws -> TimedChecks { try await get("/api/selfcheck") }
 
     /// For whoever runs Nasby. The NAS looks through everything for it, which on a busy one takes a while.
-    /// A Nasby from before 0.23.5 hasn't got it.
     func diagnostics() async throws -> Diagnostics {
         let (data, http) = try await sendAndWait(request("/api/diagnostics"), atMost: 180)
         try Self.check(http, data)
@@ -58,7 +57,7 @@ extension NasbyClient {
     }
 
     /// Asked while it's being compacted, the NAS may not get to it: nothing can read a table that's being
-    /// rewritten. A Nasby from before 0.23.6 can't compact it.
+    /// rewritten.
     func databaseState() async throws -> DatabaseState { try await get("/api/database", within: 15) }
     /// Has the database compacted. The NAS says yes at once, and does it when its worker gets to it.
     func compactDatabase() async throws { try await act("/api/database/compact") }

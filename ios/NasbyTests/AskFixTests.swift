@@ -12,23 +12,8 @@ final class AskFixTests: XCTestCase {
         """#.utf8))
     }
 
-    func testAChangeKeepsToTheFolderThePageIsAbout() throws {
-        XCTAssertNil(try plan().folder)
-        let paths = [1: "Bills/Duke/a.pdf", 2: "Bills/Water/b.pdf", 3: "Bills/Duke Energy/c.pdf", 4: "Bills/Duke/2024/d.pdf"]
-        let kept = try plan().kept(to: "Bills/Duke", paths: paths)
-        XCTAssertEqual(kept.folder, "Bills/Duke")
-        XCTAssertEqual(kept.ids, [1, 4])
-        XCTAssertEqual(kept.count, 2)
-        XCTAssertEqual(kept.items.map(\.path), ["Bills/Duke/a.pdf", "Bills/Duke/2024/d.pdf"])
-        XCTAssertEqual(kept.items.map(\.to), ["Taxes/a.pdf", "Taxes/d.pdf"])
-        // A file that nobody could place is left alone
-        let tagged = try plan("tag", "paid").kept(to: "Bills/Duke", paths: [4: "Bills/Duke/2024/d.pdf"])
-        XCTAssertEqual(tagged.ids, [4])
-        XCTAssertEqual(tagged.items.map(\.to), ["paid"])
-    }
-
-    /// A question for photos brings them in a line of their own, ahead of the words. An older NAS has no
-    /// such line, and one that can't be read leaves the words to read.
+    /// A question for photos brings them in a line of their own, ahead of the words. One that can't be read leaves
+    /// the words to read.
     func testAQuestionForPhotosBringsThem() throws {
         func line(_ text: String) throws -> Asking.Line { try NasbyClient.decoder.decode(Asking.Line.self, from: Data(text.utf8)) }
         let found = try line(#"{"photos":[{"id":7,"name":"IMG_1.jpg","kind":"image","sensitive":true},{"id":9,"name":"Clip.mov","kind":"video"}]}"#)
@@ -110,7 +95,9 @@ final class AskFixTests: XCTestCase {
         XCTAssertEqual(Asking.nothing(try plan()), "Nothing to change: no files match “2024 bills” outside Taxes.")
         XCTAssertEqual(Asking.nothing(try plan("tag", "paid")), "Nothing to change: no files match “2024 bills”, or they all have that tag.")
         XCTAssertEqual(Asking.nothing(try plan("category", "Bills")), "Nothing to change: no files match “2024 bills”, or they're all in that category.")
-        XCTAssertEqual(Asking.nothing(try plan().kept(to: "Bills/Duke", paths: [:])), "Nothing to change in Bills/Duke: no files match “2024 bills” outside Taxes.")
+        var here = try plan()
+        here.folder = "Bills/Duke"
+        XCTAssertEqual(Asking.nothing(here), "Nothing to change in Bills/Duke: no files match “2024 bills” outside Taxes.")
         // The NAS stopped looking after two thousand, so there may be more that do
         XCTAssertFalse(Asking.nothing(try plan("tag", "paid", tooMany: true)).contains("no files match"))
     }
@@ -123,11 +110,11 @@ final class AskFixTests: XCTestCase {
         XCTAssertEqual(Asking.said(applied(4)), "Moved 4 files into Taxes.")
         XCTAssertEqual(Asking.said(applied(0)), "Nothing was left to do: the files are as you asked.")
         XCTAssertEqual(Asking.said(applied(0, couldnt: 2)), "Moved 0 files into Taxes.")
-        // The NAS names twenty at most, however many it couldn't
-        var many = try plan()
-        many.count = 320
-        XCTAssertEqual(Asking.failed(applied(20, couldnt: 20), of: many), 300)
-        XCTAssertEqual(Asking.failed(applied(315, couldnt: 5), of: many), 5)
+        // The NAS names twenty at most, and says how many there were
+        var most = applied(20, couldnt: 20)
+        most.failed = 300
+        XCTAssertEqual(Asking.failed(most), 300)
+        XCTAssertEqual(Asking.failed(applied(315, couldnt: 5)), 5)
     }
 
     func testWhatCameOfTakingAChangeBack() {
@@ -157,7 +144,7 @@ final class AskFixTests: XCTestCase {
     func testAnAIThatGivesNoAnswerIsToldOfInPlainWords() {
         let start = "The AI stopped answering: "
         XCTAssertEqual(Asking.trouble(start + "MissingSchema", begun: false, runsIt: true), "No AI is set up yet.")
-        XCTAssertEqual(Asking.trouble(start + "MissingSchema", begun: false, runsIt: false), "No AI is set up yet. The owner of this NAS can choose one.")
+        XCTAssertEqual(Asking.trouble(start + "MissingSchema", begun: false, runsIt: false), "No AI is set up yet. The owner can choose one.")
         XCTAssertEqual(Asking.trouble(start + "ConnectionError", begun: false, runsIt: true), "The AI isn't answering right now.")
         XCTAssertEqual(Asking.trouble(start + "ChunkedEncodingError", begun: true, runsIt: true), "The AI stopped answering.")
         // What was written for people stays as it is

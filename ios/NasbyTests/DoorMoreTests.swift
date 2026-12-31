@@ -62,16 +62,11 @@ final class DoorMoreTests: XCTestCase {
     }
 
     func testWhatTheForgottenPasswordsDoorSays() throws {
-        // It knows no account yet, so it names no place in Settings: that's another one on an older NAS
+        // It knows no account yet, so it names no place in Settings
         XCTAssertEqual(ForgotPasswordDoor.about(accounts: false), "Nasby emails a code to your recovery address. It works once, for 15 minutes.")
         XCTAssertFalse(ForgotPasswordDoor.about(accounts: false).contains("owner"))
-        XCTAssertTrue(ForgotPasswordDoor.about(accounts: true).hasSuffix(" This is for the owner's password. The owner can set a new one for anyone else."))
-        // On a NAS that can have Admins, one of them can too
-        for named in [false, true] {
-            XCTAssertFalse(ForgotPasswordDoor.about(accounts: false, named: named).contains("owner"))
-            XCTAssertTrue(ForgotPasswordDoor.about(accounts: true, named: named)
-                .hasSuffix(" This is for the owner's password. Whoever runs Nasby can set a new one for anyone else."))
-        }
+        XCTAssertTrue(ForgotPasswordDoor.about(accounts: true)
+            .hasSuffix(" This is for the owner's password. Whoever runs Nasby can set a new one for anyone else."))
         let sent: ResetAsked = try decode(#"{"sent_to": "k•••@example.com", "needs_twofa": true}"#)
         XCTAssertEqual(sent.words, "A code is on its way to k•••@example.com. It works for 15 minutes; check spam if it isn't there in a minute.")
         XCTAssertEqual(sent.needsTwofa, true)
@@ -86,7 +81,7 @@ final class DoorMoreTests: XCTestCase {
     /// signed in there, so it ends no session.
     func testAPasswordMadeAtTheDoorSignsIn() async throws {
         let new = client(200, #"{"ok": true}"#, cookie: "nasby_session=fresh; HttpOnly; Path=/; SameSite=strict")
-        let session = try await new.createPassword("harbor lantern low", profile: nil)
+        let session = try await new.createPassword("harbor lantern low", profile: Profile(name: "Sam", login: "sam"))
         XCTAssertEqual(session, "fresh")
         XCTAssertEqual(Answering.asked.value.first?.url?.path, "/api/setup/password")
         let reset = try await new.resetPassword(code: "1234 5678", to: "harbor lantern low")
@@ -100,11 +95,11 @@ final class DoorMoreTests: XCTestCase {
         why = await problem { _ = try await wrong.resetPassword(code: "1", to: "harbor lantern low") }
         XCTAssertEqual(why, .wrongPassword("That code isn't right"))
         let made = client(409, #"{"detail": "A password is already set. Sign in instead."}"#)
-        why = await problem { _ = try await made.createPassword("harbor lantern low", profile: nil) }
+        why = await problem { _ = try await made.createPassword("harbor lantern low", profile: Profile(name: "Sam", login: "sam")) }
         XCTAssertEqual(why, .server(status: 409, message: "A password is already set. Sign in instead."))
         // Whatever says yes without a session isn't a Nasby
         let other = client(200, "{}")
-        why = await problem { _ = try await other.createPassword("harbor lantern low", profile: nil) }
+        why = await problem { _ = try await other.createPassword("harbor lantern low", profile: Profile(name: "Sam", login: "sam")) }
         XCTAssertEqual(why, .notNasby)
     }
 
@@ -118,7 +113,7 @@ final class DoorMoreTests: XCTestCase {
 
     /// What a NAS answers that knows who is signed in. It does for the question whether it's there as well.
     private func signedIn(as name: String) -> String {
-        #"{"ok": true, "version": "0.23.9", "me": {"name": "\#(name)", "role": "editor", "owner": false}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": {}}"#
+        #"{"ok": true, "version": "0.40.0", "me": {"name": "\#(name)", "role": "editor", "owner": false}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "ui": {}}"#
     }
 
     /// A new NAS says that it has no password. Once one was made here, the end of that session leads to
@@ -139,7 +134,7 @@ final class DoorMoreTests: XCTestCase {
         let (kept, nas) = try store()
         OptionsKept(who: "\(nas) account Ann", unsent: ["me.email": .text("ann@example.com")]).save(to: kept)
         // It's there, and what it says about who is signed in can't be read
-        let session = Session(signedInTo: client(200, #"{"ok": true, "version": "0.23.9"}"#), defaults: kept)
+        let session = Session(signedInTo: client(200, #"{"ok": true, "version": "0.40.0"}"#), defaults: kept)
         session.wentQuiet()
         await session.refreshConfig()
         XCTAssertFalse(session.away)
@@ -173,15 +168,14 @@ final class DoorMoreTests: XCTestCase {
         XCTAssertNil(try move("").endsAccess)
     }
 
-    /// What was here before a restore is kept for longer than the restore's own message is: a newer NAS says so.
+    /// What was here before a restore is kept for longer than the restore's own message is, and the NAS says so.
     func testTheWayBackIsOfferedForAsLongAsItIsKept() throws {
         func move(_ state: String, _ message: String, kept: String = "") throws -> MoveState {
             try decode(#"{"online": true, "backups": [], "status": {"state": "\#(state)", "message": "\#(message)"}, "waiting": false, "folders": [], "found": 0, "here": [], "uploaded": false, "data_root": "/data"\#(kept)}"#)
         }
-        // Right after a restore that worked, from any NAS
-        XCTAssertEqual(MoveInView.wayBack(try move("done", "Restored")), "Restored. What was here before is kept.")
+        // Right after a restore that worked
         XCTAssertEqual(MoveInView.wayBack(try move("done", "Restored", kept: #", "kept": true"#)), "Restored. What was here before is kept.")
-        // After a later restore that stopped halfway, and after Nasby has restarted: only a newer NAS says that it's still there
+        // After a later restore that stopped halfway, and after Nasby has restarted
         XCTAssertEqual(MoveInView.wayBack(try move("failed", "The backup can't be read", kept: #", "kept": true"#)), "What was here before an earlier restore is still kept.")
         XCTAssertNil(MoveInView.wayBack(try move("failed", "The backup can't be read")))
         let quiet: MoveState = try decode(#"{"online": true, "backups": [], "status": null, "waiting": false, "folders": [], "found": 0, "here": [], "uploaded": false, "data_root": "/data", "kept": true}"#)
@@ -189,7 +183,7 @@ final class DoorMoreTests: XCTestCase {
         // Gone back to since: then the backup that was restored is what's kept, and that can be gone to again
         XCTAssertEqual(MoveInView.wayBack(try move("done", "Went back", kept: #", "kept": true, "went_back": true"#)), "Went back. The backup you restored is kept.")
         XCTAssertEqual(MoveInView.wayBack(try move("failed", "The backup can't be read", kept: #", "kept": true, "went_back": true"#)), "The backup from an earlier restore is still kept.")
-        // In place, and Nasby can't bring it up to its version: a NAS that says all this lets one go back from there
+        // In place, and Nasby can't bring it up to its version: one can go back from there
         XCTAssertEqual(MoveInView.wayBack(try move("swapped", "Restored", kept: #", "kept": true, "went_back": false"#)), "Restored. What was here before is kept.")
         XCTAssertNil(MoveInView.wayBack(try move("running", "Restoring", kept: #", "kept": true, "went_back": false"#)))
         // In place, but this Nasby can't bring it up to date: it's this restore's own safety copy that's kept, not an
@@ -266,7 +260,7 @@ final class DoorMoreTests: XCTestCase {
     }
 
     func testWhereABackupIsFetched() async throws {
-        let nas = client(200, #"{"ok": true, "version": "0.23.9", "url": "/api/move/file?ticket=a-b_c", "file": "nasby-2026-03-14-0300.dump"}"#)
+        let nas = client(200, #"{"ok": true, "version": "0.40.0", "url": "/api/move/file?ticket=a-b_c", "file": "nasby-2026-03-14-0300.dump"}"#)
         let backup = try await nas.backupToFetch(password: "harbor lantern low")
         XCTAssertEqual(backup.url.absoluteString, "http://nas:8484/api/move/file?ticket=a-b_c")
         XCTAssertEqual(backup.name, "nasby-2026-03-14-0300.dump")
@@ -291,52 +285,35 @@ final class DoorMoreTests: XCTestCase {
         XCTAssertEqual(Set(Answering.asked.value.map { $0.url?.path }), ["/api/health"])
     }
 
-    /// "Pictures" made room for "Photos" on the new NAS. Heard the other way round, the photos would have
-    /// gone on to where the old pictures are, and lost their tags there.
-    func testAFolderThatMadeRoomForAnotherGoesFirst() {
-        func order(_ places: [String: String], here: Int = 0) -> [String] {
+    func testWhatTheNASIsToHearOfFoldersWithAnotherName() {
+        func told(_ places: [String: String], here: Int = 0) -> [String] {
             let folders = places.keys.map { MoveState.Folder(folder: $0, files: 10, found: here) }
-            let moved = MoveInView.inOrder(places, of: folders)
-            return moved.order.map { "\($0.old) > \($0.new)" } + moved.circle.map { "(\($0.old) > \($0.new))" }
+            return MoveInView.renamed(places, of: folders).map { "\($0.old) > \($0.new)" }
         }
-        XCTAssertEqual(order(["Photos": "Pictures", "Pictures": "Old", "Scans": "Photos"]), ["Pictures > Old", "Photos > Pictures", "Scans > Photos"])
-        XCTAssertEqual(order(["Bills": "", "Music": "Music", "Books": "Library"]), ["Books > Library"])
-        // Two that changed places can't both be first, and what goes to one of them can't either
-        XCTAssertEqual(order(["A": "B", "B": "A"]), ["(A > B)", "(B > A)"])
-        XCTAssertEqual(order(["0": "A", "A": "B", "B": "A", "Z": "Y"]), ["Z > Y", "(0 > A)", "(A > B)", "(B > A)"])
+        XCTAssertEqual(told(["Bills": "", "Music": "Music", "Books": "Library"]), ["Books > Library"])
+        // Two that changed places go together
+        XCTAssertEqual(told(["B": "A", "A": "B"]), ["A > B", "B > A"])
         // The same to the eye, and to Swift, but not to the NAS: "ü" as one letter, and as "u" with its dots
-        XCTAssertEqual(order(["B\u{FC}cher": "Bu\u{308}cher"]), ["B\u{FC}cher > Bu\u{308}cher"])
+        XCTAssertEqual(told(["B\u{FC}cher": "Bu\u{308}cher"]), ["B\u{FC}cher > Bu\u{308}cher"])
         // It was copied to its old place after all, once "Pictures" had been chosen for it
-        XCTAssertEqual(order(["Photos": "Pictures"], here: 100), [])
-        XCTAssertEqual(order([:]), [])
+        XCTAssertEqual(told(["Photos": "Pictures"], here: 100), [])
+        XCTAssertEqual(told([:]), [])
     }
 
-    /// Folders that took each other's names: a NAS that hears of several at once is told of them together. An
-    /// older one turns that down, and nothing is told to it: its files' tags would get mixed up.
-    func testFoldersThatChangedPlacesAreToldTogether() async throws {
+    func testFoldersWithAnotherNameAreToldTogether() async throws {
         let moved = [(old: "Photos", new: "Pictures"), (old: "Pictures", new: "Photos")]
-        let new = client(200, #"{"folders": []}"#)
-        let isTold = try await new.movedFolders(moved)
-        XCTAssertTrue(isTold)
+        let nas = client(200, #"{"folders": []}"#)
+        try await nas.movedFolders(moved)
         XCTAssertEqual(Answering.asked.value.map { $0.url?.path }, ["/api/move/folder"])
-
-        let old = client(400, #"{"detail": "Say which folder it was, and where it is now"}"#)
-        let isTaken = try await old.movedFolders(moved)
-        XCTAssertFalse(isTaken)
-        // What else is wrong is said
+        // What's wrong is said
         let away = client(400, #"{"detail": "There's no folder Pictures on this NAS"}"#)
-        let why = await problem { _ = try await away.movedFolders(moved) }
+        let why = await problem { try await away.movedFolders(moved) }
         XCTAssertEqual(why, .server(status: 400, message: "There's no folder Pictures on this NAS"))
-
-        // The words name the ones that have each other's names, and not the one that waits for them
-        let words = MoveInView.swapped([(old: "Bills", new: "Photos")] + moved)
-        XCTAssertTrue(words.hasPrefix("“Photos” is now “Pictures”, “Pictures” is now “Photos”: these folders have taken each other's names."), words)
-        XCTAssertFalse(words.contains("Bills"))
     }
 
     func testOnlyTheOwnerOfANewNasbySetsItUp() throws {
         func config(owner: Bool, _ more: String) throws -> ServerConfig {
-            try decode(#"{"version": "0.23.9", "me": {"name": "Kim", "role": "editor", "owner": \#(owner)}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []\#(more)}"#)
+            try decode(#"{"version": "0.40.0", "me": {"name": "Kim", "role": "editor", "owner": \#(owner)}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []\#(more)}"#)
         }
         XCTAssertTrue(SetUpCard.isNew(try config(owner: true, #", "setup_done": false"#)))
         XCTAssertFalse(SetUpCard.isNew(try config(owner: true, #", "setup_done": true"#)))
@@ -376,7 +353,7 @@ final class DoorMoreTests: XCTestCase {
     // ---------------------------------------------------------------- the system check
 
     private let checks = #"""
-    {"version": "0.23.9", "checks": [
+    {"version": "0.40.0", "checks": [
      {"key": "db", "name": "Database", "icon": "folder", "state": "ok", "said": "Answers.", "fix": "", "link": null, "at": "2026-03-14T03:00:00+00:00", "seconds": 0.2},
      {"key": "ai", "name": "The AI", "icon": "ask", "state": "fail", "said": "No answer.", "fix": "Start it.", "link": "#/settings/ai", "at": "2026-03-14T03:00:01+00:00", "seconds": 12},
      {"key": "copy", "name": "Off-site copy", "icon": "cloud", "state": null, "said": "", "fix": "", "link": null, "at": null}]}
@@ -386,7 +363,7 @@ final class DoorMoreTests: XCTestCase {
         let checks: TimedChecks = try decode(checks)
         XCTAssertEqual(checks.took, ["db": 0.2, "ai": 12])
         XCTAssertEqual(CheckView.report(checks, found: [:], from: "An iPhone"), """
-        Nasby 0.23.9 system check
+        Nasby 0.40.0 system check
         An iPhone
         Works         Database: Answers. (0.2s)
         Doesn't work  The AI: No answer. (12s)

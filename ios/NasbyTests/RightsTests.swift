@@ -2,8 +2,7 @@ import FileProvider
 import XCTest
 @testable import Nasby
 
-/// What an account may do, by the switches the NAS gives it, and by the old rules on a NAS that has none.
-/// No server needed: the replies are made here.
+/// What an account may do, by the switches the NAS gives it. No server needed: the replies are made here.
 @MainActor
 final class RightsTests: XCTestCase {
     private func me(_ rights: [String]?, folders: [String] = [], home: String? = "Users/mira", role: String = "viewer", admin: Bool? = false) -> Me {
@@ -82,12 +81,10 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(kept.mayGetFiles(in: "Users/kim/Post"))
         XCTAssertFalse(me(["share"], folders: ["Papers"]).mayGetFiles(in: "House/Post"))
         XCTAssertFalse(me(["add"], folders: ["Papers"]).mayGetFiles(in: "Users/mira"))
-        XCTAssertFalse(me(nil, folders: ["Papers"], role: "editor", admin: nil).mayGetFiles(in: "Papers"))
         XCTAssertFalse(kept.mayGive(["House/Post"]))
         XCTAssertFalse(kept.mayGive(["Papers", "House/Post"]))
         XCTAssertTrue(me(["share"]).mayGive(["House/Post"]))
         XCTAssertTrue(me([], folders: ["Papers"], admin: true).mayLink(to: "House/Post"))
-        XCTAssertTrue(me(nil, folders: ["Papers"], admin: nil).mayGive(["House/Post"]))      // an older NAS has its old rules
     }
 
     /// The NAS leaves everybody's own folder where it is, an Admin's too.
@@ -102,8 +99,6 @@ final class RightsTests: XCTestCase {
         }
         XCTAssertTrue(me(["organize"]).mayTakeFolder("House", .organize))
         XCTAssertFalse(me(["organize"]).mayTakeFolder("House", .delete))
-        XCTAssertTrue(me(nil, role: "editor", admin: nil).mayTakeFolder("Users/mira", .delete))
-        XCTAssertFalse(me(nil, admin: nil).mayTakeFolder("Users/mira/Trips", .delete))
     }
 
     /// Everybody's private folders can lie deeper than at the top. A folder with those in it is for whoever runs Nasby to rename, move,
@@ -121,9 +116,7 @@ final class RightsTests: XCTestCase {
             XCTAssertTrue(mira.mayGetFiles(in: "Docs/Family"))
             XCTAssertTrue(mira.mayLink(to: "Docs/Family/a.pdf") && mira.mayGiveAlbum(of: ["Docs/Family/a.jpg"]))
         }
-        for alex in [me([], home: "Docs/Family/Users/alex", admin: true), me(nil, home: nil, role: "editor", admin: nil), me(nil, home: home, role: "editor", admin: nil)] {
-            XCTAssertEqual(can(alex, "Docs/Family"), [true, true, true, true], "an Admin, and an older NAS, which says it itself")
-        }
+        XCTAssertEqual(can(me([], home: "Docs/Family/Users/alex", admin: true), "Docs/Family"), [true, true, true, true], "an Admin")
     }
 
     /// Whoever is kept to a folder can't have it called something else (files._not_ours). Its place and the Trash are another matter.
@@ -132,7 +125,7 @@ final class RightsTests: XCTestCase {
         XCTAssertTrue(kept.keepsItsName(locked: nil))
         XCTAssertTrue(kept.mayTakeFolder("House/Post", .organize) && kept.mayTakeFolder("House/Post", .delete))
         XCTAssertFalse(kept.keepsItsName(locked: false), "what's in one of its own is listed with this")
-        for free in [me(all), me(all, folders: ["House/Post"], admin: true), me(nil, role: "editor", admin: nil)] { XCTAssertFalse(free.keepsItsName(locked: nil)) }
+        for free in [me(all), me(all, folders: ["House/Post"], admin: true)] { XCTAssertFalse(free.keepsItsName(locked: nil)) }
     }
 
     func testWithoutTheSwitchPeopleAreOnlyTakenOffAnAlbum() {
@@ -154,7 +147,6 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(may(looks, [], smart: true, othersAdd: true))
         XCTAssertTrue(may(me(["share"]), mixed))
         XCTAssertTrue(may(me(["share"]), [], smart: true))
-        XCTAssertTrue(may(me(nil, admin: nil), mixed))                          // an older NAS has its old rules
     }
 
     func testSharingWithOtherAccounts() {
@@ -162,9 +154,6 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(me(["ask"]).mayGive(["House"]))
         XCTAssertTrue(me(["share"]).mayGive(["House"]))
         XCTAssertFalse(me(["share"]).mayGive(["Users/kim/Trips"]))
-        // On a NAS without switches every account may, one that only looks and one that's kept to some folders too
-        XCTAssertTrue(me(nil, admin: nil).mayGive(["House"]))
-        XCTAssertTrue(me(nil, folders: ["House"], admin: nil).mayGive(["House"]))
     }
 
     func testSharingAnAlbum() {
@@ -178,7 +167,6 @@ final class RightsTests: XCTestCase {
         // A smart album has no files of its own, and one that isn't known yet goes by the switch
         XCTAssertFalse(looks.mayGiveAlbum(of: nil))
         XCTAssertTrue(me(["share"]).mayGiveAlbum(of: nil))
-        XCTAssertTrue(me(nil, admin: nil).mayGiveAlbum(of: nil))
     }
 
     func testUndoingGoesByWhatWasDone() {
@@ -192,8 +180,6 @@ final class RightsTests: XCTestCase {
         XCTAssertTrue(looks.mayUndo(from: "Users/mira/a.pdf", to: "_to_delete/Users/mira/a.pdf"))
         XCTAssertFalse(looks.mayUndo(from: "Users/mira/a.pdf", to: "House/a.pdf"))
         XCTAssertFalse(looks.mayUndo(from: "_to_delete/a", to: "_to_delete/b"))
-        XCTAssertTrue(me(nil, role: "editor", admin: nil).mayUndo(from: "House/a.pdf", to: "_to_delete/House/a.pdf"))
-        XCTAssertFalse(me(nil, admin: nil).mayUndo(from: "Users/mira/a.pdf", to: "Users/mira/b.pdf"))
         // Of a go of several, all of them that are still to be undone
         func move(_ id: Int, _ from: String, _ to: String, undone: Bool = false) -> Filing.Move {
             Filing.Move(id: id, fromPath: from, toPath: to, movedAt: .now, undoneAt: undone ? .now : nil, batch: "b")
@@ -232,8 +218,6 @@ final class RightsTests: XCTestCase {
         XCTAssertTrue(me(["ask", "organize"]).mayChangeByAsking(in: ""))
         XCTAssertTrue(me(["ask"]).mayChangeByAsking(in: "Users/mira/Bills"))
         XCTAssertFalse(me(["ask"]).mayChangeByAsking(in: "House"))
-        XCTAssertTrue(me(nil, role: "editor", admin: nil).mayChangeByAsking(in: ""))
-        XCTAssertFalse(me(nil, admin: nil).mayChangeByAsking(in: "Users/mira"))
     }
 
     // ---------------------------------------------------------------- many files at once
@@ -252,10 +236,6 @@ final class RightsTests: XCTestCase {
         XCTAssertTrue(FilesExtra.FilePowers([own, house], me: looks).makes)
         XCTAssertFalse(FilesExtra.FilePowers([house, own], me: looks).makes)
         XCTAssertFalse(FilesExtra.FilePowers([own, song], me: me(["add"])).makes)
-        for (role, may) in [("editor", true), ("viewer", false)] {
-            let old = FilesExtra.FilePowers([own, house], me: me(nil, role: role, admin: nil))
-            XCTAssertEqual([old.organizes, old.deletes, old.makes], [may, may, may])
-        }
     }
 
     /// Kept to some folders, an account is shown the ones above them, as the way down only: the NAS puts nothing there.
@@ -265,7 +245,7 @@ final class RightsTests: XCTestCase {
         XCTAssertTrue(FilesExtra.isWayDown(above, me: kept))
         XCTAssertFalse(FilesExtra.isWayDown(within, me: kept))
         XCTAssertFalse(FilesExtra.isWayDown([], me: kept))
-        XCTAssertFalse(FilesExtra.isWayDown(above, me: me(["add"])))         // an older NAS says it of none
+        XCTAssertFalse(FilesExtra.isWayDown(above, me: me(["add"])))         // one that isn't kept to folders has no way down
     }
 
     /// A folder in a list and on its own page: each offers what this account may do with it there.
@@ -296,16 +276,13 @@ final class RightsTests: XCTestCase {
     // ---------------------------------------------------------------- where what's added goes
 
     private func config(_ me: String) throws -> ServerConfig {
-        try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "0.27.0", "inbox": "Inbox", "immich": false, "categories": [], "thumb_exts": [], "me": \#(me)}"#.utf8))
+        try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "0.40.0", "inbox": "Inbox", "immich": false, "categories": [], "thumb_exts": [], "me": \#(me)}"#.utf8))
     }
 
     func testWhatIsOfferedOfTheOptionsAndTheMenu() throws {
         let adds = try config(#"{"owner": false, "name": "Mira", "role": "viewer", "home": "Users/mira", "rights": ["ask"], "admin": false}"#)
         XCTAssertTrue(try XCTUnwrap(Options.section("scan")).isOffered(by: adds))            // into the own folder
         XCTAssertTrue(WebMenu.items(for: adds, added: []).contains { $0.value == "scan" })
-        let looks = try config(#"{"owner": false, "name": "Mira", "role": "viewer", "home": "Users/mira"}"#)
-        XCTAssertFalse(try XCTUnwrap(Options.section("scan")).isOffered(by: looks))
-        XCTAssertFalse(WebMenu.items(for: looks, added: []).contains { $0.value == "scan" })
     }
 
     func testTheInventoryTakesTheAddOnsAndOrganizing() {
@@ -313,7 +290,6 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(ItemPieces.Errand.inventory.isOffered(to: me(["organize"])))
         XCTAssertFalse(ItemPieces.Errand.inventory.isOffered(to: me(["addons"])))
         XCTAssertFalse(ItemPieces.Errand.inventory.isOffered(to: me(["addons", "organize"], folders: ["House"])))
-        XCTAssertTrue(ItemPieces.Errand.inventory.isOffered(to: me(nil, role: "editor", admin: nil)))
     }
 
     /// Home's + and a scan: the inbox, or the own folder for who may add nothing there.
@@ -461,9 +437,6 @@ final class RightsTests: XCTestCase {
         for own in ["House/Post", "Users/mira"] { XCTAssertFalse(kept.isUnsure(of: own, locked: nil), own) }
         XCTAssertFalse(kept.isUnsure(of: "House/Post/2026", locked: false), "the NAS says of that whether it's locked")
         XCTAssertFalse(me(["add"]).isUnsure(of: "House", locked: nil))
-        for older in [me(nil, folders: ["House"], role: "editor", admin: nil), me(nil, role: "viewer", admin: nil)] {
-            XCTAssertFalse(older.isUnsure(of: "Docs/Shared", locked: nil), "nothing goes in there anyway")
-        }
     }
 
     /// Files makes "untitled folder" first, and only then can somebody type. Where no other name is offered for a folder, the NAS would
@@ -483,41 +456,6 @@ final class RightsTests: XCTestCase {
         // An Admin isn't offered other names for what's among everybody's private folders, but may add one there
         XCTAssertTrue(admin.mustNameFolderFirst(in: "Users"))
         for other in [sam, mira] { XCTAssertFalse(other.mustNameFolderFirst(in: "Users"), other.name) }
-        // On an older NAS whoever adds can rename, too
-        for older in [me(nil, role: "editor", admin: nil), me(nil, admin: nil), me(nil, folders: ["House"], role: "editor", admin: nil),
-                      Me(name: "Sam", role: "owner", owner: true)] {
-            for place in ["House", "House/Post", "Users/mira"] { XCTAssertFalse(older.mustNameFolderFirst(in: place), place) }
-        }
-    }
-
-    /// What `FileProviderExtension` offered before there were switches, word for word: it had one yes or no for everything.
-    func testOnAnOlderNASFilesOffersWhatItDid() {
-        func was(file canEdit: Bool) -> NSFileProviderItemCapabilities {
-            canEdit ? [.allowsReading, .allowsRenaming, .allowsReparenting, .allowsDeleting] : [.allowsReading]
-        }
-        func was(folder path: String, locked: Bool, canEdit: Bool) -> NSFileProviderItemCapabilities {
-            let above = (path as NSString).deletingLastPathComponent
-            return locked ? [] : !canEdit ? [.allowsContentEnumerating] : above.isEmpty ? [.allowsContentEnumerating, .allowsAddingSubItems]
-                : [.allowsContentEnumerating, .allowsAddingSubItems, .allowsRenaming, .allowsDeleting]
-        }
-        let accounts: [(String, Me, canEdit: Bool)] = [
-            ("the owner", Me(name: "Sam", role: "owner", owner: true, folders: []), true),
-            ("an editor", me(nil, role: "editor", admin: nil), true),
-            ("a viewer", me(nil, role: "viewer", admin: nil), false),
-            ("an editor kept to a folder", me(nil, folders: ["House"], role: "editor", admin: nil), false),
-            // From a NAS before private folders
-            ("an editor without one", me(nil, home: nil, role: "editor", admin: nil), true),
-        ]
-        for (who, account, canEdit) in accounts {
-            for path in ["a.pdf", "House/a.pdf", "Users/mira/a.pdf", "Users/kim/a.pdf"] {
-                XCTAssertEqual(account.filesPowers(file: path), was(file: canEdit), "\(who), \(path)")
-            }
-            for path in ["House", "House/Post", "Docs", "Users", "Users/mira", "Users/mira/Trips", "Users/kim"] {
-                for locked in [true, false, nil] {
-                    XCTAssertEqual(account.filesPowers(folder: path, locked: locked), was(folder: path, locked: locked == true, canEdit: canEdit), "\(who), \(path)")
-                }
-            }
-        }
     }
 
     /// iOS shows what it has for as long as this is the same.
@@ -567,7 +505,6 @@ final class RightsTests: XCTestCase {
             for key in app.defaults.dictionaryRepresentation().keys where key.hasPrefix("account.") && key != "account.address" { app.defaults.removeObject(forKey: key) }
             if let left { app.defaults.set(left, forKey: "account.canEdit") }
             let me = try XCTUnwrap(store.account?.me)
-            XCTAssertFalse(me.hasSwitches)
             XCTAssertFalse(me.runsIt)
             XCTAssertEqual(me.role, role)
             XCTAssertEqual(me.filesPowers(file: "House/a.pdf"), left == false ? onlyRead : wholeFile)
@@ -581,7 +518,7 @@ final class RightsTests: XCTestCase {
         let (app, store) = shelf(), box = Keychain(service: app.name, group: SharedStore.group)
         let all = ["add", "organize", "delete"]
         for (account, canEdit) in [(Me(name: "Sam", role: "owner", owner: true, rights: [], admin: true), true), (me(all), true), (me(all, folders: ["House"]), false),
-                                   (me(["organize", "delete"]), false), (me(["add", "ask"]), false), (me(nil, role: "editor", admin: nil), true), (me(nil, admin: nil), false)] {
+                                   (me(["organize", "delete"]), false), (me(["add", "ask"]), false)] {
             store.account = .init(address: nas, token: "abc", me: account)
             XCTAssertEqual(app.defaults.object(forKey: "account.canEdit") as? Bool, canEdit)
             XCTAssertEqual(app.defaults.string(forKey: "account.address"), nas.absoluteString)
@@ -593,7 +530,7 @@ final class RightsTests: XCTestCase {
             app.defaults.set(canEdit, forKey: "account.canEdit")
             let kim = try XCTUnwrap(store.account)
             XCTAssertEqual(kim.token, "kim")
-            XCTAssertNil(kim.me.rights)
+            XCTAssertEqual(kim.me.rights, Me.assumed(mayEdit: canEdit).rights)
             XCTAssertNil(kim.me.home)
             XCTAssertEqual(kim.me.role, role)
         }
@@ -635,20 +572,6 @@ final class RightsTests: XCTestCase {
         XCTAssertEqual(app.store.account?.me.rights, ["add"])
         XCTAssertEqual(app.files.told, told + 1)
         XCTAssertEqual(app.files.gone, 0, "the place stays, with what waits in it")
-    }
-
-    /// Nor has an older NAS anything to tell that Files would have to hear.
-    func testOnAnOlderNASFilesIsToldNothingAnew() async {
-        let address = "http://files.lan", app = FakeApp(for: self)
-        FakeNAS.there.value[address] = .init(people: ["abc": #"{"owner": false, "name": "Mira", "role": "editor", "home": "Users/mira"}"#])
-        let session = app.closed(at: address, with: "abc")
-        await session.start()
-        await app.files.last?.value
-        XCTAssertNotNil(app.store.account)
-        let told = app.files.told
-        await session.refreshConfig()
-        await app.files.last?.value
-        XCTAssertEqual(app.files.told, told)
     }
 
     /// Opened away from home: what Files offered goes on, and once the NAS is back it's asked.
@@ -794,32 +717,6 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(asked(address).contains { $0.hasPrefix("POST") || $0.hasPrefix("DELETE") })
     }
 
-    /// An older NAS says it itself, as it always has.
-    func testOnAnOlderNASTheShareSheetKeepsItsKey() async {
-        let address = "http://share.lan", app = FakeApp(for: self), home = URL(string: address)!
-        FakeNAS.there.value[address] = .init(people: ["abc": #"{"owner": false, "name": "Mira", "role": "viewer", "home": "Users/mira"}"#], phonesInto: "Users/mira")
-        let session = app.closed(at: address, with: "abc")
-        let had = SharedStore.Sending(address: home, key: "on_old", keyID: 7, folder: "Inbox", whose: "\(session.nasID(for: home)) account Mira")
-        app.store.sending = had
-        await session.start()
-        await session.setUpSending()
-        XCTAssertEqual(app.store.sending, had)
-        XCTAssertEqual(asked(address).filter { $0.contains("/api/phone") }, [])
-    }
-
-    // ---------------------------------------------------------------- an older NAS
-
-    func testAnOlderNASHasItsOldRules() {
-        XCTAssertTrue(me(nil, role: "editor", admin: nil).may(.share))
-        XCTAssertFalse(me(nil, folders: ["House"], role: "editor", admin: nil).may(.organize, at: ["House/a.pdf"]))
-        XCTAssertFalse(me(nil, role: "viewer", admin: nil).may(.delete, at: ["Users/mira/a.pdf"]))
-        XCTAssertTrue(me(nil, role: "viewer", admin: nil).may(.ask))
-        XCTAssertTrue(me(nil, role: "viewer", admin: nil).may(.addons))
-        XCTAssertFalse(me(nil, folders: ["House"], role: "viewer", admin: nil).may(.ask))
-        XCTAssertNil(me(nil, role: "viewer", admin: nil).placeToAdd("Inbox"))
-        XCTAssertTrue(Me(name: "Sam", role: "owner", owner: true).may(.delete, at: ["Users/mira/a.pdf"]))
-    }
-
     func testWhereEachLevelStarts() {
         XCTAssertEqual(Level.allCases.map(\.starts), [[.ask], [.add, .ask], Set(Right.allCases), Set(Right.allCases)])
     }
@@ -836,10 +733,10 @@ final class RightsTests: XCTestCase {
 
     /// The NAS is updated, or put back, under an app that's signed in: what it says next is what holds.
     func testTheRulesFollowTheNAS() async {
-        let older = #"{"owner": false, "name": "Mira", "role": "viewer"}"#
-        let newer = #"{"owner": false, "name": "Mira", "role": "viewer", "rights": ["add"], "admin": false}"#
+        let less = #"{"owner": false, "name": "Mira", "role": "viewer", "rights": [], "admin": false}"#
+        let more = #"{"owner": false, "name": "Mira", "role": "viewer", "rights": ["add"], "admin": false}"#
         let address = "http://rights.lan", app = FakeApp(for: self)
-        FakeNAS.there.value[address] = .init(people: ["abc": older])
+        FakeNAS.there.value[address] = .init(people: ["abc": less])
         // Before the NAS has said who this is, nothing is held back
         let session = app.closed(at: address, with: "abc")
         XCTAssertTrue(session.may(.delete, at: ["House/a.pdf"]))
@@ -855,18 +752,17 @@ final class RightsTests: XCTestCase {
         XCTAssertFalse(session.runsIt)
         var me = await kept()
         XCTAssertEqual(me?.role, "viewer")
-        XCTAssertEqual(me?.hasSwitches, false)
-        FakeNAS.there.value[address]?.people["abc"] = newer
+        XCTAssertEqual(me?.rights, [])
+        FakeNAS.there.value[address]?.people["abc"] = more
         await session.refreshConfig()
         XCTAssertTrue(session.may(.add))
         XCTAssertTrue(session.mayEverywhere(.add))
         me = await kept()
         XCTAssertEqual(me?.rights, ["add"])
-        FakeNAS.there.value[address]?.people["abc"] = older
+        FakeNAS.there.value[address]?.people["abc"] = less
         await session.refreshConfig()
         XCTAssertFalse(session.may(.add))
         me = await kept()
-        XCTAssertEqual(me?.role, "viewer")
-        XCTAssertEqual(me?.hasSwitches, false)
+        XCTAssertEqual(me?.rights, [])
     }
 }

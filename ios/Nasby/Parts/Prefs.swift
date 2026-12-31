@@ -94,7 +94,7 @@ final class Prefs {
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
 
-    /// Takes over what the account chose, here or in the web app. What an older NAS says nothing
+    /// Takes over what the account chose, here or in the web app. What the NAS says nothing
     /// about stays as it was.
     func follow(_ config: ServerConfig?) {
         guard let config else { return }

@@ -69,7 +69,7 @@ enum MacNav {
         var rows = (before + addonPages + after).compactMap { listed[$0] }
         if !showsHidden { rows.removeAll { plan.hidden.contains($0.name) } }
 
-        for merge in WebMenu.merges(on: config) where merged(merge.key) {
+        for merge in WebMenu.merges where merged(merge.key) {
             let have = merge.names.compactMap { name in rows.first { $0.name == name } }
             // One left on its own keeps its name
             guard have.count > 1, let at = rows.firstIndex(where: { have.contains($0) }) else { continue }

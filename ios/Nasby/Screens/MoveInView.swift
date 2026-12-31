@@ -218,11 +218,10 @@ struct MoveInView: View {
     }
 
     /// What's said beside "Go back to it", in the web's words, or nil where no way back is offered: while a
-    /// backup is taking its place, and where nothing from before is kept. A newer NAS says whether it is. An
-    /// older one keeps it right after a restore that worked, and says nothing of it later.
+    /// backup is taking its place, and where nothing from before is kept.
     nonisolated static func wayBack(_ move: MoveState) -> String? {
         let done = move.status?.state == "done", settling = move.isSettling && move.wentBack != nil
-        guard !move.isBusy || settling, move.kept ?? done else { return nil }
+        guard !move.isBusy || settling, move.kept == true else { return nil }
         let again = move.wentBack == true
         // Its message is on the page already, in red
         if move.status?.stuck == true { return "\(again ? "The backup you restored" : "What was here before") is kept." }
@@ -433,22 +432,15 @@ struct MoveInView: View {
         starting = true
         Task {
             defer { starting = false }
-            let (order, circle) = Self.inOrder(places, of: move.value?.folders ?? [])
-            var stuck = false
+            let renamed = Self.renamed(places, of: move.value?.folders ?? [])
             let why = await session.attempt { client in
+                guard !renamed.isEmpty else { return }
+                try await client.movedFolders(renamed)
                 // What has been told isn't told again: it would take along what has since come to that name
-                if order.count + circle.count > 1, try await client.movedFolders(order + circle) {
-                    for one in order + circle { places[one.old] = nil }
-                    return
-                }
-                guard circle.isEmpty else { stuck = true; return }
-                for one in order {
-                    try await client.movedFolder(one.old, isNow: one.new)
-                    places[one.old] = nil
-                }
+                for one in renamed { places[one.old] = nil }
             }
             await load()
-            problem = why ?? (stuck ? Self.swapped(circle) : nil)
+            problem = why
             guard problem == nil, let now = move.value, now.waiting else { return }
             if now.found < 95 { asksAnyway = true } else { await start(anyway: false) }
         }
@@ -458,36 +450,13 @@ struct MoveInView: View {
     typealias Moved = (old: String, new: String)
 
     /// What the NAS is to hear of folders that have another name now. What was chosen for one whose files have
-    /// come to their old place since doesn't hold any more, and isn't on the page either. One that has made
-    /// room for another ("Pictures" is "Old pictures" now, and "Photos" is "Pictures") goes first, or the
-    /// other's files would be taken for its own and go on with it. `circle` is what no order can tell, one
-    /// at a time: folders that have taken each other's names, and those that wait for one of them.
-    nonisolated static func inOrder(_ places: [String: String], of folders: [MoveState.Folder]) -> (order: [Moved], circle: [Moved]) {
+    /// come to their old place since doesn't hold any more, and isn't on the page either.
+    nonisolated static func renamed(_ places: [String: String], of folders: [MoveState.Folder]) -> [Moved] {
         let lost = Set(folders.filter(\.isLost).map(\.folder))
         // Byte for byte: "ü" can be written in two ways that are the same to Swift, and a folder that was copied
         // by way of a Mac may have the other one now. To the NAS that's another name, and why it isn't found
-        var left = places.filter { lost.contains($0.key) && !$0.value.isEmpty && !$0.key.utf8.elementsEqual($0.value.utf8) }
-        var order: [Moved] = []
-        while let next = left.keys.sorted().first(where: { left[$0] == $0 || left[left[$0] ?? ""] == nil }), let new = left.removeValue(forKey: next) {
-            order.append((next, new))
-        }
-        return (order, left.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
-    }
-
-    /// Why a NAS that hears of one folder at a time isn't told of ones that have taken each other's names,
-    /// and what to do about it.
-    nonisolated static func swapped(_ circle: [Moved]) -> String {
-        let places = Dictionary(circle.map { ($0.old, $0.new) }) { a, _ in a }
-        // Going from each to the one whose name it has comes round, though maybe not to where it began
-        var seen: [String] = [], at = circle.first?.old
-        while let name = at, !seen.contains(name) {
-            seen.append(name)
-            at = places[name]
-        }
-        let ring = seen.drop { $0 != at }.map { "“\($0)” is now “\(places[$0] ?? "")”" }
-        return "\(ring.joined(separator: ", ")): these folders have taken each other's names. Your Nasby hears of one folder at a time, "
-            + "and what it knows about their files would get mixed up, so nothing has been changed. Give one of them a new name, "
-            + "from a computer or in the NAS's own file manager and not in Nasby, then look again and choose that name for it here."
+        return places.filter { lost.contains($0.key) && !$0.value.isEmpty && !$0.key.utf8.elementsEqual($0.value.utf8) }
+            .sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
     private func start(anyway: Bool) async {

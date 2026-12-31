@@ -17,7 +17,7 @@ final class HomeHeadingTests: XCTestCase {
         override func startLoading() {
             guard let url = request.url, let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else { return }
             client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"version": "0.27.0", "me": {"name": "Owner", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#.utf8))
+            client?.urlProtocol(self, didLoad: Data(#"{"version": "0.40.0", "me": {"name": "Owner", "role": "owner", "owner": true}, "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": []}"#.utf8))
             client?.urlProtocolDidFinishLoading(self)
         }
     }
@@ -96,8 +96,6 @@ final class HomeHeadingTests: XCTestCase {
 
     func testWhoIsGreeted() throws {
         func me(_ json: String) throws -> Me { try NasbyClient.decode(Data(json.utf8)) }
-        // A NAS from before the Accounts page knows its owner only as "Owner"
-        XCTAssertNil(try me(#"{"name": "Owner", "role": "owner", "owner": true}"#).firstName)
         XCTAssertNil(try me(#"{"name": "Owner", "role": "owner", "owner": true, "needs_profile": true}"#).firstName, "nobody has said yet who they are")
         XCTAssertEqual(try me(#"{"name": "Alexandra Berg", "role": "owner", "owner": true, "needs_profile": false}"#).firstName, "Alexandra")
         XCTAssertEqual(try me(#"{"name": "Kim Lee", "role": "editor", "owner": false}"#).firstName, "Kim")

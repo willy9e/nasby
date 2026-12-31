@@ -31,7 +31,6 @@ struct OptionsPage: View {
     private var fields: [Options.Field] {
         let me = others?.me ?? session.config?.me
         return section.fields.filter { !$0.isOwners || me?.owner != false }.filter { !$0.isEditors || me?.maySomewhere(.organize) != false }
-            .filter { field in field.since.map { session.config?.isAtLeast($0) == true } ?? true }
     }
 
     var body: some View {
@@ -117,7 +116,7 @@ struct OptionRows: View {
     /// What's said of an option that's fixed, to whoever looks at it. Where there can be Admins, one of `another` account's
     /// may have been locked by somebody else than who's looking.
     static func fixed(another: Bool, for me: Me?) -> String {
-        if another { return me?.hasSwitches == true ? "Locked for them." : "You locked this." }
+        if another { return "Locked for them." }
         return "Set by \(Me.whoRuns(for: me))."
     }
 
@@ -153,7 +152,7 @@ private struct OptionRow: View {
                     }
                 }
             case .pick(let choices):
-                let choice = keeper.choice(field.key), now = choice.wrappedValue
+                let choice: Binding<String> = keeper.binding(field.key), now = choice.wrappedValue
                 named {
                     menu(choices.first { $0.value == now }?.words ?? now) {
                         Picker(field.label, selection: choice) {

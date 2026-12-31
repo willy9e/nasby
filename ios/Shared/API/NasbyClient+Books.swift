@@ -6,7 +6,7 @@ import Foundation
 struct LibraryFront: Decodable, Sendable {
     var library: Library
     var tmdb: Bool
-    /// Why themoviedb.org gave nothing at the last try. Only whoever runs Nasby is told, by a newer NAS.
+    /// Why themoviedb.org gave nothing at the last try. Only whoever runs Nasby is told.
     var trouble: String?
 
     private enum CodingKeys: String, CodingKey { case tmdb, tmdbSaid }
@@ -41,7 +41,6 @@ struct EpubMark: Codable, Sendable, Hashable {
 struct PdfPages: Decodable, Sendable {
     var pages: [[Double]]
     /// How many pages it really has: the NAS gives the sizes of the first 3,000 only, and shows them all.
-    /// An older one doesn't say.
     var total: Int?
 
     /// The same as sizes, one for every page; nil for a page that has none, and for those past the NAS's list.

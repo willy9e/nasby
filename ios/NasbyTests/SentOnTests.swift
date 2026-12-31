@@ -95,7 +95,8 @@ final class SentOnTests: XCTestCase {
         XCTAssertEqual(session.address, "https://nas.example.com")
         XCTAssertEqual(app.defaults.string(forKey: Session.addressKey), "https://nas.example.com")
         XCTAssertEqual(session.nasID(for: https), mine)
-        XCTAssertEqual(app.store.account, .init(address: https, token: "abc", me: Me(name: "", role: "owner", owner: true)))
+        let owner = Me(name: "", role: "owner", owner: true, folders: [], level: "owner", rights: Right.allCases.map(\.rawValue), admin: true)
+        XCTAssertEqual(app.store.account, .init(address: https, token: "abc", me: owner))
         XCTAssertEqual(app.store.sending, .init(address: https, key: "key", keyID: 7, folder: "Inbox", whose: "\(mine) owner"))
         XCTAssertEqual(app.keychain.get(Session.tokenKey), "abc")
     }

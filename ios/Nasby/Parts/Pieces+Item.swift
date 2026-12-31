@@ -19,11 +19,11 @@ enum ItemPieces {
 
     /// The Document editor's button for this file, in the web's words. Nil for none: the web offers it to who has the switch
     /// for add-ons and isn't kept to some folders (addonRole in router.ts). The NAS lets in whoever may see the file, and
-    /// keeps what's changed only for who may organize there. On a NAS without switches it's offered to its owner.
+    /// keeps what's changed only for who may organize there.
     static func editorTitle(for item: Item, with config: ServerConfig?) -> String? {
-        guard let config, config.addons != nil, config.has(addon: "docedit"), editorOpens(item.ext) else { return nil }
+        guard let config, config.has(addon: "docedit"), editorOpens(item.ext) else { return nil }
         let me = config.me
-        guard me.runsIt || (me.hasSwitches && me.mayEverywhere(.addons)) else { return nil }
+        guard me.runsIt || me.mayEverywhere(.addons) else { return nil }
         return me.may(.organize, at: [item.path]) ? "Edit" : "Open in editor"
     }
 

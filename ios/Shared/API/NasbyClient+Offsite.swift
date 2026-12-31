@@ -47,7 +47,7 @@ struct FilesOffsite: Decodable, Sendable, Equatable {
         /// Where it is now, from the top of the NAS: "_restored/2026-12-24 0312 current/Documents".
         var to: String?
         var error: String?
-        /// When it ended. An older NAS doesn't say.
+        /// When it ended.
         var at: String?
     }
 
@@ -82,11 +82,10 @@ struct FilesOffsite: Decodable, Sendable, Equatable {
     /// For how many days changed and deleted files are kept there as they were.
     var days: Int?
     var status: Status?
-    /// The folders being put back, whoever asked for them. Nil from an older NAS, which says nothing of one
-    /// until it's done with it.
+    /// The folders being put back, whoever asked for them.
     var puttingBack: [PuttingBack]?
     /// The volumes that may be another disk now under the same name. Nothing is cleared out of their
-    /// copies until the owner says so. Nil from an older NAS.
+    /// copies until the owner says so.
     var otherDisk: [String]?
 }
 
@@ -104,7 +103,7 @@ struct SettingsFilePlan: Decodable, Sendable, Equatable {
         var inFile: Int?
         var add: Int?
         /// How many of the kind are on this NAS and make way when the file's replace them: also where the
-        /// file has none to put in their place. A newer NAS says it, and only when asked about replacing.
+        /// file has none to put in their place. Said only when asked about replacing.
         var here: Int?
         /// The add-on that keeps this kind, by its name, when the NAS hasn't got it: none of them are loaded.
         var needs: String?
@@ -154,15 +153,8 @@ extension NasbyClient {
 
     // Off-site backup
 
-    /// How sending the backups off-site stands. Nil from a Nasby from before it sent any.
-    func offsite() async throws -> OffsiteState? {
-        do {
-            let state: OffsiteState = try await get("/api/offsite")
-            return state
-        } catch APIError.notFound {
-            return nil
-        }
-    }
+    /// How sending the backups off-site stands.
+    func offsite() async throws -> OffsiteState { try await get("/api/offsite") }
 
     /// Has the NAS write a test file there, read it back and delete it, through the encryption. It
     /// answers once that's done, and what's thrown says in the NAS's words why it didn't work.
@@ -174,15 +166,8 @@ extension NasbyClient {
 
     // Your files off-site
 
-    /// How copying the chosen folders off-site stands. Nil from a Nasby from before it copied any.
-    func filesOffsite() async throws -> FilesOffsite? {
-        do {
-            let state: FilesOffsite = try await get("/api/offsite/files")
-            return state
-        } catch APIError.notFound {
-            return nil
-        }
-    }
+    /// How copying the chosen folders off-site stands.
+    func filesOffsite() async throws -> FilesOffsite { try await get("/api/offsite/files") }
 
     /// The nights whose changed and deleted files are still kept there, the newest first: "2026-12-20".
     func offsiteNights() async throws -> [String] {

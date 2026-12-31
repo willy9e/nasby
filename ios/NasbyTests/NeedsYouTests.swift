@@ -92,13 +92,7 @@ final class NeedsYouTests: XCTestCase {
 
         let me: Me? = nil
         XCTAssertTrue(FilesExtra.SharedLinkSheet.lead("this file", reach: address, me: me).hasPrefix("The link shows this file"))
-        // An older Nasby has no such address, and the sheet says what it said before
-        do {
-            _ = try await nas([:]).shareAddress()
-            XCTFail("An older Nasby has no such address")
-        } catch {
-            XCTAssertEqual(error as? APIError, .notFound("Not Found"))
-        }
+        // Until the NAS has said, it says what holds wherever the link can be opened
         XCTAssertTrue(FilesExtra.SharedLinkSheet.lead("this file", reach: nil, me: me).hasPrefix("Anyone with the link can see this file"))
     }
 

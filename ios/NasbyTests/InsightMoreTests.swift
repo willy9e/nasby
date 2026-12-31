@@ -10,7 +10,7 @@ final class InsightMoreTests: XCTestCase {
     // ---------------------------------------------------------------- Home
 
     private func config(addons: String, me: String = #"{"name":"Sam","role":"owner","owner":true}"#) throws -> ServerConfig {
-        try decode(#"{"version": "1", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "addons": \#(addons)}"#)
+        try decode(#"{"version": "0.40.0", "me": \#(me), "immich": false, "inbox": "Inbox", "categories": [], "thumb_exts": [], "addons": \#(addons)}"#)
     }
 
     func testAddonsWithACardAreAskedForOne() throws {
@@ -22,9 +22,9 @@ final class InsightMoreTests: XCTestCase {
         // Until the NAS has said what's on, nothing is
         XCTAssertEqual(AddonCard.wanted(on: nil, hiding: []), [])
         // What's owed and spent is the owner's to know, and an account kept to folders gets none of it
-        let viewer = try config(addons: all, me: #"{"name":"Alex","role":"viewer","owner":false,"folders":[]}"#)
+        let viewer = try config(addons: all, me: #"{"name":"Alex","role":"viewer","owner":false,"folders":[],"rights":["ask","addons"]}"#)
         XCTAssertEqual(AddonCard.wanted(on: viewer, hiding: []), ["vehicles", "rentals"])
-        let guest = try config(addons: all, me: #"{"name":"Kim","role":"viewer","owner":false,"folders":["Shared"]}"#)
+        let guest = try config(addons: all, me: #"{"name":"Kim","role":"viewer","owner":false,"folders":["Shared"],"rights":["ask","addons"]}"#)
         XCTAssertEqual(AddonCard.wanted(on: guest, hiding: []), [])
     }
 
@@ -198,7 +198,7 @@ final class InsightMoreTests: XCTestCase {
         , "ocr_failed": [{"id": 5, "name": "a.pdf", "path": "Bank/a.pdf", "lock": "ask", "why": "it's locked"}, {"id": 6, "name": "b.pdf", "path": "b.pdf", "lock": "skip", "why": ""},
                          {"id": 7, "name": "c.pdf", "path": "c.pdf", "lock": null, "why": "a page is broken"}, {"id": 8, "name": "d.pdf", "path": "d.pdf", "lock": null, "why": ""}]
         """#)
-        let those = try XCTUnwrap(some.unmade)
+        let those = some.unmade
         XCTAssertEqual(those.map(\.id), [5, 6, 7, 8])
         XCTAssertEqual(those.map(\.reason), [nil, "You skipped its password", "Couldn't be converted: a page is broken", "Couldn't be converted: no reason given"])
         XCTAssertEqual(StatusInboxCard.unmade(those).locked, "2 need a password.")
@@ -223,7 +223,6 @@ final class InsightMoreTests: XCTestCase {
         XCTAssertEqual(full(locked: 199, of: 199).locked, "199 need a password.")
         XCTAssertNil(full(locked: 199, of: 199).others)
         XCTAssertEqual(try intake(#", "ocr_failed": []"#).unmade, [])
-        XCTAssertNil(try intake("").unmade, "an older NAS says only how many")
     }
 
     func testDrivesOnACableAreToldApart() {

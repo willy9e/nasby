@@ -116,7 +116,7 @@ struct TrashView: View {
     private var hasRoomToEmpty: Bool { PageBarRoom.holds() || !Space.shared.isTight }
 
     private func emptyQuestion(_ trash: TrashList) -> String {
-        "Empty the Trash? Everything in it (\(trash.count.formatted()) \(Self.items(trash))) is deleted for good. This can't be undone."
+        "Empty the Trash? Everything in it (\(trash.total.formatted()) \(Self.items(trash))) is deleted for good. This can't be undone."
     }
 
     @ToolbarContentBuilder private func bars(_ trash: TrashList) -> some ToolbarContent {
@@ -190,7 +190,7 @@ struct TrashView: View {
     private func header(_ trash: TrashList) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Tidy.Waiting(works: works).padding(.bottom, 6)
-            BigNumber(value: trash.count.formatted(), words: "\(Self.items(trash)) in the Trash · \(Words.size(trash.bytes) ?? "")")
+            BigNumber(value: trash.total.formatted(), words: "\(Self.items(trash)) in the Trash · \(Words.size(trash.bytes) ?? "")")
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("trashCount")
@@ -207,12 +207,13 @@ struct TrashView: View {
 
     /// What's counted, after the number. Emptying the Trash takes what the NAS didn't list too.
     nonisolated static func items(_ trash: TrashList) -> String {
-        trash.count == 1 ? "item" : trash.isWhole || trash.total != nil ? "items" : "items or more"
+        trash.total == 1 ? "item" : "items"
     }
 
     /// The web app's words when the NAS doesn't list all there is, and says how many more there are.
     nonisolated static func unlisted(_ trash: TrashList) -> String? {
-        guard let more = trash.more, more > 0 else { return nil }
+        let more = trash.more
+        guard more > 0 else { return nil }
         return "Showing the newest \(trash.items.count.formatted()); \(more.formatted()) more \(more == 1 ? "is" : "are") in the Trash too."
     }
 

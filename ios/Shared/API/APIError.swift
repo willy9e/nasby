@@ -19,6 +19,8 @@ enum APIError: Error, Equatable, LocalizedError {
     case unreachable(String)
     /// Something answered, and it isn't Nasby (or its reply couldn't be read).
     case notNasby
+    /// A Nasby that's older than the app works with (`ServerConfig.oldest`).
+    case tooOld
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +29,7 @@ enum APIError: Error, Equatable, LocalizedError {
         case .server(_, let m): m
         case .unreachable(let m): m
         case .notNasby: "That address answered, but it isn't Nasby."
+        case .tooOld: "This Nasby is too old for this app, which needs \(ServerConfig.oldest) or later. Update Nasby on the NAS."
         }
     }
 }

@@ -3,12 +3,19 @@ import SwiftUI
 // "Your account": what everybody has of their own on this NAS. Who they are, what they can do, their password, two-step sign-in, passkeys
 // and where they're signed in, in the web app's words (accounts-page.ts).
 
-/// One's own account. On a NAS where accounts have switches it's one page for everybody. An older one keeps the page it had.
+/// One's own account: one page for everybody.
 struct MyAccountView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        if let me = session.config?.me, me.hasSwitches { MyAccountPage(me: me) } else { OlderAccountPage() }
+        if let me = session.config?.me {
+            MyAccountPage(me: me)
+        } else {
+            // Opened without the NAS, which hasn't said yet who this is
+            CardForm { Section { SoftNote(icon: "clock") { Text("Your Nasby isn't answering.") } } }
+                .navigationTitle("Your account")
+                .task { _ = await session.isBack() }
+        }
     }
 }
 
@@ -129,7 +136,7 @@ struct MyAccountPage: View {
             }
             .accessibilityIdentifier("myTwoStep")
         case .passkeys:
-            PasskeysRow(me: me, page: Self.passkeysPage(for: me))
+            PasskeysRow(page: Self.passkeysPage(for: me))
         case .signIns:
             PageLink { SignInsView() } label: { SettingsValue(title: "Where you're signed in", icon: "laptopcomputer.and.iphone", value: now?.signIns?.formatted() ?? "") }
                 .accessibilityIdentifier("mySignIns")
@@ -186,16 +193,9 @@ struct MyAccountPage: View {
 
 /// Passkeys, which only a browser can add: it leads to the web app's page that has them.
 struct PasskeysRow: View {
-    var me: Me?
     var page: String
 
-    var body: some View { InBrowserRow(title: "Passkeys", icon: "person.badge.key", detail: Self.line(for: me), page: page) }
-
-    /// An older NAS's page says here what they are. Since accounts have switches, that's left to the page it opens.
-    nonisolated static func line(for me: Me?) -> String {
-        me?.hasSwitches == true ? InBrowserRow.opens
-            : "Sign in with Face ID, Touch ID or a security key instead of typing your password. A passkey is added in a browser, on an https address."
-    }
+    var body: some View { InBrowserRow(title: "Passkeys", icon: "person.badge.key", detail: InBrowserRow.opens, page: page) }
 }
 
 // MARK: - One's name
@@ -282,10 +282,8 @@ struct PasswordDraft: Equatable {
     var isReady: Bool { !current.isEmpty && !new.isEmpty && new == again }
 }
 
-/// Changing your own password, as the sections of a form: on a page of its own, and on the one page an older NAS's account has.
+/// Changing your own password, as the sections of a form.
 struct PasswordSections: View {
-    /// Says what it is over the fields, where the page's own name doesn't.
-    var titled = false
     @Binding var draft: PasswordDraft
     @Binding var working: Bool
     /// The page says at its foot that it's done, and what that did to the other browsers.
@@ -297,23 +295,16 @@ struct PasswordSections: View {
 
     private var owner: Bool { session.config?.me.owner == true }
 
-    /// In the web app's words, which are other ones since accounts have switches.
+    /// In the web app's words.
     nonisolated static func words(for me: Me?) -> (title: String, hint: String, differ: String, done: String) {
-        let isOwners = me?.owner == true
-        guard me?.hasSwitches == true else {
-            return ("Password", "At least 12 characters. A few unrelated words make a strong password that's easy to remember.", "The new passwords don't match.",
-                    "Password changed. \(isOwners ? "Other" : "Your other") browsers are signed out.")
-        }
-        return ("Change your password", "At least 12 characters. A few unrelated words work well.", "The two don't match",
-                "Password changed. \(isOwners ? "Every other browser is" : "Your other browsers are") signed out.")
+        ("Change your password", "At least 12 characters. A few unrelated words work well.", "The two don't match",
+         "Password changed. \(me?.owner == true ? "Every other browser is" : "Your other browsers are") signed out.")
     }
 
     var body: some View {
         let words = Self.words(for: session.config?.me)
         Section {
             SecureField("Current password", text: $draft.current).textContentType(.password).foregroundStyle(Theme.ink)
-        } header: {
-            if titled { Text(words.title) }
         }
         Section {
             SecureField("New password", text: $draft.new).textContentType(.newPassword).foregroundStyle(Theme.ink)
@@ -375,8 +366,7 @@ struct PasswordView: View {
             .said($said)
             .navigationTitle(PasswordSections.words(for: me).title)
             .navigationBarTitleDisplayMode(.inline)
-            // On an older NAS it's the page it was, which could be left at any time
-            .keepsChanges(me?.hasSwitches == true && draft != PasswordDraft(), isBusy: working)
+            .keepsChanges(draft != PasswordDraft(), isBusy: working)
     }
 }
 
@@ -453,15 +443,15 @@ struct TwoStepView: View {
         }
     }
 
-    /// Only its owner may ask the NAS for that. One where accounts have no switches says it on Security.
+    /// Only its owner may ask the NAS for that.
     nonisolated static func codesLeft(of me: Me?, by c: NasbyClient) async -> Int? {
-        guard let me, me.owner, me.hasSwitches, me.twofa == true else { return nil }
+        guard let me, me.owner, me.twofa == true else { return nil }
         return (try? await c.security())?.recoveryLeft
     }
 
-    /// As Security says it.
+    /// What the card says of it.
     nonisolated static func words(isOn: Bool, codesLeft: Int?) -> String {
-        SecurityView.twoStep(isOn: isOn) + (isOn ? codesLeft.map { " \(left($0))." } ?? "" : "")
+        Security.twoStep(isOn: isOn) + (isOn ? codesLeft.map { " \(left($0))." } ?? "" : "")
     }
 
     nonisolated static func left(_ codes: Int) -> String { Upkeep.count(codes, "recovery code", "recovery codes") + " left" }
@@ -469,9 +459,8 @@ struct TwoStepView: View {
 
 extension Session {
     /// The NAS has said yes to turning two-step sign-in on or off. The app's pages go by that at once, also when nothing more is heard of the NAS.
-    /// On an older one `me` doesn't tell whether it's on, and nothing goes by it.
     func hasTwoStep(_ isOn: Bool, by c: NasbyClient) {
-        guard var me = config?.me, me.hasSwitches else { return }
+        guard var me = config?.me else { return }
         me.twofa = isOn
         adopt(me, from: c)
     }
@@ -531,7 +520,7 @@ struct SignInsView: View {
     /// "Safari on Mac", as the NAS words it. Of this app it has no words, only what it calls itself.
     nonisolated static func name(of agent: String?) -> String {
         guard let agent, !["", "unknown"].contains(agent) else { return "Unknown browser" }
-        return SecurityView.isThisApp(agent) ? SecurityView.device(agent) : agent
+        return Security.isThisApp(agent) ? Security.device(agent) : agent
     }
 
     private func end(_ which: String) {
@@ -547,7 +536,7 @@ struct SignInsView: View {
     }
 
     private func load() async {
-        await session.load($signIns, round: $round) { SecurityView.latest(try await $0.mySessions()) }
+        await session.load($signIns, round: $round) { Security.latest(try await $0.mySessions()) }
     }
 }
 
@@ -563,7 +552,7 @@ struct SignInRow: View {
     var body: some View {
         let name = SignInsView.name(of: row.agent)
         Across {
-            GlanceRow(icon: SecurityView.icon(row.agent), title: name, detail: SecurityView.detail(row, whose: whose)) {
+            GlanceRow(icon: Security.icon(row.agent), title: name, detail: Security.detail(row, whose: whose)) {
                 if row.current { Chip(text: "this one") }
             }
             if ending == row.id {
@@ -598,52 +587,5 @@ struct SignInRow: View {
             let across = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
             across { content }
         }
-    }
-}
-
-// MARK: - On an older NAS
-
-/// The page as it was before accounts had switches, for a NAS that knows of none: who somebody is there, their password on the page itself,
-/// and passkeys, which a browser adds.
-struct OlderAccountPage: View {
-    @Environment(Session.self) private var session
-    @State private var draft = PasswordDraft()
-    @State private var working = false
-    @State private var said: Said?
-
-    var body: some View {
-        let me = session.config?.me
-        CardForm {
-            Section {
-                HStack(spacing: 14) {
-                    AccountAvatar(name: me?.name ?? "", owner: me?.owner ?? false, size: 48)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(me?.name ?? "You").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                        if let me {
-                            Text(Self.sentence(me)).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-                .accessibilityElement(children: .combine)
-            }
-            PasswordSections(titled: true, draft: $draft, working: $working, said: $said)
-            Section {
-                PasskeysRow(me: me, page: "me")
-            } footer: {
-                if me?.runsIt != true { Text("The rest of the NAS's settings are the owner's to change.") }
-            }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .said($said)
-        .navigationTitle("Your account")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// "Your account on this Nasby: can look and file, in Photos, Taxes."
-    nonisolated static func sentence(_ me: Me) -> String {
-        let folders = me.folders ?? []
-        let what = me.owner ? "the owner" : AccountWords.role(me.role).lowercased()
-        return "Your account on this Nasby: \(what)\(me.owner || folders.isEmpty ? "" : ", in " + folders.joined(separator: ", "))."
     }
 }

@@ -7,8 +7,7 @@ import SwiftUI
 /// What's typed at these doors.
 private enum PasswordField { case code, second, new, again }
 
-/// A Nasby nobody has a password for yet: it wants one before it lets anyone in, and with it who its owner is. One up to 0.26.0
-/// knows of the password alone.
+/// A Nasby nobody has a password for yet: it wants one before it lets anyone in, and with it who its owner is.
 struct FirstPasswordDoor: View {
     @Environment(Session.self) private var session
     @State private var draft = ProfileDraft()
@@ -22,32 +21,24 @@ struct FirstPasswordDoor: View {
     @FocusState private var focus: PasswordField?
     @FocusState private var who: ProfileField?
 
-    private var asksWho: Bool { session.auth?.named != nil }
-
     typealias Words = (line: String, about: String, password: String, hint: String, button: String)
 
-    /// What this page says. At a Nasby that doesn't ask who its owner is, that's what it always was.
-    nonisolated static func words(asksWho: Bool, host: String) -> Words {
-        asksWho
-            ? ("Create your account on \(host)", "You're the owner of this Nasby. You can add other people later.",
-               "Password", "At least 12 characters. A few unrelated words work well.", "Create account and continue")
-            : ("Create your password for \(host)",
-               "Nasby can open every file in its folder, so it always needs a password. Use at least 12 characters: a few unrelated words make a strong one that's easy to remember.",
-               "New password", "At least 12 characters", "Create password")
+    /// What this page says.
+    nonisolated static func words(host: String) -> Words {
+        ("Create your account on \(host)", "You're the owner of this Nasby. You can add other people later.",
+         "Password", "At least 12 characters. A few unrelated words work well.", "Create account and continue")
     }
 
     var body: some View {
-        let words = Self.words(asksWho: asksWho, host: session.host)
+        let words = Self.words(host: session.host)
         Door(line: words.line) {
             VStack(alignment: .leading, spacing: 16) {
                 Text(words.about)
                     .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                if asksWho {
-                    ProfileFields(draft: $draft, focus: $who) { focus = .new }
-                    if let missing {
-                        DoorNote(icon: "exclamationmark.triangle.fill", text: missing).accessibilityIdentifier("problem")
-                    }
+                ProfileFields(draft: $draft, focus: $who) { focus = .new }
+                if let missing {
+                    DoorNote(icon: "exclamationmark.triangle.fill", text: missing).accessibilityIdentifier("problem")
                 }
                 NewPasswordFields(label: words.password, hint: words.hint, password: $password, again: $again, focus: $focus) { create() }
                 if session.warnsAboutHTTP { InTheClearNote() }
@@ -65,7 +56,7 @@ struct FirstPasswordDoor: View {
         }
         .animation(.snappy(duration: 0.25), value: problem)
         .animation(.snappy(duration: 0.25), value: missing)
-        .onAppear { if asksWho { who = .name } else { focus = .new } }
+        .onAppear { who = .name }
         .task {
             // A NAS that's only starting hasn't read its settings yet, and says it has no password. It
             // knows better in a moment, and then the sign-in card is the one to show.
@@ -79,7 +70,7 @@ struct FirstPasswordDoor: View {
     private func create() {
         guard !busy else { return }
         (problem, missing) = (nil, nil)
-        if asksWho, let gap = draft.missing {
+        if let gap = draft.missing {
             (missing, who) = (gap.words, gap.field)
             return
         }
@@ -117,7 +108,7 @@ struct ForgotPasswordDoor: View {
                     }
                     fields
                 } else {
-                    Text(Self.about(accounts: session.auth?.accounts == true, named: session.auth?.named))
+                    Text(Self.about(accounts: session.auth?.accounts == true))
                         .font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -189,9 +180,9 @@ struct ForgotPasswordDoor: View {
 
     /// Only the owner's password is reset this way: anyone else would wait for a code that goes to the owner. Where the NAS says
     /// whether its owner has a name (`named`) there can be Admins, who can set one for somebody else as well.
-    nonisolated static func about(accounts: Bool, named: Bool? = nil) -> String {
+    nonisolated static func about(accounts: Bool) -> String {
         "Nasby emails a code to your recovery address. It works once, for 15 minutes."
-            + (accounts ? " This is for the owner's password. \(named == nil ? "The owner" : "Whoever runs Nasby") can set a new one for anyone else." : "")
+            + (accounts ? " This is for the owner's password. Whoever runs Nasby can set a new one for anyone else." : "")
     }
 
     private func send() {
@@ -294,11 +285,9 @@ enum NewPassword {
 }
 
 extension Session {
-    /// The first password of a new Nasby, which also signs in with it. Who its owner is goes along only to one that asks for it: an
-    /// older one doesn't know what that is.
-    func createPassword(_ password: String, profile: Profile?) async throws {
-        let profile = auth?.named == nil ? nil : profile
-        try await enter(typed: profile?.login) { try await $0.createPassword(password, profile: profile) }
+    /// The first password of a new Nasby, which also signs in with it.
+    func createPassword(_ password: String, profile: Profile) async throws {
+        try await enter(typed: profile.login) { try await $0.createPassword(password, profile: profile) }
     }
 
     /// The same, from the first page. Returns what that page has to say when it didn't work out.
@@ -311,7 +300,7 @@ extension Session {
             notice = words
             await refreshAuth()
             // Or an account from a restored backup has the name: the first page is still there then, and says it itself
-            guard auth?.named != nil, auth?.needsPassword == true else { return nil }
+            guard auth?.needsPassword == true else { return nil }
             notice = nil
             return words
         } catch {

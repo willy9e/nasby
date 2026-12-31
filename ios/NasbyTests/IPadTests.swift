@@ -67,10 +67,10 @@ final class IPadTests: XCTestCase {
 
     /// The list of sign-ins tells the app on an iPad from the app on an iPhone, by what it said of itself.
     func testASignInFromAnIPadSaysSo() {
-        XCTAssertEqual(SecurityView.device("Nasby-iOS/0.3.0 (iPad)"), "Nasby on an iPad")
-        XCTAssertEqual(SecurityView.icon("Nasby-iOS/0.3.0 (iPad)"), "ipad")
+        XCTAssertEqual(Security.device("Nasby-iOS/0.3.0 (iPad)"), "Nasby on an iPad")
+        XCTAssertEqual(Security.icon("Nasby-iOS/0.3.0 (iPad)"), "ipad")
         XCTAssertEqual(SignInsView.name(of: "Nasby-iOS/0.3.0 (iPad)"), "Nasby on an iPad")
-        XCTAssertEqual(SecurityView.device("Nasby-iOS/0.3.0"), "Nasby on an iPhone")
-        XCTAssertEqual(SecurityView.icon("Nasby-iOS/0.3.0"), "iphone")
+        XCTAssertEqual(Security.device("Nasby-iOS/0.3.0"), "Nasby on an iPhone")
+        XCTAssertEqual(Security.icon("Nasby-iOS/0.3.0"), "iphone")
     }
 }

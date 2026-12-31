@@ -25,7 +25,7 @@ struct SmartFeaturesView: View {
         LoadedView(state: both, retry: load, showsWayOut: false) { both in
             let runsIt = Self.runsIt(session.config?.me.runsIt, both), who = session.whoRuns
             Upkeep.Scroll {
-                if !runsIt { Upkeep.Notice(icon: "lock", text: Self.ownersWords(who, hasSwitches: session.config?.me.hasSwitches == true)) }
+                if !runsIt { Upkeep.Notice(icon: "lock", text: Self.ownersWords(who)) }
                 FoldedCards(fits: true) { ForEach(SmartFeature.allCases) { card($0, in: both, runsIt: runsIt) } }
                 if runsIt { aboutAI }
                 PageWords(Self.intro)
@@ -52,8 +52,6 @@ struct SmartFeaturesView: View {
                 if let step = Self.step(for: state, runsIt: runsIt) { button(step, feature, state) }
             }
             if let note = Self.note(for: heard, runsIt: runsIt, who: session.whoRuns) { quiet(note) }
-            // An update is for whoever runs Nasby to install
-            if heard == .missing, runsIt { TextLink("Updates", to: .setting("updates"), small: true) }
             if both.behind.contains(feature) { quiet(Self.behindWords) }
             if feature == .pictures, runsIt, let chip = both.chip {
                 CardDivider()
@@ -191,8 +189,6 @@ struct SmartFeaturesView: View {
     /// What the NAS said of one of the two.
     enum Heard: Equatable, Sendable {
         case said(SmartState)
-        /// An older Nasby, which hasn't got it yet: there's nothing at its address.
-        case missing
         /// Not for this account to see. The NAS tells whoever runs it, and of photo search every account
         /// that isn't kept to some folders.
         case refused
@@ -239,8 +235,8 @@ struct SmartFeaturesView: View {
     }
 
     /// What the page has after both were asked for. The web leaves out the row of one that didn't
-    /// answer; here each says why it isn't there: an older Nasby hasn't got it (404), or it isn't for
-    /// this account (403). One that couldn't be read this time stays as it was `before`. With no word
+    /// answer; here a card says when it isn't for this account (403). One that couldn't be read this
+    /// time stays as it was `before`. With no word
     /// of either there's no page to show, and when the NAS isn't answering at all, that is what's said.
     nonisolated static func take(meaning: Answer, pictures: Answer, chip: ChipAnswer? = nil, over before: Both?) throws -> Both {
         var now = Both()
@@ -249,7 +245,6 @@ struct SmartFeaturesView: View {
             switch answer {
             case .success(let state): now[feature] = .said(state)
             case .failure(APIError.notSignedIn): throw APIError.notSignedIn
-            case .failure(APIError.notFound): now[feature] = .missing
             case .failure(APIError.notAllowed): now[feature] = .refused
             case .failure(let error):
                 // Called off: that says nothing of the NAS, and nothing on the page changes for it
@@ -269,13 +264,13 @@ struct SmartFeaturesView: View {
         return now
     }
 
-    /// What the page has of the graphics chip. Nothing where there's none to try, nor on a Nasby that
-    /// doesn't know of it (404). One that couldn't be read this time stays as it was `before`.
+    /// What the page has of the graphics chip. Nothing where there's none to try. One that couldn't be
+    /// read this time stays as it was `before`.
     private nonisolated static func take(_ chip: ChipAnswer?, over before: PictureChip?, behind: Bool) throws -> PictureChip? {
         switch chip {
         case .success(let now)?: return now.isOffered ? now : nil
         case .failure(APIError.notSignedIn)?: throw APIError.notSignedIn
-        case .failure(APIError.notFound)?, .failure(APIError.notAllowed)?: return nil
+        case .failure(APIError.notAllowed)?: return nil
         case .failure(let error)?:
             if error is CancellationError { throw error }
             return before
@@ -322,7 +317,6 @@ struct SmartFeaturesView: View {
     /// that has no button to see that by. Nil when the card says how it stands some other way.
     nonisolated static func note(for heard: Heard, runsIt: Bool, who: String = "the owner") -> String? {
         switch heard {
-        case .missing: missingWords
         case .refused: refusedWords(who)
         case .unread: unreadWords
         case .said(let state): runsIt || state.downloading || state.works ? nil : offWords(who)
@@ -339,11 +333,8 @@ struct SmartFeaturesView: View {
     // ---------------------------------------------------------------- the words
 
     nonisolated static let intro = "These run on the NAS itself, on any processor, while nobody's using Nasby. Nothing leaves your network."
-    nonisolated static func ownersWords(_ who: String = "the owner", hasSwitches: Bool = false) -> String {
-        "Smart features are \(hasSwitches ? "for \(who)" : "the owner's") to turn on and off."
-    }
+    nonisolated static func ownersWords(_ who: String = "the owner") -> String { "Smart features are for \(who) to turn on and off." }
     nonisolated static func offWords(_ who: String) -> String { "Off. \(who.atStart) can turn it on." }
-    nonisolated static let missingWords = "Your Nasby doesn't have this yet. It comes with an update."
     nonisolated static func refusedWords(_ who: String) -> String { "This account can't see whether it's on. \(who.atStart) can." }
     nonisolated static let unreadWords = "Couldn't be read just now. \(ThisDevice.PullDown) to try again."
     nonisolated static let behindWords = "Couldn't be read just now: this is from before. \(ThisDevice.PullDown) to try again."

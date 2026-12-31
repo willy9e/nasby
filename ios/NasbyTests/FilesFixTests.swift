@@ -33,8 +33,8 @@ final class FilesFixTests: XCTestCase {
     }
 
     private static let there: [String: (status: Int, text: String)] = [
-        "/api/health": (200, #"{"ok": true, "version": "0.24.0"}"#),
-        "/api/config": (200, #"{"version": "0.24.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#),
+        "/api/health": (200, #"{"ok": true, "version": "0.40.0"}"#),
+        "/api/config": (200, #"{"version": "0.40.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#),
         "/api/fs/upload": (200, #"{"path": "Documents/Scan.pdf", "bytes": 4}"#),
     ]
 
@@ -1352,14 +1352,14 @@ final class FilesFixTests: XCTestCase {
         XCTAssertEqual(paths, [])
     }
 
-    /// Most lists can do without: nothing in them was shared, or it makes no difference. On an older NAS it never does.
+    /// Most lists can do without: nothing in them was shared, or it makes no difference.
     func testWhatIsSharedIsAskedForOnlyWhereItMatters() async {
         let folders = FoldersShared(), nas = nas(["/api/shared": (200, Self.shared)])
         func kept(_ rights: [String]?) -> Me { Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: ["Docs/Own"], rights: rights) }
         func one(_ name: String, _ locked: Bool? = nil) -> BrowseFolder { BrowseFolder(name: name, files: 1, bytes: 1, locked: locked) }
         let all = Me(name: "Mira", role: "viewer", owner: false, home: "Users/mira", folders: [], rights: ["add"])
         for (list, above, me) in [([], "", kept(["add"])), ([one("2026", false), one("Safe", true)], "Docs/Own", kept(["add"])), ([one("Own")], "Docs", kept(["add"])),
-                                  ([one("Shared")], "Docs", kept(nil)), ([one("Shared")], "Docs", all)] as [([BrowseFolder], String, Me)] {
+                                  ([one("Shared")], "Docs", all)] as [([BrowseFolder], String, Me)] {
             let paths = await folders.paths(for: list, in: above, as: me, by: nas)
             XCTAssertEqual(paths, [], above)
         }

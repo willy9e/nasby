@@ -31,7 +31,7 @@ struct DueEntry: Sendable, Hashable, Identifiable {
     /// An add-on's entry: its page of the web app ("#/properties/3"), and the web app's name for its icon.
     var link: String?
     var icon: String?
-    /// The file is marked sensitive. Nil when it isn't, and from an older NAS, which doesn't say.
+    /// The file is marked sensitive. Nil when it isn't.
     var sensitive: Bool?
     /// Which one this is among entries that read exactly alike, so each keeps a place of its own in a list.
     var copy = 0

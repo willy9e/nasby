@@ -23,7 +23,6 @@ struct SettingsView: View {
 
     private var me: Me? { session.config?.me }
     private var runsIt: Bool { me?.runsIt == true }
-    private var hasSwitches: Bool { me?.hasSwitches == true }
 
     var body: some View {
         ScrollViewReader { page in
@@ -42,7 +41,7 @@ struct SettingsView: View {
         CardForm {
             if shows(.account) {
             Section {
-                if hasSwitches {
+                if me != nil {
                     PageLink { MyAccountView() } label: { profile }.accessibilityIdentifier("yourAccount")
                 } else {
                     profile
@@ -163,7 +162,7 @@ struct SettingsView: View {
                 } else if part != .signedOut {
                     version
                 }
-                // The one on the web, not the NAS's own: an older one has none
+                // The one on the web, not the NAS's own
                 InBrowserRow(title: "Privacy policy", icon: "hand.raised", detail: "", elsewhere: URL(string: "https://nasby.app/privacy"))
             }
 
@@ -195,8 +194,8 @@ struct SettingsView: View {
         .problem($problem)
     }
 
-    /// Whether the top card has a row for the NAS. Somebody else on a NAS with switches reaches "Your account" from the name at the top, so a second row would lead to the same page. A NAS without switches has no name to tap, so the row stays for them.
-    nonisolated static func hasNASRow(for me: Me?) -> Bool { me?.runsIt == true || me?.hasSwitches != true }
+    /// Whether the top card has a row for the NAS. Somebody else reaches "Your account" from the name at the top, so a second row would lead to the same page. Until the NAS has said who this is, the row stays.
+    nonisolated static func hasNASRow(for me: Me?) -> Bool { me?.runsIt != false }
 
     /// The version on the NAS, and the one there is to install.
     private var version: some View {
@@ -207,12 +206,12 @@ struct SettingsView: View {
     }
 
     /// Who is signed in, as the web app's "Your account" says it: the name, and what the account is.
-    /// Everybody gets their initial, but for the owner of an older NAS, which knows no name for them: that one gets the NAS's own mark.
+    /// Everybody gets their initial. Until the NAS has said who this is, there's its own mark.
     private var profile: some View {
         let name = me?.name ?? "You"
         let what = me.map { AccountWords.what($0) }
         // In large text the words stand under it: beside it, and before the arrow of a row that leads on, "Contributor" doesn't fit on a line
-        let isStacked = hasSwitches && type.isAccessibilitySize
+        let isStacked = me != nil && type.isAccessibilitySize
         let across = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
         let words = VStack(alignment: .leading, spacing: 3) {
             Text(name).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(isStacked ? nil : 2)
@@ -221,9 +220,9 @@ struct SettingsView: View {
             }
         }
         return across {
-            AccountAvatar(name: name, owner: !hasSwitches && me?.owner ?? true, size: 52)
-            // The line under a row starts at its name. An older NAS's stays as it was
-            if hasSwitches { words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } } else { words }
+            AccountAvatar(name: name, owner: me == nil, size: 52)
+            // The line under a row starts at its name
+            words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if !isStacked { Spacer(minLength: 0) }
         }
         .padding(.vertical, 6)
