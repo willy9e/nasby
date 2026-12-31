@@ -1119,6 +1119,7 @@ class SigninService(TypedDict):
     back: str                   # the address to give to the service
     tested: bool
     said: str                   # why the last test didn't work
+    plain: bool                 # it's at an http address at home: anybody on that network could pretend to be it
 
 
 class SigninSetup(TypedDict):
@@ -1132,6 +1133,28 @@ class SigninSetup(TypedDict):
 class SigninOff(TypedDict):
     """Where to send the browser: the service's own page."""
     url: str
+
+
+class SigninStep(TypedDict):
+    """After the two-step code (POST /api/signin/code)."""
+    ok: bool
+    confirm: bool               # an app asked: nobody is signed in yet, and the page goes on with GET /api/signin/confirm
+
+
+class SigninQuestion(TypedDict):
+    """Let the app on this device sign in as this person? (GET /api/signin/confirm)"""
+    name: str
+    service: str
+
+
+class SigninToApp(TypedDict):
+    """Where to send the browser after yes or no (POST /api/signin/confirm): back to the app, nasby://…"""
+    app: str
+
+
+class PasswordChanged(TypedDict):
+    ok: bool
+    disconnected: str           # the other service, where one's account was disconnected by it; empty: there was none
 
 
 class Account(TypedDict):
@@ -2243,6 +2266,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/me/sessions"): list[SignIn],
     ("GET", "/api/me/signin"): MySignin,
     ("POST", "/api/me/signin/start"): SigninOff,
+    ("POST", "/api/me/password"): PasswordChanged,
+    ("POST", "/api/signin/code"): SigninStep,
+    ("GET", "/api/signin/confirm"): SigninQuestion,
+    ("POST", "/api/signin/confirm"): SigninToApp,
     ("GET", "/api/signin/service"): SigninSetup,
     ("PUT", "/api/signin/service"): SigninSetup,
     ("POST", "/api/signin/service/test"): SigninOff,

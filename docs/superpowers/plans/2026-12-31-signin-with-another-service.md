@@ -33,7 +33,16 @@ Authorization code with PKCE, `state`, `nonce`. One new module `oidc.py`, shaped
 - Connecting and the test start only from the address that was set up: the cookie that binds them to the browser is kept there. Signing in may start at any address of the NAS, and goes on at that one.
 - The way back leads by `/login`, because the browser holds the session's cookie back until a page of Nasby itself asks: `/login?signin=WORD` after signing in, `/login#/settings/accounts?signin=WORD` or `/login#/me?signin=WORD` after connecting and the test. Only ever a word, never a text.
 - The apps' address is `nasby://signin`. Nothing had one before; `ASWebAuthenticationSession` needs none in the Info.plist. The app begins at `/api/signin/go?app=CHALLENGE` (base64url of the SHA-256 of its proof), and comes back with `?code=` or `?error=WORD`. Connecting is done on the web.
-- After a restore from a backup nobody is connected, as nobody is signed in: a connection that ended since would be back otherwise.
+- After a restore from a backup nobody is connected, as nobody is signed in: a connection that ended since would be back otherwise. The service itself, with its secret, is gone as well: it may have been turned off since, and the owner sets it up again.
+
+After the second reader:
+- A new or reset password disconnects that person and ends what waits for them: two-step waits, questions, apps' codes. Whoever changes their own stays signed in where they do it. "Sign out everywhere" ends what waits and leaves the connection. The replies of `POST /api/settings/password`, `/api/me/password` and `/api/reset/finish` say it (`disconnected`: the service's name, or empty).
+- Only a wrong two-step code counts as a wrong password. A service that's badly set up, and an account there that nobody connected, never do: another website could shut the household out with that. One address may set out for the service 30 times in five minutes, by a count that the password sign-in doesn't know.
+- An app gets its code only after a yes on Nasby's own page, since any app on the device can begin and catch `nasby://`. After the service (and the two-step code) the browser is at `/login?signin=app`: `GET /api/signin/confirm` says who (`name`, `service`), and `POST` there with `{"allow": true}` or `false`, from a page of Nasby's only, says where to send the browser (`app`: `nasby://signin?code=…` or `?error=cancelled`). `POST /api/signin/code` answers `{"ok": true, "confirm": true}` when that comes next. `/api/signin/go?app=` is refused when another website leads there.
+- The owner's two-step and recovery codes are used up one at a time, by what the database says (`twofa.use_up`), for the password, the reset and this alike. An account's already were.
+- The service has 10 seconds for each answer, headers included, and 20 for all of them on the way back; then the line is cut. Nothing is borrowed from the database meanwhile.
+- `plain` in the setup's reply: the service is on http at home, where anybody on that network could pretend to be it.
+- The keys with which phones send files outlive all of this, as they outlive a new password. That stays.
 
 ## Tasks
 1. Server and tests (Opus). Then a second reader (Opus): it's the front door.
