@@ -1,5 +1,7 @@
+import ImageIO
+import SwiftUI
 import Testing
-import UIKit
+import UniformTypeIdentifiers
 @testable import Nasby
 
 /// Answers by path. These tests run side by side, so one answer is written at a time.
@@ -36,6 +38,16 @@ private func shot(_ n: Int, taken: String? = nil, ratio: Double? = nil) -> Shot 
     var out = Shot(id: "n\(n)", home: .nas(n), name: "IMG_\(n).jpg", taken: Shot.wallClock(taken), isVideo: false, length: nil, thumb: url, big: url, play: nil)
     out.ratio = ratio
     return out
+}
+
+/// A plain picture's file, made the same way on an iPhone and on a Mac.
+private func drawn(_ width: Int, _ height: Int, as type: UTType) -> Data {
+    let paper = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let out = NSMutableData(), file = CGImageDestinationCreateWithData(out, type.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(file, paper.makeImage()!, nil)
+    CGImageDestinationFinalize(file)
+    return out as Data
 }
 
 private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("thumbs-\(UUID().uuidString)", isDirectory: true) }
@@ -286,7 +298,7 @@ struct KeptThumbsTests {
 /// Through the app's own shelf, which is one for all: one test at a time.
 @MainActor @Suite(.serialized)
 struct KeptPicturesTests {
-    private static let picture = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+    private static let picture = drawn(4, 4, as: .png)
 
     private func shelf() -> (KeptThumbs, URL) {
         let root = folder(), shelf = KeptThumbs(root: root)
@@ -338,9 +350,7 @@ struct FullPictureTests {
     @Test func aHugeOneIsDecodedNoBiggerThanAsked() throws {
         let file = folder().appendingPathExtension("jpg")
         defer { try? FileManager.default.removeItem(at: file) }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        try UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600), format: format).jpegData(withCompressionQuality: 0.5) { _ in }.write(to: file)
+        try drawn(900, 600, as: .jpeg).write(to: file)
         #expect(FullPicture.decode(file, longest: 300)?.pixels == CGSize(width: 300, height: 200))
         #expect(FullPicture.decode(file.appendingPathExtension("nothing")) == nil)
     }
