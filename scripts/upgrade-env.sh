@@ -54,7 +54,7 @@ mkdir -p "$DIR/state"
 
 # The document reader, sized to this NAS: how many files it reads at once (READER_CLIENTS, 1 to 4, to
 # set your own) and the most memory it and the database may take (READER_MEMORY, DB_MEMORY_MAX). The
-# three below are worked out again on every run, so they follow a new processor or more memory.
+# four below are worked out again on every run, so they follow a new processor or more memory.
 mb() {   # 1g, 1536m, 256MB, 2GB -> megabytes; anything else -> the second argument
   v=$(printf %s "$1" | tr 'A-Z' 'a-z' | sed 's/b$//'); n=${v%[mg]}
   case "$n" in ''|*[!0-9]*) echo "$2"; return;; esac
@@ -72,8 +72,18 @@ RC=tika-config.json; [ "$N" = 2 ] || RC="tika-config-$N.json"
 [ -f "$DIR/tika/$RC" ] || RC=tika-config.json
 HEAP=$(mb "$(get TIKA_MEMORY)" 1024)
 RL=$(get READER_MEMORY); [ -n "$RL" ] || RL="$(( N * (HEAP + 700) + 1000 ))m"       # each reader's own memory, what it needs around it, and the scanned pages' OCR
-DL=$(get DB_MEMORY_MAX); if [ -z "$DL" ]; then D=$(( $(mb "$(get DB_MEMORY)" 128) * 2 + 2048 )); [ "$D" -ge 4096 ] || D=4096; DL="${D}m"; fi
-for kv in "READER_CONFIG=$RC" "READER_LIMIT=$RL" "DB_LIMIT=$DL"; do
+# What the database keeps in memory all the time: 128 MB, and more for a big library, by the room the database
+# takes on disk, but no more than about a 24th of this NAS's memory. In steps of twice as much, as the database
+# starts again when it changes. Timed: 200,000 files (2 GB) gain nothing from more than 128 MB; with a million
+# (6 GB), 512 MB makes the filters and the months in Photos twice as fast, and more hardly helps. Where its folder
+# can't be read, it stays as it is.
+DC=128
+if [ -r "$DIR/postgres/base" ]; then
+  SIZE=$(du -sk "$DIR/postgres/base" 2>/dev/null | awk '{print int($1 / 1024)}' || true); SIZE=${SIZE:-0}
+  while [ "$DC" -lt 1024 ] && [ "$SIZE" -ge $((DC * 20)) ] && [ $((DC * 48)) -le "$MEM" ]; do DC=$((DC * 2)); done
+else DC=$(mb "$(get DB_CACHE)" 128); fi
+DL=$(get DB_MEMORY_MAX); if [ -z "$DL" ]; then D=$(( $(mb "$(get DB_MEMORY)" "$DC") * 2 + 2048 )); [ "$D" -ge 4096 ] || D=4096; DL="${D}m"; fi
+for kv in "READER_CONFIG=$RC" "READER_LIMIT=$RL" "DB_LIMIT=$DL" "DB_CACHE=${DC}MB"; do
   k=${kv%%=*}
   if ! has "$k"; then add "$k" "${kv#*=}"; elif [ "$(get "$k")" != "${kv#*=}" ]; then edit "s|^$k=.*|$kv|"; fi
 done

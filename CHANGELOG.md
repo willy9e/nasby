@@ -11,7 +11,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## 0.49.2 - 2026-12-31
 
 ### Changed
-- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, which made no page noticeably slower with 200,000 files, and the pages, the background work and the inbox start a little lighter. `DB_MEMORY` in `.env` still sets your own size.
+- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, and the pages, the background work and the inbox start a little lighter. For a big library Nasby gives the database more by itself, by the library's size and the NAS's memory, each time it's updated. `DB_MEMORY` in `.env` still sets your own size.
 
 ## 0.49.1 - 2026-12-31
 
