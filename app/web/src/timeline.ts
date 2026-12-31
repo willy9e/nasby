@@ -157,7 +157,7 @@ export async function showTimeline(o: TimelineOpts) {
     const first = !results && d && d.getDate() !== (b.items[i - 1] ? takenAt(b.items[i - 1]!) : null)?.getDate();
     const sel = S.sel.has(Number(s.id));
     const label = [p?.caption || s.name, d ? d.toLocaleDateString(undefined, { dateStyle: "long" }) : "", s.place, s.video ? "video" : "", s.favorite ? "favorite" : "", results && s.archived ? "archived" : ""].filter(Boolean).join(", ");
-    const motion = moving ? (s.home === "nas" ? `data-live-src="${esc(s.live!)}"` : `data-live="${esc(p?.live ?? "")}"`) : hov ? `data-live-src="${s.home === "nas" ? `/api/file/${s.id}` : `/api/immich/video/${esc(s.id)}`}"` : "";
+    const motion = moving ? (s.home === "nas" ? `data-live-src="${esc(s.live!)}"` : `data-live="${esc(p?.live ?? "")}"`) : hov ? `data-live-src="${s.home === "nas" ? `/api/file/${s.edit ?? s.id}` : `/api/immich/video/${esc(s.id)}`}"` : "";
     // Only a search shows archived ones among the others, so only there they're told apart
     const marks = `${results && s.archived ? `<span class="mkbox">${icon("archive")}</span>` : ""}${s.favorite ? `<span class="mkfav">${icon("heart")}</span>` : ""}`;
     return `<a href="javascript:void 0" class="ph${s.video ? " isvid" : ""}${hov ? " hoverplay" : ""}${moving ? " islive" : ""}${veiled(s) && !shown.has(s.key) ? " sens" : ""}${sel ? " on" : ""}" style="width:${w.toFixed(2)}px" data-k="${esc(s.key)}" ${motion} aria-label="${esc(label)}"${picking ? ` role="checkbox" aria-checked="${sel}"` : ""}>
@@ -416,7 +416,7 @@ export async function showTimeline(o: TimelineOpts) {
     const list = chosen();
     if (list.length > 20 && !askAnyway(`Download ${list.length.toLocaleString()} files one by one?`)) return;
     list.forEach((s, i) => setTimeout(() => {
-      const a = document.createElement("a"); a.href = `/api/file/${s.id}?download=true`; a.download = s.name; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement("a"); a.href = `/api/file/${s.edit ?? s.id}?download=true`; a.download = s.name; document.body.appendChild(a); a.click(); a.remove();
     }, i * 300));
   }
   function share() {

@@ -9,7 +9,7 @@ import { pref } from "./prefs";
 import { showMarked } from "./preview";
 import { can, mayOpen, render } from "./router";
 import { shareDialog } from "./security";
-import { takenAt, thumbOf, veiled, type Shot } from "./shots";
+import { partsHTML, takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { S } from "./state";
 import type { FaceInPhoto, FsResult, Item, Photo, TrashList } from "./types";
 
@@ -86,7 +86,7 @@ function make(v: Viewing, asked: Set<string>) {
   const where = (l: Shot[]) => { const i = l.findIndex(s => s.key === key); return i >= 0 ? i : Math.min(last, l.length - 1); };
   const current = (): Shot | undefined => { const l = list(); return l[where(l)]; };
   const hidden = (s: Shot) => veiled(s) && !asked.has(s.key);
-  const fileOf = (s: Shot) => s.file ?? (s.home === "nas" ? `/api/file/${s.id}` : null);
+  const fileOf = (s: Shot) => s.file ?? (s.home === "nas" ? `/api/file/${s.edit ?? s.id}` : null);
   const patch = (k: string, p: Partial<Shot>) => patches.set(k, { ...patches.get(k), ...p });
 
   // ------------------------------------------------------------ what's on the screen
@@ -203,7 +203,7 @@ function make(v: Viewing, asked: Set<string>) {
     el.onended = () => { if (playing) go(1); };
     video = inPlace(el, {
       // a shared album's pictures are lent: the NAS converts nothing of theirs for this account
-      id: s.home === "nas" && !s.file ? Number(s.id) : null, src, ext: s.home === "nas" ? s.name.slice(s.name.lastIndexOf(".")) : undefined,
+      id: s.home === "nas" && !s.file ? Number(s.edit ?? s.id) : null, src, ext: s.home === "nas" ? s.name.slice(s.name.lastIndexOf(".")) : undefined,
       say: (state, why) => {
         if (dead || me !== step) return;
         videoState = state;
@@ -342,7 +342,7 @@ function make(v: Viewing, asked: Set<string>) {
     const toMap = mayOpen("map") ? `<a href="#/map">Show on the map</a>` : "";
     return `${about ? `<p class="vwabout">${esc(about)}</p>` : ""}${faces ? `<div class="vwwho" aria-label="People">${faces}</div>` : ""}
       ${fact("cal", esc(date), esc(time))}${fact("map", esc(s.place || at), s.place || at ? toMap : "")}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
-      ${fact("photo", esc(it?.name ?? s.name), esc(size))}
+      ${fact("photo", esc(it?.name ?? s.name), [esc(size), it ? partsHTML(it) : ""].filter(Boolean).join("<br>"))}
       ${path ? fact("folder", esc(folder || "Top folder"), mayOpen("browse") ? `<a href="#/browse/${folder.split("/").map(encodeURIComponent).join("/")}">Show in Browse</a>` : "") : ""}
       ${s.album || nasPath(s) ? fact("album", s.album ? `<a href="#/albums/${s.album.id}">${esc(s.album.name)}</a>` : "Albums", nasPath(s) ? `<button class="vwlink" data-v="album">Add to album</button>` : "") : ""}
       ${d.error ? `<p class="vwerr">${esc(d.error)} <button class="vwlink" data-v="retry">Try again</button></p>` : ""}`;
