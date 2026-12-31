@@ -610,6 +610,16 @@ def test_a_renamed_folder_chosen_under_its_new_name_gets_nothing_twice(nas):  # 
     a, = later(nas.api, photo(LIVE), folder="Renamed")  # no `again`: nobody was asked to make anything
     assert a["state"] == "there", a
     assert not (nas.root / "Photos").exists()
+    (nas.root / "Renamed").rename(nas.root / "Once more")          # nothing was ever sent to it under that name
+    assert "aren't there any more" in ask(nas.api, photo(LIVE), folder="Renamed", status=409)
+    assert not (nas.root / "Renamed").exists()
+
+
+def test_a_photo_thats_somewhere_else_says_nothing_about_the_folder(nas):  # noqa: F811
+    send(nas.api, LIVE)
+    a, = ask(nas.api, photo(LIVE), folder="New one")
+    assert a["state"] == "there"
+    ask(nas.api, photo(LIVE), folder="New one")         # it isn't there yet, and that's no reason to stop
 
 
 def test_a_folder_that_was_emptied_isnt_filled_again_by_itself(nas):  # noqa: F811

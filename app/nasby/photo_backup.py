@@ -315,6 +315,11 @@ def _was_sent_to(c, root: str) -> bool:
     return bool(c.execute("SELECT 1 FROM photo_backup_folders WHERE who = %s AND folder = %s", (me(), root)).fetchone())
 
 
+def _goes_to(c, root: str) -> None:
+    """This account's photos are in there, so it's to be there from now on."""
+    c.execute("INSERT INTO photo_backup_folders (who, folder) VALUES (%s, %s) ON CONFLICT DO NOTHING", (me(), root))
+
+
 def _bare(full: str) -> bool:
     """Nothing in it, but for what a NAS or a computer puts there by itself. (A photo that's on its way counts.)"""
     with files._disk():
@@ -494,6 +499,8 @@ def _answer(c, x: dict[str, Any], root: str, pattern: str, device: str, look: Lo
             unsure += maybe
     if all(alike.values()):
         _forget(c, device, x["id"])
+        if any(accounts._in(r["path"], [root]) for r in alike[x["parts"][0]["kind"]]):
+            _goes_to(c, root)                   # a folder that was renamed and chosen again: when it goes once more, that's noticed too
         return {"state": "there"}
     if unsure:
         _compare(unsure)
@@ -658,7 +665,7 @@ def _begin(send: str, kind: str, n: int) -> tuple[_Writer, str, int, int] | None
             if made:
                 accounts.folder_made(c, os.path.relpath(made[0], files._root()))
         if not s["main_id"]:
-            c.execute("INSERT INTO photo_backup_folders (who, folder) VALUES (%s, %s) ON CONFLICT DO NOTHING", (me(), s["root"]))
+            _goes_to(c, s["root"])
         with c.transaction():
             tmp = c.execute("SELECT tmp FROM photo_send_parts WHERE send = %s AND kind = %s FOR UPDATE", (send, kind)).fetchone()
             if not tmp:
