@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import accounts, db, organize, spell
+from .. import accounts, config, db, organize, spell
 
 log = logging.getLogger("nasby.api")
 
@@ -282,36 +282,177 @@ MEDIA = "kind IN ('image', 'video')"
 
 
 LIVE_STILL = {".heic", ".heif", ".jpg", ".jpeg", ".avif"}
-LIVE_MOTION = (".mov", ".MOV", ".mp4", ".MP4")
 
 
-def _live_pairs(c, rows):
-    """Mark photos that are Live Photos on the NAS: a still with a short video of the same name
-    next to it (IMG_0068.HEIC + IMG_0068.MOV, the way iPhones export them)."""
-    want: dict[str, list[dict]] = {}          # one video can be the half of two: the HEIC, and a JPEG made of it
+# ---------------------------------------------------------------- a photo and its parts
+# One photo can lie on the NAS as several files: IMG_0001.HEIC, its clip IMG_0001.MOV (a Live Photo's few seconds), its RAW
+# IMG_0001.DNG, its edit IMG_E0001.HEIC and the clip of that, IMG_E0001.MOV. What belongs to what is told here (_belong) and
+# nowhere else, by the names, which photo_name in schema.sql reads. Everything that shows photos asks: the photo's own row is
+# the one that's listed, with the edit's picture, and the others are named in its details alone. Browse lists every file.
+_IMG_E, _EDITED = re.compile(r"(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)\Z"), re.compile(r"-edited((?: \([0-9]+\))?)\Z")
+
+
+def photo_name(path: str) -> tuple[str, bool]:
+    """What the database's photo_name says of a file, for one that isn't listed there (yet), and whether by its name it's an edit."""
+    stem = re.sub(r"\.[^./]*\Z", "", path)
+    photo = _EDITED.sub(r"\1", _IMG_E.sub(r"\1IMG_\2", stem))
+    return photo, photo != stem
+
+
+def edit_name(photo: str) -> str:
+    """The other way round: what the edit of the photo with this name (its path without the ending) is called."""
+    own = re.sub(r"(^|/)IMG_([0-9]+(?: \([0-9]+\))?)\Z", r"\1IMG_E\2", photo)
+    return own if own != photo else re.sub(r"((?: \([0-9]+\))?)\Z", r"-edited\1", photo, count=1)
+
+
+def part_name(photo: str, edited: bool, ending: str) -> str:
+    """And what a part of it is called."""
+    return (edit_name(photo) if edited else photo) + ending
+
+
+def _any(*endings: str) -> str:
+    return "(" + ", ".join(f"'{e}'" for e in endings) + ")"
+
+
+def _role(alias: str) -> str:
+    """SQL for what a file can be in a photo. A clip runs for some three seconds: one that's known to go on for ten or more is
+    a film, maybe beside its poster. A PNG has no clip, as no phone makes one, but it can have a RAW or an edit."""
+    return f"""CASE WHEN {alias}ext IN {_any(*sorted(LIVE_STILL))} THEN 'live' WHEN {alias}ext = '.png' THEN 'still'
+                    WHEN {alias}ext IN {_any(*sorted(config.RAW_EXT))} THEN 'raw' WHEN {alias}ext IN ('.mov', '.mp4') THEN
+                    CASE WHEN ({alias}size IS NULL OR {alias}size < 50000000) AND coalesce({alias}meta->>'Length', '0:00') LIKE '0:0%%' THEN 'clip' ELSE 'film' END END"""
+
+
+def _belong(which: str = "true") -> str:
+    """SQL for which file belongs to which photo, among the photos and videos (items i) that `which` picks. It has to pick all
+    of one photo's files or none, so by their photo_name. Each row has `photo`, `part`, and what the part is to it: its motion,
+    raw or edit. An edit's own clip and RAW belong to the edit. Run it with parameters, as its percent signs are doubled; the
+    first two are paths, and whether to take the file there as marked sensitive, whatever its row says.
+
+    A wrong pair is worse than one that's missed. So a RAW or an edit that says it was taken at another moment is another
+    phone's, whose photo had the same name. (Two videos can tell the time by different clocks: whole quarters of an hour are
+    nothing.) And what's marked sensitive belongs to no photo that isn't: it would be shown, or named, by that one."""
+    off = f"abs(extract(epoch FROM {_camera_sql('a.')}::timestamp - {_camera_sql('b.')}::timestamp))"
+    first = "lower(p.path), p.path"            # of two that would do, everywhere the same: the phone's own .mov before an .mp4
+    return f"""
+        WITH f AS MATERIALIZED (
+            SELECT i.id, i.path, photo_name(i.path) AS photo, photo_name(i.path) <> left(i.path, -length(i.ext)) AS edited, {_role('i.')} AS role,
+                   coalesce(g.marked, i.sensitive, false) AS marked
+            FROM items i LEFT JOIN unnest(%s::text[], %s::bool[]) AS g(path, marked) ON g.path = i.path WHERE i.{MEDIA} AND {which}),
+        e AS MATERIALIZED (SELECT * FROM f WHERE edited AND role <> 'raw'),
+        stills AS MATERIALIZED (SELECT photo, bool_or(NOT edited) AS own FROM f WHERE role IN ('live', 'still') AND photo IN (SELECT photo FROM e) GROUP BY 1)
+        (SELECT DISTINCT ON (s.id) s.id AS photo, s.path AS at, p.id AS part, 'motion' AS kind
+         FROM f s JOIN f p ON p.photo = s.photo AND p.edited = s.edited
+         WHERE s.role = 'live' AND p.role = 'clip' AND (s.marked OR NOT p.marked) ORDER BY s.id, {first})
+        UNION ALL
+        (SELECT s.id, s.path, p.id, 'raw' FROM f s JOIN f p ON p.photo = s.photo AND p.edited = s.edited JOIN items a ON a.id = s.id JOIN items b ON b.id = p.id
+         WHERE s.role IN ('live', 'still') AND p.role = 'raw' AND (s.marked OR NOT p.marked) AND coalesce({off} < 5, true) ORDER BY s.id, {first})
+        UNION ALL
+        (SELECT DISTINCT ON (s.id) s.id, s.path, p.id, 'edit'
+         FROM e p JOIN f s ON s.photo = p.photo AND NOT s.edited JOIN items a ON a.id = s.id JOIN items b ON b.id = p.id LEFT JOIN stills t ON t.photo = p.photo
+         WHERE (s.marked OR NOT p.marked)
+           AND CASE WHEN p.role IN ('live', 'still') THEN (s.role IN ('live', 'still') OR s.role = 'raw' AND NOT t.own) AND coalesce({off} < 5, true)
+                    ELSE s.role IN ('clip', 'film') AND t.photo IS NULL AND coalesce({off} < 5 OR {off} < 50400 AND {off} %% 900 NOT BETWEEN 5 AND 895, true) END
+         ORDER BY s.id, {first})"""
+
+
+# For _belong: the photos that these paths (one more parameter) are of
+THESE = "photo_name(i.path) = ANY(ARRAY(SELECT photo_name(p) FROM unnest(%s::text[]) p))"
+
+
+def _could_be_a_part(path: str) -> bool:
+    """Whether a file can be a part of a photo at all, before the database is asked for the photo."""
+    name = path.rpartition("/")[2]
+    ext = os.path.splitext(name)[1].lower()
+    return ext in (".mov", ".mp4") or ext in config.RAW_EXT or "IMG_E" in name or "-edited" in name
+
+
+class _Parts:
+    """What belongs to each of these files (rows with their path, and `sensitive` where they have it)."""
+
+    def __init__(self, c, rows) -> None:
+        marks = {r["path"]: bool(r["sensitive"]) for r in rows if r.get("path") and "sensitive" in r}
+        paths = [r["path"] for r in rows if r.get("path")]
+        self.found = c.execute(_belong(THESE), (list(marks), list(marks.values()), paths)).fetchall() if paths else []
+        self.at: dict[str, dict[str, list[int]]] = {}
+        self.id: dict[int, dict[str, list[int]]] = {}
+        for f in self.found:
+            has = self.at.setdefault(f["at"], self.id.setdefault(f["photo"], {}))
+            has.setdefault(f["kind"], []).append(f["part"])
+
+    def of(self, path: str) -> list[tuple[str, int]]:
+        """All the parts of the photo at this path, by what they are, those of its edit too."""
+        has = self.at.get(path, {})
+        out = [(kind, i) for kind in ("motion", "raw", "edit") for i in has.get(kind, [])]
+        for e in has.get("edit", []):
+            its = self.id.get(e, {})
+            out += [("edit_motion", i) for i in its.get("motion", [])] + [("raw", i) for i in its.get("raw", [])]
+        return out
+
+
+def _live_pairs(c, rows, edits=False):
+    """Says of the photos among these files that are Live Photos which video they play (`live_id`). With `edits`, for a page of
+    photos, also which picture is shown for one that was edited (`edit_id`), and what that plays (`edit_live_id`)."""
+    parts = _Parts(c, rows)
     for r in rows:
-        stem, ext = os.path.splitext(r.get("path") or "")
-        if ext.lower() in LIVE_STILL:
-            for e in LIVE_MOTION:
-                want.setdefault(stem + e, []).append(r)
-    if not want:
-        return rows
-    # It runs for some three seconds. One that's known to go on for ten or more isn't a photo's half: it's a film
-    # beside its poster. Of two that would do, the phone's own .mov is taken, and everywhere the same one
-    for m in c.execute("SELECT id, path, sensitive FROM items WHERE path = ANY(%s) AND (size IS NULL OR size < 50000000) "
-                       "AND coalesce(meta->>'Length', '0:00') LIKE '0:0%%' ORDER BY lower(path), path", (list(want),)):
-        for r in want[m["path"]]:
-            if r.get("sensitive") or not m["sensitive"]:      # a video marked sensitive doesn't play from a photo that isn't
-                r.setdefault("live_id", m["id"])
+        has = parts.at.get(r.get("path") or "", {})
+        if "motion" in has:
+            r.setdefault("live_id", has["motion"][0])
+        if edits and "edit" in has:
+            r["edit_id"] = has["edit"][0]
+            if its := parts.id.get(r["edit_id"], {}).get("motion"):
+                r["edit_live_id"] = its[0]
     return rows
 
 
 def _live_halves(c, rows):
-    """Which of these files are such a video, by their ids: the ones a photo next to them plays. The photo is
-    looked for on the NAS and not among the rows: dated by the camera, it can be a long way from its video."""
-    stems = {stem for stem, ext in (os.path.splitext(r["path"]) for r in rows) if ext in LIVE_MOTION}
-    if not stems:
-        return set()
-    stills = c.execute("SELECT path, sensitive FROM items WHERE path = ANY(%s)",
-                       ([s + e for s in stems for low in LIVE_STILL for e in (low, low.upper())],)).fetchall()
-    return {r["live_id"] for r in _live_pairs(c, stills) if "live_id" in r}
+    """Which files are only a part of a photo, by their ids, as far as these can be: they aren't shown beside it. The photo
+    is looked for on the NAS and not among the rows: dated by the camera, it can be a long way from its video."""
+    return {f["part"] for f in _Parts(c, [{"path": r["path"]} for r in rows if _could_be_a_part(r["path"])]).found}
+
+
+def _as_one(c, rows):
+    """What a search found, with each photo once: without the parts of a photo that's among them. Where only a part was found, it
+    stands for its photo. Says of each what it plays and shows, as _live_pairs does."""
+    parts = _Parts(c, rows)
+    beside = {i for r in rows for _, i in parts.of(r["path"])}
+    return [r for r in _live_pairs(c, rows, edits=True) if r["id"] not in beside]
+
+
+def _one_photo(c, a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Are these two files (rows with id and path) of one photo: it and a part of it, or two of its parts?"""
+    if posixpath.dirname(a["path"]) != posixpath.dirname(b["path"]):
+        return False
+    parts = _Parts(c, [{"path": a["path"]}])
+    return any({a["id"], b["id"]} <= {f["photo"], *(i for _, i in parts.of(f["at"]))} for f in parts.found)
+
+
+def _part_ids(c, path: str, marked: bool | None = None) -> list[int]:
+    """The parts of the photo at this path; `marked` says whether to take it as marked sensitive."""
+    row = {"path": path} if marked is None else {"path": path, "sensitive": marked}
+    return list(dict.fromkeys(i for _, i in _Parts(c, [row]).of(path)))
+
+
+def _parts(c, row) -> list[dict[str, Any]]:
+    """A photo's parts for its details, those that this account may see."""
+    has = _Parts(c, [row]).of(row["path"])
+    known = {r["id"]: r for r in accounts.visible(c.execute("SELECT id, path, name, size FROM items WHERE id = ANY(%s)", ([i for _, i in has],)).fetchall())} if has else {}
+    return [{"kind": kind, **{k: known[i][k] for k in ("id", "name", "size")}} for kind, i in has if i in known]
+
+
+def _all_parts(c, which: str = "true", params: Any = ()) -> list[int]:
+    """The ids of all files that are only a part of a photo, of those that `which` picks (_belong)."""
+    return [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong(which)}) b", ([], [], *params))]
+
+
+def _photo_of(c, which: str, params: Any = ()) -> dict[int, int]:
+    """For each file that's only a part of a photo, of those that `which` picks (_belong), that photo's id."""
+    rows = c.execute(f"SELECT part, min(photo) AS photo FROM ({_belong(which)}) b GROUP BY 1", ([], [], *params)).fetchall()
+    of = {r["part"]: r["photo"] for r in rows}
+    return {part: of.get(photo, photo) for part, photo in of.items()}          # an edit's own are its photo's
+
+
+def _not_a_part(c) -> tuple[str, list[Any]]:
+    """SQL for a list of files with photos in it: " AND it isn't only a part of a photo"."""
+    from .. import memo
+    ids = memo.get(c, "photo-parts", lambda: _all_parts(c), stale=20, own=True)
+    return (" AND id <> ALL(%s)", [ids]) if ids else ("", [])

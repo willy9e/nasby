@@ -13,7 +13,7 @@ from PIL import Image
 
 from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
 from ..connectors import immich
-from .common import LIVE_STILL, MEDIA, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _taken_said, _taken_sql, conn
+from .common import MEDIA, _belong, _csv, _endings, _like_prefix, _live_halves, _live_pairs, _Parts, _taken_said, _taken_sql, conn
 
 log = logging.getLogger("nasby.api")
 
@@ -122,12 +122,17 @@ def _map_files(c) -> tuple[list[dict[str, Any]], str]:
         if r["sensitive"]:                          # said only of the marked ones: see map_points
             f["sensitive"] = True
         pins.append((r, f))
-    # A Live Photo is one pin, the photo's, as it's one picture in Photos: the few seconds of video that a photo with
-    # a pin plays have none of their own, also when the photo is one the account hides. A video whose photo has no
+    # A photo is one pin, as it's one picture in Photos: the parts of a photo with a pin (its few seconds of video, its RAW, its
+    # edit) have none of their own, also when the photo is one the account hides. A video whose photo has no
     # place keeps its pin: it's the one there is. (A few thousand at a time: each is looked for on the NAS by its name.)
     halves: set[int] = set()
     for at in range(0, len(pins), 5000):
-        halves |= {r["live_id"] for r in _live_pairs(c, [r for r, _ in pins[at:at + 5000]]) if "live_id" in r}
+        parts = _Parts(c, [r for r, _ in pins[at:at + 5000] if r["kind"] in ("image", "video")])
+        for r, f in pins[at:at + 5000]:
+            for kind, i in parts.of(r["path"]):
+                halves.add(i)
+                if kind == "edit":
+                    f["edit_id"] = i
     files = [f for r, f in pins if f["id"] not in halves and not (hide and r["sensitive"])]
     return files, json.dumps([{k: v for k, v in f.items() if k != "path"} for f in files], separators=(",", ":"))
 
@@ -242,19 +247,21 @@ def _month(month: str) -> tuple[datetime | None, datetime | None]:
 def _details(c, rows: list[dict[str, Any]]) -> None:
     """When each was taken, and its shape as it's shown (width ÷ height), so that a page can make room for it before the picture
     is there; for a video its length too. The camera's own numbers, turned as it was held; the small picture's where it gave
-    none, as with an iPhone's HEIC, if that has been made. Else nothing: the page finds out as it shows it."""
+    none, as with an iPhone's HEIC, if that has been made. Else nothing: the page finds out as it shows it. Of a photo that was
+    edited it's the shape of its edit, which is what's shown: that can be cropped."""
     more = {r["id"]: r for r in c.execute(f"""
-        SELECT id, {_taken_said()} AS taken, meta->>'Length' AS length, meta->>'Resolution' AS resolution, meta->>'tiff:ImageWidth' AS w,
-               meta->>'tiff:ImageLength' AS h, meta->>'tiff:Orientation' AS turned FROM items WHERE id = ANY(%s)""", ([r["id"] for r in rows],))}
+        SELECT id, path, name, ext, mtime, size, {_taken_said()} AS taken, meta->>'Length' AS length, meta->>'Resolution' AS resolution, meta->>'tiff:ImageWidth' AS w,
+               meta->>'tiff:ImageLength' AS h, meta->>'tiff:Orientation' AS turned FROM items WHERE id = ANY(%s)""",
+        ([i for r in rows for i in (r["id"], r.get("edit_id")) if i],))}
     for r in rows:
-        d = more[r["id"]]
+        d = more.get(r.get("edit_id")) or more[r["id"]]
         w, h, turned, size = d["w"], d["h"], d["turned"], d["resolution"]
-        r.update(taken=d["taken"], length=d["length"] if r["kind"] == "video" else None, ratio=None)
+        r.update(taken=more[r["id"]]["taken"], length=d["length"] if r["kind"] == "video" else None, ratio=None)
         if size and (m := re.match(r"(\d{1,6})×(\d{1,6})", size)):
             w, h, turned = m[1], m[2], None
         if w and h and w.isdecimal() and h.isdecimal() and int(w) and int(h):
             r["ratio"] = round(int(h) / int(w) if turned in ("5", "6", "7", "8") else int(w) / int(h), 3)
-        elif small := thumbs.cached(r):
+        elif small := thumbs.cached(d):
             try:
                 with Image.open(small) as im:
                     r["ratio"] = round(im.width / im.height, 3)
@@ -266,13 +273,13 @@ def _details(c, rows: list[dict[str, Any]]) -> None:
 @router.get("/api/photos/nas/months")
 def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0):
     """How many photos and videos the NAS's own Photos has in each month, newest first: what a page of them is laid out by
-    before they're there, and jumps through. A Live Photo is one. `favorites` and `archived` as in nas_timeline."""
+    before they're there, and jumps through. A photo with its clip, its RAW and its edit is one. `favorites` and `archived` as in nas_timeline."""
     where, params = _nas_where(kind, screenshots, exclude, favorites, archived)
 
     def count(c) -> list[dict[str, Any]]:
         # From one month there are photos in to the next, each found through the index by date. To work out every photo's month
-        # took seconds, but favorites and the archive are few: from month to month everything between them was passed over. Those short videos of Live Photos that the timeline leaves out are found in one go (as _live_halves
-        # finds them, for a page), and counted off.
+        # took seconds, but favorites and the archive are few: from month to month everything between them was passed over. The files
+        # that the timeline leaves out as only a part of a photo are found in one go (as _live_halves finds them, for a page), and counted off.
         taken = _taken_sql()
         # A file name's own ending is cut off by its length: both have one, of four letters and the dot
         rows = c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items WHERE {where} AND {taken} IS NOT NULL
@@ -287,20 +294,12 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorite
         n = {f"{r['m']:%Y-%m}".zfill(7): r["n"] for r in rows}
         if none := c.execute(f"SELECT count(*) AS n FROM items WHERE {where} AND {taken} IS NULL", params).fetchone()["n"]:
             n[UNDATED] = none
-        if kind != "photos":
-            # The database takes these videos for one or two, and then compares each with every photo: seconds, with some
-            # thousands of files. Until this transaction ends it may only match them all in one pass
-            c.execute("SET LOCAL enable_nestloop = off")
-            for r in c.execute(f"""
-                    WITH half AS (
-                        SELECT DISTINCT ON (s.id) v.id FROM items s JOIN items v ON left(v.path, -4) = left(s.path, -length(s.ext))
-                        WHERE s.kind = 'image' AND s.ext = ANY(%s) AND right(s.path, length(s.ext)) IN (s.ext, upper(s.ext))
-                          AND v.kind = 'video' AND right(v.path, 4) IN ('.mov', '.MOV', '.mp4', '.MP4') AND (v.size IS NULL OR v.size < 50000000)
-                          AND coalesce(v.meta->>'Length', '0:00') LIKE '0:0%%' AND (coalesce(s.sensitive, false) OR NOT coalesce(v.sensitive, false))
-                        ORDER BY s.id, lower(v.path), v.path)
-                    SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items
-                    WHERE id IN (SELECT id FROM half) AND {where} GROUP BY 1""", [sorted(LIVE_STILL), *params]):
-                n[f"{r['m']:%Y-%m}".zfill(7) if r["m"] else UNDATED] -= r["n"]
+        # The database takes these files for one or two, and then compares each with every photo: seconds, with some
+        # thousands of files. Until this transaction ends it may only match them all in one pass
+        c.execute("SET LOCAL enable_nestloop = off")
+        for r in c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items
+                               WHERE id IN (SELECT part FROM ({_belong()}) b) AND {where} GROUP BY 1""", [[], [], *params]):
+            n[f"{r['m']:%Y-%m}".zfill(7) if r["m"] else UNDATED] -= r["n"]
         return [{"month": m, "n": k} for m, k in n.items() if k > 0]
 
     with conn() as c, c.transaction():
@@ -312,8 +311,8 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorite
 def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0,
                  month: str = Query("", pattern=f"{MONTH}|^$"), after: str = Query("", max_length=60)):
     """Photos and videos on the NAS itself, newest first by when they were taken: for Photos without
-    Immich, or when its options say to show the NAS's own. A Live Photo is one thing here, as in Immich:
-    the photo, which carries its short video's id. What this account archived is left out, or with `archived` it's all there
+    Immich, or when its options say to show the NAS's own. A photo that lies there as several files is one thing here, as in Immich:
+    the photo, which carries the ids of its short video and of its edit. What this account archived is left out, or with `archived` it's all there
     is; `favorites` keeps to those.
 
     Asked for by month, it answers with that month's alone, up to IN_A_MONTH of them, and `after`: what to send along for the
@@ -341,7 +340,7 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
     sql = f"""SELECT id, name, kind, path, size, sensitive, mtime, ext FROM items WHERE {where}
               ORDER BY {taken} DESC NULLS LAST, id DESC LIMIT %s OFFSET %s"""
     with conn() as c, c.transaction():
-        # Without the Live Photos' videos a page can be left with little or nothing: nearly every video from a phone is
+        # Without what's only a part of a photo a page can be left with little or nothing: nearly every video from a phone is
         # one. It goes on into the pages after it until it's full, and `next` is the first one it didn't get to.
         # Right after a big copy from a phone, thousands of those videos stand in a row ahead of every photo, dated by
         # the day of the copy until they're read. Then it reads on, further at a time: a first page with nothing on it
@@ -365,7 +364,7 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
                 if len(items) >= size or not more:
                     break
             reach = far
-        _live_pairs(c, items)
+        _live_pairs(c, items, edits=True)
         rest = None
         if month and more and last:
             stood = c.execute(f"SELECT {taken} AS t FROM items WHERE id = %s", (last["id"],)).fetchone()["t"]

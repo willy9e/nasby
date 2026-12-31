@@ -585,7 +585,7 @@ def search(conn, q: str, limit: int = 60, kind: str = "", where: str = "", args:
 def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(60, ge=1, le=300), kind: str = Query("", pattern="^(|photos|videos)$")):
     if not config.PICTURE_SEARCH or not ready():
         return {"on": False, "items": []}
-    from .routes.common import _endings, _live_pairs, _taken_sql, build_where
+    from .routes.common import _as_one, _endings, _taken_sql, build_where
     with db.connect() as c:
         if ending := _endings(c, q.strip()):
             # ".zip" looks like nothing: asked for "a photo of .zip", the model gave whatever came nearest. So these are the
@@ -593,7 +593,5 @@ def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(6
             w, p = build_where({"ending": ending, "kind": {"photos": "image", "videos": "video"}.get(kind, "image,video")})
             return {"on": True, "items": marks.put(c, c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
                                                        WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall())}
-        # A Live Photo's short video looks like the photo, so both are found: one tile, as in the timeline
-        items = marks.put(c, _live_pairs(c, search(c, q, limit, kind)))
-        halves = {r.get("live_id") for r in items}
-        return {"on": True, "items": [r for r in items if r["id"] not in halves]}
+        # A photo's clip, its RAW and its edit look like the photo, so all are found: one tile, as in the timeline
+        return {"on": True, "items": marks.put(c, _as_one(c, search(c, q, limit, kind)))}

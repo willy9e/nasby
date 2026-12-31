@@ -21,7 +21,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from . import accounts, config, db, marks, organize, sensitive, tasks
-from .routes.common import _id, _live_pairs, _taken_said, _taken_sql
+from .routes.common import _id, _live_pairs, _part_ids, _photo_of, _taken_said, _taken_sql
 
 log = logging.getLogger("nasby.faces")
 router = APIRouter()
@@ -190,6 +190,18 @@ def _seen(alias: str = "i") -> tuple[str, list]:
     return sc + sensitive.sql(f"{alias}."), sp
 
 
+def _whole(c, pid: int | None = None) -> tuple[str, list[Any]]:
+    """SQL for the photos (items i) that the faces (f) are in, or only this person's: somebody in a photo's edit, or in its RAW,
+    is in that photo, which is one however many files it has."""
+    of = _photo_of(c, r"""photo_name(i.path) = ANY(ARRAY(SELECT photo_name(n.path) FROM faces f JOIN items n ON n.id = f.item_id
+                          WHERE (n.ext = ANY(%s) OR n.path LIKE '%%IMG\_E%%' OR n.path LIKE '%%-edited%%') AND (%s::bigint IS NULL OR f.person_id = %s)))""",
+                   (list(config.RAW_EXT), pid, pid))
+    if not of:
+        return "JOIN items i ON i.id = f.item_id", []
+    return ("LEFT JOIN unnest(%s::bigint[], %s::bigint[]) AS o(part, photo) ON o.part = f.item_id JOIN items i ON i.id = coalesce(o.photo, f.item_id)",
+            [list(of), list(of.values())])
+
+
 def _known() -> tuple[str, list]:
     """SQL (over `people p`) that leaves out who's in no photo this account may see: somebody who is only in another's
     private photos, or only in pictures it hides, isn't there for it, by their name or by their number (which is easily
@@ -212,13 +224,15 @@ def _person(c, pid: int) -> dict[str, Any]:
 @router.get("/api/people")
 def people(hidden: int = 0, all: int = 0):
     sc, sp = _seen()
+    with db.connect() as c:
+        photos, pp = _whole(c)
     rows = conn_rows(f"""
-        SELECT p.id, p.name, p.hidden, count(DISTINCT f.item_id) AS photos,
+        SELECT p.id, p.name, p.hidden, count(DISTINCT i.id) AS photos,
                (array_agg(f.id ORDER BY (p.cover_face = f.id) DESC, f.score DESC))[1] AS cover
-        FROM people p JOIN faces f ON f.person_id = p.id JOIN items i ON i.id = f.item_id
+        FROM people p JOIN faces f ON f.person_id = p.id {photos}
         WHERE NOT f.rejected {'' if hidden else 'AND NOT p.hidden'} {sc}
-        GROUP BY p.id HAVING count(DISTINCT f.item_id) >= %s OR p.name IS NOT NULL
-        ORDER BY (p.name IS NULL), count(DISTINCT f.item_id) DESC LIMIT 500""", [*sp, 1 if all else SHOW_AT])
+        GROUP BY p.id HAVING count(DISTINCT i.id) >= %s OR p.name IS NOT NULL
+        ORDER BY (p.name IS NULL), count(DISTINCT i.id) DESC LIMIT 500""", [*pp, *sp, 1 if all else SHOW_AT])
     from . import scanner
     with db.connect() as c:
         here = scanner.reachable_sql(c, "i.")           # as next_batch takes them: not what's on a drive that's away
@@ -245,15 +259,16 @@ def person(pid: int, offset: int = Query(0, ge=0), limit: int = Query(120, ge=1,
     sc, sp = _seen()
     with db.connect() as c:
         p = _person(c, pid)
+        whole, wp = _whole(c, pid)
         photos = c.execute(f"""SELECT DISTINCT ON ({_taken_sql("i.")}, i.id) i.id, i.name, i.path, i.mtime, i.kind, i.sensitive, f.id AS face, {_taken_said("i.")} AS taken
-                               FROM faces f JOIN items i ON i.id = f.item_id
+                               FROM faces f {whole}
                                WHERE f.person_id = %s AND NOT f.rejected {sc}
-                               ORDER BY {_taken_sql("i.")} DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""",
-                           [pid, *sp, limit, offset]).fetchall()
-        total = c.execute(f"SELECT count(DISTINCT f.item_id) AS n FROM faces f JOIN items i ON i.id = f.item_id "
-                          f"WHERE f.person_id = %s AND NOT f.rejected {sc}", [pid, *sp]).fetchone()["n"]
+                               ORDER BY {_taken_sql("i.")} DESC NULLS LAST, i.id DESC, (f.item_id = i.id) DESC LIMIT %s OFFSET %s""",
+                           [*wp, pid, *sp, limit, offset]).fetchall()
+        total = c.execute(f"SELECT count(DISTINCT i.id) AS n FROM faces f {whole} "
+                          f"WHERE f.person_id = %s AND NOT f.rejected {sc}", [*wp, pid, *sp]).fetchone()["n"]
         marks.put(c, photos)
-        _live_pairs(c, photos)              # a Live Photo plays its few seconds here too, as in Photos
+        _live_pairs(c, photos, edits=True)              # a Live Photo plays its few seconds here too, as in Photos
     return {"person": p, "photos": [dict(r) for r in photos], "total": total}
 
 
@@ -325,8 +340,10 @@ def fix_face(fid: int, body: dict = Body(...)):
             raise HTTPException(404, "not found")
         accounts.check_path(f["path"])                # who is in a photo is changed by those who may see it
         sensitive.check_details(c, f["item_id"])
+        # The same person's in the photo's other files with it, or they'd still be in that photo
+        these = [fid, *(r["id"] for r in c.execute("SELECT id FROM faces WHERE item_id = ANY(%s) AND person_id = %s", (_part_ids(c, f["path"]), f["person_id"])))]
         if body.get("rejected"):
-            c.execute("UPDATE faces SET rejected = true, person_id = NULL, manual = true WHERE id = %s", (fid,))
+            c.execute("UPDATE faces SET rejected = true, person_id = NULL, manual = true WHERE id = ANY(%s)", (these,))
             return {"ok": True}
         pid = body.get("person")
         if body.get("name"):
@@ -342,7 +359,7 @@ def fix_face(fid: int, body: dict = Body(...)):
                 pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
         elif pid is not None:       # by number: somebody who is there (a word, or the number of nobody, was a bare "Internal Server Error")
             pid = _person(c, _id(body, "person", "a person's number"))["id"]
-        c.execute("UPDATE faces SET person_id = %s, manual = true WHERE id = %s", (pid, fid))
+        c.execute("UPDATE faces SET person_id = %s, manual = true WHERE id = ANY(%s)", (pid, these))
         c.execute("DELETE FROM people p WHERE p.name IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)")
     return {"ok": True, "person": pid}
 

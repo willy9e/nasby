@@ -14,7 +14,7 @@ from typing import Any
 
 from . import config, formats
 from .importer import CLIP, STILL, _inside
-from .routes.common import _camera_sql
+from .routes.common import _camera_sql, part_name, photo_name
 
 HALVES = STILL + CLIP
 SMALL, SHORT = 50_000_000, 10       # a clip has fewer bytes and seconds than this (routes/common.py), or it's a film
@@ -25,19 +25,24 @@ def is_half(name: str) -> bool:
     return name.lower().endswith(HALVES)
 
 
+def is_part(name: str) -> bool:
+    """Whether a file can be one of a photo's several (routes/common.py, _belong)."""
+    return is_half(name) or _ending(name) in {".png", *config.RAW_EXT}
+
+
 def _ending(path: str) -> str:
     return os.path.splitext(path)[1].lower()
 
 
-def numbered(want: str) -> Iterator[tuple[str, list[str] | None]]:
+def numbered(want: str, along: Collection[tuple[bool, str]] = ()) -> Iterator[tuple[str, list[str] | None]]:
     """The names a file bound for `want` can get, in the order organize._unique gives them ("IMG_7 (2).MOV"), up to the first
     that has nothing to do with anything there. With each the photos and clips that would be a Live Photo with it, or None
-    when the name itself is taken."""
+    when the name itself is taken, or one that a file that goes `along` would get with it (spot)."""
     base, ext = os.path.splitext(want)
     at, n = want, 1
     while True:
         beside = None
-        if not os.path.lexists(at):
+        if not os.path.lexists(at) and not any(os.path.lexists(part_name(photo_name(at)[0], *other)) for other in along):
             stem = at.removesuffix(ext)
             names = [(stem + x, stem + x.upper()) for x in HALVES] if is_half(want) else []
             beside = [there for two in names if (there := next(filter(os.path.isfile, two), ""))]
@@ -63,20 +68,20 @@ def _film(path: str, ext: str) -> bool:
     return ext in CLIP and (os.path.getsize(path) >= SMALL or formats._video_seconds(path) >= SHORT)
 
 
-def spot(src: str, want: str, along: Collection[str] = ()) -> str:
+def spot(src: str, want: str, along: Collection[tuple[bool, str]] = ()) -> str:
     """Where a file that's at `src` goes when it's bound for `want`: there, or under the first number that's no other picture's.
     With its own other half, when that's there already: the two say when they were taken. Where that can't be told, a name
     that's free is taken, like any file's. But of several photos without a clip, a clip goes with the one that came last (and
-    the other way round): that's how the halves are sent, one right after the other. `along` are the endings of its other
-    halves when they're moved with it: their names have to be free under that number too."""
+    the other way round): that's how the halves are sent, one right after the other. `along` are the photo's other
+    files when they're moved with it, each as whether it's of the edit, and its ending: their names have to be free under that number too."""
     ext, maybe, looks = _ending(want), list[tuple[float, int, str]](), 0
     mine: float | None = None
     film: bool | None = None
     try:
         if not is_half(want) or ext in CLIP and os.path.getsize(src) >= SMALL:
-            return want
-        for n, (at, beside) in enumerate(numbered(want), 1):
-            if beside is None or any(os.path.lexists(os.path.splitext(at)[0] + e) for e in along):
+            return next(at for at, beside in numbered(want, along) if beside is not None) if along else want
+        for n, (at, beside) in enumerate(numbered(want, along), 1):
+            if beside is None:
                 continue
             if not beside:
                 maybe.append((-1, n, at))               # nothing is there: this one, if none of those before it will do
@@ -105,7 +110,7 @@ def spot(src: str, want: str, along: Collection[str] = ()) -> str:
     return max(maybe)[2] if maybe else want
 
 
-def place(src: str, to: str, along: Collection[str] = ()) -> str:
+def place(src: str, to: str, along: Collection[tuple[bool, str]] = ()) -> str:
     """The same for a move, whose paths are the ones in the main folder."""
     return os.path.relpath(spot(os.path.join(config.DATA_ROOT, src), os.path.join(config.DATA_ROOT, to), along), config.DATA_ROOT)
 
@@ -122,24 +127,35 @@ def _moment(row: dict[str, Any]) -> float | None:
 
 
 class Names:
-    """The names of photos and clips when many files are renamed at once (rename.py): the two halves of a Live Photo keep one
+    """The names of photos and clips when many files are renamed at once (rename.py): the files of one photo keep one
     name, and no two pictures get the same, whatever their endings. Looking into each of them, as `spot` does, would take
     minutes: here it's what the index knows that counts. `rows` are the files, with their id, path, sensitive and what's KNOWN."""
 
     def __init__(self, conn, rows: list[dict[str, Any]]) -> None:
-        from .routes.common import _live_pairs
+        from .routes.common import _Parts
         self.conn, ids = conn, {r["id"] for r in rows}
-        self.photo: dict[int, int] = {}                     # a clip, or a second photo of the same name, gets the name of this one
-        self.ends: dict[int, list[str]] = {}                # and what they end with, by that photo
-        for r in _live_pairs(conn, rows):
-            if r.get("live_id") in ids and (first := self.photo.setdefault(r["live_id"], r["id"])) != r["id"]:
-                self.photo[r["id"]] = first
+        self.photo: dict[int, int] = {}                     # a part, or a second photo of the same name, gets the name of this one
+        self.ends: dict[int, list[tuple[bool, str]]] = {}   # and what they are called by it (part_name), by that photo
+        parts, edited = _Parts(conn, rows), {r["id"]: photo_name(r["path"])[1] for r in rows}
+        for r in sorted(rows, key=lambda r: edited[r["id"]]):           # a photo before its edit, which has a clip of its own
+            for _, part in parts.of(r["path"]):
+                if part in ids and r["id"] not in self.photo and (first := self.photo.setdefault(part, r["id"])) != r["id"]:
+                    self.photo[r["id"]] = first
+        self.photo = {i: self.photo.get(first, first) for i, first in self.photo.items()}
+        self.paths: dict[int, list[str]] = {}               # and where they are
         self.whose: dict[str, str] = {}                     # a name without its ending, and what the picture is called now
         self.there: dict[str, list[dict[str, Any]]] = {}    # what's there already under a name, with another ending
         for r in rows:
             self.give(r, r["path"])
             if r["id"] in self.photo:
-                self.ends.setdefault(self.photo[r["id"]], []).append(os.path.splitext(r["path"])[1])
+                self.ends.setdefault(self.photo[r["id"]], []).append(self.other(r, edited))
+                self.paths.setdefault(self.photo[r["id"]], []).append(r["path"])
+        self.edited = edited
+
+    def other(self, it: dict[str, Any], edited: dict[int, bool] | None = None) -> tuple[bool, str]:
+        """What a part gets with its photo's name: whether it's of that one's edit, and its ending."""
+        e = edited or self.edited
+        return e[it["id"]] != e[self.photo[it["id"]]], os.path.splitext(it["path"])[1]
 
     def give(self, it: dict[str, Any], to: str) -> None:
         if is_half(to) and not it["film"]:

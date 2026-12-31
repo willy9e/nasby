@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from psycopg.types.json import Jsonb
 
 from . import accounts, config, db, delivery, files, locked, organize, scanner, sensitive, thumbs
-from .routes.common import MEDIA, _ids, _live_pairs, _taken_said, _taken_sql
+from .routes.common import MEDIA, _belong, _ids, _live_pairs, _not_a_part, _taken_said, _taken_sql
 
 router = APIRouter()
 # The parts of a search an album can go by: every filter the Search page can set, and its order. A part that is missing
@@ -62,6 +62,17 @@ def _album(c, aid: int, write: bool = False) -> dict[str, Any]:
 FILES = "albums a JOIN album_items x ON x.album_id = a.id JOIN items i ON i.id = x.item_id"
 
 
+def _parts_in(c, aids: list[int], sc: str, sp: list[Any]) -> tuple[str, list[Any]]:
+    """SQL (over album_items x) that leaves out what is only a part of a photo that's in the same album. Where the photo isn't
+    shown to the person looking (sc and sp, from _open_to), the part is what they have; but a sensitive one is hidden with its parts."""
+    which = "photo_name(i.path) = ANY(ARRAY(SELECT photo_name(n.path) FROM album_items x JOIN items n ON n.id = x.item_id WHERE x.album_id = ANY(%s)))"
+    rows = c.execute(f"""SELECT a.id AS album, b.part FROM ({_belong(which)}) b JOIN album_items x ON x.item_id = b.photo JOIN albums a ON a.id = x.album_id
+                         JOIN items i ON i.id = x.item_id JOIN album_items y ON y.album_id = a.id AND y.item_id = b.part
+                         WHERE a.id = ANY(%s) AND ({"i.sensitive OR " if sensitive.hiding() else ""}true{sc})""", ([], [], aids, aids, *sp)).fetchall() if aids else []
+    return (" AND (x.album_id, x.item_id) NOT IN (SELECT * FROM unnest(%s::bigint[], %s::bigint[]))",
+            [[r["album"] for r in rows], [r["part"] for r in rows]]) if rows else ("", [])
+
+
 def _hidden() -> str:
     """SQL that leaves out what the person looking isn't shown in any album (items is i): sensitive pictures for an account
     that hides them, and to all but the owner what's on a locked drive (accounts.shut_to), whoever added it."""
@@ -96,8 +107,10 @@ def _smart(a: dict[str, Any], limit: int, offset: int) -> tuple[list[dict], int]
     sort = q.pop("sort", "newest") or "newest"
     if sort == "newest" and q.get("kind") and set(q["kind"].split(",")) <= {"image", "video"}:
         sort = "taken"
-    out = s._search(q.pop("q", ""), "keyword", limit=limit, offset=offset, sort=sort, **q)
     with db.connect() as c:
+        # What's only a part of a photo isn't in it beside the photo. Asked for by its ending (.dng), it's what was asked for
+        alone = q.get("ext") or s._endings(c, q.get("q", "").strip())
+        out = s._search(q.pop("q", ""), "keyword", limit=limit, offset=offset, sort=sort, only=None if alone else _not_a_part(c), **q)
         when = {r["id"]: r["taken"] for r in c.execute(f"SELECT i.id, {SAID} AS taken FROM items i WHERE i.id = ANY(%s)", ([r["id"] for r in out["results"]],))}
     return [{**r, "taken": when.get(r["id"])} for r in out["results"]], out["total"]
 
@@ -129,13 +142,14 @@ def list_albums():
         # A file that get_album leaves out for this account doesn't count, and is no cover, chosen or newest
         sc, sp = _open_to(c, aids)
         cover, cp = _cover_sql(sc, sp)
-        shown = f"album_items x JOIN items i ON i.id = x.item_id WHERE x.album_id = a.id{sc}" if sc else "album_items x WHERE x.album_id = a.id"
+        less, lp = _parts_in(c, aids, sc, sp)
+        shown = (f"album_items x JOIN items i ON i.id = x.item_id WHERE x.album_id = a.id{sc}" if sc else "album_items x WHERE x.album_id = a.id") + less
         rows = c.execute(f"""
             SELECT a.id, a.name, a.smart IS NOT NULL AS smart, a.owner, {cover} AS cover, a.created_at, a.others_add,
                    (SELECT count(*) FROM {shown}) AS files,
                    (SELECT array_agg(coalesce(nullif(u.display, ''), u.name) ORDER BY u.name) FROM album_shares s JOIN users u ON u.id = s.user_id WHERE s.album_id = a.id) AS shared_with,
                    (SELECT x.item_id FROM {shown} ORDER BY x.added_at DESC LIMIT 1) AS newest
-            FROM albums a WHERE a.id = ANY(%s) ORDER BY lower(a.name)""", (*cp, *sp, *sp, aids)).fetchall()
+            FROM albums a WHERE a.id = ANY(%s) ORDER BY lower(a.name)""", (*cp, *sp, *lp, *sp, *lp, aids)).fetchall()
         names = _owner_names(c)
         # which of the covers are marked, so the page can blur those for an account that blurs sensitive pictures
         marked = {x["id"] for x in c.execute("SELECT id FROM items WHERE id = ANY(%s) AND sensitive",
@@ -236,18 +250,19 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
         shared = [dict(r) for r in c.execute("SELECT u.id, coalesce(nullif(u.display, ''), u.name) AS name FROM album_shares s JOIN users u ON u.id = s.user_id WHERE s.album_id = %s ORDER BY u.name", (aid,))]
         sc, sp = _open_to(c, [aid])
         if a["smart"] is None:
-            items = [dict(r) for r in c.execute(f"""SELECT {COLS} FROM {FILES} WHERE a.id = %s{sc}
-                                                    ORDER BY {TAKEN} DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""", (aid, *sp, limit, offset))]
-            total = c.execute(f"SELECT count(*) AS n FROM {FILES} WHERE a.id = %s{sc}", (aid, *sp)).fetchone()["n"]
+            less, lp = _parts_in(c, [aid], sc, sp)
+            items = [dict(r) for r in c.execute(f"""SELECT {COLS} FROM {FILES} WHERE a.id = %s{sc}{less}
+                                                    ORDER BY {TAKEN} DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""", (aid, *sp, *lp, limit, offset))]
+            total = c.execute(f"SELECT count(*) AS n FROM {FILES} WHERE a.id = %s{sc}{less}", (aid, *sp, *lp)).fetchone()["n"]
         else:
             items, total = _smart(a, limit, offset)
         # An album lends an account the files that were put in it, and nothing more. Of one it can't open itself the folder
-        # isn't told (its name says enough), nor what's known of it, and a Live Photo's few seconds, a file of their own,
-        # don't play. The path stays, empty: released apps don't read an item without one.
-        for it in _live_pairs(c, items):            # first: the video is found by the path
+        # isn't told (its name says enough), nor what's known of it, and its other files aren't lent with it: a Live
+        # Photo's few seconds don't play, and of one that was edited it's the original that was put in, so that's what's shown. The path stays, empty: released apps don't read an item without one.
+        for it in _live_pairs(c, items, edits=True):            # first: they are found by the path
             if not accounts.in_scope(it["path"]):
                 it["path"] = ""
-                for k in ("live_id", "tags", "summary", "category"):
+                for k in ("live_id", "edit_id", "edit_live_id", "tags", "summary", "category"):
                     it.pop(k, None)
         marks.put(c, [it for it in items if it["path"]])        # what it can't open itself it can't mark either
         names = _owner_names(c)
@@ -371,6 +386,8 @@ def _album_item(c, aid: int, item_id: int) -> dict[str, Any]:
 def album_thumb(aid: int, item_id: int, size: str = ""):
     with db.connect() as c:
         it = _album_item(c, aid, item_id)
+        if accounts.in_scope(it["path"]) and (edit := _live_pairs(c, [{"path": it["path"]}], edits=True)[0].get("edit_id")):
+            it = c.execute("SELECT id, path, name, ext, mtime, kind, title, left(text_content, 6000) AS text FROM items WHERE id = %s", (edit,)).fetchone() or it
     out = thumbs.get(it, thumbs.LARGE if size == "large" else thumbs.SIZE)
     if not out:
         raise HTTPException(404)

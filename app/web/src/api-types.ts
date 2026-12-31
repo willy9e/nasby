@@ -41,6 +41,14 @@ export interface Suggestion {
   to_path: string;
 }
 
+/** Another file of a photo: its clip, its RAW, its edit, or the edit's clip. */
+export interface PhotoPart {
+  kind: "motion" | "raw" | "edit" | "edit_motion";
+  id: number;
+  name: string;
+  size: number | null;
+}
+
 /** A file Nasby has indexed. Lists send some of these fields; a file's details send most. */
 export interface Item {
   ext?: string | null;
@@ -52,6 +60,9 @@ export interface Item {
   category?: string | null;
   tags?: string[];
   live_id?: number | null;
+  edit_id?: number | null;
+  edit_live_id?: number | null;
+  parts?: PhotoPart[];
   favorite?: boolean;
   archived?: boolean;
   status?: string;
@@ -109,6 +120,9 @@ export interface Due {
   category?: string | null;
   tags?: string[];
   live_id?: number | null;
+  edit_id?: number | null;
+  edit_live_id?: number | null;
+  parts?: PhotoPart[];
   favorite?: boolean;
   archived?: boolean;
   status?: string;
@@ -376,6 +390,7 @@ export interface MapFile {
   folder: string;
   track?: ([number, number])[];
   sensitive?: boolean;
+  edit_id?: number;
 }
 
 /** Geotagged Immich photos and NAS files. */
@@ -1028,6 +1043,8 @@ export interface NasPhoto {
   ratio: number | null;
   length: string | null;
   live_id?: number;
+  edit_id?: number;
+  edit_live_id?: number;
   favorite: boolean;
   archived: boolean;
 }
@@ -1140,6 +1157,8 @@ export interface PersonPhoto {
   sensitive: boolean | null;
   face: number;
   live_id?: number;
+  edit_id?: number;
+  edit_live_id?: number;
   favorite: boolean;
   archived: boolean;
 }
@@ -1760,6 +1779,8 @@ export interface PictureHit {
   sensitive: boolean | null;
   score: number;
   live_id?: number;
+  edit_id?: number;
+  edit_live_id?: number;
   favorite: boolean;
   archived: boolean;
 }

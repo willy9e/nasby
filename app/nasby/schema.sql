@@ -988,6 +988,16 @@ CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS ti
 SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
 CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');
 
+-- Of which photo a file is one, by its name: the path without its ending, of the photo that it's the clip, the RAW or the edit of. An
+-- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. What with
+-- that name does belong to the photo is told in one place (routes/common.py: _belong, and photo_name for a file not listed yet). To change what this answers, give its
+-- index a new name too: it holds what this said when a file was written.
+CREATE OR REPLACE FUNCTION photo_name(path text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT CASE WHEN $1 LIKE '%IMG\_E%' OR $1 LIKE '%-edited%'
+            THEN regexp_replace(regexp_replace(regexp_replace($1, '\.[^./]*$', ''), '(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)$', '\1IMG_\2'), '-edited((?: \([0-9]+\))?)$', '\1')
+            ELSE regexp_replace($1, '\.[^./]*$', '') END $$;
+CREATE INDEX IF NOT EXISTS items_photo_name_idx ON items (photo_name(path)) WHERE kind IN ('image', 'video');
+
 -- ---- favorites and the archive of Photos, each account's own (marks.py) ----
 CREATE TABLE IF NOT EXISTS photo_marks (
     item_id     BIGINT NOT NULL REFERENCES items(id) ON DELETE CASCADE,

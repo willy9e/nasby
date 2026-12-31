@@ -61,6 +61,14 @@ class Suggestion(TypedDict):
     to_path: str
 
 
+class PhotoPart(TypedDict):
+    """Another file of a photo: its clip, its RAW, its edit, or the edit's clip."""
+    kind: Literal["motion", "raw", "edit", "edit_motion"]
+    id: int
+    name: str
+    size: int | None
+
+
 class _ItemFields(TypedDict, total=False):
     ext: str | None
     kind: str | None
@@ -71,6 +79,9 @@ class _ItemFields(TypedDict, total=False):
     category: str | None
     tags: list[str]
     live_id: int | None             # for a Live Photo: the id of its video half
+    edit_id: int | None             # of a photo that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: int | None        # and of the edit's own video half, which plays then in place of live_id
+    parts: list[PhotoPart]          # in a file's details: what else belongs to this photo
     favorite: bool                  # in an album: of the account that's looking, for what it can open itself
     archived: bool                  # the same
     status: str
@@ -352,6 +363,7 @@ class MapFile(TypedDict):
     folder: str
     track: NotRequired[list[tuple[float, float]]]
     sensitive: NotRequired[bool]    # only on the ones marked sensitive, and then true
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
 
 
 class MapPoints(TypedDict):
@@ -999,6 +1011,8 @@ class NasPhoto(TypedDict):
     ratio: float | None             # width ÷ height, as it's shown
     length: str | None              # of a video: "0:34"
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 
@@ -1116,6 +1130,8 @@ class PersonPhoto(TypedDict):
     sensitive: bool | None              # as for any file (sensitive.py); None: not checked yet
     face: int
     live_id: NotRequired[int]           # for a Live Photo: the id of its video half
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 
@@ -1736,6 +1752,8 @@ class PictureHit(TypedDict):
     sensitive: bool | None
     score: float
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half
+    edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
+    edit_live_id: NotRequired[int]  # and of the edit's own video half, which plays then in place of live_id
     favorite: bool                  # of the account that's looking
     archived: bool                  # by it: kept out of its Photos
 

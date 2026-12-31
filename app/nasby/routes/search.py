@@ -67,7 +67,8 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
            folder: str = "", ext: str = "", date_from: str = "", date_to: str = "",
            size_min: str = "", size_max: str = "", sort: str = "relevance",
            limit: int = 60, offset: int = 0, exact: str = "", not_kind: str = "", not_category: str = "", sensitive: str = "",
-           person: str = ""):
+           person: str = "", only: tuple[str, list[Any]] | None = None):
+    """`only`: more SQL that the files have to go by, and its parameters."""
     q = _no_nul("q", q).strip()
     with conn() as c:
         ending = _endings(c, q)
@@ -84,6 +85,8 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category, sensitive=sensitive,
                  person=person, ending=ending)
     where, params = build_where(f)
+    if only:
+        where, params = where + only[0], [*params, *only[1]]
     order = SORTS.get(sort)
     note = None
     with conn() as c:

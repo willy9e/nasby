@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
-from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, conn
+from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, _one_photo, _parts, conn
 
 router = APIRouter()
 
@@ -28,6 +28,7 @@ def item(item_id: int):
             row["copies"] = c.execute(
                 f"SELECT id, path FROM items WHERE hash=%s AND id<>%s {sc}{sensitive.sql()} LIMIT 10",
                 (row["hash"], item_id, *sp)).fetchall()
+            row["copies"] = [r for r in row["copies"] if not _one_photo(c, row, r)]
         # The newest only: once that one's original is back, one from before is of another scan that had this name
         row["conversion"] = c.execute(
             "SELECT id, path, original, at FROM (SELECT * FROM conversions WHERE item_id=%s ORDER BY id DESC LIMIT 1) newest WHERE restored_at IS NULL",
@@ -40,7 +41,8 @@ def item(item_id: int):
         row["suggestion"] = c.execute(
             f"SELECT id, to_path FROM suggestions WHERE item_id=%s AND status='pending'{sc}",
             (item_id, *sp)).fetchone()
-        _live_pairs(c, [row])
+        _live_pairs(c, [row], edits=True)
+        row["parts"] = _parts(c, row)
         # The file as it is now counts as one, also when that one isn't kept (not yet, or it isn't a document: the binder's
         # page). The web app lists them from two on.
         row["versions"] = c.execute("SELECT count(*) + (count(*) > 0 AND NOT coalesce(bool_or(hash = %s), false))::int AS n "
