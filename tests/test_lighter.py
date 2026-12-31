@@ -142,7 +142,7 @@ def test_a_big_library_gives_the_database_more_memory(tmp_path, monkeypatch):
         return _env(tmp_path, "APPDATA=/a\nDB_USER=o\nDB_NAME=o\n" + more)
 
     memory = 64000
-    assert [cache(gb)["DB_CACHE"] for gb in (0, 2, 4, 8, 16, 200)] == ["128MB", "128MB", "256MB", "512MB", "1024MB", "1024MB"]
+    assert [cache(gb)["DB_CACHE"] for gb in (0, 2, 4, 6, 16, 200)] == ["128MB", "128MB", "256MB", "512MB", "1024MB", "1024MB"]
     for memory, most in ((3800, "128MB"), (7800, "256MB"), (15800, "512MB"), (31800, "1024MB")):
         assert cache(200)["DB_CACHE"] == most, memory
     e = cache(200, "DB_MEMORY=64MB\nDB_CACHE=128MB\n")
