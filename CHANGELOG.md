@@ -16,6 +16,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Photos can be selected on the page, a whole month at once too: add to an album, share, download, move or Trash with Undo.
 - A photo counts by the day it was taken everywhere: in Photos, albums, on a person's page, and in Search's dates and years. Before, albums and Search went by the date of the file, which for photos copied in one go is the day of the copy.
 - Photos opens much faster with a large library: with 200,000 photos the first page takes 0.04 seconds instead of 0.7. The first start after the update takes a second or two longer, for the index that does it.
+- The iPhone, iPad and Mac apps show Photos month by month, the whole library at once: drag the handle at the edge to jump to any month (on the Mac, years run down the edge). Each day's first photo carries its date, videos show their length, zooming in shows the full quality of a photo of the NAS's own, and small pictures stay on the device for a week so the page opens at once. None is kept of a sensitive one, and all go at sign-out. A NAS that hasn't been updated shows Photos as before, without the jump.
 
 ## 0.44.2 - 2026-12-30
 

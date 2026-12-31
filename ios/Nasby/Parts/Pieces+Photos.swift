@@ -2,6 +2,13 @@ import SwiftUI
 
 // What Photos and Albums build their grids from, drawn the way the web app draws its own.
 
+private extension View {
+    /// A square as wide as it's given, or all of the frame it's in.
+    @ViewBuilder func squared(_ square: Bool) -> some View {
+        if square { aspectRatio(1, contentMode: .fit) } else { self }
+    }
+}
+
 /// A photo, a video or an album's cover as a square in a grid: the web's tile. The picture fills
 /// it; a video carries its length and a Live Photo says it is one. With no picture to show (Immich
 /// hasn't made one yet, or the file has none) it shows a quiet mark of what it is, and while the
@@ -27,6 +34,12 @@ struct PhotoTile: View {
     var corner: CGFloat = 6
     /// For a drawing the NAS makes of a document's first page: see `Pictures.image`.
     var oneAtATime = false
+    /// Nil: a square as wide as it's given. Otherwise it fills the frame it's in, a photo's own shape.
+    var fills = false
+    /// The date on the first photo of its day.
+    var day: String?
+    /// Whether the picture is kept between starts (true), mustn't be any more (false), or neither.
+    var keep: Bool?
     @State private var fetched: Fetched?
     @State private var missing = false
 
@@ -48,7 +61,7 @@ struct PhotoTile: View {
         // be seen. A tile scrolled back into view has its picture at once, not a frame later.
         let picture = held ? nil : url.flatMap { fetched?.url == $0 ? fetched?.image : Pictures.shared.cached($0) }
         Theme.shared.chip
-            .aspectRatio(1, contentMode: .fit)
+            .squared(!fills)
             .overlay {
                 if let picture {
                     Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill)
@@ -66,12 +79,15 @@ struct PhotoTile: View {
                 Color.clear
                     .overlay { if veiled, picture != nil { veil } }
                     .overlay(alignment: .topLeading) { if live, !veiled, !held { LiveMark() } }
-                    .overlay(alignment: .bottomTrailing) { if video, !held { videoMark } }
+                    .overlay(alignment: day == nil ? .bottomTrailing : .topTrailing) { if video, !held { videoMark } }
+                    .overlay(alignment: .bottomLeading) { if let day, !held, !veiled { dayMark(day) } }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .contentShape(Rectangle())          // a filled picture is wider than its tile; a tap outside isn't this tile's
             .task(id: Asking(url: url, round: session.returns)) { await fetch() }
+        // Marked sensitive while it's here: what was kept of it goes
+        .onChange(of: keep) { if keep == false, let url { Pictures.shared.kept.forget(url) } }
     }
 
     // What's written over a picture is white on a dark patch, as on the web: over a photo, no color
@@ -99,6 +115,20 @@ struct PhotoTile: View {
         }
     }
 
+    private func dayMark(_ day: String) -> some View {
+        Text(day)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+    }
+
     private var videoMark: some View {
         HStack(spacing: 3) {
             Image(systemName: "play.fill").font(.system(size: 8, weight: .bold))
@@ -118,7 +148,10 @@ struct PhotoTile: View {
     /// tile hasn't learned anything.
     private func fetch() async {
         // The NAS is back, and this one wasn't missing
-        if let url, fetched?.url == url { return }
+        if let url, fetched?.url == url {
+            if keep == false { Pictures.shared.kept.forget(url) }
+            return
+        }
         missing = false
         guard let url, let client = session.client else {
             fetched = nil
@@ -126,7 +159,7 @@ struct PhotoTile: View {
             return
         }
         Pictures.shared.follow(hiding: session.config?.sensitiveMode == .hide)
-        let got = await Pictures.shared.image(url, from: client, oneAtATime: oneAtATime)
+        let got = await Pictures.shared.image(url, from: client, oneAtATime: oneAtATime, keep: keep)
         if Task.isCancelled { return }
         fetched = got.map { Fetched(url: url, image: $0) }
         missing = got == nil

@@ -28,6 +28,7 @@ final class Session {
             Offline.shared.belong(to: config?.me, by: client?.token)
             MusicPlayer.shared.picksUp = config?.option("music.resume")?.flag ?? true
             MusicPlayer.shared.sensitives = config?.sensitiveMode ?? .blur
+            keepPictures(before: oldValue)
             // The searches kept on this iPhone are one account's, and so is what Coming up shows:
             // another that signs in here (the session ran out, or was ended from the web) doesn't
             // find them. Nor do its photos go where the other's backup went.
@@ -52,6 +53,14 @@ final class Session {
         }
     }
     private(set) var auth: AuthState?
+
+    /// The pictures kept between starts are one account's on one NAS. When that account may see other things than
+    /// before, none of them stays.
+    private func keepPictures(before: ServerConfig?) {
+        let kept = Pictures.shared.kept
+        if let before, let me = config?.me, before.me.key == me.key, before.me.powers != me.powers || before.me.folders != me.folders { kept.removeAll() }
+        kept.belong(to: account)
+    }
     /// Shown on the sign-in screen after the session ends on its own.
     var notice: String?
     /// The NAS didn't answer the last time it was asked. Until it does, a screen asks first whether
@@ -162,6 +171,7 @@ final class Session {
             return
         }
         guard let text = defaults.string(forKey: Self.addressKey), let url = URL(string: text) else {
+            Pictures.shared.kept.removeAll()
             phase = .connect
             return
         }
@@ -171,6 +181,8 @@ final class Session {
         // that doesn't can offer them by name
         if c.token != nil { Offline.shared.use(shelf: nasID(for: url), oldName: url.host ?? "") }
         guard c.token != nil else {
+            // Nobody is signed in: nothing is left of anybody's pictures
+            Pictures.shared.kept.removeAll()
             // That screen warns of an address without https. One that the NAS sends on to https gets no such warning,
             // so it's asked first, for a moment
             if Self.isExposed(url) { try? await find(c, within: 4) }

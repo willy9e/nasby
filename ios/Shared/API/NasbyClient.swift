@@ -216,6 +216,13 @@ final class NasbyClient: Sendable {
         return url("/api/thumb/\(id)", asks)
     }
 
+    /// The same, for a list that says how big a file is and not when it changed.
+    func thumbURL(_ id: Int, large: Bool = false, size: Int64?) -> URL {
+        var asks = large ? ["size": "large"] : [:]
+        if let size { asks["v"] = String(size) }
+        return url("/api/thumb/\(id)", asks)
+    }
+
     /// A request for one of this Nasby's addresses, carrying the session. For images, downloads and
     /// anything else read as bytes.
     func authorized(_ url: URL) -> URLRequest {

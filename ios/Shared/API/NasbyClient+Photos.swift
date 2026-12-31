@@ -245,6 +245,39 @@ extension NasbyClient {
         try await get("/api/photos/timeline", Self.asking(["page": String(page)], kind: kind), within: Self.immichToo)
     }
 
+    /// The months of Immich's timeline, or of the NAS's own pictures. Nil from a NAS too old to say: its timeline
+    /// is read a page at a time.
+    func photoMonths(nas: Bool, kind: String, screenshots: Bool, exclude: [String]) async throws -> PhotoMonths? {
+        var params = Self.asking([:], kind: kind)
+        if nas {
+            params["screenshots"] = screenshots ? "1" : "0"
+            if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
+        }
+        do {
+            return try await get(nas ? "/api/photos/nas/months" : "/api/photos/timeline/months", params, within: nas ? nil : Self.immichToo)
+        } catch APIError.notFound, APIError.notAllowed {
+            // An address it doesn't know: "not found", or refused to all but the owner
+            return nil
+        } catch APIError.server(let status, _) where status == 405 || status == 422 {
+            return nil
+        }
+    }
+
+    /// One month of Immich's timeline, from where `after` says (nil: its newest).
+    func photoTimeline(month: String, after: String?, kind: String) async throws -> PhotoPage {
+        var params = Self.asking(["month": month], kind: kind)
+        params["after"] = after
+        return try await get("/api/photos/timeline", params, within: Self.immichToo)
+    }
+
+    /// One month of the NAS's own pictures.
+    func nasPhotos(month: String, after: String?, kind: String, screenshots: Bool, exclude: [String]) async throws -> NasPhotos {
+        var params = Self.asking(["month": month, "screenshots": screenshots ? "1" : "0"], kind: kind)
+        params["after"] = after
+        if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
+        return try await get("/api/photos/nas", params)
+    }
+
     func photoSearch(_ text: String, kind: String) async throws -> PhotoSearch {
         try await get("/api/photos", Self.asking(["q": text], kind: kind), within: Self.immichToo)
     }
