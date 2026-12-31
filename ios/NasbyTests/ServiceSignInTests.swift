@@ -51,7 +51,7 @@ final class ServiceSignInTests: XCTestCase {
         let said = ["unknown": "This Google account isn't connected to anybody here. Sign in with your password, then connect it under Your account.",
                     "away": "Google isn't answering. Your password works as always.",
                     "refused": "Google's answer couldn't be used. Your password works as always.",
-                    "cancelled": "It was cancelled at Google. Your password works as always.",
+                    "cancelled": "It was cancelled. Your password works as always.",
                     "old": "That took too long, or was begun in another browser. Start again.",
                     "wait": "Too many tries. Wait a few minutes, then try again.",
                     "off": "Signing in with another service is off. Your password works as always.",

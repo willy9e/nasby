@@ -53,7 +53,7 @@ enum ServiceSignIn {
         switch word {
         case "unknown": "This \(name) account isn't connected to anybody here. Sign in with your password, then connect it under Your account."
         case "away": "\(name) isn't answering. Your password works as always."
-        case "cancelled": "It was cancelled at \(name). Your password works as always."
+        case "cancelled": "It was cancelled. Your password works as always."
         case "old": "That took too long, or was begun in another browser. Start again."
         case "wait": "Too many tries. Wait a few minutes, then try again."
         case "off": "Signing in with another service is off. Your password works as always."
