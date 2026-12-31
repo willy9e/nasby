@@ -66,9 +66,40 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(TasksView.memory(parts, used: 30, total: 20).bar.map(\.name), ["a"])
     }
 
-    func testTheMemoryBarNeverRunsOver() {
-        let widths = SpaceBar.widths([9000, 1, 1, 1, 1, 1, 0], of: 9005, in: 200)
-        XCTAssertTrue(widths.dropLast().allSatisfy { $0 >= 3 })
-        XCTAssertLessThanOrEqual(widths.reduce(0, +) + 2 * 6, 200.001)
+    /// Six pieces, 1.5 GB of them, on a NAS with this much memory and a bar this wide.
+    private func fitted(_ total: Int64?, in width: CGFloat) -> TasksView.Fitted {
+        let parts = [400, 330, 285, 240, 100, 181].map { TaskPart(name: "p\($0)", cpu: nil, mem: Int64($0) << 20) }
+        return TasksView.fit(TasksView.memory(parts, used: 1536 << 20, total: total), in: width)
+    }
+
+    func testPartsTooThinToTellApartAreOnePlainPieceAtTheTrueWidth() {
+        let bar = fitted(64 << 30, in: 370)
+        XCTAssertTrue(bar.isPlain)
+        XCTAssertEqual(bar.parts.map(\.look), [.own, .free])
+        XCTAssertEqual(bar.widths[0], 370 * 1.5 / 64, accuracy: 0.001)
+        XCTAssertEqual(bar.widths[0] + 2 + bar.widths[1], 370, accuracy: 0.001)
+    }
+
+    func testPartsThatFitFillExactlyTheTrueWidthWithTheirGaps() {
+        let bar = fitted(16 << 30, in: 370)
+        XCTAssertFalse(bar.isPlain)
+        XCTAssertEqual(bar.parts.count, 7)
+        XCTAssertTrue(bar.widths.allSatisfy { $0 >= 3 })
+        XCTAssertEqual(bar.widths.dropLast().reduce(0, +) + 2 * 5, 370 * 1.5 / 16, accuracy: 0.001)
+        XCTAssertEqual(bar.widths.reduce(0, +) + 2 * 6, 370, accuracy: 0.001)
+    }
+
+    func testTheMemoryBarIsAllNasbyWithoutATotal() {
+        let bar = fitted(nil, in: 370)
+        XCTAssertFalse(bar.isPlain)
+        XCTAssertEqual(bar.parts.count, 6)
+        XCTAssertEqual(bar.widths.reduce(0, +) + 2 * 5, 370, accuracy: 0.001)
+    }
+
+    func testAShareTooSmallToSeeIsStillThreePoints() {
+        let memory = TasksView.memory([TaskPart(name: "a", cpu: nil, mem: 1)], used: 1, total: 64 << 30)
+        XCTAssertEqual(TasksView.fit(memory, in: 370).widths.first, 3)
+        // Nothing is drawn before the width is known
+        XCTAssertEqual(TasksView.fit(memory, in: 0).widths, [])
     }
 }

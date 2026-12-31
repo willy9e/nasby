@@ -289,15 +289,12 @@ extension Insight {
 
 // MARK: - One whole, split into parts
 
-/// Home's bar, whose arithmetic the thin one borrows: inside `Insight` its name means the thin one.
-private typealias HomeSpaceBar = SpaceBar
-
 extension Insight {
     /// A part of a whole: one of the things the NAS's space goes to, what's in use without
     /// having been measured, or what's still free.
     struct Part: Identifiable, Hashable, Sendable {
         /// `ranked` is for parts that have no shade of their own by name: by their place, the biggest first.
-        enum Look: Hashable, Sendable { case group, ranked(Int), unmeasured, free }
+        enum Look: Hashable, Sendable { case group, ranked(Int), own, unmeasured, free }
 
         var name: String
         var bytes: Int64
@@ -355,6 +352,7 @@ extension Insight {
         #else
         case .ranked(let rank): Theme.shared.fill.opacity(rankShades[min(rank, rankShades.count - 1)])
         #endif
+        case .own: Theme.shared.fill
         case .unmeasured: Theme.muted.opacity(0.55)
         case .free: Theme.line
         }
@@ -366,13 +364,13 @@ extension Insight {
         var parts: [Part]
         /// The parts as one sentence: "Your files 2.1 TB, Backups 1.4 TB, Free 8.6 TB".
         var spoken: String
-        /// No part is drawn thinner than this; 0 draws each at exactly its share.
-        var least: CGFloat = 0
+        /// How wide each part is, for whoever has worked that out; nil draws each at exactly its share.
+        var widths: [CGFloat]?
         var height: CGFloat = 12
 
         var body: some View {
             Group {
-                if least > 0 { slices } else { chart }
+                if let widths { slices(widths) } else { chart }
             }
             .frame(height: height)
             .clipShape(Capsule())
@@ -380,9 +378,9 @@ extension Insight {
             .accessibilityLabel(spoken)
         }
 
-        private var slices: some View {
-            GeometryReader { room in
-                let widths = HomeSpaceBar.widths(parts.map(\.bytes), of: parts.reduce(0) { $0 + $1.bytes }, in: room.size.width, least: least)
+        /// Laid over the room, so that widths from before a turn of the screen can't push the card wider.
+        private func slices(_ widths: [CGFloat]) -> some View {
+            Color.clear.overlay(alignment: .leading) {
                 HStack(spacing: 2) {
                     ForEach(Array(zip(parts, widths).enumerated()), id: \.offset) { _, one in
                         Insight.color(one.0).frame(width: one.1)

@@ -14,8 +14,8 @@ struct TasksView: View {
     /// The jobs asked for by hand a moment ago ("scan", "backup") and when: their rows say so
     /// until the NAS has had time to start them.
     @State private var asked: [String: Date] = [:]
-    /// The memory card's width, and the columns its figures line up in.
-    @State private var partsWidth: CGFloat = 0
+    /// The memory bar's width, and the columns the figures under it line up in.
+    @State private var barWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .footnote) private var memoryColumn: CGFloat = 64
     @ScaledMetric(relativeTo: .footnote) private var cpuColumn: CGFloat = 62
 
@@ -147,6 +147,30 @@ struct TasksView: View {
         return Memory(used: used ?? sum, total: total, bar: bar, looks: looks)
     }
 
+    /// The memory bar at one width: what's drawn, how wide each piece is, and whether Nasby is one plain piece.
+    struct Fitted: Equatable {
+        var parts: [Insight.Part]
+        var widths: [CGFloat]
+        var isPlain: Bool
+    }
+
+    /// Nasby's share is its true width, at least 3 points and never more than the bar. Its parts are drawn inside that,
+    /// gaps and all, or where they'd be under 3 points it's one plain piece. What's left of the bar is free.
+    nonisolated static func fit(_ memory: Memory, in width: CGFloat) -> Fitted {
+        let mine = memory.bar.filter { $0.look != .free }
+        guard width > 0, !mine.isEmpty else { return Fitted(parts: [], widths: [], isPlain: false) }
+        let least: CGFloat = 3, gap: CGFloat = 2
+        let own = memory.total.map { min(width, max(least, width * CGFloat(Double(memory.used) / Double($0)))) } ?? width
+        let isPlain = CGFloat(mine.count) * least + CGFloat(mine.count - 1) * gap > own
+        var parts = isPlain ? [Insight.Part(name: "Nasby", bytes: memory.used, look: .own)] : mine
+        var widths = isPlain ? [own] : SpaceBar.widths(mine.map(\.bytes), of: mine.reduce(0) { $0 + $1.bytes }, in: own, least: least, gap: gap)
+        if width - own > gap {
+            parts.append(Insight.Part(name: "Free", bytes: max(0, (memory.total ?? 0) - memory.used), look: .free))
+            widths.append(width - own - gap)
+        }
+        return Fitted(parts: parts, widths: widths, isPlain: isPlain)
+    }
+
     @ViewBuilder private func byPart(_ t: Tasks) -> some View {
         if let parts = t.containers, !parts.isEmpty { partsCard(Self.memory(parts, used: t.mem, total: t.memTotal), parts) }
     }
@@ -155,8 +179,9 @@ struct TasksView: View {
         let used = Words.size(memory.used) ?? "–"
         let of = memory.total.flatMap { Words.size($0) }.map { "of \($0), by Nasby" } ?? "used by Nasby"
         let said = "Memory by part: " + memory.bar.filter { $0.look != .free }.map { "\($0.name) \(Words.size($0.bytes) ?? "")" }.joined(separator: ", ")
+        let fitted = Self.fit(memory, in: barWidth)
         // Two columns where there's room for two names and their figures
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 32, alignment: .top), count: partsWidth >= 600 && !typeSize.isAccessibilitySize ? 2 : 1)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 32, alignment: .top), count: barWidth >= 600 && !typeSize.isAccessibilitySize ? 2 : 1)
         return TitledCard(title: "CPU and memory by part") {
             NameAndAmount {
                 Text("\(Text(used).bold().foregroundStyle(Theme.ink)) \(of)").font(.subheadline).foregroundStyle(Theme.muted)
@@ -166,26 +191,28 @@ struct TasksView: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            Insight.SpaceBar(parts: memory.bar, spoken: said, least: 3, height: 14)
+            Insight.SpaceBar(parts: fitted.parts, spoken: said, widths: fitted.widths, height: 14)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
                 .accessibilityIdentifier("memoryBar")
             LazyVGrid(columns: columns, spacing: 9) {
                 ForEach(Array(zip(parts, memory.looks)), id: \.0.id) { part, look in
-                    partLine(part, look)
+                    partLine(part, look, marked: !fitted.isPlain)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { partsWidth = $0 }
             Text("\(memory.total == nil ? "The whole bar is the memory Nasby uses." : "The whole bar is this NAS's memory. The gray end is free or used by other things.") CPU is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.")
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
-    /// One part: its color on the bar, its name, its memory and its CPU.
-    private func partLine(_ part: TaskPart, _ look: Insight.Part.Look?) -> some View {
+    /// One part: its color on the bar where the bar shows it, its name, its memory and its CPU.
+    private func partLine(_ part: TaskPart, _ look: Insight.Part.Look?, marked: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(look.map { Insight.color(Insight.Part(name: part.name, bytes: 0, look: $0)) } ?? .clear)
-                .frame(width: 10, height: 10)
-                .accessibilityHidden(true)
+            if marked {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(look.map { Insight.color(Insight.Part(name: part.name, bytes: 0, look: $0)) } ?? .clear)
+                    .frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+            }
             NameAndAmount(spacing: 12) {
                 Text(part.name).font(.subheadline).foregroundStyle(Theme.ink)
             } amount: {

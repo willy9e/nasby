@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Fixed
+- On a NAS with much memory, Nasby's share of the memory bar in Tasks was drawn wider than it is. Now it's always its true width, in one color when its parts are too thin to tell apart.
+
 ## 0.49.2 - 2026-12-31
 
 ### Changed

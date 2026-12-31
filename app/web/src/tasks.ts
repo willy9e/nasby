@@ -48,22 +48,42 @@ function row(t: Task): string {
     ${t.key === "scan" && t.state !== "running" ? `<button class="sm" data-act="taskScan">Scan now</button>` : t.key === "backup" && t.state !== "running" ? `<button class="sm" data-act="taskBackup">Back up now</button>` : ""}</div>`;
 }
 
-/** All of the NAS's memory as one bar: the five biggest parts (the server sends the biggest first), the others as one,
-    and the gray end. The list under it names every part. */
+/** All of the NAS's memory as one bar, and every part in the list under it. fillBar() draws the bar once its width is known. */
 function partsHTML(d: Tasks): string {
   if (!d.containers.length) return "";
-  const sum = d.containers.reduce((t, c) => t + (c.mem ?? 0), 0), used = d.mem ?? sum, whole = d.mem_total || 0;
-  const looks = d.containers.map((c, i) => !c.mem ? "" : i < 5 ? `s${i + 1}` : "rest");
-  const small = d.containers.filter((_, i) => looks[i] === "rest");
-  const slices = d.containers.map((c, i) => ({ name: c.name, mem: c.mem ?? 0, look: looks[i] })).filter(x => x.look.startsWith("s"));
-  if (small.length) slices.push({ name: "Smaller parts", mem: small.reduce((t, c) => t + (c.mem ?? 0), 0), look: "rest" });
-  const said = `Memory by part: ${slices.map(x => `${x.name} ${fmtBytes(x.mem)}`).join(", ")}`;
-  const slice = (mem: number, look: string, title: string) => `<i class="${look}" style="flex-grow:${mem}" title="${esc(title)}"></i>`;
+  const used = d.mem ?? d.containers.reduce((t, c) => t + (c.mem ?? 0), 0), whole = d.mem_total || 0;
+  const looks = lookOf(d);
   return `<h3>CPU and memory by part</h3><div class="card taskbox">
     <div class="row"><span class="grow"><b>${fmtBytes(used)}</b> <span class="muted">${whole ? `of ${fmtBytes(whole)}, by Nasby` : "used by Nasby"}</span></span>${whole ? `<span class="muted">${pct(used / whole * 100)}</span>` : ""}</div>
-    <div class="segbar" role="img" aria-label="${esc(said)}">${slices.map(x => slice(x.mem, x.look, `${x.name}: ${fmtBytes(x.mem)}`)).join("")}${whole > sum ? slice(whole - sum, "free", "Free, or used by other things") : ""}</div>
+    <div class="segbar" role="img"></div>
     <div class="memlist small">${d.containers.map((c, i) => `<div class="row"><b class="sw ${looks[i]}"></b><span class="grow">${esc(c.name)}</span><span class="tnum">${c.mem != null ? fmtBytes(c.mem) : "–"}</span><span class="tnum muted">${c.cpu != null ? pct(c.cpu) + " CPU" : "–"}</span></div>`).join("")}</div>
     <div class="small muted">${whole ? "The whole bar is this NAS's memory. The gray end is free or used by other things." : "The whole bar is the memory Nasby uses."} CPU is per core: 100% is one core fully busy. Parts that don't report themselves are up to a minute old.</div></div>`;
+}
+
+/** Each part's color: the five biggest have their own (the server sends the biggest first), the others are gray */
+const lookOf = (d: Tasks) => d.containers.map((c, i) => !c.mem ? "" : i < 5 ? `s${i + 1}` : "rest");
+
+/** Nasby's share of the bar is its true width, at least 3 px. Its parts are drawn inside that, or where they're too
+    thin to tell apart it's one plain piece, and the list has no color marks. In percent, so a resize keeps the shares. */
+function fillBar(d: Tasks) {
+  const bar = $maybe(".taskbox .segbar"); if (!bar) return;
+  const sum = d.containers.reduce((t, c) => t + (c.mem ?? 0), 0), used = d.mem ?? sum, whole = d.mem_total || 0, wide = bar.clientWidth;
+  const looks = lookOf(d);
+  const slices = d.containers.map((c, i) => ({ name: c.name, mem: c.mem ?? 0, look: looks[i] })).filter(x => x.look?.startsWith("s"));
+  const small = d.containers.filter((_, i) => looks[i] === "rest");
+  if (small.length) slices.push({ name: "Smaller parts", mem: small.reduce((t, c) => t + (c.mem ?? 0), 0), look: "rest" });
+  bar.setAttribute("aria-label", `Memory by part: ${slices.map(x => `${x.name} ${fmtBytes(x.mem)}`).join(", ")}`);
+  const own = whole ? Math.min(wide, Math.max(3, wide * used / whole)) : wide, gaps = 2 * (slices.length - 1);
+  const plain = slices.length * 3 + gaps > own;
+  // Each its share of the room between the gaps, never under 3 px; what the thin ones gain comes off the others
+  const room = own - gaps, raw = slices.map(x => Math.max(3, room * x.mem / sum));
+  const over = raw.reduce((t, w) => t + w, 0) - room, spare = raw.reduce((t, w) => t + w - 3, 0);
+  const px = over > 0 && spare > 0 ? raw.map(w => w - (w - 3) * Math.min(1, over / spare)) : raw;
+  const piece = (w: number, look: string, title: string, more = "") => `<i class="${look}" style="flex:0 0 ${w / wide * 100}%${more}" title="${esc(title)}"></i>`;
+  bar.innerHTML = (!slices.length ? "" : plain ? piece(own, "", `Nasby: ${fmtBytes(used)}`, ";background:var(--fill)")
+    : slices.map((x, i) => piece(px[i] ?? 0, x.look ?? "", `${x.name}: ${fmtBytes(x.mem)}`)).join(""))
+    + (wide - own > 2 ? `<i class="free" style="flex:1;min-width:0" title="Free, or used by other things"></i>` : "");
+  if (plain) $$(".taskbox .memlist .sw").forEach(x => x.remove());
 }
 
 const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
@@ -99,6 +119,7 @@ export async function viewTasks() {
     ${partsHTML(d)}
     ${card("Done for now", idle)}
     ${off.length ? `<p class="small muted">Turned off or not set up: ${off.map(t => esc(t.name)).join(", ")}.</p>` : ""}`;
+  fillBar(d);
   if (fixOpen) { const x = $maybe<HTMLDetailsElement>("#wfix"); if (x) x.open = true; }
   $$<HTMLSelectElement>(".tmode").forEach(x => { x.onchange = () => control({ jobs: { [x.dataset.job ?? ""]: x.value } }); });
   $<HTMLSelectElement>("#tcNight").onchange = e => control({ night_all: !!(e.target as HTMLSelectElement).value });
