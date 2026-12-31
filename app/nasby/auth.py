@@ -105,13 +105,14 @@ def _digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_session(conn, ip=None, agent=None, user_id=None):
+def new_session(conn, ip=None, agent=None, user_id=None, via=None):
     """A fresh random session token (stored only as its hash), with where it signed in from and
-    whose it is (None = the owner)."""
+    whose it is (None = the owner). `via`: it came in by the other service (oidc.py), and ends with that."""
     token = secrets.token_urlsafe(32)
-    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s)",
-                 (_digest(token), SESSION_DAYS, ip, agent, user_id))
-    conn.execute("DELETE FROM sessions WHERE expires_at < now()")
+    conn.execute("INSERT INTO sessions (token_hash, expires_at, ip, agent, user_id, via) VALUES (%s, now() + %s * interval '1 day', %s, %s, %s, %s)",
+                 (_digest(token), SESSION_DAYS, ip, agent, user_id, via))
+    # Never waiting for one that somebody else is ending at this moment: that may be waiting for this in turn
+    conn.execute("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at < now() FOR UPDATE SKIP LOCKED)")
     return token
 
 
@@ -133,18 +134,57 @@ def session_user(conn, token):
     return accounts.by_key(conn, f"user:{row['user_id']}")
 
 
+def came_by(conn, token) -> str | None:
+    """What a session came in by (new_session's `via`). None: Nasby's own ways, or there's no such session."""
+    row = conn.execute("SELECT via FROM sessions WHERE token_hash = %s", (_digest(token),)).fetchone()
+    return row["via"] if row else None
+
+
 def end_session(conn, token):
     if token:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_digest(token),))
 
 
-def end_all_sessions(conn):
-    """For a password that's new or reset: whatever got in before it is out."""
-    from . import db
+def hold(conn, uid: int | None) -> str | None:
+    """The password somebody has now (its hash; uid None: the owner), kept as it is until the transaction is over: one that's
+    being set is waited for, and a new one waits.
+    Whatever lets somebody in, connects them or ends what they have takes this first, before it touches a connection, what
+    waits (state) or a session. All in one order: otherwise two of them can each wait for what the other one has, and the
+    database ends one of the two, which can be the new password."""
+    row = conn.execute("SELECT value #>> '{}' AS hash FROM settings WHERE key = 'password_hash' FOR UPDATE" if uid is None else
+                       "SELECT pw_hash AS hash FROM users WHERE id = %s FOR UPDATE", () if uid is None else (uid,)).fetchone()
+    return row["hash"] if row else None
+
+
+def hold_everybody(conn):
+    """The same for all of them, the owner first."""
+    hold(conn, None)
+    conn.execute("SELECT 1 FROM users ORDER BY id FOR UPDATE")
+
+
+def owners_hash(conn) -> str | None:
+    """The owner's password as the database has it. What this process keeps in mind can be ten seconds old, when it was reset
+    on the NAS (reset_password.py is a process of its own): it's read anew then."""
+    row = conn.execute("SELECT value #>> '{}' AS hash FROM settings WHERE key = 'password_hash'").fetchone()
+    stored = row["hash"] if row else None
+    if stored != config.AUTH["hash"]:
+        config.invalidate()
+        config.refresh(conn, max_age=0)
+    return stored
+
+
+def end_all_sessions(conn) -> str:
+    """For the owner's password that's new or reset: whatever got in before it is out, and the owner's account at the other
+    service disconnected. Returns that service's name when there was one, for saying so. In one transaction with the password."""
+    from . import db, oidc
+    hold_everybody(conn)
+    was = oidc.end_connection(conn, None)
+    oidc.end_waiting(conn, everybody=True)
     conn.execute("DELETE FROM sessions")
     # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
     # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
     db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])
+    return was
 
 
 def token(request: HTTPConnection) -> str:

@@ -12,11 +12,14 @@ struct Door<Content: View>: View {
     var title: String?
     /// Under the name: which NAS this is about.
     var line: String?
+    /// More than the usual on the card: on a screen as low as the Duo's the mark and the name then share one line.
+    var long = false
     @ViewBuilder var content: Content
     @Environment(\.verticalSizeClass) private var vertical
+    @State private var isLow = false
 
     /// A phone on its side has little height: there the mark and the name share one line.
-    private var short: Bool { vertical == .compact }
+    private var short: Bool { vertical == .compact || (long && isLow) }
 
     var body: some View {
         GeometryReader { box in
@@ -35,6 +38,8 @@ struct Door<Content: View>: View {
             .scrollIndicators(.hidden)
             // A page that fits still gives under a finger: that drag is how the keyboard is put away.
             .scrollDismissesKeyboard(.interactively)
+            // Without the keyboard's share: the head isn't to change while somebody types
+            .onChange(of: box.size.height + box.safeAreaInsets.bottom, initial: true) { _, height in isLow = height < 720 }
         }
         .background(Theme.bg.ignoresSafeArea())
         // There's no bar at the top of a door. Scrolled up (the keyboard is out and the page is

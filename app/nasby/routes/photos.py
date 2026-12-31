@@ -124,11 +124,12 @@ def _map_files(c) -> tuple[list[dict[str, Any]], str]:
         pins.append((r, f))
     # A photo is one pin, as it's one picture in Photos: the parts of a photo with a pin (its few seconds of video, its RAW, its
     # edit) have none of their own, also when the photo is one the account hides. A video whose photo has no
-    # place keeps its pin: it's the one there is. (A few thousand at a time: each is looked for on the NAS by its name.)
+    # place keeps its pin: it's the one there is. (A few hundred at a time: the database compares each
+    # of them with each, and with five thousand that took ten times as long in all.)
     halves: set[int] = set()
-    for at in range(0, len(pins), 5000):
-        parts = _Parts(c, [r for r, _ in pins[at:at + 5000] if r["kind"] in ("image", "video")])
-        for r, f in pins[at:at + 5000]:
+    for at in range(0, len(pins), 250):
+        parts = _Parts(c, [r for r, _ in pins[at:at + 250] if r["kind"] in ("image", "video")])
+        for r, f in pins[at:at + 250]:
             for kind, i in parts.of(r["path"]):
                 halves.add(i)
                 if kind == "edit":

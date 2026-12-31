@@ -54,6 +54,15 @@ def can_be(url):
     return bool(host) and scheme in ("http", "https") and not re.search(r"\s", host)
 
 
+def number(found):
+    """The IP address that a look-up found. Raises BadTarget when it's one nothing may contact."""
+    ip = ipaddress.ip_address(str(found).split("%")[0])
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+        raise BadTarget("That address isn't allowed")
+    return ip
+
+
 def check(url_or_host):
     """Raise BadTarget unless the address is one the tests may contact."""
     s = str(url_or_host or "").strip()
@@ -71,10 +80,7 @@ def check(url_or_host):
     except ValueError:  # it can't be one on any network: "http://nas:abc", "http://192.168.1..20"
         raise BadTarget("That isn't an address Nasby can use. It should look like " + ("http://192.168.1.20:11434" if _web(s) else "imap.gmail.com")) from None
     for info in infos:
-        ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or (
-                ip.version == 6 and ip.ipv4_mapped and ip.ipv4_mapped.is_link_local):
-            raise BadTarget("That address isn't allowed")
+        number(info[4][0])
 
 
 def same(a, b):

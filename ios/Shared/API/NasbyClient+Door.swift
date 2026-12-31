@@ -35,6 +35,20 @@ extension NasbyClient {
         return try Self.session(in: try await knock("/api/setup/password", .o(body.merging(profile.fields) { $1 })))
     }
 
+    /// Hands in the code that the other service's sign-in came back with, with the proof that this app is the one that began:
+    /// the NAS takes it once, within a minute. The session comes back as after a password.
+    func signIn(appCode: String, proof: String) async throws {
+        var req = request("/api/signin/app", method: "POST")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONEncoder().encode(["code": appCode, "verifier": proof])
+        let (data, http) = try await send(req)
+        // Not `check`: a 401 here isn't about a session that has ended
+        if http.statusCode == 401, let word = (try? Self.decoder.decode(TurnedDown.self, from: data))?.signin { throw ServiceRefusal(word: word) }
+        try Self.check(http, data)
+        guard let new = Self.sessionToken(in: http) else { throw APIError.notNasby }
+        token = new
+    }
+
     /// Asks something at the door. Nobody is signed in there, so a "no" is about what was typed, and
     /// not about a session that has ended, which is what `check` would take it for.
     private func knock(_ path: String, _ body: J = [:]) async throws -> (reply: Data, session: String?) {
@@ -64,4 +78,9 @@ extension Profile {
 private struct TurnedDown: Decodable {
     var detail: String
     var needsTwofa: Bool?
+    /// The word for why the other service didn't let somebody in.
+    var signin: String?
 }
+
+/// Why the other service didn't let somebody in, by the NAS's word for it. `ServiceSignIn.said` has the sentence.
+struct ServiceRefusal: Error, Equatable { var word: String }

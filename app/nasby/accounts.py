@@ -1050,7 +1050,21 @@ def _clean(body: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str,
     return out
 
 
-COLS = WHAT + ", created_at, last_login, totp_secret <> '' AS twofa"
+
+
+def print_sql(uid: str) -> str:
+    """SQL for what's kept with a connection to the other service (oidc.py) of the password that it was made with: a print of
+    its hash, by which nobody finds either. Every new password has another one, also the same one set again."""
+    return ("encode(sha256(convert_to('nasby-signin:' || CASE WHEN " + uid + " IS NULL THEN (SELECT value #>> '{}' FROM settings WHERE key = 'password_hash') "
+            "ELSE (SELECT x.pw_hash FROM users x WHERE x.id = " + uid + ") END, 'UTF8')), 'hex')")
+
+
+def connected_sql(link: str = "l") -> str:
+    """SQL for whether a row of signin_links still counts: the password is the one it was made with."""
+    return f"({link}.pw IS NOT NULL AND {link}.pw = {print_sql(f'{link}.user_id')})"
+
+
+COLS = WHAT + f", created_at, last_login, totp_secret <> '' AS twofa, EXISTS (SELECT 1 FROM signin_links l WHERE l.user_id = users.id AND {connected_sql()}) AS signin"
 
 
 def _in_step(row: dict[str, Any]) -> dict[str, Any]:
@@ -1129,7 +1143,7 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         not_an_admin(old and old["level"])               # it can have become one since
         what, v = [k for k in v if not old or v[k] != old[k]], {**v, **_in_step({**(old or had), **v})}
         r: dict[str, Any] = {}
-        was = now = ""
+        ended = was = now = ""
         if old and "name" in v and home_name(old["name"]) != home_name(v["name"]):
             # Its home folder will have another name: in its turn, and before anything is changed. What's being put back
             # from the Trash at this very moment would go into the one of the old name, which is nobody's then.
@@ -1147,6 +1161,17 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         # The forms send what the account can do and its folders with every Save, so being sent isn't
         # being changed: a new name alone, or nothing new at all, leaves the person signed in.
         same = bool(old) and all(v.get(k, old[k]) == old[k] for k in ("level", "rights")) and set(v.get("folders", old["folders"])) == set(old["folders"])
+
+        def out():
+            """Sign in again with the new rights, and with a new password also without the other service."""
+            from . import oidc
+            nonlocal ended
+            if "pw_hash" in v or v.get("turned_off") or not same:
+                with c.transaction():
+                    if "pw_hash" in v and (gone := oidc.end_connection(c, uid)):
+                        ended, r["signin"] = gone, False
+                    oidc.end_waiting(c, uid)
+                    c.execute("DELETE FROM sessions WHERE user_id = %s", (uid,))
 
         def save():
             with c.transaction():
@@ -1191,6 +1216,7 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         if not r:
             with c.transaction():
                 save()
+                out()
                 if was and not any(a == o or _one_folder(a, o) for o in others):
                     # There's nothing in its folder, if it has one: that stays. What went from there into the Trash, say, has to follow all the same
                     c.execute("INSERT INTO moving (what, from_path, to_path) VALUES ('renamed', %s, %s)", (was, now))
@@ -1198,9 +1224,8 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                 organize._after(c, {"what": "home", "from_path": was, "to_path": now})
         if was and not left:
             ensure_home(v["name"])
-        if "pw_hash" in v or v.get("turned_off") or not same:
-            c.execute("DELETE FROM sessions WHERE user_id = %s", (uid,))      # sign in again with the new rights
-    words = {"pw_hash": "password", "turned_off": "turned " + ("off" if v.get("turned_off") else "on"), "level": f"now {v.get('level')}", "rights": "what it may do",
+        out()                                    # also when its folder was moved (save, above, was called on the way)
+    words = {"pw_hash": "password" + (f", {ended} disconnected" if ended else ""), "turned_off": "turned " + ("off" if v.get("turned_off") else "on"), "level": f"now {v.get('level')}", "rights": "what it may do",
              "ends_on": f"last day {v['ends_on']}" if v.get("ends_on") else "no last day", "display": "name shown", "totp_secret": "two-step sign-in off", "totp_recovery": "its recovery codes gone"}
     if what:
         activity.log("security", f"Changed the account {r['name']} ({', '.join(words.get(k, k) for k in what)})", request)
@@ -1277,9 +1302,13 @@ def end_my_session(sid: str, request: Request):
     """Sign out one of one's own browsers, or with "others" all but this one."""
     if sid != "others" and not re.fullmatch("[0-9a-f]{16}", sid):
         raise HTTPException(400, "bad session")
+    from . import oidc
     with db.connect() as c:
-        n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
-                                                RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
+        with c.transaction():
+            if sid == "others":
+                oidc.end_waiting(c, CURRENT.get()["id"])
+            n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
+                                                    RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
         if n:
             activity.log("security", f"Signed out {n} other browser{'s' if n != 1 else ''}", request, conn=c)
     return {"ended": n}
@@ -1304,16 +1333,20 @@ def account_sessions(uid: int, request: Request):
 @router.post("/api/accounts/{uid}/signout")
 def sign_out(uid: int, request: Request):
     """Sign an account out of every browser. It can sign in again."""
+    from . import oidc
     _owner_only()
     with db.connect() as c:
         who = _theirs(c, uid)["name"]
-        n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
+        with c.transaction():
+            oidc.end_waiting(c, uid)
+            n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
         activity.log("security", f"Signed {who} out everywhere", request, conn=c)
     return {"ended": n}
 
 
 @router.post("/api/me/password", dependencies=[Depends(auth.one_try)])
 def my_password(request: Request, body: dict = Body(...)):
+    from . import oidc
     u = CURRENT.get()
     if u["role"] == "owner":
         raise HTTPException(400, "Change the owner's password in Settings → Accounts")
@@ -1329,10 +1362,12 @@ def my_password(request: Request, body: dict = Body(...)):
             auth.check_strength(body.get("password"))
         except auth.PasswordError as e:
             raise HTTPException(400, str(e))
-        c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password(body["password"]), u["id"]))
-        c.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (u["id"], auth._digest(auth.token(request))))
-    activity.log("security", "Changed their password", request)
-    return {"ok": True}
+        with c.transaction():
+            c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password(body["password"]), u["id"]))
+            was = oidc.end_connection(c, u["id"])
+            c.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (u["id"], auth._digest(auth.token(request))))
+    activity.log("security", "Changed their password" + (f"; {was} disconnected" if was else ""), request)
+    return {"ok": True, "disconnected": was}
 
 
 # ---------------------------------------------------------------- two-step sign-in, for Admins as for the owner

@@ -8,7 +8,7 @@ import { appearanceHTML } from "./appearance";
 import { alertsHTML, cloudHTML, connectHTML, failed } from "./connections";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
 import { isOwner, parseHash, runsIt } from "./router";
-import { accountsHTML, loadMine, loadPerson, personHTML, wirePerson } from "./accounts-page";
+import { accountsHTML, loadMine, loadPerson, personHTML, signinArrived, wirePerson } from "./accounts-page";
 import { actHTML, actLoad, linksHTML, loadShareAddress, offsiteHTML, readySending, resetHTML, shareAddressHTML } from "./security";
 import { S, onPage, view } from "./state";
 import { addonsHTML, loadAddonsList } from "./addons-page";
@@ -321,6 +321,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   for (const was of own) { const now = $maybe<Box>(`#${was.id}`); if (now) now.value = was.value; }
   const kept = typed.map(was => { const now = twin(was); if (now instanceof HTMLInputElement && was instanceof HTMLInputElement && now.type === "checkbox") now.checked = was.checked; else if (now) now.value = was.value; return now; });
   tabInView();
+  if (parts.includes("accounts")) signinArrived();
   if (parts.includes("menu")) wireDrag();
   tuck(); wireSearch();
   for (const now of kept) if (now) unfold(now);       // "More options" is folded away as it's drawn: what was typed in there is in sight again

@@ -17,6 +17,8 @@ struct AuthState: Codable, Sendable, Equatable {
     /// Its owner has a name to sign in with.
     var named: Bool?
     var passkeys: Bool?
+    /// What the other service to sign in with is called, where one is on. A Nasby that has none, or is too old for it, says nothing.
+    var service: String?
 
     /// Whether there's a name to type: another account's, or the owner's own.
     var asksName: Bool { accounts == true || named == true }

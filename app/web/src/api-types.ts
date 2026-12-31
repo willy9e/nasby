@@ -1135,6 +1135,62 @@ export interface SignIn {
   current: boolean;
 }
 
+/** One's own connection to the other service one can sign in with (GET /api/me/signin). */
+export interface MySignin {
+  name: string | null;
+  connected: boolean;
+  label: string;
+  came_by_it: boolean;
+}
+
+export interface SigninService {
+  kind: "google" | "own";
+  name: string;
+  issuer: string;
+  client_id: string;
+  address: string;
+  back: string;
+  tested: boolean;
+  said: string;
+  plain: boolean;
+}
+
+/** The other service, for the owner's Settings (GET and PUT /api/signin/service). Its secret is never in it. */
+export interface SigninSetup {
+  service: SigninService | null;
+  draft: SigninService | null;
+  address: string;
+  people: number;
+}
+
+/** Where to send the browser: the service's own page. */
+export interface SigninOff {
+  url: string;
+}
+
+/** After the two-step code (POST /api/signin/code). */
+export interface SigninStep {
+  ok: boolean;
+  confirm: boolean;
+}
+
+/** Let the app on this device sign in as this person? (GET /api/signin/confirm) */
+export interface SigninQuestion {
+  id: string;
+  name: string;
+  service: string;
+}
+
+/** Where to send the browser after yes or no (POST /api/signin/confirm): back to the app, nasby://… */
+export interface SigninToApp {
+  app: string;
+}
+
+export interface PasswordChanged {
+  ok: boolean;
+  disconnected: string;
+}
+
 export interface Account {
   id: number;
   name: string;
@@ -1147,6 +1203,7 @@ export interface Account {
   disabled: boolean;
   ended: boolean;
   twofa: boolean;
+  signin: boolean;
   created_at: string;
   last_login: string | null;
   signed_in?: number;
