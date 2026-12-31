@@ -40,7 +40,7 @@ is() { [ "$1" = "$2" ] || { echo "FAILED: $3 (got '$1', expected '$2')"; exit 1;
 
 docker compose up -d --build --wait --wait-timeout 180 db tika updater
 sql "CREATE TABLE keepme AS SELECT 42 AS n"
-is "$(sql 'SHOW shared_buffers')" 256MB "the database's settings"
+is "$(sql 'SHOW shared_buffers')" 128MB "the database's settings"
 docker compose exec -T db df -m /dev/shm | tail -1 | awk '{exit !($2 >= 500)}'
 
 # The first time the updater's Compose handles containers another Compose version made (install.sh
@@ -56,12 +56,21 @@ is "$(cid db)" "$db1" "database left alone"
 is "$(cid tika)" "$tika1" "Tika left alone"
 is "$(cid updater)" "$up1" "updater left alone"
 
+echo "== a library that has grown big: the database gets more memory by itself, once"
+docker compose exec -T updater sh -c 'fallocate -l 4G /app/postgres/base/smoke-test-size || dd if=/dev/zero of=/app/postgres/base/smoke-test-size bs=1M count=4096 2>/dev/null'
+upgrade
+is "$(sql 'SHOW shared_buffers')" 256MB "more memory for a big library"
+is "$(sql 'SELECT n FROM keepme')" 42 "data kept when the database gets more memory"
+db1=$(cid db); upgrade
+is "$(cid db)" "$db1" "database left alone while its size stays"
+docker compose exec -T updater rm /app/postgres/base/smoke-test-size
+
 echo "== an update that changes the database's settings and the updater's script"
 echo '{"state": "running"}' > state/update-status.json
-echo "DB_MEMORY=128MB" >> .env
+echo "DB_MEMORY=192MB" >> .env
 echo "# smoke-test marker" >> updater/updater.sh
 upgrade
-is "$(sql 'SHOW shared_buffers')" 128MB "new database settings"
+is "$(sql 'SHOW shared_buffers')" 192MB "new database settings"
 is "$(sql 'SELECT n FROM keepme')" 42 "data kept"
 is "$(cid updater)" "$up1" "updater kept while the update runs"
 echo '{"state": "done"}' > state/update-status.json
@@ -156,7 +165,9 @@ update_to() {  # asks for one, as the page does, and waits for how it ended and 
 }
 stayed() {  # its .env, folder, project, database and data, and still signed in
   healthy
-  cmp .env "$T/env.before" || { echo "FAILED: $1: .env changed"; diff "$T/env.before" .env | sed 's/^\([<>] DB_PASSWORD=\).*/\1.../'; exit 1; }
+  # One line may be new: the database's memory, which 0.44.2 doesn't read
+  grep -vx 'DB_CACHE=[0-9]*MB' .env > "$T/env.now"
+  cmp "$T/env.now" "$T/env.before" || { echo "FAILED: $1: .env changed"; diff "$T/env.before" "$T/env.now" | sed 's/^\([<>] DB_PASSWORD=\).*/\1.../'; exit 1; }
   is "$(q 'SELECT n FROM keepme')" 42 "$1: data"
   is "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q web)")" nasby "$1: project"
   mounts() { docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(docker compose ps -q "$1")"; }

@@ -9,17 +9,25 @@ RAW files are photos, not documents: they're never sent to the AI. Nasby reads t
 import io
 import logging
 from datetime import datetime
+from typing import Any
 
 log = logging.getLogger("nasby.raw")
 
 try:
-    import rawpy
-except Exception:  # library missing: RAW files are still indexed, just without previews
-    rawpy = None  # type: ignore[assignment]
-try:
     import exifread
 except Exception:
     exifread = None  # type: ignore[assignment]
+
+
+def _rawpy() -> Any:
+    """The library, loaded with the first RAW file: it takes memory in every part of Nasby, and most never open one.
+    None when it's missing: RAW files are still indexed, just without previews."""
+    try:
+        import rawpy
+    except Exception:
+        return None
+    return rawpy
+
 
 # Brand for each RAW extension, for display ("Sony RAW")
 BRANDS = {
@@ -51,6 +59,7 @@ def _rotate_for_flip(im, flip):
 def preview(path):
     """A PIL image of the photo, the right way up. Raises if it can't be read."""
     from PIL import Image, ImageOps
+    rawpy = _rawpy()
     if rawpy is None:
         raise RuntimeError("RAW support (rawpy) isn't installed")
     with rawpy.imread(path) as raw:
@@ -66,7 +75,7 @@ def preview(path):
                 return ImageOps.exif_transpose(im)
             return _rotate_for_flip(im, flip)
         if th is not None and th.format == rawpy.ThumbFormat.BITMAP:
-            return _rotate_for_flip(Image.fromarray(th.data), flip)  # type: ignore[arg-type]  # a BITMAP thumbnail is an array
+            return _rotate_for_flip(Image.fromarray(th.data), flip)          # a BITMAP thumbnail is an array
         # No embedded preview: decode the RAW itself (slower; half size is plenty for a preview)
         rgb = raw.postprocess(half_size=True, use_camera_wb=True, no_auto_bright=False, output_bps=8)
         return Image.fromarray(rgb)          # postprocess already applies the rotation
@@ -113,6 +122,7 @@ def _from_exifread(path):
 
 def _from_embedded_jpeg(path):
     """Fallback for formats exifread can't parse (e.g. Canon CR3): the EXIF of the embedded JPEG."""
+    rawpy = _rawpy()
     if rawpy is None:
         return {}
     from PIL import Image

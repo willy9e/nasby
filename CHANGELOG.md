@@ -5,6 +5,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.50.1 - 2026-12-31
+
+### Changed
+- Nasby takes less memory: the database keeps 128 MB for itself in place of 256 MB, and the pages, the background work and the inbox start a little lighter. For a big library Nasby gives the database more by itself, by the library's size and the NAS's memory, each time it's updated. `DB_MEMORY` in `.env` still sets your own size.
+
+### Fixed
+- On a NAS with much memory, Nasby's share of the memory bar in Tasks was drawn wider than it is. Now it's always its true width, in one color when its parts are too thin to tell apart.
+
 ## 0.50.0 - 2026-12-31
 
 ### New
