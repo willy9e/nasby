@@ -682,7 +682,8 @@ final class PhotoBackup {
             // Nasby knows by itself what was sent there. It's asked about no photo first: there may be none to send
             if isWhole {
                 do {
-                    _ = try await ask([], for: mine, with: client)
+                    let answer = try await ask([], for: mine, with: client)
+                    if answer.piece > 0 { piece = answer.piece }
                 } catch {
                     guard stands(mine) else { return }
                     if case APIError.unreachable(let words) = error { return wait(for: mine, with: client, words) }
@@ -1098,8 +1099,12 @@ final class PhotoBackup {
             callOff(turn: piece.turn)
             skip(id, ticket.name, words)
             if var tooLarge { tooLarge.add(id, words, in: defaults) }
+        case .refused(.notFound) where setbacks.mayAskAgain(id), .refused(.server(status: 409, _)) where setbacks.mayAskAgain(id):
+            // Nobody waits for it any more, it came twice, or its folder is gone. That's not about the photo: the NAS is asked what's
+            // missing, and says it if it's the folder
+            callOff(turn: piece.turn)
+            letWait(id)
         case .refused(let e):
-            // Also when nobody waits for it any more, or its folder is gone: it's asked about again
             callOff(turn: piece.turn)
             turnedDown(id, ticket.name, e.localizedDescription)
         case .lost(let words):
@@ -1440,6 +1445,8 @@ extension PhotoBackup {
         /// What was said to the last one.
         private(set) var why = ""
         private var tries: [String: Int] = [:]
+        /// How often in a row a piece of it was turned away.
+        private var asked: [String: Int] = [:]
         /// In a row: how many the NAS didn't take, and how many there was no room for on this iPhone.
         private var refused = 0, unfit = 0
         /// Couldn't be sent at an earlier look, the latest of them last. Written down: iOS closes the app between two
@@ -1504,10 +1511,16 @@ extension PhotoBackup {
         /// It isn't to be sent any more.
         mutating func forget(_ id: String) {
             skipped.removeAll { $0 == id }
-            tries[id] = nil
+            (tries[id], asked[id]) = (nil, nil)
         }
 
-        mutating func arrived(_ id: String) { (tries[id], refused) = (nil, 0) }
+        mutating func arrived(_ id: String) { (tries[id], asked[id], refused) = (nil, nil, 0) }
+
+        /// The NAS wanted something else than was sent. That's put right by asking, but not without end.
+        mutating func mayAskAgain(_ id: String) -> Bool {
+            asked[id, default: 0] += 1
+            return asked[id, default: 0] <= 5
+        }
 
         /// Whatever comes next would hear the same.
         mutating func stop(_ words: String) { (why, refused) = (words, 3) }

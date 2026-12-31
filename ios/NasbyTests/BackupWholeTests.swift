@@ -28,6 +28,8 @@ final class BackupWholeTests: XCTestCase {
         var refuses: [(status: Int, why: String)] = []
         /// It has put the photo in its place, and that's never heard.
         var losesLastAnswer = false
+        /// It takes longer over the last piece than it lets the iPhone wait.
+        var checksSlowly = false
         /// The folder that photos were sent to has gone.
         var isGone = false
         var isAway = false
@@ -110,6 +112,7 @@ final class BackupWholeTests: XCTestCase {
                     nas.has.insert(sha)
                 }
                 (nas.open[send], nas.came[send]) = (nil, nil)
+                if nas.checksSlowly { return (200, #"{"left": 0, "done": false}"#) }
                 if nas.losesLastAnswer {
                     nas.losesLastAnswer = false
                     return nil
@@ -274,7 +277,6 @@ final class BackupWholeTests: XCTestCase {
         XCTAssertEqual(Told.nas.value.questions[before...].flatMap(\.photos), [], "it isn't asked about what's on the list")
     }
 
-    /// Until it has said, the iPhone assumes how big a piece is.
     func testPiecesAreAsBigAsTheNASWantsThem() async {
         phone.photos.value = ["A/L0/001": Fake(files: Self.live)]
         let backup = start()
@@ -286,7 +288,7 @@ final class BackupWholeTests: XCTestCase {
         phone.read.value = []
         backup.look()
         await wait(backup) { _ in isAllThere && backup.status == .upToDate }
-        XCTAssertEqual(phone.read.value, ["B/L0/001 photo"], "and then it knows")
+        XCTAssertEqual(phone.read.value, ["B/L0/001 photo"])
     }
 
     func testWhatTheNASHasIsntSent() async {
@@ -337,6 +339,47 @@ final class BackupWholeTests: XCTestCase {
         await wait(again) { $0 == .upToDate }
         XCTAssertEqual(Set(Told.nas.value.puts).intersection(second), [])
         XCTAssertTrue(isAllThere)
+    }
+
+    /// The NAS was updated meanwhile, and wants them in another size.
+    func testAPhotoCutToAnotherSizeIsCutAgain() async {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(4500, 1)])]
+        Told.nas.value.takes = 2
+        let backup = start()
+        await wait(backup) { if case .away = $0 { true } else { false } }
+        Told.nas.value.open = [:]
+        Told.nas.value.came = [:]
+        (Told.nas.value.piece, Told.nas.value.isAway, Told.nas.value.takes, Told.nas.value.puts) = (700, false, .max, [])
+        await lookAgain(backup)
+        XCTAssertTrue(isAllThere)
+        XCTAssertEqual(Set(Told.nas.value.puts), Set((0..<7).map { "photo/\($0)" }))
+        XCTAssertEqual(left, [])
+    }
+
+    /// 409 is also what it says when iOS sends one piece twice. None of that is about the photo, nor a reason to stop.
+    func testPiecesTurnedAwayAreNoFaultOfThePhotos() async {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)]), "B/L0/001": Fake(files: [.photo: Self.some(900, 2)])]
+        Told.nas.value.refuses = [(409, "That piece is being sent a second time, so this one was left"), (404, "Nobody is waiting for that. Ask again what's missing"),
+                                  (409, "The photo it belongs to was moved or changed meanwhile. Ask again what's missing"), (409, "That piece is being sent a second time, so this one was left")]
+        let backup = start()
+        await wait(backup) { if case .missed = $0 { true } else if case .stopped = $0 { true } else { $0 == .upToDate } }
+        XCTAssertEqual(backup.status, .upToDate)
+        XCTAssertTrue(isAllThere)
+        XCTAssertEqual(backup.failures, [])
+    }
+
+    /// All of it has arrived, and that isn't enough: a wrong one has to come again.
+    func testOneThatIsStillBeingCheckedIsntDone() async {
+        phone.photos.value = ["A/L0/001": Fake(files: [.photo: Self.some(900, 1)])]
+        Told.nas.value.checksSlowly = true
+        let backup = start()
+        await wait(backup) { $0 == .comparing(left: 1) }
+        XCTAssertEqual(lines, [])
+        Told.nas.value.says = ["A/L0/001": ("later", "", 1)]
+        await wait(backup) { $0 == .upToDate }
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(Told.nas.value.puts, ["photo/0"])
+        XCTAssertEqual(left, [])
     }
 
     func testAnAnswerThatGotLostStoresNothingTwice() async {
@@ -689,6 +732,33 @@ final class BackupWholeTests: XCTestCase {
         XCTAssertEqual(try file(thousand), "296af03c2e83644c55051e7db7274489964e4cbb")
     }
 
+    /// The values the NAS's own tests go by, on both sides of the size where samples begin.
+    func testBothHashesOfTheSameFilesAsOnTheNAS() throws {
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        // Byte i is (i * 31 + i / 65536) % 251: the same 251 bytes over and over, begun elsewhere in every 64 KB
+        let row = Data((0..<65536 + 251).map { UInt8($0 * 31 % 251) })
+        for (size, hash, sha256) in [
+            (0, "5986a7c7ba2f2785346f974320032cb3bc6e1860", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (3, "e181f70c54ee096f104e3d8ced5e1d060a8518c0", "94e1c77d23e949c5fe5b5309709054b595ae0ddd29b86b0b4f89ba8a7de870fe"),
+            (1000, "b0e4382286be80ceaae96fade9816656cf594dfa", "f3f55c45264850b8475533289ff43ab81fa1eb3bf781267db645e1ce0c193379"),
+            (67_108_864, "efefb5d7713aa8e39192e930241659dfc23d4be5", "4d26983e4820cae390072245a6c55461cb6b9da846c6580bf0e633eae5ff02ca"),
+            (67_108_865, "41202521b98044b6d98f8e0e25f16a9381c248fe", "154e0694b0c9a2ef95b341cac8b8b78c457e8d75cd44007149b7dbb5c00ed272"),
+            (70_000_000, "f3615dc230e8d520cd32fe34e3b712b1a31e1e16", "44014eaa1033ef60ead4baa17a33e44c6b9f80286d391ee521652635fe448080"),
+        ] {
+            let cutter = BackupCutter(.video, name: "a.mov", into: copies, piece: 8 << 20)
+            for block in 0..<(size + 65535) / 65536 {
+                let first = UInt8((block * 65536 * 31 + block) % 251)
+                let from = try XCTUnwrap(row.firstIndex(of: first))
+                try cutter.take(row[from..<from + min(65536, size - block * 65536)])
+            }
+            let part = try cutter.finish()
+            XCTAssertEqual(part.size, Int64(size))
+            XCTAssertEqual(part.hash, hash, "\(size)")
+            XCTAssertEqual(part.sha256, sha256, "\(size)")
+            for file in left { try FileManager.default.removeItem(at: copies.appendingPathComponent(file)) }
+        }
+    }
+
     /// Through the pieces it's cut into, at the size where the NAS begins to go by samples.
     func testABigFileIsCutAndKnown() throws {
         try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
@@ -705,8 +775,6 @@ final class BackupWholeTests: XCTestCase {
         var part = try cut(64 << 20)
         XCTAssertEqual(part.hash, "dbc392a890f0d1f666269b17b0bcac586cfc73bb")
         XCTAssertEqual(part.sha256, "98dc891b284e4d84ac25b0c0a24fdbe39a7f0dbd643ad5e8aa06e02fc6258254")
-        part = try cut(64 << 20 + 1)
-        XCTAssertEqual(part.size, 64 << 20 + 1)
         part = try cut((64 << 20) + 1)
         XCTAssertEqual(part.hash, "0f6493aec2525d7931458f40ce6a8d8b625b3b2a", "by three samples")
         XCTAssertEqual(part.sha256, "113352d294fcac5a297615d7125b46d2c6bfd15e44bf39558f5bb2ad092a2b28")
