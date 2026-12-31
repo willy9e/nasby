@@ -12,7 +12,7 @@ struct OnAMacTests {
         // Said to be meant half as large, as a photo off a sharp screen is, or as large as it is, or much smaller:
         // whichever screen this Mac has, one of them isn't what that screen would say
         let dots = try #require(paper.makeImage())
-        for scale in [1.0, 2, 4] {
+        for scale: CGFloat in [1, 2, 4] {
             #expect(NSImage(cgImage: dots, size: NSSize(width: 300 / scale, height: 200 / scale)).scale == scale)
         }
         let picture = NSImage(cgImage: dots, size: NSSize(width: 150, height: 100))
