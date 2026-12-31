@@ -3,6 +3,7 @@ not-best of similar photos, big videos you haven't touched in years, installers,
 junk files. You tick what to clear; it goes to the Trash (nothing is deleted outright), where it
 waits for TRASH_DAYS days in case you want it back.
 """
+from functools import partial
 from typing import Any, NamedTuple
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -55,13 +56,13 @@ def _extra_copies(conn, hashes: list[str], never: tuple[str, ...], damaged: bool
     """Of the files with each of these checksums, all but the one that's kept: the oldest-named copy (shortest
     path, then first seen). A file the bit-rot check found damaged is neither, unless those are to be counted too."""
     from . import sensitive
-    from .routes.duplicates import undamaged
+    from .routes.duplicates import own_twins, undamaged
     if not hashes:
         return []
     return conn.execute(f"""SELECT {COLS} FROM (
               SELECT *, row_number() OVER (PARTITION BY hash ORDER BY length(path), id) AS n, count(*) OVER (PARTITION BY hash) AS c
-              FROM items WHERE hash = ANY(%s) AND size > 0 AND {_not_trash()}{similar._excluded_sql(never)}{"" if damaged else undamaged()}) d
-              WHERE c > 1 AND n > 1{sensitive.sql()} ORDER BY size DESC""", (hashes,)).fetchall()
+              FROM items WHERE hash = ANY(%s) AND size > 0 AND {_not_trash()}{similar._excluded_sql(never)}{"" if damaged else undamaged()} AND id <> ALL(%s::bigint[])) d
+              WHERE c > 1 AND n > 1{sensitive.sql()} ORDER BY size DESC""", (hashes, own_twins(conn, hashes))).fetchall()
 
 
 def _copies_and_alike(conn, how: How, limit: int | None = 200) -> tuple[list[Any], list[dict[str, Any]]]:
@@ -198,7 +199,11 @@ def trash(request: Request, body: dict = Body(...)):
                     twins = [k for k in twins if k["id"] not in bad]
                 stay = twins or stay
             try:
-                if stay:
+                if stay and not any(r["hash"] and k["hash"] == r["hash"] for k in stay):      # for a better shot: the photo goes whole, with its RAW and its edit
+                    more, stayed = files.goes_whole(c, i, partial(aside.move, r, stay))
+                    freed += more
+                    errors += stayed
+                elif stay:
                     aside.move(r, stay)
                 elif i in alone:
                     aside.move_alone(r, [k for k in same.get(r["hash"], []) if k["id"] not in asked])

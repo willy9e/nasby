@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import StreamingResponse
 
 from nasby import accounts, config, db, faces, organize, pictures, reading, scanner, sensitive, times
-from nasby.routes.common import _live_pairs, _taken_sql
+from nasby.routes.common import _as_one, _taken_sql
 from nasby.routes.search import _reads_on
 
 from . import ollama
@@ -210,23 +210,25 @@ def find_photos(c, ask, folder=None):
         rows = c.execute(f"""SELECT i.id, i.name, i.path, i.kind, i.sensitive FROM items i WHERE i.kind = '{k}'
                              AND i.id IN (SELECT item_id FROM faces WHERE person_id = ANY(%s) AND NOT rejected){where} {sc}
                              ORDER BY {_taken_sql("i.")} DESC NULLS LAST, i.id DESC LIMIT {MOST_PHOTOS}""", [who, *args, *sp]).fetchall()
+        found, rows = len(rows), _as_one(c, rows)
         if rows:
-            return rows, f"{_so_many(rows, kind)} of {what}{there}, newest first."
+            return rows, f"{_so_many(rows, kind, found)} of {what}{there}, newest first."
     if not config.PICTURE_SEARCH or not pictures.ready():
         own = "Turn it on at the top of the Photos page" if accounts.runs_it() else "The owner of this NAS can turn it on from the Photos page"
         return [], f"I can't look for things in {kind} yet: search by what's in the picture is off. {own}, then ask again."
     rows = pictures.search(c, what, MOST_PHOTOS, kind, where, args)
+    found, rows = len(rows), _as_one(c, rows)
     left = pictures.state(c)["left"] or 0
     todo = f" Nasby is still learning what's in your photos ({left:,} to go), so there may be more later." if left else ""
     if not rows:
         return [], f"No {kind}{there} look like “{what}”.{todo}"
-    return rows, (f"{_so_many(rows, kind)}{there} that look{'s' if len(rows) == 1 else ''} like “{what}”, best matches first. "
+    return rows, (f"{_so_many(rows, kind, found)}{there} that look{'s' if len(rows) == 1 else ''} like “{what}”, best matches first. "
                   f"They're picked by how they look, so a few may be wrong.{todo}")
 
 
-def _so_many(rows, kind):
+def _so_many(rows, kind, found):
     n = len(rows)
-    return f"{'The first ' if n == MOST_PHOTOS else ''}{n} {kind[:-1] if n == 1 else kind}"
+    return f"{'The first ' if found == MOST_PHOTOS else ''}{n} {kind[:-1] if n == 1 else kind}"
 
 
 def excerpt(text, q, size=1800):
@@ -282,8 +284,8 @@ def ask(body: dict = Body(...)):
                     pics, said = find_photos(c, wanted, folder)
                     if pics:
                         # a Live Photo is marked and plays its few seconds here too, as in Photos
-                        yield json.dumps({"photos": [{k: r[k] for k in ("id", "name", "kind", "sensitive", "live_id") if k in r}
-                                                     for r in _live_pairs(c, pics)]}) + "\n"
+                        yield json.dumps({"photos": [{k: r[k] for k in ("id", "name", "kind", "sensitive", "live_id", "edit_id", "edit_live_id") if k in r}
+                                                     for r in pics]}) + "\n"
                     yield json.dumps({"t": said}) + "\n"
                     yield json.dumps({"done": True}) + "\n"
                     return

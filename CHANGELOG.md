@@ -5,6 +5,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.48.0 - 2026-12-31
+
+### New
+- For the phone apps' photo backup: Nasby says by content which photos are missing, takes big videos in pieces that go on where they stopped, and shows a photo only when all of it has arrived: the photo, its Live Photo clip, its RAW and its edit. What was copied to the NAS another way isn't sent again. The apps start using it with their next version.
+
+### Changed
+- A photo that lies on the NAS as several files is one photo: in Photos, albums, People, the map and similar photos you see it once, as you edited it, and its original, RAW and Live Photo motion are in its details. Moving, renaming, archiving or deleting it, putting it back and marking it sensitive take all of them along. Browse goes on listing every file.
+
 ## 0.47.0 - 2026-12-31
 
 ### New

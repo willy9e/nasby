@@ -29,7 +29,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
 
 from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks
-from .routes.common import _id, _ids
+from .routes.common import _id, _ids, _Parts, part_name, photo_name
 
 router = APIRouter()
 log = logging.getLogger("nasby.files")
@@ -475,18 +475,52 @@ def _renamed(conn, rel: str, to: str, gone: str, **more: Any) -> str:
 
 
 def _clips(conn, ids: list[int]) -> dict[int, int]:
-    """The clips of the Live Photos among these files that aren't named themselves, each by its id, with its photo's. Photos shows
-    the two as one and names only the photo, so what's done to that is done to the clip too. One that a second photo beside it
-    plays as well (a JPEG made of the HEIC) stays with that one."""
-    from .routes.common import LIVE_STILL, _live_pairs
-    clips: dict[int, int] = {}
-    for r in _live_pairs(conn, conn.execute("SELECT id, path, sensitive FROM items WHERE id = ANY(%s)", (ids,)).fetchall()):
-        stem = os.path.splitext(r["path"])[0]
-        if r.get("live_id") is not None and r["live_id"] not in ids and not conn.execute(
-                "SELECT 1 FROM items WHERE path = ANY(%s) AND NOT id = ANY(%s) LIMIT 1",
-                ([stem + e for low in LIVE_STILL for e in (low, low.upper())], ids)).fetchone():
-            clips[r["live_id"]] = r["id"]
+    """The parts of the photos among these files (a Live Photo's clip, a RAW, an edit: routes/common.py) that aren't named
+    themselves, each by its id, with its photo's. Photos shows them as one and names only the photo, so what's done to that is
+    done to its parts too. One that a second photo beside it has as well (a JPEG made of the HEIC) stays with that one."""
+    rows = conn.execute("SELECT id, path, sensitive FROM items WHERE id = ANY(%s)", (ids,)).fetchall()
+    parts, clips = _Parts(conn, rows), dict[int, int]()
+    for r in rows:
+        its = [i for _, i in parts.of(r["path"])]
+        for i in its:
+            if i not in ids and not any(f["part"] == i and f["photo"] not in ids and f["photo"] not in its for f in parts.found):
+                clips.setdefault(i, r["id"])
     return clips
+
+
+def _batch(what: str) -> str:
+    """For moves that are one in History, with one Undo for all of them."""
+    return f"{what}-{datetime.now():%Y%m%d-%H%M%S}-{os.urandom(3).hex()}"
+
+
+def goes_whole(conn, item_id: int, go: Callable[[str | None], Any]) -> tuple[int, list[str]]:
+    """Move a photo to the Trash with its parts: `go` moves the photo itself, with the batch they share. By that they're put back
+    together too (restore). How many bytes went with it, and what couldn't."""
+    clips = _clips(conn, [item_id])
+    batch, size, errors = _batch("trash") if clips else None, 0, list[str]()
+    go(batch)
+    for r in conn.execute("SELECT id, path, size FROM items WHERE id = ANY(%s) ORDER BY array_position(%s::bigint[], id)", (list(clips), list(clips))).fetchall():
+        try:
+            organize.quarantine(conn, r["id"], batch=batch)
+            size += r["size"] or 0
+        except organize.Gone:
+            pass
+        except (organize.MoveError, OSError) as e:
+            errors.append(f"{posixpath.basename(r['path'])}, which belongs to it, stayed: {getattr(e, 'strerror', None) or e}")
+    return size, errors
+
+
+def _went_with(c, rel: str) -> list[tuple[str, str]]:
+    """The other files of a photo that went into the Trash with it and are still there: where each lies, and where it was. Asked
+    of the photo, that is: the RAW alone comes back alone."""
+    m = c.execute("""SELECT id, batch FROM moves m WHERE to_path = ANY(%s) AND batch LIKE 'trash-%%'
+                     AND id = (SELECT max(id) FROM moves WHERE to_path = m.to_path) AND id = (SELECT min(id) FROM moves WHERE batch = m.batch)""",
+                  (organize._text([rel]),)).fetchone()
+    if not m:
+        return []
+    return [(r["to_path"], r["from_path"]) for r in c.execute(
+        """SELECT to_path, from_path FROM moves m WHERE batch = %s AND id > %s AND undone_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM moves n WHERE n.id > m.id AND (n.to_path = m.to_path OR n.from_path = m.to_path)) ORDER BY id""", (m["batch"], m["id"]))]
 
 
 @router.post("/api/fs/rename")
@@ -508,19 +542,25 @@ def rename(request: Request, body: dict = Body(...)):
             here, there = os.path.join(_root(), rel), os.path.join(_root(), dst)
             if os.path.exists(there) and not organize._respelled(here, there):          # to some disks plan.pdf is Plan.pdf already
                 raise HTTPException(409, "There's already something with that name here")
-            # Its clip is found by the name it has now, and its new one has to be free before either of them is touched
-            clip = c.execute("SELECT id, path FROM items WHERE id = ANY(%s)", (list(_clips(c, [it["id"]])),)).fetchone()
-            if clip and posixpath.splitext(name)[1].lower() not in livephoto.STILL:
-                clip = None
-            if clip:
-                was = os.path.join(_root(), clip["path"])
-                for new in (os.path.splitext(there)[0] + e for e in (posixpath.splitext(clip["path"])[1], ".mov", ".MOV", ".mp4", ".MP4")):
-                    if os.path.exists(new) and not organize._respelled(was, new):
+            # Its parts are found by the name it has now, and their new ones have to be free before any of them is touched
+            clips = c.execute("SELECT id, path FROM items WHERE id = ANY(%s) ORDER BY id", (list(_clips(c, [it["id"]])),)).fetchall()
+            ending = posixpath.splitext(name)[1].lower()
+            if ending not in (*livephoto.STILL, posixpath.splitext(rel)[1].lower()):
+                clips = []
+            edit = photo_name(rel)[1]
+            for clip in clips:
+                was, end = os.path.join(_root(), clip["path"]), posixpath.splitext(clip["path"])[1]
+                clip["edited"] = photo_name(clip["path"])[1] != edit        # beside the edit itself, renamed in Browse, its clip isn't one of an edit
+                for e in (end, ".mov", ".MOV", ".mp4", ".MP4") if end.lower() in livephoto.CLIP else (end,):
+                    new = part_name(os.path.splitext(there)[0], clip["edited"], e)
+                    if os.path.exists(new) and not any(organize._respelled(x, new) for x in (was, here)):
                         raise HTTPException(409, "There's already something with that name here")
                 _guard(c, clip["path"], missing=_no_such_file)
-            final = _renamed(c, rel, dst, "That file isn't there any more", item_id=it["id"])
-            if clip and (to := posixpath.splitext(final)[0] + posixpath.splitext(clip["path"])[1]) != clip["path"]:
-                _renamed(c, clip["path"], to, "That file isn't there any more", item_id=clip["id"])
+            batch = _batch("rename") if clips else None
+            final = _renamed(c, rel, dst, "That file isn't there any more", item_id=it["id"], batch=batch)
+            for clip in clips:
+                if (to := part_name(posixpath.splitext(final)[0], clip["edited"], posixpath.splitext(clip["path"])[1])) != clip["path"]:
+                    _renamed(c, clip["path"], to, "That file isn't there any more", item_id=clip["id"], batch=batch)
         else:
             rel, full = _abs(body.get("path"))
             if not rel:
@@ -557,8 +597,6 @@ def move(request: Request, body: dict = Body(...)):
     to, to_full = _abs(body.get("to"))
     ids = _ids(body, "item_ids")
     folders = [str(f) for f in (body.get("folders") or [])][:200]
-    # Files moved with one press are one row in History, with one Undo for all of them: like what Rename and Ask do in one go
-    batch = f"move-{datetime.now():%Y%m%d-%H%M%S}-{os.urandom(3).hex()}" if len(ids) > 1 else None
     done, missing, errors = 0, 0, []
     gone: list[str] = []
     refused: HTTPException | None = None
@@ -574,15 +612,17 @@ def move(request: Request, body: dict = Body(...)):
         if not os.path.isdir(to_full):
             raise HTTPException(400, "Move into an existing folder")
         seen, kept = accounts.sight(c), sensitive.made_to_hide(c)
-        # The two halves of a Live Photo stay together, also where only one of their names is taken: the endings of each one's
-        # halves that are moved, by the path without them, and what the first of them is called now
-        halves: dict[str, list[str]] = {}
+        # A photo's files stay together, also where only one of their names is taken: those of each photo that are moved, by the
+        # photo's name, and what that is called now
+        halves: dict[str, list[tuple[bool, str]]] = {}
         landed: dict[str, str] = {}
-        clips, went = _clips(c, ids), set[int]()        # a clip goes after its photo, and only if that did
+        clips, went = _clips(c, ids), set[int]()        # a part goes after its photo, and only if that did
+        # What's moved with one press is one row in History, with one Undo for all of it: like what Rename and Ask do in one go
+        batch = _batch("move") if len(ids) + len(clips) > 1 else None
         for r in c.execute("SELECT path, sensitive FROM items WHERE id = ANY(%s)", ([*ids, *clips],)).fetchall():
-            stem, end = posixpath.splitext(r["path"])
-            if livephoto.is_half(end) and seen(r["path"]) and not (kept and r["sensitive"]):
-                halves.setdefault(stem, []).append(end)
+            if livephoto.is_part(r["path"]) and seen(r["path"]) and not (kept and r["sensitive"]):
+                photo, edited = photo_name(r["path"])
+                halves.setdefault(photo, []).append((edited, posixpath.splitext(r["path"])[1]))
         for i in [*ids, *clips]:
             if i in clips and clips[i] not in went:
                 continue
@@ -601,13 +641,13 @@ def move(request: Request, body: dict = Body(...)):
                 _not_ours(dest)
                 _no_lock_left(c, dest)
                 _stays_listed(c, to)
-                stem, end = posixpath.splitext(rel)
-                both = halves.get(stem, []) if livephoto.is_half(end) else []
+                (photo, edited), end = photo_name(rel), posixpath.splitext(rel)[1]
+                both = halves.get(photo, []) if livephoto.is_part(rel) else []
                 if both:
-                    dest = landed[stem] + end if stem in landed else livephoto.place(rel, dest, [e for e in both if e != end])
+                    dest = part_name(landed[photo], edited, end) if photo in landed else livephoto.place(rel, dest, [x for x in both if x != (edited, end)])
                 dest = organize.move(c, rel, dest, item_id=i, batch=batch)
                 if both:
-                    landed[stem] = posixpath.splitext(dest)[0]
+                    landed.setdefault(photo, photo_name(dest)[0])
                 went.add(i)
                 done += i not in clips                  # counted with its photo: it's one picture to whoever asked
             except (HTTPException, organize.MoveError, OSError) as e:
@@ -668,6 +708,7 @@ def to_trash(request: Request, body: dict = Body(...)):
     with db.connect() as c:
         seen, kept = accounts.sight(c), sensitive.made_to_hide(c)
         clips, went = _clips(c, ids), set[int]()        # as in move
+        batches = {photo: _batch("trash") for photo in set(clips.values())}        # each photo's files go as one (goes_whole)
         for i in [*ids, *clips]:
             if i in clips and clips[i] not in went:
                 continue
@@ -679,7 +720,7 @@ def to_trash(request: Request, body: dict = Body(...)):
                 rel, _ = _abs(it["path"])
                 _guard(c, rel)
                 accounts.need("delete", rel)
-                organize.quarantine(c, i)
+                organize.quarantine(c, i, batch=batches.get(clips.get(i, i)))
                 went.add(i)
                 done += i not in clips
             except (HTTPException, organize.MoveError, OSError) as e:
@@ -1155,6 +1196,11 @@ def _back_to(c, rel: str) -> str:
     return livephoto.place(rel, was) if livephoto.is_half(was) and os.path.isfile(os.path.join(_root(), rel)) else was
 
 
+def _beside(was: str, now: str, part: str) -> str:
+    """Where a part of a photo goes that was put back: beside it, by the name the photo has there. The two were at `was` and `part`."""
+    return part_name(photo_name(now)[0], photo_name(part)[1] != photo_name(was)[1], posixpath.splitext(part)[1])
+
+
 def _was_seen(rel: str) -> None:
     """Refuse something in the Trash that this account couldn't see where it was, or is made to hide as sensitive: for it,
     it isn't there, as it isn't in the list it gets either (trash_newest). The same for a folder that holds such a thing:
@@ -1238,13 +1284,21 @@ def restore(request: Request, body: dict = Body(...)):
     others: it's named in "errors", as a move's are. Only when none could be is the answer the first one's error."""
     paths = _meant([str(p) for p in (body.get("paths") or [])][:2000])
     back: list[str] = []
+    every: list[str] = []                   # with what came along
     errors: list[str] = []
     first: HTTPException | OSError | None = None
     turn: dict[str, int] = {}               # of a Live Photo the clip comes right after its photo
     for p in paths:
         turn.setdefault(posixpath.splitext(p)[0], len(turn))
     with db.connect() as c:
-        for p in sorted(paths, key=lambda p: (turn[posixpath.splitext(p)[0]], p.lower().endswith(livephoto.CLIP))):
+        # A photo's other files come back with it, also when only the photo is named, and each beside it under its name
+        order = sorted(paths, key=lambda p: (turn[posixpath.splitext(p)[0]], p.lower().endswith(livephoto.CLIP)))
+        its = {part: (p, was) for p in order for part, was in _went_with(c, p)}         # where its photo lies, and where it was itself
+        order = [p for p in order if p not in its] + list(its)
+        landed: dict[str, tuple[str, str]] = {}     # of a photo that's back: where it was, and where it is
+        for p in order:
+            if p in its and p not in paths and its[p][0] not in landed:
+                continue
             try:
                 if named := organize.safe_rel(p, exact=True):
                     organize.wait_for_rename(c, _was_in(c, named))
@@ -1254,8 +1308,16 @@ def restore(request: Request, body: dict = Body(...)):
                         raise HTTPException(409, NOT_TEXT)
                     # Where it was is asked in its turn, and again after a wait, as is whether it's still in there: what went
                     # first may have been this very thing, put back, and something else at its place in here by now
-                    back.append(organize.move(c, rel, partial(_back_to, c, rel), "restored", check=partial(_goes_back, c, rel)))
+                    was = _was_in(c, rel)
+                    now = organize.move(c, rel, partial(_beside, *landed[its[p][0]], its[p][1]) if p in its and its[p][0] in landed else partial(_back_to, c, rel),
+                                        "restored", check=partial(_goes_back, c, rel))
+                    landed[p] = was, now
+                    every.append(now)
+                    if p in paths:
+                        back.append(now)
             except (HTTPException, organize.MoveError, OSError) as e:
+                if p not in paths and (isinstance(e, organize.Gone) or getattr(e, "status_code", 0) == 404):
+                    continue                            # it isn't there, or not for this account, which didn't ask for it
                 if isinstance(e, organize.MoveError):
                     e = HTTPException(404, NOT_IN_TRASH) if isinstance(e, organize.Gone) else HTTPException(*TAKEN) if isinstance(e, organize.Taken) \
                         else e.__cause__ if isinstance(e.__cause__, OSError) else HTTPException(409, str(e))
@@ -1266,7 +1328,7 @@ def restore(request: Request, body: dict = Body(...)):
             # and that's looked up once for them all
             from . import storage
             until, sorter = time.monotonic() + WAIT, appfiles.Sorter(d["name"] for d in storage.configured(c))
-            for now in back:
+            for now in every:
                 if time.monotonic() < until:
                     organize.put_back(c, now, until, sorter)
             _rescan(c)
@@ -1468,10 +1530,11 @@ def clear_unfinished(conn) -> int:
     written under. No list has it, and it would take up room for good. So it goes into the Trash, by a name that says what it
     is: somebody may want to see what's there of it, and it's deleted in its time like anything else in there. Not a copy that
     a note speaks of: that's cleared once its move is settled (organize.recover)."""
-    from . import changes
+    from . import changes, photo_backup
     if changes.held(conn):
         return 0
-    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)}
+    # (a phone's photo waits for the rest of it for longer: photo_backup.clear)
+    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)} | photo_backup.waiting(conn)
     for rel in organize._text(scanner.unfinished(conn)):
         full = os.path.join(_root(), rel)
         try:
@@ -1499,15 +1562,19 @@ def clear_unfinished(conn) -> int:
 def _settle_moves() -> None:
     """Finish what a crash or a power cut stopped in the middle: the moves (organize.recover), and then what was known about
     files that are out of the Trash since."""
+    from . import photo_backup
     try:
         with db.connect() as c:
             organize.recover(c)
+            photo_backup.settle(c)
         _finish()
     except Exception as e:
         log.warning("couldn't look for unfinished moves: %s", e)
 
 
 def start(every=3600):
+    from . import photo_backup
+
     def loop():
         time.sleep(5)
         _settle_moves()                                 # cut short by what made Nasby restart
@@ -1518,6 +1585,7 @@ def start(every=3600):
                 with db.connect() as c:
                     config.refresh(c)
                     empty_old(c)
+                    photo_backup.clear(c)
                     clear_unfinished(c)
             except Exception:
                 pass

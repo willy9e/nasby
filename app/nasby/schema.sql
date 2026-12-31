@@ -988,6 +988,17 @@ CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS ti
 SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
 CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');
 
+-- Of which photo a file is one, by its name: the path without its ending, of the photo that it's the clip, the RAW or the edit of. An
+-- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. What with
+-- that name does belong to the photo is told in one place (routes/common.py: _belong, and photo_name for a file not listed yet).
+-- To change what this answers, give its index a new name too: it holds what this said when a file was written. The index is in the
+-- order of the letters' codes, COLLATE "C", and has to be asked so: finding some thousands of photos in it takes a third of the time.
+CREATE OR REPLACE FUNCTION photo_name(path text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT CASE WHEN $1 LIKE '%IMG\_E%' OR $1 LIKE '%-edited%'
+            THEN regexp_replace(regexp_replace(regexp_replace($1, '\.[^./]*$', ''), '(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)$', '\1IMG_\2'), '-edited((?: \([0-9]+\))?)$', '\1')
+            ELSE regexp_replace($1, '\.[^./]*$', '') END $$;
+CREATE INDEX IF NOT EXISTS items_photo_name_idx ON items (photo_name(path) COLLATE "C") WHERE kind IN ('image', 'video');
+
 -- ---- favorites and the archive of Photos, each account's own (marks.py) ----
 CREATE TABLE IF NOT EXISTS photo_marks (
     item_id     BIGINT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -998,3 +1009,56 @@ CREATE TABLE IF NOT EXISTS photo_marks (
     PRIMARY KEY (item_id, who)
 );
 CREATE INDEX IF NOT EXISTS photo_marks_who_idx ON photo_marks (who, item_id);
+
+-- ---- a phone's photo backup (photo_backup.py) ----
+-- A photo that's on its way here, or came: its parts wait under hidden names until all are there. No row here points to a file's
+-- row, nor does one there to these: an older version knows nothing of them, and needn't
+CREATE TABLE IF NOT EXISTS photo_sends (
+    id        TEXT PRIMARY KEY,                 -- a random one, in the address its pieces go to
+    who       TEXT NOT NULL,                    -- owner | user:<id>
+    device    TEXT NOT NULL,
+    photo     TEXT NOT NULL,                    -- the phone's own id for it
+    root      TEXT NOT NULL,                    -- the backup folder
+    folder    TEXT NOT NULL,                    -- where this photo goes: in there, or beside the photo that's there already
+    name      TEXT NOT NULL,                    -- its name without the ending, before any number
+    main_id   BIGINT,                           -- the photo that these parts go beside, when that one is there already
+    taken     TIMESTAMPTZ,
+    state     TEXT NOT NULL DEFAULT 'open',     -- open, placing (the names are chosen, and being given), done
+    tries     INTEGER NOT NULL DEFAULT 0,       -- how often what had arrived wasn't what the phone had said
+    path      TEXT,                             -- done: where the photo is, and its files in the index, the photo first
+    items     BIGINT[] NOT NULL DEFAULT '{}',
+    at        TIMESTAMPTZ NOT NULL DEFAULT now()        -- when the last piece came
+);
+CREATE INDEX IF NOT EXISTS photo_sends_photo_idx ON photo_sends (who, device, photo);
+CREATE INDEX IF NOT EXISTS photo_sends_state_idx ON photo_sends (state, at) WHERE state <> 'done';
+CREATE TABLE IF NOT EXISTS photo_send_parts (
+    send      TEXT NOT NULL REFERENCES photo_sends(id) ON DELETE CASCADE,
+    kind      TEXT NOT NULL,                    -- photo, video, motion, raw, edit, edit_motion
+    ending    TEXT NOT NULL,                    -- ".HEIC"
+    size      BIGINT NOT NULL,
+    hash      TEXT NOT NULL,                    -- as the index has it (extract.file_hash)
+    sha256    TEXT NOT NULL,
+    tmp       TEXT,                             -- the hidden file it waits in
+    got       INTEGER[] NOT NULL DEFAULT '{}',  -- the pieces that are written
+    checked   BOOLEAN NOT NULL DEFAULT false,   -- all of it is there, and it's what the phone said
+    path      TEXT,                             -- the name it gets, or has
+    replaces  BIGINT,                           -- the earlier edit that this one goes over
+    item_id   BIGINT,
+    mtime     TIMESTAMPTZ,
+    PRIMARY KEY (send, kind)
+);
+CREATE INDEX IF NOT EXISTS photo_send_parts_hash_idx ON photo_send_parts (hash) WHERE path IS NOT NULL;
+-- The SHA-256 of files that a phone asked about, as long as they have this size and date. '' for one that couldn't be read
+CREATE TABLE IF NOT EXISTS photo_sums (
+    item_id   BIGINT PRIMARY KEY,
+    size      BIGINT NOT NULL,
+    mtime     TIMESTAMPTZ NOT NULL,
+    sha256    TEXT NOT NULL
+);
+-- The folders that an account's photos were sent to: one that's gone or empty since isn't filled again without being asked for
+CREATE TABLE IF NOT EXISTS photo_backup_folders (
+    who       TEXT NOT NULL,
+    folder    TEXT NOT NULL,
+    at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (who, folder)
+);

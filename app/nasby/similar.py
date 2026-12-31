@@ -9,12 +9,13 @@ Nothing is removed unless you choose to; the others go to the Trash, where they 
 If Immich shows these photos from the NAS, it drops the ones moved to the Trash on its next scan."""
 import math
 import os
+from functools import partial
 from typing import Any, Collection, Sequence
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from . import accounts, activity, config, db, organize, tasks
-from .routes.common import _camera_sql, _id, _ids, _live_pairs
+from . import accounts, activity, config, db, files, organize, tasks
+from .routes.common import _camera_sql, _id, _ids, _live_halves, _live_pairs
 
 router = APIRouter()
 WINDOW = 10 * 60          # seconds
@@ -114,13 +115,15 @@ def groups(conn, limit: int | None = 200, strict: str = "normal", exclude: Seque
     """The groups of photos that are alike, the most space to save first, and how many there are. A photo the bit-rot
     check found damaged is in none: it was looked at before that, and could be the one that's called the best.
     `without`: photos (by id) that aren't looked at. Nor are those the account that asks may not see: its groups, the
-    best of each and the count are made of its own photos, as if the others weren't on the NAS."""
+    best of each and the count are made of its own photos, as if the others weren't on the NAS. Nor is what's only a part of
+    a photo, its edit: that's the same photo, and offered against it the original would go."""
     from .routes.duplicates import undamaged
     rows = conn.execute(rf"""SELECT id, path, name, phash, sharp, px, size, hash, coalesce(sensitive, false) AS sensitive,
                                   extract(epoch FROM coalesce(({_camera_sql()})::timestamp AT TIME ZONE 'UTC', mtime, now())) AS t
                            FROM items WHERE kind = 'image' AND phash IS NOT NULL AND phash <> 0 AND sharp >= 0
                              AND path NOT LIKE '\_to\_delete/%%'""" + _hide() + undamaged() + _excluded_sql(exclude) + " ORDER BY t", ()).fetchall()
-    rows = [r for r in accounts.visible(rows) if r["id"] not in without]
+    parts = _live_halves(conn, rows)
+    rows = [r for r in accounts.visible(rows) if r["id"] not in without and r["id"] not in parts]
     max_bits = STRICT_BITS.get(strict) or MAX_BITS
     parent = {r["id"]: r["id"] for r in rows}
 
@@ -183,7 +186,7 @@ def similar(limit: int = Query(60, ge=1, le=500)):
                          op).fetchone()["n"]
         # A Live Photo plays its few seconds here too, as in Photos: they tell two takes apart. (Of the groups that
         # are sent only: clean-up reads all of them.)
-        _live_pairs(c, [ph for x in g for ph in x["photos"]])
+        _live_pairs(c, [ph for x in g for ph in x["photos"]], edits=True)
     return {"groups": g, "total": total, "still_checking": left}
 
 
@@ -222,8 +225,10 @@ def keep(request: Request, body: dict = Body(...)):
                 failed.append({"id": i, "error": why})
                 continue
             try:
-                aside.move(row, [k])
+                # With its parts: a RAW or an edit left behind would be a photo of its own
+                _, stayed = files.goes_whole(c, i, partial(aside.move, row, [k]))
                 n += 1
+                failed += [{"id": i, "error": why} for why in stayed]
             except (organize.MoveError, OSError) as e:      # OSError: no rights to it, a full disk, a drive that's gone
                 failed.append({"id": i, "error": getattr(e, "strerror", None) or str(e)})
     if n:

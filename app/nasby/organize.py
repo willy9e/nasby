@@ -2158,22 +2158,22 @@ def trash_place(conn, rel):
     return posixpath.join(place, posixpath.basename(rel))
 
 
-def trash(conn, rel, item_id=None, look=None, stays=None, ref=None, check=None):
+def trash(conn, rel, item_id=None, look=None, stays=None, ref=None, check=None, batch=None):
     """Move a file into the Trash, with a row in moves that says where it was. Undoable from History; never deletes.
     What's known about it waits there with it, and its row leaves the index: the scanner skips _to_delete, so it
     would drop out at the next scan. `look`, when given, is called with its new place before anything is recorded: a
     MoveError from it says why the file can't stay there, and it goes straight back. `stays` is the file that this one
-    goes for, a copy of it: should that turn out to be gone too when this was cut short, this one comes back. `check` and
-    `ref` are move's."""
-    return move(conn, rel, lambda: trash_place(conn, rel), "trash", check=check, look=look, item_id=item_id, target=stays, ref=ref)
+    goes for, a copy of it: should that turn out to be gone too when this was cut short, this one comes back. `check`,
+    `ref` and `batch` are move's."""
+    return move(conn, rel, lambda: trash_place(conn, rel), "trash", check=check, look=look, item_id=item_id, target=stays, ref=ref, batch=batch)
 
 
-def quarantine(conn, item_id, look=None, stays=None):
-    """Move an indexed file into the Trash."""
+def quarantine(conn, item_id, look=None, stays=None, batch=None):
+    """Move an indexed file into the Trash. `batch`: a photo's files share one, the photo first (files.goes_whole)."""
     it = conn.execute("SELECT id, path FROM items WHERE id=%s", (item_id,)).fetchone()
     if not it:
         raise MoveError("no such file")
-    return trash(conn, it["path"], it["id"], look, stays)
+    return trash(conn, it["path"], it["id"], look, stays, batch=batch)
 
 
 # A file in the Trash isn't in the index: nothing lists, finds or counts it. What Nasby knows about it waits in

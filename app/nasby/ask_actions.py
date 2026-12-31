@@ -19,6 +19,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from psycopg.types.json import Jsonb
 
 from . import accounts, activity, config, db, files, livephoto, locked, organize, scanner, sensitive, times
+from .routes.common import part_name, photo_name
 from .times import years_in  # noqa: F401  (an AI add-on from before Nasby read all times itself asks for it here)
 
 router = APIRouter()
@@ -351,19 +352,24 @@ def apply(request: Request, body: dict = Body(...)):
         batch = None
         if p["kind"] == "move":
             batch = "ask-" + datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
-            landed: dict[str, str] = {}         # where a Live Photo's photo went, its clip goes, without a look into both
-            for x in changes:
-                stem, end = posixpath.splitext(x["path"])
+            landed: dict[str, str] = {}         # where a photo went its other files go, without a look into them, also when they weren't asked for
+            named = {x["id"] for x in changes}
+            for x in changes + [{**r, "to": posixpath.join(target, r["name"])} for r in c.execute(
+                    "SELECT id, path, name FROM items WHERE id = ANY(%s)", (list(files._clips(c, list(named))),)).fetchall()]:
+                (photo, edited), end = photo_name(x["path"]), posixpath.splitext(x["path"])[1]
+                part = livephoto.is_part(x["path"])
+                if x["id"] not in named and photo not in landed:
+                    continue
                 try:
-                    to = landed[stem] + end if stem in landed and livephoto.is_half(end) else livephoto.place(x["path"], x["to"])
+                    to = part_name(landed[photo], edited, end) if part and photo in landed else livephoto.place(x["path"], x["to"])
                     final = organize.move(c, x["path"], to, item_id=x["id"], batch=batch)
                 except (organize.MoveError, OSError) as e:
                     errors.append(f"{x['path']}: {e}")
                     continue
-                if livephoto.is_half(end):
-                    landed[stem] = posixpath.splitext(final)[0]
+                if part:
+                    landed.setdefault(photo, photo_name(final)[0])
                 before.append({"id": x["id"], "path": final})
-                done += 1
+                done += x["id"] in named
         else:
             col = "tags" if p["kind"] == "tag" else "category"
             for x in changes:

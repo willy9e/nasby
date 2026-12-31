@@ -70,39 +70,38 @@ def _jpeg(path: str, ext: str) -> bytes | None:
         return None
 
 
-def _video(conn, path: str, marked: bool) -> int | None:
-    """The number of a Live Photo's video: the short one of the same name beside it, which plays from the photo
-    (routes/common._live_pairs) and is a file with a row of its own. It's the same scene with sound, so it's marked with
-    the photo: by 'photo', as sensitive_by has it then, and what came with the photo goes with it again. None for any
-    other file, and for a video marked sensitive beside a photo that isn't (`marked`): that one was marked by itself,
-    and stays as it is."""
-    from .routes.common import _live_pairs
-    return _live_pairs(conn, [{"path": path, "sensitive": marked}])[0].get("live_id")
+def _parts(conn, path: str, marked: bool) -> list[int]:
+    """The numbers of a photo's other files: a Live Photo's video, its RAW, its edit (routes/common.py). Each is a file with a row of
+    its own, but it's the same scene, and the video has its sound, so it's marked with the photo: by 'photo', as sensitive_by has
+    it then, and what came with the photo goes with it again. None for any other file, and not one marked sensitive beside a
+    photo that isn't (`marked`): that one was marked by itself, and stays as it is."""
+    from .routes.common import _part_ids
+    return _part_ids(conn, path, marked)
 
 
-def _photo_is_marked(conn, video: int, path: str) -> bool:
-    """Whether this is the video of a Live Photo that's marked sensitive (_video). `path` is its own or its photo's: they
-    go by one name. It can be the half of two, the HEIC and a JPEG made of it: then one of them marked will do."""
-    from .routes.common import LIVE_STILL, _live_pairs
-    stem = os.path.splitext(path)[0]
-    stills = conn.execute("SELECT path, sensitive FROM items WHERE path = ANY(%s) AND sensitive",
-                          ([stem + e for low in LIVE_STILL for e in (low, low.upper())],)).fetchall()
-    return any(r.get("live_id") == video for r in _live_pairs(conn, stills))
+def _photo_is_marked(conn, part: int, path: str) -> bool:
+    """Whether this is a part of a photo that's marked sensitive (_parts). `path` is its own or its photo's: they go by one
+    name. It can be of two, the HEIC and a JPEG made of it: then one of them marked will do."""
+    from .routes.common import THESE, _part_ids
+    marked = conn.execute(f"SELECT i.path FROM items i WHERE i.kind IN ('image', 'video') AND i.sensitive AND i.id <> %s AND {THESE}", (part, [path])).fetchall()
+    return any(part in _part_ids(conn, r["path"], True) for r in marked)
 
 
 def pass_on(conn) -> int:
-    """The short videos of the Live Photos that are marked get their photo's mark, where they have none: how many did. One that
-    was found only after its photo had been marked (a phone sends the photo first), or was put beside it later, had none. The
-    check gives it one when its turn comes (_look), but that takes the AI, and is off as Nasby comes: such a video stayed
+    """The parts of the photos that are marked (the short video of a Live Photo, a RAW, an edit) get their photo's mark, where they
+    have none: how many did. One that was found only after its photo had been marked (a phone sends the photo first), or was put
+    beside it later, had none. The check gives it one when its turn comes (_look), but that takes the AI, and is off as Nasby comes: such a video stayed
     in Browse and played, also for an account made to hide such pictures. So the worker does this by itself, every minute.
-    Not a video that somebody said something of by itself, and not a film beside its poster (_video)."""
-    from .routes.common import LIVE_STILL, _live_pairs
-    stills = conn.execute("SELECT path, sensitive FROM items WHERE sensitive AND lower(ext) = ANY(%s)", (list(LIVE_STILL),)).fetchall()
-    videos = [r["live_id"] for r in _live_pairs(conn, stills) if "live_id" in r]
-    if not videos:
+    Not a file that somebody said something of by itself, and not a film beside its poster (_parts)."""
+    from .routes.common import _belong
+    which = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE sensitive AND kind IN ('image', 'video')))"
+    found = conn.execute(f"SELECT b.part, b.photo, coalesce(i.sensitive, false) AS marked FROM ({_belong(which)}) b JOIN items i ON i.id = b.photo", ([], [])).fetchall()
+    parts = {r["part"] for r in found if r["marked"]}
+    parts |= {r["part"] for r in found if r["photo"] in parts}             # the edit's own video goes with it
+    if not parts:
         return 0
     return conn.execute("""UPDATE items SET sensitive = true, sensitive_by = 'photo'
-                           WHERE id = ANY(%s) AND sensitive IS NOT TRUE AND sensitive_by IS DISTINCT FROM 'you'""", (videos,)).rowcount
+                           WHERE id = ANY(%s) AND sensitive IS NOT TRUE AND sensitive_by IS DISTINCT FROM 'you'""", (list(parts),)).rowcount
 
 
 # What's still to be asked about: never looked at, or marked before another picture was saved over it. That one keeps
@@ -176,8 +175,8 @@ def _look(conn, r: dict[str, Any]) -> int | None:
     (it can't be read, or has gone elsewhere meanwhile), None when the AI couldn't do this one (_asked)."""
     from . import scanner
     tasks.note(r["path"])
-    # A Live Photo's video isn't asked about once its photo is marked: one frame of it can look harmless
-    if (r["ext"] or "").lower() in VIDEO_EXTS and _photo_is_marked(conn, r["id"], r["path"]):
+    # A part of a photo isn't asked about once the photo is marked: one frame of its video, or an edit, can look harmless
+    if _photo_is_marked(conn, r["id"], r["path"]):
         conn.execute("UPDATE items SET sensitive = true, sensitive_by = 'photo' WHERE id = %s AND sensitive_by IS DISTINCT FROM 'you'", (r["id"],))
         return 1
     full = os.path.join(config.DATA_ROOT, r["path"])
@@ -191,11 +190,11 @@ def _look(conn, r: dict[str, Any]) -> int | None:
     if flag is None:
         return None
     said = conn.execute("UPDATE items SET sensitive = %s, sensitive_by = 'ai' WHERE id = %s AND sensitive_by IS DISTINCT FROM 'you'", (flag, r["id"]))
-    video = _video(conn, r["path"], True) if (flag or r["sensitive"]) and said.rowcount else None
-    if video and flag:      # looked at before its photo, or not yet: it goes with the photo, unless somebody said otherwise
-        conn.execute("UPDATE items SET sensitive = true, sensitive_by = 'photo' WHERE id = %s AND sensitive_by IS DISTINCT FROM 'you'", (video,))
-    elif video and not _photo_is_marked(conn, video, r["path"]):       # its photo's mark went: now it's asked about itself
-        conn.execute("UPDATE items SET sensitive_by = 'changed' WHERE id = %s AND sensitive_by = 'photo'", (video,))
+    for part in _parts(conn, r["path"], True) if (flag or r["sensitive"]) and said.rowcount else []:
+        if flag:            # looked at before its photo, or not yet: it goes with the photo, unless somebody said otherwise
+            conn.execute("UPDATE items SET sensitive = true, sensitive_by = 'photo' WHERE id = %s AND sensitive_by IS DISTINCT FROM 'you'", (part,))
+        elif not _photo_is_marked(conn, part, r["path"]):       # its photo's mark went: now it's asked about itself
+            conn.execute("UPDATE items SET sensitive_by = 'changed' WHERE id = %s AND sensitive_by = 'photo'", (part,))
     return 1
 
 
@@ -420,17 +419,18 @@ def mark(item_id: int, request: Request, body: dict = Body(...)):
         accounts.need("organize", r["path"])
         if not on and not _may_unmark(c, r["sensitive"]):
             return {"ok": True, "sensitive": False}
-        # A Live Photo's video with it: only the still was marked, and its video stayed in Browse and in Search and
+        # Its parts with it: only the still of a Live Photo was marked, and its video stayed in Browse and in Search and
         # played, also for an account made to hide such pictures
-        video = _video(c, r["path"], on or bool(r["sensitive"]))
+        parts = _parts(c, r["path"], on or bool(r["sensitive"]))
         with c.transaction():
             c.execute("UPDATE items SET sensitive = %s, sensitive_by = 'you' WHERE id = %s", (on, item_id))
-            if video and on:
-                c.execute("UPDATE items SET sensitive = true, sensitive_by = 'photo' WHERE id = %s AND sensitive IS NOT TRUE", (video,))
-            elif video and not _photo_is_marked(c, video, r["path"]):       # not while it's another photo's too, which is still marked
-                # and not one that was marked by itself, before or since: that was said of the video
-                c.execute("""UPDATE items SET sensitive = false, sensitive_by = 'you'
-                             WHERE id = %s AND (sensitive IS NOT TRUE OR sensitive_by = 'photo')""", (video,))
+            for part in parts:
+                if on:
+                    c.execute("UPDATE items SET sensitive = true, sensitive_by = 'photo' WHERE id = %s AND sensitive IS NOT TRUE", (part,))
+                elif not _photo_is_marked(c, part, r["path"]):       # not while it's another photo's too, which is still marked
+                    # and not one that was marked by itself, before or since: that was said of this file
+                    c.execute("""UPDATE items SET sensitive = false, sensitive_by = 'you'
+                                 WHERE id = %s AND (sensitive IS NOT TRUE OR sensitive_by = 'photo')""", (part,))
     activity.log("settings", f"Marked {r['path']} as {'sensitive' if on else 'not sensitive'}", request)
     return {"ok": True, "sensitive": on}
 

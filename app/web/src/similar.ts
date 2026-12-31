@@ -1,12 +1,14 @@
 import type { ActEl, Actions, SimilarGroup } from "./types";
 import { $maybe, api, esc, fmtBytes, guard, need, toast } from "./dom";
 import { pref } from "./prefs";
+import { asShown } from "./shots";
 import { S, onPage, view } from "./state";
 
 // A sensitive photo is blurred for an account that blurs them, as in Photos: the first tap shows it, the next picks it.
 // A Live Photo says so and plays its few seconds, as there: they can be what tells two takes apart.
-const shot = (p: SimilarGroup["photos"][number]) => {
-  const img = `<img src="/api/thumb/${p.id}?size=large" alt="" loading="lazy">`;
+const shot = (photo: SimilarGroup["photos"][number]) => {
+  const p = asShown(photo);
+  const img = `<img src="/api/thumb/${p.pic}?size=large" alt="" loading="lazy">`;
   const pic = p.sensitive && pref("photos.sensitive") === "blur" ? `<span class="sens" style="display:flex;border-radius:8px">${img}</span>` : img;
   return p.live_id && pref("photos.live") ? `<span class="islive" data-live-src="/api/file/${p.live_id}" style="position:relative;display:flex;border-radius:8px;overflow:hidden">${pic}<span class="livebadge">LIVE</span></span>` : pic;
 };

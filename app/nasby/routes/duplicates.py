@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from .. import accounts, activity, config, extract, integrity, memo, organize
-from .common import _id, _ids, conn
+from .common import _id, _ids, _one_photo, _photo_of, conn
 
 router = APIRouter()
 
@@ -172,19 +172,23 @@ class Aside:
             return found if self._noted(k) else "the one that would stay can't be read, or isn't what Nasby read in it any more, so this one stays"
         return ""
 
-    def move(self, r, kept) -> str:
+    def move(self, r, kept, batch: str | None = None) -> str:
         """Move the file `r` to the Trash while one of the files `kept` stays. Where it is now. Raises MoveError
-        when it isn't done, in words for the person who asked."""
+        when it isn't done, in words for the person who asked. `batch`: as organize.quarantine has it."""
         if self._stop:
             raise organize.MoveError(self._stop)
         as_known(self.c, r)
+        others = [k for k in kept if not _one_photo(self.c, r, k)]
+        if kept and not others:
+            raise organize.MoveError("it belongs to the same photo as the one that would stay, so it stays")
+        kept = others
         if _one_file(r, kept):
             raise organize.MoveError("it isn't a second copy but the very same file as the one that would stay, reached in another way, so it stays")
         bad, why = damaged(self.c, *kept), ""
         for k in kept:
             no = self._why_not(r, k, bad)
             if not no:
-                return self._go(r, k)
+                return self._go(r, k, batch)
             why = why or no
         raise organize.MoveError(why)
 
@@ -203,7 +207,7 @@ class Aside:
             raise organize.MoveError(f"it's the very same file as {k['path']}, reached in another way, and that one wasn't ticked, so it stays. Tick both to clear it")
         return self._go(r, there[0])
 
-    def _go(self, r, k) -> str:
+    def _go(self, r, k, batch: str | None = None) -> str:
         """Moves the file `r`, and sees that `k` is still there. When it went too, the two were one file and nothing
         told so beforehand: then it goes straight back, as if nothing had happened, and the rest of the request,
         which may well be more of the same, is left alone. The same when Nasby is stopped in between (organize.recover)."""
@@ -211,7 +215,7 @@ class Aside:
             if not _opens(k):
                 self._stop = "left as it is, since one before it turned out to be the only one there is: files here can be reached in two ways"
                 raise organize.MoveError("they may be one file, reached in two ways: the one that would stay was gone as soon as this one was moved")
-        return organize.quarantine(self.c, r["id"], look, k["path"])
+        return organize.quarantine(self.c, r["id"], look, k["path"], batch)
 
 
 def _hide(alias: str = "") -> str:
@@ -226,6 +230,26 @@ def dupe_hashes(c) -> list[tuple[str, int, int]]:
     return [(r["hash"], r["n"], int(r["sz"])) for r in c.execute(
         """SELECT hash, count(*) AS n, max(size) AS sz FROM items WHERE hash IS NOT NULL AND size > 0
            GROUP BY hash HAVING count(*) > 1 ORDER BY (count(*) - 1) * max(size) DESC, hash""")]
+
+
+def own_twins(c, hashes: list[str]) -> list[int]:
+    """Of the files with these checksums, the ones that are only a part of a photo while another file of that very photo holds the
+    same: an edit saved without a change, or its clip, which is the photo's clip once more. Those are no copies to clear: the
+    photo would lose its original or its edit. In a set with copies elsewhere the photo counts once."""
+    of = _photo_of(c, """photo_name(i.path) COLLATE "C" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE hash = ANY(%s) AND size > 0
+                         AND (path LIKE '%%IMG\\_E%%' OR path LIKE '%%-edited%%')))""", (hashes,))
+    out, had = [], set()
+    for r in c.execute("SELECT id, hash FROM items WHERE id = ANY(%s) AND hash = ANY(%s) ORDER BY id = ANY(%s), id",
+                       ([*of, *of.values()], hashes, list(of))).fetchall() if of else []:
+        photo = of.get(r["id"], r["id"])
+        if (photo, r["hash"]) in had:
+            out.append(r["id"])
+        had.add((photo, r["hash"]))
+    return out
+
+
+def _own_twins(c) -> list[int]:
+    return memo.get(c, "dupe-own", lambda: own_twins(c, [h for h, _, _ in memo.get(c, "dupe-hashes", lambda: dupe_hashes(c))]))
 
 
 def _never(c) -> str:
@@ -245,11 +269,12 @@ def _shown_sets(c) -> list[tuple[str, int, int]]:
     sc, sp = accounts.scope_sql()
     hide, never = _hide(), _never(c)
     bad = c.execute("SELECT count(*) AS n, coalesce(max(id), 0) AS last FROM integrity_issues WHERE resolved IS NULL").fetchone()
-    if not (sc or hide or bad["n"] or never):
+    own = _own_twins(c)
+    if not (sc or hide or bad["n"] or never or own):
         return every                     # every copy counts: the list read from the index alone
     return memo.get(c, ("dupe-sets", sc, tuple(map(str, sp)), hide, bad["n"], bad["last"], never), lambda: [(r["hash"], r["n"], int(r["sz"])) for r in c.execute(
-        f"""SELECT hash, count(*) AS n, max(size) AS sz FROM items WHERE hash = ANY(%s) AND size > 0{sc}{hide}{undamaged()}{never}
-            GROUP BY hash HAVING count(*) > 1 ORDER BY (count(*) - 1) * max(size) DESC, hash""", [[h for h, _, _ in every], *sp])])
+        f"""SELECT hash, count(*) AS n, max(size) AS sz FROM items WHERE hash = ANY(%s) AND size > 0{sc}{hide}{undamaged()}{never} AND id <> ALL(%s::bigint[])
+            GROUP BY hash HAVING count(*) > 1 ORDER BY (count(*) - 1) * max(size) DESC, hash""", [[h for h, _, _ in every], *sp, own])])
 
 
 def counted(c) -> dict[str, int]:
@@ -271,7 +296,8 @@ def duplicates(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=
             for r in c.execute(
                     f"""SELECT hash, json_agg(json_build_object('id', id, 'path', path, 'mtime', mtime, 'ext', ext,
                               'kind', kind) ORDER BY mtime) AS files
-                       FROM items WHERE hash = ANY(%s) AND size > 0{hide}{undamaged()}{_never(c)} GROUP BY hash""", ([h for h, _, _ in page],)):
+                       FROM items WHERE hash = ANY(%s) AND size > 0{hide}{undamaged()}{_never(c)} AND id <> ALL(%s::bigint[]) GROUP BY hash""",
+                    ([h for h, _, _ in page], _own_twins(c))):
                 files[r["hash"]] = r["files"]
         groups: list[dict[str, Any]] = [{"hash": h, "copies": n, "size": sz, "wasted": (n - 1) * sz, "files": files.get(h, [])}
                                         for h, n, sz in page]
