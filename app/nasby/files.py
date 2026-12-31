@@ -1468,10 +1468,11 @@ def clear_unfinished(conn) -> int:
     written under. No list has it, and it would take up room for good. So it goes into the Trash, by a name that says what it
     is: somebody may want to see what's there of it, and it's deleted in its time like anything else in there. Not a copy that
     a note speaks of: that's cleared once its move is settled (organize.recover)."""
-    from . import changes
+    from . import changes, photo_backup
     if changes.held(conn):
         return 0
-    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)}
+    # (a phone's photo waits for the rest of it for longer: photo_backup.clear)
+    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)} | photo_backup.waiting(conn)
     for rel in organize._text(scanner.unfinished(conn)):
         full = os.path.join(_root(), rel)
         try:
@@ -1499,15 +1500,19 @@ def clear_unfinished(conn) -> int:
 def _settle_moves() -> None:
     """Finish what a crash or a power cut stopped in the middle: the moves (organize.recover), and then what was known about
     files that are out of the Trash since."""
+    from . import photo_backup
     try:
         with db.connect() as c:
             organize.recover(c)
+            photo_backup.settle(c)
         _finish()
     except Exception as e:
         log.warning("couldn't look for unfinished moves: %s", e)
 
 
 def start(every=3600):
+    from . import photo_backup
+
     def loop():
         time.sleep(5)
         _settle_moves()                                 # cut short by what made Nasby restart
@@ -1518,6 +1523,7 @@ def start(every=3600):
                 with db.connect() as c:
                     config.refresh(c)
                     empty_old(c)
+                    photo_backup.clear(c)
                     clear_unfinished(c)
             except Exception:
                 pass
