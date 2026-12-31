@@ -7,6 +7,7 @@ import re
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from functools import lru_cache
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -32,6 +33,7 @@ DETAIL_FIELDS = ("title", "doc_type", "correspondent", "amount", "doc_date", "ex
 SORTS = {
     "added": "id DESC",
     "newest": "mtime DESC NULLS LAST",
+    "taken": "photo_taken(meta, mtime) DESC NULLS LAST, id DESC",         # photos and videos (albums.py)
     "oldest": "mtime ASC NULLS LAST",
     "largest": "size DESC NULLS LAST",
     "smallest": "size ASC NULLS LAST",
@@ -149,6 +151,24 @@ def _endings(c, q):
     return ends if c.execute(f"SELECT EXISTS (SELECT 1 FROM items WHERE true {where}) AS hit", params).fetchone()["hit"] else []
 
 
+def _span(f: dict[str, Any]) -> tuple[datetime | None, datetime | None]:
+    """The days a search keeps to: from the first one, and up to the one after the last."""
+    since = _day(f, "date_from") if f.get("date_from") else None
+    to = _day(f, "date_to") if f.get("date_to") else None
+    return since, to + timedelta(days=1) if to and to.date() < date.max else None          # nothing is later than the last day there is
+
+
+def _dated(since: datetime | None, to: datetime | None) -> tuple[str, list[Any]]:
+    """The files from one day up to another: a photo or video by when it was taken, any other by its own date. As a list of
+    their ids, which the two indexes by date have. Asked of each file as it comes by, the camera's details of every photo in the
+    library were read again for each filter there is beside a search: two seconds of it with 200,000 photos."""
+    ends = [(than, day) for than, day in ((">=", since), ("<", to)) if day]
+    media = "".join(f" AND {_taken_sql()} {than} %s::timestamp" for than, _ in ends)
+    other = "".join(f" AND mtime {than} %s" for than, _ in ends)
+    return (f"id IN (SELECT id FROM items WHERE {MEDIA}{media} UNION ALL SELECT id FROM items WHERE ({MEDIA}) IS NOT TRUE{other})",
+            [day.replace(tzinfo=None).isoformat() for _, day in ends] + [day.isoformat() for _, day in ends])
+
+
 def build_where(f, skip=()):
     """Filters -> (sql, params). `skip` leaves out one facet's own filter."""
     sql, params = [], []
@@ -177,12 +197,10 @@ def build_where(f, skip=()):
         sql.append("ext = ANY(%s)"); params.append(["." + e.strip().lstrip(".").lower() for e in _csv(f["ext"])])
     if f.get("ending"):             # typed into the search itself (_endings): by the name, so ".tar.gz" and ".env" are found as well
         sql.append("name ILIKE ANY(%s)"); params.append([_like_within(e)[:-1] for e in f["ending"]])
-    if f.get("date_from"):
-        sql.append("mtime >= %s"); params.append(_day(f, "date_from").isoformat())
-    if f.get("date_to"):
-        to = _day(f, "date_to")
-        if to.date() < date.max:           # the last day there is has no day after it, and nothing is later
-            sql.append("mtime < %s"); params.append((to + timedelta(days=1)).isoformat())
+    since, to = _span(f) if "date" not in skip else (None, None)
+    if since or to:
+        dated, days = _dated(since, to)
+        sql.append(dated); params += days
     if f.get("size_min"):
         sql.append("size >= %s"); params.append(_mb(f, "size_min"))
     if f.get("size_max"):
@@ -241,27 +259,26 @@ def _spellfix(c, q):
     return fixed if fixed and hit(fixed) else None   # the word list can hold words from deleted files
 
 
-# The moment a camera wrote down, as the index keeps it: "2024-05-01T10:20:00", and only one that there is. A camera whose clock
-# was never set writes zeros, and a file can say a day the calendar hasn't got, like a 30th of February: asked to make a time
-# of such a one, the database gives up the whole page. A year under 1000 is no camera's either. (A video that names no zone
-# can have a space where the T is: formats._clock.)
-_DAY = (r"(?:[1-9]\d{3}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))"
-        r"|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)")       # the 29th of February: in a leap year
-_MOMENT = "^" + _DAY + r"[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d"
-# The usual pictures (JPEG, HEIC) have it under the document reader's name for it; RAW pictures and videos, which Nasby reads
-# itself, under its own (raw.py, formats.read_video). No file has both. The reader's is asked first: most photos have that one.
-TAKEN_NAMES = ("exif:DateTimeOriginal", "DateTimeOriginal")
-
-
+# When a photo or a video was taken is worked out in the database (camera_moment and photo_taken in schema.sql, where it says how),
+# which keeps an index by it: Photos, albums, People, search, Ask, Similar photos and renaming many at once all ask here.
 def _camera_sql(alias: str = "") -> str:
-    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is. The one
-    place that knows where and how that's kept: Photos, Ask, Similar photos and renaming many at once all ask here."""
-    return "coalesce(" + ", ".join(f"substring({alias}meta->>'{name}' FROM '{_MOMENT}')" for name in TAKEN_NAMES) + ")"
+    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is."""
+    return f"camera_moment({alias}meta)"
 
 
 def _taken_sql(alias: str = "") -> str:
     """SQL for when a photo or video was taken: as the camera wrote it down, or else the date of its file."""
-    return f"coalesce(({_camera_sql(alias)})::timestamp, {alias}mtime::timestamp)"
+    return f"photo_taken({alias}meta, {alias}mtime)"
+
+
+def _taken_said(alias: str = "") -> str:
+    """The same as a reply tells it. A camera writes down the time on the clock where it was, and no zone; the date of a file is a
+    moment, and says so with its Z: shown as it stands, a screenshot's was hours off anywhere but in Greenwich."""
+    return f"""coalesce(replace({_camera_sql(alias)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
+
+
+# Spelled out in each question about them: the index by date taken is of these alone, and is used only where that's plain to see
+MEDIA = "kind IN ('image', 'video')"
 
 
 LIVE_STILL = {".heic", ".heif", ".jpg", ".jpeg", ".avif"}

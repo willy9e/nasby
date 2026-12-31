@@ -971,3 +971,19 @@ CREATE TABLE IF NOT EXISTS push_devices (
 );
 CREATE INDEX IF NOT EXISTS push_devices_who ON push_devices (who);
 CREATE INDEX IF NOT EXISTS push_devices_session ON push_devices (session);
+
+-- ---- when a photo or video was taken: Photos, albums, People and search go by it, and the index has them in that order ----
+-- The moment a camera wrote down, as the index keeps it: "2024-05-01T10:20:00", and only one that there is. A camera whose clock
+-- was never set writes zeros, and a file can say a day the calendar hasn't got, like a 30th of February: asked to make a time
+-- of such a one, the database gives up the whole page. A year under 1000 is no camera's either. (A video that names no zone
+-- can have a space where the T is: formats._clock.)
+-- The usual pictures (JPEG, HEIC) have it under the document reader's name for it; RAW pictures and videos, which Nasby reads
+-- itself, under its own (raw.py, formats.read_video). No file has both. The reader's is asked first: most photos have that one.
+-- To change what either of these two answers, give the index a new name too: it holds what they said when a file was written.
+CREATE OR REPLACE FUNCTION camera_moment(meta jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT coalesce(substring($1->>'exif:DateTimeOriginal' FROM '^(?:[1-9]\d{3}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d'),
+                substring($1->>'DateTimeOriginal' FROM '^(?:[1-9]\d{3}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d')) $$;
+-- Without one: the date of its file. (With its schema named: a backup is put back with none to look in)
+CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS timestamp LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
+CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');

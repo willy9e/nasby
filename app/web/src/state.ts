@@ -59,6 +59,9 @@ export interface State {
   byId: Map<number, Item>;
   current?: Item;
   cleanup?: (() => void) | null;
+  /** While Photos is open: it takes its own trashed and moved files off the page, without drawing the page again */
+  photosTrashed?: (ids: number[], r: import("./types").FsResult) => unknown;
+  photosMoved?: (ids: number[]) => unknown;
   browsePath?: string;
   // pages
   rv: ReviewState;

@@ -200,7 +200,7 @@ Shapes: `app/nasby/schemas.py` (also as TypeScript in `app/web/src/api-types.ts`
 | Change files | `POST /api/fs/folder`, `rename`, `move`, `trash`; `replace?item_id=&state=` saves over a file (after 0.29.1) |
 | Upload | `POST /api/fs/upload?path=&name=`, the file as the body. Never overwrites: a taken name gets (2). With the same `key` again within a day nothing is stored |
 | Send with a device key | `POST /api/phone` makes a key; `POST /api/send` with `Authorization: Bearer on_…` |
-| Photos | with Immich: `/api/photos/timeline?page=`, `/api/photos?q=`, `/api/immich/thumb/{id}?size=preview`, `/api/immich/video/{id}`; without: `/api/photos/nas?page=` |
+| Photos | with Immich: `/api/photos/timeline?page=`, `/api/photos?q=`, `/api/immich/thumb/{id}?size=preview`, `/api/immich/video/{id}`; without: `/api/photos/nas?page=`; by month (0.46 on) `…/months` and `?month=&after=` of each |
 | Music | `/api/music/albums`, `tracks`, `recent`, `playlists`; play from `/api/file/{id}` |
 | Video | `GET /api/play/{id}` says what's in it. What iOS can't play as it is: `POST /api/play/{id}/start` → HLS; every 30 s `POST /api/play/s/{sid}` `{paused}`, and `{stop: true}` at the end |
 

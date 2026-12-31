@@ -366,7 +366,7 @@ def test_escape_leaves_a_box_thats_shown_only_once():
     # the two boxes that are marked, and the rule Back goes by
     assert 'bg.className = "modal-bg"; bg.dataset.once = "";' in _part(_src("security.ts"), "export function showCodes", "\n}\n")
     assert 'bg.dataset.once = ""; $(".modal", bg).innerHTML = stepsHTML(r.url, r.key);' in _src("phone.ts")
-    assert '$$(".modal-bg:not([data-once]), .lightbox")' in _part(_src("main.ts"), "function closeBoxes() {", "\n}\n")
+    assert '$$(".modal-bg:not([data-once])")' in _part(_src("main.ts"), "function closeBoxes() {", "\n}\n")
 
 
 def test_a_heading_of_the_menu_says_folded_when_it_is_folded():

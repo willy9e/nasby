@@ -1128,6 +1128,8 @@ struct BrowseView: View {
             await during("Locking “\(name)”…", folders: [name]) {
                 var reply: FilesExtra.LockedReply?
                 problem = await session.attempt { reply = try await $0.lockFolder(folder) }
+                // Nothing of a locked folder's stays on this device. Which pictures were in it isn't known, so all go
+                if reply != nil { Pictures.shared.clear() }
                 if let reply { said = Said(reply.words) }
             }
         }

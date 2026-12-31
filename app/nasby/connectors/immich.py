@@ -7,6 +7,8 @@ check these endpoints in your version's API docs: /api/search/smart, /api/search
 """
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from typing import Any
 
 import requests
@@ -85,6 +87,15 @@ def _details(a):
     }.items() if v}
 
 
+def _ratio(a):
+    """Width ÷ height as the photo is shown. The numbers in its details are the camera's, before it was turned upright."""
+    x = a.get("exifInfo") or {}
+    w, h = x.get("exifImageWidth"), x.get("exifImageHeight")
+    if not (isinstance(w, (int, float)) and isinstance(h, (int, float)) and w > 0 and h > 0):
+        return None
+    return round(h / w if str(x.get("orientation") or "") in ("5", "6", "7", "8", "90", "-90", "270") else w / h, 3)
+
+
 def _asset(a):
     return {
         "id": a["id"],
@@ -95,6 +106,7 @@ def _asset(a):
         # A Live Photo: the id of its short video clip, played on hover or press-and-hold.
         "live": a.get("livePhotoVideoId") if a.get("type") == "IMAGE" and valid_id(a.get("livePhotoVideoId")) else None,
         "url": f"{config.IMMICH_PUBLIC_URL}/photos/{a['id']}",
+        "ratio": _ratio(a),
         "checksum": a.get("checksum"),          # the same photo uploaded twice has the same one
         **_details(a),
     }
@@ -161,6 +173,93 @@ def timeline(page=1, size=120, kind=None):
     assets = _search("metadata", body)
     nxt = assets.get("nextPage")
     return {"items": [_asset(a) for a in _shown(assets.get("items") or [])], "next": int(nxt) if nxt else None}
+
+
+# ---- by month: the timeline can be jumped through
+MONTHS_FOR = 120.0                          # seconds that the counts are kept: Immich isn't asked for them on each visit
+_months: dict[str, tuple[float, dict[str, int]]] = {}
+_where: dict[str, tuple[float, tuple[str, str] | None]] = {}      # when it was asked, and for a photo that's left out of a count: its month and its type
+
+
+def _buckets() -> dict[str, int]:
+    url, ask = f"{config.IMMICH_URL}/api/timeline/buckets", {"visibility": "timeline"}
+    r = requests.get(url, params=ask, headers=_headers(), timeout=30)
+    if r.status_code == 400:                # before 2.0 the size of a bucket had to be said, and "visibility" is from 1.133
+        r = requests.get(url, params={**ask, "size": "MONTH"}, headers=_headers(), timeout=30)
+    if r.status_code == 400:
+        r = requests.get(url, params={"size": "MONTH", "isArchived": "false", "isTrashed": "false"}, headers=_headers(), timeout=30)
+    r.raise_for_status()
+    return {str(b["timeBucket"])[:7]: int(b["count"]) for b in r.json() or []}
+
+
+def _videos() -> dict[str, int]:
+    """The videos in each month. Immich counts only everything together, so they're read through, a thousand at a time."""
+    out: dict[str, int] = {}
+    page: int | None = 1
+    while page and page <= 200:
+        res = timeline(page, 1000, "VIDEO")
+        for a in res["items"]:
+            m = (a["taken"] or "")[:7]
+            out[m] = out.get(m, 0) + 1
+        page = res["next"]
+    return out
+
+
+def _counted(what: str, count) -> dict[str, int]:
+    had = _months.get(what)
+    if had and time.time() - had[0] < MONTHS_FOR:
+        return had[1]
+    n = count()
+    _months[what] = (time.time(), n)
+    return n
+
+
+def _stands(asset_id: str) -> tuple[str, str] | None:
+    """The month and the type of a photo in the timeline, or None for one that isn't in it."""
+    known = _where.get(asset_id)
+    if known and time.time() - known[0] < 3600:
+        return known[1]
+    try:
+        a = asset(asset_id)
+    except requests.HTTPError as e:
+        if e.response is None or e.response.status_code not in (400, 404):
+            raise
+        a = {"hidden": True}                # Immich hasn't got it any more
+    at = None if a.get("hidden") else ((a["taken"] or "")[:7], a["type"])
+    _where[asset_id] = (time.time(), at)
+    return at
+
+
+def months(kind=None, without=()):
+    """How many photos and videos are in each month, newest first: [{"month": "2026-12", "n": 214}]. `without` those with these
+    ids, which this account isn't to know of."""
+    key = f"{config.IMMICH_URL} "
+    n = dict(_counted(key + "VIDEO", _videos) if kind == "VIDEO" else _counted(key + "all", _buckets))
+    if kind == "IMAGE":
+        for m, k in _counted(key + "VIDEO", _videos).items():
+            n[m] = n.get(m, 0) - k
+    with ThreadPoolExecutor(8) as pool:
+        for at in pool.map(_stands, without):
+            if at and kind in (None, at[1]):
+                n[at[0]] = n.get(at[0], 0) - 1
+    return [{"month": m, "n": k} for m, k in sorted(n.items(), reverse=True) if k > 0 and re.fullmatch(r"\d{4}-\d\d", m)]
+
+
+def in_month(month, page=1, size=250, kind=None):
+    """That month's photos and videos, newest first, and `after`: the page to ask for next. Immich looks for them by the moment
+    they were taken and counts them by the day on the camera's clock. So it's asked for a day more at both ends, and what the
+    camera says is of another month is left out here."""
+    if not enabled() or month == "undated":
+        return {"items": [], "next": None, "after": None}
+    first = datetime(int(month[:4]), int(month[5:]), 1)
+    body = {"page": page, "size": size, "order": "desc", "takenAfter": f"{(first - timedelta(days=1)).isoformat()}.000Z",
+            "takenBefore": f"{((first + timedelta(days=32)).replace(day=1) + timedelta(days=1)).isoformat()}.000Z"}
+    if kind in TYPES:
+        body["type"] = kind
+    assets = _search("metadata", body)
+    items = [_asset(a) for a in _shown(assets.get("items") or [])]
+    nxt = assets.get("nextPage")
+    return {"items": [a for a in items if (a["taken"] or "")[:7] == month], "next": None, "after": str(int(nxt)) if nxt else None}
 
 
 def asset(asset_id):

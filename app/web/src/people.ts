@@ -1,8 +1,10 @@
 // People: the faces Nasby found in the NAS's photos, grouped by person (faces.py)
 import type { Actions, FaceInPhoto, People, PersonPage } from "./types";
-import { $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
+import { $$, $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
 import { nasTile } from "./photos";
 import { askAnyway } from "./prefs";
+import { nasShot } from "./shots";
+import { backTo, openViewer } from "./viewer";
 import { canAll, parseHash } from "./router";
 import { S, onPage, sameAddress, view } from "./state";
 
@@ -51,6 +53,21 @@ async function viewPerson(id: number, more = false) {
       <button class="sm ghost right" data-act="personHide" data-id="${id}" data-on="${p.hidden ? "" : "1"}">${p.hidden ? "Show on People" : "Hide from People"}</button></div>` : ""}
     <div class="pgrid">${tiles}</div>
     ${P.shown < d.total ? `<div style="text-align:center;margin:14px"><button class="sm" data-act="personMore" data-id="${id}">Show more</button></div>` : ""}`;
+  // Here a tap shows the photo large and goes on to the next, not the file's details
+  $$(".pgrid a", view()).forEach(a => { a.dataset.act = "personOpen"; });
+}
+
+function show(id: number) {
+  const pid = P.page?.person.id; if (pid === undefined) return;
+  openViewer({
+    shots: () => (P.page?.photos ?? []).map(ph => nasShot(ph)), at: `n${id}`,
+    more: async () => { const n = P.page?.photos.length ?? 0; if (P.page?.person.id !== pid || n === 0 || !$maybe('[data-act="personMore"]')) return false; await viewPerson(pid, true); return (P.page?.photos.length ?? 0) > n; },
+    closed: key => backTo(`.pgrid a[data-id="${key.slice(1)}"]`),
+    gone: key => {
+      const at = P.page?.photos.findIndex(x => `n${x.id}` === key) ?? -1; if (!P.page || at < 0) return;
+      $maybe(`.pgrid a[data-id="${P.page.photos[at].id}"]`)?.remove(); P.page.photos.splice(at, 1); P.shown--;
+    },
+  });
 }
 
 /** A person's page drawn again after a change to it, if it's still the one that's open: not over the list, or over somebody else's */
@@ -66,6 +83,7 @@ export async function facesInPhoto(itemId: number): Promise<string> {
 }
 
 export const actions = {
+  personOpen: el => show(Number(el.dataset.id)),
   personName: el => guard(async () => {
     const here = sameAddress(), name = ($maybe<HTMLInputElement>("#pname")?.value ?? "").trim(), id = Number(el.dataset.id);
     try { await api(`/api/people/${id}`, { method: "PUT", body: { name } }); }

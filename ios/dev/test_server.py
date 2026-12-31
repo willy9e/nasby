@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -289,7 +290,13 @@ class Fake(BaseHTTPRequestHandler):
                     return self.send(data[s:e + 1], "video/mp4", 206, Content_Range=f"bytes {s}-{min(e, len(data) - 1)}/{len(data)}", Accept_Ranges="bytes")
                 return self.send(data, "video/mp4", Accept_Ranges="bytes")
             return self.send(a["json"])
-        self.send([] if p == "/api/map/markers" else {})
+        if p == "/api/timeline/buckets":
+            months = Counter(a["json"]["localDateTime"][:7] for a in ASSETS.values())
+            return self.send([{"timeBucket": f"{m}-01", "count": n} for m, n in sorted(months.items(), reverse=True)])
+        if p == "/api/map/markers":
+            return self.send([{"id": i, "lat": 49.28 + a["n"] / 1000, "lon": -123.12, "city": "Vancouver", "state": "British Columbia", "country": "Canada"}
+                              for i, a in list(ASSETS.items())[:12]])
+        self.send({})
 
     def do_POST(self):
         raw = self.body()
@@ -298,6 +305,7 @@ class Fake(BaseHTTPRequestHandler):
         b = json.loads(raw or b"{}")
         items = [a["json"] for a in ASSETS.values() if b.get("type") in (None, a["json"]["type"])]
         if self.path == "/api/search/metadata":
+            items = [a for a in items if b.get("takenAfter", "")[:19] <= a["localDateTime"][:19] < b.get("takenBefore", "9999")[:19]]
             page, size = int(b.get("page", 1)), int(b.get("size", 120))
             part = items[(page - 1) * size:page * size]
             return self.send({"assets": {"items": part, "nextPage": str(page + 1) if len(items) > page * size else None}})

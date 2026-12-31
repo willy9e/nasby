@@ -28,6 +28,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   as a calendar feed for your phone, and in a daily summary.
 - **Inbox, email and searchable PDFs**: drop scans in `Inbox` or pull attachments from email; scans
   become searchable PDFs, and the original is always kept.
+- **One Photos page**: everything by month in one timeline, a date strip to jump through the years, filters for photos
+  and videos, and selecting with Trash and Undo.
 - **Photos and videos** through [Immich](https://immich.app): timeline, smart search, video playback, Live Photos that play when you hover or press and hold,
   AI descriptions, and a map of everything geotagged.
 - **Understands lots of file types**: documents, spreadsheets, email, camera RAW from every major
@@ -463,12 +465,12 @@ Accounts → Menu & options) and lock menu items off, or the sensitive-photo set
 
 - **Settings → Personalize → Menu**: show, hide and reorder the menu (drag, or the arrows); put it under headings
   (Files, Media, Add-ons) that fold away; let related pages share one menu item,
-  as tabs (Photos + Videos + Map, Duplicates + Similar photos + Clean up + Trash + Recycle bin,
+  as tabs (Photos + Map, Duplicates + Similar photos + Clean up + Trash + Recycle bin,
   History + What changed, Status + Tasks + Apps + Analytics, Review + Rules + Automations); choose the phone's four tabs, the start page, which
   counts show, where saved searches go, the storage card, and an icons-only sidebar.
 - **Settings → Personalize → Pages**, and each page's **Options** button: Home's cards, Search's sort, layout,
   results per page, suggestions while typing and kinds to leave out, Ask's scope and answer length,
-  Browse's start folder and what a click does, Scan's folder, name and look, Photos' grouping,
+  Browse's start folder and what a click does, Scan's folder, name and look, Photos'
   source, screenshots and sensitive photos, the map's style, Music's tab, Coming up's range, view
   and reminder times, Review's grouping and batch size, which copy Duplicates keeps, History's
   range, Status' and Analytics' cards, and Apps' pins.

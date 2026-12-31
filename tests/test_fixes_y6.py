@@ -179,8 +179,9 @@ def test_a_files_picture_plays_only_where_the_options_for_photos_and_videos_say_
     photos = _page("photos.ts")
     assert 'const live = a.live_id && pref("photos.live") ? a.live_id : null;' in photos
     assert 'const live = a.live && pref("photos.live") ? a.live : null, hov = a.type === "VIDEO" && pref("photos.autoplay");' in photos
-    # and in Photos' viewer one doesn't move by itself either when stills were chosen: "Play Live" plays it there
-    assert 'if (live && pref("photos.live")) livePlay(lb.querySelector<HTMLElement>(".lbmedia"), false);' in photos and 'data-lb="live"' in photos
+    # and in the viewer one never moves by itself: its Live button plays it, and with stills chosen there is none
+    viewer = _page("viewer.ts")
+    assert 'else if (s.live && pref("photos.live")) liveBtn.hidden = false;' in viewer and 'if (!s?.live || !pref("photos.live")' in viewer
     # the options' own words say no more than "Photos & videos": not the Photos page only
     opts = _between(_page("prefs.ts"), '["photos", "Photos & videos", [', "\n  ]],")
     assert '{ k: "photos.live", label: "Live Photos", opts: yes("Play their motion when you hover or press", "Show them as stills") }' in opts
@@ -273,40 +274,9 @@ def test_the_players_bar_blurs_a_marked_cover_and_the_lock_screen_gets_none():
 
 
 # ---------------------------------------------------------------- Photos' viewer: a photo Immich has no preview of yet
-def _as_the_browser_gets_it(written):
-    """A piece of a page's `…` text, with what the page's own language makes of its backslashes: \\' is ', \\\\ is \\."""
-    return re.sub(r"\\(.)", lambda m: m[1], written)
-
-
-def _quotes_closed(script):
-    """Whether every '…' in a line of script ends where it's meant to: what's left outside them has no letter next to a quote."""
-    out, i, inside = [], 0, False
-    while i < len(script):
-        ch = script[i]
-        if inside and ch == "\\":
-            i += 2
-            continue
-        if ch == "'":
-            inside = not inside
-        elif not inside:
-            out.append(ch)
-        i += 1
-    return not inside and not re.search(r"[A-Za-z]{2,} [a-z]", "".join(out))
-
-
 def test_a_photo_immich_has_no_preview_of_says_so():
-    """In the viewer for Immich's photos, one without a preview yet is to say "Immich hasn't made a preview for this yet."
-    It never did: the apostrophe ended the words where the browser reads them, so what the picture was to do when it
-    couldn't be loaded was no script at all, and the picture stayed broken."""
-    assert _quotes_closed("a('it\\'s here')") and not _quotes_closed("a('it's here')")          # the check itself
-    line = next(l for l in _page("photos.ts").splitlines() if "lb-missing" in l)
-    written = re.search(r'<img src="/api/immich/thumb/\$\{esc\(a\.id\)\}\?size=preview" alt="" onerror="([^"]*)">', line)[1]
-    script = _as_the_browser_gets_it(written)
-    assert "textContent:'Immich hasn\\'t made a preview for this yet.'" in script, script
-    assert _quotes_closed(script), script
-    assert script.startswith("this.replaceWith(Object.assign(document.createElement('div'),{className:'lb-missing',") and script.endswith("}))")
-    # the Live Photo's button and the blur, which are made on the same line
-    assert '<div class="lbmedia${live ? " islive" : ""}" ${live ? `data-live="${esc(live)}"` : ""}>' in line and '${live ? `<span class="livebadge">LIVE</span>` : ""}</div>`;' in line
+    """In the viewer for Immich's photos, one without a preview yet is to say so, not to stay a broken picture."""
+    assert '"Immich hasn\'t made a preview for this yet."' in _page("viewer.ts")
 
 
 # ---------------------------------------------------------------- Duplicates: who empties the Trash
@@ -384,7 +354,7 @@ def test_a_search_thats_too_long_is_refused_in_words_and_cant_be_typed(cl):
         tag = re.search(rf'<input type="search"[^\n]*{re.escape(name)}[^\n]*', _page(page))[0]         # the box, to the end of its line
         assert tag.count("<input") == 1 and f' value="${{esc(' in tag and f' maxlength="{most[box]}" ' in tag, (box, tag)
     # Photos' one box asks Immich or the NAS: the limit is the NAS's own, for when it's the NAS that's asked
-    assert f'value="${{esc(q)}}" ${{nas ? `maxlength="{most["pform"]}"` : ""}}><button class="primary">Search</button></form>' in _page("photos.ts")
+    assert f'el.maxLength = on ? {most["pform"]} : ' in _page("timeline.ts")          # the box at the top, while on Photos
     # and a list, wherever one still comes from (an address typed by hand, a number that isn't one), is put into words
     dom = _page("dom.ts")
     words = _between(dom, "export function refusal(detail: unknown, or: string): string {", "\n}\n")

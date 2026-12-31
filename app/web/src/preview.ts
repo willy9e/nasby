@@ -4,7 +4,7 @@ import { markInChat } from "./ask";
 import { keptButton } from "./offline";
 import { facesInPhoto } from "./people";
 import { remindersHTML } from "./automations";
-import { openPlayer } from "./player";
+import { inPlace, openPlayer, type InPlace } from "./player";
 import { damagedHTML, versionsHTML } from "./safety";
 import type { Actions, Address, Item, PdfForm } from "./types";
 import { $, $$, $maybe, KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, isPhone, need, tgt, toast, typeName } from "./dom";
@@ -32,6 +32,20 @@ function typeOptions(now: string | null | undefined) {
   return groups.map(g => `<optgroup label="${esc(g.label)}">${g.types.map(one).join("")}</optgroup>`).join("") + (S.cfg.doc_types ?? []).filter(t => !had.has(t)).map(one).join("");
 }
 
+let video: InPlace | null = null;
+const stopVideo = () => { video?.stop(); video = null; };
+/** A video in the details: as it is, or converted by the NAS where this browser can't play it (player.ts) */
+function playHere(v: HTMLVideoElement, id: number, src: string, ext: string) {
+  const box = v.parentElement, say = box?.querySelector<HTMLElement>(".pvsay");
+  if (!box || !say) return;
+  const me = video = inPlace(v, { id, src, ext, say: (s, why) => {
+    say.hidden = s === "idle" || s === "playing";
+    say.innerHTML = s === "wait" ? `${icon("spin")} Getting this video ready…` : s === "convert" ? `<button class="sm primary">${icon("play")} Play</button><span>The NAS converts it for this browser.</span>`
+      : s === "failed" ? `<span>${esc(why)}</span><button class="sm">Try again</button>` : "";
+    say.querySelector("button")?.addEventListener("click", () => me?.play());
+  } });
+}
+
 /** The tab that was open, kept while going from file to file */
 let lastTab = "details";
 
@@ -41,6 +55,7 @@ export async function openPreview(id: number) {
   if (n !== asked) return;         // another file was opened since, or another page: this one's details would lie over it
   const typing = stillOpen(id) ? $maybe<HTMLInputElement>("#pvtag")?.value : "";        // the same file's details, drawn again: a tag that's being typed stays
   S.current = it;
+  stopVideo();
   const pv = $("#pv");
   const file = `/api/file/${it.id}`, phone = isPhone();
   const ext = (it.ext || "").toLowerCase();
@@ -48,7 +63,7 @@ export async function openPreview(id: number) {
   if (it.kind === "image") media = [".jpg", ".jpeg", ".png", ".gif", ".webp"].includes(ext) ? `<img src="${file}" alt="">` : `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
   if (it.kind === "image" && it.live_id && pref("photos.live")) media = `<div class="lbmedia islive" data-live-src="/api/file/${it.live_id}">${media}<span class="livebadge">LIVE</span></div><div class="muted small">Live Photo: press and hold to play.</div>`;
   else if (it.kind === "pdf") media = phone ? `<img src="/api/thumb/${it.id}" alt="" data-fallback="pdf">` : `<iframe src="${file}" title="Preview"></iframe>`;
-  else if (it.kind === "video" && [".mp4", ".mov", ".m4v", ".webm"].includes(ext)) media = `<video controls preload="metadata" poster="/api/thumb/${it.id}?size=large" src="${file}"></video>`;
+  else if (it.kind === "video" && [".mp4", ".mov", ".m4v", ".webm"].includes(ext)) media = `<div class="pvvid"><video controls playsinline preload="metadata" poster="/api/thumb/${it.id}?size=large"></video><div class="pvsay" role="status" hidden></div></div>`;
   else if (it.kind === "audio") media = `<div class="audiopv"><img src="/api/thumb/${it.id}?size=large" alt="" onerror="this.remove()"><audio controls preload="none" src="${file}"></audio></div>`;
   else if (it.kind === "video") media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
   else if ((S.cfg.thumb_exts || []).includes(ext)) media = `<img src="/api/thumb/${it.id}?size=large" alt="" data-fallback="${esc(ext.slice(1))}">`;
@@ -116,6 +131,8 @@ export async function openPreview(id: number) {
       ${words ? `<div id="pvp-text" role="tabpanel" aria-labelledby="pvtab-text" ${tab === "text" ? "" : "hidden"}><pre>${esc(it.text_preview)}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}</pre></div>` : ""}
     </div>`;
   pv.classList.add("open"); pv.setAttribute("aria-hidden", "false");
+  const vid = $maybe<HTMLVideoElement>("#pv .pvvid video");
+  if (vid) playHere(vid, it.id, file, ext);
   markOpen(it.id);
   archiveDrawn(it);
   const more = $<HTMLDetailsElement>("#pv .pvmore"); more.ontoggle = () => { if (more.open) more.lastElementChild?.scrollIntoView({ block: "nearest" }); };
@@ -180,7 +197,7 @@ async function openLocked(id: number) {
 /** Whether these are the details on the screen. Asked once something has been done to the file: they may have been closed since, or be another file's */
 /** A picture was marked as sensitive, or isn't any more: what the page behind its details shows of it is covered, or shown,
  *  at once, as it will be when the page is opened again. */
-function showMarked(id: number, on: boolean) {
+export function showMarked(id: number, on: boolean) {
   const how = pref("photos.sensitive"), kept = S.byId.get(id);
   if (kept) kept.sensitive = on;
   markInChat(id, on);
@@ -218,7 +235,7 @@ function markOpen(id: number | null) {
   root.classList.toggle("pvdock", id !== null && (route === "browse" || route === "search" && room()));
 }
 
-export function closePreview() { asked++; coming = null; archiveClosed(); markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
+export function closePreview() { asked++; coming = null; stopVideo(); archiveClosed(); markOpen(null); const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true"); setTimeout(() => { if (!pv.classList.contains("open")) pv.innerHTML = ""; }, 250); }
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {

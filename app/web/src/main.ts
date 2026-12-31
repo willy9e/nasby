@@ -62,7 +62,7 @@ export async function refreshPending() { if (limited()) return; const s = await 
 /** Another page opens, and what lay over the last one goes with it: Back is how a box is closed on a phone. Each is closed the way a click beside it
  *  closes it, so a box that waits for an answer gets its no. One with something that's shown only once (data-once) stays until its own button is pressed. */
 function closeBoxes() {
-  $$(".modal-bg:not([data-once]), .lightbox").forEach(b => { b.click(); b.remove(); });
+  $$(".modal-bg:not([data-once])").forEach(b => { b.click(); b.remove(); });
   closeMe(); $maybe(".optpop")?.remove(); $maybe("#vtip")?.classList.add("hidden");
   $maybe(".themepop")?.remove();
 }

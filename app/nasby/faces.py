@@ -21,7 +21,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from . import accounts, config, db, organize, sensitive, tasks
-from .routes.common import _id, _live_pairs
+from .routes.common import _id, _live_pairs, _taken_said, _taken_sql
 
 log = logging.getLogger("nasby.faces")
 router = APIRouter()
@@ -245,10 +245,10 @@ def person(pid: int, offset: int = Query(0, ge=0), limit: int = Query(120, ge=1,
     sc, sp = _seen()
     with db.connect() as c:
         p = _person(c, pid)
-        photos = c.execute(f"""SELECT DISTINCT ON (i.mtime, i.id) i.id, i.name, i.path, i.mtime, i.kind, i.sensitive, f.id AS face
+        photos = c.execute(f"""SELECT DISTINCT ON ({_taken_sql("i.")}, i.id) i.id, i.name, i.path, i.mtime, i.kind, i.sensitive, f.id AS face, {_taken_said("i.")} AS taken
                                FROM faces f JOIN items i ON i.id = f.item_id
                                WHERE f.person_id = %s AND NOT f.rejected {sc}
-                               ORDER BY i.mtime DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""",
+                               ORDER BY {_taken_sql("i.")} DESC NULLS LAST, i.id DESC LIMIT %s OFFSET %s""",
                            [pid, *sp, limit, offset]).fetchall()
         total = c.execute(f"SELECT count(DISTINCT f.item_id) AS n FROM faces f JOIN items i ON i.id = f.item_id "
                           f"WHERE f.person_id = %s AND NOT f.rejected {sc}", [pid, *sp]).fetchone()["n"]
