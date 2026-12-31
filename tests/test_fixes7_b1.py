@@ -1470,7 +1470,7 @@ def test_an_automation_files_into_a_locked_folder_one_after_the_other(cl):  # no
     with db.connect() as c:
         assert automations.next_batch(c) == 2 and automations.next_batch(c) == 0
     assert _files() == ["Vault/one bill.txt", "Vault/two bill.txt"] and _paths() == {}
-    # (which goes first is up to the disk: files are indexed in the order it lists them)
+    # Which goes first is up to the disk: files are numbered in the order it lists them
     assert sorted(r["to_path"] for r in _rows("SELECT to_path FROM moves")) == ["Vault/one bill.txt", "Vault/two bill.txt"]
 
 

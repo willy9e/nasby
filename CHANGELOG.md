@@ -5,9 +5,14 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.46.1 - 2026-12-30
+## 0.46.2 - 2026-12-30
 
 - Settings → Updates no longer asks for a GitHub token: Nasby's repository is public. A token saved earlier is deleted on updating. A fork that updates come from has to be public too.
+
+## 0.46.1 - 2026-12-30
+
+### Repaired
+- Privacy: a shared album no longer tells the other account which folder a photo is in, nor its tags, category and summary, unless that account can open the photo itself.
 
 ## 0.46.0 - 2026-12-30
 
