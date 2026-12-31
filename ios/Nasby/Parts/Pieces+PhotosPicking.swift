@@ -207,6 +207,8 @@ final class ShotDeeds {
             case changed
             /// The album they're in has this one on its front now, or the one the NAS chooses.
             case cover(Int?)
+            case favorite(Bool)
+            case archived(Bool)
             /// Some went and some didn't, and the NAS doesn't say which.
             case partly
             /// The NAS went quiet over it: it may have done it, and may not.
@@ -219,10 +221,15 @@ final class ShotDeeds {
         var said: Said?
         /// It was the last picture the viewer had, which closes now.
         var closes = false
+        /// What was marked, for a page to say and undo when the viewer it was done in closes.
+        var marked: Marking?
 
         /// Whether they're to be seen no more, so that the viewer goes on to another. Hidden means gone, too.
-        func isGone(_ mode: SensitiveMode) -> Bool {
+        /// `leaving` is what being archived has to be for a picture to leave the page: in the timeline
+        /// archived ones go, in the archive those put back, and elsewhere neither.
+        func isGone(_ mode: SensitiveMode, leaving: Bool? = nil) -> Bool {
             if case .marked(let on) = what { return mode.leavesOut(on) }
+            if case .archived(let on) = what { return on == leaving }
             return what == .gone
         }
     }
@@ -265,6 +272,8 @@ final class ShotDeeds {
     var said: Said?
     var problem: String?
     let work = OneByOne()
+    /// The files whose heart or archive mark is on its way to the NAS.
+    @ObservationIgnored var marking: Set<Int> = []
     /// Goes up with each thing that became of the page's pictures: see `latest`.
     @ObservationIgnored private var changes = 0
 
@@ -691,7 +700,9 @@ final class VeiledCopy: NSObject, UIActivityItemSource {
 
 extension View {
     /// The questions, sheets and words of `ShotDeeds`: for a page of pictures, and for the viewer over it.
-    func shotAsks(_ deeds: ShotDeeds, _ tell: @escaping ShotDeeds.Teller) -> some View { modifier(ShotAsks(deeds: deeds, tell: tell)) }
+    func shotAsks(_ deeds: ShotDeeds, lift: CGFloat = 0, _ tell: @escaping ShotDeeds.Teller) -> some View {
+        modifier(ShotAsks(deeds: deeds, lift: lift, tell: tell))
+    }
 
     /// All that a page of pictures has for picking them: the bar, the strips that say how it goes, and what
     /// they ask. `shots` is everything on the page that can be picked, in its order.
@@ -704,11 +715,12 @@ extension View {
 private struct ShotAsks: ViewModifier {
     @Environment(Session.self) private var session
     @Bindable var deeds: ShotDeeds
+    var lift: CGFloat = 0
     var tell: ShotDeeds.Teller
 
     func body(content: Content) -> some View {
         content
-            .said($deeds.said)
+            .said($deeds.said, lift: lift)
             .problem($deeds.problem)
             .alert(deeds.tagging?.which.title ?? "", isPresented: Binding(get: { deeds.tagging != nil }, set: { if !$0 { deeds.tagging = nil } }),
                    presenting: deeds.tagging) { now in
@@ -805,8 +817,21 @@ private struct ShotBar: View {
         let page = ofPage.powers(for: shots, me: session.config?.me, album: album)
         let can = ShotPowers(chosen, me: session.config?.me, album: album)
         let hasMore = page.organizes || page.makes
+        let config = session.config
+        let hearts = shots.contains { $0.markable(on: config) }
+        let markable = !chosen.isEmpty && chosen.allSatisfy { $0.markable(on: config) }
+        let loved = markable && chosen.allSatisfy { $0.has(.favorite) }
         FilesExtra.BulkBar {
-            if page.takesOut, let album {
+            if hearts {
+                FilesExtra.BulkButton(title: loved ? "Not favorite" : "Favorite", icon: loved ? "heart.fill" : "heart",
+                                      says: loved ? "Not a favorite" : "Favorite") {
+                    deeds.set(.favorite, !loved, of: chosen, say: .counted, with: session, tell)
+                }
+                .disabled(!markable)
+                .accessibilityIdentifier("photosBulkFavorite")
+            }
+            // With the heart there's no room for it on the bar: it's in More
+            if page.takesOut, !hearts, let album {
                 FilesExtra.BulkButton(title: "Take out", icon: "minus.circle", says: "Take out of the album") {
                     deeds.takeOut(chosen, of: album, with: session, tell)
                 }
@@ -824,7 +849,7 @@ private struct ShotBar: View {
             .disabled(deeds.work.busy)
             .accessibilityIdentifier("photosBulkShare")
             // With five on the bar already, it's in the menu
-            if page.files, !(page.takesOut && hasMore) {
+            if page.files, !(page.takesOut && hasMore), !hearts {
                 FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") { keep(chosen) }
                     .disabled(!can.files)
                     .accessibilityIdentifier("photosBulkKeep")
@@ -839,8 +864,8 @@ private struct ShotBar: View {
                         Text(chosen.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
                     }
             }
-            if hasMore {
-                more(chosen, can, page)
+            if hasMore || hearts {
+                more(chosen, can, page, hearts: hearts, markable: markable)
             } else if page.marks {
                 // Immich's own, of which there's nothing else to do
                 FilesExtra.BulkButton(title: "Sensitive", icon: "eye.slash", says: "Mark as sensitive") { deeds.mark(chosen, true, with: session, tell) }
@@ -860,11 +885,20 @@ private struct ShotBar: View {
     }
 
     /// The rest of the web's bulk bar.
-    private func more(_ chosen: [Shot], _ can: ShotPowers, _ page: ShotPowers) -> some View {
+    private func more(_ chosen: [Shot], _ can: ShotPowers, _ page: ShotPowers, hearts: Bool, markable: Bool) -> some View {
         let files = chosen.compactMap(\.file)
+        let archived = markable && chosen.allSatisfy { $0.has(.archived) }
         return Menu {
-            if page.takesOut, can.files {
+            if hearts, page.takesOut, let album {
+                Button("Take out of the album", systemImage: "minus.circle") { deeds.takeOut(chosen, of: album, with: session, tell) }
+            }
+            if page.takesOut || hearts, can.files {
                 Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") { keep(chosen) }
+            }
+            if markable {
+                Button(archived ? "Put back in Photos" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
+                    deeds.set(.archived, !archived, of: chosen, say: .counted, with: session, tell)
+                }
             }
             if can.marks {
                 Section {
@@ -902,7 +936,7 @@ private struct ShotBar: View {
             FilesExtra.BulkLabel(title: "More", icon: "ellipsis.circle")
         }
         // Picked are some that this account may do nothing of this with
-        .disabled(!(can.organizes || can.makes || can.marks || (page.takesOut && can.files)))
+        .disabled(!(can.organizes || can.makes || can.marks || markable || ((page.takesOut || hearts) && can.files) || (hearts && page.takesOut)))
         .accessibilityLabel("More for the selected photos")
         .accessibilityIdentifier("photosBulkMore")
     }
@@ -935,8 +969,17 @@ struct ShotMenu: View {
 
     var body: some View {
         let can = ShotPowers([shot], me: session.config?.me, album: album)
+        let markable = shot.markable(on: session.config), loved = shot.has(.favorite), archived = shot.has(.archived)
         if let select {
             Section { Button("Select", systemImage: "checkmark.circle", action: select) }
+            // The viewer has its own heart
+            if markable {
+                Section {
+                    Button(loved ? "Not a favorite" : "Favorite", systemImage: loved ? "heart.fill" : "heart") {
+                        deeds.set(.favorite, !loved, of: [shot], say: .nothing, with: session, tell)
+                    }
+                }
+            }
         }
         Section {
             Button("Share or save a copy", systemImage: "square.and.arrow.up") { deeds.share([shot], with: session) }.disabled(deeds.work.busy)
@@ -955,7 +998,13 @@ struct ShotMenu: View {
             if let link = shot.link { Link(destination: link) { Label("Open in Immich", systemImage: "arrow.up.forward.square") } }
         }
         Section {
-            if let album, shot.isPicture, album.mine || can.takesOut, album.cover != shot.file?.id {
+            if markable {
+                Button(archived ? "Put back in Photos" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
+                    deeds.set(.archived, !archived, of: [shot], say: .one, with: session, tell)
+                }
+            }
+            // The NAS takes no cover that this account can't open, which comes without its folder
+            if let album, shot.isPicture, album.mine || can.takesOut, album.cover != shot.file?.id, shot.file?.path != "" {
                 Button("Use as the album's cover", systemImage: "photo.on.rectangle") { deeds.cover(shot, of: album, with: session, tell) }
             }
             if can.marks {

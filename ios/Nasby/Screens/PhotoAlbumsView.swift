@@ -420,7 +420,7 @@ struct PhotoAlbumView: View {
         let veiled = mode.veils(item.sensitive, tapped: shown.contains(key))
         let coming = fetch.file?.id == item.id && !picks.on, shot = shot(of: item, in: page.album)
         let face = PhotoTile(url: thumb(of: item, in: page.album), video: item.kind == "video", veiled: veiled, tapShows: picture,
-                             icon: Kind.icon(item.kind, type: item.type), oneAtATime: Kind.isDrawn(item.kind))
+                             icon: Kind.icon(item.kind, type: item.type), oneAtATime: Kind.isDrawn(item.kind), favorite: item.favorite == true)
         return Group {
             if picks.on {
                 Button { picks.tap(key) } label: { face }
@@ -435,7 +435,7 @@ struct PhotoAlbumView: View {
                 } label: {
                     face
                 }
-            } else if page.album.mine {
+            } else if Self.isOwnFile(item, in: page.album) {
                 NavigationLink(value: Route.item(item)) { face }
             } else {
                 Button { open(AlbumFile(album: page.album.id, item: item)) } label: {
@@ -445,7 +445,7 @@ struct PhotoAlbumView: View {
         }
         .buttonStyle(.plain)
         .pickable(picks, key, away: shot.map { ShotDeeds.isAway($0, on: session.client) } ?? false)
-        .accessibilityLabel(picture ? PhotoTile.spoken(video: item.kind == "video", veiled: veiled, item.displayName) : item.displayName)
+        .accessibilityLabel(picture ? PhotoTile.spoken(video: item.kind == "video", veiled: veiled, favorite: item.favorite == true, item.displayName) : item.displayName)
         .accessibilityValue(coming ? "Fetching the file" : "")
         .accessibilityHint(picks.on ? "" : picture && veiled ? "Shows it" : coming ? "Stops fetching it" : "")
         .heldForMenu(shot, veiled: veiled, $picks, deeds, session, in: page.album, open: { pushed = $0 }, tell: heard)
@@ -472,11 +472,15 @@ struct PhotoAlbumView: View {
 
     nonisolated static func isPicture(_ item: Item) -> Bool { item.kind == "image" || item.kind == "video" }
 
-    /// In an album someone else shared, a picture is asked for through the album: the album is the
-    /// permission, and the file itself may be in a folder this account can't open.
+    /// Whether the file itself is this account's to ask for. In an album someone else shared it's had
+    /// through the album, and so is one that somebody else added to this account's own, from a folder it
+    /// can't open: that comes without its folder.
+    nonisolated static func isOwnFile(_ item: Item, in album: AlbumPage.Info) -> Bool { album.mine && !item.path.isEmpty }
+
+    /// Where its picture is asked for.
     private func thumb(of item: Item, in album: AlbumPage.Info) -> URL? {
         guard let client = session.client else { return nil }
-        return album.mine ? client.thumbURL(item.id, changed: item.mtime) : client.albumThumbURL(album.id, item: item.id)
+        return Self.isOwnFile(item, in: album) ? client.thumbURL(item.id, changed: item.mtime) : client.albumThumbURL(album.id, item: item.id)
     }
 
     /// A file of the album's, as the viewer and the bar for picking take it. In somebody else's album it's
@@ -484,7 +488,7 @@ struct PhotoAlbumView: View {
     private func shot(of item: Item, in album: AlbumPage.Info) -> Shot? {
         guard let client = session.client else { return nil }
         var shot = client.shot(item)
-        if !album.mine {
+        if !Self.isOwnFile(item, in: album) {
             shot.thumb = client.albumThumbURL(album.id, item: item.id)
             shot.big = client.albumThumbURL(album.id, item: item.id, large: true)
             shot.play = nil
@@ -623,6 +627,8 @@ struct PhotoAlbumView: View {
             }
             for i in now.items.indices where ids.contains(Self.key(now.items[i])) {
                 if case .marked(let on) = news.what { now.items[i].sensitive = on }
+                if case .favorite(let on) = news.what { now.items[i].favorite = on }
+                if case .archived(let on) = news.what { now.items[i].archived = on }
                 if case .moved(let folder) = news.what { now.items[i].path = Shot.path(now.items[i].name, in: folder) }
             }
         }
@@ -646,7 +652,7 @@ struct PhotoAlbumView: View {
     private func heardInViewer(_ news: ShotDeeds.News) {
         if news.closes {
             viewing = nil
-            deeds.said = news.said
+            if let done = news.marked { deeds.say(done, with: session, heard) } else { deeds.said = news.said }
         }
         heard(news)
     }

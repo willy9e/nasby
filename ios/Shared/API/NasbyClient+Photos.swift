@@ -141,13 +141,20 @@ struct PhotoFeed: Hashable, Sendable {
     var screenshots: Bool
     var exclude: [String]
     var hide: Bool
+    /// The favorites alone, and the archive instead of the timeline: only the NAS's own pictures have either.
+    var favorites = false
+    var archived = false
 
-    init(_ config: ServerConfig?, kind: String = "") {
+    init(_ config: ServerConfig?, kind: String = "", archived: Bool = false) {
         source = config?.photoSource ?? "both"
         immich = config?.immich == true
         // The web's rule: the NAS's own folders when asked for, or when there's no Immich to ask
         nas = source == "nas" || (source == "both" && !immich)
-        self.kind = kind
+        // The switch's "favorites" is no kind of file
+        self.kind = kind == "favorites" ? "" : kind
+        let marks = config?.marksPhotos == true && nas
+        favorites = marks && kind == "favorites"
+        self.archived = marks && archived
         screenshots = config?.showsScreenshots ?? true
         exclude = config?.photoExclusions ?? []
         hide = config?.sensitiveMode == .hide
@@ -247,8 +254,8 @@ extension NasbyClient {
 
     /// The months of Immich's timeline, or of the NAS's own pictures. Nil from a NAS too old to say: its timeline
     /// is read a page at a time.
-    func photoMonths(nas: Bool, kind: String, screenshots: Bool, exclude: [String]) async throws -> PhotoMonths? {
-        var params = Self.asking([:], kind: kind)
+    func photoMonths(nas: Bool, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false, archived: Bool = false) async throws -> PhotoMonths? {
+        var params = Self.asking([:], kind: kind, favorites: favorites, archived: archived)
         if nas {
             params["screenshots"] = screenshots ? "1" : "0"
             if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
@@ -271,8 +278,9 @@ extension NasbyClient {
     }
 
     /// One month of the NAS's own pictures.
-    func nasPhotos(month: String, after: String?, kind: String, screenshots: Bool, exclude: [String]) async throws -> NasPhotos {
-        var params = Self.asking(["month": month, "screenshots": screenshots ? "1" : "0"], kind: kind)
+    func nasPhotos(month: String, after: String?, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false,
+                   archived: Bool = false) async throws -> NasPhotos {
+        var params = Self.asking(["month": month, "screenshots": screenshots ? "1" : "0"], kind: kind, favorites: favorites, archived: archived)
         params["after"] = after
         if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
         return try await get("/api/photos/nas", params)
@@ -287,8 +295,8 @@ extension NasbyClient {
 
     /// The NAS's own pictures a page at a time, leaving out screenshots and whole folders when the
     /// account's options say to.
-    func nasPhotos(page: Int, kind: String, screenshots: Bool, exclude: [String]) async throws -> NasPhotos {
-        var params = Self.asking(["page": String(page), "screenshots": screenshots ? "1" : "0"], kind: kind)
+    func nasPhotos(page: Int, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false, archived: Bool = false) async throws -> NasPhotos {
+        var params = Self.asking(["page": String(page), "screenshots": screenshots ? "1" : "0"], kind: kind, favorites: favorites, archived: archived)
         if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
         return try await get("/api/photos/nas", params)
     }
@@ -303,8 +311,10 @@ extension NasbyClient {
     /// Turns that search on. The NAS answers at once and fetches what it needs for it afterwards.
     func turnOnPictureSearch() async throws { try await act("/api/pictures/setup") }
 
-    private static func asking(_ params: [String: String], kind: String) -> [String: String] {
+    private static func asking(_ params: [String: String], kind: String, favorites: Bool = false, archived: Bool = false) -> [String: String] {
         var out = params
+        if favorites { out["favorites"] = "1" }
+        if archived { out["archived"] = "1" }
         if !kind.isEmpty { out["kind"] = kind }
         return out
     }
@@ -345,11 +355,11 @@ extension NasbyClient {
 
     /// Whether a file in an album is a picture the NAS marked sensitive: for the cover of an album, when the
     /// list of albums doesn't say (`FileAlbum.coverSensitive`). Nil when the NAS wouldn't say either.
-    func isSensitive(item id: Int, in album: Int, mine: Bool) async -> Bool? {
+    func isSensitive(item id: Int, in album: Int) async -> Bool? {
         // The file answers for itself, when it's this account's to ask about
         if let facts = try? await photoFacts(id) { return facts.sensitive == true }
-        // In an album someone else shared it may not be. The album answers for what's in it.
-        if !mine, let page = try? await photoAlbum(album), let item = page.items.first(where: { $0.id == id }) {
+        // In an album others add to, or one somebody else shared, it may not be. The album answers for what's in it.
+        if let page = try? await photoAlbum(album), let item = page.items.first(where: { $0.id == id }) {
             return item.sensitive == true
         }
         return nil

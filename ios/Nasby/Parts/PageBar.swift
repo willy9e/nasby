@@ -207,6 +207,8 @@ struct BarTabs<Tab: Hashable>: View {
     /// For a page that has a row of them itself where the bar has no room: its name stands here then, and the page is told.
     var name: String?
     var fits: Binding<Bool>?
+    /// A part that's a symbol and not a word, filled while it's on. Its title is what's said for it.
+    var icon: ((Tab) -> String?)?
     var title: (Tab) -> String
 
     var body: some View {
@@ -227,9 +229,13 @@ struct BarTabs<Tab: Hashable>: View {
                 let isOn = one == tab
                 Button { tab = one } label: {
                     ZStack {
-                        // The bold word holds the width, so choosing one doesn't nudge the others along
-                        Text(title(one)).fontWeight(.semibold).hidden()
-                        Text(title(one)).fontWeight(isOn ? .semibold : .medium)
+                        if let symbol = icon?(one) {
+                            Image(systemName: isOn ? "\(symbol).fill" : symbol)
+                        } else {
+                            // The bold word holds the width, so choosing one doesn't nudge the others along
+                            Text(title(one)).fontWeight(.semibold).hidden()
+                            Text(title(one)).fontWeight(isOn ? .semibold : .medium)
+                        }
                     }
                     .font(.subheadline)
                     .foregroundStyle(isOn ? Theme.ink : Theme.muted)
@@ -242,6 +248,7 @@ struct BarTabs<Tab: Hashable>: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
                 .accessibilityShowsLargeContentViewer { Text(title(one)) }
+                .accessibilityLabel(title(one))
             }
         }
         .padding(3)
