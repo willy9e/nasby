@@ -90,10 +90,11 @@ struct ImmichForm: Equatable {
         return Self.asks(connection, address: address, key: key, who: who, into: into)
     }
 
-    /// What "Copy them to Nasby" sends: nothing, but the folders the person said are theirs.
+    /// What "Copy them to Nasby" sends: nothing, but where some folders were asked about, all of those that are the
+    /// person's. An empty list takes back what was said before; left out, the NAS would keep it.
     static func starting(_ counts: ImmichImport.Counts?, mine: Set<String>) -> [String: J] {
         let folders = (counts?.unsure ?? []).map(\.folder).filter(mine.contains)
-        return folders.isEmpty ? [:] : ["mine": .strings(folders)]
+        return counts?.unsure.isEmpty == false ? ["mine": .strings(folders)] : [:]
     }
 
     /// What's sent to count or to start. The key only when it was just typed.
@@ -127,8 +128,9 @@ struct ImmichImportView: View {
     @State private var stopping = false
     @State private var problem: String?
     @State private var asksToForget = false
-    /// The folders the person said are theirs, of those that look like Immich's own.
-    @State private var mine: Set<String> = []
+    /// The folders the person said are theirs, of those that look like Immich's own. None while the switches are as the
+    /// NAS has them.
+    @State private var picked: Set<String>?
     @FocusState private var typing: Field?
 
     private enum Field { case address, key, into }
@@ -162,7 +164,7 @@ struct ImmichImportView: View {
         .keepsCurrent(every: 2, while: status?.isAtWork == true || now.busy, load)
         .onChange(of: status?.state) {
             showsForm = false
-            mine = []                   // another count is asked about afresh
+            picked = nil                // as the NAS has it again
             if status?.isAtWork != true { stopping = false }
         }
         .problem($problem)
@@ -252,8 +254,9 @@ struct ImmichImportView: View {
     }
 
     nonisolated static func looksImmichs(_ one: ImmichImport.Unsure) -> (label: String, note: String, mine: String) {
-        one.n == 1 ? ("1 photo in \(one.folder) looks like Immich's own file", "It's copied, in case it goes when Immich does.", "It's mine, don't copy it again")
-            : ("\(one.n.formatted()) photos in \(one.folder) look like Immich's own files", "They're copied, in case they go when Immich does.", "They're mine, don't copy them again")
+        let folder = one.folder.isEmpty ? "the main folder" : one.folder
+        return one.n == 1 ? ("1 photo in \(folder) looks like Immich's own file", "It's copied, in case it goes when Immich does.", "It's mine, don't copy it again")
+            : ("\(one.n.formatted()) photos in \(folder) look like Immich's own files", "They're copied, in case they go when Immich does.", "They're mine, don't copy them again")
     }
 
     /// Over one that stopped or a count that failed. A key that lacks something it can be given isn't a refused one.
@@ -681,7 +684,11 @@ struct ImmichImportView: View {
                 .accessibilityElement(children: .combine)
                 if let one = line.unsure {
                     Toggle(Self.looksImmichs(one).mine, isOn: Binding(get: { mine.contains(one.folder) },
-                                                                      set: { if $0 { mine.insert(one.folder) } else { mine.remove(one.folder) } }))
+                                                                      set: { on in
+                                                                          var next = mine
+                                                                          if on { next.insert(one.folder) } else { next.remove(one.folder) }
+                                                                          picked = next
+                                                                      }))
                         .toggleStyle(.switch)
                         .tint(Theme.shared.accent)
                         .font(.subheadline)
@@ -754,6 +761,8 @@ struct ImmichImportView: View {
         let asks = form.take(for: connection, who: who, into: into)
         send({ try await $0.countImmich(asks) }) { form.another = false }
     }
+
+    private var mine: Set<String> { picked ?? Set(status?.mine ?? []) }
 
     private func start() {
         let asks = ImmichForm.starting(status?.counts, mine: mine)

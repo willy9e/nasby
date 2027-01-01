@@ -150,6 +150,8 @@ struct ImmichImport: Decodable, Sendable {
         var facesOff: Bool
         /// People named in Immich whose name is on a photo here so far. Nil where an older NAS doesn't say.
         var peopleHere: Int?
+        /// The folders of `counts.unsure` that were said to be the person's own.
+        var mine: [String] = []
         var counts: Counts?
         var leftOut: [Left]
         var missing: [Missing]
@@ -169,6 +171,7 @@ struct ImmichImport: Decodable, Sendable {
             laid = c.lax(.laid, Laid())
             waitingDetails = c.lax(.waitingDetails, 0); waitingFaces = c.lax(.waitingFaces, 0); facesOff = c.lax(.facesOff, false)
             peopleHere = c.lax(.peopleHere, nil)
+            mine = c.lax(.mine, [])
             counts = c.lax(.counts, nil)
             leftOut = c.lax(.leftOut, []); missing = c.lax(.missing, []); problems = c.lax(.problems, [])
             problemTotal = c.lax(.problemTotal, problems.count)
@@ -177,7 +180,7 @@ struct ImmichImport: Decodable, Sendable {
         }
 
         private enum Keys: String, CodingKey {
-            case state, reason, message, who, name, into, url, done, total, bytes, copied, found, laid, waitingDetails, waitingFaces, facesOff, peopleHere, counts,
+            case state, reason, message, who, name, into, url, done, total, bytes, copied, found, laid, waitingDetails, waitingFaces, facesOff, peopleHere, mine, counts,
                  leftOut, missing, problems, problemTotal, keyKept, canGoOn, at
         }
 

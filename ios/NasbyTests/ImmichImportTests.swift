@@ -154,13 +154,21 @@ final class ImmichImportTests: XCTestCase {
         XCTAssertEqual(ImmichImportView.copying(counts, mine: ["Pictures/Ann"]), "Copy them to Nasby")
         XCTAssertEqual(ImmichImportView.copying(counts, mine: ["Pictures/Ann", "Old"]), "Bring over the rest")
         XCTAssertEqual(ImmichImportView.toCopy(counts, mine: ["Pictures/Ann", "Old"]).need, 0)
-        XCTAssertEqual(ImmichForm.starting(counts, mine: []), [:])
+        XCTAssertEqual(ImmichForm.starting(counts, mine: []), ["mine": []])
+        XCTAssertEqual(ImmichForm.starting(try NasbyClient.decoder.decode(ImmichImport.Counts.self, from: Data(#"{"new": 1}"#.utf8)), mine: []), [:])
         XCTAssertEqual(ImmichForm.starting(counts, mine: ["Old", "Gone since"]), ["mine": ["Old"]])
         let lines = ImmichImportView.facts(counts, facesOff: false)
         XCTAssertEqual(lines[0].label, "Already on this NAS")
         XCTAssertEqual(lines[1].label, "\(1204.formatted()) photos in Pictures/Ann look like Immich's own files")
         XCTAssertEqual(lines[1].note, "They're copied, in case they go when Immich does.")
         XCTAssertEqual(ImmichImportView.looksImmichs(counts.unsure[0]).mine, "They're mine, don't copy them again")
+    }
+
+    func testWhatWasSaidBeforeIsShownAgain() throws {
+        XCTAssertEqual(try status("counted", #", "mine": ["Old"]"#).mine, ["Old"])
+        XCTAssertEqual(try status("counted").mine, [])
+        let main = try NasbyClient.decoder.decode(ImmichImport.Unsure.self, from: Data(#"{"folder": "", "n": 1}"#.utf8))
+        XCTAssertEqual(ImmichImportView.looksImmichs(main).label, "1 photo in the main folder looks like Immich's own file")
     }
 
     // ---------------------------------------------------------------- the words
