@@ -78,6 +78,7 @@ export interface SettingValues {
   homes_folder: string;
   hold_on_change: boolean;
   picture_search: boolean;
+  place_names: boolean;
   meaning_search: boolean;
   photo_tags: boolean;
   library_menu: boolean;

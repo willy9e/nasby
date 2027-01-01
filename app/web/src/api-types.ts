@@ -82,6 +82,7 @@ export interface Item {
   edit_live_id?: number | null;
   photo_details?: PhotoDetails;
   parts?: PhotoPart[];
+  place?: string | null;
   favorite?: boolean;
   archived?: boolean;
   status?: string;
@@ -144,6 +145,7 @@ export interface Due {
   edit_live_id?: number | null;
   photo_details?: PhotoDetails;
   parts?: PhotoPart[];
+  place?: string | null;
   favorite?: boolean;
   archived?: boolean;
   status?: string;
@@ -1098,6 +1100,7 @@ export interface NasPhoto {
   taken: string | null;
   ratio: number | null;
   length: string | null;
+  place: string | null;
   live_id?: number;
   edit_id?: number;
   edit_v?: number;
@@ -1891,6 +1894,36 @@ export interface PictureState {
   bytes: number;
 }
 
+/** A town that photos and videos were taken in (places.listing). */
+export interface PhotoPlace {
+  town: string;
+  region: string | null;
+  country: string | null;
+  n: number;
+  lat: number | null;
+  lon: number | null;
+  name: string;
+  value: string;
+}
+
+export interface Town {
+  name: string;
+  region: string | null;
+  country: string | null;
+  lat: number;
+  lon: number;
+}
+
+export interface Towns {
+  ready: boolean;
+  towns: Town[];
+}
+
+export interface PlaceAt {
+  ready: boolean;
+  name: string | null;
+}
+
 /** The graphics chip measured against the processor on 8 photos' worth (pictures.chip_test, as the worker kept it), or, while the model the chip uses is still being downloaded, only that it's waited for. */
 export interface ChipTest {
   use: boolean;
@@ -1922,6 +1955,7 @@ export interface PictureHit {
   ext: string | null;
   sensitive: boolean | null;
   score: number;
+  place: string | null;
   live_id?: number;
   edit_id?: number;
   edit_v?: number;

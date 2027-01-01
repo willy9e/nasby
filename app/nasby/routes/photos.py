@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from PIL import Image
 
-from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
+from .. import accounts, extract, marks, media_text, memo, places, prefs, thumbs
 from ..connectors import immich
 from .common import MEDIA, _csv, _endings, _every_part, _like_prefix, _live_halves, _live_pairs, _Parts, _edit_versions, _taken_said, _taken_sql, conn
 
@@ -368,7 +368,7 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
             stood = c.execute(f"SELECT {taken} AS t FROM items WHERE id = %s", (last["id"],)).fetchone()["t"]
             rest = f"{stood.isoformat() if stood else '-'}~{last['id']}"
         _details(c, items)
-        marks.put(c, items)
+        places.put(c, marks.put(c, items))
     if month:
         return {"items": items, "next": None, "after": rest}
     return {"items": items, "next": page if more else None}

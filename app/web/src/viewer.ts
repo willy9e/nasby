@@ -316,7 +316,7 @@ function make(v: Viewing, asked: Set<string>) {
         if (s.path === null) return {};
         const [item, faces] = await Promise.all([api<Item>(`/api/items/${s.id}`), s.video ? [] : api<FaceInPhoto[]>(`/api/items/${s.id}/faces`).catch((): FaceInPhoto[] => [])]);
         const spot = item.photo_details ? spotOf(item) : null;
-        return { item, faces, place: spot ? await placeName(spot) : null };
+        return { item, faces, place: item.place ?? (spot ? await placeName(spot) : null) };
       })().catch((e: unknown) => { details.delete(s.key); return { error: errText(e) }; });
       details.set(s.key, d);
     }
@@ -353,10 +353,10 @@ function make(v: Viewing, asked: Set<string>) {
     /* A row with a pencil: all of it is the button, and a link in it stays a link */
     const row = (ic: string, label: string, act: string, main: string, sub: string) => edit
       ? `<div class="vwfact vwed">${icon(ic)}<span>${main}<small>${sub}</small></span><button type="button" data-v="${act}" aria-label="${label}" title="${label}">${icon("pencil")}</button></div>` : fact(ic, main, sub);
-    const hand = (f: Field) => !!own?.set.includes(f), spot = own && it ? spotOf(it) : null, where = d.place || s.place || at;
+    const hand = (f: Field) => !!own?.set.includes(f), spot = own && it ? spotOf(it) : null, where = own ? spot ? d.place || coords(spot) : "" : s.place || it?.place || at;
     const dateRow = own ? row("cal", "Change the date and time", "date", esc(date), [esc(time), hand("taken") ? "changed by hand" : ""].filter(Boolean).join(" · ")) : fact("cal", esc(date), esc(time));
-    const placeRow = own ? row("map", "Change the place", "place", spot || where ? esc(where || coords(spot!)) : edit ? "Add a place" : "Place",
-      hand("place") ? "Changed by hand" : spot || where ? toMap : "Not known") : fact("map", esc(s.place || at), s.place || at ? toMap : "");
+    const placeRow = own ? row("map", "Change the place", "place", where ? esc(where) : edit ? "Add a place" : "Place",
+      hand("place") ? "Changed by hand" : where ? toMap : "Not known") : fact("map", esc(where), where ? toMap : "");
     return `${about ? `<p class="vwabout">${esc(about)}</p>` : ""}${own && it ? starRow(starsOf(it), !edit) : ""}${faces || add ? `<div class="vwwho" aria-label="People">${faces}${add}</div>` : ""}
       ${dateRow}${placeRow}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
       ${fact("photo", esc(it?.name ?? s.name), [esc(size), it ? partsHTML(it) : ""].filter(Boolean).join("<br>"))}
