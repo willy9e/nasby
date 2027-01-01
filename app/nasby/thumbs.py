@@ -147,16 +147,18 @@ def _image(src, out, size=SIZE):
         _save(ImageOps.exif_transpose(im), out, size)
 
 
-def picture(path: str, side: int):
+def picture(path: str, side: int, whole: bool = False):
     """A photo's pixels, upright and at most `side` across, for the jobs that look at what's in it (faces, words). Of a RAW
-    photo that's its preview. Raises if it can't be opened."""
+    photo that's its preview. Raises if it can't be opened. `whole`: not brought down to `side`, which then only says how
+    small a big JPEG may be decoded (for a cut-out of it)."""
     if os.path.splitext(path)[1].lower() in config.RAW_EXT:
         im = raw.preview(path).convert("RGB")
     else:
         with Image.open(path) as src:
             src.draft("RGB", (side, side))          # a big JPEG is decoded smaller from the start: less memory
             im = ImageOps.exif_transpose(src).convert("RGB")
-    im.thumbnail((side, side))
+    if not whole:
+        im.thumbnail((side, side))
     return im
 
 

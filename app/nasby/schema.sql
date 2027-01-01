@@ -565,6 +565,11 @@ CREATE TABLE IF NOT EXISTS faces (
 CREATE INDEX IF NOT EXISTS faces_item_idx ON faces (item_id);
 CREATE INDEX IF NOT EXISTS faces_person_idx ON faces (person_id);
 CREATE INDEX IF NOT EXISTS faces_embed_idx ON faces USING hnsw (embedding vector_cosine_ops);
+-- A face somebody marked by hand. Where none can be made out its numbers are all zero, not empty: a version from
+-- before this compares them all the same, and can't with none. was_found: the detector had it before it was marked.
+ALTER TABLE faces ADD COLUMN IF NOT EXISTS by_hand BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE faces ADD COLUMN IF NOT EXISTS was_found BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS birthday DATE;
 
 -- 0.18: albums (picked or smart) and sharing between accounts (albums.py)
 CREATE TABLE IF NOT EXISTS albums (

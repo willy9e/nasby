@@ -4,7 +4,9 @@ The worker looks at each photo once (next_batch): YuNet finds the faces and SFac
 into 128 numbers that are close together for the same person (OpenCV Zoo models, baked into the
 image: get_models.py). A new face joins the person whose faces it's closest to, if it's close
 enough; two close faces with no person yet start one. People get a name when someone names them
-on the People page, and can be merged, split one face at a time, or hidden.
+on the People page, and can be merged, split one face at a time, or hidden. A face can also be marked by
+hand (faces.by_hand); where no face can be made out in the frame its numbers are all zero, which is close
+to nothing (the distance is NaN, never under SAME or JOIN).
 
 Nothing leaves the NAS: the models run here, on the CPU, a few photos at a time while nobody is
 using the page (background.py).
@@ -12,9 +14,12 @@ using the page (background.py).
 from __future__ import annotations
 
 import logging
+import math
 import os
+import re
 import threading
 import time
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -36,6 +41,8 @@ SAME = 0.55                # cosine distance under which two faces are taken as 
 JOIN = 0.50                # stricter, for two faces that start a new person together
 BATCH = 12
 SHOW_AT = 3                # a person shows on the People page once they're in this many photos
+SMALLEST = 0.01            # a frame drawn by hand is at least this much of the picture, each way
+NO_NUMBERS = str([0.0] * 128)
 
 _lock = threading.Lock()
 _models: Any = None
@@ -68,13 +75,13 @@ def _load():
         return _models
 
 
-def _open(path: str):
-    """The photo, upright and at most MAX_SIDE across, as an OpenCV (BGR) array; None if unreadable."""
+def _open(path: str, side: int = MAX_SIDE):
+    """The photo, upright and at most `side` across, as an OpenCV (BGR) array; None if unreadable."""
     import numpy as np
 
     from . import thumbs
     try:
-        return np.asarray(thumbs.picture(path, MAX_SIDE))[:, :, ::-1].copy()
+        return np.asarray(thumbs.picture(path, side))[:, :, ::-1].copy()
     except Exception:
         return None
 
@@ -98,6 +105,57 @@ def detect(img) -> list[dict[str, Any]]:
             out.append({"box": [max(0.0, x / w), max(0.0, y / h), min(1.0, fw / w), min(1.0, fh / h)],
                         "score": score, "vec": (v / n).tolist()})
     return out
+
+
+# ---------------------------------------------------------------- frames
+def _overlap(a: list[float], b: list[float]) -> float:
+    """How much two frames (x, y, width, height) have in common, of what they cover together: 0 to 1."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    both = max(0.0, w) * max(0.0, h)
+    return both / (a[2] * a[3] + b[2] * b[3] - both) if both else 0.0
+
+
+def _middle_in(a: list[float], b: list[float]) -> bool:
+    return b[0] <= a[0] + a[2] / 2 <= b[0] + b[2] and b[1] <= a[1] + a[3] / 2 <= b[1] + b[3]
+
+
+def _same_spot(a: list[float], b: list[float]) -> bool:
+    """Do two frames mean one face? One drawn by hand is often looser than the detector's; two heads side by side
+    don't have each other's middle inside."""
+    o = _overlap(a, b)
+    return o >= 0.4 or (o >= 0.15 and _middle_in(a, b) and _middle_in(b, a))
+
+
+def _numbers(path: str, box: list[float]) -> tuple[list[float], float] | None:
+    """The 128 numbers (and how sure the detector is) of the face in this frame, drawn by hand; None when none can be
+    made out there, or faces can't or shouldn't be looked for here."""
+    if not config.FACES or not available():
+        return None
+    try:
+        from PIL import Image
+        img = _open(path, 4096)                 # a small face in a big picture needs its pixels
+        if img is None:
+            return None
+        H, W = img.shape[:2]
+        x, y, w, h = box
+        left, top = int(max(0.0, x - w / 2) * W), int(max(0.0, y - h / 2) * H)       # with room around it, as the detector likes
+        cut = img[top:int(min(1.0, y + h * 1.5) * H), left:int(min(1.0, x + w * 1.5) * W)]
+        ch, cw = cut.shape[:2]
+        k = 480 / max(cw, ch)
+        import numpy as np
+        small = np.asarray(Image.fromarray(np.ascontiguousarray(cut)).resize((max(1, round(cw * k)), max(1, round(ch * k)))))
+        best: tuple[float, list[float], float] | None = None
+        for f in detect(small):
+            fx, fy, fw, fh = f["box"]
+            at = [(left + fx * cw) / W, (top + fy * ch) / H, fw * cw / W, fh * ch / H]
+            # Only the face that was framed: not a neighbour's, nor a small one somewhere in a big frame
+            if _middle_in(at, box) and _middle_in(box, at) and at[2] * at[3] >= 0.15 * w * h and (best is None or _overlap(at, box) > best[0]):
+                best = (_overlap(at, box), f["vec"], f["score"])
+        return (best[1], best[2]) if best else None
+    except Exception as e:                      # the mark is stored all the same
+        log.info("the face marked in %s: %s", path, e)
+        return None
 
 
 # ---------------------------------------------------------------- grouping
@@ -136,6 +194,29 @@ def _look_again(conn) -> None:
         db.set_state(conn, "faces_in_raw", "1")
 
 
+def _leave_the_marked(conn, item_id: int, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the detector found in a photo, without the faces that somebody marked in it by hand: those stay as they are,
+    also when nothing is found there. One found at the same spot is that face. One with the same numbers elsewhere is
+    too, moved (the picture was cut or turned)."""
+    mine = conn.execute("SELECT id, box, vector_norm(embedding) AS norm FROM faces WHERE item_id = %s AND by_hand", (item_id,)).fetchall()
+    taken: dict[int, int] = {}                  # what was found -> the marked face it is
+    for _, i, fid in sorted((-_overlap(f["box"], m["box"]), i, m["id"]) for i, f in enumerate(found) for m in mine
+                            if _same_spot(f["box"], m["box"])):
+        if i not in taken and fid not in taken.values():
+            taken[i] = fid
+            # Marked where nothing could be made out, and now something is: from here on it's recognized by it
+            conn.execute("""UPDATE faces SET embedding = %s::vector, score = %s WHERE id = %s AND vector_norm(embedding) = 0""",
+                         (str(found[i]["vec"]), found[i]["score"], fid))
+    for i, f in enumerate(found):
+        for m in mine:
+            if i in taken or m["id"] in taken.values() or not m["norm"]:
+                continue
+            if conn.execute("UPDATE faces SET box = %s WHERE id = %s AND embedding <=> %s::vector < %s RETURNING id",
+                            (f["box"], m["id"], str(f["vec"]), SAME)).fetchone():
+                taken[i] = m["id"]
+    return [f for i, f in enumerate(found) if i not in taken]
+
+
 def next_batch(conn, n: int = BATCH) -> int:
     """Look at the next few photos nobody has checked for faces. Returns how many it looked at."""
     if not available() or not config.FACES:
@@ -156,28 +237,32 @@ def next_batch(conn, n: int = BATCH) -> int:
                 found, looked = detect(img), True
             except Exception as e:
                 log.info("faces in %s: %s", r["path"], e)
-        # A photo that's looked at again (it changed: scanner.AGAIN, and giving it a rating does that too) has faces already.
-        # One that's found again stays the one it was, where it is now: whose it is, what somebody said of it by hand, and
-        # whether it's the one a person is shown with. The closest go together first, or two who look alike would change places.
-        near = sorted((k["d"], i, k["id"]) for i, f in enumerate(found) for k in conn.execute(
-            "SELECT id, embedding <=> %s::vector AS d FROM faces WHERE item_id = %s", (str(f["vec"]), r["id"])).fetchall())
-        again: dict[int, int] = {}
-        for d, i, fid in near:
-            if d < SAME and i not in again and fid not in again.values():
-                again[i] = fid
-        if looked:              # and one that isn't in the picture any more goes: its person would be shown a photo of somebody else
-            conn.execute("DELETE FROM faces WHERE item_id = %s AND id <> ALL(%s)", (r["id"], list(again.values())))
-        for i, f in enumerate(found):
-            if i in again:
-                was = conn.execute("UPDATE faces SET box = %s, score = %s, embedding = %s::vector WHERE id = %s RETURNING person_id, manual",
-                                   (f["box"], f["score"], str(f["vec"]), again[i])).fetchone()
-                if was["person_id"] or was["manual"]:
-                    continue
-            else:
-                again[i] = conn.execute("INSERT INTO faces (item_id, box, score, embedding) VALUES (%s, %s, %s, %s::vector) RETURNING id",
-                                        (r["id"], f["box"], f["score"], str(f["vec"]))).fetchone()["id"]
-            assign(conn, again[i], f["vec"])
-        conn.execute("UPDATE items SET faces_checked = true WHERE id = %s", (r["id"],))
+        with conn.transaction():
+            # Nobody marks a face in this photo by hand in between (mark_face waits for the same row)
+            conn.execute("SELECT 1 FROM items WHERE id = %s FOR NO KEY UPDATE", (r["id"],))
+            found = _leave_the_marked(conn, r["id"], found)
+            # A photo that's looked at again (it changed: scanner.AGAIN, and giving it a rating does that too) has faces already.
+            # One that's found again stays the one it was, where it is now: whose it is, what somebody said of it by hand, and
+            # whether it's the one a person is shown with. The closest go together first, or two who look alike would change places.
+            near = sorted((k["d"], i, k["id"]) for i, f in enumerate(found) for k in conn.execute(
+                "SELECT id, embedding <=> %s::vector AS d FROM faces WHERE item_id = %s AND NOT by_hand", (str(f["vec"]), r["id"])).fetchall())
+            again: dict[int, int] = {}
+            for d, i, fid in near:
+                if d < SAME and i not in again and fid not in again.values():
+                    again[i] = fid
+            if looked:              # and one that isn't in the picture any more goes: its person would be shown a photo of somebody else
+                conn.execute("DELETE FROM faces WHERE item_id = %s AND NOT by_hand AND id <> ALL(%s)", (r["id"], list(again.values())))
+            for i, f in enumerate(found):
+                if i in again:
+                    was = conn.execute("UPDATE faces SET box = %s, score = %s, embedding = %s::vector WHERE id = %s RETURNING person_id, manual",
+                                       (f["box"], f["score"], str(f["vec"]), again[i])).fetchone()
+                    if was["person_id"] or was["manual"]:
+                        continue
+                else:
+                    again[i] = conn.execute("INSERT INTO faces (item_id, box, score, embedding) VALUES (%s, %s, %s, %s::vector) RETURNING id",
+                                            (r["id"], f["box"], f["score"], str(f["vec"]))).fetchone()["id"]
+                assign(conn, again[i], f["vec"])
+            conn.execute("UPDATE items SET faces_checked = true WHERE id = %s", (r["id"],))
     return len(rows)
 
 
@@ -213,7 +298,7 @@ def _known() -> tuple[str, list]:
 def _person(c, pid: int) -> dict[str, Any]:
     """Somebody by their number, which is easily guessed."""
     known, kp = _known()
-    p = c.execute(f"SELECT id, name, hidden FROM people p WHERE id = %s{known}", (pid, *kp)).fetchone()
+    p = c.execute(f"SELECT id, name, hidden, birthday::text AS birthday FROM people p WHERE id = %s{known}", (pid, *kp)).fetchone()
     if not p:
         raise HTTPException(404, "not found")
     return dict(p)
@@ -225,7 +310,7 @@ def people(hidden: int = 0, all: int = 0):
     with db.connect() as c:
         photos, pp = _whole(c)
     rows = conn_rows(f"""
-        SELECT p.id, p.name, p.hidden, count(DISTINCT i.id) AS photos,
+        SELECT p.id, p.name, p.hidden, p.birthday::text AS birthday, count(DISTINCT i.id) AS photos,
                (array_agg(f.id ORDER BY (p.cover_face = f.id) DESC, f.score DESC))[1] AS cover
         FROM people p JOIN faces f ON f.person_id = p.id {photos}
         WHERE NOT f.rejected {'' if hidden else 'AND NOT p.hidden'} {sc}
@@ -271,11 +356,33 @@ def person(pid: int, offset: int = Query(0, ge=0), limit: int = Query(120, ge=1,
     return {"person": p, "photos": [dict(r) for r in photos], "total": total}
 
 
+def _birthday(value: Any) -> date | None:
+    """A birthday as it's sent: "2019-05-04", or null for none."""
+    if value is None:
+        return None
+    day = None
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            day = date.fromisoformat(value)
+        except ValueError:
+            pass
+    if day is None:
+        raise HTTPException(400, "That isn't a date. A birthday is written like 2019-05-04")
+    if day > date.today():
+        raise HTTPException(400, "A birthday can't be in the future")
+    if day.year < 1800:
+        raise HTTPException(400, "A birthday can't be before 1800")
+    return day
+
+
 @router.put("/api/people/{pid}")
 def edit_person(pid: int, body: dict = Body(...)):
     with db.connect() as c:
         me = _person(c, pid)
         cover = _id(body, "cover", "a face's number") if "cover" in body else 0         # read before the name is changed: refused, nothing is
+        if "birthday" in body:
+            birthday = _birthday(body["birthday"])          # likewise
+            c.execute("UPDATE people SET birthday = %s WHERE id = %s", (birthday, pid))
         if "name" in body:
             name = (body.get("name") or "").strip()[:60] or None
             # Somebody this account doesn't know of may go by that name too. They aren't told of here, nor merged with: the
@@ -312,6 +419,9 @@ def _join(c, a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         c.execute("UPDATE faces SET person_id = %s WHERE person_id = %s", (b["id"], a["id"]))
         if not b["name"] and a["name"]:
             c.execute("UPDATE people SET name = %s WHERE id = %s", (a["name"], b["id"]))
+        # The birthday there is; of two, the one of who stays
+        c.execute("UPDATE people SET birthday = coalesce(people.birthday, was.birthday) FROM people was WHERE people.id = %s AND was.id = %s",
+                  (b["id"], a["id"]))
         _named_by_number(c, a["id"], b["id"])
         c.execute("DELETE FROM people WHERE id = %s", (a["id"],))
     return {"ok": True, "id": b["id"]}
@@ -371,9 +481,99 @@ def item_faces(item_id: int):
             raise HTTPException(404, "not found")
         accounts.check_path(it["path"])
         sensitive.check_item(c, item_id)
-        rows = c.execute("""SELECT f.id, f.box, f.person_id, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
+        rows = c.execute("""SELECT f.id, f.box, f.person_id, p.name, p.birthday::text AS birthday, f.by_hand FROM faces f LEFT JOIN people p ON p.id = f.person_id
                             WHERE f.item_id = %s AND NOT f.rejected ORDER BY (f.box)[1]""", (item_id,)).fetchall()
     return [dict(r) for r in rows]
+
+
+def _frame(body: dict) -> list[float]:
+    """The frame drawn around a face: parts (0 to 1) of the upright picture."""
+    try:
+        if any(isinstance(body.get(k), bool) or not isinstance(body.get(k), (int, float)) for k in "xywh"):
+            raise ValueError
+        x, y, w, h = (float(body[k]) for k in "xywh")
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "Draw a frame around the face")
+    if not all(map(math.isfinite, (x, y, w, h))) or x < 0 or y < 0 or x + w > 1.0001 or y + h > 1.0001:
+        raise HTTPException(400, "The frame has to be inside the picture")
+    if w < SMALLEST or h < SMALLEST:
+        raise HTTPException(400, "That frame is too small")
+    return [x, y, w, h]
+
+
+@router.post("/api/items/{item_id}/faces")
+def mark_face(item_id: int, body: dict = Body(...)):
+    """Somebody marks a face by hand: a frame, and who it is (by number, or a name)."""
+    box = _frame(body)
+    name = str(body.get("name") or "").strip()[:60]
+    number = None if name else _id(body, "person", "a person's number")
+    if not name and not number:
+        raise HTTPException(400, "Pick who it is, or type a name")
+    with db.connect() as c:
+        it = c.execute("SELECT path, kind FROM items WHERE id = %s", (item_id,)).fetchone()
+        if not it:
+            raise HTTPException(404, "not found")
+        accounts.check_path(it["path"])             # as for naming a face (fix_face)
+        sensitive.check_details(c, item_id)
+        if it["kind"] != "image":
+            raise HTTPException(400, "Faces can only be marked in a photo")
+        if number:
+            _person(c, number)                      # refused before the photo is opened
+    seen = _numbers(os.path.join(config.DATA_ROOT, it["path"]), box)        # takes a moment: no connection is held
+    with db.connect() as c, c.transaction():
+        # One at a time per photo, also against the worker: a second click finds what the first one made
+        if not c.execute("SELECT 1 FROM items WHERE id = %s FOR NO KEY UPDATE", (item_id,)).fetchone():
+            raise HTTPException(404, "not found")
+        who = _person(c, number) if number else _called(c, name)            # of those this account knows
+        there = c.execute("""SELECT f.id, f.box, f.person_id, f.rejected, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
+                             WHERE f.item_id = %s""", (item_id,)).fetchall()
+        at = max((f for f in there if _same_spot(box, f["box"])), key=lambda f: _overlap(box, f["box"]), default=None)
+        if at and at["person_id"] and not at["rejected"]:
+            if (who and who["id"] == at["person_id"]) or (name and (at["name"] or "").lower() == name.lower()):
+                return {"ok": True, "face": at["id"], "person": {"id": at["person_id"], "name": at["name"]}}
+            if at["name"]:                          # never over somebody's name without a word
+                raise HTTPException(409, f"{at['name']} is already marked there. Say it isn't {at['name']} first")
+        if who:
+            pid, name = who["id"], who["name"]
+        elif at and at["person_id"]:                # naming a face names the group it's already in
+            pid = at["person_id"]
+            c.execute("UPDATE people SET name = %s WHERE id = %s", (name, pid))
+        else:
+            pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
+        if at:              # the detector had it already: it stays that face, with its numbers, and says so (delete_face)
+            face = at["id"]
+            c.execute("""UPDATE faces SET person_id = %s, manual = true, rejected = false, by_hand = true, was_found = was_found OR NOT by_hand
+                         WHERE id = %s""", (pid, face))
+        else:
+            vec, score = seen or (None, 0.0)        # no numbers: never the picture a person is shown with, if there's another
+            face = c.execute("""INSERT INTO faces (item_id, box, score, embedding, person_id, manual, by_hand)
+                                VALUES (%s, %s, %s, %s::vector, %s, true, true) RETURNING id""",
+                             (item_id, box, score, str(vec) if vec else NO_NUMBERS, pid)).fetchone()["id"]
+        c.execute("DELETE FROM people p WHERE p.name IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)")
+    return {"ok": True, "face": face, "person": {"id": pid, "name": name}}
+
+
+@router.delete("/api/faces/{fid}")
+def delete_face(fid: int):
+    """Take back a face marked by hand. (One the detector found has "not this person": it would only be found again.)"""
+    with db.connect() as c, c.transaction():
+        f = c.execute("""SELECT f.item_id, f.person_id, f.by_hand, f.was_found, i.path FROM faces f JOIN items i ON i.id = f.item_id
+                         WHERE f.id = %s FOR UPDATE OF f""", (fid,)).fetchone()
+        if not f:
+            raise HTTPException(404, "not found")
+        accounts.check_path(f["path"])
+        sensitive.check_details(c, f["item_id"])
+        if not f["by_hand"]:
+            raise HTTPException(409, "Only a face marked by hand can be removed. For this one, say it isn't that person")
+        if f["was_found"]:          # it was there before it was marked: as it was then, with nobody's name
+            c.execute("UPDATE faces SET person_id = NULL, manual = false, by_hand = false, was_found = false WHERE id = %s", (fid,))
+        else:
+            c.execute("DELETE FROM faces WHERE id = %s", (fid,))
+        # Who was only there by this goes too, as after Undo of "Someone new". Not one with a birthday, or with photos in the Trash
+        c.execute("""DELETE FROM people p WHERE id = %s AND birthday IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)
+                     AND NOT EXISTS (SELECT 1 FROM trash_kept k WHERE k.linked->'faces' @> jsonb_build_array(jsonb_build_object('person_id', p.id)))""",
+                  (f["person_id"],))
+    return {"ok": True}
 
 
 @router.get("/api/faces/{fid}/thumb")
@@ -389,19 +589,16 @@ def face_thumb(fid: int):
     from . import thumbs
     out = os.path.join(thumbs.CACHE_DIR, "faces", f"{fid}-{int(f['mtime'].timestamp()) if f['mtime'] else 0}.webp")
     if not os.path.exists(out):
-        from PIL import Image, ImageOps
         try:
-            with Image.open(os.path.join(config.DATA_ROOT, f["path"])) as src:
-                src.draft("RGB", (MAX_SIDE, MAX_SIDE))
-                whole = ImageOps.exif_transpose(src).convert("RGB")
-                W, H = whole.size
-                x, y, w, h = f["box"]
-                cx, cy, side = (x + w / 2) * W, (y + h / 2) * H, max(w * W, h * H) * 1.6
-                im = whole.crop((int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2)))
-                im.thumbnail((192, 192))
-                os.makedirs(os.path.dirname(out), exist_ok=True)
-                im.save(out + ".tmp", "WEBP", quality=82)
-                os.replace(out + ".tmp", out)
+            whole = thumbs.picture(os.path.join(config.DATA_ROOT, f["path"]), MAX_SIDE, whole=True)       # RAW too
+            W, H = whole.size
+            x, y, w, h = f["box"]
+            cx, cy, side = (x + w / 2) * W, (y + h / 2) * H, max(w * W, h * H) * 1.6
+            im = whole.crop((int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2)))
+            im.thumbnail((192, 192))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            im.save(out + ".tmp", "WEBP", quality=82)
+            os.replace(out + ".tmp", out)
         except Exception:
             raise HTTPException(404, "no picture")
     return FileResponse(out, media_type="image/webp", headers={"Cache-Control": "private, max-age=604800"})
