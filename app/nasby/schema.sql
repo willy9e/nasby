@@ -1148,7 +1148,7 @@ CREATE TABLE IF NOT EXISTS immich_assets (
     asset     TEXT NOT NULL,
     round     TEXT NOT NULL,                    -- the last time that Immich listed it
     kind      TEXT NOT NULL,                    -- photo, video, clip (the moving half of a Live Photo)
-    state     TEXT NOT NULL DEFAULT 'new',      -- new, out (it stays there: why), failed (why), part (not all of it came: why), done, there (it was on the NAS)
+    state     TEXT NOT NULL DEFAULT 'new',      -- new, out (it stays there: why), failed (why), came (it's here, and was cut off before the rest was seen to), part (not all of it came: why), done, there (it was on the NAS)
     why       TEXT,
     name      TEXT,                             -- these only until it's here
     size      BIGINT,

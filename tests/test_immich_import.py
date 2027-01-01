@@ -350,8 +350,25 @@ def test_who_may_import_and_for_whom(nas, lib, monkeypatch):  # noqa: F811
     # and an Admin isn't told how the owner's goes, can't stop it, forget it or go on with it
     seen = get(t)
     assert seen["status"] is None
-    for what in ("cancel", "forget"):
-        assert t.post(f"/api/import/immich/{what}").status_code == 409
+    assert t.post("/api/import/immich/forget").status_code == 200 and get(nas.api)["status"]["state"] == "counted"        # only what's theirs
+    go = threading.Event()
+    lib.before = lambda p: go.wait(20)
+    try:
+        assert nas.api.post("/api/import/immich/count", json={}).status_code == 200
+        assert t.post("/api/import/immich/cancel").status_code == 409 and get(t)["status"] is None and get(t)["busy"]
+    finally:
+        go.set()
+    assert ended(nas.api)["state"] == "counted"
+    # but the owner sees an Admin's while it runs, and can stop it
+    go.clear()
+    try:
+        assert t.post("/api/import/immich/count", json={"url": lib.url, "key": KEY}).status_code == 200
+        st = get(nas.api)["status"]
+        assert st["state"] == "counting" and st["who"] == f"user:{dan}" and not st["key_kept"]
+        assert nas.api.post("/api/import/immich/cancel").status_code == 200
+    finally:
+        go.set()
+    assert ended(t)["reason"] == "you" and get(nas.api)["status"]["state"] == "counted"
 
 
 def test_a_kept_key_is_only_for_its_address_its_account_and_who_gave_it(nas, lib):  # noqa: F811
@@ -506,8 +523,8 @@ def states():
 
 
 def test_everything_comes_whole_and_once(nas, lib):  # noqa: F811
-    a = lib.add("A.jpg", taken="2023-07-04T22:30:00")
-    b = lib.add("film.mp4", clip(50), kind="VIDEO", taken="2021-01-01T00:00:10")
+    a = lib.add("A.jpg", taken="2023-07-04T22:30:00", exif={"timeZone": "Asia/Tokyo"})
+    b = lib.add("film.mp4", clip(50), kind="VIDEO", taken="2021-01-15T00:00:10")
     here = lib.add("here.jpg")
     nas.file("Mine/there.jpg", lib.data[here])
     before = tree(nas)
@@ -940,7 +957,7 @@ def test_it_ends_when_the_account_may_no_longer(nas, lib):  # noqa: F811
     assert importer._lock.acquire(timeout=60)
     importer._lock.release()
     with db.connect() as c:
-        st = immich_import.status(c)
+        st = immich_import.status(c, f"user:{dan}")
     assert st["state"] == "stopped" and st["reason"] == "account" and st["done"] == 20
 
 

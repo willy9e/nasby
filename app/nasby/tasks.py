@@ -608,7 +608,7 @@ def all_tasks():
                       coalesce(sum(n) FILTER (WHERE slot > now() - interval '1 day'), 0)::bigint AS day FROM task_counts GROUP BY key""")}
         last_scan = db.get_state(c, "last_scan")
         imp = importer.status(c) or {}
-        if (imm := immich_import.status(c)) and imm["state"] in ("counting", "running"):
+        if imm := immich_import.running(c):
             imp = imm
         off = _json(db.get_state(c, "offsite_status"))
         off_files = (offsite_files.status(c) or {}) if offsite_files.configured() else {}

@@ -1225,6 +1225,8 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         if was and not left:
             ensure_home(v["name"])
         out()                                    # also when its folder was moved (save, above, was called on the way)
+        from . import immich_import
+        immich_import.ended(c)
     words = {"pw_hash": "password" + (f", {ended} disconnected" if ended else ""), "turned_off": "turned " + ("off" if v.get("turned_off") else "on"), "level": f"now {v.get('level')}", "rights": "what it may do",
              "ends_on": f"last day {v['ends_on']}" if v.get("ends_on") else "no last day", "display": "name shown", "totp_secret": "two-step sign-in off", "totp_recovery": "its recovery codes gone"}
     if what:
@@ -1247,6 +1249,8 @@ def delete_account(uid: int, request: Request):
         c.execute("DELETE FROM folder_shares WHERE from_who = %s", (f"user:{uid}",))        # nor have its folder open to others
         if r:           # for _nothing_left: History is only kept for so long
             db.set_state(c, REMOVED, json.dumps(sorted({*json.loads(db.get_state(c, REMOVED) or "[]"), r["name"]})))
+        from . import immich_import
+        immich_import.ended(c)          # the key for its Immich goes too
     if r:
         activity.log("security", f"Deleted the account {r['name']}", request)
     return {"ok": True}

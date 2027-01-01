@@ -25,13 +25,17 @@ import posixpath
 import re
 import secrets
 import shutil
+import socket
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from typing import Any
 
+import psycopg
 import requests
+import requests.adapters
 import urllib3
 from fastapi import APIRouter, Body, HTTPException, Request
 
@@ -51,7 +55,9 @@ PAGE = 500                                  # assets asked for at once
 TRIES, PAUSE = 3, 2.0                       # how often something is asked when Immich doesn't answer, and the seconds between, more each time
 WAIT = (10, 60)                             # seconds: to reach Immich, and without a single byte from it
 LONGEST = 300                               # seconds for a whole answer that isn't a file
-BIGGEST = 256 << 20                         # bytes of such an answer
+HEADERS = 120                               # seconds until an answer has begun
+BIGGEST = 32 << 20                          # bytes of an answer that isn't a file. A page of the list has some two
+DULL = 3                                    # pages with nothing new in them, one after the other: the list goes round in a circle
 SPARE = 1 << 30                             # what stays free on the disk
 SHOWN = 50                                  # problems that are listed
 SLOW = (120, 64 << 10)                      # in so many seconds at least so many bytes of a file have to come
@@ -101,14 +107,82 @@ def _text(v: Any, most: int = 400) -> str:
     return str(v or "").encode("utf-8", "replace").decode().replace("\0", "")[:most]
 
 
+def _dict(v: Any) -> dict[str, Any]:
+    return v if isinstance(v, dict) else {}
+
+
+def _dicts(v: Any) -> list[dict[str, Any]]:
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+ODD = (TypeError, ValueError, KeyError, IndexError, AttributeError, OverflowError, psycopg.DataError)     # what an answer leads to that isn't as Immich gives them
+
+
 # ---------------------------------------------------------------- asking Immich
+class _Line(urllib3.connection.HTTPConnection):
+    """A connection that can be cut from outside, while somebody waits for an answer on it."""
+    lines: weakref.WeakSet[Any]
+
+    def connect(self) -> None:
+        self.lines.add(self)
+        super().connect()
+
+
+class _SafeLine(urllib3.connection.HTTPSConnection):
+    lines: weakref.WeakSet[Any]
+
+    def connect(self) -> None:
+        self.lines.add(self)
+        super().connect()
+
+
+class _Lines(requests.adapters.HTTPAdapter):
+    def __init__(self) -> None:
+        self.lines: weakref.WeakSet[Any] = weakref.WeakSet()
+        super().__init__()
+
+    def get_connection_with_tls_context(self, *a: Any, **k: Any) -> Any:
+        pool = super().get_connection_with_tls_context(*a, **k)
+        if "lines" not in vars(pool.ConnectionCls):
+            base = _SafeLine if pool.scheme == "https" else _Line
+            pool.ConnectionCls = type(base.__name__, (base,), {"lines": self.lines})
+        return pool
+
+    def cut(self) -> None:
+        for line in list(self.lines):
+            sock = getattr(line, "sock", None)
+            if sock is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    socket.socket.shutdown(sock, socket.SHUT_RDWR)      # whoever reads from it hears that at once. (Not the one of TLS: that isn't for two at a time)
+
+
 class Immich:
     """One of Immich's servers, read with one key. None of what it says in words is passed on: it could say anything."""
 
     def __init__(self, url: str, key: str, stopped: Callable[[], bool] = lambda: False) -> None:
         self.url, self._key, self._stopped = url, key, stopped
-        self._s = requests.Session()
+        self._s, self._lines = requests.Session(), _Lines()
+        for scheme in ("http://", "https://"):
+            self._s.mount(scheme, self._lines)
         self.old = False                    # one that doesn't know "visibility"
+        self._until: float | None = None    # when what it's waiting for now has to have come
+        self._over = threading.Event()
+
+    def __enter__(self) -> Immich:
+        threading.Thread(target=self._watch, name="immich-watch", daemon=True).start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self._over.set()
+        self._s.close()
+
+    def _watch(self) -> None:
+        """Somebody presses Stop while Immich says nothing, or it sends a byte now and then and never gets anywhere: the line is cut."""
+        while not self._over.wait(0.2):
+            until = self._until
+            if until is not None and (self._stopped() or time.monotonic() > until):
+                with contextlib.suppress(RuntimeError):         # (a new one was being opened at that very moment: the next time round)
+                    self._lines.cut()
 
     def __repr__(self) -> str:
         return f"Immich({self.url})"
@@ -132,6 +206,7 @@ class Immich:
         if method != "GET" and not (method == "POST" and re.fullmatch(r"/api/search/[a-z]+", path)):
             raise AssertionError(f"Immich is only read, and {method} {path} isn't reading")
         self.stop()
+        self._until = time.monotonic() + HEADERS
         try:
             r = self._s.request(method, self.url + path, json=json_, timeout=WAIT, allow_redirects=False, stream=True,
                                 headers={"x-api-key": self._key, "Accept-Encoding": "identity", **more.pop("headers", {})}, **more)
@@ -139,16 +214,21 @@ class Immich:
             raise Halt("refused", BAD_KEY) from None
         except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema):
             raise Halt("away", "That isn't an address Nasby can use. It should look like http://192.168.1.20:2283") from None
+        finally:
+            self._until = None
         try:
             if 300 <= r.status_code < 400:
                 raise Halt("away", f"{self.url} sends Nasby on to another address. The key only goes to the one you gave: enter the address where Immich itself answers")
             if r.status_code == 401:
                 raise Halt("refused", "Immich refused the key. It may have been deleted there: make a new one and enter it")
             if r.status_code == 403:
+                self._until = time.monotonic() + WAIT[1]
                 try:
                     words = r.raw.read(4000, decode_content=True).decode("utf-8", "replace")
                 except (urllib3.exceptions.HTTPError, OSError):
                     words = ""
+                finally:
+                    self._until = None
                 m = re.search(r"permissions?: *([a-zA-Z.]{3,40})", words)
                 raise Denied(m[1] if m and m[1] in NEEDS else "")
             if r.status_code >= 400:
@@ -161,6 +241,7 @@ class Immich:
     def _comes(self, r: requests.Response) -> Iterator[bytes]:
         """What an answer has in it, as it comes: so that Stop is heard, and one that only trickles isn't waited for for ever."""
         since, n = time.monotonic(), 0
+        self._until = since + 2 * SLOW[0]
         try:
             while chunk := r.raw.read1(1 << 18, decode_content=True):
                 self.stop()
@@ -169,11 +250,14 @@ class Immich:
                     if n < SLOW[1]:
                         raise requests.Timeout()
                     since, n = time.monotonic(), 0
+                    self._until = since + 2 * SLOW[0]
                 yield chunk
         except (urllib3.exceptions.HTTPError, OSError) as e:
             if isinstance(e, requests.RequestException):
                 raise
             raise requests.ConnectionError() from None
+        finally:
+            self._until = None
 
     def tried(self, go: Callable[[], Any]) -> Any:
         """Asks again when the line breaks or Immich has an error, a few times. Then: it's away, or can't do this one."""
@@ -181,6 +265,7 @@ class Immich:
             try:
                 return go()
             except requests.RequestException as e:
+                self.stop()                     # (that's what cut it)
                 log.info("Immich: %s", type(e).__name__)
                 if n == TRIES:
                     raise self.away from None
@@ -196,12 +281,14 @@ class Immich:
                 out = bytearray()
                 for chunk in self._comes(r):
                     out += chunk
-                    if len(out) > BIGGEST or time.monotonic() > end:
+                    if len(out) > BIGGEST:
+                        raise Odd("Immich's answer about it is far too big", 520)
+                    if time.monotonic() > end:
                         raise requests.Timeout()
             try:
                 return json.loads(out)
-            except ValueError:
-                raise Halt("away", f"What answers at {self.url} isn't Immich") from None
+            except (ValueError, RecursionError):
+                raise Odd("What came as an answer about it isn't one of Immich's", 520) from None
         return self.tried(go)
 
     def get(self, path: str, **params: Any) -> Any:
@@ -237,6 +324,8 @@ class Immich:
         more: dict[str, Any] = {}
         also: dict[str, Any] = {}
         been: set[str] = set()
+        ids: set[int] = set()
+        dull = 0
         while True:
             try:
                 out = self.read("POST", "/api/search/metadata", {**ask, **more, "size": PAGE})
@@ -248,12 +337,16 @@ class Immich:
             its = out.get("assets") if isinstance(out, dict) else None
             if not isinstance(its, dict) or not isinstance(its.get("items"), list):
                 raise Halt("away", f"What answers at {self.url} isn't Immich, or one that Nasby doesn't know")
-            yield [a for a in its["items"] if isinstance(a, dict) and isinstance(a.get("id"), str) and valid_id(a["id"])]
+            page = [a for a in its["items"] if isinstance(a, dict) and isinstance(a.get("id"), str) and valid_id(a["id"])]
+            new = {hash(a["id"]) for a in page} - ids
+            ids |= new
+            dull = 0 if new else dull + 1
+            yield page
             also = {"page": int(its["nextPage"])} if str(its.get("nextPage") or "").isdigit() else {}
             more = {"cursor": its["nextCursor"]} if its.get("nextCursor") else also
             if not more:
                 return
-            if (at := json.dumps(more)) in been:
+            if (at := json.dumps(more)) in been or dull >= DULL:
                 raise Halt("immich", "Immich gives the same photos again and again, so the list of them can't be read to its end")
             been.add(at)
 
@@ -290,8 +383,7 @@ class Immich:
 def _hello(im: Immich) -> tuple[str, dict[str, str]]:
     """Whose key it is, and what it isn't allowed (NEEDS)."""
     try:
-        mine = im.get("/api/api-keys/me")
-        may = mine.get("permissions") if isinstance(mine, dict) else None
+        may = _dict(im.get("/api/api-keys/me")).get("permissions")
     except Odd:                             # one that doesn't know that, or where keys can do everything
         may = None
     missing = {} if not isinstance(may, list) or "all" in may else {p: why for p, why in NEEDS.items() if p not in may}
@@ -324,18 +416,20 @@ def _sum(v: Any) -> str | None:
 def _tails(path: Any) -> list[str]:
     """What the path of a file in Immich's own storage ends with. Above that it's called otherwise in its container than on the NAS."""
     parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
+    # (each with its first folder, which is the person's: their name, or a number)
     return ["/".join(parts[n + 1:]) for n, p in enumerate(parts) if p in OWN[:2] and len(parts) > n + 2]
 
 
 def _number(v: Any) -> float | None:
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    """A number that can be one of bytes, pixels or degrees."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and -1e15 < v < 1e15 else None
 
 
 def _row(a: dict[str, Any], part: str, mine: str) -> dict[str, Any] | None:
     """One asset as a row of immich_assets. None for somebody else's: a partner's, or one in an album they shared."""
     if a.get("ownerId") != mine:
         return None
-    x = a.get("exifInfo") or {}
+    x = _dict(a.get("exifInfo"))
     why = ("locked" if part == "locked" or a.get("visibility") == "locked" else "missing" if a.get("isOffline") is True
            else "trash" if a.get("isTrashed") is True else None)
     hidden = part == "hidden" or a.get("visibility") == "hidden" or a.get("isVisible") is False
@@ -348,7 +442,8 @@ def _row(a: dict[str, Any], part: str, mine: str) -> dict[str, Any] | None:
 
 
 KEYS = ("asset", "kind", "state", "why", "name", "size", "sha1", "library", "clip", "edited", "lies")
-DONE = ("done", "there", "part")            # those that were seen to: part of one can still be missing
+HALF = ("came", "part")                     # it's here, and not all of it was seen to: it was cut off right after it came, or part of it is missing
+DONE = ("done", "there", *HALF)             # what was here once: it isn't brought again
 
 
 def _list(c, im: Immich, who: str, mine: str, turn: str, say: Callable[[int], None]) -> dict[str, int]:
@@ -370,14 +465,14 @@ def _list(c, im: Immich, who: str, mine: str, turn: str, say: Callable[[int], No
                      AS n(asset, kind, state, why, name, size, sha1, library, clip, edited, lies)
                 ON CONFLICT (who, asset) DO UPDATE SET round = excluded.round, kind = excluded.kind, size = excluded.size, sha1 = excluded.sha1,
                     library = excluded.library, clip = excluded.clip, edited = excluded.edited, lies = excluded.lies, at = now(),
-                    state = CASE WHEN t.state IN ('done', 'there', 'part') THEN t.state ELSE excluded.state END,
-                    why = CASE WHEN t.state IN ('done', 'there', 'part') THEN t.why ELSE excluded.why END,
+                    state = CASE WHEN t.state IN ('done', 'there', 'part', 'came') OR t.state = 'failed' AND excluded.state = 'new' THEN t.state ELSE excluded.state END,
+                    why = CASE WHEN t.state IN ('done', 'there', 'part', 'came') THEN t.why ELSE excluded.why END,
                     name = CASE WHEN t.state IN ('done', 'there') THEN NULL ELSE excluded.name END
                 WHERE t.round <> excluded.round RETURNING t.asset""", (who, turn, *vals)).fetchall()
             for r, a in (rows[x["asset"]] for x in new):            # each once, also when it comes up twice
                 if r["kind"] == "clip" or r["state"] == "out":
                     continue
-                x = a.get("exifInfo") or {}
+                x = _dict(a.get("exifInfo"))
                 n["videos" if r["kind"] == "video" else "photos"] += 1
                 n["archived"] += a.get("isArchived") is True or a.get("visibility") == "archive"
                 n["favorites"] += a.get("isFavorite") is True
@@ -415,6 +510,11 @@ def _sums(path: str) -> tuple[str, str]:
     return one.hexdigest(), other.hexdigest()
 
 
+# Files on the NAS whose path ends as that of one of Immich's own does
+LIES = r"""FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
+           JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = {tail} OR right(i.path, length({tail}) + 1) = '/' || {tail})"""
+
+
 class Here:
     """What's on the NAS, for the account that asks. Somebody else's private photos aren't told of, nor what's locked: of those it gets
     a copy of its own. And what lies in Immich's own storage doesn't count, as it goes when Immich does."""
@@ -423,19 +523,19 @@ class Here:
         self.c = c
         self.shut = [*locked.folders(c), *scanner.locked_roads(c)]
         self.own: list[str] = []
-        for r in self._lying(r"""
-                SELECT DISTINCT left(i.path, length(i.path) - length(t.tail)) AS top, split_part(t.tail, '/', 1) AS first
-                FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
-                JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
-                WHERE a.who = %s AND a.round = %s""", [who, turn]):
+        for r in self._lying(rf"""
+                SELECT DISTINCT left(i.path, length(i.path) - length(t.tail)) AS top, split_part(t.tail, '/', 1) AS label
+                {LIES.format(tail="t.tail")} WHERE a.who = %s AND a.round = %s""", [who, turn]):
             top = r["top"].strip("/")
-            if not top:                     # the NAS's main folder is Immich's storage, or this is a folder of it that was added by itself
-                self.own.append(r["first"])
-            elif posixpath.basename(top).lower() in OWN[:2]:
+            if posixpath.basename(top).lower() in OWN[:2]:
                 self.own += [posixpath.join(posixpath.dirname(top), x) for x in OWN]
-            else:
-                self.own.append(top)
+            else:                           # only that person's folder in it: what it lies in can be anything, also all of Photos
+                self.own.append(posixpath.join(top, r["label"]))
         self.own = sorted(set(self.own))
+        # That person's folder can have another name here ("anns:/data/library/ann"). Then nothing tells it from a folder of their own with
+        # the same in it, so such a file by itself is no reason to leave a photo with Immich: in doubt it's copied
+        self.maybe = {r["id"] for r in self._lying(rf"""
+                SELECT i.id {LIES.format(tail="regexp_replace(t.tail, '^[^/]+/', '')")} AND i.size = a.size WHERE a.who = %s AND a.round = %s""", [who, turn])}
 
     def _lying(self, sql: str, params: list[Any]) -> list[dict[str, Any]]:
         """Both lists are long, and are gone through once: without this the database went through one of them for each row of the other."""
@@ -450,8 +550,7 @@ class Here:
         """How many of these photos lie in Immich's storage where Nasby sees them."""
         sc, sp = accounts.scope_sql("i.path")
         return self._lying(rf"""
-            SELECT count(DISTINCT a.asset) AS n FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
-            JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
+            SELECT count(DISTINCT a.asset) AS n {LIES.format(tail="t.tail")}
             WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state <> 'out'{sc}""", [who, turn, *sp])[0]["n"]
 
     def find(self, size: int | None, sha1: str | None) -> dict[str, Any] | None:
@@ -464,7 +563,7 @@ class Here:
                 LEFT JOIN immich_sums s ON s.item_id = i.id AND s.size = i.size AND s.mtime = i.mtime
                 WHERE i.size = %s{sc}{sensitive.sql('i.')}
                   AND NOT EXISTS (SELECT 1 FROM integrity_issues d WHERE d.item_id = i.id AND d.resolved IS NULL) ORDER BY i.id""", (size, *sp)).fetchall():
-            if r["sha1"] not in (None, sha1) or self.immichs(r["path"]) or locked.is_locked(self.c, r["path"], self.shut) \
+            if r["sha1"] not in (None, sha1) or r["id"] in self.maybe or self.immichs(r["path"]) or locked.is_locked(self.c, r["path"], self.shut) \
                     or not photo_backup._counts(self.c, r, self.shut):
                 continue
             if r["sha1"] is None:
@@ -502,15 +601,15 @@ def _soft(im: Immich, missing: dict[str, str], may: str, go: Callable[[], Any]) 
         if may in NEEDS:
             missing[may] = NEEDS[may]
         return None
-    except Odd:
+    except (Odd, *ODD):
         return None
 
 
 def _people(im: Immich) -> int:
     n, page = 0, 1
     while True:
-        out = im.get("/api/people", withHidden="true", page=page, size=500)
-        its = out.get("people") or []
+        out = _dict(im.get("/api/people", withHidden="true", page=page, size=500))
+        its = _dicts(out.get("people"))
         n += sum(bool(str(p.get("name") or "").strip()) for p in its)
         if not its or not out.get("hasNextPage") or page >= 2000:
             return n
@@ -519,8 +618,8 @@ def _people(im: Immich) -> int:
 
 def _owns(album: dict[str, Any], mine: str) -> bool:
     """Is it this person's album? Immich 4 says so in the list of who's in it, those before by the owner's number."""
-    its = album.get("ownerId") or (album.get("owner") or {}).get("id") or next(
-        ((u.get("user") or {}).get("id") for u in album.get("albumUsers") or [] if isinstance(u, dict) and u.get("role") == "owner"), None)
+    its = album.get("ownerId") or _dict(album.get("owner")).get("id") or next(
+        (_dict(u.get("user")).get("id") for u in _dicts(album.get("albumUsers")) if u.get("role") == "owner"), None)
     return its == mine
 
 
@@ -545,8 +644,8 @@ def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, sa
         st["missing"] = _said({**missing, "asset.read": NEEDS["asset.read"]})
         raise Halt("refused", _lacks({"asset.read": ""})) from None
     except Odd as e:
-        raise Halt("immich", f"Immich couldn't give the list of photos ({e.code}). Try again, and look at Immich's own log if it stays so") from None
-    if "asset.download" not in missing and (one := c.execute("SELECT asset FROM immich_assets WHERE who = %s AND round = %s AND state = 'new' LIMIT 1", (who, turn)).fetchone()):
+        raise Halt("immich", f"Immich couldn't give the list of photos ({e}). Try again, and look at Immich's own log if it stays so") from None
+    if "asset.download" not in missing and (one := c.execute("SELECT asset FROM immich_assets WHERE who = %s AND round = %s AND state IN ('new', 'failed') ORDER BY state DESC LIMIT 1", (who, turn)).fetchone()):
         try:                                # an older Immich doesn't say what a key may do, so it's tried. Nothing of it is read
             im.tried(lambda: im._ask("GET", f"/api/assets/{one['asset']}/original")).close()
         except Denied:
@@ -586,12 +685,15 @@ WITH_CLIP = """SELECT a.*, v.size AS clip_size, v.sha1 AS clip_sha1, v.library A
 
 
 def _todo(c, who: str, turn: str, states: tuple[str, ...], many: int = 200) -> Iterator[dict[str, Any]]:
-    """The photos and videos of this round in these states, one after the other and some at a time: a library can have hundreds of thousands."""
-    last = ""
-    while rows := c.execute(f"""{WITH_CLIP} WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state = ANY(%s) AND a.asset > %s
-                                ORDER BY a.asset LIMIT %s""", (who, turn, list(states), last, many)).fetchall():
-        last = rows[-1]["asset"]
-        yield from rows
+    """The photos and videos of this round that are in these states now, those in the first one first. Some at a time: a library can have hundreds
+    of thousands."""
+    now = c.execute("SELECT clock_timestamp() AS t").fetchone()["t"]
+    for state in states:
+        last = ""                               # (one that gets another state meanwhile doesn't get a second turn)
+        while rows := c.execute(f"""{WITH_CLIP} WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state = %s AND a.at <= %s AND a.asset > %s
+                                    ORDER BY a.asset LIMIT %s""", (who, turn, state, now, last, many)).fetchall():
+            last = rows[-1]["asset"]
+            yield from rows
 
 
 def _weigh(c, here: Here, who: str, turn: str, into: str, say: Callable[..., None]) -> dict[str, int]:
@@ -643,13 +745,31 @@ def _named(name: Any, d: dict[str, Any], kind: str) -> tuple[str, str]:
     return organize.cut(stem, 180).strip(" .") or "Photo", ending
 
 
-def _when(d: dict[str, Any]) -> datetime | None:
-    """When it was taken, by the clock where that was: the same that a photo says itself (importer.exif_date), so that it gets the same date here."""
-    for k in ("localDateTime", "fileCreatedAt"):
+def _when(d: dict[str, Any]) -> tuple[datetime | None, datetime | None]:
+    """When it was taken: what the clock showed there, and the moment. Where nothing in the file tells the zone, Immich takes the clock for UTC's (so
+    does a phone that writes its videos in UTC, and a picture with no date in it that goes by its file's): then only the second is to be relied on, if
+    the file itself doesn't say the same as the first."""
+    def at(k: str) -> datetime | None:
         with contextlib.suppress(ValueError, OverflowError, OSError):
             t = datetime.fromisoformat(str(d.get(k) or "")[:19])
             if 1800 <= t.year <= datetime.now().year + 1:
-                return t.astimezone()
+                return t.replace(tzinfo=None)
+        return None
+    moment = at("fileCreatedAt")
+    return at("localDateTime") or moment, moment.replace(tzinfo=timezone.utc) if moment else None
+
+
+def _zoned(d: dict[str, Any]) -> bool:
+    """Does Immich know in which zone it was taken? UTC is what's written where nobody knows, too."""
+    zone = _dict(d.get("exifInfo")).get("timeZone")
+    return isinstance(zone, str) and not re.fullmatch(r"(?:|Z|(?:Etc/)?(?:UTC|GMT|Zulu|Universal)(?:[+-]0+(?::?00)?)?)", zone.strip(), re.I)
+
+
+def _date(d: dict[str, Any], clock: bool) -> datetime | None:
+    """The date for its file. By the clock where it was taken (as importer.exif_date has it), or else by the moment."""
+    digits, moment = _when(d)
+    with contextlib.suppress(ValueError, OverflowError, OSError):
+        return digits.astimezone() if digits and (clock or not moment) else moment.astimezone() if moment else None
     return None
 
 
@@ -694,7 +814,8 @@ def _cut_off(c) -> None:
 def _came(c, s: dict[str, Any]) -> None:
     """A photo that has its place: written down as brought, and then it's no longer on its way."""
     with c.transaction():
-        c.execute("UPDATE immich_assets SET item_id = coalesce(%s, item_id), brought = brought OR %s, at = now() WHERE who = %s AND asset = %s",
+        c.execute("""UPDATE immich_assets SET item_id = coalesce(%s, item_id), brought = brought OR %s, at = clock_timestamp(),
+                            state = CASE WHEN state IN ('new', 'failed') THEN 'came' ELSE state END WHERE who = %s AND asset = %s""",
                   (s["items"][0] if s["items"] else None, s["main_id"] is None, s["who"], s["photo"]))
         c.execute("DELETE FROM photo_sends WHERE id = %s", (s["id"],))
 
@@ -745,7 +866,7 @@ class Copy:
             raise Odd("It went to Immich's trash, or its locked folder, a moment ago")
         who = self.faces(a) if a["state"] != "part" else []
         lacks, copied = "", False
-        if a["state"] == "part":                # the photo that came, whatever has become of it
+        if a["state"] in HALF:                  # the photo that came, whatever has become of it
             main = self.c.execute("SELECT id, path FROM items WHERE id = %s", (a["item_id"],)).fetchone()
             if not main or not accounts.seen(self.c, [main["id"]]):
                 raise Odd("What was still missing of it didn't come: the photo isn't where this account may put something beside it")
@@ -762,7 +883,7 @@ class Copy:
                 break
             except _Found as f:
                 main = f.row
-                if a["state"] == "part":
+                if a["state"] in HALF:
                     raise Odd("What was still missing of it can't go beside the photo: there's something of that name") from None
         else:
             raise Odd("The photo on the NAS that it belongs to was moved again and again")
@@ -787,7 +908,7 @@ class Copy:
             less.remove(edit)                   # it has an edit here: that one stays
         if not less or self.room_beside(main, less) == "free":
             return less
-        if a["state"] == "part":                # never the photo itself a second time
+        if a["state"] in HALF:                  # never the photo itself a second time
             raise Odd("What was still missing of it can't go beside the photo: there's something of that name, or this account may not add to that folder")
         return out
 
@@ -813,7 +934,8 @@ class Copy:
     def bring(self, a: dict[str, Any], d: dict[str, Any], parts: list[dict[str, Any]], main: dict[str, Any] | None) -> tuple[dict[str, Any], str, bool]:
         """Copies these files and gives them their names, all at once. The photo's row, what of it couldn't come, and whether anything did."""
         c, beside = self.c, main is not None and parts[0]["kind"] not in photo_backup.MAIN
-        when = _when(d)
+        clock = _zoned(d)
+        when = _date(d, clock or a["kind"] == "photo")      # (for the month: nearly every photo has a clock of its own, and no zone)
         folder = posixpath.dirname(main["path"]) if beside and main else posixpath.join(self.into, importer._month(when.timestamp() if when else None))
         rel, full = _may(c, folder)
         sid = secrets.token_urlsafe(18)
@@ -827,7 +949,7 @@ class Copy:
                     raise Odd("Nasby leaves files of that name out of its lists (Settings has which), so it would never be seen")
             with c.transaction():
                 c.execute("INSERT INTO photo_sends (id, who, device, photo, root, folder, name, main_id, taken) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                          (sid, me(), DEVICE, a["asset"], self.into, rel, stem, main["id"] if beside and main else None, when))
+                          (sid, me(), DEVICE, a["asset"], self.into, rel, stem, main["id"] if beside and main else None, _date(d, clock)))
                 for p in parts:                 # the hidden names first: what a power cut leaves of them is found by that
                     p["tmp"] = f"{scanner.HIDDEN}upload-{secrets.token_hex(4)}"
                     c.execute("INSERT INTO photo_send_parts (send, kind, ending, size, hash, sha256, tmp) VALUES (%s, %s, %s, %s, '', '', %s)",
@@ -858,12 +980,15 @@ class Copy:
                     os.unlink(path)
                     c.execute("DELETE FROM photo_send_parts WHERE send = %s AND kind = %s", (sid, p["kind"]))
                     continue
+                if p is its and p["kind"] == "photo" and not clock and importer.exif_date(path) is not None:
+                    c.execute("UPDATE photo_sends SET taken = %s WHERE id = %s", (_date(d, True), sid))
                 c.execute("UPDATE photo_send_parts SET ending = %s, size = %s, hash = %s, sha256 = %s, got = %s, checked = true WHERE send = %s AND kind = %s",
                           (p["ending"], p["size"], p["hash"], p["sha256"], list(range(-(-p["size"] // photo_backup.PIECE))), sid, p["kind"]))
-                self.st["bytes"] += p["size"]
             if main and not [p for p in parts if p is not its]:         # nothing came that isn't here
                 return main, ". ".join(lacks), False
-            return self.place(a, sid, rel, parts, main if beside else None), ". ".join(lacks), True
+            row = self.place(a, sid, rel, parts, main if beside else None, not main)
+            self.st["bytes"] += sum(p["size"] for p in parts)
+            return row, ". ".join(lacks), True
         except OSError as e:
             raise _disks(c, rel, e) from None
         except HTTPException as e:
@@ -877,9 +1002,12 @@ class Copy:
             with contextlib.suppress(Exception):        # the database or the drive is away: looked at the next time (_cut_off)
                 photo_backup._drop(c, s)
 
-    def place(self, a: dict[str, Any], sid: str, rel: str, parts: list[dict[str, Any]], main: dict[str, Any] | None) -> dict[str, Any]:
+    def place(self, a: dict[str, Any], sid: str, rel: str, parts: list[dict[str, Any]], main: dict[str, Any] | None, alone: bool) -> dict[str, Any]:
+        """They get their names. `alone`: it wasn't on the NAS a moment ago. Asked again now that no phone can bring the same one at the same time."""
         c = self.c
         with photo_backup._turn(c, 770243, f"item {main['id']}" if main else parts[0]["sha256"]), photo_backup._turn(c, 770244, rel):
+            if alone and (found := self.here.find(parts[0]["size"], parts[0]["sha1"])):
+                raise _Found(found)
             photo_backup._place(c, sid, None, imported=True)
         s = c.execute("SELECT * FROM photo_sends WHERE id = %s", (sid,)).fetchone()
         for p in parts:                         # so that the next one with the same in it needn't read it again
@@ -900,7 +1028,7 @@ class Copy:
         known = _known(d) if a["state"] != "part" else {}           # (the rest of one that came earlier: it was laid then)
         fav, arch = d.get("isFavorite") is True, d.get("isArchived") is True or d.get("visibility") == "archive"
         with c.transaction():
-            c.execute("""UPDATE immich_assets SET state = CASE WHEN brought AND %s = 'there' THEN 'done' ELSE %s END, why = %s, item_id = %s, at = now(),
+            c.execute("""UPDATE immich_assets SET state = CASE WHEN brought AND %s = 'there' THEN 'done' ELSE %s END, why = %s, item_id = %s, at = clock_timestamp(),
                          name = CASE WHEN %s = 'part' THEN name END, known = coalesce(%s, known), faces = coalesce(%s, faces) WHERE who = %s AND asset = %s""",
                       (state, state, lacks or None, main["id"], state, json.dumps(known) if known else None, json.dumps(who) if who else None, me(), a["asset"]))
             if (fav or arch) and a["state"] != "part":
@@ -972,10 +1100,20 @@ class Copy:
                     c.execute("UPDATE immich_albums SET covered = true WHERE who = %s AND album = %s", (who, aid))
 
     def in_album(self, al: dict[str, Any]) -> list[str]:
-        one = self.im.get(f"/api/albums/{al['id']}") if self.im.old or "assets" in al else {}
+        try:
+            one = self.im.get(f"/api/albums/{al['id']}") if self.im.old or "assets" in al else {}
+        except Denied:
+            raise
+        except Odd:                             # one with tens of thousands in it is too big for one answer: then it's searched for
+            one = {}
         if isinstance(one, dict) and isinstance(one.get("assets"), list):          # before Immich 4 the album itself says so
             return list(dict.fromkeys(str(a.get("id")).lower() for a in one["assets"] if isinstance(a, dict)))
-        return list(dict.fromkeys(a["id"].lower() for _, page in self.im.listed({"albumIds": [al["id"]], "order": "asc"}, ("timeline", "archive")) for a in page))
+        try:
+            return list(dict.fromkeys(a["id"].lower() for _, page in self.im.listed({"albumIds": [al["id"]], "order": "asc"}, ("timeline", "archive")) for a in page))
+        except Halt as e:
+            if e.reason != "immich":
+                raise
+            raise Odd("Immich gives the same photos again and again when it's asked what's in it") from None
 
     def albums(self, mine: str, say: Callable[..., None]) -> None:
         if any(m["permission"] == "album.read" for m in self.st["missing"]):
@@ -985,21 +1123,29 @@ class Copy:
             say(f"Albums: {k:,} of {len(its[0]):,}")
             try:
                 self.album(al)
-            except (Odd, HTTPException) as e:
-                self.problem({"name": f"Album {_text(al.get('albumName'), 80)}"}, str(e.detail if isinstance(e, HTTPException) else e))
+            except (Odd, HTTPException, *ODD) as e:
+                self.problem({"name": f"Album {_text(al.get('albumName'), 80)}"}, str(e.detail if isinstance(e, HTTPException) else e if isinstance(e, Odd) else "Immich says something about it that Nasby doesn't understand"))
 
     def problem(self, a: dict[str, Any], why: str) -> None:
         self.st["problem_total"] += 1
         if len(self.st["problems"]) < SHOWN:
             self.st["problems"].append({"name": a["name"] or "A photo", "why": why})
 
+    def gives(self, asset: str) -> bool:
+        """Does Immich still give a photo that it gave before?"""
+        try:
+            self.im._ask("GET", f"/api/assets/{asset}/original").close()
+            return True
+        except (Odd, requests.RequestException):
+            return False
+
     # ---- all of them
     def all(self, kept: dict[str, Any], turn: str, say: Callable[..., None]) -> None:
         c, st, who = self.c, self.st, me()
-        todo = ("new", "failed", "part")
+        todo = ("new", *HALF, "failed")         # what never had a turn first: those that fail each time aren't in its way
         st["total"] = c.execute("SELECT count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND kind <> 'clip' AND state = ANY(%s)", (who, turn, list(todo))).fetchone()["n"]
         say("Copying from Immich", now=True)
-        row = 0
+        row, good = 0, (c.execute("SELECT asset FROM immich_assets WHERE who = %s AND round = %s AND state IN ('done', 'there') ORDER BY brought DESC LIMIT 1", (who, turn)).fetchone() or {}).get("asset")
         try:
             for a in _todo(c, who, turn, todo):
                 say(f"Copying from Immich: {st['done']:,} of {st['total']:,}")
@@ -1009,17 +1155,24 @@ class Copy:
                     memo.touched()
                     tasks.wake()
                 # Part of it came, and was deleted here since: it isn't brought again
-                if a["state"] != "part" or c.execute("SELECT 1 FROM items WHERE id = %s", (a["item_id"],)).fetchone():
+                if a["state"] not in HALF or c.execute("SELECT 1 FROM items WHERE id = %s", (a["item_id"],)).fetchone():
+                    had = st["copied"]
                     try:
-                        self.one(a)
-                        row = 0
+                        try:
+                            self.one(a)
+                        except ODD as e:
+                            log.warning("a photo from Immich: %s", type(e).__name__, exc_info=True)
+                            raise Odd("Immich says something about it that Nasby doesn't understand") from None
+                        row, good = 0, a["asset"] if st["copied"] > had else good
                     except Odd as e:
                         if isinstance(e, Denied):
                             st["missing"] = _said({p: w for p, w in NEEDS.items() if p == (e.may or "asset.download")})
                             raise Halt("refused", _lacks({e.may or "asset.download": ""})) from None
-                        c.execute("UPDATE immich_assets SET state = CASE WHEN state = 'part' THEN state ELSE 'failed' END, why = %s, at = now() WHERE who = %s AND asset = %s", (str(e), who, a["asset"]))
+                        c.execute("UPDATE immich_assets SET state = CASE WHEN state IN ('part', 'came') THEN state ELSE 'failed' END, why = %s, at = clock_timestamp() WHERE who = %s AND asset = %s", (str(e), who, a["asset"]))
                         self.problem(a, str(e))
                         row = row + 1 if e.code >= 500 else 0
+                        if row >= IN_A_ROW and good and self.gives(good):
+                            row = 0             # it's about those photos after all
                         if row >= IN_A_ROW:
                             raise Halt("immich", f"Immich had an error with {row} photos one after the other. Look at its log, and go on once it's well again") from None
                 st["done"] += 1
@@ -1034,10 +1187,14 @@ class Copy:
 # ---------------------------------------------------------------- what Immich knows of a photo
 def _known(d: dict[str, Any]) -> dict[str, Any]:
     """Its date, place, stars, tags and what was written about it, those that Nasby can have."""
-    x = d.get("exifInfo") or {}
+    x = _dict(d.get("exifInfo"))
     out: dict[str, Any] = {}
-    if when := _when(d):
-        out["taken"] = when.replace(tzinfo=None).isoformat()
+    digits, moment = _when(d)
+    if digits:
+        out["taken"] = digits.isoformat()
+        out["zoned"] = _zoned(d)
+        if moment:
+            out["moment"] = moment.isoformat()
     with contextlib.suppress(HTTPException):
         if x.get("latitude") is not None and x.get("longitude") is not None:
             out["place"] = photo_details._place({"lat": x["latitude"], "lon": x["longitude"]})
@@ -1045,7 +1202,7 @@ def _known(d: dict[str, Any]) -> dict[str, Any]:
         out["rating"] = int(n)
     if text := _text(x.get("description"), 1000).strip():
         out["text"] = text
-    tags = [_text(t.get("name") or str(t.get("value") or "").rpartition("/")[2], 40).strip().lower() for t in d.get("tags") or [] if isinstance(t, dict)]
+    tags = [_text(t.get("name") or str(t.get("value") or "").rpartition("/")[2], 40).strip().lower() for t in _dicts(d.get("tags"))]
     if tags := list(dict.fromkeys(t for t in tags if t)):
         out["tags"] = tags
     return out
@@ -1081,7 +1238,7 @@ def lay_known(conn, n: int = 100) -> int:
         with conn.transaction():
             a = conn.execute("SELECT * FROM immich_assets WHERE who = %s AND asset = %s AND known IS NOT NULL FOR UPDATE", (r["who"], r["asset"])).fetchone()
             ids = _all_files(conn, [a["item_id"]]) if a else []
-            its = {i["id"]: i for i in conn.execute(f"""SELECT id, path, mtime, meta, photo_set, status, tags, summary, by_hand, {_camera_sql()} AS camera, star_rating(meta) AS stars
+            its = {i["id"]: i for i in conn.execute(f"""SELECT id, path, kind, mtime, meta, photo_set, status, tags, summary, by_hand, {_camera_sql()} AS camera, star_rating(meta) AS stars
                                                         FROM items WHERE id = ANY(%s) AND {MEDIA} ORDER BY id FOR NO KEY UPDATE""", (ids,)).fetchall()}
             i = its.get(a["item_id"]) if a else None
             left = {k: v for k, v in a["known"].items() if k == "tags"} if a and i and i["status"] not in ("done", "error") else {}
@@ -1091,13 +1248,28 @@ def lay_known(conn, n: int = 100) -> int:
     return len(rows)
 
 
+def _taken(known: dict[str, Any], i: dict[str, Any]) -> str | None:
+    """The date to set, when Immich has another one than the file: neither by the clock nor by the moment is it the same."""
+    digits, moment = datetime.fromisoformat(known["taken"]), datetime.fromisoformat(known["moment"]) if known.get("moment") else None
+    try:
+        here = moment.astimezone().replace(tzinfo=None) if moment else digits           # on this NAS's clock
+        if i["camera"]:
+            now = datetime.fromisoformat(i["camera"])
+            same = any(abs((t - now).total_seconds()) < 1 for t in (digits, here))
+        else:
+            same = bool(i["mtime"]) and any(abs((t - i["mtime"]).total_seconds()) < 60 for t in (digits.astimezone(), moment or digits.astimezone()))
+    except (ValueError, OverflowError, OSError):
+        return None
+    if same:
+        return None
+    return (digits if known.get("zoned") or i["camera"] and i["kind"] == "image" else here).isoformat()
+
+
 def _lay(conn, a: dict[str, Any], i: dict[str, Any], parts: list[dict[str, Any]], tags: bool) -> None:
     known, meta, had = a["known"], i["meta"] or {}, (i["photo_set"] or {}).get("set", {})
     put: dict[str, Any] = {}
-    if "taken" in known and "taken" not in had:
-        now = datetime.fromisoformat(i["camera"]) if i["camera"] else i["mtime"].astimezone().replace(tzinfo=None) if i["mtime"] else None
-        if now is None or abs((datetime.fromisoformat(known["taken"]) - now).total_seconds()) >= (1 if i["camera"] else 60):
-            put["taken"] = known["taken"]
+    if "taken" in known and "taken" not in had and (taken := _taken(known, i)):
+        put["taken"] = taken
     if "place" in known and "place" not in had:
         try:
             far = max(abs(float(meta[k]) - known["place"][w]) for k, w in zip(photo_details.PLACE, ("lat", "lon")))
@@ -1149,12 +1321,15 @@ def _name_them(conn, a: dict[str, Any], item_id: int) -> None:
         w, f = a["faces"][k], next(x for x in there if x["id"] == fid)
         if f["seen_to"]:
             continue
-        m = conn.execute("""SELECT p.id, p.name, m.made FROM immich_people m JOIN people p ON p.id = m.person_id AND p.name IS NOT NULL WHERE m.who = %s AND m.person = %s""",
+        m = conn.execute("SELECT p.id, p.name, m.made FROM immich_people m LEFT JOIN people p ON p.id = m.person_id WHERE m.who = %s AND m.person = %s",
                          (a["who"], w["person"])).fetchone()
+        if m and not m["name"]:
+            continue                            # their name was taken away here
         f["person_id"] = conn.execute("SELECT person_id FROM faces WHERE id = %s", (fid,)).fetchone()["person_id"]         # (two in one photo can have been of one group)
-        now = conn.execute("SELECT p.name, EXISTS (SELECT 1 FROM immich_people m WHERE m.person_id = p.id AND m.made) AS made FROM people p WHERE p.id = %s", (f["person_id"],)).fetchone()
-        if now and now["name"] and not now["made"]:
-            continue                            # somebody named them here
+        now = conn.execute("""SELECT p.name, EXISTS (SELECT 1 FROM immich_people m WHERE m.person_id = p.id) AS known,
+                                     EXISTS (SELECT 1 FROM immich_people m WHERE m.person_id = p.id AND m.made) AS made FROM people p WHERE p.id = %s""", (f["person_id"],)).fetchone()
+        if now and (not now["made"] if now["name"] else now["known"]):
+            continue                            # somebody named them here, or took the name away
         made = bool(m and m["made"])
         pid = m["id"] if m else None
         if pid is None and (who := faces._called(conn, w["name"])):
@@ -1169,8 +1344,7 @@ def _name_them(conn, a: dict[str, Any], item_id: int) -> None:
             if w["hidden"]:
                 conn.execute("UPDATE people SET hidden = true WHERE id = %s", (pid,))
         if not m:
-            conn.execute("""INSERT INTO immich_people (who, person, person_id, made) VALUES (%s, %s, %s, %s)
-                            ON CONFLICT (who, person) DO UPDATE SET person_id = excluded.person_id, made = excluded.made""", (a["who"], w["person"], pid, made))
+            conn.execute("INSERT INTO immich_people (who, person, person_id, made) VALUES (%s, %s, %s, %s)", (a["who"], w["person"], pid, made))
             with contextlib.suppress(HTTPException):
                 if born := faces._birthday(w["born"]):
                     conn.execute("UPDATE people SET birthday = %s WHERE id = %s AND birthday IS NULL", (born, pid))
@@ -1199,52 +1373,87 @@ def _ending(st: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------- the key, while it's needed
-def _keep(kept: dict[str, Any]) -> None:
-    """Keeps the address and its key for going on after a restart. In a file of its own that only Nasby can read, and not in the database: each
-    nightly backup has all of that. Where no file can be written, it's asked for again after a restart."""
+# {who started it: {"url", "key": None for the one in Settings, "who": whose the photos become, "into": None for the usual folder, "by": who started it}}
+_mine: dict[str, dict[str, Any]] | None = None
+_mine_lock = threading.RLock()
+
+
+def _all_kept() -> dict[str, dict[str, Any]]:
     global _mine
-    _mine = kept
-    tmp = os.path.join(STATE_DIR, KEPT + ".tmp")
+    with _mine_lock:
+        if _mine is None:
+            _mine = {}
+            with contextlib.suppress(OSError, ValueError), open(os.path.join(STATE_DIR, KEPT)) as f:
+                _mine = {k: v for k, v in _dict(json.load(f)).items() if isinstance(v, dict) and v.get("by") == k}
+        return _mine
+
+
+def _kept(by: str) -> dict[str, Any] | None:
+    return _all_kept().get(by)
+
+
+def _keep(kept: dict[str, Any]) -> None:
+    """Keeps the address and its key for going on after a restart, for whoever starts it. In a file of its own that only Nasby can read, and not in
+    the database: each nightly backup has all of that. Where no file can be written, it's asked for again after a restart."""
+    with _mine_lock:
+        _all_kept()[kept["by"]] = kept
+        _write_kept()
+
+
+def _forget(by: str) -> None:
+    with _mine_lock:
+        if _all_kept().pop(by, None):
+            _write_kept()
+
+
+def _write_kept() -> None:
+    at, tmp = os.path.join(STATE_DIR, KEPT), os.path.join(STATE_DIR, KEPT + ".tmp")
     try:
-        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            json.dump(kept, f)
-        os.replace(tmp, os.path.join(STATE_DIR, KEPT))
+        if _mine:
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                json.dump(_mine, f)
+            os.replace(tmp, at)
+            return
     except OSError as e:
         log.info("the address for the import from Immich is only kept until Nasby restarts: %s", e.strerror)
-
-
-def _kept() -> dict[str, Any] | None:
-    """{"url", "key": None for the one in Settings, "who": whose the photos become, "into": None for the usual folder, "by": who started it}"""
-    global _mine
-    if _mine is None:
-        with contextlib.suppress(OSError, ValueError), open(os.path.join(STATE_DIR, KEPT)) as f:
-            _mine = json.load(f)
-    return _mine
-
-
-def _forget() -> None:
-    global _mine
-    _mine = None
-    for name in (KEPT, KEPT + ".tmp"):
+    for path in (at, tmp):                      # the one before mustn't stay either: it can have a key that was just forgotten
         with contextlib.suppress(OSError):
-            os.unlink(os.path.join(STATE_DIR, name))
+            os.unlink(path)
 
 
-_mine: dict[str, Any] | None = None
+def ended(conn) -> None:
+    """Keys of accounts that are gone, turned off or no Admin any more go, and those for such an account. Asked whenever one is changed or deleted, and
+    at the start: a backup that was put back can have other accounts."""
+    for by, kept in list(_all_kept().items()):
+        u, who = accounts.by_key(conn, by), accounts.by_key(conn, kept["who"])
+        if not u or not accounts.runs_it(u) or not who:
+            _forget(by)
+    conn.execute("DELETE FROM state WHERE key LIKE %s AND NOT EXISTS (SELECT 1 FROM users WHERE %s || id = key)", (STATUS + ":user:%", STATUS + ":user:"))
+
+
 _stop = threading.Event()
 
 
 # ---------------------------------------------------------------- how it's going
-def status(conn) -> dict[str, Any] | None:
+def status(conn, by: str = "owner") -> dict[str, Any] | None:
+    """How the last one went that this account started."""
     try:
-        return json.loads(db.get_state(conn, STATUS) or "null")
+        return json.loads(db.get_state(conn, f"{STATUS}:{by}") or "null")
     except ValueError:
         return None
 
 
+def running(conn) -> dict[str, Any] | None:
+    """The one that says it's running now, whoever started it."""
+    for r in conn.execute("SELECT key FROM state WHERE key LIKE %s", (STATUS + ":%",)).fetchall():
+        if (st := status(conn, r["key"][len(STATUS) + 1:])) and st["state"] in ("counting", "running"):
+            return st
+    return None
+
+
 def _save(conn, st: dict[str, Any]) -> None:
     st["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    db.set_state(conn, STATUS, json.dumps(st))
+    db.set_state(conn, f"{STATUS}:{st['by']}", json.dumps(st))
 
 
 def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str) -> dict[str, Any]:
@@ -1253,17 +1462,16 @@ def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str)
 
 
 def settle(conn) -> dict[str, Any] | None:
-    """How it's going, or how the last one ended. One that says it's running while nobody has the turn was cut off by a restart (importer.settle)."""
-    st = status(conn)
-    if not st or st["state"] not in ("counting", "running") or not importer._lock.acquire(blocking=False):
+    """The one that's running. One that says so while nobody has the turn was cut off by a restart (importer.settle)."""
+    st = running(conn)
+    if not st or not importer._lock.acquire(blocking=False):
         return st
     try:
-        st = status(conn)           # again, now that none can be running: one that has just ended wrote how
-        if st and st["state"] in ("counting", "running"):
+        while st := running(conn):  # again, now that none can be: one that has just ended wrote how
             st.update(state="stopped" if st["state"] == "running" else "failed", reason="restart",
                       message="Stopped when Nasby restarted. What came stays" if st["state"] == "running" else "Stopped when Nasby restarted. Count again")
             _save(conn, st)
-        return st
+        return None
     finally:
         importer._lock.release()
 
@@ -1272,6 +1480,7 @@ def at_start() -> None:
     try:
         with db.connect() as c:
             settle(c)
+            ended(c)
     except Exception as e:          # the disk is full, say: Nasby starts all the same
         log.warning("couldn't tidy up after an import from Immich that was cut off: %s", e)
 
@@ -1328,7 +1537,7 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
             _save(c, st)
     try:
         u = _account(c, kept)
-        with _as(u):
+        with _as(u), contextlib.ExitStack() as lines:
             try:
                 targets.check(kept["url"])
             except targets.BadTarget as e:
@@ -1341,8 +1550,8 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
                 raise Halt("refused", "There's no key for that address any more. Enter it again")
             into = kept["into"] or _usual(u)
             st["into"] = into
+            im = lines.enter_context(Immich(kept["url"], key, _stop.is_set))
             turn = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%f}"
-            im = Immich(kept["url"], key, _stop.is_set)
             if not count:
                 _cut_off(c)
             here, mine = _count(c, im, st, kept["who"], turn, into, say)
@@ -1360,7 +1569,7 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
                 job.albums(mine, say)
                 st.update(state="done", message=_ending(st))
                 if not st["problem_total"]:             # it has done what it was given for
-                    _forget()
+                    _forget(kept["by"])
     except Halt as e:
         st.update(state="failed" if count else "stopped", reason=e.reason, message="Stopped. Nothing was copied" if count and e.reason == "you" else e.message)
     except HTTPException as e:
@@ -1369,6 +1578,8 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
         log.exception("the import from Immich ended: %s", type(e).__name__)
         st.update(state="failed" if count else "stopped", reason="nasby", message="Something went wrong in Nasby, and its log says what. What came stays")
     _save(c, st)
+    if st["reason"] == "account":
+        ended(c)
 
 
 def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, Any]:
@@ -1416,9 +1627,7 @@ def _name(c, u: dict[str, Any]) -> str:
 
 def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Which Immich, whose key, and for whom. What isn't said is as it was for the last count or import that this account started."""
-    last = _kept()
-    if last and last["by"] != me():             # somebody else's: this account isn't told of it, and its key isn't for it
-        last = None
+    last = _kept(me())
     who = body.get("who") or (last["who"] if last else me())
     if not isinstance(who, str) or not re.fullmatch(r"owner|user:[0-9]{1,18}", who):
         raise HTTPException(400, "Pick whose photos they become")
@@ -1459,17 +1668,15 @@ def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
 def get_immich():
     _admin()
     with db.connect() as c:
-        st = settle(c)
-        owner = accounts.is_owner()
+        now, owner = settle(c), accounts.is_owner()
         whose = [accounts.OWNER, *(u for r in c.execute("SELECT id FROM users ORDER BY name").fetchall() if (u := accounts.by_key(c, f"user:{r['id']}")))] \
             if owner else [accounts.current()]
-        others = bool(st and not owner and st["by"] != me())
-        if others or not st:
-            shown = None
-        else:
-            kept = _kept()
-            ready = bool(kept and kept["by"] == me())
-            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(ready and kept and kept["key"]), "can_go_on": st["state"] == "stopped" and ready and (st["reason"] != "refused" or bool(st["missing"])),
+        # Each sees what they started themselves. The owner also an Admin's, while it runs: they can stop it
+        st, shown = now if now and (owner or now["by"] == me()) else status(c, me()), None
+        if st:
+            kept = _kept(me()) if st["by"] == me() else None
+            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(kept and kept["key"]),
+                     "can_go_on": st["state"] == "stopped" and bool(kept) and (st["reason"] != "refused" or bool(st["missing"])),
                      **c.execute("""SELECT count(*) FILTER (WHERE known IS NOT NULL) AS waiting_details, count(*) FILTER (WHERE faces IS NOT NULL) AS waiting_faces
                                     FROM immich_assets WHERE who = %s AND (known IS NOT NULL OR faces IS NOT NULL)""", (st["who"],)).fetchone(),
                      "faces_off": not config.FACES or not faces.available()}
@@ -1494,37 +1701,27 @@ def start(request: Request, body: dict = Body(...)):
         return _begin(c, request, body, False)
 
 
-def _ours(c) -> dict[str, Any] | None:
-    """The status, when it's this account's to stop or to forget."""
-    st = settle(c)
-    if st and not accounts.is_owner() and st["by"] != me():
-        raise HTTPException(409, "Somebody else started that import")
-    return st
-
-
 @router.post("/api/import/immich/cancel")
 def cancel():
     _admin()
     with db.connect() as c:
-        st = _ours(c)
-        if st and st["state"] in ("counting", "running"):
+        if now := settle(c):
+            if not accounts.is_owner() and now["by"] != me():
+                raise HTTPException(409, "Somebody else started that import")
             _stop.set()
     return {"ok": True}
 
 
 @router.post("/api/import/immich/forget")
 def forget():
-    """The key goes, and the list of what hasn't come. What came is still known, so it doesn't come a second time."""
+    """This account's key goes, and the list of what hasn't come. What came is still known, so it doesn't come a second time."""
     _admin()
     with db.connect() as c:
-        st = _ours(c)
-        if st and st["state"] in ("counting", "running"):
+        now, st = settle(c), status(c, me())
+        if now and (now["by"] == me() or st and st["who"] == now["who"]):
             raise HTTPException(409, "Stop it first")
-        kept = _kept()
-        if kept and not accounts.is_owner() and kept["by"] != me():
-            raise HTTPException(409, "Somebody else started that import")
-        _forget()
+        _forget(me())
         if st:
-            c.execute("DELETE FROM immich_assets WHERE who = %s AND state NOT IN ('done', 'there', 'part')", (st["who"],))
-            db.set_state(c, STATUS, None)
+            c.execute("DELETE FROM immich_assets WHERE who = %s AND state NOT IN ('done', 'there', 'part', 'came')", (st["who"],))
+            db.set_state(c, f"{STATUS}:{me()}", None)
     return {"ok": True}

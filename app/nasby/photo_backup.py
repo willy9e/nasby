@@ -1064,7 +1064,8 @@ def clear(conn) -> int:
         except (HTTPException, OSError) as e:
             log.info("a phone's unfinished photo stays for now: %s", getattr(e, "detail", e))
     conn.execute("""DELETE FROM photo_sends s WHERE state = 'done' AND at < %s
-                    AND NOT EXISTS (SELECT 1 FROM photo_send_parts p WHERE p.send = s.id AND p.path IS NOT NULL AND p.item_id IS NULL)""", (old,))
+                    AND NOT EXISTS (SELECT 1 FROM photo_send_parts p WHERE p.send = s.id AND p.path IS NOT NULL AND p.item_id IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM immich_assets a WHERE a.who = s.who AND a.asset = s.photo AND a.item_id IS NULL)""", (old,))
     conn.execute("DELETE FROM photo_sums s WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = s.item_id)")
     return n
 
