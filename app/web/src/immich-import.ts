@@ -1,6 +1,6 @@
 // Import from Immich: the other tab of the Import page (import.ts). One of Immich's keys is one person, and their library
 // goes to one account here: first it's counted, which changes nothing, then it's copied (immich_import.py).
-import type { ImmichCounts, ImmichImport, ImmichStatus } from "./api-types";
+import type { ImmichImport, ImmichStatus, ImmichUnsure } from "./api-types";
 import type { Actions } from "./types";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtTime, localDay, within } from "./dom";
 import { parseHash } from "./router";
@@ -93,10 +93,9 @@ const before = (st: ImmichStatus) => Math.max(0, (st.counts?.came ?? 0) - (st.co
 /** Never more than the whole: one that came in part is both here and still to do. */
 const upTo = (st: ImmichStatus, k: number) => st.counts ? Math.min(k, st.counts.photos + st.counts.videos) : k;
 
-/** A folder where it can't be told whether the photos are the person's own or Immich's. They're copied unless said to be theirs. */
-interface Unsure { folder: string; n: number; bytes: number }
-const unsureOf = (st: ImmichStatus) => (st.counts as (ImmichCounts & { unsure?: Unsure[] }) | null)?.unsure ?? [];
-const isMine = (st: ImmichStatus, folder: string) => picks.get(folder) ?? (st as ImmichStatus & { mine?: string[] }).mine?.includes(folder) ?? false;
+/** The folders where it can't be told whether the photos are the person's own or Immich's. They're copied unless said to be theirs. */
+const unsureOf = (st: ImmichStatus) => st.counts?.unsure ?? [];
+const isMine = (st: ImmichStatus, folder: string) => picks.get(folder) ?? st.mine.includes(folder);
 /** How many are still to be copied, and how large they are, without those said to be the person's own. */
 function toCopy(st: ImmichStatus) {
   const own = unsureOf(st).filter(u => isMine(st, u.folder)), c = st.counts;
@@ -108,8 +107,8 @@ const mineSaid = () => {
   return st && all.length ? { mine: all.filter(u => isMine(st, u.folder)).map(u => u.folder) } : {};
 };
 
-const unsureLine = (st: ImmichStatus, u: Unsure, i: number) => `<div class="impln"><span>${esc(u.n === 1 ? `1 photo in ${u.folder || "the main folder"} looks like Immich's own file`
-  : `${num(u.n)} photos in ${u.folder || "the main folder"} look like Immich's own files`)}<small>They're copied, in case they go when Immich does.</small>
+const unsureLine = (st: ImmichStatus, u: ImmichUnsure, i: number) => `<div class="impln"><span>${esc(u.n === 1 ? `1 photo in ${u.folder || "the main folder"} looks like Immich's own file`
+  : `${num(u.n)} photos in ${u.folder || "the main folder"} look like Immich's own files`)}<small>${isMine(st, u.folder) ? "They stay where they are, and still get their albums and favorites." : "They're copied, in case they go when Immich does."}</small>
   <label class="row"><input type="checkbox" id="immMine${i}" data-folder="${esc(u.folder)}"${isMine(st, u.folder) ? " checked" : ""}> They're mine, don't copy them again</label></span></div>`;
 
 /** The signed-in account: an Admin is only offered their own, the owner all of them. */

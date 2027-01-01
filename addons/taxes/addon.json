@@ -1,6 +1,6 @@
 {
   "id": "taxes",
-  "version": "0.54.1",
+  "version": "0.55.0",
   "name": "Taxes",
   "icon": "taxes",
   "summary": "Each year's tax documents in one list and one zip for your accountant.",
@@ -8,6 +8,6 @@
   "files": {
     "addon_taxes/__init__.py": "ae2e07e34c5e2f3448a514050cc12fbd9d556fe702dfb98ed8b6824a71e6cd38",
     "addon_taxes/taxes.py": "2a4bb98922ad3fba2adc075189bb4ac043c6c7cb3a86251b13ce7f1f12ad5ebe",
-    "web.js": "de45e067351e70c730976b35867f6c593db65ecb42deb40f1203f982ec1a544b"
+    "web.js": "23d5bf493f47f799fab68ff469146a1cc82bff3d1e107f3dbcddae2d75426d9c"
   }
 }

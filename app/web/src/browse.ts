@@ -1,5 +1,5 @@
 import type { Actions, BrowseResult, FsResult, LockedFile, LockedList, Params, Uploaded } from "./types";
-import { $, $$, $maybe, SORT_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
+import { $, $$, $maybe, SORT_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast, pageRow } from "./dom";
 import { rerenderItems } from "./events";
 import { folderMenu } from "./filemenu";
 import { atWork, itemsHTML, layoutButtons, nFiles } from "./items";
@@ -34,7 +34,7 @@ export async function viewBrowse(params: Params, rest?: string) {
     <div class="crumbs">${crumbs}</div>
     <div class="toolbar"><span class="muted pcount">${sizes ? `<span>${d.folders.length} folders</span><span class="sep"> · </span><span>${d.files.length}${d.more ? "+" : ""} files</span>` : ""}</span>
       <select data-act="bsort" aria-label="Sort">${["name", "newest", "oldest", "largest"].map(k => `<option value="${k}" ${sort === k ? "selected" : ""}>${SORT_LABEL[k]}</option>`).join("")}</select>
-      <span class="right row">${layoutButtons()}${moreMenu(path)}${can("add", path) ? `<button class="sm" data-act="fsNewFolder" title="New folder" aria-label="New folder">${icon("plus")}<span class="hide-sm">New folder</span></button><button class="sm primary" data-act="fsUpload" title="Upload" aria-label="Upload">${icon("upload")}<span class="hide-sm">Upload</span></button>` : ""}</span></div>
+      <span class="right row">${layoutButtons()}${moreMenu(path)}${can("add", path) ? `<button class="sm primary" data-act="fsUpload" title="Upload" aria-label="Upload">${icon("upload")}<span class="hide-sm">Upload</span></button>` : ""}</span></div>
     ${dfold.length ? `<h3 class="sect">Drives</h3><div class="folders">${dfold.map(folderHTML).join("")}</div>` : ""}
     ${rest2.length ? `<h3 class="sect">Folders</h3><div class="folders">${rest2.map(folderHTML).join("")}</div>` : ""}
     ${d.more ? `<div class="note small">This folder has more files than the ${d.files.length.toLocaleString()} shown here. Search to find the others.</div>` : ""}
@@ -44,19 +44,19 @@ export async function viewBrowse(params: Params, rest?: string) {
   if (can("add", path)) dropUpload(view(), () => S.browsePath || "");
 }
 
-/** What Browse can do with a folder beyond the buttons beside it, and the page's options */
+/** What Browse can do with a folder beyond Upload, and the page's options */
 function moreMenu(path: string) {
-  const item = (act: string, ic: string, label: string, more = "") => `<button data-act="${act}" data-path="${esc(path)}"${more}>${icon(ic)}<span>${label}</span></button>`;
+  const item = (act: string, ic: string, label: string, more = "") => pageRow(act, ic, label, ` data-path="${esc(path)}"${more}`);
   const share = !!path && can("share", path);
-  return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
-    ${item("selecting", "check", S.selecting ? "Done" : "Select")}
+  return optsButton("browse", `
+    ${can("add", path) ? item("fsNewFolder", "plus", "New folder") : ""}
+    ${item("selecting", "check", "Select")}
     ${path ? item("searchHere", "search", "Search here") : ""}
     ${share ? item("shareFolderHere", "users", "Share with people…", ' title="Share this folder with other accounts on this NAS"') : ""}
     ${path && mayOpen("ask") ? item("askHere", "ask", "Ask about this folder") : ""}
     ${share ? item("shareFolder", "link", "Share a link…") : ""}
     ${share && can("add", path) ? item("ulHere", "download", "Get files", ' title="Get files from someone: a link for adding files to this folder"') : ""}
-    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import from Immich, Google or iCloud"') : ""}
-    ${optsButton("browse")}</span></details>`;
+    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import from Immich, Google or iCloud"') : ""}`);
 }
 
 // The More menu closes once something in it is chosen, and on a click elsewhere (Escape: events.ts)

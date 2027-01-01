@@ -4,7 +4,7 @@ import type { Unit, UnitsState } from "./types";
 import { bankCardHTML } from "./bank";
 import { canManage } from "@core/browse";
 import { dlRow } from "@core/deadlines";
-import { $, $maybe, api, esc, fmtDate, guard, icon, toast } from "@core/dom";
+import { $, $maybe, api, esc, fmtDate, guard, icon, toast, pageDots, pageRow } from "@core/dom";
 import { homeCard } from "@core/home";
 import { money, thumbHTML } from "@core/items";
 import { go, meRole } from "@core/router";
@@ -21,7 +21,7 @@ export async function viewProperties(params: Params, rest?: string) {
   if (rest) return viewProperty(Number(rest), params);
   const here = onPage("properties"), list = await api<Property[]>("/api/properties");
   if (!here()) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Properties</h2>${owner() ? `<button class="sm primary right" data-act="propNew">Add a property</button>` : ""}</div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Properties</h2>${owner() ? `<button class="sm primary right" data-act="propNew">${icon("plus")} <span class="lword">Add a property</span></button>` : ""}</div>
     <p class="muted small">A rental, your home or a vacation place: its leases, rent, repairs, insurance and taxes in one page, totals by year, and a zip of a year's documents for your accountant. Files stay where they are.</p>
     <div id="propform"></div>
     ${list.length ? `<div class="propgrid">${list.map(p => `<a class="card propcard" href="#/properties/${p.id}"><div class="row">${icon("house")}<b class="grow">${esc(p.name)}</b></div>
@@ -65,8 +65,7 @@ export async function viewProperty(id: number, params: Params) {
   setTimeout(() => unitsLoad(), 0);
   view().innerHTML = `<div class="toolbar"><a href="#/properties" class="small">‹ Properties</a></div>
     <div class="toolbar"><h2 style="margin:0">${esc(p.name)}</h2>${p.address ? `<span class="muted">${esc(p.address)}</span>` : ""}
-      <span class="right row">${owner() ? `<button class="sm" data-act="propEdit">Edit</button>` : ""}
-      ${cur ? `<a class="btn sm primary" href="/api/properties/${id}/export?year=${cur}" download>Export ${cur} for taxes</a>` : ""}</span></div>
+      <span class="right row">${pageDots(owner() && cur ? `${pageRow("propEdit", "pen", "Edit")}` : "")}${cur ? `<a class="btn sm primary" href="/api/properties/${id}/export?year=${cur}" download>${icon("download")} <span class="lword">Export ${cur} for taxes</span></a>` : owner() ? `<button class="sm" data-act="propEdit">${icon("pen")} <span class="lword">Edit</span></button>` : ""}</span></div>
     <div id="propform"></div>
     <p class="muted small">${d.total.toLocaleString()} documents, from ${[...(p.folders || []).map(f => `<code>${esc(f)}</code>`), ...(p.keywords || []).map(k => `"${esc(k)}"`)].join(", ")}. The export is a zip with a folder for each kind and a summary.csv of dates and amounts.</p>
     ${yrs.length ? `<div class="card proptot"><h3 style="margin-top:0">Amounts found on documents, by year</h3><div class="tablewrap"><table class="small"><tr><th>Year</th>${keys.map(k => `<th class="num">${esc(d.labels[k])}</th>`).join("")}<th class="num">All</th><th></th></tr>

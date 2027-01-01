@@ -18,7 +18,7 @@ export async function viewTrips(params: Params, rest?: string) {
   const card = (t: Trip) => `<a class="card propcard" href="#/trips/${t.id}"><div class="row">${icon("plane")}<b class="grow">${esc(t.name)}</b></div>
       <div class="propstats"><span>${when(t)}</span><span><b>${t.bookings ?? 0}</b> bookings</span>${t.passport_problems ? `<span class="err">${t.passport_problems} passport problem${t.passport_problems === 1 ? "" : "s"}</span>` : ""}</div></a>`;
   const up = list.filter(t => !t.past), past = list.filter(t => t.past), can = canManage();
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Travel</h2>${can ? `<button class="sm primary right" data-act="trNew">${icon("plus")} Add a trip</button>` : ""}</div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Travel</h2>${can ? `<button class="sm primary right" data-act="trNew">${icon("plus")} <span class="lword">Add a trip</span></button>` : ""}</div>
     <p class="muted small">Each trip's confirmations, tickets and itineraries, found among what's on the NAS, and whether everyone's passport is good for it.</p>
     <div id="trform"></div>
     ${up.length ? `<div class="propgrid">${up.map(card).join("")}</div>` : `<div class="empty">No trips coming up.${can ? " Add one and Nasby finds its bookings." : ""}</div>`}
@@ -49,7 +49,7 @@ export async function viewTrip(id: number) {
   T.page = p;                // kept once it's the page on the screen: its buttons act on this trip
   view().innerHTML = `<div class="toolbar"><a href="#/trips" class="small">‹ Travel</a></div>
     <div class="toolbar"><h2 style="margin:0">${esc(t.name)}</h2><span class="muted">${when(t)}${t.destination ? ` · ${esc(t.destination)}` : ""}</span>
-      ${can ? `<span class="right row"><button class="sm" data-act="trEdit">Edit</button></span>` : ""}</div>
+      ${can ? `<span class="right row"><button class="sm" data-act="trEdit">${icon("pen")} <span class="lword">Edit</span></button></span>` : ""}</div>
     <div id="trform"></div>
     ${t.notes ? `<div class="card note" style="white-space:pre-wrap">${esc(t.notes)}</div>` : ""}
     ${t.abroad ? `<div class="card"><b>Passports</b> <span class="small muted">${p.passports[0]?.needed_until ? `should be valid until at least ${d(p.passports[0].needed_until)}, 6 months after you're back` : "valid for 6 months after the trip"}</span>

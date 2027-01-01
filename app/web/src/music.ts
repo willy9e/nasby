@@ -1,9 +1,9 @@
 import type { PlayerState } from "./state";
 import type { Actions, Album, Artist, Item, Params, Playlist, PlaylistDetail } from "./types";
-import { $, $$, $maybe, api, esc, emptyHTML, guard, icon, ls, need, toast } from "./dom";
+import { $, $$, $maybe, api, esc, emptyHTML, guard, icon, ls, need, toast, pageRow, pageSearch } from "./dom";
 import { A } from "./events";
 import { refreshPending } from "./main";
-import { canAll, render, runsIt } from "./router";
+import { canAll, render, runsIt, go } from "./router";
 import { optsButton, pref } from "./prefs";
 import { S, onPage, sameAddress, view } from "./state";
 
@@ -33,8 +33,9 @@ export async function viewMusic(params: Params) {
   const here = onPage("music");
   const tab = params.tab || ({ tracks: "songs" } as Record<string, string>)[pref("music.tab")] || pref("music.tab"), q = params.q || "", artist = params.artist, album = params.album;
   const head = (n: string) => `<div class="toolbar phead music"><h2>Music</h2>${n ? `<span class="muted count">${n}</span>` : ""}
-      <input type="search" data-act="muQ" placeholder="Search music…" value="${esc(q)}" maxlength="100" aria-label="Search music">
-      ${runsIt() ? `<button class="sm" data-act="muOrganize" title="Suggest where audio files outside your music folder belong">Find where music belongs</button>` : ""}${optsButton("music")}</div>`;
+      <span class="right row">${optsButton("music", runsIt() ? pageRow("muOrganize", "wand", "Find where music belongs", ' title="Suggest where audio files outside your music folder belong"') : "")}</span></div>`;
+  // Recently added and Playlists have nothing to search: what's typed there is looked for among the albums
+  pageSearch("Music", q, 100, v => go("music", { tab: ["albums", "artists", "songs"].includes(params.tab ?? "") ? params.tab! : "albums", q: v }));
   if (params.playlist) {
     const pl = await api<PlaylistDetail>(`/api/music/playlists/${Number(params.playlist)}`), t = pl.tracks;
     if (!here()) return;
