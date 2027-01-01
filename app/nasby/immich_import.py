@@ -1,0 +1,843 @@
+"""Import from Immich: somebody's library there becomes photos on this NAS, in Nasby.
+
+One of Immich's keys is one person, and their library goes to one account here. First it can be counted, which changes nothing:
+what's there, how much of it is on the NAS already, and what won't come.
+
+Immich is only ever read (Immich._ask lets nothing else through), and its key goes nowhere but to the address it was given for.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import contextlib
+import hashlib
+import json
+import logging
+import os
+import posixpath
+import re
+import shutil
+import threading
+import time
+from collections.abc import Callable, Iterator
+from datetime import datetime, timezone
+from typing import Any
+
+import requests
+from fastapi import APIRouter, Body, HTTPException, Request
+
+from . import accounts, activity, config, db, files, importer, locked, photo_backup, scanner, sensitive, targets, tasks
+from .albums import me
+from .connectors.immich import valid_id
+
+log = logging.getLogger("nasby.immich_import")
+router = APIRouter()
+
+STATUS = "immich_import"                    # the key in `state` for how it's going
+FOLDER = "Photos/Imported/Immich"
+STATE_DIR = os.environ.get("STATE_DIR", "/state")
+KEPT = "immich-import.json"
+PAGE = 500                                  # assets asked for at once
+TRIES, PAUSE = 3, 2.0                       # how often something is asked when Immich doesn't answer, and the seconds between, more each time
+WAIT = (10, 60)                             # seconds: to reach Immich, and without a single byte from it
+LONGEST = 300                               # seconds for a whole answer that isn't a file
+BIGGEST = 256 << 20                         # bytes of such an answer
+SPARE = 1 << 30                             # what stays free on the disk
+SHOWN = 50                                  # problems that are listed
+# What a key has to be allowed, and what's missing without it. The first three: nothing at all can come
+NEEDS = {"user.read": "to know whose key it is", "asset.read": "to see the photos", "asset.download": "to copy them",
+         "album.read": "for the albums", "person.read": "for the people", "face.read": "for the people's faces", "tag.read": "to count the tags"}
+MUST = ("user.read", "asset.read", "asset.download")
+# Immich's own folders, side by side in its storage. Its photos are in the first two
+OWN = ("upload", "library", "thumbs", "encoded-video", "profile", "backups")
+UPLOADED = re.compile(r"(?:^|/)upload/[0-9a-f-]{36}/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}[^/]*$", re.I)
+BAD_KEY = "The API key has a character in it that can't be in a key. Copy it again, all of it"
+
+
+class Halt(Exception):
+    """The import stops here, and can go on later. `reason`: you, restart, away (Immich), refused (the key), full, drive, folder, account, immich."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason, self.message = reason, message
+
+
+class Odd(Exception):
+    """This one thing couldn't be had from Immich. The rest goes on."""
+
+    def __init__(self, message: str, code: int = 0) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class Denied(Odd):
+    """The key isn't allowed that. `may`: the permission it lacks, "" when Immich doesn't say."""
+
+    def __init__(self, may: str = "") -> None:
+        super().__init__(f"The key isn't allowed {may or 'that'}", 403)
+        self.may = may
+
+
+# ---------------------------------------------------------------- asking Immich
+class Immich:
+    """One of Immich's servers, read with one key. None of what it says in words is passed on: it could say anything."""
+
+    def __init__(self, url: str, key: str, stopped: Callable[[], bool] = lambda: False) -> None:
+        self.url, self._key, self._stopped = url, key, stopped
+        self._s = requests.Session()
+        self.old = False                    # one that doesn't know "visibility"
+
+    def __repr__(self) -> str:
+        return f"Immich({self.url})"
+
+    @property
+    def away(self) -> Halt:
+        return Halt("away", f"Immich doesn't answer at {self.url}. What came stays. Go on once it's back")
+
+    def stop(self) -> None:
+        if self._stopped():
+            raise Halt("you", "Stopped. What came stays")
+
+    def rest(self, n: int) -> None:
+        end = time.monotonic() + PAUSE * n
+        while time.monotonic() < end:
+            self.stop()
+            time.sleep(min(0.2, PAUSE))
+
+    def _ask(self, method: str, path: str, json_: Any = None, **more: Any) -> requests.Response:
+        """The one place where anything is sent there. Nothing that could change something: only GET, and searches, which are a POST."""
+        if method != "GET" and not (method == "POST" and re.fullmatch(r"/api/search/[a-z]+", path)):
+            raise AssertionError(f"Immich is only read, and {method} {path} isn't reading")
+        self.stop()
+        try:
+            r = self._s.request(method, self.url + path, json=json_, timeout=WAIT, allow_redirects=False, stream=True,
+                                headers={"x-api-key": self._key, "Accept-Encoding": "identity", **more.pop("headers", {})}, **more)
+        except (UnicodeError, requests.exceptions.InvalidHeader):           # its words have the key in them
+            raise Halt("refused", BAD_KEY) from None
+        except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema):
+            raise Halt("away", "That isn't an address Nasby can use. It should look like http://192.168.1.20:2283") from None
+        try:
+            if 300 <= r.status_code < 400:
+                raise Halt("away", f"{self.url} sends Nasby on to another address. The key only goes to the one you gave: enter the address where Immich itself answers")
+            if r.status_code == 401:
+                raise Halt("refused", "Immich refused the key. It may have been deleted there: make a new one and enter it")
+            if r.status_code == 403:
+                m = re.search(r"permissions?: *([a-zA-Z.]{3,40})", r.raw.read(4000, decode_content=True).decode("utf-8", "replace"))
+                raise Denied(m[1] if m and m[1] in NEEDS else "")
+            if r.status_code >= 400:
+                raise Odd("Immich doesn't have it any more" if r.status_code in (400, 404) else f"Immich had an error with it ({r.status_code})", r.status_code)
+        except BaseException:
+            r.close()
+            raise
+        return r
+
+    def tried(self, go: Callable[[], Any]) -> Any:
+        """Asks again when the line breaks or Immich has an error, a few times. Then: it's away, or can't do this one."""
+        for n in range(1, TRIES + 1):
+            try:
+                return go()
+            except requests.RequestException as e:
+                log.info("Immich: %s", type(e).__name__)
+                if n == TRIES:
+                    raise self.away from None
+            except Odd as e:
+                if e.code < 500 and e.code != 429 or n == TRIES:
+                    raise
+            self.rest(n)
+
+    def read(self, method: str, path: str, json_: Any = None, params: dict[str, Any] | None = None) -> Any:
+        def go() -> Any:
+            end = time.monotonic() + LONGEST
+            with self._ask(method, path, json_, params=params) as r:
+                out = bytearray()
+                for chunk in r.iter_content(1 << 16):
+                    self.stop()
+                    out += chunk
+                    if len(out) > BIGGEST or time.monotonic() > end:
+                        raise requests.Timeout()
+            try:
+                return json.loads(out)
+            except ValueError:
+                raise Halt("away", f"What answers at {self.url} isn't Immich") from None
+        return self.tried(go)
+
+    def get(self, path: str, **params: Any) -> Any:
+        return self.read("GET", path, params=params or None)
+
+    def pages(self, ask: dict[str, Any]) -> Iterator[list[dict[str, Any]]]:
+        """Everything a search finds, a page at a time. Immich 4 says where the next one begins, those before by its number."""
+        more: dict[str, Any] = {}
+        also: dict[str, Any] = {}
+        been: set[str] = set()
+        while True:
+            try:
+                out = self.read("POST", "/api/search/metadata", {**ask, **more, "size": PAGE})
+            except Odd as e:
+                if e.code != 400 or "cursor" not in more or "page" not in also:       # one that gives a cursor, and doesn't take it beside the rest
+                    raise
+                more, also = {"page": also["page"]}, {}
+                continue
+            its = out.get("assets") if isinstance(out, dict) else None
+            if not isinstance(its, dict) or not isinstance(its.get("items"), list):
+                raise Halt("away", f"What answers at {self.url} isn't Immich, or one that Nasby doesn't know")
+            yield [a for a in its["items"] if isinstance(a, dict) and isinstance(a.get("id"), str) and valid_id(a["id"])]
+            also = {"page": int(its["nextPage"])} if str(its.get("nextPage") or "").isdigit() else {}
+            more = {"cursor": its["nextCursor"]} if its.get("nextCursor") else also
+            if not more:
+                return
+            if (at := json.dumps(more)) in been:
+                raise Halt("immich", "Immich gives the same photos again and again, so the list of them can't be read to its end")
+            been.add(at)
+
+    def listed(self, more: dict[str, Any], of: tuple[str, ...]) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+        """A search in each of these parts of the library ("timeline", "archive", "hidden", "locked"): without one named, Immich only
+        looks in the timeline. One from before there were any is asked for all of it at once."""
+        for v in of if not self.old else ():
+            try:
+                for page in self.pages({**more, "visibility": v}):
+                    yield v, page
+            except Odd as e:
+                if v == "locked":
+                    yield v, []                     # not for a key: nobody can say how many there are
+                elif e.code == 400 and v == of[0]:
+                    self.old = True
+                    break
+                else:
+                    raise
+            except Halt as e:
+                if v != "locked" or e.reason != "refused":      # (it says 401 for those, and has just taken this key)
+                    raise
+                yield v, []
+        if self.old:
+            try:
+                for page in self.pages({**more, "withArchived": True}):
+                    yield "", page
+            except Odd as e:
+                if e.code != 400:
+                    raise
+                for page in self.pages({}):
+                    yield "", page
+
+
+def _hello(im: Immich) -> tuple[str, dict[str, str]]:
+    """Whose key it is, and what it isn't allowed (NEEDS)."""
+    try:
+        mine = im.get("/api/api-keys/me")
+        may = mine.get("permissions") if isinstance(mine, dict) else None
+    except Odd:                             # one that doesn't know that, or where keys can do everything
+        may = None
+    missing = {} if not isinstance(may, list) or "all" in may else {p: why for p, why in NEEDS.items() if p not in may}
+    try:
+        who = im.get("/api/users/me")
+    except Denied:
+        raise Halt("refused", _lacks({"user.read": NEEDS["user.read"], **missing})) from None
+    except Odd:
+        raise Halt("away", f"What answers at {im.url} isn't Immich, or one that's too old for this (before 1.106)") from None
+    if not isinstance(who, dict) or not valid_id(str(who.get("id") or "")):
+        raise Halt("away", f"What answers at {im.url} isn't Immich")
+    return who["id"], missing
+
+
+def _lacks(missing: dict[str, str]) -> str:
+    must = [p for p in NEEDS if p in missing and p in MUST]
+    return f"The key isn't allowed enough. In Immich, under Account settings → API keys, give it: {', '.join(must)}"
+
+
+# ---------------------------------------------------------------- what's there, as rows
+def _sum(v: Any) -> str | None:
+    """Immich's checksum, as SHA-1 is usually written."""
+    try:
+        raw = base64.b64decode(str(v or ""), validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    return raw.hex() if len(raw) == 20 else None
+
+
+def _tails(path: Any) -> list[str]:
+    """What the path of a file in Immich's own storage ends with. Above that it's called otherwise in its container than on the NAS."""
+    parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
+    return ["/".join(parts[n + 1:]) for n, p in enumerate(parts) if p in OWN[:2] and len(parts) > n + 2]
+
+
+def _number(v: Any) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _row(a: dict[str, Any], part: str, mine: str) -> dict[str, Any] | None:
+    """One asset as a row of immich_assets. None for somebody else's: a partner's, or one in an album they shared."""
+    if a.get("ownerId") != mine:
+        return None
+    x = a.get("exifInfo") or {}
+    why = ("locked" if part == "locked" or a.get("visibility") == "locked" else "missing" if a.get("isOffline") is True
+           else "trash" if a.get("isTrashed") is True else None)
+    hidden = part == "hidden" or a.get("visibility") == "hidden" or a.get("isVisible") is False
+    clip, size = a.get("livePhotoVideoId"), _number(x.get("fileSizeInByte"))
+    return {"asset": a["id"].lower(), "kind": "clip" if hidden else "video" if a.get("type") == "VIDEO" else "photo",
+            "state": "out" if why else "new", "why": why, "name": str(a.get("originalFileName") or "")[:400].replace("\0", ""),
+            "size": int(size) if size and size > 0 else None, "sha1": _sum(a.get("checksum")), "library": bool(a.get("libraryId")),
+            "clip": clip.lower() if isinstance(clip, str) and valid_id(clip) else None, "edited": a.get("isEdited") is True,
+            "lies": [] if a.get("libraryId") else _tails(str(a.get("originalPath") or "").replace("\0", ""))}
+
+
+KEYS = ("asset", "kind", "state", "why", "name", "size", "sha1", "library", "clip", "edited", "lies")
+DONE = ("done", "there", "part")            # those that were seen to: part of one can still be missing
+
+
+def _list(c, im: Immich, who: str, mine: str, turn: str, say: Callable[[int], None]) -> dict[str, int]:
+    """Goes through the library and writes it down, a page at a time. What it has of each kind."""
+    n = dict.fromkeys(("photos", "videos", "archived", "favorites", "dates", "places", "stars", "descriptions", "edits", "stacks", "others", "blind"), 0)
+    everything = {"withExif": True, "withDeleted": True, "withStacked": True, "order": "asc"}
+    seen = 0
+    for part, page in im.listed(everything, ("timeline", "archive", "hidden", "locked")):
+        if part == "locked" and not page:
+            n["blind"] = 1
+        rows = {r["asset"]: (r, a) for a in page if (r := _row(a, part, mine))}
+        n["others"] += len(page) - len(rows)
+        if rows:
+            vals = [[r[k] if k != "lies" else json.dumps(r[k]) for r, _ in rows.values()] for k in KEYS]
+            new = c.execute("""
+                INSERT INTO immich_assets AS t (who, round, asset, kind, state, why, name, size, sha1, library, clip, edited, lies)
+                SELECT %s, %s, n.asset, n.kind, n.state, n.why, n.name, n.size, n.sha1, n.library, n.clip, n.edited, ARRAY(SELECT jsonb_array_elements_text(n.lies::jsonb))
+                FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[], %s::bigint[], %s::text[], %s::boolean[], %s::text[], %s::boolean[], %s::text[])
+                     AS n(asset, kind, state, why, name, size, sha1, library, clip, edited, lies)
+                ON CONFLICT (who, asset) DO UPDATE SET round = excluded.round, kind = excluded.kind, size = excluded.size, sha1 = excluded.sha1,
+                    library = excluded.library, clip = excluded.clip, edited = excluded.edited, lies = excluded.lies, at = now(),
+                    state = CASE WHEN t.state IN ('done', 'there', 'part') THEN t.state ELSE excluded.state END,
+                    why = CASE WHEN t.state IN ('done', 'there', 'part') THEN t.why ELSE excluded.why END,
+                    name = CASE WHEN t.state IN ('done', 'there') THEN NULL ELSE excluded.name END
+                WHERE t.round <> excluded.round RETURNING t.asset""", (who, turn, *vals)).fetchall()
+            for r, a in (rows[x["asset"]] for x in new):            # each once, also when it comes up twice
+                if r["kind"] == "clip" or r["state"] == "out":
+                    continue
+                x = a.get("exifInfo") or {}
+                n["videos" if r["kind"] == "video" else "photos"] += 1
+                n["archived"] += a.get("isArchived") is True or a.get("visibility") == "archive"
+                n["favorites"] += a.get("isFavorite") is True
+                n["dates"] += bool(x.get("dateTimeOriginal"))
+                n["places"] += bool(x.get("latitude") or x.get("longitude"))
+                n["stars"] += bool(_number(x.get("rating")) or 0)
+                n["descriptions"] += bool(str(x.get("description") or "").strip())
+                n["edits"] += r["edited"]
+                n["stacks"] += isinstance(s := a.get("stack"), dict) and str(s.get("primaryAssetId") or "").lower() == r["asset"]
+        seen += len(rows)
+        say(seen)
+    # The moving half of a Live Photo is one wherever it was listed. One that Immich didn't list is asked for by its number
+    c.execute("""UPDATE immich_assets v SET kind = 'clip' FROM immich_assets p WHERE p.who = %s AND p.round = %s AND v.who = p.who AND v.asset = p.clip
+                 AND v.kind <> 'clip' AND p.kind = 'photo'""", (who, turn))
+    for r in c.execute("""SELECT p.clip FROM immich_assets p WHERE p.who = %s AND p.round = %s AND p.clip IS NOT NULL AND p.state NOT IN ('out', 'done', 'there')
+                          AND NOT EXISTS (SELECT 1 FROM immich_assets v WHERE v.who = p.who AND v.asset = p.clip AND v.round = p.round)""", (who, turn)).fetchall():
+        with contextlib.suppress(Odd):              # said when its photo's turn comes
+            a = im.get(f"/api/assets/{r['clip']}")
+            if isinstance(a, dict) and (v := _row({**a, "id": r["clip"]}, "hidden", mine)):
+                c.execute("""INSERT INTO immich_assets (who, round, asset, kind, state, why, name, size, sha1, library, lies) VALUES (%s, %s, %s, 'clip', %s, %s, %s, %s, %s, %s, %s)
+                             ON CONFLICT (who, asset) DO UPDATE SET round = excluded.round, size = excluded.size, sha1 = excluded.sha1, name = excluded.name, kind = 'clip'""",
+                          (who, turn, *(v[k] for k in ("asset", "state", "why", "name", "size", "sha1", "library", "lies"))))
+    return n
+
+
+# ---------------------------------------------------------------- is it on the NAS already?
+def _sums(path: str) -> tuple[str, str]:
+    """SHA-1 and SHA-256 of a file."""
+    one, other = hashlib.sha1(usedforsecurity=False), hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            one.update(chunk)
+            other.update(chunk)
+    return one.hexdigest(), other.hexdigest()
+
+
+class Here:
+    """What's on the NAS, for the account that asks. Somebody else's private photos aren't told of, nor what's locked: of those it gets
+    a copy of its own. And what lies in Immich's own storage doesn't count, as it goes when Immich does."""
+
+    def __init__(self, c, who: str, turn: str) -> None:
+        self.c = c
+        self.shut = [*locked.folders(c), *scanner.locked_roads(c)]
+        self.own: list[str] = []
+        for r in c.execute(r"""
+                SELECT DISTINCT left(i.path, length(i.path) - length(t.tail)) AS top, split_part(t.tail, '/', 1) AS first
+                FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
+                JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
+                WHERE a.who = %s AND a.round = %s""", (who, turn)):
+            top = r["top"].strip("/")
+            if not top:                     # the NAS's main folder is Immich's storage, or this is a folder of it that was added by itself
+                self.own.append(r["first"])
+            elif posixpath.basename(top).lower() in OWN[:2]:
+                self.own += [posixpath.join(posixpath.dirname(top), x) for x in OWN]
+            else:
+                self.own.append(top)
+        self.own = sorted(set(self.own))
+
+    def immichs(self, path: str) -> bool:
+        return bool(UPLOADED.search(path)) or accounts._in(path, self.own)
+
+    def stored(self, who: str, turn: str) -> int:
+        """How many of these photos lie in Immich's storage where Nasby sees them."""
+        sc, sp = accounts.scope_sql("i.path")
+        return self.c.execute(rf"""
+            SELECT count(DISTINCT a.asset) AS n FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
+            JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
+            WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state <> 'out'{sc}""", (who, turn, *sp)).fetchone()["n"]
+
+    def find(self, size: int | None, sha1: str | None) -> dict[str, Any] | None:
+        """A file with this in it, all the way through: a real one, where it was when Nasby last looked, and not a damaged one."""
+        if not size or not sha1:
+            return None
+        sc, sp = accounts.scope_sql("i.path")
+        for r in self.c.execute(f"""
+                SELECT i.id, i.path, i.size, i.mtime, s.sha1 FROM items i
+                LEFT JOIN immich_sums s ON s.item_id = i.id AND s.size = i.size AND s.mtime = i.mtime
+                WHERE i.size = %s{sc}{sensitive.sql('i.')}
+                  AND NOT EXISTS (SELECT 1 FROM integrity_issues d WHERE d.item_id = i.id AND d.resolved IS NULL) ORDER BY i.id""", (size, *sp)).fetchall():
+            if r["sha1"] not in (None, sha1) or self.immichs(r["path"]) or locked.is_locked(self.c, r["path"], self.shut) \
+                    or not photo_backup._counts(self.c, r, self.shut):
+                continue
+            if r["sha1"] is None:
+                try:
+                    r["sha1"] = _sums(os.path.join(config.DATA_ROOT, r["path"]))[0]
+                except OSError:
+                    r["sha1"] = ""
+                if not photo_backup._counts(self.c, r, self.shut):          # it was changed while it was read
+                    continue
+                self.c.execute("""INSERT INTO immich_sums (item_id, size, mtime, sha1) VALUES (%s, %s, %s, %s)
+                                  ON CONFLICT (item_id) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, sha1 = excluded.sha1""",
+                               (r["id"], r["size"], r["mtime"], r["sha1"]))
+            if r["sha1"] == sha1:
+                return r
+        return None
+
+
+# ---------------------------------------------------------------- the count
+LEFT_OUT = {"trash": "In Immich's trash", "locked": "In Immich's locked folder", "missing": "Immich can't find the file itself",
+            "others": "Somebody else's: a partner's, or in an album that was shared with you", "hidden": "Hidden in Immich, without a photo they belong to",
+            "stacks": "Stacks: their photos come, each by itself", "links": "Shared links", "comments": "Comments and likes"}
+
+
+def _out(what: str, n: int | None, why: str = "") -> dict[str, Any]:
+    return {"what": what, "n": n, "why": why or LEFT_OUT[what]}
+
+
+def _soft(im: Immich, missing: dict[str, str], may: str, go: Callable[[], Any]) -> Any:
+    """Something without which the photos come all the same. None when the key isn't allowed it, or this Immich doesn't know it."""
+    if may in missing:
+        return None
+    try:
+        return go()
+    except Denied:
+        if may in NEEDS:
+            missing[may] = NEEDS[may]
+        return None
+    except Odd:
+        return None
+
+
+def _people(im: Immich) -> int:
+    n, page = 0, 1
+    while True:
+        out = im.get("/api/people", withHidden="true", page=page, size=500)
+        its = out.get("people") or []
+        n += sum(bool(str(p.get("name") or "").strip()) for p in its)
+        if not its or not out.get("hasNextPage") or page >= 2000:
+            return n
+        page += 1
+
+
+def _owns(album: dict[str, Any], mine: str) -> bool:
+    """Is it this person's album? Immich 4 says so in the list of who's in it, those before by the owner's number."""
+    its = album.get("ownerId") or (album.get("owner") or {}).get("id") or next(
+        ((u.get("user") or {}).get("id") for u in album.get("albumUsers") or [] if isinstance(u, dict) and u.get("role") == "owner"), None)
+    return its == mine
+
+
+def _albums(im: Immich, mine: str) -> tuple[list[dict[str, Any]], int]:
+    """This person's albums, and how many of other people's they're in."""
+    every = {a["id"]: a for a in im.get("/api/albums") if isinstance(a, dict) and valid_id(str(a.get("id") or ""))}
+    with contextlib.suppress(Odd):          # (before Immich 4 the shared ones are only told of when they're asked for)
+        every |= {a["id"]: a for a in im.get("/api/albums", shared="true") if isinstance(a, dict) and valid_id(str(a.get("id") or ""))}
+    own = [a for a in every.values() if _owns(a, mine)]
+    return own, len(every) - len(own)
+
+
+def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, say: Callable[..., None]) -> Here:
+    """What's there, what's here already and what it takes. Nothing but rows of this import's own is written."""
+    mine, missing = _hello(im)
+    if must := [p for p in MUST if p in missing]:
+        st["missing"] = _said(missing)
+        raise Halt("refused", _lacks(dict.fromkeys(must, "")))
+    try:
+        n = _list(c, im, who, mine, turn, lambda k: say(f"Reading the list of photos: {k:,} so far"))
+    except Denied:
+        st["missing"] = _said({**missing, "asset.read": NEEDS["asset.read"]})
+        raise Halt("refused", _lacks({"asset.read": ""})) from None
+    except Odd as e:
+        raise Halt("immich", f"Immich couldn't give the list of photos ({e.code}). Try again, and look at Immich's own log if it stays so") from None
+    if "asset.download" not in missing and (one := c.execute("SELECT asset FROM immich_assets WHERE who = %s AND round = %s AND state = 'new' LIMIT 1", (who, turn)).fetchone()):
+        try:                                # an older Immich doesn't say what a key may do, so it's tried. Nothing of it is read
+            im.tried(lambda: im._ask("GET", f"/api/assets/{one['asset']}/original")).close()
+        except Denied:
+            st["missing"] = _said({**missing, "asset.download": NEEDS["asset.download"]})
+            raise Halt("refused", _lacks({"asset.download": ""})) from None
+        except Odd:
+            pass
+    albums = _soft(im, missing, "album.read", lambda: _albums(im, mine))
+    people = _soft(im, missing, "person.read", lambda: _people(im))
+    tags = _soft(im, missing, "tag.read", lambda: len(im.get("/api/tags")))
+    links = _soft(im, {}, "", lambda: len(im.get("/api/shared-links")))
+    st["missing"] = _said(missing)
+    here = Here(c, who, turn)
+    out = {r["why"]: r["n"] for r in c.execute("SELECT why, count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND state = 'out' AND kind <> 'clip' GROUP BY why", (who, turn))}
+    lone = c.execute("""SELECT count(*) AS n FROM immich_assets v WHERE who = %s AND round = %s AND kind = 'clip' AND state <> 'out'
+                        AND NOT EXISTS (SELECT 1 FROM immich_assets p WHERE p.who = v.who AND p.round = v.round AND p.clip = v.asset)""", (who, turn)).fetchone()["n"]
+    left = [_out(k, out[k]) for k in ("trash", "locked", "missing") if out.get(k)]
+    if n["blind"]:
+        left.append(_out("locked", None, "In Immich's locked folder: a key can't see those, so Nasby can't say how many there are. Take them out of it in Immich first, if you want them"))
+    left += [_out(k, v) for k, v in (("others", n["others"]), ("hidden", lone), ("stacks", n["stacks"]), ("links", links or 0)) if v]
+    if albums and albums[1]:
+        left.append(_out("others", albums[1], "Albums of somebody else's that were shared with you"))
+    left.append(_out("comments", None))
+    counts: dict[str, Any] = {k: n[k] for k in ("photos", "videos", "archived", "favorites", "dates", "places", "stars", "descriptions", "edits")}
+    counts |= {"albums": len(albums[0]) if albums else None, "people": people, "tags": tags, "in_immich": here.stored(who, turn)}
+    st["counts"], st["left_out"] = {**counts, **_weigh(c, here, who, turn, into, say)}, left
+    return here
+
+
+def _said(missing: dict[str, str]) -> list[dict[str, Any]]:
+    return [{"permission": p, "why": NEEDS[p], "needed": p in MUST} for p in NEEDS if p in missing]
+
+
+# A photo or video with its moving half
+WITH_CLIP = """SELECT a.*, v.size AS clip_size, v.sha1 AS clip_sha1, v.library AS clip_library, v.name AS clip_name, v.state AS clip_state
+               FROM immich_assets a LEFT JOIN immich_assets v ON v.who = a.who AND v.asset = a.clip"""
+
+
+def _todo(c, who: str, turn: str, states: tuple[str, ...], many: int = 200) -> Iterator[dict[str, Any]]:
+    """The photos and videos of this round in these states, one after the other and some at a time: a library can have hundreds of thousands."""
+    last = ""
+    while rows := c.execute(f"""{WITH_CLIP} WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state = ANY(%s) AND a.asset > %s
+                                ORDER BY a.asset LIMIT %s""", (who, turn, list(states), last, many)).fetchall():
+        last = rows[-1]["asset"]
+        yield from rows
+
+
+def _weigh(c, here: Here, who: str, turn: str, into: str, say: Callable[..., None]) -> dict[str, int]:
+    """How much of it is on the NAS by its contents, and how much is to come. In a folder that Immich only looks at, its checksum needn't be
+    one of the contents: those not found by it are compared when they're copied, and count as to come until then."""
+    w = dict.fromkeys(("bytes", "here", "compare", "new", "need"), 0)
+    total = c.execute("SELECT count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND kind <> 'clip' AND state <> 'out'", (who, turn)).fetchone()["n"]
+    for k, a in enumerate(_todo(c, who, turn, ("new", "failed", *DONE))):
+        w["bytes"] += (a["size"] or 0) + (a["clip_size"] or 0)
+        if a["state"] in DONE:
+            continue
+        say(f"Looking for them on the NAS: {k:,} of {total:,}")
+        main = here.find(a["size"], a["sha1"])
+        clip = a["clip"] and here.find(a["clip_size"], a["clip_sha1"])
+        if main and (clip or not a["clip"]):
+            w["here"] += 1
+            continue
+        w["new"] += 1
+        w["compare"] += a["library"] and not main
+        w["need"] += (0 if main else a["size"] or 0) + (0 if clip or not a["clip"] else a["clip_size"] or 0)
+    came = c.execute("""SELECT count(*) AS n, count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = a.item_id)) AS gone FROM immich_assets a
+                        WHERE who = %s AND round = %s AND kind <> 'clip' AND state = ANY(%s)""", (who, turn, list(DONE))).fetchone()
+    free = shutil.disk_usage(photo_backup._near(os.path.join(files._root(), into))).free
+    return {**w, "came": came["n"], "gone": came["gone"], "free": free}
+
+
+# ---------------------------------------------------------------- the key, while it's needed
+def _keep(kept: dict[str, Any]) -> None:
+    """Keeps the address and its key for going on after a restart. In a file of its own that only Nasby can read, and not in the database: each
+    nightly backup has all of that. Where no file can be written, it's asked for again after a restart."""
+    global _mine
+    _mine = kept
+    tmp = os.path.join(STATE_DIR, KEPT + ".tmp")
+    try:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(kept, f)
+        os.replace(tmp, os.path.join(STATE_DIR, KEPT))
+    except OSError as e:
+        log.info("the address for the import from Immich is only kept until Nasby restarts: %s", e.strerror)
+
+
+def _kept() -> dict[str, Any] | None:
+    """{"url", "key": None for the one in Settings, "who": whose the photos become, "into": None for the usual folder, "by": who started it}"""
+    global _mine
+    if _mine is None:
+        with contextlib.suppress(OSError, ValueError), open(os.path.join(STATE_DIR, KEPT)) as f:
+            _mine = json.load(f)
+    return _mine
+
+
+def _forget() -> None:
+    global _mine
+    _mine = None
+    for name in (KEPT, KEPT + ".tmp"):
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(STATE_DIR, name))
+
+
+_mine: dict[str, Any] | None = None
+_stop = threading.Event()
+
+
+# ---------------------------------------------------------------- how it's going
+def status(conn) -> dict[str, Any] | None:
+    try:
+        return json.loads(db.get_state(conn, STATUS) or "null")
+    except ValueError:
+        return None
+
+
+def _save(conn, st: dict[str, Any]) -> None:
+    st["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    db.set_state(conn, STATUS, json.dumps(st))
+
+
+def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str) -> dict[str, Any]:
+    return {"state": state, "by": kept["by"], "who": kept["who"], "name": name, "into": into, "url": kept["url"], "message": message, "reason": None,
+            "done": 0, "total": 0, "bytes": 0, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
+
+
+def settle(conn) -> dict[str, Any] | None:
+    """How it's going, or how the last one ended. One that says it's running while nobody has the turn was cut off by a restart (importer.settle)."""
+    st = status(conn)
+    if not st or st["state"] not in ("counting", "running") or not importer._lock.acquire(blocking=False):
+        return st
+    try:
+        st = status(conn)           # again, now that none can be running: one that has just ended wrote how
+        if st and st["state"] in ("counting", "running"):
+            st.update(state="stopped" if st["state"] == "running" else "failed", reason="restart",
+                      message="Stopped when Nasby restarted. What came stays" if st["state"] == "running" else "Stopped when Nasby restarted. Count again")
+            _save(conn, st)
+        return st
+    finally:
+        importer._lock.release()
+
+
+def at_start() -> None:
+    try:
+        with db.connect() as c:
+            settle(c)
+    except Exception as e:          # the disk is full, say: Nasby starts all the same
+        log.warning("couldn't tidy up after an import from Immich that was cut off: %s", e)
+
+
+# ---------------------------------------------------------------- the job
+def _account(c, kept: dict[str, Any]) -> dict[str, Any]:
+    """Whose the photos become, as the account is now: one that's gone, turned off, or no Admin any more, ends the import it started."""
+    u, by = accounts.by_key(c, kept["who"]), accounts.by_key(c, kept["by"])
+    if not u or not by or not accounts.runs_it(by) or kept["by"] not in ("owner", kept["who"]):
+        raise Halt("account", "The account it was for, or the one that started it, may not do this any more")
+    return u
+
+
+def _usual(u: dict[str, Any]) -> str:
+    home = accounts.home_of(u)
+    return f"{home}/{FOLDER}" if home else FOLDER
+
+
+@contextlib.contextmanager
+def _as(u: dict[str, Any]) -> Iterator[None]:
+    tok = accounts.CURRENT.set(u)
+    try:
+        yield
+    finally:
+        accounts.CURRENT.reset(tok)
+
+
+def _goes(c, into: str) -> str:
+    """The folder, when the account may add photos there and Nasby lists them."""
+    if not into.strip("/ "):
+        raise HTTPException(400, "Pick a folder for the photos")
+    rel, full = photo_backup._may_go(c, into)
+    if not rel:
+        raise HTTPException(400, "Pick a folder for the photos")
+    if not os.path.isdir(full):
+        files._no_lock_left(c, rel)
+    if not files._scans_keep(c, posixpath.join(rel, "x.jpg")):
+        raise HTTPException(400, "Nasby leaves that folder out of its lists, so the photos wouldn't be seen. Pick another one")
+    return rel
+
+
+def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
+    """One count or one import, from its beginning to how it ended."""
+    last = 0.0
+
+    def say(message: str = "") -> None:
+        nonlocal last
+        if _stop.is_set():
+            raise Halt("you", "Stopped. What came stays")
+        if message:
+            st["message"] = message
+        if time.monotonic() - last > 1:
+            last = time.monotonic()
+            _save(c, st)
+    try:
+        u = _account(c, kept)
+        with _as(u):
+            try:
+                targets.check(kept["url"])
+            except targets.BadTarget as e:
+                raise Halt("away", str(e)) from None
+            key = kept["key"]
+            if key is None:         # the one in Settings, for as long as that's for the same address
+                config.refresh(c)
+                key = config.IMMICH_API_KEY if targets.same(kept["url"], config.IMMICH_URL) else ""
+            if not key:
+                raise Halt("refused", "There's no key for that address any more. Enter it again")
+            into = kept["into"] or _usual(u)
+            st["into"] = into
+            turn = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%f}"
+            _count(c, Immich(kept["url"], key, _stop.is_set), st, kept["who"], turn, into, say)
+            if count:
+                n = st["counts"]
+                st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. {n['new']:,} would come, and "
+                                                   f"{n['here'] + n['came']:,} are here already. Nothing was copied or changed")
+    except Halt as e:
+        st.update(state="failed" if count else "stopped", reason=e.reason, message="Stopped. Nothing was copied" if count and e.reason == "you" else e.message)
+    except HTTPException as e:
+        st.update(state="failed" if count else "stopped", reason="folder", message=str(e.detail))
+    except Exception as e:
+        log.exception("the import from Immich ended: %s", type(e).__name__)
+        st.update(state="failed", reason="nasby", message="Something went wrong in Nasby, and its log says what. What came stays")
+    _save(c, st)
+
+
+def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, Any]:
+    kept, u = _asked(c, body)
+    with _as(u):
+        into = _goes(c, kept["into"] or _usual(u))
+    importer.take_turn()
+    try:
+        _stop.clear()
+        _keep(kept)
+        st = _begun("counting" if count else "running", kept, _name(c, u), into, "Asking Immich what's there")
+        _save(c, st)
+
+        def go() -> None:
+            try:
+                with db.connect() as conn, tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
+                    _work(conn, st, kept, count)
+            finally:
+                importer._lock.release()
+        threading.Thread(target=go, name="immich-import", daemon=True).start()
+    except Exception:
+        importer._lock.release()
+        raise
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- API
+def _admin() -> None:
+    if not accounts.runs_it():
+        raise HTTPException(403, "Only the owner and Admins can import")
+
+
+def _name(c, u: dict[str, Any]) -> str:
+    if u["role"] == "owner":
+        return accounts.owner_profile(c)["name"] or "Owner"
+    return u.get("display") or u["name"]
+
+
+def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Which Immich, whose key, and for whom. What isn't said is as it was for the last count or import that this account started."""
+    last = _kept()
+    if last and last["by"] != me():             # somebody else's: this account isn't told of it, and its key isn't for it
+        last = None
+    who = body.get("who") or (last["who"] if last else me())
+    if not isinstance(who, str) or not re.fullmatch(r"owner|user:[0-9]{1,18}", who):
+        raise HTTPException(400, "Pick whose photos they become")
+    if who != me() and not accounts.is_owner():
+        raise HTTPException(403, "You can import for yourself. For somebody else, the owner does it")
+    u = accounts.by_key(c, who)
+    if not u:
+        raise HTTPException(404, "That account isn't there any more, or it's turned off")
+    url, key = config._url(body.get("url")), body.get("key")
+    for v in (body.get("url"), key, body.get("into")):
+        if v is not None and (not isinstance(v, str) or len(v) > 2000):
+            raise HTTPException(400, "That isn't an address, a key or a folder")
+    if last and last["who"] != who:
+        last = None
+    saved = config.IMMICH_URL if accounts.is_owner() and config.IMMICH_API_KEY else ""        # the key in Settings is the owner's: their photos, and nobody else's to have
+    url = url or (last["url"] if last else saved)
+    if not url:
+        raise HTTPException(400, "Enter the address of Immich")
+    try:
+        targets.check(url)
+        if not targets.can_be(url):
+            raise targets.BadTarget("That isn't an address Nasby can use. It should look like http://192.168.1.20:2283")
+    except targets.BadTarget as e:
+        raise HTTPException(400, str(e)) from None
+    key = (key or "").strip() or None
+    if key and not re.fullmatch(r"[\x21-\x7e]+", key):
+        raise HTTPException(400, BAD_KEY)
+    if not key:
+        if last and last["key"] and targets.same(url, last["url"]):
+            key = last["key"]
+        elif not (saved and targets.same(url, saved)):
+            raise HTTPException(400, "Enter the API key for this address")
+    into = body.get("into") if "into" in body else last["into"] if last else None
+    return {"url": url, "key": key, "who": who, "into": (into or "").strip("/ ") or None, "by": me()}, u
+
+
+@router.get("/api/import/immich")
+def get_immich():
+    _admin()
+    with db.connect() as c:
+        st = settle(c)
+        owner = accounts.is_owner()
+        whose = [accounts.OWNER, *(u for r in c.execute("SELECT id FROM users ORDER BY name").fetchall() if (u := accounts.by_key(c, f"user:{r['id']}")))] \
+            if owner else [accounts.current()]
+        others = bool(st and not owner and st["by"] != me())
+        if others or not st:
+            shown = None
+        else:
+            kept = _kept()
+            ready = bool(kept and kept["by"] == me())
+            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(ready and kept and kept["key"]), "can_go_on": st["state"] == "stopped" and ready and st["reason"] != "refused"}
+        return {"connected": config.IMMICH_URL if owner and config.IMMICH_URL and config.IMMICH_API_KEY else None,
+                "accounts": [{"who": "owner" if u["role"] == "owner" else f"user:{u['id']}", "name": _name(c, u), "into": _usual(u)} for u in whose],
+                "busy": importer._lock.locked(), "status": locked.unsaid(c, shown)}
+
+
+@router.post("/api/import/immich/count")
+def count(request: Request, body: dict = Body(...)):
+    """What an import would bring, and what not: {"url", "key", "who", "into"}, each of which can be left out (_asked). Copies nothing."""
+    _admin()
+    with db.connect() as c:
+        return _begin(c, request, body, True)
+
+
+def _ours(c) -> dict[str, Any] | None:
+    """The status, when it's this account's to stop or to forget."""
+    st = settle(c)
+    if st and not accounts.is_owner() and st["by"] != me():
+        raise HTTPException(409, "Somebody else started that import")
+    return st
+
+
+@router.post("/api/import/immich/cancel")
+def cancel():
+    _admin()
+    with db.connect() as c:
+        st = _ours(c)
+        if st and st["state"] in ("counting", "running"):
+            _stop.set()
+    return {"ok": True}
+
+
+@router.post("/api/import/immich/forget")
+def forget():
+    """The key goes, and the list of what hasn't come. What came is still known, so it doesn't come a second time."""
+    _admin()
+    with db.connect() as c:
+        st = _ours(c)
+        if st and st["state"] in ("counting", "running"):
+            raise HTTPException(409, "Stop it first")
+        kept = _kept()
+        if kept and not accounts.is_owner() and kept["by"] != me():
+            raise HTTPException(409, "Somebody else started that import")
+        _forget()
+        if st:
+            c.execute("DELETE FROM immich_assets WHERE who = %s AND state NOT IN ('done', 'there', 'part')", (st["who"],))
+            db.set_state(c, STATUS, None)
+    return {"ok": True}

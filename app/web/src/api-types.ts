@@ -1109,6 +1109,81 @@ export interface ImportState {
   status: ImportStatus | null;
 }
 
+export interface ImmichAccount {
+  who: string;
+  name: string;
+  into: string;
+}
+
+export interface ImmichCounts {
+  photos: number;
+  videos: number;
+  bytes: number;
+  archived: number;
+  favorites: number;
+  dates: number;
+  places: number;
+  stars: number;
+  descriptions: number;
+  edits: number;
+  albums: number | null;
+  people: number | null;
+  tags: number | null;
+  here: number;
+  came: number;
+  gone: number;
+  new: number;
+  compare: number;
+  in_immich: number;
+  need: number;
+  free: number;
+}
+
+export interface ImmichLeft {
+  what: string;
+  n: number | null;
+  why: string;
+}
+
+export interface ImmichMissing {
+  permission: string;
+  why: string;
+  needed: boolean;
+}
+
+export interface ImmichProblem {
+  name: string;
+  why: string;
+}
+
+export interface ImmichStatus {
+  state: "counting" | "counted" | "running" | "stopped" | "done" | "failed";
+  reason: string | null;
+  message: string;
+  who: string;
+  name: string;
+  into: string;
+  url: string;
+  done: number;
+  total: number;
+  bytes: number;
+  counts: ImmichCounts | null;
+  left_out: ImmichLeft[];
+  missing: ImmichMissing[];
+  problems: ImmichProblem[];
+  problem_total: number;
+  key_kept: boolean;
+  can_go_on: boolean;
+  at: string;
+}
+
+export interface ImmichImport {
+  connected: string | null;
+  accounts: ImmichAccount[];
+  busy: boolean;
+  status: ImmichStatus | null;
+}
+
 export interface NasPhoto {
   id: number;
   name: string;

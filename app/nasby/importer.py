@@ -1492,6 +1492,17 @@ def settle(conn) -> dict[str, Any] | None:
             _lock.release()
 
 
+def take_turn() -> None:
+    """One import at a time, whatever it's from (immich_import.py too): whoever starts one holds _lock until it has ended."""
+    _wanted.set()
+    try:
+        # Not at once: settle holds it too, to look at what a restart left and to clear that away
+        if not _lock.acquire(timeout=3):
+            raise HTTPException(409, "An import is already running")
+    finally:
+        _wanted.clear()
+
+
 def at_start() -> None:
     """When Nasby starts: settles an import that was cut off when it last stopped."""
     try:
@@ -1564,13 +1575,7 @@ def start(request: Request, body: dict = Body(...)):
     with db.connect() as c:     # said now, and not by an import that stops at its first folder (folder_for)
         if why := storage.not_there(c, INTO[0].rstrip("/")):
             raise HTTPException(409, why)
-    _wanted.set()
-    try:
-        # Not at once: settle holds it too, to look at what a restart left and to clear that away
-        if not _lock.acquire(timeout=3):
-            raise HTTPException(409, "An import is already running")
-    finally:
-        _wanted.clear()
+    take_turn()
     # For the Tasks page and the activity log, where dozens of names don't fit a line
     named = ", ".join(srcs) if len(srcs) <= 3 else f"{srcs[0]} and {len(srcs) - 1:,} more"
 

@@ -1073,6 +1073,82 @@ class ImportState(TypedDict):
     status: ImportStatus | None
 
 
+# ---------------------------------------------------------------- import from Immich
+class ImmichAccount(TypedDict):
+    who: str                   # owner | user:<id>
+    name: str
+    into: str                  # the folder its photos go to, unless another is picked
+
+
+class ImmichCounts(TypedDict):
+    photos: int
+    videos: int                # (without the moving half of a Live Photo)
+    bytes: int
+    archived: int
+    favorites: int
+    dates: int                 # how many have a date taken, a place, stars, a description, an edit made in Immich
+    places: int
+    stars: int
+    descriptions: int
+    edits: int
+    albums: int | None         # null: the key may not see them (`missing`)
+    people: int | None         # those with a name
+    tags: int | None
+    here: int                  # on the NAS already, by their contents
+    came: int                  # brought or found here by an earlier import
+    gone: int                  # of those: deleted here since, or moved where Nasby doesn't look. They aren't brought again
+    new: int                   # what would come
+    compare: int               # of those: from a folder that Immich only looks at. They're compared with what's here once they're copied
+    in_immich: int             # lie in Immich's own storage on this NAS, which doesn't count as being here
+    need: int                  # bytes
+    free: int
+
+
+class ImmichLeft(TypedDict):
+    what: str                  # trash, locked, missing, others, hidden, stacks, links, comments
+    n: int | None              # null: nobody can say how many
+    why: str
+
+
+class ImmichMissing(TypedDict):
+    permission: str            # by Immich's own name for it: "album.read"
+    why: str
+    needed: bool               # without it nothing comes
+
+
+class ImmichProblem(TypedDict):
+    name: str
+    why: str
+
+
+class ImmichStatus(TypedDict):
+    state: Literal["counting", "counted", "running", "stopped", "done", "failed"]
+    reason: str | None         # stopped or failed: you, restart, away, refused, immich, full, drive, folder, account, nasby
+    message: str
+    who: str
+    name: str
+    into: str
+    url: str
+    done: int
+    total: int
+    bytes: int                 # copied so far
+    counts: ImmichCounts | None
+    left_out: list[ImmichLeft]
+    missing: list[ImmichMissing]
+    problems: list[ImmichProblem]       # the first 50 that didn't come, and why
+    problem_total: int
+    key_kept: bool             # a key that was typed in is kept until everything has come, or it's forgotten
+    can_go_on: bool            # start, with nothing in it, goes on where it stopped
+    at: str
+
+
+class ImmichImport(TypedDict):
+    connected: str | None      # the address in Settings, whose key can be used: count and start need neither then
+    accounts: list[ImmichAccount]
+    busy: bool                 # an import is running, of this kind or from Google or iCloud
+    status: ImmichStatus | None
+
+
 # ---------------------------------------------------------------- photos on the NAS (Photos without Immich)
 class NasPhoto(TypedDict):
     id: int
@@ -2363,6 +2439,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/apps"): Apps,
     ("GET", "/api/apps/{name}/logs"): AppLog,
     ("GET", "/api/import"): ImportState,
+    ("GET", "/api/import/immich"): ImmichImport,
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
     ("GET", "/api/photos/filters"): PhotoFilters,
