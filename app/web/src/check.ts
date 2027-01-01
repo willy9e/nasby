@@ -1,7 +1,7 @@
 // System check (#/check): tries each part of Nasby for real, one after another, and says how to fix
 // what doesn't work (selfcheck.py). The last run stays on the page until the next.
 import type { Actions, CheckRow, SelfCheck } from "./types";
-import { $$, $maybe, api, copyText, errText, esc, fmtDateTime, guard, icon, stateChip, toast } from "./dom";
+import { $$, $maybe, api, copyText, errText, esc, fmtDateTime, guard, icon, stateChip, toast, pageDots, pageLink, pageRow } from "./dom";
 import { parseHash } from "./router";
 import { onPage, view } from "./state";
 
@@ -37,7 +37,7 @@ function headHTML() {
 
 function draw() {
   if (!d) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">System check</h2><span class="right row" style="flex-wrap:wrap;justify-content:flex-end"><a class="btn" href="/api/diagnostics" download title="One text file to send along with a problem: versions, containers, what's indexed and what failed, the last scans, the drives, and the last warnings. No file contents, passwords or keys; it does name files that couldn't be read.">${icon("download")} Download diagnostics</a><button data-act="ckCopy">${icon("copy")} Copy report</button><button class="primary" data-act="ckAll" id="ckall">Check everything</button></span></div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">System check</h2><span class="right row" style="flex-wrap:wrap;justify-content:flex-end">${pageDots(`${pageLink("/api/diagnostics", "download", "Download diagnostics", ' download title="One text file to send along with a problem: versions, containers, what\'s indexed and what failed, the last scans, the drives, and the last warnings. No file contents, passwords or keys; it does name files that couldn\'t be read."')}${pageRow("ckCopy", "copy", "Copy report")}`)}<button class="primary" data-act="ckAll" id="ckall">Check everything</button></span></div>
     <div class="card" id="ckhead" role="status">${headHTML()}</div><div class="list" id="cklist">${d.checks.map(rowHTML).join("")}</div>`;
 }
 function paint(key?: string) {

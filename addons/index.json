@@ -23,7 +23,7 @@
       "icon": "shield",
       "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
       "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
-      "sha256": "c67491867f042ba409681925ff8369aa9470b40626d8b7d22cdedf05ad5664d4"
+      "sha256": "c6f4f086e5fec36c19b35ffdbe9d3bccbb9d3f24944c7039f4bca319f080ebaf"
     },
     {
       "id": "business",
@@ -31,7 +31,7 @@
       "icon": "briefcase",
       "summary": "Clients, invoices and whether they're paid, expenses, mileage, and a Schedule C year.",
       "description": "Keep your clients and the invoices you send (with the PDF you sent), see what's unpaid and overdue (in Coming up), log business miles, and gather expenses from the folders or tag you use for the business. The year adds up by Schedule C line, with a spreadsheet for your accountant.",
-      "sha256": "1bd807293e80c121523ac7f506b85930438231661a4063f63af6c09a38de026c"
+      "sha256": "e25959cd9dea822a154c9fde1d02405540adb83ed9b50c161acb322eeac3669e"
     },
     {
       "id": "docedit",
@@ -47,7 +47,7 @@
       "icon": "people",
       "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
       "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
-      "sha256": "7a6431c37f792aadb2b063b026778545be7af89a64364059f64100ab2e2a803e"
+      "sha256": "1d31947879dd73947289c65d9bb756117ff2eebdc3830ab689cb3ac78a83c144"
     },
     {
       "id": "household",
@@ -55,7 +55,7 @@
       "icon": "house",
       "summary": "What you own, for an insurance claim, and the upkeep that comes round again.",
       "description": "Inventory: list what you own by room and category, link each item's receipt, photos and manual, and download a claim pack (a spreadsheet plus every file). Fill an item in from a receipt with \u201cAdd to inventory\u201d. Upkeep: the furnace filter, gutters, smoke alarms and the rest, how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up.",
-      "sha256": "22c48c9507f2913b95e91b4d26cdbd2c13aa6f10f0266bb5d0a444a923765739"
+      "sha256": "f294d6d1c8346c65091c5909a95e24c2d9a6fdc2244274ef6a802e37acd531a3"
     },
     {
       "id": "recipes",
@@ -63,7 +63,7 @@
       "icon": "chef",
       "summary": "Recipe photos and PDFs read into searchable recipes, a week's meal plan and a shopping list.",
       "description": "Nasby finds recipes among your documents and photos (anything with ingredients and steps) and reads them into recipes you can search by ingredient. Plan the week's meals and get one shopping list for all of them.",
-      "sha256": "e8aef8fab99a7ea91b0ea4bab62eb4509c801fb24933be2a15842534abaf31e9"
+      "sha256": "5427dc1a0fa5641763e9f3df44c6a9bc0985503ed4ffee073e49b1d936c46871"
     },
     {
       "id": "remote",
@@ -79,7 +79,7 @@
       "icon": "house",
       "summary": "Rental properties, leases and rent roll, bank transactions and Schedule E.",
       "description": "A page for each property with its documents by year, units and leases (Nasby can read them), rent received by month, and income and expenses by Schedule E line. Reads your bank's exports (OFX, QFX, QBO or CSV) and pairs each payment with its receipt. Leases ending show in Coming up.",
-      "sha256": "1118cfa8f7546b09d77d0e08f456e852a9e4f736f916e55bf9b827adb611603a"
+      "sha256": "40c7ec86c03fbb72f6234eea34ee588241d9c923a98dad67ad71e6dd3ef696fe"
     },
     {
       "id": "resumes",
@@ -87,7 +87,7 @@
       "icon": "briefcase",
       "summary": "Every resume and cover letter on the NAS by person, what changed between versions, a check against a job posting, and your applications.",
       "description": "Finds the resumes, CVs and cover letters on the NAS and groups them by person, newest first, with the current one marked. Compare two versions to see what changed, and paste a job posting to see which of its keywords your resume covers and which it's missing. Track your applications (company, role, date, status, the resume and cover letter you sent), with follow-ups and interviews in Coming up.",
-      "sha256": "3d15055237545096e3df27b76f0ca6991d6125dc4683c16718b6bb4b5ccdb2ad"
+      "sha256": "1e74d2681fbafe4a01e177adccb03bb81af5dcc7aa8cb9e65ecc8c521088190b"
     },
     {
       "id": "shipping",

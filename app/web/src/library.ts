@@ -1,7 +1,7 @@
 // The Library: movies, TV shows, books and audiobooks (library.py). The player is in player.ts, the
 // book and comic reader in reader.ts.
 import type { Actions, Item, LibCard, LibFile, LibGoing, LibList, LibOne, Library, Params, PlayInfo } from "./types";
-import { $, $maybe, api, esc, emptyHTML, guard, icon, toast } from "./dom";
+import { $, $maybe, api, esc, emptyHTML, guard, icon, toast, pageSearch } from "./dom";
 import { hms, marked, playOn, playQueue } from "./music";
 import { growingHTML } from "./items";
 import { openPlayer } from "./player";
@@ -53,7 +53,7 @@ export async function viewLibrary(params: Params, rest?: string) {
   const tab = TABS.find(x => x[0] === t)?.[0];
   if (tab && Number(id)) return viewOne(tab, Number(id));
   const here = onPage("library");
-  const head = (right = "", count = "") => `<div class="toolbar phead library"><h2>Movies &amp; books</h2>${count ? `<span class="muted count">${count}</span>` : ""}<span class="right row">${right}${optsButton("library")}</span></div>`;
+  const head = (right = "", count = "", main = "") => `<div class="toolbar phead library"><h2>Movies &amp; books</h2>${count ? `<span class="muted count">${count}</span>` : ""}<span class="right row">${right}${optsButton("library")}${main}</span></div>`;
   if (!tab) {
     const d = await api<Library>("/api/library");
     if (!here()) return;
@@ -73,17 +73,15 @@ export async function viewLibrary(params: Params, rest?: string) {
   const sorts: [string, string][] = [["title", "Title"], ["added", "Newest here"], ["year", "Year"], ...(tab === "books" || tab === "audiobooks" ? [["author", "Author"] as [string, string]] : [["rating", "Rating"] as [string, string]])];
   const at = location.hash, back = left?.at === at ? left : undefined;
   left = undefined;
-  view().innerHTML = `${head(`<input type="search" id="libq" placeholder="Search ${TABS.find(x => x[0] === tab)?.[1].toLowerCase()}…" value="${esc(q)}" maxlength="100" aria-label="Search">
-      ${d.genres.length ? `<select id="libg" aria-label="Genre"><option value="">Every genre</option>${d.genres.map(g => `<option ${g === genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
-      <select id="libs" aria-label="Sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${l}</option>`).join("")}</select>
-      ${tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : ""}`, `${d.items.length.toLocaleString()} ${COUNTED[tab][d.items.length === 1 ? 0 : 1]}`)}
+  view().innerHTML = `${head(`${d.genres.length ? `<select id="libg" aria-label="Genre"><option value="">Every genre</option>${d.genres.map(g => `<option ${g === genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}
+      <select id="libs" aria-label="Sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === sort ? "selected" : ""}>${l}</option>`).join("")}</select>`, `${d.items.length.toLocaleString()} ${COUNTED[tab][d.items.length === 1 ? 0 : 1]}`, tab === "movies" || tab === "shows" ? `<button class="sm" data-act="libRandom" title="Pick one for me">${icon("shuffle")}<span class="hide-sm">Surprise me</span></button>` : "")}
     ${tabsHTML(tab)}${d.items.length ? `<div class="libgrid ${tab === "audiobooks" ? "square" : ""}">${growingHTML(d.items, cardHTML, back?.n)}</div>` : q || genre ? `<div class="empty">Nothing matches.</div>` : libEmpty(tab)}`;
   random = d.items.filter(x => x.seen < x.n).map(x => x.id);
   if (back) window.scrollTo(0, back.y);
   const grid = $maybe("#view .libgrid");
   if (grid) grid.onclick = e => { if (!e.metaKey && !e.ctrlKey && (e.target as Element).closest(".libcard")) left = { at, n: grid.querySelectorAll(".libcard").length, y: scrollY }; };
   const jump = (p: Record<string, string>) => { const n = new URLSearchParams(Object.entries({ q, sort: params.sort || "", genre, ...p }).filter(([, v]) => v)).toString(); location.hash = `#/library/${tab}${n ? "?" + n : ""}`; };
-  $("#libq").onchange = e => jump({ q: (e.target as HTMLInputElement).value.trim() });
+  pageSearch(tab === "shows" ? "TV shows" : tab, q, 100, v => jump({ q: v }));
   $("#libs").onchange = e => jump({ sort: (e.target as HTMLSelectElement).value });
   const g = $maybe("#libg"); if (g) g.onchange = e => jump({ genre: (e.target as HTMLSelectElement).value });
 }

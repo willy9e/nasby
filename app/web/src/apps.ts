@@ -49,7 +49,7 @@ export async function viewApps() {
   // The same column widths in every table, so they line up from one app to the next
   const head = '<colgroup><col><col style="width:150px"><col style="width:100px"><col style="width:70px"><col style="width:100px"><col style="width:120px"><col style="width:170px"></colgroup><thead><tr><th>App</th><th>State</th><th>Up for</th><th>CPU</th><th>Memory</th><th>Ports</th><th></th></tr></thead>';
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Apps</h2><span class="muted small">${d.apps.length} containers on this NAS</span>
-      <button class="sm right" data-act="appsRefresh">${icon("history")}Refresh</button></div>
+      <span class="right row"><button class="sm" data-act="appsRefresh">${icon("history")}Refresh</button></span></div>
     ${!d.online ? `<div class="card warn-note small">Nasby's updater service isn't running, and it's what reads Docker. Run install.sh on the NAS once (or update Nasby) to add it.</div>` : ""}
     ${d.problems.length ? `<div class="card small"><b class="err">Needs a look:</b> ${d.problems.map(esc).join(", ")}</div>` : ""}
     ${d.updates.length ? `<div class="card small"><b>Newer images published:</b> ${d.updates.map(esc).join(", ")}. Update them the way you installed them (UGOS's Docker app, Portainer, or <code>docker compose pull && docker compose up -d</code>). Nasby updates itself in Settings → Updates.</div>` : ""}

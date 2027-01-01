@@ -66,7 +66,8 @@ export async function showTimeline(o: TimelineOpts) {
 
   // ------------------------------------------------------------ the line above the photos
   const kinds = [["", "All"], ["photos", "Photos"], ["videos", "Videos"], ...(marking && !results ? [["favorites", "Favorites"]] : [])] as [string, string][];
-  const filters = (cls: string) => kinds.map(([k, l]) => `<a href="${link(k)}" class="${cls}${(o.favorites ? "favorites" : o.kind) === k ? " on" : ""}">${l}</a>`).join("");
+  const filters = (cls: string, more = "") => kinds.map(([k, l]) => `<a href="${link(k)}"${more} class="${cls}${(o.favorites ? "favorites" : o.kind) === k ? " on" : ""}">${l}</a>`).join("");
+  const row = (tl: string, ic: string, label: string, cls = "") => `<button type="button" role="menuitem" data-tl="${tl}"${cls ? ` class="${cls}"` : ""}>${icon(ic)}<span>${label}</span></button>`;
   const button = (act: string, ic: string, label: string, extra = "", cls = "") => `<button type="button" class="iconbtn${cls ? ` ${cls}` : ""}" ${act} aria-label="${label}" title="${label}" ${extra}>${icon(ic)}</button>`;
 
   function selectedPaths() { return [...S.sel].map(id => paths.get(id)); }
@@ -85,8 +86,8 @@ export async function showTimeline(o: TimelineOpts) {
       <label class="psize muted wide" title="Photo size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${rowHeight()}" data-act="ptile" aria-label="Photo size"></label>
       ${funnel ? button('data-tl="filter"', "funnel", "Filter", "", `wide${lit}`) : ""}
       ${o.nas ? button('data-tl="select"', "check", "Select") : ""}
-      <details class="bmore"><summary title="More" aria-label="More">⋯</summary><span><button type="button" data-tl="slideshow">${icon("film")}<span>Slideshow</span></button>${funnel ? `<span class="phone"><button type="button" data-tl="filter" class="${lit.trim()}">${icon("funnel")}<span>Filter…</span></button></span>` : ""}
-        ${o.archive ? "" : `<span class="phone tlkinds">${filters("")}</span>`}${marking && !o.archive ? `<button type="button" data-tl="archive">${icon("archive")}<span>Archive</span></button>` : ""}${optsButton("photos")}</span></details>`;
+      ${optsButton("photos", `${row("slideshow", "film", "Slideshow")}${funnel ? row("filter", "funnel", "Filter…", `phone${lit}`) : ""}
+        ${o.archive ? "" : `<div class="phone tlkinds">${filters("", ' role="menuitem"')}</div>`}${marking && !o.archive ? row("archive", "archive", "Archive") : ""}`)}`;
     current = -1; heading();
   }
 
@@ -674,10 +675,12 @@ export async function showTimeline(o: TimelineOpts) {
   }
 
   // ------------------------------------------------------------ what's pressed
-  page.addEventListener("click", e => {
+  // The rows of the three dots' menu lie beside the page, not in it
+  document.addEventListener("click", e => { if ((e.target as Element).closest(".popmenu [data-tl]")) pressed(e); }, on);
+  page.addEventListener("click", pressed, on);
+  function pressed(e: MouseEvent) {
     const t = e.target as Element, act = t.closest<HTMLElement>("[data-tl]")?.dataset.tl;
     if (act) {
-      t.closest<HTMLDetailsElement>(".bmore")?.removeAttribute("open");
       if (act === "select") setPicking(true);
       if (act === "clear") go("photos", { kind: o.kind, ...filterParams(fl) });
       if (act === "archive") go("photos", filterParams(fl), "archive");
@@ -695,7 +698,7 @@ export async function showTimeline(o: TimelineOpts) {
     const key = el.dataset.k!;
     if (o.nas && (picking || t.closest(".pick"))) void toggle(key, (e as MouseEvent).shiftKey);
     else open(key);
-  }, on);
+  }
   // A sensitive one that was tapped stays shown, also when its row is drawn again
   body.addEventListener("unsens", e => { const k = (e.target as HTMLElement).dataset.k; if (k) shown.add(k); }, on);
   // A finger held on a photo selects it
@@ -830,7 +833,7 @@ export async function showTimeline(o: TimelineOpts) {
     panel = filterBox({
       now: () => fl, choices: () => choices, shown: shownCount,
       set: f => { setFilters(f, !stepped); stepped = true; },
-      closed: () => { panel = null; if (dead) return; const b = bar.querySelector<HTMLElement>('[data-tl="filter"]'); (b?.offsetParent ? b : bar.querySelector<HTMLElement>(".bmore summary"))?.focus({ preventScroll: true }); },
+      closed: () => { panel = null; if (dead) return; const b = bar.querySelector<HTMLElement>('[data-tl="filter"]'); (b?.offsetParent ? b : bar.querySelector<HTMLElement>(".pdots"))?.focus({ preventScroll: true }); },
     });
     void loadChoices();
   }

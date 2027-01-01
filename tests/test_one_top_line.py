@@ -1,0 +1,70 @@
+"""A page's top line is the same everywhere: the page's name as the side menu says it, the count and the sort, and at the right the
+view switch, three dots for the page's options and at most one button with a word. There's no second search box: the one at the top
+searches the page that's open."""
+import glob
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEB = os.path.join(ROOT, "app", "web", "src")
+ADDONS = os.path.join(ROOT, "addons")
+
+
+def _read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def _pages():
+    return {os.path.relpath(p, ROOT): _read(p) for p in glob.glob(os.path.join(WEB, "*.ts")) + glob.glob(os.path.join(ADDONS, "*", "web", "*.ts"))}
+
+
+def test_no_page_has_a_search_box_of_its_own():
+    """What's left is no page's search: the folder filter of Review, the activity log's filter in Settings, Settings' own finder,
+    the filter inside an archive's preview, and the two boxes that lie over a page (a town, a file to add to a PDF)."""
+    boxes = sorted((os.path.basename(p), t) for p, text in _pages().items() for t in re.findall(r'type="search"[^>`]*?(?:id|name|data-act)="(\w+)"', text))
+    boxes += sorted((os.path.basename(p), t) for p, text in _pages().items() for t in re.findall(r'(?:id|name|data-act)="(\w+)"[^>`]*?type="search"', text))
+    assert {t for _, t in boxes} == {"rvSrc", "actQ", "setq", "arcfilter", "town", "pkq"}, boxes
+
+
+def test_the_box_at_the_top_searches_the_page_thats_open():
+    pages = _pages()
+    for page, call in (("app/web/src/music.ts", 'pageSearch("Music", q, 100,'), ("app/web/src/library.ts", "pageSearch(tab"), ("app/web/src/review.ts", 'pageSearch("decisions", h.q || "", 300,'),
+                       ("app/web/src/review.ts", 'pageSearch("Review", S.rv.q, 200,'), ("addons/recipes/web/recipes.ts", 'pageSearch("Recipes", q, 100,'), ("addons/rentals/web/bank.ts", 'pageSearch("Bank", v.q, 200,')):
+        assert call in pages[page], page
+    events = pages["app/web/src/events.ts"]
+    assert events.index("return photoSubmit();") < events.index("if (pageSubmit()) return;") < events.index('route === "search" ? setParams')
+    # another page that opens gets the box for everything again, and no suggestions from all files lie over a page's own search
+    assert "pageSearchOff(); photoBox(false);" in pages["app/web/src/router.ts"]
+    assert pages["app/web/src/search.ts"].count("qEl().dataset.page") == 2
+
+
+def test_a_pages_options_are_one_three_dots_button_and_one_menu():
+    pages = _pages()
+    dom = pages["app/web/src/dom.ts"]
+    assert 'class="pdots" data-act="pageMenu" aria-haspopup="menu" title="More" aria-label="More">⋯</button>' in dom
+    assert 'popMenu(el.nextElementSibling?.innerHTML ?? "", "More", el, el);' in pages["app/web/src/filemenu.ts"]
+    assert "pageDots(rows + " in pages["app/web/src/prefs.ts"]
+    # the bar for what's ticked has a More of its own (items.ts); no page has another button for its options
+    assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/items.ts"]
+    assert [p for p, text in pages.items() if 'data-act="pageOpts"' in text] == ["app/web/src/home.ts"]
+
+
+def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():
+    pages = _pages()
+    for page, rows in (("app/web/src/browse.ts", ("fsNewFolder",)), ("app/web/src/albums.ts", ("albumNewSmart", "albumRename", "albumSelect", "albumDelete")),
+                       ("app/web/src/music.ts", ("muOrganize",)), ("app/web/src/check.ts", ("ckCopy",)), ("app/web/src/trash.ts", ("trDelSel", "trEmpty")),
+                       ("addons/binder/web/binder.ts", ()), ("addons/business/web/business.ts", ("bizSet",)), ("addons/family/web/family.ts", ("fmNewPet", "fmPrint")),
+                       ("addons/recipes/web/recipes.ts", ("rcNew", "rcScan", "rcDel")), ("addons/rentals/web/bank.ts", ("bkReread",)), ("addons/resumes/web/resumes.ts", ("rsCompare",))):
+        for act in rows:
+            assert re.search(rf'(?:pageRow|item)\("{act}"', pages[page]), (page, act)
+            # the one that stays a button: Rename on a smart album that can't be opened
+            assert not re.search(rf'<button[^<>]*data-act="{act}"', pages[page]) or act == "albumRename", (page, act)
+
+
+def test_a_page_is_called_what_the_side_menu_calls_it():
+    pages = _pages()
+    for page, name in (("addons/household/web/inventory.ts", "Household"), ("addons/household/web/upkeep.ts", "Household"),
+                       ("addons/resumes/web/resumes.ts", "Resumes"), ("addons/business/web/business.ts", "Business")):
+        assert f'<h2 style="margin:0">{name}</h2>' in pages[page], page
+        assert not re.search(r'<h2 style="margin:0">(Inventory|Upkeep|Applications)</h2>', pages[page]), page

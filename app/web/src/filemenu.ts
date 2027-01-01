@@ -1,12 +1,13 @@
 // The one menu of a file, and of a folder, wherever it's met: three dots, right-click, a file's details and the photo viewer. One list in one
 // order: a line that doesn't apply, or that this account may not use, is left out and the rest stay where they are.
 import type { Actions, Item } from "./types";
-import { $$, dirOf, esc, icon } from "./dom";
+import { $$, $maybe, dirOf, esc, icon } from "./dom";
 import { rerenderItems } from "./events";
 import { updateBulk } from "./items";
 import { keptButton } from "./offline";
 import { can, isOwner, mayOpen, parseHash } from "./router";
 import { S } from "./state";
+import { trButtons } from "./trash";
 
 export type MenuAct = "select" | "slides" | "share" | "people" | "download" | "album" | "offline" | "fav" | "cover" | "archive" | "immich"
   | "rename" | "move" | "lock" | "unlock" | "ask" | "details" | "folder" | "sensitive" | "vision" | "searchable" | "trash";
@@ -104,7 +105,7 @@ export function folderRows(groups: Entry[][], path: string) {
 /** Arrows move, Escape and Tab close. Enter is the button's own */
 export function menuKeys(menu: HTMLElement, close: () => void) {
   menu.addEventListener("keydown", e => {
-    const all = $$("[role=menuitem]", menu), at = all.indexOf(document.activeElement as HTMLElement);
+    const all = $$("[role=menuitem]:not(:disabled)", menu).filter(x => x.getClientRects().length), at = all.indexOf(document.activeElement as HTMLElement);
     const to = e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : null;
     if (to !== null) { e.preventDefault(); e.stopPropagation(); all[(to + all.length) % all.length]?.focus(); }
     else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); close(); }
@@ -150,7 +151,7 @@ export function popMenu(html: string, label: string, at: { x: number; y: number 
   }, 0);
   const offline = m.querySelector<HTMLElement>('[data-act="keepOffline"]');
   if (offline) void keptButton(offline);
-  m.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  m.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
 }
 
 /** The menu of a file in Browse, Search or Home's recent ones */
@@ -184,4 +185,10 @@ document.addEventListener("contextmenu", e => {
 export const actions = {
   fileMenu: (el, e) => { e.stopPropagation(); openFrom(el, el); },
   folderMenu: (el, e) => { e.stopPropagation(); openFrom(el, el); },
+  // A page's three dots: its rows lie beside the button (dom.ts), and say what's so at the moment they're opened
+  pageMenu: el => {
+    popMenu(el.nextElementSibling?.innerHTML ?? "", "More", el, el);
+    const select = $maybe(".popmenu [data-act=selecting] span"); if (select) select.textContent = S.selecting ? "Done" : "Select";
+    if ($maybe(".popmenu [data-act=trDelSel]")) trButtons();
+  },
 } satisfies Actions;

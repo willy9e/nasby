@@ -1,7 +1,7 @@
 import type { Actions, DeletedForGood, PutBack, TrashEntry, TrashList } from "./types";
-import { $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, need, toast } from "./dom";
+import { $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, need, toast, $maybe, pageRow } from "./dom";
 import { runsIt } from "./router";
-import { pref } from "./prefs";
+import { pref, optsButton } from "./prefs";
 import { S, onPage, view } from "./state";
 
 let total = 0;   // how many things are in the Trash: the page lists the newest 5,000 only
@@ -11,7 +11,7 @@ export async function viewTrash() {
   if (!here()) return;
   S.trash = d.items; S.trashSel = new Set(); total = d.total;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Trash</h2><span class="muted small">${d.total.toLocaleString()} item${d.total === 1 ? "" : "s"} · ${fmtBytes(d.bytes)}</span>
-      <span class="right row">${d.items.length ? `<button class="sm" data-act="trRestoreSel" disabled>Put back</button>${runsIt() ? `<button class="sm" data-act="trDelSel" disabled>Delete for good</button><button class="sm" data-act="trEmpty">Empty Trash</button>` : ""}` : ""}</span></div>
+      <span class="right row">${optsButton("trash", d.items.length && runsIt() ? `${pageRow("trDelSel", "trash", "Delete for good", ' disabled class="danger"')}${pageRow("trEmpty", "trash", "Empty Trash", ' class="danger"')}` : "")}${d.items.length ? `<button class="sm" data-act="trRestoreSel" disabled>Put back</button>` : ""}</span></div>
     <p class="muted small">Things you deleted, duplicates set aside, and originals Nasby replaced. ${d.days ? `Each is deleted for good ${d.days} days after it came in${runsIt() ? " (change it in Settings → Drives & folders)" : ""}.` : `Nothing is deleted automatically${runsIt() ? " (Settings → Drives & folders)" : ""}.`}</p>
     ${d.more ? `<p class="muted small">Showing the newest ${d.items.length.toLocaleString()}; ${d.more.toLocaleString()} more ${d.more === 1 ? "is" : "are"} in the Trash too.</p>` : ""}
     ${d.items.length ? `<div class="list">${d.items.map((e: TrashEntry, i: number) => `<label class="it trit"><input type="checkbox" data-act="trPick" data-i="${i}"><div class="tn"><span class="tnicon">${icon(e.folder ? "folder" : "file")}</span></div>
@@ -25,7 +25,7 @@ export const pathText = (p: string) => p.replace(/^_to_delete(?=\/|$)/, "Trash")
 
 export const trPaths = () => [...S.trashSel].map(i => S.trash[i].path);
 
-export function trButtons() { const n = S.trashSel.size; $$<HTMLButtonElement>('[data-act="trRestoreSel"],[data-act="trDelSel"]').forEach((b) => { b.disabled = !n; b.textContent = b.dataset.act === "trRestoreSel" ? (n ? `Put back ${n}` : "Put back") : (n ? `Delete ${n} for good` : "Delete for good"); }); }
+export function trButtons() { const n = S.trashSel.size; $$<HTMLButtonElement>('[data-act="trRestoreSel"],[data-act="trDelSel"]').forEach((b) => { b.disabled = !n; ($maybe("span", b) ?? b).textContent = b.dataset.act === "trRestoreSel" ? (n ? `Put back ${n}` : "Put back") : (n ? `Delete ${n} for good` : "Delete for good"); }); }
 
 /** One request takes only so many (files.py), so more go in lots, one after the other. The two halves of a Live Photo stay in
     one lot, where the server puts them back in the right order. A lot that's refused whole doesn't keep the others: what it

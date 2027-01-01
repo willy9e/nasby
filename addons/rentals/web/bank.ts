@@ -1,7 +1,7 @@
 // Bank: transactions read from bank exports on the NAS, tagged to properties and paired with receipts
 import type { Actions, Params } from "@core/types";
 import type { BankList, BankReport, BankTxn, BankUpdate, Property, ReceiptCandidate } from "./api-types";
-import { $, $maybe, api, esc, fmtDate, guard, icon, qs, tgt, toast } from "@core/dom";
+import { $, $maybe, api, esc, fmtDate, guard, icon, qs, tgt, toast, pageDots, pageRow, pageSearch } from "@core/dom";
 import { money } from "@core/items";
 import { go, parseHash } from "@core/router";
 import { onPage, sameAddress, view } from "@core/state";
@@ -22,9 +22,10 @@ export async function viewBank(params: Params) {
     api<Property[]>("/api/properties")]);
   if (!here()) return;
   list = d; props = ps; v.rows = d.rows; v.total = d.total;
+  pageSearch("Bank", v.q, 200, q => go("bank", { ...filterParams(v), q: q || null }));
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Bank</h2>
       <span class="muted small">${d.counts.all.toLocaleString()} transaction${d.counts.all === 1 ? "" : "s"} from ${d.files} export${d.files === 1 ? "" : "s"}</span>
-      <span class="right row"><button class="sm" data-act="bkReread" title="Read every bank export on the NAS again">Read exports again</button></span></div>
+      <span class="right row">${pageDots(pageRow("bkReread", "repeat", "Read exports again", ' title="Read every bank export on the NAS again"'))}</span></div>
     <p class="muted small">Put your bank's exports anywhere on the NAS (OFX, QFX, QBO, or the bank's CSV download) and their transactions show up here.
       Nasby tags what it can: a payee you tagged before, an account that's all one property's, or a property's street address in the payee or memo, and pairs payments with a receipt of the same amount a few days before.
       Tagging a payee once tags its other payments too.</p>
@@ -33,8 +34,7 @@ export async function viewBank(params: Params) {
       <div class="toolbar wrap">
         <select data-act="bkFilter" data-k="property_id" aria-label="Property"><option value="">All properties</option>${props.map(p => `<option value="${p.id}" ${p.id === v.property_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="-1" ${v.property_id === -1 ? "selected" : ""}>Not a property's</option></select>
         <select data-act="bkFilter" data-k="account" aria-label="Account"><option value="">All accounts</option>${d.accounts.map(a => `<option value="${esc(a.account)}" ${a.account === v.account ? "selected" : ""}>${esc(a.account)}</option>`).join("")}</select>
-        <select data-act="bkFilter" data-k="year" aria-label="Year"><option value="">Any year</option>${years().map(y => `<option ${y === v.year ? "selected" : ""}>${y}</option>`).join("")}</select>
-        <input type="search" data-act="bkFilter" data-k="q" placeholder="Payee or memo" value="${esc(v.q)}" style="max-width:220px"></div>
+        <select data-act="bkFilter" data-k="year" aria-label="Year"><option value="">Any year</option>${years().map(y => `<option ${y === v.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
       ${accountsHTML(d)}
       <div class="card tablewrap"><table class="banktab"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th><th>Property</th><th>Schedule E line</th><th>Receipt</th></tr>
         <tbody id="bkrows">${v.rows.map(rowHTML).join("")}</tbody></table></div>
@@ -96,7 +96,7 @@ async function setTxn(id: number, body: Record<string, unknown>) {
 document.addEventListener("change", e => {
   const el = tgt(e), act = el.dataset.act;
   if (act === "bkFilter" && bv) {
-    const k = el.dataset.k as "property_id" | "account" | "q" | "year";
+    const k = el.dataset.k as "property_id" | "account" | "year";
     go("bank", { ...filterParams(bv), [k]: el.value.trim() || null });
   }
   if (act === "bkSet") guard(async () => {

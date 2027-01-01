@@ -3,12 +3,12 @@ import { integrityCard } from "./safety";
 import type { Integrity, Storage } from "./api-types";
 import { poolsCard } from "./storage";
 import type { Actions, Backups, DriveHealth, Intake, Move, Stats } from "./types";
-import { $$, KIND_LABEL, Refused, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast } from "./dom";
+import { $$, KIND_LABEL, Refused, api, dirOf, esc, emptyHTML, fmtBytes, fmtDateTime, guard, howFix, icon, stateChip, toast, pageLink } from "./dom";
 import { atWork, nFiles } from "./items";
 import { can, mayOpen, parseHash, renderNav, renderSideFoot } from "./router";
 import { backupsReload } from "./settings";
 import { S, onPage, view } from "./state";
-import { hiddenPart, pref } from "./prefs";
+import { hiddenPart, pref, optsButton } from "./prefs";
 import { pathText } from "./trash";
 
 /** A row of History: a move, or with `group` the moves of a rename or a move done in one go, the newest of them first */
@@ -105,7 +105,7 @@ export async function viewStatus() {
   const maxK = Math.max(1, ...s.kinds.map(k => Number(k.bytes)));
   S.pending = s.pending; renderNav("status");
   const H = (p: string) => hiddenPart("status.hidden", p);
-  view().innerHTML = `<div class="toolbar phead"><h2>Status</h2><span class="right row"><a class="btn" href="#/check">${icon("shield")} Check everything</a><button class="primary" data-act="scan">Scan now</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Status</h2><span class="right row">${optsButton("status", pageLink("#/check", "shield", "Check everything"))}<button class="primary" data-act="scan">Scan now</button></span></div>
     ${H("stats") ? "" : `<div class="stats two">
       <div class="card stat"><div class="muted">Indexed</div><div class="v">${total.toLocaleString()}</div><div class="muted">${fmtBytes(bytes)}</div></div>
       <div class="card stat"><div class="muted">Fully processed</div><div class="v">${(by.done || 0).toLocaleString()}</div><div class="muted">${(by.new || 0).toLocaleString()} to extract · ${(by.extracted || 0).toLocaleString()} to tag</div></div>

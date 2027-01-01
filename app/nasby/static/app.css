@@ -173,6 +173,8 @@ html[data-mode="dark"] .tn>img.page{filter:brightness(.82)}
 .viewseg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--r-pill);background:var(--field)}
 .viewseg button{width:34px;height:26px;padding:0;border:0;background:transparent;color:var(--muted)}
 .viewseg button:hover{background:transparent;color:var(--ink)}.viewseg button.on{background:var(--card);color:var(--ink);box-shadow:var(--ring)}
+.pdots{width:34px;height:32px;padding:0;border:0;border-radius:var(--r-pill);background:none;color:var(--muted);font-size:var(--t-xl);flex:none}
+.pdots:hover{background:var(--field);color:var(--ink)}
 .bmore{position:relative}
 .bmore summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;width:34px;height:32px;border-radius:var(--r-pill);color:var(--muted);font-size:var(--t-xl)}
 .bmore summary::-webkit-details-marker{display:none}.bmore summary:hover,.bmore[open] summary{background:var(--field);color:var(--ink)}
@@ -829,6 +831,7 @@ pre.yaml{font:var(--t-s)/1.5 ui-monospace,Menlo,monospace;background:var(--bg);b
 .popmenu [role=menuitem],.pv .pvmore [role=menuitem],.vw .vwmenu [role=menuitem]{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:36px;padding:8px 10px;border:0;border-radius:var(--r-m);background:none;color:var(--ink);font-size:var(--t);font-weight:400;text-align:left;text-decoration:none;white-space:normal}
 .popmenu [role=menuitem]:hover,.popmenu [role=menuitem]:focus-visible,.pv .pvmore [role=menuitem]:hover,.pv .pvmore [role=menuitem]:focus-visible,.vw .vwmenu [role=menuitem]:hover,.vw .vwmenu [role=menuitem]:focus-visible{background:var(--soft);text-decoration:none;filter:none}
 .popmenu [role=menuitem] svg.i,.pv .pvmore [role=menuitem] svg.i,.vw .vwmenu [role=menuitem] svg.i{flex:none;width:18px;height:18px;color:var(--muted)}
+.popmenu [role=menuitem]:disabled{opacity:.4}
 .popmenu [role=menuitem].danger,.popmenu [role=menuitem].danger svg.i,.pv .pvmore [role=menuitem].danger,.pv .pvmore [role=menuitem].danger svg.i,.vw .vwmenu [role=menuitem].danger,.vw .vwmenu [role=menuitem].danger svg.i{color:var(--warn)}
 .msep{flex:none;height:1px;margin:4px 6px;background:var(--line)}
 /* the three dots on a file's row, tile and recent picture */
@@ -1138,17 +1141,13 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
 /* Search, Photos, Videos, Music and Movies & books: their headers, and an offer to turn something on */
 #mapnone:empty{display:none}
 .shead #total{font-size:var(--t-m);font-weight:500}
-.phead.music>input[type=search]{max-width:260px;margin-left:auto}
-.phead.library input[type=search]{width:220px}
-@media (max-width:1100px){.phead.library input[type=search]{width:160px}}
 .offer{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px 12px 10px 16px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--card)}
 .offer>svg.i{flex:none;width:20px;height:20px;color:var(--accent)}
 .offer>.x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;background:none;color:var(--muted)}
 .offer>.x svg{width:16px;height:16px}
 @media (max-width:520px){
   .offer{flex-wrap:wrap}.offer>.grow{flex-basis:calc(100% - 104px)}.offer>.x{order:1}.offer>.primary{order:2;margin-left:32px}
-  .phead.music>input[type=search]{flex:1;min-width:0;max-width:none;margin:0}
-  .phead.library>.count{font-size:var(--t-s)}.phead.library input[type=search]{flex:1 1 60px;min-width:0}.phead.library select{max-width:104px}
+  .phead.library>.count{font-size:var(--t-s)}.phead.library select{max-width:104px}
 }
 /* Home, Status, Tasks and Analytics: the state chip, How to fix, cards as tall as what's in them, two tiles across on a phone */
 .state{display:inline-block;font-size:var(--t-m);font-weight:500;line-height:1.5;padding:1px 10px;border-radius:var(--r-pill);border:1px solid transparent;vertical-align:1px}
@@ -1224,8 +1223,9 @@ html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mo
   .toolbar button,.toolbar .btn,button.sm,.btn.sm{min-width:44px;min-height:44px}
   .toolbar select{min-height:44px}
   .es>.btn,.es>button{display:inline-flex;align-items:center;min-height:44px}
+  .pdots{width:44px;height:44px}
   .bmore summary{width:44px;height:44px}.bmore>span button{min-height:44px}
-  .offer>.x{width:44px;height:44px}.phead input[type=search],.phead select{min-height:44px}
+  .offer>.x{width:44px;height:44px}.phead select{min-height:44px}
   .folder .fmenu,.it>.fmenu,.hfile>.fmenu{min-width:44px;min-height:44px}
   .popmenu [role=menuitem],.pv .pvmore [role=menuitem]{min-height:44px}
   #pv .pvmore summary{padding-block:12px}#pv header button,#pv .actions button,#pv .actions a.btn,#pv .actions summary,#pvarc button,#pvarc input:not(.ck){min-height:44px}#pvarc button.sm{min-width:44px}.arctick{min-width:44px;min-height:44px}
@@ -1296,8 +1296,8 @@ nas-squid{display:block;flex:none}
 .tlbar h2{margin:0;font-size:var(--t-xl);white-space:nowrap;min-width:172px}
 .tlbar h2 small{font-weight:450;font-size:var(--t-m);color:var(--muted);margin-left:8px;letter-spacing:0}
 .tlbar .segl a{padding:7px 14px}.tlbar .iconbtn{border:0}
-.tlbar .bmore summary{width:38px;height:38px}
-.tlbar .phone,.tlkinds{display:none}
+.tlbar .pdots{width:38px;height:38px}
+.tlbar .phone,.tlkinds,.popmenu .phone{display:none}
 .psize{display:flex;align-items:center;gap:6px}.psize svg{width:14px;height:14px}.psize input{width:96px;padding:0;border:0;background:none;box-shadow:none}
 .tl{padding:4px 68px 90px 32px;min-height:60vh}
 .mon{font-size:var(--t-l);font-weight:650;letter-spacing:-.02em;margin:26px 0 8px;min-height:24px}
@@ -1356,10 +1356,10 @@ body.hasplayer .tlrail{bottom:110px}
   .tlnote{padding:0 14px 4px}
   .tlbar{min-height:48px;gap:0;padding:0 6px 0 14px}
   .tlbar h2{font-size:var(--t-l);min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}
-  .tlbar .wide{display:none}.tlbar .phone{display:block}
-  .tlbar .iconbtn,.tlbar .bmore summary{width:44px;height:44px;flex:none}
-  .tlkinds{display:flex;flex-direction:column}
-  .bmore>span .tlkinds a{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:var(--r-m);color:var(--ink)}.bmore>span .tlkinds a.on{background:var(--soft);color:var(--accent)}
+  .tlbar .wide{display:none}.tlbar .phone{display:block}.popmenu [role=menuitem].phone{display:flex}
+  .tlbar .iconbtn,.tlbar .pdots{width:44px;height:44px;flex:none}
+  .popmenu .tlkinds{display:flex;flex-direction:column}
+  .popmenu .tlkinds a[role=menuitem]{min-height:44px}.popmenu .tlkinds a.on{background:var(--soft);color:var(--accent)}
   .tl{padding:0 0 110px}
   .mon{margin:18px 14px 8px}.picking .tlm:first-child .mon{margin:4px 14px 6px}
   .picking .mon button{min-height:44px}
@@ -1375,7 +1375,7 @@ body.hasplayer .tlrail{bottom:110px}
   .find{position:fixed;left:8px;right:8px;top:60px}
 }
 @media (pointer:coarse){
-  .tlbar .iconbtn,.tlbar .bmore summary{width:44px;height:44px}.psize input{height:44px}
+  .tlbar .iconbtn,.tlbar .pdots{width:44px;height:44px}.psize input{height:44px}
   .find a.chip,.tlfail button,.toast.undo button{min-height:44px}
 }
 
@@ -1498,7 +1498,7 @@ html.viewing{overflow:hidden}
 @media(pointer:coarse){.pborn input{min-height:44px}}
 
 /* Photos' filter (filters.ts): the funnel while one is on, the chips above the photos, and the box they're chosen in */
-.iconbtn.lit,.tlbar .iconbtn.lit,.bmore button.lit{color:var(--accent)}
+.iconbtn.lit,.tlbar .iconbtn.lit,.popmenu button.lit{color:var(--accent)}
 .fchips{display:flex;flex-wrap:wrap;gap:8px;padding:0 32px 8px}.fchips:empty,.tlpage.picking>.fchips{display:none}
 .fchips button{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:34px;padding:0 10px 0 13px;border-radius:99px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:inherit;font-size:var(--t-m)}
 .fchips span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fchips svg.i{width:14px;height:14px;flex:none}

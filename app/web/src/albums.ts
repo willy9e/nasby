@@ -5,7 +5,7 @@ import { fileMenu, fileRows, popMenu, type Own } from "./filemenu";
 import { selBar, type BarMore } from "./items";
 import { canMark, setMarks } from "./marks";
 import { dateBox, editable, placeBox, ratingBox, type Editing, type Target } from "./details";
-import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
+import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast, pageDots, pageRow } from "./dom";
 import { pref } from "./prefs";
 import { can, parseHash, runsIt } from "./router";
 import { asShown, nasShot, takenAt, thumbAt, type Shot } from "./shots";
@@ -34,7 +34,7 @@ export async function viewAlbums(_p: unknown, rest?: string) {
   const here = onPage("albums"), list = await api<AlbumCard[]>("/api/albums");
   if (!here()) return;
   const mine = list.filter(a => a.mine), shared = list.filter(a => !a.mine);
-  view().innerHTML = `<div class="toolbar phead"><h2>Albums</h2><span class="muted count">${list.length.toLocaleString()} album${list.length === 1 ? "" : "s"}</span><span class="right row"><button class="sm primary" data-act="albumNew">${icon("plus")} New album</button><button class="sm" data-act="albumNewSmart">${icon("search")} New smart album</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Albums</h2><span class="muted count">${list.length.toLocaleString()} album${list.length === 1 ? "" : "s"}</span><span class="right row">${pageDots(pageRow("albumNewSmart", "search", "New smart album"))}<button class="sm primary" data-act="albumNew">${icon("plus")} New album</button></span></div>
     <p class="muted small">Pick photos and files for an album from Photos, Search or Browse (Select, then Add to album), or make a smart album: a search that keeps itself up to date ("receipts this year", "Anna at the beach"). Share an album with the other accounts on this NAS.</p>
     <div id="albumform"></div>
     ${mine.length ? `<div class="albumgrid">${mine.map(albumCard).join("")}</div>` : emptyHTML("album", "No albums yet")}
@@ -67,7 +67,7 @@ function unread(a: AlbumCard, why: string) {
   A.shown = 0;
   view().innerHTML = `<div class="toolbar"><a href="#/albums"><button class="sm ghost">${icon("back")} Albums</button></a><h2 style="margin:0">${esc(a.name)}</h2>
       <span class="muted small">Smart album${a.shared_by ? ` · shared by ${esc(a.shared_by)}` : ""}</span>
-      ${a.mine ? `<span class="right row"><button class="sm" data-act="albumRename" data-id="${a.id}">Rename…</button><button class="sm ghost" data-act="albumDelete" data-id="${a.id}">Delete album</button></span>` : ""}</div>
+      ${a.mine ? `<span class="right row">${pageDots(pageRow("albumDelete", "trash", "Delete album", ` data-id="${a.id}" class="danger"`))}<button class="sm" data-act="albumRename" data-id="${a.id}">Rename…</button></span>` : ""}</div>
     <div class="empty">This smart album can't be opened: ${esc(why)}.<br>
       ${a.mine ? "Delete it and make it again: search for what the album should hold, then choose Save as smart album." : `Only ${esc(a.shared_by ?? "whoever made it")} can delete it and make it again.`}</div>`;
 }
@@ -101,9 +101,10 @@ function drawAlbum(id: number, d: AlbumPage) {
   const smart = a.smart ? Object.entries(a.smart).filter(([k]) => k !== "sort").map(([k, v]) => `<span class="chip">${esc(SMART_LABEL[k] ?? k)}: ${esc(k === "person" ? "someone" : k === "size_min" || k === "size_max" ? `${v} MB` : v)}</span>`).join(" ") : "";
   view().innerHTML = `<div class="toolbar"><a href="#/albums"><button class="sm ghost">${icon("back")} Albums</button></a><h2 style="margin:0">${esc(a.name)}</h2>
       <span class="muted small">${d.total.toLocaleString()} file${d.total === 1 ? "" : "s"}${a.shared_by ? ` · shared by ${esc(a.shared_by)}` : ""}</span>
-      <span class="right row">${a.mine ? `<button class="sm" data-act="albumShare" data-id="${id}">${icon("users")} Share with people…${d.shared_with.length ? ` (${d.shared_with.length})` : ""}</button><button class="sm" data-act="albumRename" data-id="${id}">Rename…</button>` : ""}
-      ${!a.smart && (a.mine || a.others_add) ? `<button class="sm ${S.selecting ? "primary" : ""}" data-act="albumSelect" data-id="${id}">Select</button>` : ""}
-      ${a.mine ? `<button class="sm ghost" data-act="albumDelete" data-id="${id}">Delete album</button>` : ""}</span></div>
+      <span class="right row">${pageDots(`${a.mine ? pageRow("albumRename", "pen", "Rename…", ` data-id="${id}"`) : ""}
+      ${!a.smart && (a.mine || a.others_add) ? pageRow("albumSelect", "check", S.selecting ? "Done" : "Select", ` data-id="${id}"`) : ""}
+      ${a.mine ? pageRow("albumDelete", "trash", "Delete album", ` data-id="${id}" class="danger"`) : ""}`)}
+      ${a.mine ? `<button class="sm" data-act="albumShare" data-id="${id}">${icon("users")} Share with people…${d.shared_with.length ? ` (${d.shared_with.length})` : ""}</button>` : ""}</span></div>
     ${smart ? `<p class="small">Smart album: ${smart} <a href="#/search?${new URLSearchParams(a.smart ?? {}).toString()}">Open as a search</a></p>` : ""}
     ${d.shared_with.length && a.mine ? `<p class="muted small">Shared with ${esc(d.shared_with.map(u => u.name).join(", "))}.</p>` : ""}
     <div id="albumform"></div>
