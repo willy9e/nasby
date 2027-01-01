@@ -1,5 +1,5 @@
 import type { Actions, FacetRow, Facets, Params, PersonPage, PhotoSearch, PictureHits, SearchResult, Suggestions } from "./types";
-import { $, $maybe, KIND_LABEL, SORT_LABEL, api, errText, esc, guard, icon, ls, qs, typeName } from "./dom";
+import { $, $maybe, KIND_LABEL, SORT_LABEL, api, errText, esc, guard, icon, ls, qs, typeName, pageRow } from "./dom";
 import { optsButton, pref } from "./prefs";
 import { itemsHTML, layoutButtons, thumbHTML } from "./items";
 import { nasTile, photoTile } from "./photos";
@@ -69,11 +69,7 @@ export async function viewSearch(params: Params) {
 
 /** What a search can do beyond the buttons beside it, and the page's options */
 function moreMenu() {
-  return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
-    <button data-act="selecting">${icon("check")}<span>${S.selecting ? "Done" : "Select"}</span></button>
-    ${canAll("organize") ? `<button data-act="saveSearch">${icon("star")}<span>Save</span></button>` : ""}
-    <button data-act="saveSmart" title="Save as a smart album: an album that keeps itself up to date">${icon("album")}<span>Smart album</span></button>
-    ${optsButton("search")}</span></details>`;
+  return optsButton("search", `${pageRow("selecting", "check", "Select")}${canAll("organize") ? pageRow("saveSearch", "star", "Save") : ""}${pageRow("saveSmart", "album", "Smart album", ' title="Save as a smart album: an album that keeps itself up to date"')}`);
 }
 
 // ---------------------------------------------------------------- recent searches (this browser)
@@ -116,11 +112,11 @@ async function suggest(q: string) {
 }
 const qEl = () => $<HTMLInputElement>("#q");
 qEl().addEventListener("input", () => {
-  if (!pref("search.suggest") || qEl().dataset.photos) return;
+  if (!pref("search.suggest") || qEl().dataset.photos || qEl().dataset.page) return;
   clearTimeout(sugT); const q = qEl().value.trim();
   sugT = setTimeout(() => guard(() => suggest(q)), q.length < 2 ? 0 : 160);
 });
-qEl().addEventListener("focus", () => { if (pref("search.suggest") && !qEl().value.trim() && !qEl().dataset.photos) guard(() => suggest("")); });
+qEl().addEventListener("focus", () => { if (pref("search.suggest") && !qEl().value.trim() && !qEl().dataset.photos && !qEl().dataset.page) guard(() => suggest("")); });
 qEl().addEventListener("keydown", e => {
   const box = document.getElementById("sugbox"); if (!box) return;
   const items = [...box.querySelectorAll<HTMLElement>("a.sug")];

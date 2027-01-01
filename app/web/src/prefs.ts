@@ -3,7 +3,7 @@
 import type { PrefKey, PrefValues } from "./prefs-types";
 import { PREF_DEFAULTS, PREF_RANGES } from "./prefs-types";
 import type { Actions } from "./types";
-import { $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast } from "./dom";
+import { $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast, pageDots, pageRow } from "./dom";
 import { S } from "./state";
 
 export type { PrefKey, PrefValues };
@@ -342,8 +342,8 @@ document.addEventListener("change", e => {
 });
 
 // ---------------------------------------------------------------- "⋯ Options" on each page
-/** The button a page puts in its toolbar */
-export const optsButton = (route: string) => PAGE_SECTION[route] ? `<button class="sm ghost optbtn" data-act="pageOpts" data-route="${route}" title="Options for this page" aria-label="Options for this page">${icon("gear")}<span class="hide-sm">Options</span></button>` : "";
+/** A page's three dots: its own rows, and its options last where it has some */
+export const optsButton = (route: string, rows = "") => pageDots(rows + (PAGE_SECTION[route] ? pageRow("pageOpts", "gear", "Options", ` data-route="${route}"`) : ""));
 
 export const actions: Actions = {
   pageOpts: el => {
@@ -357,7 +357,7 @@ export const actions: Actions = {
       <div class="small muted" style="margin-top:8px">${!S.cfg.me || S.cfg.me.owner ? `Every page's options are also in <a href="#/settings/pages" data-act="pageOptsClose">Settings → Personalize → Pages</a>.`
         : `Your menu and the options for everywhere are in <a href="#/me" data-act="pageOptsClose">Your account</a>.`}</div>`;
     document.body.appendChild(pop);
-    const r = (el.closest("details")?.querySelector("summary") ?? el).getBoundingClientRect();      // a button in a menu goes by the menu's
+    const r = ((el.closest(".popmenu") ? $maybe("#view .pdots") : null) ?? el).getBoundingClientRect();      // a row of the menu goes by the dots
     // Under the button, or over it when that's far down the page (Home's is at its foot), and never past an edge of the window
     const over = r.top > innerHeight / 2 && r.bottom + pop.offsetHeight > innerHeight;
     pop.style.top = `${window.scrollY + (over ? Math.max(8, r.top - pop.offsetHeight - 6) : Math.min(r.bottom + 6, innerHeight - 80))}px`;

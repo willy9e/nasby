@@ -2,7 +2,7 @@
 // and the applications you've sent
 import type { Actions, Params } from "@core/types";
 import type { Check, Compare, JobApp, JobApps, ResumeDoc, Resumes } from "./types";
-import { $, $$, $maybe, api, esc, fmtDate, guard, icon, localDay, toast } from "@core/dom";
+import { $, $$, $maybe, api, esc, fmtDate, guard, icon, localDay, toast, pageDots, pageRow } from "@core/dom";
 import { thumbHTML } from "@core/items";
 import { go } from "@core/router";
 import { onPage, sameAddress, view } from "@core/state";
@@ -25,7 +25,7 @@ export async function viewResumes(params: Params) {
       <div class="grow" data-act="open" data-id="${x.item_id}"><div class="name">${esc(x.title)} ${x.current ? '<span class="chip">current</span>' : ""}</div><div class="path">${esc(x.path)}${x.dated ? ` · ${d(x.dated)}` : ""}</div></div>
       <button class="x fmenu" data-act="rsMenu" data-id="${x.item_id}" data-person="${esc(person)}" aria-label="More">⋯</button></div>`;
   view().innerHTML = `${tabs("docs")}<div class="toolbar"><h2 style="margin:0">Resumes</h2><span class="muted small">${r.people.reduce((n, p) => n + p.resumes.length, 0)} resumes, ${r.people.reduce((n, p) => n + p.covers.length, 0)} cover letters</span>
-      <span class="right row"><button class="sm" data-act="rsCompare">Compare the two ticked</button><button class="sm primary" data-act="rsCheckOpen">Check against a job posting</button></span></div>
+      <span class="right row">${pageDots(pageRow("rsCompare", "dupes", "Compare the two ticked"))}<button class="sm primary" data-act="rsCheckOpen">${icon("check")} <span class="lword">Check against a job posting</span></button></span></div>
     <p class="muted small">Every resume, CV and cover letter on the NAS, by whose it is, newest first. Tick two to see what changed between them. ${r.hidden ? `${r.hidden} marked “not a resume”.` : ""}</p>
     <div id="rsout"></div>
     ${r.people.length ? r.people.map(p => `<div class="card"><div class="row"><b class="grow">${icon("people")} ${esc(p.name)}</b><span class="small muted">${p.resumes.length} resume${p.resumes.length === 1 ? "" : "s"}${p.covers.length ? `, ${p.covers.length} cover letter${p.covers.length === 1 ? "" : "s"}` : ""}</span></div>
@@ -41,9 +41,9 @@ async function viewApps() {
   if (!here()) return;
   R.apps = a; R.d = docs;
   const open = a.apps.filter(x => !["rejected", "withdrawn"].includes(x.status));
-  view().innerHTML = `${tabs("apps")}<div class="toolbar"><h2 style="margin:0">Applications</h2>
+  view().innerHTML = `${tabs("apps")}<div class="toolbar"><h2 style="margin:0">Resumes</h2>
       <span class="muted small">${a.statuses.filter(s => a.counts[s]).map(s => `${a.counts[s]} ${STATUS[s][0].toLowerCase()}`).join(" · ") || "none yet"}</span>
-      <button class="sm primary right" data-act="jaNew">${icon("plus")} Add one</button></div>
+      <button class="sm primary right" data-act="jaNew">${icon("plus")} <span class="lword">Add one</span></button></div>
     <div id="jaform"></div>
     ${a.apps.length ? `<div class="tablewrap"><table class="small jatable"><tr class="muted"><td>Company and role</td><td>Status</td><td>Applied</td><td>Next</td><td>Sent</td><td></td></tr>
       ${a.apps.map(x => `<tr class="${open.includes(x) ? "" : "muted"}"><td><b>${esc(x.company)}</b>${x.role ? `<div>${esc(x.role)}</div>` : ""}${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener" class="small">posting</a>` : ""}</td>

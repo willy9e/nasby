@@ -22,7 +22,7 @@ export async function viewVehicles(params: Params, rest?: string) {
   if (rest) return viewVehicle(Number(rest));
   const here = onPage("vehicles"), list = await api<Vehicle[]>("/api/vehicles");
   if (!here()) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Vehicles</h2>${canManage() ? `<button class="sm primary right" data-act="vhNew">${icon("plus")} Add a vehicle</button>` : ""}</div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Vehicles</h2>${canManage() ? `<button class="sm primary right" data-act="vhNew">${icon("plus")} <span class="lword">Add a vehicle</span></button>` : ""}</div>
     <p class="muted small">Registration, insurance and inspection dates (they show in Coming up), the service log, mileage, and reminders like an oil change every 5,000 miles or 6 months.</p>
     <div id="vhform"></div>
     ${list.length ? `<div class="propgrid">${list.map(v => `<a class="card propcard" href="#/vehicles/${v.id}"><div class="row">${icon("car")}<b class="grow">${esc(v.name)}</b>${v.overdue ? `<span class="chip due over">${v.overdue} due</span>` : ""}</div>
@@ -57,7 +57,7 @@ export async function viewVehicle(id: number) {
   const dates: [string, string | null][] = [["Registration ends", v.reg_expires], ["Insurance ends", v.insurance_expires], ["Inspection due", v.inspection_expires]];
   view().innerHTML = `<div class="toolbar"><a href="#/vehicles" class="small">‹ Vehicles</a></div>
     <div class="toolbar"><h2 style="margin:0">${esc(v.name)}</h2><span class="muted">${[v.year, v.make, v.model].filter(Boolean).map(String).map(esc).join(" ")}${v.plate ? ` · ${esc(v.plate)}` : ""}${v.vin ? ` · VIN ${esc(v.vin)}` : ""}</span>
-      ${can ? `<span class="right row"><button class="sm" data-act="vhEdit">Edit</button></span>` : ""}</div>
+      ${can ? `<span class="right row"><button class="sm" data-act="vhEdit">${icon("pen")} <span class="lword">Edit</span></button></span>` : ""}</div>
     <div id="vhform"></div>
     <div class="grid2"><div class="card proprep"><h3 style="margin-top:0">Dates</h3>${dates.map(([l, x]) => `<div class="row" style="padding:4px 0"><span class="grow">${l}</span>${x ? `<b>${d(x)}</b> ${soon(x)}` : `<span class="muted">not set</span>`}</div>`).join("")}
         <div class="row" style="padding:4px 0"><span class="grow">Miles now</span><b>${mi(v.miles_now) || "–"}</b>${p.pace ? `<span class="muted small">&nbsp;about ${Math.round(p.pace * 365).toLocaleString()} a year</span>` : ""}</div></div>

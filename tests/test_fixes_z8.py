@@ -243,12 +243,13 @@ def test_back_goes_back_with_something_typed_in_a_search_box():
     _in_turn(guard, 'document.addEventListener("input", () => { typedAt = location.hash; }, true);', 'document.addEventListener("change", e => {',
              '(el.type === "search" || el.dataset.act === "fin") && typedAt !== location.hash', "e.stopImmediatePropagation();")
     # heard before anything else hears of it: as the first of the change listeners, and on the way down
-    assert events.index(guard) < events.index('  if (act === "muQ")') and events.count('document.addEventListener("change"') == 2
+    assert events.index(guard) < events.index('  if (act === "rvSrc")') and events.count('document.addEventListener("change"') == 2
     # every box that leads to another address when it's left is one of those
     boxes = {(os.path.relpath(p, ROOT), n) for p in glob.glob(os.path.join(WEB, "*.ts")) + glob.glob(os.path.join(ADDONS, "*", "web", "*.ts"))
              for n in re.findall(r'<input type="search"[^>`]*?(?:id|data-act)="(\w+)"', _read(p))}
-    assert {n for _, n in boxes} >= {"libq", "muQ", "rcQ", "bkFilter", "rvQ", "rvSrc", "rvhQ", "actQ"}
-    assert re.search(r'<input type="search" id="rcQ"[^>]* maxlength="100"', _page("recipes", "recipes")) and "rcQ" in _built("recipes")
+    assert {n for _, n in boxes} >= {"rvSrc", "actQ"}
+    # a page's own search is in the box at the top, which asks on Enter or when it's emptied, never because it's left
+    assert "el.onchange" not in _read(WEB, "dom.ts") and 'pageSearch("Recipes", q, 100,' in _page("recipes", "recipes") and "pageSearch" in _built("recipes")
 
 
 # ---------------------------------------------------------------- the meal plan

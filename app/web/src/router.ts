@@ -4,7 +4,7 @@ import { viewAnalytics } from "./analytics";
 import { viewAsk } from "./ask";
 import { viewBrowse } from "./browse";
 import { viewDeadlines } from "./deadlines";
-import { $, $maybe, api, esc, fmtBytes, guard, icon } from "./dom";
+import { $, $maybe, api, esc, fmtBytes, guard, icon, pageSearchOff } from "./dom";
 import { addonNav, addonPages, addonRoles, hasAddon } from "./addons";
 import { viewAddons } from "./addons-page";
 import { viewChanges } from "./changes";
@@ -311,12 +311,14 @@ function renderHello(route: string) {
     <span class="muted">${now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></div>` : "";
 }
 
-/** Each page's "Options" button, in its toolbar (pages that draw their own don't get a second) */
+/** Each page's three dots with its "Options", in its toolbar (pages that draw their own don't get a second) */
 export function addOptsButton(route: string) {
-  if (!PAGE_SECTION[route] || $maybe("#view .optbtn")) return;
+  if (!PAGE_SECTION[route] || $maybe("#view .pdots, #view .optbtn")) return;
   const bar = $maybe("#view .toolbar");
   const right = bar?.querySelector("span.right");   // in with the other buttons there: after them, it wrapped to a line of its own on a phone
-  if (right) right.insertAdjacentHTML("beforeend", optsButton(route));
+  const word = right?.querySelector(":scope>.btn, :scope>button.sm, :scope>button.primary");      // the dots stand before it, as in Browse
+  if (word) word.insertAdjacentHTML("beforebegin", optsButton(route));
+  else if (right) right.insertAdjacentHTML("beforeend", optsButton(route));
   else if (bar) bar.insertAdjacentHTML("beforeend", `<span class="${bar.querySelector(".right") ? "" : "right"}">${optsButton(route)}</span>`);
   else $("#view").insertAdjacentHTML("afterbegin", `<div class="toolbar"><span class="right">${optsButton(route)}</span></div>`);
 }
@@ -372,7 +374,7 @@ export async function render() {
   leaveTarget(params.account);
   closeFacets(); $(".popmenu")?.remove();
   if (route !== "search") $<HTMLInputElement>("#q").value = "";
-  photoBox(false);
+  pageSearchOff(); photoBox(false);
   renderNav(route); tabInRow(); showTip(route);
   S.sel.clear(); S.selecting = false; updateBulk();
   window.scrollTo(0, 0);

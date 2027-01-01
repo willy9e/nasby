@@ -14,7 +14,7 @@ const look = (sc: ScanState) => sc.look ?? pref("scan.color");
 
 export async function viewScan() {
   scanState();
-  view().innerHTML = `<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small">Pages go into <code>${esc(S.cfg.inbox || "Scans")}</code> as one PDF${S.cfg.inbox_off ? "" : ", made searchable and filed like anything else there"}.</span></div>
+  view().innerHTML = `<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small below">Pages go into <code>${esc(S.cfg.inbox || "Scans")}</code> as one PDF${S.cfg.inbox_off ? "" : ", made searchable and filed like anything else there"}.</span></div>
     <div id="scanbody"></div>
     <input type="file" id="scanCam" accept="image/*" capture="environment" hidden><input type="file" id="scanPick" accept="image/*" multiple hidden></div>`;
   scanRender();

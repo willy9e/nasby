@@ -1,6 +1,6 @@
 import { hasAddon } from "./addons";
 import type { ActEl, Actions, Approved, BulkResult, DupeGroup, Duplicates, FolderPairs, FoundFilms, QueueRow, ReviewView, Rule, SuggestionGroup, SuggestionGroups, HistoryRow } from "./types";
-import { $, $$, $maybe, api, debounce, errText, esc, emptyHTML, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, tgtEl, toast, typeName } from "./dom";
+import { $, $$, $maybe, api, debounce, errText, esc, emptyHTML, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, tgtEl, toast, typeName, pageSearch } from "./dom";
 import { thumbHTML } from "./items";
 import { mayOpen, parseHash, renderNav, runsIt } from "./router";
 import { ensureFolderList } from "./search";
@@ -39,9 +39,9 @@ export async function viewReviewHistory() {
   h.total = d.total;
   const c = d.counts, all = Object.values(c).reduce((t, n) => t + n, 0);
   const undoable = h.rows.filter(r => r.can_undo), filtered = h.status || h.q;
+  pageSearch("decisions", h.q || "", 300, v => { h.q = v; guard(viewReview); });
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("history", S.pending)}
     <div class="toolbar"><label class="small">Show <select data-act="rvhStatus">${[["", `All (${all.toLocaleString()})`], ["approved", `Approved (${(c.approved || 0).toLocaleString()})`], ["rejected", `Rejected (${(c.rejected || 0).toLocaleString()})`], ["failed", `Failed (${(c.failed || 0).toLocaleString()})`]].map(([v, l]) => `<option value="${v}" ${v === h.status ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <input type="search" class="rvhq" data-act="rvhQ" placeholder="Filter by folder or name" value="${esc(h.q || "")}" maxlength="300" aria-label="Filter decisions by folder or name">
       <span class="muted small">Undo an approval to move the file back; undo a rejection to see the suggestion again.</span></div>
     ${undoable.length ? `<div class="rvbulk"><label class="small"><input type="checkbox" data-act="rvhAll" ${sel.size && undoable.every(r => sel.has(r.id)) ? "checked" : ""}> Select all shown</label>
       <button class="sm" data-act="rvhUndoSel" ${sel.size ? "" : "disabled"}>Undo selected${sel.size ? ` (${sel.size.toLocaleString()})` : ""}</button>
@@ -243,6 +243,7 @@ export async function viewReview() {
   for (const s of rows) { const p = rvPlaces.get(s.item_id); if (p) p.sid = s.id; }          // a rule may have given the file a new suggestion: the place is the file's
   // One group, none opened: its card would show the same files as the list, so its line goes by the list's heading
   const one = g.groups.length === 1 && S.rv.key === null ? g.groups[0] : undefined, byGroup = rvByGroup();
+  pageSearch("Review", S.rv.q, 200, v => { S.rv.q = v; S.rv.key = null; guard(viewReview); });
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("queue", g.total)}
     <div class="rvhead"><div class="rvviews"><button class="chip ${!rvFiltered() && S.rv.by === "to" ? "on" : ""}" data-act="rvView" data-i="-1">Everything</button>
       ${views.map((v, i) => `<span class="chip ${v === active ? "on" : ""}"><a href="javascript:void 0" data-act="rvView" data-i="${i}">${esc(v.name)}</a><button class="x" data-act="rvViewDel" data-i="${i}" aria-label="Delete view ${esc(v.name)}">×</button></span>`).join("")}
@@ -250,8 +251,7 @@ export async function viewReview() {
     <details class="rvfilt" ${rvWide().matches || rvFiltOpen ? "open" : ""}><summary>Filter${rvOn() ? ` <b>${rvOn()}</b>` : ""}</summary><div class="toolbar rvfilters"><label class="small">Group by <select data-act="rvBy">${Object.entries(RV_BY).map(([k, v]) => `<option value="${k}" ${k === S.rv.by ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <select data-act="rvSure" aria-label="Confidence">${RV_SURE.map(([v, l]) => `<option value="${v}" ${v === `${S.rv.min}-${S.rv.max}` ? "selected" : ""}>${l}</option>`).join("")}</select>
       <select data-act="rvKind" aria-label="Type">${RV_KIND.map(([v, l]) => `<option value="${v}" ${v === S.rv.kind ? "selected" : ""}>${l}</option>`).join("")}</select>
-      <input type="search" data-act="rvSrc" placeholder="In folder…" value="${esc(S.rv.src)}" maxlength="200" aria-label="Only files in a folder">
-      <input type="search" data-act="rvQ" placeholder="Name contains…" value="${esc(S.rv.q)}" maxlength="200" aria-label="Only names containing"></div></details></div>
+      <input type="search" data-act="rvSrc" placeholder="In folder…" value="${esc(S.rv.src)}" maxlength="200" aria-label="Only files in a folder"></div></details></div>
     <div id="rvfound">${g.found.map(rvFoundHTML).join("")}</div>
     <div class="toolbar" id="rvn">${rvWaiting(g)}</div>
     ${g.groups.length && !one ? `<div class="card rvgroups"><table>${g.groups.map(x => rvGroupHTML(x) + (x.key === S.rv.key ? rvPeekHTML(x, rows) : "")).join("")}</table>
@@ -394,7 +394,7 @@ export async function viewDupes() {
   const groups = d0.groups.map(g => ({ ...g, files: g.files.filter(f => !ex.some(e => f.path.startsWith(e))) })).filter(g => g.files.length > 1).map(g => ({ ...g, copies: g.files.length }));
   const d = { ...d0, groups };
   dupNow = { sets: d.total_groups, bytes: d.total_wasted };
-  view().innerHTML = `<div class="toolbar phead"><h2>Duplicates</h2><span class="right row">${d.groups.length ? `<button class="sm" data-act="dupAuto">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</button>` : ""}</span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Duplicates</h2><span class="right row">${d.groups.length ? `<button class="sm" data-act="dupAuto">${icon("check")} <span class="lword">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</span></button>` : ""}</span></div>
     <div class="card"><span id="dtop">${dupTop()}</span>
       <div class="small muted" style="margin-top:4px">Extra copies go to the <a href="#/trash">Trash</a>. Put them back from there, or undo from History. ${!d.trash_days && !runsIt() ? "Nothing is deleted until the owner empties the Trash." : d.trash_days ? `Each is deleted for good ${d.trash_days} day${d.trash_days === 1 ? "" : "s"} after it went in${runsIt() ? " (change it in Settings → Drives & folders)" : ""}.` : "Nothing is deleted until you empty the Trash."}</div></div>
     <div id="dgroups">${d.groups.map(g => `
@@ -486,7 +486,7 @@ export async function viewRules() {
     const then = [r.set_category && `category <b>${esc(r.set_category)}</b>`, r.add_tags.length && `tags ${r.add_tags.map(t => "#" + esc(t)).join(" ")}`, r.target_folder && `file into <b>${esc(r.target_folder)}</b>`].filter(Boolean).join(", ");
     return `If ${what} → ${then || "nothing"}`;
   };
-  view().innerHTML = `<div class="toolbar phead"><h2>Rules</h2><span class="right row"><button class="primary" data-act="ruleEdit">New rule</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Rules</h2><span class="right row"><button class="primary" data-act="ruleEdit">${icon("plus")} <span class="lword">New rule</span></button></span></div>
     <p class="muted small">Rules run before the AI and win over it. Moves still wait in Review.</p>
     ${rows.map(r => `<div class="card"><div class="row wrap">
       <button class="toggle ${r.enabled ? "on" : ""}" data-act="ruleToggle" data-id="${r.id}" aria-label="Enabled"></button>
