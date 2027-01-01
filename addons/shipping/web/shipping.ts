@@ -21,7 +21,7 @@ export async function viewShipping(params: Params) {
   const unsure = d.packages.filter(p => p.label && !p.direction).length;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Shipping</h2>
       <select data-act="shipYear" aria-label="Year">${d.years.map(y => `<option ${y === d.year ? "selected" : ""}>${y}</option>`).join("")}</select>
-      <span class="right row"><a class="btn sm" href="/api/shipping/report.csv?year=${d.year}" download>${icon("download")} Spreadsheet</a></span></div>
+      <span class="right row"><a class="btn sm" href="/api/shipping/report.csv?year=${d.year}" download>${icon("download")} <span class="lword">Spreadsheet</span></a></span></div>
     <div class="grid4 bizsum">${[["Sent", String(d.sent)], ["Received", String(d.received)], ["Postage on the labels", money(d.postage)], ["Most used", d.carriers[0]?.name ?? "None yet"]].map(([l, x]) => `<div class="card"><div class="muted small">${l}</div><b class="big">${esc(x)}</b></div>`).join("")}</div>
     ${unsure || !d.has_own ? ownHTML(d) : ""}
     <div class="card proprep"><h3 style="margin-top:0">Track a package</h3>

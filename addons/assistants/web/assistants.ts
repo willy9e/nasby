@@ -80,7 +80,7 @@ function draw() {
   if (!location.hash.startsWith("#/assistants")) return;
   const open = new Set($$<HTMLDetailsElement>("#assistants details[open]").map(d => Number(d.dataset.id)));
   const any = list.assistants.length > 0;
-  view().innerHTML = `<div id="assistants" class="asst"><div class="toolbar phead"><h2>Assistants</h2>${any ? `<span class="right"><button class="sm primary asgo" data-act="asConnect">Connect</button></span>` : ""}</div>
+  view().innerHTML = `<div id="assistants" class="asst"><div class="toolbar phead"><h2>Assistants</h2>${any ? `<span class="right"><button class="sm primary" data-act="asConnect">${icon("link")} <span class="lword">Connect</span></button></span>` : ""}</div>
     <p class="muted asintro">Let Claude or another AI app search and read your files, and suggest where they belong. Nothing moves until you approve it.</p>
     ${any ? list.assistants.map(a => row(a, open.has(a.id))).join("")
       : emptyHTML("bot", "No assistant connected", "Connect one, then ask it things like “list my insurance policies and what each costs”.", `<button class="primary" data-act="asConnect">Connect an assistant</button>`)}

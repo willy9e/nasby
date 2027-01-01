@@ -205,7 +205,7 @@ def test_a_pages_options_button_is_back_when_the_page_has_drawn_itself_again():
     assert start < render.index("asksProfile()") < render.index("await guard(() => fn(params, rest));") < render.index("if (!here()) return;") < opened
     assert render.count("optsFor = ") == 2
     # a page that draws its own button doesn't get a second
-    assert 'if (!PAGE_SECTION[route] || $maybe("#view .optbtn")) return;' in _part(web, "export function addOptsButton(", "\n}\n")
+    assert 'if (!PAGE_SECTION[route] || $maybe("#view .pdots, #view .optbtn")) return;' in _part(web, "export function addOptsButton(", "\n}\n")
 
 
 # ---------------------------------------------------------------- boxes and keys

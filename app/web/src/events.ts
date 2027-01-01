@@ -52,7 +52,7 @@ import { actions as tipActions } from "./tips";
 import { actions as pushActions } from "./push";
 import { HEX, pickAccent, themeMenu } from "./appearance";
 import { onTop } from "./boxes";
-import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast } from "./dom";
+import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast, pageSubmit } from "./dom";
 import { itemsHTML, layoutButtons } from "./items";
 import { closePalette, openPalette, paletteKey } from "./palette";
 import { applyTileSize } from "./photos";
@@ -72,7 +72,6 @@ export function rerenderItems() {
   const { route } = parseHash();
   if (route === "search" || route === "browse") { if (S.results.length) r.innerHTML = itemsHTML(S.results); }
   $$(".toolbar .right").forEach(el => { const keep = [...el.children].filter(c => !c.matches("[data-act=layout],[data-act=selecting],.viewseg")); el.innerHTML = layoutButtons(); keep.forEach(c => el.appendChild(c)); });
-  $$(".bmore [data-act=selecting] span").forEach(el => { el.textContent = S.selecting ? "Done" : "Select"; });
 }
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */
@@ -114,10 +113,8 @@ document.addEventListener("change", e => {
   if (act === "rvBy") { S.rv = { ...S.rv, by: el.value, key: null }; guard(viewReview); }
   if (act === "accentPick" && HEX.test(el.value)) pickAccent(el.value);
   if (act === "rvhStatus" && S.rvh) { S.rvh.status = el.value; guard(viewReview); }
-  if (act === "rvhQ" && S.rvh) { S.rvh.q = el.value.trim(); guard(viewReview); }
   if (act === "rvhPick" && S.rvh) { const sel = S.rvh.sel ??= new Set(), id = Number(el.dataset.id); el.checked ? sel.add(id) : sel.delete(id); rvhBar(); }
   if (act === "rvhAll" && S.rvh) { const sel = S.rvh.sel ??= new Set(); S.rvh.rows.filter(r => r.can_undo).forEach(r => el.checked ? sel.add(r.id) : sel.delete(r.id)); $$<HTMLInputElement>(".rvck[data-id]").forEach(ck => { ck.checked = el.checked; }); rvhBar(); }
-  if (act === "muQ") { const p = parseHash().params; go("music", { tab: p.tab || "albums", q: el.value.trim() }); }
   if ((el.id === "scanCam" || el.id === "scanPick") && el.files?.length) { const fs = [...el.files]; el.value = ""; guard(() => scanUpload(fs)); }
   if (el.id === "scanName" && S.scan) S.scan.name = el.value;
   if (el.id === "scanColor" && S.scan) S.scan.look = el.value;
@@ -135,7 +132,7 @@ document.addEventListener("change", e => {
   if (act === "actKind" || act === "actQ") { S.act[act === "actKind" ? "kind" : "q"] = el.value.trim(); guard(() => actReload()); }
   if (act === "rvSure") { const [a, b] = el.value.split("-").map(Number); S.rv.min = a; S.rv.max = b; S.rv.key = null; guard(viewReview); }
   if (act === "rvKind") { S.rv.kind = el.value; S.rv.key = null; guard(viewReview); }
-  if (act === "rvSrc" || act === "rvQ") { S.rv[act === "rvSrc" ? "src" : "q"] = el.value.trim(); S.rv.key = null; guard(viewReview); }
+  if (act === "rvSrc") { S.rv.src = el.value.trim(); S.rv.key = null; guard(viewReview); }
   if (act === "bsort") { const { rest } = parseHash(); go("browse", { sort: el.value }, rest); }
   if (act === "chDays" || act === "chKind") changesChange[act](el);
   if (act) addonChange(act, el);
@@ -144,6 +141,7 @@ document.addEventListener("change", e => {
 $("#qform").addEventListener("submit", e => {
   e.preventDefault(); $("#q").blur(); closeSuggest();           // the suggestions would lie over what was found
   if ($("#q").dataset.photos) return photoSubmit();
+  if (pageSubmit()) return;
   const q = $<HTMLInputElement>("#q").value.trim(); const { route } = parseHash();
   route === "search" ? setParams({ q, sort: "", exact: "" }) : go("search", q ? { q } : {});
 });

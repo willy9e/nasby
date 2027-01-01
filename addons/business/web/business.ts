@@ -1,7 +1,7 @@
 // Small business: invoices and who owes what, mileage, expenses by Schedule C line, and the year
 import type { Actions, Params } from "@core/types";
 import type { Business, Client } from "./types";
-import { $, $maybe, api, esc, fmtDate, guard, icon, localDay, toast } from "@core/dom";
+import { $, $maybe, api, esc, fmtDate, guard, icon, localDay, toast, pageDots, pageLink, pageRow } from "@core/dom";
 import { hasAddon } from "@core/addons";
 import { homeCard } from "@core/home";
 import { money } from "@core/items";
@@ -17,9 +17,9 @@ export async function viewBusiness(params: Params) {
   const here = onPage("business"), b = await api<Business>(`/api/business?year=${year}`);
   if (!here()) return;
   B = b;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">${esc(b.settings.name || "Business")}</h2>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Business</h2>${b.settings.name ? `<span class="muted">${esc(b.settings.name)}</span>` : ""}
       <select data-act="bizYear" aria-label="Year">${Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => `<option ${y === year ? "selected" : ""}>${y}</option>`).join("")}</select>
-      <span class="right row"><a class="btn sm" href="/api/business/report.csv?year=${year}" download>${icon("download")} Spreadsheet</a><button class="sm" data-act="bizSet">Settings</button></span></div>
+      <span class="right row">${pageDots(`${pageLink(`/api/business/report.csv?year=${year}`, "download", "Spreadsheet", " download")}${pageRow("bizSet", "gear", "Settings")}`)}</span></div>
     <div id="bizform"></div>
     <div class="grid4 bizsum">${[["Income (paid)", b.income], ["Expenses", b.expenses], ["Net", b.net], ["Owed to you", b.owed]].map(([l, x]) => `<div class="card"><div class="muted small">${l}</div><b class="big">${money(Number(x))}</b>${l === "Owed to you" && b.overdue ? `<div class="small warnt">${money(b.overdue)} overdue</div>` : ""}</div>`).join("")}</div>
     <div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Invoices</h3><button class="sm primary" data-act="bizInvNew">${icon("plus")} New invoice</button></div><div id="bizinv"></div>

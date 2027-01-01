@@ -255,3 +255,34 @@ export const tgtEl = (e: Event) => e.target as HTMLElement;
 /** A query string from an object; empty values (null or undefined) are left out */
 export const qs = (p: Record<string, string | number | boolean | null | undefined>) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])).toString();
+
+// ---------------------------------------------------------------- a page's top line
+/** A page's three dots, at the right of its top line. Their rows open in the one pop-up menu (filemenu.ts). No rows, no dots */
+export const pageDots = (rows: string) => rows.trim() ? `<button type="button" class="pdots" data-act="pageMenu" aria-haspopup="menu" title="More" aria-label="More">⋯</button><template>${rows}</template>` : "";
+export const pageRow = (act: string, ic: string, label: string, attrs = "") => `<button type="button" role="menuitem" data-act="${act}"${attrs}>${icon(ic)}<span>${label}</span></button>`;
+export const pageLink = (href: string, ic: string, label: string, attrs = "") => `<a role="menuitem" href="${href}"${attrs}>${icon(ic)}<span>${label}</span></a>`;
+
+// The box at the top searches the page that's open, where that page asks for it: on Enter, and when it's emptied
+let searched: ((q: string) => void) | null = null;
+
+export function pageSearch(name: string, q: string, most: number, run: (q: string) => void) {
+  const el = $<HTMLInputElement>("#q");
+  searched = run; el.dataset.page = "1"; el.maxLength = most;
+  el.placeholder = `Search ${name}…`; el.setAttribute("aria-label", `Search ${name}`);
+  if (document.activeElement !== el) el.value = q;
+  el.oninput = () => { if (q && !el.value) run(""); };
+}
+
+/** Another page is opening: the box searches everything again */
+export function pageSearchOff() {
+  const el = $<HTMLInputElement>("#q");
+  searched = null; delete el.dataset.page; el.oninput = null; el.maxLength = -1 >>> 1;
+  el.placeholder = "Search everything…"; el.setAttribute("aria-label", "Search everything");
+}
+
+/** Enter in the box. False: the page has no search of its own */
+export function pageSubmit() {
+  if (!searched) return false;
+  searched($<HTMLInputElement>("#q").value.trim());
+  return true;
+}
