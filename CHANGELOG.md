@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.52.0 - 2026-12-31
+
 ### New
 - Photos can be filtered by stars, place, camera and lens, together with All, Photos, Videos, Favorites, the archive and the search: on the web with the funnel beside the size slider (on a phone under ⋯). The filter stays in the address, so Back, a reload and a link keep it.
 - Put right when and where a photo or video was taken, and give it stars, for one or for many at once: a camera's clock that was an hour off is moved for all of them in one go. Your files aren't touched, all files of a photo go along, and you can undo it or go back to what the camera said.
