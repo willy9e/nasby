@@ -44,7 +44,7 @@ export function fileMenu(f: FileFacts, here: Here = {}): Entry[][] {
     [["share", "link", "Share a link…", may("share")],
       ["download", "download", "Download", here.download ?? !!path],
       ["album", "album", "Add to album", !!path && media && mayOpen("albums")],
-      ["offline", "offline", "Keep offline", !!path && mayOpen("offline")],
+      ["offline", "cloud", "Keep offline", !!path && mayOpen("offline")],
       ["fav", "heart", here.fav ? "Not a favorite" : "Favorite", here.fav !== undefined],
       ["cover", "photo", "Use as cover", !!here.cover],
       ["archive", here.archived ? "unarchive" : "archive", here.archived ? "Put back in Photos" : "Archive", here.archived !== undefined],
@@ -120,10 +120,13 @@ export function popMenu(html: string, label: string, at: { x: number; y: number 
   const m = document.createElement("div"); m.className = "popmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label); m.innerHTML = html;
   m.style.cssText = "position:fixed;left:0;top:0;z-index:60";
   document.body.appendChild(m);
+  // A phone's tabs lie along the foot: the menu stays above them
+  const tabs = document.getElementById("tabbar")?.getBoundingClientRect(), floor = tabs?.height ? tabs.top : innerHeight;
+  m.style.maxHeight = `${floor - 16}px`;
   const w = m.offsetWidth, h = m.offsetHeight, b = at instanceof Element ? at.getBoundingClientRect() : null;
   const x = b ? b.left : (at as { x: number }).x, below = b ? b.bottom + 4 : (at as { y: number }).y, above = (b ? b.top - 4 : below) - h;
   m.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
-  m.style.top = `${below + h > innerHeight ? Math.max(8, above) : below}px`;
+  m.style.top = `${below + h > floor - 8 ? (above >= 8 ? above : Math.max(8, floor - 8 - h)) : below}px`;
   const end = new AbortController();
   const close = (back: boolean) => {
     // Not taken from a box that has opened meanwhile

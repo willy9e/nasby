@@ -92,3 +92,20 @@ def test_one_bar_for_whats_ticked():
     album = _part(_src("albums.ts"), "function albumBar() {", "\n}\n")
     for act in ("albumRemove", "albumDate", "albumPlace", "albumRating"):
         assert f'data-act="{act}"' in album, act
+
+
+def test_keep_offline_doesnt_look_like_download():
+    menu, items = _src("filemenu.ts"), _src("items.ts")
+    assert '["offline", "cloud", "Keep offline",' in menu and 'button(o.offline, "cloud", ' in items
+    assert '["download", "download", "Download",' in menu
+
+
+def test_a_menu_stays_above_a_phones_tabs():
+    menu = _part(_src("filemenu.ts"), "export function popMenu(", "\n}\n")
+    assert 'getElementById("tabbar")' in menu and "m.style.maxHeight = `${floor - 16}px`;" in menu
+    assert menu.index("m.style.maxHeight") < menu.index("m.offsetHeight") and "below + h > floor - 8" in menu
+
+
+def test_an_albums_document_is_offered_no_favorite_as_in_the_viewer():
+    """The viewer marks only photos and videos: a tile's menu offered it for any file in an album."""
+    assert "const marked = !only && media && canMark() && " in _part(_src("albums.ts"), "function tileMenu(", "\n}\n")

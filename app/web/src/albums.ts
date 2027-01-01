@@ -133,7 +133,7 @@ function albumBar() {
 function tileMenu(id: number, at: { x: number; y: number }, tile: HTMLElement) {
   const p = A.page, it = p?.items.find(x => x.id === id); if (!p || !it) return;
   const a = p.album, media = it.kind === "image" || it.kind === "video", only = lent(a, it), how = pref("photos.sensitive");
-  const marked = !only && canMark() && typeof it.favorite === "boolean", choose = !a.smart && (a.mine || a.others_add);
+  const marked = !only && media && canMark() && typeof it.favorite === "boolean", choose = !a.smart && (a.mine || a.others_add);
   const groups = fileMenu({ path: only ? null : it.path, kind: it.kind }, {
     select: choose, download: true, cover: a.mine && media, fav: marked ? !!it.favorite : undefined, archived: marked ? !!it.archived : undefined,
     sensitive: media && !(it.sensitive && how === "hide") ? !!it.sensitive : undefined,
