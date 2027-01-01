@@ -59,7 +59,7 @@ struct AddonPagesView: View {
     @ViewBuilder private func empty(othersHave: Bool) -> some View {
         if runsIt {
             EmptyNote(icon: "puzzlepiece.extension", title: "No add-ons yet",
-                      text: "Nasby keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs, like rentals or taxes. They're in Settings, under NAS settings, Add-ons.") {
+                      text: "Nasby keeps to what everyone needs: files, photos, music, search and backups. Add-ons add pages for particular jobs, like rentals or taxes. They're in Settings, under NAS settings, Manage add-ons.") {
                 PageLink { AddonsView() } label: { Text("Choose add-ons") }
                     .buttonStyle(.primary)
                     .accessibilityIdentifier("addonPagesChoose")

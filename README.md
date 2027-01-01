@@ -689,7 +689,7 @@ five wrong passwords from anyone lock out everyone who comes in that way.
   change settings and accounts. They can't change the owner's account or another Admin's, open locked folders or see
   that there are any, download or restore a backup, or move Nasby. The server checks every
   address against a list of who may use it, so anything new is closed until it's on that list.
-- **Share links**: from a file's details (Share) or a folder in Browse. Anyone with the link can
+- **Share links**: from a file's details (Share a link…) or a folder in Browse. Anyone with the link can
   see that file or folder (nothing beside it) until it ends (1 day to a year) or you turn it off. The Share box says
   before the link is made who can open it: anyone with the link, or only people on your Tailscale or home network.
   "View only" hides the download button, though people can still save what they can see.

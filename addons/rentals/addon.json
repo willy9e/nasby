@@ -12,6 +12,6 @@
     "addon_rentals/schema.sql": "478678e8e6b9f0253918c1d17ee415ec92813fd8e3f907dacb44bc61326a0bdf",
     "addon_rentals/schemas.py": "45e7325308ce5c9780acf322bf8375a8e87d441ad0164aebd73dec9f2fb501a8",
     "addon_rentals/units.py": "6c04a135d611081030364b27b8438e9b22b307e6e9fd5e9760bcf78cf4a1b4cf",
-    "web.js": "65bf5b08e7ae81c70cc7bb7fff9f5a818b8a270c17b20cf518152d95bc6e7a11"
+    "web.js": "d812dfb46c60eb900085c180ab6bf51428c117223f1be546f4318ce506212c60"
   }
 }

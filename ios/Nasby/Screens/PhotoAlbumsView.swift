@@ -131,10 +131,10 @@ struct PhotoAlbumsView: View {
                 Section {
                     // Sharing goes by the album's files, which only its page knows. One that's shared can always stop being it
                     if session.mayGiveAlbum(of: nil) || !(album.sharedWith ?? []).isEmpty {
-                        Button("Share…", systemImage: "person.2") { sheet = .share(album) }
+                        Button("Share with people…", systemImage: "person.2") { sheet = .share(album) }
                     }
                     if album.smart { Button("Edit smart album…", systemImage: "slider.horizontal.3") { sheet = .rule(album) } }
-                    Button("Rename", systemImage: "pencil") { name = album.name; renaming = album }
+                    Button("Rename…", systemImage: "pencil") { name = album.name; renaming = album }
                 }
                 Section { Button("Delete album", systemImage: "trash", role: .destructive) { deleting = album }.tint(.red) }
             }
@@ -329,13 +329,13 @@ struct PhotoAlbumView: View {
             Section { Button("Select", systemImage: "checkmark.circle") { picks.start() }.disabled(items.isEmpty) }
             if isMine {
                 Section {
-                    if mayShare { Button("Share…", systemImage: "person.2") { sheet = .share(now) } }
+                    if mayShare { Button("Share with people…", systemImage: "person.2") { sheet = .share(now) } }
                     if now.smart { Button("Edit smart album…", systemImage: "slider.horizontal.3") { sheet = .rule(now) } }
                     // Until one is chosen it's the file added last, and a smart album has none
                     if let album = page.value?.album, album.cover != nil {
                         Button("Back to the usual cover", systemImage: "photo.on.rectangle") { deeds.cover(nil, of: album, with: session, heard) }
                     }
-                    Button("Rename", systemImage: "pencil") { name = title; renaming = true }
+                    Button("Rename…", systemImage: "pencil") { name = title; renaming = true }
                 }
                 Section { Button("Delete album", systemImage: "trash", role: .destructive) { deleting = true }.tint(.red) }
             }

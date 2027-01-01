@@ -270,10 +270,10 @@ struct AskView: View {
             VStack(spacing: 4) {
                 empty("Ask needs the AI add-on",
                       "It answers questions from your own files, with links to them. "
-                          + (me?.runsIt == true ? "It runs on this NAS or on another computer on your network. You add it in Settings, NAS settings, Add-ons."
+                          + (me?.runsIt == true ? "It runs on this NAS or on another computer on your network. You add it in Settings, NAS settings, Manage add-ons."
                              : "\(session.whoRuns.atStart) can add it."))
                 if me?.runsIt == true {
-                    PageLink { AddonsView() } label: { Text("Open Add-ons") }
+                    PageLink { AddonsView() } label: { Text("Manage add-ons") }
                         .buttonStyle(.primary)
                         .accessibilityIdentifier("askAddons")
                 }

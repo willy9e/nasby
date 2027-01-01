@@ -70,7 +70,7 @@ export async function viewSearch(params: Params) {
 /** What a search can do beyond the buttons beside it, and the page's options */
 function moreMenu() {
   return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
-    <button data-act="selecting">${icon("check")}<span>${S.selecting ? "Stop selecting" : "Select"}</span></button>
+    <button data-act="selecting">${icon("check")}<span>${S.selecting ? "Done" : "Select"}</span></button>
     ${canAll("organize") ? `<button data-act="saveSearch">${icon("star")}<span>Save</span></button>` : ""}
     <button data-act="saveSmart" title="Save as a smart album: an album that keeps itself up to date">${icon("album")}<span>Smart album</span></button>
     ${optsButton("search")}</span></details>`;

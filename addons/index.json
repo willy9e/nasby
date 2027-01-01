@@ -23,7 +23,7 @@
       "icon": "shield",
       "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
       "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
-      "sha256": "d3cf460fc5db5736d7312c8483c143401e59cefb5c2ee58d970ad6844f137f65"
+      "sha256": "f387b347ffb1dc3c4065e9f0ac00884aabd312a04743fca657c31a3d14e6ecf6"
     },
     {
       "id": "business",
@@ -31,7 +31,7 @@
       "icon": "briefcase",
       "summary": "Clients, invoices and whether they're paid, expenses, mileage, and a Schedule C year.",
       "description": "Keep your clients and the invoices you send (with the PDF you sent), see what's unpaid and overdue (in Coming up), log business miles, and gather expenses from the folders or tag you use for the business. The year adds up by Schedule C line, with a spreadsheet for your accountant.",
-      "sha256": "ab22164cc8e19045e646a0dc53c804341d954ba35463c59e7735dde09be2679d"
+      "sha256": "b4102e50ba03761abdaddaf630a22441e4cb183e6452ccf52975cb3eb437cbec"
     },
     {
       "id": "docedit",
@@ -47,7 +47,7 @@
       "icon": "people",
       "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
       "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
-      "sha256": "5f33a270627d1523ff044d42bdcbf2ebf5680703f4ed755de3a7033a5392d12a"
+      "sha256": "1c91f40aa7cb3aee47e45173b4a0c8532cb949652ee98f788f5cec85606f8ee9"
     },
     {
       "id": "household",
@@ -55,7 +55,7 @@
       "icon": "house",
       "summary": "What you own, for an insurance claim, and the upkeep that comes round again.",
       "description": "Inventory: list what you own by room and category, link each item's receipt, photos and manual, and download a claim pack (a spreadsheet plus every file). Fill an item in from a receipt with \u201cAdd to inventory\u201d. Upkeep: the furnace filter, gutters, smoke alarms and the rest, how often, when each was last done, who did it and what it cost. Warranties ending and upkeep due show in Coming up.",
-      "sha256": "98c5adae879a32045f9432650ae039bfc9c86380199409a457a902015f38c1e2"
+      "sha256": "e5aca2a270a5410d472b40d974fa33c1d1c1a9f5062408b04866c8bbec84b46a"
     },
     {
       "id": "recipes",
@@ -63,7 +63,7 @@
       "icon": "chef",
       "summary": "Recipe photos and PDFs read into searchable recipes, a week's meal plan and a shopping list.",
       "description": "Nasby finds recipes among your documents and photos (anything with ingredients and steps) and reads them into recipes you can search by ingredient. Plan the week's meals and get one shopping list for all of them.",
-      "sha256": "c2e83cf73def5fafadc21919a7915b05cb401e92ed04c658c7bab3f542fe3ca8"
+      "sha256": "424c8ddabc51be07825287314bf6fa1d758aad26e78e423adb4c15c342ce90f6"
     },
     {
       "id": "remote",
@@ -79,7 +79,7 @@
       "icon": "house",
       "summary": "Rental properties, leases and rent roll, bank transactions and Schedule E.",
       "description": "A page for each property with its documents by year, units and leases (Nasby can read them), rent received by month, and income and expenses by Schedule E line. Reads your bank's exports (OFX, QFX, QBO or CSV) and pairs each payment with its receipt. Leases ending show in Coming up.",
-      "sha256": "fae69f428557fa55cdef874f6f7d94fc7862220f830ee8996520c220410ecd6d"
+      "sha256": "2bc4fc6f59d6bc6d8ceaf74dd9853bb7cbae2ad5b730c05986ec6a1439b5785a"
     },
     {
       "id": "resumes",
@@ -87,7 +87,7 @@
       "icon": "briefcase",
       "summary": "Every resume and cover letter on the NAS by person, what changed between versions, a check against a job posting, and your applications.",
       "description": "Finds the resumes, CVs and cover letters on the NAS and groups them by person, newest first, with the current one marked. Compare two versions to see what changed, and paste a job posting to see which of its keywords your resume covers and which it's missing. Track your applications (company, role, date, status, the resume and cover letter you sent), with follow-ups and interviews in Coming up.",
-      "sha256": "bfab69a7731dc25ef64dbd6c32ebffdd178034de5a3adcbe6e5dca764678458a"
+      "sha256": "6d7c1831681725d9b7d7b61983cb8e8859e95f407636a6b64ea595b77f99ba0d"
     },
     {
       "id": "shipping",
@@ -119,7 +119,7 @@
       "icon": "plane",
       "summary": "Each trip's bookings in one place, and a check that everyone's passport is good for it.",
       "description": "Add a trip with its dates, where you're going and who's going, and Nasby finds the booking confirmations, tickets and itineraries already on the NAS (from the inbox, email or scans) to keep with it. It checks each traveler's passport is valid for six months past the trip, using Family & pets if you have it or the passport documents on the NAS, and puts the trip and any passport problem in Coming up.",
-      "sha256": "729f1cc2e978da24e7bcd3e7e62866ebf8d3fbc8764cbca22b5136e1acb69640"
+      "sha256": "af14654cde746dac45d86c28a08faab827bf0d0d938fcc74370f3eed13822001"
     },
     {
       "id": "vehicles",
@@ -127,7 +127,7 @@
       "icon": "car",
       "summary": "Each car's registration, insurance, service log, mileage and reminders.",
       "description": "A page for each vehicle: registration, insurance and inspection dates (in Coming up), a service log you can fill from receipts Nasby finds, mileage, what you've spent by year, and reminders like an oil change every 5,000 miles or 6 months.",
-      "sha256": "42794057fc4a2b5042d630ce733c731a25fd8dccac4612c6de8fcafbff3e0157"
+      "sha256": "e06065efbc32ca92cd9d9a8099c1a0f77a55e12ec4ae6edac519603b70d7c53f"
     }
   ]
 }

@@ -139,7 +139,7 @@ function make(v: Viewing, asked: Set<string>) {
   const nasPath = (s: Shot) => s.home === "nas" ? s.path : null;
   function actionsFor(s: Shot, row: boolean) {
     const path = nasPath(s), heart = markable(s) ? button("fav", "heart", s.favorite ? "Not a favorite" : "Favorite", s.favorite ? "faved" : "") : "";
-    return heart + (path && can("share", path) ? button("share", "link", "Share") : "") + button("info", "info", "Details", showInfo ? "on" : "")
+    return heart + (path && can("share", path) ? button("share", "link", "Share a link…") : "") + button("info", "info", "Details", showInfo ? "on" : "")
       + (row && path && can("delete", path) ? button("trash", "trash", "Move to Trash") : "") + button("more", "more", "More");
   }
 
@@ -384,7 +384,7 @@ function make(v: Viewing, asked: Set<string>) {
     const items: [string, string, string, boolean][] = [
       ["slides", "play", "Slideshow", true], ["download", "download", "Download", s.home === "nas" && !!file], ["album", "album", "Add to album", !!path],
       ["cover", "photo", "Use as cover", !!s.album?.mine && !s.open], ["move", "folder", "Move to…", edit],
-      ["archive", s.archived ? "unarchive" : "archive", s.archived ? "Put back in Photos" : "Archive", markable(s)], ["rename", "pen", "Rename", edit],
+      ["archive", s.archived ? "unarchive" : "archive", s.archived ? "Put back in Photos" : "Archive", markable(s)], ["rename", "pen", "Rename…", edit],
       ["sensitive", "eye", s.sensitive ? "Not sensitive" : "Mark as sensitive", edit && !s.open && !(s.sensitive && how === "hide")],
       ["trash", "trash", "Move to Trash", !isPhone() && !!path && can("delete", path)],
     ];

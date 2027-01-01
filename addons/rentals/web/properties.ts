@@ -38,8 +38,8 @@ export function propFormHTML(p: Partial<Property> = {}) {
     <div class="field"><label>Folders its documents are in (comma separated)</label><input name="folders" list="folderlist" value="${esc((p.folders || []).join(", "))}" placeholder="Properties/Gastonia"></div>
     <div class="field"><label>Words its documents mention, from anywhere on the NAS (comma separated)</label><input name="keywords" value="${esc((p.keywords || []).join(", "))}" placeholder="412 Oak St, Unit B">
       <div class="small muted" style="margin-top:4px">Leave it empty and the street part of the address is used.</div></div>
-    <div class="row"><button class="primary" type="submit">${p.id ? "Save" : "Add property"}</button><button type="button" data-act="propCancel">Cancel</button>
-      ${p.id ? `<button type="button" class="ghost right" data-act="propDel" data-id="${p.id}">Delete property</button>` : ""}</div></form>`;
+    <div class="row">${p.id ? `<button type="button" class="ghost" data-act="propDel" data-id="${p.id}">Delete</button>` : ""}
+      <span class="right row"><button type="button" data-act="propCancel">Cancel</button><button class="primary" type="submit">${p.id ? "Save" : "Add property"}</button></span></div></form>`;
 }
 
 document.addEventListener("submit", e => {

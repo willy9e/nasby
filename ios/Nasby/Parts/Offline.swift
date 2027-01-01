@@ -496,7 +496,7 @@ struct OfflineView: View {
             if list.isEmpty {
                 Section {
                     EmptyNote(icon: "arrow.down.circle", title: "Nothing kept on this \(ThisDevice.name)",
-                              text: "Open a file and turn on Keep on this \(ThisDevice.name) to have it with no connection.") {
+                              text: "Open a file and turn on Keep offline to have it with no connection.") {
                         Button("Look through your files") { router?.push(Page.files.route) }.buttonStyle(.quiet)
                     }
                 }
@@ -518,7 +518,7 @@ struct OfflineView: View {
             }
             if !offline.others.isEmpty { others }
         }
-        .navigationTitle("On this \(ThisDevice.name)")
+        .navigationTitle("Offline")
         .pulledDown { await offline.refresh(for: session).value }
     }
 
@@ -526,7 +526,7 @@ struct OfflineView: View {
         let some = offline.others, size = Words.size(some.reduce(0) { $0 + ($1.size ?? 0) }) ?? ""
         return Section {
             AskingButton(question: "Remove the files other accounts keep here?",
-                         detail: "They stay on the NAS. Whoever kept them has to turn on Keep on this \(ThisDevice.name) again to have them here.",
+                         detail: "They stay on the NAS. Whoever kept them has to turn on Keep offline again to have them here.",
                          yes: "Remove", role: .destructive) { offline.removeOthers() } label: {
                 SettingsLabel(title: "Remove their files", icon: "trash")
             }

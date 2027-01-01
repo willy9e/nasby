@@ -42,7 +42,7 @@ export async function viewMusic(params: Params) {
     view().innerHTML = `${head("")}<a class="small" href="#/music?tab=playlists">‹ Playlists</a>
       <div class="mualbum">${coverHTML(t[0] && t[0].id, "big")}<div><div class="muted small">Playlist</div><h2 style="margin:4px 0">${esc(pl.name)}</h2>
         <div class="muted">${t.length} song${t.length === 1 ? "" : "s"}</div>
-        <div class="row wrap" style="margin-top:14px">${playBtns(t.length)}${canAll("organize") ? `<button class="sm" data-act="plRename">Rename</button><button class="sm" data-act="plDelete">Delete playlist</button>` : ""}</div></div></div>
+        <div class="row wrap" style="margin-top:14px">${playBtns(t.length)}${canAll("organize") ? `<button class="sm" data-act="plRename">Rename…</button><button class="sm" data-act="plDelete">Delete playlist</button>` : ""}</div></div></div>
       ${t.length ? tracksHTML(t, true, true) : emptyHTML("music", "This playlist is empty", canAll("organize") ? "Add songs with the + next to any song." : "")}`;
     return;
   }

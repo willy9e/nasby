@@ -9,6 +9,6 @@
     "addon_business/__init__.py": "939f3e9a806a54a624097e0ff190cfa2ed365b5a34d0674bfa8bace72d28d1f4",
     "addon_business/business.py": "03290c7517c29306115f8dc01597b597c09507810c0d334327318b4e13dc689e",
     "addon_business/schema.sql": "7909dc846947ce73b16839f40ab69fcc1c7dbc3b8b01a7d4f7af17246dcfa024",
-    "web.js": "732138742f20bf14eaede40af5be2ab985a1d21b8216ea30d9bac6cff2f4b815"
+    "web.js": "d4cf0716aaa0926c887d49224ff428b19512f1dffcb6799f6c4aaeb4b8232ebc"
   }
 }

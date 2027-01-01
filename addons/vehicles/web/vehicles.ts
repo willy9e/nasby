@@ -38,8 +38,8 @@ function formHTML(v: Partial<Vehicle> = {}) {
     <div class="grid2">${f("name", "Name", "text", "Family SUV")}${f("year", "Year", "number", "2022")}${f("make", "Make", "text", "Toyota")}${f("model", "Model", "text", "RAV4")}
       ${f("plate", "Plate")}${f("vin", "VIN")}${f("mileage", "Mileage now", "number")}${f("keywords", "Other words its papers use (comma separated)")}
       ${f("reg_expires", "Registration ends", "date")}${f("insurance_expires", "Insurance ends", "date")}${f("inspection_expires", "Inspection due", "date")}</div>
-    <div class="row"><button class="primary" type="submit">${v.id ? "Save" : "Add vehicle"}</button><button type="button" data-act="vhCancel">Cancel</button>
-      ${v.id ? `<button type="button" class="ghost right" data-act="vhDel" data-id="${v.id}">Delete vehicle</button>` : ""}</div></form>`;
+    <div class="row">${v.id ? `<button type="button" class="ghost" data-act="vhDel" data-id="${v.id}">Delete</button>` : ""}
+      <span class="right row"><button type="button" data-act="vhCancel">Cancel</button><button class="primary" type="submit">${v.id ? "Save" : "Add vehicle"}</button></span></div></form>`;
 }
 
 document.addEventListener("submit", e => {
@@ -64,13 +64,13 @@ export async function viewVehicle(id: number) {
       <div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Reminders</h3>${can ? `<button class="sm" data-act="vhRemNew">${icon("plus")} Add</button>` : ""}</div>
         ${p.reminders.map(r => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(r.what)}</b> <span class="muted small">every ${[r.every_miles && `${r.every_miles.toLocaleString()} mi`, r.every_months && `${r.every_months} months`].filter(Boolean).join(" or ")}</span>
           <div class="small muted">${r.last_on ? `Last ${d(r.last_on)}${r.last_miles != null ? ` at ${mi(r.last_miles)}` : ""}` : "Not in the log yet"}${r.due_on ? ` · next by ${d(r.due_on)}` : ""}${r.miles_left != null ? ` · ${r.miles_left > 0 ? `${r.miles_left.toLocaleString()} mi to go` : "miles reached"}` : ""}</div></div>
-          ${r.overdue ? `<span class="chip due over">due</span>` : ""}${can ? `<a href="javascript:void 0" class="small" data-act="vhRemDel" data-id="${r.id}" aria-label="Remove">✕</a>` : ""}</div>`).join("") || `<p class="small muted">None yet.</p>`}
+          ${r.overdue ? `<span class="chip due over">due</span>` : ""}${can ? `<a href="javascript:void 0" class="small" data-act="vhRemDel" data-id="${r.id}">Delete</a>` : ""}</div>`).join("") || `<p class="small muted">None yet.</p>`}
         <div id="vhremform"></div></div></div>
     <div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Service log</h3>${can ? `<button class="sm" data-act="vhFind">Find receipts</button><button class="sm primary" data-act="vhSvcNew">${icon("plus")} Add</button>` : ""}</div>
       <div id="vhsvcform"></div><div id="vhfound"></div>
       ${p.service.length ? `<div class="tablewrap"><table class="small" style="margin-top:8px"><tr class="muted"><td>Date</td><td>What</td><td class="num">Miles</td><td>Where</td><td class="num">Cost</td><td></td></tr>
         ${p.service.map(s => `<tr><td>${d(s.done_on)}</td><td>${esc(s.what)}${s.item_id ? ` <a href="javascript:void 0" data-act="open" data-id="${s.item_id}">receipt</a>` : ""}</td><td class="num">${s.mileage != null ? s.mileage.toLocaleString() : ""}</td><td>${esc(s.shop)}</td><td class="num">${s.cost != null ? money(s.cost) : ""}</td>
-          <td>${can ? `<a href="javascript:void 0" class="small" data-act="vhSvcDel" data-id="${s.id}" aria-label="Delete">✕</a>` : ""}</td></tr>`).join("")}</table></div>
+          <td>${can ? `<a href="javascript:void 0" class="small" data-act="vhSvcDel" data-id="${s.id}">Delete</a>` : ""}</td></tr>`).join("")}</table></div>
         <div class="small muted" style="margin-top:6px">${p.by_year.map(y => `${y.year}: <b>${money(y.total)}</b>`).join(" · ")}</div>` : `<p class="small muted">Nothing logged yet. “Find receipts” looks for receipts that mention this vehicle.</p>`}</div>
     ${p.documents.length ? `<h3>Documents that mention it</h3><div class="list">${p.documents.slice(0, 30).map(x => `<div class="it" data-act="open" data-id="${x.id}"><div class="grow"><div class="name">${esc(x.title || x.name)}</div><div class="path">${[x.doc_date && d(x.doc_date), x.correspondent, x.amount != null && money(x.amount)].filter(Boolean).map(String).map(esc).join(" · ")}</div></div></div>`).join("")}</div>` : ""}`;
   if (typing?.firstChild) $("#vhsvcform").replaceWith(typing);
@@ -90,7 +90,7 @@ export const actions = {
   vhDel: el => guard(async () => { if (!confirm("Delete this vehicle and its log? Its documents stay where they are.")) return; const here = sameAddress(); await api(`/api/vehicles/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("vehicles"); else $maybe(`.propgrid [href="#/vehicles/${el.dataset.id}"]`)?.remove(); }),
   vhSvcNew: () => { $("#vhsvcform").innerHTML = `<div style="margin-top:10px"><div class="grid2"><div class="field"><label>Date</label><input id="svDay" type="date" value="${localDay()}"></div><div class="field"><label>What was done</label><input id="svWhat" placeholder="Oil change"></div>
       <div class="field"><label>Miles</label><input id="svMiles" type="number"></div><div class="field"><label>Cost</label><input id="svCost" inputmode="decimal"></div><div class="field"><label>Where</label><input id="svShop"></div></div>
-      <div class="row"><button class="primary sm" data-act="vhSvcSave">Save</button><button class="sm" data-act="vhSvcCancel">Cancel</button></div></div>`; },
+      <div class="row"><button class="sm" data-act="vhSvcCancel">Cancel</button><button class="primary sm" data-act="vhSvcSave">Save</button></div></div>`; },
   vhSvcCancel: () => { $("#vhsvcform").innerHTML = ""; },
   vhSvcSave: () => guard(async () => { if (!V.page) return; const here = sameAddress(), form = $("#vhsvcform").firstElementChild; await api(`/api/vehicles/${V.page.vehicle.id}/service`, { method: "POST", body: { done_on: val("svDay"), what: val("svWhat"), mileage: val("svMiles"), cost: val("svCost"), shop: val("svShop") } }); toast("Logged"); form?.remove(); if (here()) reload(); }),
   vhSvcDel: el => guard(async () => { if (!confirm("Delete this entry?")) return; const here = sameAddress(); await api(`/api/vehicle-service/${el.dataset.id}`, { method: "DELETE" }); if (here()) reload(); }),
