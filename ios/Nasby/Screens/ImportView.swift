@@ -5,6 +5,8 @@ import SwiftUI
 /// and how the import is going or went. The work is the NAS's own: it carries on when this page is
 /// left, or the app is. For whoever runs Nasby: the NAS takes an import from no one else.
 struct ImportView: View {
+    /// On the Import page beside Immich, which has the title and the choice.
+    var isOneOfTwo = false
     @Environment(Session.self) private var session
     @State private var state: Loaded<Insight.ImportState> = .waiting
     /// The exports the last import was given, or the one that's running.
@@ -44,7 +46,7 @@ struct ImportView: View {
             .scrollDismissesKeyboard(.interactively)
             .pulledDown { await load() }
         }
-        .navigationTitle("Import from Google or iCloud")
+        .navigationTitle(isOneOfTwo ? "Import" : "Import from Google or iCloud")
         .navigationBarTitleDisplayMode(.inline)
         .problem($problem)
         .bareSheet(isPresented: $picking) {
