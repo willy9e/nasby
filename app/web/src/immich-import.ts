@@ -1,6 +1,6 @@
 // Import from Immich: the other tab of the Import page (import.ts). One of Immich's keys is one person, and their library
 // goes to one account here: first it's counted, which changes nothing, then it's copied (immich_import.py).
-import type { ImmichImport, ImmichStatus, ImmichUnsure } from "./api-types";
+import type { ImmichCounts, ImmichImport, ImmichStatus, ImmichUnsure } from "./api-types";
 import type { Actions } from "./types";
 import { $, $$, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtTime, localDay, within } from "./dom";
 import { parseHash } from "./router";
