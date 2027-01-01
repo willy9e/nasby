@@ -33,7 +33,7 @@ function tripForm(t: Partial<Trip> = {}) {
     <div class="field"><label>Who's going (comma separated)</label><input id="ttWho" value="${esc((t.travelers ?? []).join(", "))}"></div>
     <div class="field"><label>Passports</label><select id="ttAbroad"><option value="1" ${t.abroad !== false ? "selected" : ""}>Needed (abroad)</option><option value="" ${t.abroad === false ? "selected" : ""}>Not needed</option></select></div></div>
     <div class="field"><label>Notes</label><textarea id="ttNotes" rows="2">${esc(t.notes ?? "")}</textarea></div>
-    <div class="row"><button class="primary sm" data-act="trSave" data-id="${t.id ?? ""}">Save</button><button class="sm" data-act="trCancel">Cancel</button>${t.id ? `<button class="sm ghost right" data-act="trDel" data-id="${t.id}">Delete the trip</button>` : ""}</div></div>`;
+    <div class="row">${t.id ? `<button class="sm ghost" data-act="trDel" data-id="${t.id}">Delete</button>` : ""}<span class="right row"><button class="sm" data-act="trCancel">Cancel</button><button class="primary sm" data-act="trSave" data-id="${t.id ?? ""}">Save</button></span></div></div>`;
 }
 
 const PP: Record<string, [string, string]> = { ok: ["Good", ""], short: ["Ends too soon", "due over"], expired: ["Expired", "due over"], unknown: ["Not found", "due soon"] };
@@ -59,7 +59,7 @@ export async function viewTrip(id: number) {
     ${p.groups.map(g => `<h3>${esc(g.label)}</h3><div class="list">${g.bookings.map(b => `<div class="it"><div class="grow"><div class="name">${b.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${b.item_id}">${esc(b.title)}</a>` : esc(b.title)}</div>
         <div class="path">${[d(b.on_date), b.confirmation && `confirmation ${b.confirmation}`, b.notes].filter(Boolean).map(x => esc(x)).join(" · ")}</div></div>
         ${can ? `<select class="sm" data-act="trKind" data-id="${b.id}" aria-label="Kind">${p.kinds.map(k => `<option value="${k.kind}" ${k.kind === b.kind ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select>
-        <a href="javascript:void 0" data-act="trBkDel" data-id="${b.id}" aria-label="Remove">✕</a>` : ""}</div>`).join("")}</div>`).join("") || `<p class="muted">No bookings yet.</p>`}
+        <a href="javascript:void 0" data-act="trBkDel" data-id="${b.id}">Delete</a>` : ""}</div>`).join("")}</div>`).join("") || `<p class="muted">No bookings yet.</p>`}
     ${can ? `<div style="margin-top:16px"><div class="row"><button class="sm primary" data-act="trFind">Find its bookings</button><button class="sm" data-act="trBkNew">${icon("plus")} Add one by hand</button></div><div id="trbkform"></div><div id="trfound"></div></div>` : ""}`;
 }
 
@@ -100,7 +100,7 @@ export const actions = {
   trBkCancel: () => { $("#trbkform").innerHTML = ""; },
   trBkNew: () => { if (!T.page) return; $("#trbkform").innerHTML = `<div class="grid2" style="margin-top:10px"><div class="field"><label>What</label><input id="tbTitle" placeholder="Flight to Lisbon"></div>
       <div class="field"><label>Kind</label><select id="tbKind">${T.page.kinds.map(k => `<option value="${k.kind}">${esc(k.label)}</option>`).join("")}</select></div>
-      <div class="field"><label>Date</label><input id="tbDate" type="date"></div><div class="field"><label>Confirmation number</label><input id="tbConf"></div></div><div class="row"><button class="primary sm" data-act="trBkSave">Add</button><button class="sm" data-act="trBkCancel">Cancel</button></div>`; },
+      <div class="field"><label>Date</label><input id="tbDate" type="date"></div><div class="field"><label>Confirmation number</label><input id="tbConf"></div></div><div class="row"><button class="sm" data-act="trBkCancel">Cancel</button><button class="primary sm" data-act="trBkSave">Add</button></div>`; },
   trBkSave: () => guard(async () => { if (!T.page) return; const here = sameAddress(); await api(`/api/trips/${T.page.trip.id}/bookings`, { method: "POST", body: { title: v("tbTitle"), kind: v("tbKind"), on_date: v("tbDate") || null, confirmation: v("tbConf") } }); if (here()) reload(); }),
   trBkDel: el => guard(async () => { const here = sameAddress(); await api(`/api/trip-bookings/${el.dataset.id}`, { method: "DELETE" }); if (here()) reload(); }),
 } satisfies Actions;

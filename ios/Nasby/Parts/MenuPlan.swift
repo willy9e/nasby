@@ -305,13 +305,7 @@ enum WebMenu {
         return MenuPlan.usual(added: added.map(\.route)).compactMap { name in titles[name].map { Options.Choice(name, $0) } }
     }
 
-    static func title(of page: Page) -> String {
-        switch page {
-        case .offline: "Offline"
-        case .activity: "What changed"
-        default: page.title
-        }
-    }
+    static func title(of page: Page) -> String { page.title }
 
     /// The title of what goes by a name there, also when the account doesn't have it.
     static func title(named name: String) -> String { Page.allCases.first { $0.webName == name }.map(title(of:)) ?? name.capitalized }

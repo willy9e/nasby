@@ -12,7 +12,7 @@ export const RV_BY: Record<string, string> = { to: "Where they'd go", from: "Whe
 export const rvKeyLabel = (k: string | null) => k === "" ? (S.rv.by === "category" ? "(no category)" : "(top folder)") : k;
 
 // Review has two tabs: what's waiting, and what was decided (with Undo)
-export const rvTabs = (tab: string, n: number | null) => `<div class="tabs rvtabs"><a href="javascript:void 0" data-act="rvTab" data-v="queue" class="${tab === "queue" ? "on" : ""}">Waiting${n != null ? ` <span class="badge">${n.toLocaleString()}</span>` : ""}</a><a href="javascript:void 0" data-act="rvTab" data-v="history" class="${tab === "history" ? "on" : ""}">History</a></div>`;
+export const rvTabs = (tab: string, n: number | null) => `<div class="tabs rvtabs"><a href="javascript:void 0" data-act="rvTab" data-v="queue" class="${tab === "queue" ? "on" : ""}">Waiting${n != null ? ` <span class="badge">${n.toLocaleString()}</span>` : ""}</a><a href="javascript:void 0" data-act="rvTab" data-v="history" class="${tab === "history" ? "on" : ""}">Decisions</a></div>`;
 
 export const RV_STATUS: Record<string, string> = { approved: "Approved", rejected: "Rejected", failed: "Failed" };
 
@@ -41,7 +41,7 @@ export async function viewReviewHistory() {
   const undoable = h.rows.filter(r => r.can_undo), filtered = h.status || h.q;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Review</h2></div>${rvTabs("history", S.pending)}
     <div class="toolbar"><label class="small">Show <select data-act="rvhStatus">${[["", `All (${all.toLocaleString()})`], ["approved", `Approved (${(c.approved || 0).toLocaleString()})`], ["rejected", `Rejected (${(c.rejected || 0).toLocaleString()})`], ["failed", `Failed (${(c.failed || 0).toLocaleString()})`]].map(([v, l]) => `<option value="${v}" ${v === h.status ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <input type="search" class="rvhq" data-act="rvhQ" placeholder="Filter by folder or name" value="${esc(h.q || "")}" maxlength="300" aria-label="Filter History by folder or name">
+      <input type="search" class="rvhq" data-act="rvhQ" placeholder="Filter by folder or name" value="${esc(h.q || "")}" maxlength="300" aria-label="Filter decisions by folder or name">
       <span class="muted small">Undo an approval to move the file back; undo a rejection to see the suggestion again.</span></div>
     ${undoable.length ? `<div class="rvbulk"><label class="small"><input type="checkbox" data-act="rvhAll" ${sel.size && undoable.every(r => sel.has(r.id)) ? "checked" : ""}> Select all shown</label>
       <button class="sm" data-act="rvhUndoSel" ${sel.size ? "" : "disabled"}>Undo selected${sel.size ? ` (${sel.size.toLocaleString()})` : ""}</button>

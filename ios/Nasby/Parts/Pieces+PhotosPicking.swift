@@ -862,7 +862,7 @@ private struct ShotBar: View {
             .accessibilityIdentifier("photosBulkShare")
             // With five on the bar already, it's in the menu
             if page.files, !(page.takesOut && hasMore), !hearts {
-                FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") { keep(chosen) }
+                FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep offline") { keep(chosen) }
                     .disabled(!can.files)
                     .accessibilityIdentifier("photosBulkKeep")
             }
@@ -915,7 +915,7 @@ private struct ShotBar: View {
                 Button("Take out of the album", systemImage: "minus.circle") { deeds.takeOut(chosen, of: album, with: session, tell) }
             }
             if page.takesOut || hearts, can.files {
-                Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") { keep(chosen) }
+                Button("Keep offline", systemImage: "arrow.down.circle") { keep(chosen) }
             }
             if markable {
                 Button(archived ? "Put back in Photos" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
@@ -1014,7 +1014,7 @@ struct ShotMenu: View {
             if can.files, let file = shot.file {
                 Button("Add to album", systemImage: "rectangle.stack.badge.plus") { deeds.asking = .init(what: .album, shots: [shot]) }
                 if !Offline.shared.has(file.id) {
-                    Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") {
+                    Button("Keep offline", systemImage: "arrow.down.circle") {
                         deeds.keep([shot], with: session)
                         // The strip that says how it goes is on the page under the viewer
                         if select == nil { deeds.said = Said("Keeping a copy on this \(ThisDevice.name)…") }
@@ -1047,7 +1047,7 @@ struct ShotMenu: View {
         }
         if can.organizes || can.deletes {
             Section {
-                if can.organizes { Button("Move", systemImage: "folder") { deeds.asking = .init(what: .move, shots: [shot]) } }
+                if can.organizes { Button("Move to…", systemImage: "folder") { deeds.asking = .init(what: .move, shots: [shot]) } }
                 if can.deletes { Button("Move to Trash", systemImage: "trash", role: .destructive, action: askTrash).tint(.red) }
             }
         }

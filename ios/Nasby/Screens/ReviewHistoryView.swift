@@ -77,7 +77,7 @@ struct ReviewHistoryView: View {
             .pulledDown { await load() }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .pageBar("History", search: BarSearch(text: $typed, prompt: "Folder or name", submit: look), isOff: picks.isOn) {
+        .pageBar("Decisions", search: BarSearch(text: $typed, prompt: "Folder or name", submit: look), isOff: picks.isOn) {
             if let counts { choice(counts) }
         }
         .onChange(of: typed) { if typed.isEmpty { look() } }
@@ -92,7 +92,7 @@ struct ReviewHistoryView: View {
         }
         .problem($problem)
         .said($said)
-        .picking($picks, from: free.map(\.id), title: "History", id: "reviewHistory") { bar }
+        .picking($picks, from: free.map(\.id), title: "Decisions", id: "reviewHistory") { bar }
         .follows(underway, by: "\(query)", problem: $problem, load: load)
     }
 

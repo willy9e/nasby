@@ -17,7 +17,7 @@ export async function viewBinder() {
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Emergency binder</h2>
       <span class="right row"><a class="btn sm" href="/api/binder/print" target="_blank" rel="noopener">${icon("download")} Print</a><button class="sm primary" data-act="bdSave">Save to the NAS</button></span></div>
     <p class="muted small">What someone you trust would need if something happened to you. For accounts, say where the sign-in is kept (a password manager, the safe), never the password: the binder is printed and shared.
-      ${d.saved ? `Last saved into the <a href="#/browse/Emergency%20binder">Emergency binder</a> folder on ${day(d.saved)}. <a href="javascript:void 0" data-act="shareFolder" data-path="Emergency binder">Share that folder</a>.` : "Save to the NAS writes it, with copies of its documents, into an Emergency binder folder you can share with a share link."}</p>
+      ${d.saved ? `Last saved into the <a href="#/browse/Emergency%20binder">Emergency binder</a> folder on ${day(d.saved)}. <a href="javascript:void 0" data-act="shareFolder" data-path="Emergency binder">Share a link to that folder</a>.` : "Save to the NAS writes it, with copies of its documents, into an Emergency binder folder you can share with a share link."}</p>
     ${!filled ? `<div class="card small">Start with <b>Who to call</b> and <b>Where things are</b>: those help most in the first days.</div>` : ""}
     ${d.sections.map(s => `<div class="card"><div class="row"><b class="grow">${esc(s.label)}</b><button class="sm" data-act="bdNew" data-sec="${s.key}">${icon("plus")} Add</button></div>
       ${s.hint ? `<div class="small muted">${esc(s.hint)}</div>` : ""}<div id="bdform-${s.key}"></div>
@@ -37,7 +37,7 @@ function form(sec: string, e: Partial<Entry> = {}) {
     <div class="field"><label>Details</label><textarea id="bdBody" rows="3" placeholder="${sec === "accounts" ? "Sign-in is in 1Password under Family. Statements go to my email." : ""}">${esc(e.body ?? "")}</textarea></div>
     <div class="field"><label>Document</label><div id="bdDoc" class="small">${e.item_id ? `${esc(e.file_title || e.file_name || "linked")} <a href="javascript:void 0" data-act="bdUnlink">✕</a>` : '<span class="muted">None</span>'}</div>
       <div class="row" style="margin-top:6px"><input id="bdFind" placeholder="Search for a document to link"><button class="sm" data-act="bdFindGo">Find</button></div><div id="bdHits" class="list small"></div></div>
-    <div class="row"><button class="primary sm" data-act="bdSaveEntry" data-id="${e.id ?? ""}">Save</button><button class="sm" data-act="bdCancel">Cancel</button>${e.id ? `<button class="sm ghost right" data-act="bdDel" data-id="${e.id}">Delete</button>` : ""}</div></div>`;
+    <div class="row">${e.id ? `<button class="sm ghost" data-act="bdDel" data-id="${e.id}">Delete</button>` : ""}<span class="right row"><button class="sm" data-act="bdCancel">Cancel</button><button class="primary sm" data-act="bdSaveEntry" data-id="${e.id ?? ""}">Save</button></span></div></div>`;
 }
 
 const clearForms = () => document.querySelectorAll("[id^=bdform-]").forEach(x => { x.innerHTML = ""; });

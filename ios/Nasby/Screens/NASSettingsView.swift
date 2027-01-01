@@ -772,7 +772,7 @@ struct SettingHit: Identifiable {
                 for web in group.web { add(web, path: group.title, rank: 1) }
             }
         }
-        add("addons", "Add-ons", "puzzlepiece.extension", in: "Add-ons", .addons)
+        add("addons", "Manage add-ons", "puzzlepiece.extension", in: "Add-ons", .addons)
         return out
     }
 
@@ -896,7 +896,7 @@ struct NASSettingsView: View {
         Section {
             // On the web, Add-ons is a page of its own in the menu.
             PageLink { AddonsView() } label: {
-                SettingGroupLabel(title: "Add-ons", icon: "puzzlepiece.extension", note: "Extra pages, like rentals or taxes.")
+                SettingGroupLabel(title: "Manage add-ons", icon: "puzzlepiece.extension", note: "Extra pages, like rentals or taxes.")
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
@@ -1357,7 +1357,7 @@ struct SettingsForm: View {
                           text: "Nasby reads common bills, receipts and statements by rules. For summaries, messy scans, better filing and Ask, add the AI add-on: it runs on this NAS or on another computer.")
         }
         Section {
-            PageLink { AddonsView() } label: { SettingsLabel(title: "Add-ons", icon: "puzzlepiece.extension", detail: "Add it there. Its settings are here once it's on.") }
+            PageLink { AddonsView() } label: { SettingsLabel(title: "Manage add-ons", icon: "puzzlepiece.extension", detail: "Add it there. Its settings are here once it's on.") }
         }
     }
 

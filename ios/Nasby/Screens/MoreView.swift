@@ -97,11 +97,11 @@ enum Page: String, Hashable, CaseIterable, Identifiable, Sendable {
         case .review: "Review"
         case .due: "Coming up"
         case .albums: "Albums"
-        case .offline: "On this \(ThisDevice.name)"
+        case .offline: "Offline"
         case .trash: "Trash"
         case .tasks: "Tasks"
         case .status: "Status"
-        case .activity: "Activity"
+        case .activity: "What changed"
         case .settings: "Settings"
         case .menu: "Menu"
         case .rules: "Rules"
@@ -339,9 +339,10 @@ struct ActivityView: View {
         .pulledDown { await load() }
         .catchesUp(load)
         .background(Theme.bg.ignoresSafeArea())
-        .navigationTitle("Activity")
+        // Opened for the log, it's the page that NAS settings, Security calls Activity
+        .navigationTitle(isLog ? "Activity" : "What changed")
         .pageBar(search: pane == .log ? BarSearch(text: $typed, prompt: "File, address or browser") { words = typed.trimmingCharacters(in: .whitespaces) } : nil) {
-            BarTabs(tabs: Pane.allCases, tab: chosen, name: "Activity", fits: $barHasTabs) { $0.title }.accessibilityIdentifier("activityPane")
+            BarTabs(tabs: Pane.allCases, tab: chosen, name: isLog ? "Activity" : "What changed", fits: $barHasTabs) { $0.title }.accessibilityIdentifier("activityPane")
         }
         // Emptied, by the cross or by hand, it filters nothing any more
         .onChange(of: typed) { if typed.isEmpty { words = "" } }

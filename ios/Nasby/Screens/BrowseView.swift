@@ -427,8 +427,8 @@ struct BrowseView: View {
                 Section {
                     Button("Search here", systemImage: "magnifyingglass") { router.push(.search(SearchQuery(folder: path, sort: .newest))) }
                     // The top of the NAS can't be shared
-                    if can.gives { Button("Share folder", systemImage: "person.badge.plus") { sharing = .accounts(path) } }
-                    if asksHere { Button("Ask", systemImage: "sparkles") { router.push(.ask(folder: path)) } }
+                    if can.gives { Button("Share with people…", systemImage: "person.badge.plus") { sharing = .accounts(path) } }
+                    if asksHere { Button("Ask about it", systemImage: "sparkles") { router.push(.ask(folder: path)) } }
                     if can.links { Button("Share a link…", systemImage: "link") { sharing = .link(path) } }
                     if can.gets { Button("Get files…", systemImage: "tray.and.arrow.down") { sharing = .drop(path) } }
                 }
@@ -452,7 +452,7 @@ struct BrowseView: View {
             }
             FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") { ask(.album) }
                 .accessibilityIdentifier("browseBulkAlbum")
-            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep on this \(ThisDevice.name)") {
+            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep offline") {
                 FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
                 stopSelecting()
             }
@@ -820,10 +820,10 @@ struct BrowseView: View {
     @ViewBuilder
     private func folderMenu(_ folder: BrowseFolder, at full: String) -> some View {
         let can = powers(of: folder)
-        if can.renames { Button("Rename", systemImage: "pencil") { newName = folder.name; naming = .folder(folder.name) } }
+        if can.renames { Button("Rename…", systemImage: "pencil") { newName = folder.name; naming = .folder(folder.name) } }
         // At the top too, as on the web: a drive of its own stays where it is, and the NAS says so
-        if can.moves { Button("Move", systemImage: "folder") { moving = .folder(folder.name) } }
-        if can.gives { Button("Share folder", systemImage: "person.badge.plus") { sharing = .accounts(full) } }
+        if can.moves { Button("Move to…", systemImage: "folder") { moving = .folder(folder.name) } }
+        if can.gives { Button("Share with people…", systemImage: "person.badge.plus") { sharing = .accounts(full) } }
         if can.links { Button("Share a link…", systemImage: "link") { sharing = .link(full) } }
         if asksHere { Button("Ask about it", systemImage: "sparkles") { router.push(.ask(folder: full)) } }
         if can.locks { Button("Lock folder…", systemImage: "lock") { locking = full } }
@@ -842,8 +842,8 @@ struct BrowseView: View {
     /// What can be done to a file from its folder. VoiceOver has it among a row's actions too: there's no holding down to find.
     @ViewBuilder private func fileChanges(_ item: Item) -> some View {
         if session.may(.organize, at: [item.path]) {
-            Button("Rename", systemImage: "pencil") { newName = item.name; naming = .file(item) }
-            Button("Move", systemImage: "folder") { moving = .file(item) }
+            Button("Rename…", systemImage: "pencil") { newName = item.name; naming = .file(item) }
+            Button("Move to…", systemImage: "folder") { moving = .file(item) }
         }
         if session.mayLink(to: item.path) {
             Button("Share a link…", systemImage: "link") { sharing = .file(id: item.id, name: item.name) }

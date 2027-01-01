@@ -80,9 +80,9 @@ export async function showTimeline(o: TimelineOpts) {
       const may = !!S.cfg.photo_details && (n ? selectedPaths().every(editable) : can("organize"));
       const edits = may ? ([['data-tl="date"', "cal", "Date and time…"], ['data-tl="place"', "map", "Place…"], ['data-tl="rating"', "star", "Rating…"]] as const)
         .map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("") : "";
-      const album = button('data-act="albumAddSel"', "album", "Add to album", off), shareB = share || !n ? button('data-tl="share"', "link", "Share", off) : "";
-      const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move", move], ['data-tl="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive", marking], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
-      bar.innerHTML = `${button('data-tl="done"', "x", "Stop selecting")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${heart}${album}${shareB}
+      const album = button('data-act="albumAddSel"', "album", "Add to album", off), shareB = share || !n ? button('data-tl="share"', "link", "Share a link…", off) : "";
+      const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move to…", move], ['data-tl="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive", marking], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
+      bar.innerHTML = `${button('data-tl="done"', "x", "Done")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${heart}${album}${shareB}
         <span class="wide row">${rest.filter(r => r[3]).map(([a, i, l]) => button(a, i, l, off)).join("")}</span>
         <details class="bmore${edits ? "" : " phone"}"><summary title="More" aria-label="More">⋯</summary><span>${edits}<span class="phone tlrest">${rest.filter(r => r[3]).map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("")}</span></span></details>`;
       return;

@@ -583,7 +583,7 @@ final class FilesMoreTests: XCTestCase {
 
     // ------------------------------------------------------------ what's offered of a folder in Browse
 
-    private let whole = ["Rename", "Move", "Share folder", "Share a link\u{2026}", "Move to Trash"]
+    private let whole = ["Rename\u{2026}", "Move to\u{2026}", "Share with people\u{2026}", "Share a link\u{2026}", "Move to Trash"]
 
     /// What's in the menu of each folder that Browse lists there. One that has none isn't among them.
     private func menus(at path: String = "", for session: Session) async throws -> [[String]] {
