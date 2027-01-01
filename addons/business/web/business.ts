@@ -31,9 +31,9 @@ export async function viewBusiness(params: Params) {
         <div class="list">${L.items.map(x => `<div class="it" data-act="open" data-id="${x.id}"><div class="grow"><div class="name">${esc(x.title || x.name)}</div><div class="path">${[d(x.d), x.correspondent, money(x.amount)].filter(Boolean).map(String).map(esc).join(" · ")}</div></div></div>`).join("")}</div></details>`).join("") || `<p class="small muted">No expenses found. In Settings here, say which folders or which tag hold the business's receipts.</p>`}
       <div class="repsum"><span>Mileage: ${b.miles.toLocaleString()} miles at ${money(b.settings.rate)}</span><b>${money(b.mileage_deduction)}</b></div></div>
     <div class="grid2"><div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Mileage</h3><button class="sm" data-act="bizTripNew">${icon("plus")} Trip</button></div><div id="biztrip"></div>
-        ${b.trips.slice(0, 50).map(t => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${d(t.day)}</span><span class="grow">&nbsp;${esc(t.purpose)}${t.route ? ` <span class="muted">${esc(t.route)}</span>` : ""}</span><b>${t.miles}</b>&nbsp;mi&nbsp;<a href="javascript:void 0" data-act="bizTripDel" data-id="${t.id}">✕</a></div>`).join("") || `<p class="small muted">No trips this year.</p>`}</div>
+        ${b.trips.slice(0, 50).map(t => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span>${d(t.day)}</span><span class="grow">&nbsp;${esc(t.purpose)}${t.route ? ` <span class="muted">${esc(t.route)}</span>` : ""}</span><b>${t.miles}</b>&nbsp;mi&nbsp;<a href="javascript:void 0" data-act="bizTripDel" data-id="${t.id}">Delete</a></div>`).join("") || `<p class="small muted">No trips this year.</p>`}</div>
       <div class="card proprep"><div class="row"><h3 style="margin:0" class="grow">Clients</h3><button class="sm" data-act="bizClientNew">${icon("plus")} Client</button></div><div id="bizclient"></div>
-        ${b.clients.map(c => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(c.name)}</b><div class="muted">${c.invoices} invoice${c.invoices === 1 ? "" : "s"} · paid ${money(c.paid)}${c.owed ? ` · <b>owes ${money(c.owed)}</b>` : ""}</div></div><button class="sm ghost" data-act="bizClientEdit" data-id="${c.id}">Edit</button><button class="sm ghost" data-act="bizClientDel" data-id="${c.id}" aria-label="Remove ${esc(c.name)}">✕</button></div>`).join("") || `<p class="small muted">No clients yet.</p>`}</div></div>
+        ${b.clients.map(c => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(c.name)}</b><div class="muted">${c.invoices} invoice${c.invoices === 1 ? "" : "s"} · paid ${money(c.paid)}${c.owed ? ` · <b>owes ${money(c.owed)}</b>` : ""}</div></div><button class="sm ghost" data-act="bizClientEdit" data-id="${c.id}">Edit</button><button class="sm ghost" data-act="bizClientDel" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">Delete</button></div>`).join("") || `<p class="small muted">No clients yet.</p>`}</div></div>
     ${b.packages.all ? `<div class="card proprep row"><div class="grow"><b>Shipping</b><div class="small muted">${b.packages.all} package${b.packages.all === 1 ? "" : "s"} in ${year}: ${b.packages.sent} sent, ${b.packages.received} received</div></div><a class="btn sm" href="${hasAddon("shipping") ? `#/shipping?year=${year}` : "#/addons"}">${hasAddon("shipping") ? "See them" : "Add the Shipping add-on"}</a></div>` : ""}
     <p class="small muted">A starting point for you or your accountant, not tax advice: check each line. Mileage uses the rate in Settings; look up the IRS standard mileage rate for the year.</p>`;
   if (params.invoice_from) invoiceFrom(Number(params.invoice_from));
@@ -43,7 +43,7 @@ function invTable(rows: Business["invoices"], unpaid: boolean) {
   return `<div class="tablewrap"><table class="small"><tr class="muted"><td>Number</td><td>Client</td><td>Issued</td><td>Due</td><td class="num">Amount</td><td></td></tr>
     ${rows.map(i => `<tr><td>${i.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${i.item_id}">${esc(i.number)}</a>` : esc(i.number)}</td><td>${esc(i.client ?? "")}</td><td>${d(i.issued)}</td>
       <td>${d(i.due)}${unpaid && i.overdue ? ` <span class="chip due over">overdue</span>` : ""}</td><td class="num">${money(i.amount)}</td>
-      <td>${i.paid_on ? `<span class="muted">paid ${d(i.paid_on)}</span>` : `<button class="sm" data-act="bizPaid" data-id="${i.id}">Paid</button>`} <a href="javascript:void 0" data-act="bizInvDel" data-id="${i.id}" aria-label="Delete">✕</a></td></tr>`).join("")}</table></div>`;
+      <td>${i.paid_on ? `<span class="muted">paid ${d(i.paid_on)}</span>` : `<button class="sm" data-act="bizPaid" data-id="${i.id}">Paid</button>`} <a href="javascript:void 0" data-act="bizInvDel" data-id="${i.id}">Delete</a></td></tr>`).join("")}</table></div>`;
 }
 
 // What a button does once the NAS has answered, it does only when the page is still the open one (sameAddress, noted as the
@@ -56,13 +56,13 @@ function invForm(pre: { number?: string; amount?: number | null; issued?: string
   $("#bizinv").innerHTML = `<div class="grid2" style="margin-top:10px"><div class="field"><label>Number</label><input id="ivNum" value="${esc(pre.number || B?.next_number || "")}"></div><div class="field"><label>Client</label><select id="ivClient">${clientOpts(pre.client)}</select></div>
     <div class="field"><label>Amount</label><input id="ivAmt" inputmode="decimal" value="${pre.amount ?? ""}"></div><div class="field"><label>Issued</label><input id="ivIssued" type="date" value="${pre.issued || localDay()}"></div>
     <div class="field"><label>Due</label><input id="ivDue" type="date" value="${pre.due || ""}"></div></div>${pre.item_id ? `<input type="hidden" id="ivItem" value="${pre.item_id}"><p class="small muted">Linked to the document it came from.</p>` : ""}
-    <div class="row"><button class="primary sm" data-act="bizInvSave">Save</button><button class="sm" data-act="bizCancel" data-t="bizinv">Cancel</button></div>`;
+    <div class="row"><button class="sm" data-act="bizCancel" data-t="bizinv">Cancel</button><button class="primary sm" data-act="bizInvSave">Save</button></div>`;
 }
 
 /** A new client, or one that's there with what's known of it, to be corrected */
 function clientForm(c?: Client) {
   $("#bizclient").innerHTML = `<div class="grid2" style="margin-top:8px"><div class="field"><label>Name</label><input id="clName" value="${esc(c?.name ?? "")}"></div><div class="field"><label>Email</label><input id="clEmail" type="email" value="${esc(c?.email ?? "")}"></div></div>${c ? `<input type="hidden" id="clId" value="${c.id}">` : ""}
-    <div class="row" style="margin-bottom:8px"><button class="primary sm" data-act="bizClientSave">${c ? "Save" : "Add client"}</button><button class="sm" data-act="bizCancel" data-t="bizclient">Cancel</button></div>`;
+    <div class="row" style="margin-bottom:8px"><button class="sm" data-act="bizCancel" data-t="bizclient">Cancel</button><button class="primary sm" data-act="bizClientSave">${c ? "Save" : "Add client"}</button></div>`;
 }
 const client = (el: HTMLElement) => B?.clients.find(c => c.id === Number(el.dataset.id));
 
@@ -89,14 +89,14 @@ export const actions = {
     const c = client(el); if (!c) return;
     const kept = !c.invoices ? "" : c.invoices === 1 ? " Their invoice is kept and still counts, but no longer says who it's for."
       : ` Their ${c.invoices} invoices are kept and still count, but no longer say who they're for.`;
-    if (!confirm(`Remove ${c.name}?${kept}`)) return;
+    if (!confirm(`Delete ${c.name}?${kept}`)) return;
     const here = sameAddress(); await api(`/api/business/clients/${c.id}`, { method: "DELETE" }); if (here()) reload();
   }),
   bizSet: () => { const s = B?.settings; $("#bizform").innerHTML = `<div class="card" style="padding:16px;margin-bottom:14px"><div class="grid2"><div class="field"><label>Business name</label><input id="bsName" value="${esc(s?.name ?? "")}"></div>
       <div class="field"><label>Rate per mile</label><input id="bsRate" inputmode="decimal" value="${s?.rate ?? 0.7}"></div>
       <div class="field"><label>Folders with the business's receipts (one per line)</label><textarea id="bsFolders" rows="3">${esc((s?.folders ?? []).join("\n"))}</textarea></div>
       <div class="field"><label>Or documents tagged</label><input id="bsTag" value="${esc(s?.tag ?? "business")}"></div></div>
-      <div class="row"><button class="primary sm" data-act="bizSetSave">Save</button><button class="sm" data-act="bizCancel" data-t="bizform">Cancel</button></div></div>`; },
+      <div class="row"><button class="sm" data-act="bizCancel" data-t="bizform">Cancel</button><button class="primary sm" data-act="bizSetSave">Save</button></div></div>`; },
   bizSetSave: () => guard(async () => {
     const here = sameAddress();
     // a folder goes as it's written, a space at its end too (the NAS knows which folders there are): only empty lines are left out

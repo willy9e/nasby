@@ -110,7 +110,7 @@ function drawList(c: Open) {
       const name = baseName(f.path), folder = f.path.slice(0, f.path.length - name.length);
       return `<div class="arcrow">${add ? `<label class="arctick"><input type="checkbox" class="ck" data-i="${i}" ${c.picked.has(i) ? "checked" : ""} aria-label="Unpack ${esc(f.path)}"></label>` : ""}<button class="arcname" data-act="arcFile" data-i="${i}"${f.locked ? ` aria-label="${esc(f.path)}, needs a password"` : ""}>${folder ? `<span class="muted">${esc(folder)}</span>` : ""}${esc(name)}</button><span class="muted arcsize"${f.locked ? ' title="Needs a password"' : ""}>${f.locked ? `${icon("lock")} ` : ""}${f.size != null ? fmtBytes(f.size) : ""}</span></div>`;
     }).join("")}</div>` : ""}
-    ${add && d.count ? `<div class="arcfoot"><button data-act="arcUnpack" id="arcgo">${unpackLabel(c)}</button><div class="small muted">Goes into ${esc(dirOf(c.it.path) || "Files")}. The archive stays as it is.</div></div>` : ""}`;
+    ${add && d.count ? `<div class="arcfoot"><button data-act="arcUnpack" id="arcgo">${unpackLabel(c)}</button><div class="small muted">Goes into ${esc(dirOf(c.it.path) || "the top folder")}. The archive stays as it is.</div></div>` : ""}`;
   filterRows(c); holdUnpack(c);
 }
 

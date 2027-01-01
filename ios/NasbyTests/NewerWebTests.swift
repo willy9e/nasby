@@ -616,7 +616,7 @@ final class NewerWebTests: XCTestCase {
                            .init(label: "Properties", inFile: "1", note: "needs the Rentals add-on: not loaded"))
         }
         XCTAssertEqual(SettingsFileView.left(out: ["properties": "Rentals"]),
-                       "Settings loaded. The file's properties weren't loaded: they need the Rentals add-on. Add it in Add-ons, then load the file again.")
+                       "Settings loaded. The file's properties weren't loaded: they need the Rentals add-on. Add it in Manage add-ons, then load the file again.")
         XCTAssertNil(SettingsFileView.left(out: [:]))
     }
 

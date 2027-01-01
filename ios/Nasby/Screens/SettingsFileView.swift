@@ -434,7 +434,7 @@ struct SettingsFileView: View {
                      "review_views": "review views", "play_positions": "places in audiobooks and podcasts"]
         guard !kinds.isEmpty else { return nil }
         return (["Settings loaded."] + kinds.sorted { $0.key < $1.key }.map { kind, addon in
-            "The file's \(names[kind] ?? kind) weren't loaded: they need the \(addon) add-on. Add it in Add-ons, then load the file again."
+            "The file's \(names[kind] ?? kind) weren't loaded: they need the \(addon) add-on. Add it in Manage add-ons, then load the file again."
         }).joined(separator: " ")
     }
 

@@ -171,7 +171,7 @@ struct SmartFeaturesView: View {
             } else {
                 PageLink { AddonsView() } label: {
                     // A line of small type is too little to hit: a finger may land above or below it
-                    Text("Add-ons").font(.footnote.weight(.medium)).foregroundStyle(Theme.shared.accent)
+                    Text("Manage add-ons").font(.footnote.weight(.medium)).foregroundStyle(Theme.shared.accent)
                         .padding(.vertical, 13).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
