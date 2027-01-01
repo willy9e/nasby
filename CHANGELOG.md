@@ -6,6 +6,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
+- The server can now narrow photos and videos to a number of stars and up, a camera, a lens or a place, together with the other filters and the search, for the pages and apps to offer.
 - Put right when and where a photo or video was taken, and give it stars, for one or for many at once: a camera's clock that was an hour off is moved for all of them in one go. Your files aren't touched, all files of a photo go along, and you can undo it or go back to what the camera said.
 - Photos that carry a position show their town and country, and search finds them by town, region or country ("Lisbon"). Turn on Place names in Settings → AI → Smart features: the names are downloaded once, and no position ever leaves the NAS.
 - Give a person a birthday, and a photo's details show how old they were in it ("Emma, 7"). Mark a face that Nasby missed with “+”.
