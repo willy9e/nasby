@@ -104,7 +104,12 @@ def pass_on(conn, paths: list[str] | None = None, clips: bool = False) -> int:
     these files get it: for what has just been listed (scanner.index_one), before anything of it is read. A video among them
     only when it's short, or when the phone has said that it's a photo's (`clips`)."""
     from .livephoto import CLIP
-    from .routes.common import THESE, _belong
+    from .routes.common import THESE, _belong, _could_be_a_part
+    if paths is not None:
+        # Asked for every new file, thousands in a row: most can't be a part of a photo, and often nothing is marked at all
+        paths = [p for p in paths if _could_be_a_part(p)]
+        if not paths or not conn.execute("SELECT 1 FROM items WHERE sensitive LIMIT 1").fetchone():
+            return 0
     which = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE sensitive AND kind IN ('image', 'video')))"
     if paths is not None:
         which += f" AND {THESE}"
