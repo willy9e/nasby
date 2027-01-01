@@ -36,7 +36,7 @@ enum MacNav {
     /// The web app's menu, in its order. Add-ons' own pages come before the page they're managed on.
     private static let before = ["home", "ask", "deadlines", "review", "rules", "automations", "browse", "shared", "offline", "scan",
                                  "dupes", "similar", "cleanup", "trash", "recycle", "history", "changes",
-                                 "photos", "videos", "map", "people", "albums", "music", "library"]
+                                 "photos", "map", "people", "albums", "music", "library"]
     private static let after = ["addons", "status", "tasks", "apps", "analytics"]
     private static let mergeIcons = ["menu.merge_files": "folder", "menu.merge_photos": "photo", "menu.merge_cleanup": "dupes",
                                      "menu.merge_history": "history", "menu.merge_system": "status", "menu.merge_review": "review"]
@@ -61,7 +61,6 @@ enum MacNav {
         }
         if me?.isLimited != true {
             put("home", .home, "Home", "home", "house", .main)
-            if config?.mediaTabs != "together", listed["photos"] != nil { put("videos", .videos, "Videos", "video", "video", .library) }
         }
         if me?.maySomewhere(.add) != false { put("scan", .addon(route: "scan", title: "Scan"), "Scan", "camera", "camera", .organize) }
 

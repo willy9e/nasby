@@ -223,12 +223,18 @@ struct SearchPicking: ViewModifier {
         let chosen = chosen, me = session.config?.me
         // The buttons are the list's, and stay where they are; which of them do something is up to what's picked
         let page = FilesExtra.FilePowers.anywhere(in: files, me: me), can = FilesExtra.FilePowers(chosen, me: me)
+        let away = chosen.contains { picks.isOnItsWay($0, on: session.client) }
         return FilesExtra.SelectionBar(page: page, can: can, chosen: chosen, id: "searchBulk", trashing: $trashing, ask: ask,
                                        keep: {
                                            FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
                                            picks.stop()
                                        }, trash: { trash(chosen) }, wish: wished)
-        .disabled(chosen.isEmpty || chosen.contains { picks.isOnItsWay($0, on: session.client) })
+        .disabled(chosen.isEmpty || away)
+        #if os(macOS)
+        // The same as the file's menu and the bar: Rename opens its box, Move to Trash asks first
+        .modifier(MacFileCommands(offer: .chosen(chosen, me: me, busy: away), file: chosen.first,
+                                  rename: { renaming = chosen.first }, trash: { trashing = true }))
+        #endif
     }
 
     /// Puts up a sheet about the files that are selected now.

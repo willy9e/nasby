@@ -39,11 +39,31 @@ struct MacSidebarTests {
                            .tasks, .apps, .analytics, .status] {
             #expect(reached.contains(.page(page)), "\(page)")
         }
-        #expect(reached.contains(.videos))
         let cleanUp = try #require(rows(owner).first { $0.title == "Clean up" })
         #expect(cleanUp.subs.map(\.title) == ["Duplicates", "Similar photos", "Clean up", "Trash", "Recycle bin"])
         // Lit while any page of its own is open
         #expect(cleanUp.holds(.page(.trash)) && !cleanUp.holds(.home))
+    }
+
+    /// Videos are on the Photos page, as on the web, whichever way the NAS's owner has them.
+    @Test(arguments: ["together", "separate"]) func thereIsNoVideosRow(_ tabs: String) throws {
+        let config = try NasbyClient.decoder.decode(ServerConfig.self, from: Data(#"{"version": "0.53.0", "inbox": "Inbox", "immich": false, "addons": [], "categories": [], "thumb_exts": [], "media_tabs": "\#(tabs)", "me": {"name": "Sam", "role": "owner", "owner": true}}"#.utf8))
+        for merged in [true, false] {
+            let shown = rows(config, merged: merged)
+            #expect(shown.contains { $0.holds(.page(.photos)) })
+            #expect(!shown.contains { $0.title == "Videos" || $0.subs.contains { $0.title == "Videos" } })
+        }
+    }
+
+    /// The menu of the button at the top right: the web's rows, in its order.
+    @Test func theAccountsMenuIsTheWebs() throws {
+        func titles(_ config: ServerConfig?, _ sends: Bool) -> [String] { MacAccountRow.rows(for: config?.me, sendsToDevices: sends).map(\.title) }
+        #expect(titles(try owner(), true) == ["Settings", "Your account", "Appearance", "Sign out"])
+        let mira = try config(#"{"name": "Mira", "role": "editor", "owner": false, "folders": ["Photos"], "rights": ["add"], "level": "contributor"}"#)
+        #expect(titles(mira, true) == ["Your account", "Notifications", "Appearance", "Sign out"])
+        // A NAS that sends nothing to devices has no such page in the Mac's Settings
+        #expect(titles(mira, false) == ["Your account", "Appearance", "Sign out"])
+        #expect(titles(nil, false) == ["Settings", "Your account", "Appearance", "Sign out"])
     }
 
     @Test(arguments: [
@@ -53,7 +73,7 @@ struct MacSidebarTests {
     func somebodyKeptToFoldersGetsNoPageOfWhoeverRunsIt(_ me: String) throws {
         let config = try config(me)
         let reached = places(rows(config))
-        #expect(!reached.contains(.home) && !reached.contains(.videos))
+        #expect(!reached.contains(.home))
         for place in reached {
             guard case .page(let page) = place else { continue }
             #expect(page.isOpen(to: config.me), "\(page)")

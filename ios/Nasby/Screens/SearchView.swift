@@ -131,6 +131,14 @@ struct SearchView: View {
             .opens($made) { $0 }
             .autocorrectionDisabled()
             .onChange(of: text) { _, now in retyped(now) }
+            #if os(macOS)
+            // Typed in the field at the top of another page
+            .onChange(of: MacFind.shared.words, initial: true) { _, words in
+                guard start == nil, let words else { return }
+                MacFind.shared.words = nil
+                search(for: words, among: query ?? last)
+            }
+            #endif
             // With no list showing there's nothing to select from
             .onChange(of: query == nil) { _, none in if none { picks.stop() } }
             .task(id: Typed(text: text, suggests: suggests, most: suggestsMost)) { await suggest() }
