@@ -9,7 +9,7 @@ struct ImmichImport: Decodable, Sendable {
     var accounts: [Account]
     /// An import runs, this kind or from Google or iCloud, also somebody else's: nothing can be counted or started.
     var busy: Bool
-    /// The last count or import. Nil before the first, and where it's somebody else's.
+    /// The last count or import this account started; the owner also an Admin's while it runs. Nil where there's none.
     var status: Status?
 
     struct Account: Decodable, Sendable, Hashable, Identifiable {
@@ -40,6 +40,8 @@ struct ImmichImport: Decodable, Sendable {
         var compare = 0
         /// On the NAS in Immich's own storage, which goes when Immich does: copied all the same.
         var inImmich = 0
+        /// Of those to come, folders whose photos look like Immich's own files: copied unless the person says they're theirs.
+        var unsure: [Unsure] = []
         /// Bytes still to copy, and free on the drive they go to.
         var need: Int64 = 0, free: Int64 = 0
 
@@ -51,11 +53,27 @@ struct ImmichImport: Decodable, Sendable {
             here = c.lax(.here, 0); came = c.lax(.came, 0); gone = c.lax(.gone, 0); new = c.lax(.new, 0)
             compare = c.lax(.compare, 0); inImmich = c.lax(.inImmich, 0)
             need = c.lax(.need, 0); free = c.lax(.free, 0)
+            unsure = c.lax(.unsure, [])
         }
 
         private enum Keys: String, CodingKey {
-            case photos, videos, archived, favorites, dates, places, stars, descriptions, albums, people, tags, here, came, gone, new, compare, inImmich, need, free
+            case photos, videos, archived, favorites, dates, places, stars, descriptions, albums, people, tags, here, came, gone, new, compare, inImmich, need, free, unsure
         }
+    }
+
+    /// Photos in one folder that may be Immich's own: how many, and their bytes.
+    struct Unsure: Decodable, Sendable, Hashable {
+        var folder: String
+        var n: Int
+        var bytes: Int64
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            folder = try c.decode(String.self, forKey: .folder)
+            n = c.lax(.n, 0); bytes = c.lax(.bytes, 0)
+        }
+
+        private enum Keys: String, CodingKey { case folder, n, bytes }
     }
 
     /// Something that doesn't come over, in the NAS's words, and how many where anybody can say.
@@ -130,6 +148,10 @@ struct ImmichImport: Decodable, Sendable {
         /// Photos whose date, stars, tags and names are still to be laid in the background.
         var waitingDetails: Int, waitingFaces: Int
         var facesOff: Bool
+        /// People named in Immich whose name is on a photo here so far. Nil where an older NAS doesn't say.
+        var peopleHere: Int?
+        /// The folders of `counts.unsure` that were said to be the person's own.
+        var mine: [String] = []
         var counts: Counts?
         var leftOut: [Left]
         var missing: [Missing]
@@ -148,6 +170,8 @@ struct ImmichImport: Decodable, Sendable {
             done = c.lax(.done, 0); total = c.lax(.total, 0); bytes = c.lax(.bytes, 0); copied = c.lax(.copied, 0); found = c.lax(.found, 0)
             laid = c.lax(.laid, Laid())
             waitingDetails = c.lax(.waitingDetails, 0); waitingFaces = c.lax(.waitingFaces, 0); facesOff = c.lax(.facesOff, false)
+            peopleHere = c.lax(.peopleHere, nil)
+            mine = c.lax(.mine, [])
             counts = c.lax(.counts, nil)
             leftOut = c.lax(.leftOut, []); missing = c.lax(.missing, []); problems = c.lax(.problems, [])
             problemTotal = c.lax(.problemTotal, problems.count)
@@ -156,7 +180,7 @@ struct ImmichImport: Decodable, Sendable {
         }
 
         private enum Keys: String, CodingKey {
-            case state, reason, message, who, name, into, url, done, total, bytes, copied, found, laid, waitingDetails, waitingFaces, facesOff, counts,
+            case state, reason, message, who, name, into, url, done, total, bytes, copied, found, laid, waitingDetails, waitingFaces, facesOff, peopleHere, mine, counts,
                  leftOut, missing, problems, problemTotal, keyKept, canGoOn, at
         }
 

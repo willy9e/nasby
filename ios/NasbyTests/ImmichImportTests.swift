@@ -88,6 +88,11 @@ final class ImmichImportTests: XCTestCase {
         XCTAssertEqual(V.connection(who: "owner", status: nil, connected: nil, another: false), .typed)
         XCTAssertEqual(V.connection(who: "owner", status: nil, connected: settings, another: false), .settings(settings))
         XCTAssertEqual(V.connection(who: "owner", status: nil, connected: settings, another: true), .typed)
+        // The key in Settings is the owner's own
+        XCTAssertEqual(V.connection(who: "user:1", status: nil, connected: settings, another: false), .typed)
+        // Said as such: the NAS takes both from its Settings, whatever was typed before
+        XCTAssertEqual(ImmichForm.asks(.settings(settings), address: "http://typed", key: "Made-Up-Key", who: "owner", into: "Photos"),
+                       ["connected": true, "who": "owner", "into": "Photos"])
         XCTAssertEqual(V.connection(who: "owner", status: try status("counted"), connected: settings, another: false), .kept("http://192.168.1.20:2283"))
         // Another account's photos need another key
         XCTAssertEqual(V.connection(who: "user:1", status: try status("counted"), connected: nil, another: false), .typed)
@@ -136,19 +141,51 @@ final class ImmichImportTests: XCTestCase {
         XCTAssertNil(ImmichImportView.copying(try counts(#""new": 0, "came": 4, "free": 0"#)))
     }
 
+    func testFoldersThatLookLikeImmichsOwn() throws {
+        let counts = try NasbyClient.decoder.decode(ImmichImport.Counts.self, from: Data(#"""
+        {"new": 1300, "need": 1000, "free": 812000000000, "here": 2, "unsure": [{"folder": "Pictures/Ann", "n": 1204, "bytes": 900}, {"folder": "Old", "n": 96, "bytes": 100}]}
+        """#.utf8))
+        XCTAssertEqual(counts.unsure.map(\.folder), ["Pictures/Ann", "Old"])
+        XCTAssertTrue(try NasbyClient.decoder.decode(ImmichImport.Counts.self, from: Data(#"{"new": 1}"#.utf8)).unsure.isEmpty)
+        let one = ImmichImportView.toCopy(counts, mine: ["Pictures/Ann"])
+        XCTAssertEqual(one.new, 96)
+        XCTAssertEqual(one.need, 100)
+        XCTAssertEqual(ImmichImportView.copying(counts), "Copy them to Nasby")
+        XCTAssertEqual(ImmichImportView.copying(counts, mine: ["Pictures/Ann"]), "Copy them to Nasby")
+        XCTAssertEqual(ImmichImportView.copying(counts, mine: ["Pictures/Ann", "Old"]), "Bring over the rest")
+        XCTAssertEqual(ImmichImportView.toCopy(counts, mine: ["Pictures/Ann", "Old"]).need, 0)
+        XCTAssertEqual(ImmichForm.starting(counts, mine: []), ["mine": []])
+        XCTAssertEqual(ImmichForm.starting(try NasbyClient.decoder.decode(ImmichImport.Counts.self, from: Data(#"{"new": 1}"#.utf8)), mine: []), [:])
+        XCTAssertEqual(ImmichForm.starting(counts, mine: ["Old", "Gone since"]), ["mine": ["Old"]])
+        let lines = ImmichImportView.facts(counts, facesOff: false)
+        XCTAssertEqual(lines[0].label, "Already on this NAS")
+        XCTAssertEqual(lines[1].label, "\(1204.formatted()) photos in Pictures/Ann look like Immich's own files")
+        XCTAssertEqual(lines[1].note, "They're copied, in case they go when Immich does.")
+        XCTAssertEqual(ImmichImportView.looksImmichs(counts.unsure[0]).mine, "They're mine, don't copy them again")
+    }
+
+    func testWhatWasSaidBeforeIsShownAgain() throws {
+        XCTAssertEqual(try status("counted", #", "mine": ["Old"]"#).mine, ["Old"])
+        XCTAssertEqual(try status("counted").mine, [])
+        let main = try NasbyClient.decoder.decode(ImmichImport.Unsure.self, from: Data(#"{"folder": "", "n": 1}"#.utf8))
+        XCTAssertEqual(ImmichImportView.looksImmichs(main).label, "1 photo in the main folder looks like Immich's own file")
+    }
+
     // ---------------------------------------------------------------- the words
 
     func testTheWords() throws {
         XCTAssertEqual(ImmichImportView.title(stopped: "away"), "Immich isn't answering")
         XCTAssertEqual(ImmichImportView.title(stopped: "you"), "Paused")
+        XCTAssertEqual(ImmichImportView.title(of: try status("failed", #", "reason": "refused", "missing": [{"permission": "asset.download", "needed": true}]"#)),
+                       "The key isn't allowed everything")
         XCTAssertEqual(ImmichImportView.title(stopped: "a new one"), "Stopped")
         for reason in ["restart", "refused", "immich", "full", "drive", "folder", "account", "nasby"] {
             XCTAssertNotEqual(ImmichImportView.title(stopped: reason), "Stopped", reason)
         }
         XCTAssertEqual(ImmichImportView.here(try status("stopped")), "2 of 3 are here and checked. Nothing is lost, and Nasby goes on where it stopped.")
         XCTAssertNil(ImmichImportView.here(try status("stopped", #", "total": 0"#)))
-        XCTAssertEqual(ImmichImportView.notCome(3, listed: 3), "3 didn't come over")
-        XCTAssertEqual(ImmichImportView.notCome(70, listed: 50), "70 didn't come over (the first 50 are listed)")
+        XCTAssertEqual(ImmichImportView.notCome(3, listed: 3), "3 didn't come over, or not all of it")
+        XCTAssertEqual(ImmichImportView.notCome(70, listed: 50), "70 didn't come over, or not all of it (the first 50 are listed)")
         XCTAssertEqual(ImmichImportView.plain("http://nas.local:2283/"), "nas.local:2283")
         XCTAssertEqual(ImmichImportView.onlyReads, "Nasby only reads from Immich. Nothing there is changed or deleted.")
     }
@@ -160,9 +197,50 @@ final class ImmichImportTests: XCTestCase {
         XCTAssertEqual(ImmichImportView.facts(counts, facesOff: false).first { $0.label == "Dates, places and stars" }?.note,
                        "3 with a date, 1 with a place, 1 with stars")
         let after = ImmichImportView.after(try status("done"))
-        XCTAssertEqual(after.map(\.label), ["Already on this NAS", "Archived", "People with a name", "Dates, places, stars and tags"])
-        XCTAssertTrue(after[2].note.hasPrefix("Their names wait"))
+        XCTAssertEqual(after.map(\.label), ["Copied this time", "On the NAS already", "Archived", "People with a name", "Dates, places, stars and tags"])
+        XCTAssertEqual(after[4].note, "Still being added to 2 photos, in the background")
+        XCTAssertFalse(after.contains { "\($0)".contains("laid") })
+        XCTAssertTrue(after[3].note.hasPrefix("Their names wait"))
         XCTAssertEqual(ImmichImportView.names(waiting: 2, off: false), "The names follow as Nasby finds the faces: 2 photos to go")
+    }
+
+    func testPeopleAreCountedAgainstAll() throws {
+        let many = #", "counts": {"people": 17, "came": 0}, "faces_off": false"#
+        func line(_ more: String) throws -> ImmichImportView.Line {
+            try XCTUnwrap(ImmichImportView.after(try status("done", many + more)).first { $0.label == "People with a name" })
+        }
+        XCTAssertEqual(try line(#", "people_here": 12"#).value, "12 of 17")
+        XCTAssertEqual(try line(#", "people_here": 12"#).note, "The rest follow as Nasby finds the faces")
+        XCTAssertEqual(try line(#", "people_here": 30"#).value, "17 of 17")
+        XCTAssertEqual(try line(#", "people_here": 30"#).note, "")
+        // An older NAS says only how many there are
+        XCTAssertEqual(try line("").value, "17")
+        let unknown = try status("done", #", "counts": {"people": null}, "people_here": 3"#)
+        XCTAssertFalse(ImmichImportView.after(unknown).contains { $0.label == "People with a name" })
+    }
+
+    func testARunThatGoesOnCountsWhatCameBefore() throws {
+        let earlier = #", "counts": {"came": 10, "gone": 1}"#
+        let far = try XCTUnwrap(ImmichImportView.far(try status("running", earlier)))
+        XCTAssertEqual(far.done, 11)
+        XCTAssertEqual(far.total, 12)
+        XCTAssertEqual(ImmichImportView.here(try status("stopped", earlier)), "11 of 12 are here and checked. Nothing is lost, and Nasby goes on where it stopped.")
+        // Waiting after a restart, and while the list is read: no numbers to stand by
+        XCTAssertNil(ImmichImportView.far(try status("running", #", "message": "Waiting to go on. Immich doesn't answer yet""#)))
+        XCTAssertNil(ImmichImportView.far(try status("running", #", "total": 0, "counts": null"#)))
+        XCTAssertEqual(ImmichImportView.title(done: 3, problems: 1), "Your Immich library is here")
+        XCTAssertEqual(ImmichImportView.title(done: 0, problems: 1), "Nothing came over")
+        XCTAssertEqual(ImmichImportView.title(done: 0, problems: 0), "Nothing new in Immich")
+    }
+
+    func testStoppingSomebodyElsesIsSaidPlainly() async throws {
+        let client = nas(["POST /api/import/immich/cancel": (409, #"{"detail": "Somebody else started that import"}"#)])
+        do {
+            try await client.stopImmich()
+            XCTFail("It was refused")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Somebody else started that import")
+        }
     }
 
     // ---------------------------------------------------------------- what's asked
