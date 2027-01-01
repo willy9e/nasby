@@ -80,7 +80,7 @@ def _asked(monkeypatch):
     return seen
 
 
-# ---------------------------------------------------------------- the worker's idle checks
+# ---------------------------------------------------------------- the worker's idle checks, and "missing details"
 def test_the_checks_that_find_nothing_read_their_own_small_index(cl, monkeypatch):
     """Each read every file's row, each time. The real statements have to fit the indexes: one that doesn't reads the
     whole table again and says nothing. (So a change to tidy.KINDS or similar.EXTS without the index fails here.)"""
@@ -95,9 +95,10 @@ def test_the_checks_that_find_nothing_read_their_own_small_index(cl, monkeypatch
     seen = _asked(monkeypatch)
     with db.connect() as c:
         assert (expiry.backfill(c), tidy.backfill(c), similar.compute_batch(c)) == (0, 0, 0)
+    assert cl.get("/api/stats").json()["missing_details"] == 0
     monkeypatch.undo()
     for index, words in (("items_expiry_todo_idx", "AND NOT expiry_checked"), ("items_tidy_todo_idx", "AND NOT tidy_checked"),
-                         ("items_phash_todo_idx", "AND phash IS NULL")):
+                         ("items_phash_todo_idx", "AND phash IS NULL"), ("items_no_doc_type_idx", "doc_type IS NULL")):
         query, params = next((q, p) for q, p in seen if words in q and q.lstrip().startswith("SELECT"))
         with psycopg.connect(os.environ["DATABASE_URL"]) as pc:
             plan = "\n".join(r[0] for r in pc.execute("EXPLAIN " + query, params))

@@ -150,6 +150,8 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS meta_tsv tsvector GENERATED ALWAYS AS
 CREATE INDEX IF NOT EXISTS items_meta_tsv_idx ON items USING gin (meta_tsv);
 CREATE INDEX IF NOT EXISTS items_expires_idx ON items (expires) WHERE expires IS NOT NULL;
 CREATE INDEX IF NOT EXISTS items_doc_type_idx ON items (doc_type);
+-- "Missing details", counted for every open page each minute (routes/status.py): without reading the whole table
+CREATE INDEX IF NOT EXISTS items_no_doc_type_idx ON items (kind) WHERE status = 'done' AND doc_type IS NULL;
 CREATE INDEX IF NOT EXISTS items_correspondent_idx ON items (correspondent);
 
 CREATE TABLE IF NOT EXISTS settings (
