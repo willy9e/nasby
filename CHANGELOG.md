@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Search finds the words in iPhone photos (HEIC) too, and in AVIF, JPEG XL and camera RAW photos. The ones you have are read in the background. Faces are now found in RAW photos that have no JPEG or HEIC beside them.
+
 ## 0.51.0 - 2026-12-31
 
 ### New

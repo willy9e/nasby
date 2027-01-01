@@ -468,6 +468,13 @@ def _every_part(c) -> list[int]:
     return memo.get(c, "photo-parts", lambda: [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong()}) b", ([], []))], stale=20, own=True)
 
 
+def _no_raw_beside(c) -> tuple[str, list[Any]]:
+    """SQL for the jobs that look at what's in a photo: leaves out a RAW file whose photo is there as a JPEG or HEIC too, which
+    is looked at in its place. It isn't marked as looked at, so it has its turn if that other file goes."""
+    ids = _every_part(c)
+    return (" AND NOT (id = ANY(%s::bigint[]) AND lower(ext) = ANY(%s))", [ids, list(config.RAW_EXT)]) if ids else ("", [])
+
+
 def _photo_of(c, which: str, params: Any = ()) -> dict[int, int]:
     """For each file that's only a part of a photo, of those that `which` picks (_belong), that photo's id."""
     rows = c.execute(f"SELECT part, min(photo) AS photo FROM ({_belong(which)}) b GROUP BY 1", ([], [], *params)).fetchall()
