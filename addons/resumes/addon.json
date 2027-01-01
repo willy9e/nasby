@@ -1,6 +1,6 @@
 {
   "id": "resumes",
-  "version": "0.54.1",
+  "version": "0.55.0",
   "name": "Resumes",
   "icon": "briefcase",
   "summary": "Every resume and cover letter on the NAS by person, what changed between versions, a check against a job posting, and your applications.",
@@ -9,6 +9,6 @@
     "addon_resumes/__init__.py": "d953a6fc5bd2e55727d727500dbdcff2c31b84e4aaa39cc7ad0ab02d50cff081",
     "addon_resumes/resumes.py": "10b867a89047baa57d95c95feeb086ce8ee6b79fcf2b9df1a52b87e3b6f868ad",
     "addon_resumes/schema.sql": "56386ac160e2ca9519b7792109276df7c6b24eab121e8124864e0af20a885f17",
-    "web.js": "7727441f7a381a783eebe6ea90a41baa57685f65c14aa0bc85a688e0134e4773"
+    "web.js": "b7b5fe6d0229d8dd026e0002bc7a63b7e22902e724f696e63740e06814fa73a4"
   }
 }

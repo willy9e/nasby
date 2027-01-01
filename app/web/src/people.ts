@@ -1,6 +1,6 @@
 // People: the faces Nasby found in the NAS's photos, grouped by person (faces.py)
 import type { Actions, FaceInPhoto, People, PersonPage } from "./types";
-import { $$, $maybe, api, esc, emptyHTML, guard, icon, localDay, toast } from "./dom";
+import { $$, $maybe, api, esc, emptyHTML, guard, icon, localDay, toast, pageDots, pageLink } from "./dom";
 import { nasTile } from "./photos";
 import { askAnyway } from "./prefs";
 import { nasShot } from "./shots";
@@ -24,8 +24,8 @@ export async function viewPeople(params: { hidden?: string; all?: string }, rest
     : !d.on ? `<div class="card" style="padding:14px">Finding faces is off. ${S.cfg.me?.owner !== false ? `Turn it on in <a href="#/settings/ai">Settings → AI</a>.` : "The owner can turn it on."}</div>`
     : d.left ? `<p class="muted small">Still looking through ${d.left.toLocaleString()} photo${d.left === 1 ? "" : "s"}; more people appear as it goes (it works while nobody is using Nasby).</p>` : "";
   view().innerHTML = `<div class="toolbar phead"><h2>People</h2><span class="muted count">${d.faces.toLocaleString()} faces found</span>
-      <span class="right row"><a class="sm" href="#/people?${hidden ? "" : "hidden=1"}${all ? "&all=1" : ""}"><button class="sm ghost">${hidden ? "Hide hidden people" : "Show hidden people"}</button></a>
-      <a href="#/people?${all ? "" : "all=1"}${hidden ? "&hidden=1" : ""}"><button class="sm ghost">${all ? "Only people in 3+ photos" : "Everyone, even once"}</button></a></span></div>
+      <span class="right row">${pageDots(`${pageLink(`#/people?${hidden ? "" : "hidden=1"}${all ? "&all=1" : ""}`, "users", hidden ? "Hide hidden people" : "Show hidden people")}
+      ${pageLink(`#/people?${all ? "" : "all=1"}${hidden ? "&hidden=1" : ""}`, "users", all ? "Only people in 3+ photos" : "Everyone, even once")}`)}</span></div>
     <p class="muted small">Found on the NAS by Nasby itself; nothing is sent anywhere. Name someone to search for them ("Anna beach"); merge two groups that are the same person.</p>
     ${note}
     ${named.length ? `<h3>Named</h3><div class="peoplegrid">${named.map(card).join("")}</div>` : ""}

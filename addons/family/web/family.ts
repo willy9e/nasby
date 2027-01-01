@@ -1,7 +1,7 @@
 // Family records: each person's documents by kind, suggestions, and a one-page summary to print
 import type { Actions, Params } from "@core/types";
 import type { Person, PersonPage, Suggestion } from "./types";
-import { $, $maybe, api, esc, fmtDate, guard, icon, toast } from "@core/dom";
+import { $, $maybe, api, esc, fmtDate, guard, icon, toast, pageDots, pageRow } from "@core/dom";
 import { go, parseHash } from "@core/router";
 import { onPage, sameAddress, view } from "@core/state";
 
@@ -13,7 +13,7 @@ export async function viewFamily(params: Params, rest?: string) {
   if (rest) return viewPerson(Number(rest), params);
   const here = onPage("family"), list = await api<Person[]>("/api/family");
   if (!here()) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Family & pets</h2><span class="right row"><button class="sm primary" data-act="fmNew">${icon("plus")} Add a person</button><button class="sm" data-act="fmNewPet">${icon("paw")} Add a pet</button></span></div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Family & pets</h2><span class="right row">${pageDots(pageRow("fmNewPet", "paw", "Add a pet"))}<button class="sm primary" data-act="fmNew">${icon("plus")} <span class="lword">Add a person</span></button></span></div>
     <p class="muted small">IDs, medical papers, vaccines, school and insurance documents for each person, and vaccines, vet visits and medicines for each pet, where they already are on the NAS. IDs that end and vaccines due show in Coming up. Each has a page to print, for a new doctor, a school, a trip or a pet sitter.</p>
     <div id="fmform"></div>
     ${list.length ? `<div class="propgrid">${list.map(p => `<a class="card propcard" href="#/family/${p.id}"><div class="row">${icon(p.kind === "pet" ? "paw" : "people")}<b class="grow">${esc(p.name)}</b>${p.species ? `<span class="muted small">${esc(p.species)}</span>` : ""}</div>
@@ -43,7 +43,7 @@ export async function viewPerson(id: number, params: Params) {
   const print = params.print === "1";
   view().innerHTML = `<div class="toolbar noprint"><a href="#/family" class="small">‹ Family & pets</a></div>
     <div class="toolbar"><h2 style="margin:0">${esc(pr.name)}</h2><span class="muted">${[pr.species, pr.birthday && `born ${d(pr.birthday)}${p.age != null ? ` (${p.age})` : ""}`].filter(Boolean).map(x => esc(x)).join(" · ")}</span>
-      <span class="right row noprint"><button class="sm" data-act="fmEdit">Edit</button><button class="sm" data-act="fmPrint">${icon("download")} Print summary</button></span></div>
+      <span class="right row noprint">${pageDots(pageRow("fmPrint", "download", "Print summary"))}<button class="sm" data-act="fmEdit">${icon("pen")} <span class="lword">Edit</span></button></span></div>
     <div id="fmform" class="noprint"></div>
     ${pr.kind === "pet" && (pr.chip || pr.vet) ? `<div class="small" style="margin-bottom:8px">${pr.chip ? `Microchip <b>${esc(pr.chip)}</b>` : ""}${pr.chip && pr.vet ? " · " : ""}${pr.vet ? `Vet: ${esc(pr.vet)}` : ""}</div>` : ""}
     ${pr.notes ? `<div class="card note" style="white-space:pre-wrap;margin-bottom:12px">${esc(pr.notes)}</div>` : ""}

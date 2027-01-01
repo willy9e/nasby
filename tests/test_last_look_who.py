@@ -271,9 +271,12 @@ def test_an_add_ons_page_offers_only_what_the_nas_lets_the_account_do(page, who,
         src = f.read()
     asks = re.compile(r"\b" + (r"can(Manage\(\))?" if who == "can" else r"owner\(\)") + r"( && [^?`]*)? \? `")
     for act in acts.split():
-        at = src.index(f'data-act="{act}"')
-        asked = [m.end() for m in asks.finditer(src, 0, at)]
-        assert asked and "` : " not in src[asked[-1]:at], act
+        # a button in the page's line, or a row of its three dots
+        found = [m.start() for m in re.finditer(rf'data-act="{act}"|pageRow\("{act}"', src)]
+        assert found, act
+        for at in found:
+            asked = [m.end() for m in asks.finditer(src, 0, at)]
+            assert asked and "` : " not in src[asked[-1]:at], act
 
 
 def test_what_the_nas_lets_an_account_do_on_an_add_ons_page():

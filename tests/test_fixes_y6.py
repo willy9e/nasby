@@ -109,8 +109,8 @@ def test_show_more_adds_to_the_list_it_stands_under_and_to_no_other(cl):
         assert "viewReview();" in part and "viewReviewHistory" not in part
     # a filter, a tab or a group whose list doesn't come says so: what's on the page is still the one before
     events = _page("events.ts")
-    asks = re.findall(r'^  if \(act === "(rv(?:By|hStatus|hQ|Sure|Kind|Src))".* guard\(viewReview\); \}$', events, re.M)
-    assert asks == ["rvBy", "rvhStatus", "rvhQ", "rvSure", "rvKind", "rvSrc"] and events.count("viewReview") == 7 and ".offset" not in events
+    asks = re.findall(r'^  if \(act === "(rv(?:By|hStatus|Sure|Kind|Src))".* guard\(viewReview\); \}$', events, re.M)
+    assert asks == ["rvBy", "rvhStatus", "rvSure", "rvKind", "rvSrc"] and events.count("viewReview") == 6 and ".offset" not in events
     for act, end in (("rvTab", " },\n"), ("rvShow", " },\n"), ("rvView", "\n  },\n")):
         assert "return guard(viewReview);" in _between(acts, f"\n  {act}: el => {{", end)
     log = _between(sec, "export async function actReload(", "\n}\n")
@@ -286,7 +286,7 @@ def test_duplicates_tells_only_the_owner_to_empty_the_trash():
     from nasby import files
     import inspect
     assert 'raise HTTPException(403, "Only the owner can empty the Trash")' in inspect.getsource(files.delete_forever)
-    assert 'runsIt() ? `<button class="sm" data-act="trDelSel" disabled>Delete for good</button><button class="sm" data-act="trEmpty">Empty Trash</button>` : ""' in _page("trash.ts")
+    assert 'd.items.length && runsIt() ? `${pageRow("trDelSel", "trash", "Delete for good", \' disabled class="danger"\')}${pageRow("trEmpty", "trash", "Empty Trash", \' class="danger"\')}` : ""' in _page("trash.ts")
     top = _between(_page("review.ts"), "export async function viewDupes() {", "<div id=\"dgroups\">")
     # asked first: a Trash that's never emptied by itself, and somebody who can't empty it
     said = re.search(r'\$\{!d\.trash_days && !runsIt\(\) \? "Nothing is deleted until the owner empties the Trash\." : d\.trash_days \? `', top)
@@ -308,12 +308,12 @@ def test_history_offers_what_changed_only_to_who_can_open_it():
     assert '"history"' in pages and '"changes"' not in pages                    # an editor has History, and not What changed
     assert "export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);" in router
     hist = _page("status.ts")
-    button = '<a class="btn sm" href="#/changes">What changed on the NAS</a>'
+    button = '<a class="btn sm" href="#/changes">${icon("history")} <span class="lword">What changed on the NAS</span></a>'
     assert hist.count(button) == 1
     assert '${mayOpen("changes") ? `<span class="right">' + button + '</span>` : ""}' in hist, "the button is there for everybody"
     assert re.search(r'^import \{ [^}]*\bmayOpen\b[^}]* \} from "\./router";$', _page("status.ts"), re.M)
     # the page that's opened from there has its own way back, for whoever got there
-    assert '<a class="btn sm" href="#/history">Moves and approvals</a>' in _page("changes.ts")
+    assert 'pageLink("#/history", "history", "Moves and approvals")' in _page("changes.ts")
 
 
 def test_an_editor_isnt_led_to_the_rules_page_or_to_the_updates():
@@ -348,11 +348,15 @@ def test_a_search_thats_too_long_is_refused_in_words_and_cant_be_typed(cl):
         assert most.setdefault(box, n) == n, (box, url)              # one box, one limit, whichever list it's asking
     assert most == {"muQ": 100, "libq": 100, "rvSrc": 200, "rvQ": 200, "rvhQ": 300, "actQ": 200, "pform": 300}
     # the boxes don't take more than the NAS does
-    boxes = {"muQ": ("music.ts", 'data-act="muQ"'), "libq": ("library.ts", 'id="libq"'), "rvSrc": ("review.ts", 'data-act="rvSrc"'), "rvQ": ("review.ts", 'data-act="rvQ"'),
-             "rvhQ": ("review.ts", 'data-act="rvhQ"'), "actQ": ("security.ts", 'data-act="actQ"')}
+    boxes = {"rvSrc": ("review.ts", 'data-act="rvSrc"'), "actQ": ("security.ts", 'data-act="actQ"')}
     for box, (page, name) in boxes.items():
         tag = re.search(rf'<input type="search"[^\n]*{re.escape(name)}[^\n]*', _page(page))[0]         # the box, to the end of its line
         assert tag.count("<input") == 1 and f' value="${{esc(' in tag and f' maxlength="{most[box]}" ' in tag, (box, tag)
+    # the others are the box at the top, which is given the limit of the page that's open
+    for box, page, call in (("muQ", "music.ts", 'pageSearch("Music", q, '), ("libq", "library.ts", 'pageSearch(tab === "shows" ? "TV shows" : tab, q, '),
+                            ("rvQ", "review.ts", 'pageSearch("Review", S.rv.q, '), ("rvhQ", "review.ts", 'pageSearch("decisions", h.q || "", ')):
+        assert f"{call}{most[box]}," in _page(page), box
+    assert "el.maxLength = most;" in _page("dom.ts")
     # Photos' one box asks Immich or the NAS: the limit is the NAS's own, for when it's the NAS that's asked
     assert f'el.maxLength = on ? {most["pform"]} : ' in _page("timeline.ts")          # the box at the top, while on Photos
     # and a list, wherever one still comes from (an address typed by hand, a number that isn't one), is put into words
