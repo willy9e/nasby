@@ -476,6 +476,7 @@ private struct PlaceSheet: View {
             }
             chips
             map
+            EditNote(words: "Only Nasby's place changes. A file you share or download keeps the camera's.")
             // Words alone, each taking taps 12 points above and below: any closer, and the lower one takes the upper one's
             VStack(alignment: .leading, spacing: 24) {
                 if one == nil || (!byHand && facts?.spot != nil) {

@@ -157,7 +157,7 @@ export function drivesCard(h: DriveHealth) {
     : h.drives.some(d => d.status === "ok") ? stateChip("good", "healthy") : stateChip("off", "no reports");
   const row = (d: DriveHealth["drives"][number]) => `<a class="it drive" href="#/drives/${encodeURIComponent(d.key)}" title="Details"><div class="tn">${icon("drive")}</div><div class="grow">
       <div class="name">${esc(d.name)} ${stateChip(...st[d.status])}</div>
-      <div class="path">${[d.device, d.size && fmtBytes(d.size), d.serial && `serial …${d.serial}`, d.temp != null && `${d.temp}°C`, d.hours != null && `${Math.round(d.hours / 24).toLocaleString()} days powered on`, d.wear != null && `${d.wear}% worn`].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="path">${[d.device, d.size && fmtBytes(d.size), d.serial && `serial …${d.serial}`, d.temp != null && `${d.temp}°C`, d.hours != null && `${Math.round(d.hours / 24).toLocaleString()} days powered on`, d.wear != null && `${d.wear}% worn`, d.asleep && `asleep, read ${fmtDateTime(d.asleep)}`].filter(Boolean).map(esc).join(" · ")}</div>
       ${d.notes.length ? `<div class="small ${d.status === "fail" ? "err" : "muted"}" style="margin-top:4px">${d.notes.map(esc).join(" · ")}</div>` : ""}</div><span class="muted">${icon("arrow")}</span></a>`;
   const list = (ds: DriveHealth["drives"]) => `<div class="list" style="margin-top:8px">${ds.map(row).join("")}</div>`;
   const usb = h.drives.filter(d => d.usb), rest = h.drives.filter(d => !d.usb);          // headings only when there's something to tell apart

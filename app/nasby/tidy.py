@@ -83,9 +83,11 @@ def backfill(conn, limit: int = 50) -> int:
     """Files read before (or without a move suggestion) whose names say nothing."""
     if not config.TIDY_NAMES:
         return 0
-    rows = conn.execute("""SELECT id, path, name, kind, doc_date, correspondent, doc_type, title FROM items
-                           WHERE status = 'done' AND NOT tidy_checked AND kind = ANY(%s)
-                           ORDER BY id LIMIT %s""", (list(KINDS), limit)).fetchall()
+    # (The kinds are written into it, not handed over: only so is it plain that items_tidy_todo_idx has all of them)
+    kinds = ", ".join(f"'{k}'" for k in KINDS)
+    rows = conn.execute(f"""SELECT id, path, name, kind, doc_date, correspondent, doc_type, title FROM items
+                            WHERE status = 'done' AND NOT tidy_checked AND kind IN ({kinds})
+                            ORDER BY id LIMIT %s""", (limit,)).fetchall()
     for r in rows:
         propose(conn, r)
         conn.execute("UPDATE items SET tidy_checked = true WHERE id = %s", (r["id"],))

@@ -131,7 +131,7 @@ export async function showTimeline(o: TimelineOpts) {
     const own: Own = {
       select: () => { if (S.sel.has(id)) setPicking(true); else void toggle(key, false); },
       download: () => download([s]), offline: () => guard(() => keep([{ id, name: s.name, kind: s.video ? "video" : "image" }])),
-      fav: () => markChosen("favorite", [s]), archive: () => markChosen("archived", [s]),
+      fav: () => markChosen("favorite", [s]), archive: () => markChosen("archived", [s]), share: () => linkTo(s),
     };
     popMenu(fileRows(groups, { id, name: s.name, path: s.path, sensitive: s.sensitive }, own), `More for ${s.name}`, at, tile, own);
   }
@@ -471,16 +471,18 @@ export async function showTimeline(o: TimelineOpts) {
       const a = document.createElement("a"); a.href = `/api/file/${s.edit ?? s.id}?download=true`; a.download = s.name; document.body.appendChild(a); a.click(); a.remove();
     }, i * 300));
   }
+  /** As it's shown: with the edit, and not the original with what was cropped away (as in the viewer) */
+  const linkTo = (s: Shot) => shareDialog({ item_id: Number(s.edit ?? s.id), label: s.name });
   function share() {
     const list = chosen();
     if (list.length !== 1) { toast("A link is for one photo at a time. For several, add them to an album and share that."); return; }
-    shareDialog({ item_id: Number(list[0]!.id), label: list[0]!.name });
+    linkTo(list[0]!);
   }
 
   // ------------------------------------------------------------ after files have been moved or trashed
   /** The months asked about again, and these months' photos with them: the page stays where it is */
   async function refresh(months: Set<string>, redated = new Set<string>()) {
-    const got = await askMonths();
+    const mine = round, got = await askMonths();
     // Dates changed: a month with more or fewer than before got or lost some, wherever they came from
     if (redated.size) for (const b of blocks) if ((got.get(b.month) ?? 0) !== b.n) months.add(b.month);
     await Promise.all(blocks.filter(b => months.has(b.month)).map(b => b.loading));
@@ -494,6 +496,7 @@ export async function showTimeline(o: TimelineOpts) {
       fresh.set(b.month, { items, after });
     }
     if (dead) return;
+    if (mine !== round) { void loadChoices(); return; }        // other filters were chosen meanwhile: what came is of the ones before
     steady(() => {
       // A month there was nothing in before takes its place, newest first and the undated ones last
       const have = new Set(blocks.map(b => b.month)), rank = (m: string) => m === "undated" ? "" : m;

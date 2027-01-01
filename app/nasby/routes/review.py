@@ -6,8 +6,8 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from .. import accounts, activity, config, db, files, films, locked, organize, rename, rules, sensitive
-from .common import conn
+from .. import accounts, activity, config, db, files, films, livephoto, locked, organize, rename, rules, sensitive
+from .common import conn, photo_name
 from .filing_rules import check_folder, sees_typed
 
 router = APIRouter()
@@ -433,7 +433,9 @@ def _destination(c, sid, to_path=None):
 def approve(sid: int, body: dict = Body(default={})):
     with conn() as c:
         try:
-            return {"to_path": organize.approve(c, sid, _destination(c, sid, body.get("to_path")))}
+            stayed: list[str] = []
+            to = organize.approve(c, sid, _destination(c, sid, body.get("to_path")), stayed)
+            return {"to_path": to, **({"errors": stayed} if stayed else {})}
         except (organize.MoveError, OSError) as e:
             raise HTTPException(409, str(e))
 
@@ -481,11 +483,22 @@ def bulk(request: Request, body: dict = Body(...)):
             ids = [r["id"] for r in c.execute(
                 f"SELECT s.id FROM suggestions s JOIN items i ON i.id = s.item_id WHERE {where} "
                 "ORDER BY s.confidence DESC LIMIT 5000", params)]
+        went: set[int] = set()              # moved along with their photo, which was in this lot too
+        if action == "approve":
+            # A photo goes before its RAW, clip and edit: it takes them along, under one number
+            after = {str(r["id"]): (photo_name(r["from_path"])[1], r["from_path"].lower().endswith((*config.RAW_EXT, *livephoto.CLIP))) for r in c.execute(
+                "SELECT id, from_path FROM suggestions WHERE id = ANY(%s) AND NOT folder", ([int(i) for i in ids if str(i).isdigit()],))}
+            ids = sorted(ids, key=lambda i: after.get(str(i), (False, False)))
         for sid in ids:
             try:
                 if action == "approve":
+                    if int(sid) in went:
+                        done.append(sid)
+                        continue
                     s = c.execute("SELECT item_id FROM suggestions WHERE id = %s", (int(sid),)).fetchone() if places else None
-                    organize.approve(c, int(sid), _destination(c, int(sid), places.get(str(s["item_id"])) if s else None))
+                    stayed: list[str] = []
+                    organize.approve(c, int(sid), _destination(c, int(sid), places.get(str(s["item_id"])) if s else None), stayed, went)
+                    failed += [{"id": sid, "error": said} for said in stayed]
                 elif action == "reject":
                     organize.reject(c, _number(c, int(sid)))
                 done.append(sid)
@@ -576,8 +589,11 @@ def undo_decisions(request: Request, body: dict = Body(...)):
                 with rename._one_at_a_time(c, f"review {r['id']}") as free:
                     if not free:
                         raise organize.MoveError(organize.BUSY)
-                    if organize.reopen(c, r["id"]).startswith("moved back"):
+                    what = organize.reopen(c, r["id"])
+                    if what.startswith("moved back"):
                         moved += 1
+                    if "; " in what:            # a file of the photo that couldn't come back
+                        skipped.append({"id": r["id"], "reason": what.split("; ", 1)[1]})
                     done += 1
             except (organize.MoveError, OSError) as e:
                 if c.execute("SELECT 1 FROM suggestions WHERE id = %s AND status = 'pending'", (r["id"],)).fetchone():

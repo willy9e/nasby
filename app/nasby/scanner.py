@@ -443,10 +443,14 @@ def _write(cur, start, batch) -> None:
     paths = [b[0] for b in batch]
     sizes, mtimes = [b[3] for b in batch], [b[4] for b in batch]
     cur.execute(CHANGED, (start, paths, sizes, mtimes))
-    cur.execute(ADDED, (start, paths, [b[1] for b in batch], [b[2] for b in batch], sizes, mtimes))
+    from . import sensitive
+    with cur.connection.transaction():      # as in index_one: what's new beside a marked photo is listed with the mark
+        cur.execute(ADDED, (start, paths, [b[1] for b in batch], [b[2] for b in batch], sizes, mtimes))
+        added = [(r["id"], r["path"]) if isinstance(r, dict) else r for r in cur.fetchall()]
+        if added:                           # only those: a walk meets every file there is, each time
+            sensitive.pass_on(cur.connection, [path for _, path in added])
     # The walk met them up to 2,000 files ago. What was renamed, moved or trashed since has left its old place, with its row: a new one
     # there would open to nothing, and count as deleted at the next scan. Looked at after it's written, not before, so nothing slips in between
-    added = [(r["id"], r["path"]) if isinstance(r, dict) else r for r in cur.fetchall()]
     if left := [i for i, path in added if not os.path.lexists(os.path.join(config.DATA_ROOT, path))]:
         cur.execute(LEFT, (left, start))
     cur.execute("INSERT INTO scan_seen SELECT unnest(%s::text[])", (paths,))
@@ -526,7 +530,10 @@ def index_one(conn, rel: str) -> int | None:
         return None
     name = os.path.basename(rel)
     ext = os.path.splitext(name)[1].lower() or None
-    conn.execute(UPSERT, (rel, name, ext, st.st_size, datetime.fromtimestamp(st.st_mtime, timezone.utc)))
+    from . import sensitive
+    with conn.transaction():        # a RAW or a clip beside a marked photo is never listed without the mark
+        conn.execute(UPSERT, (rel, name, ext, st.st_size, datetime.fromtimestamp(st.st_mtime, timezone.utc)))
+        sensitive.pass_on(conn, [rel])
     row = conn.execute("SELECT id FROM items WHERE path = %s", (rel,)).fetchone()
     return row["id"] if row else None
 

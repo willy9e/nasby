@@ -221,6 +221,17 @@ struct TimelineTests {
         #expect(timeline.sections.map(\.month) == ["2026-12", "2026-11", "undated"])
         #expect(timeline.sections.map(\.whole) == [true, true, true])
     }
+
+    /// A link is to the photo as it's shown: to the original, it gave away what had been cropped off.
+    @Test func aLinkToAnEditedPhotoIsToTheEdit() {
+        var edited = shot(1), plain = shot(2)
+        edited.file = Item(id: 1, path: "Photos/a.heic", name: "a.heic", ext: ".heic")
+        edited.edit = 9
+        plain.file = Item(id: 2, path: "Photos/b.heic", name: "b.heic", ext: ".heic")
+        #expect(ShotDeeds.Ask(what: .link, shots: [edited]).linked == .file(id: 9, name: "a.heic"))
+        #expect(ShotDeeds.Ask(what: .link, shots: [plain]).linked == .file(id: 2, name: "b.heic"))
+        #expect(ShotDeeds.Ask(what: .link, shots: [shot(3)]).linked == nil)
+    }
 }
 
 struct KeptThumbsTests {

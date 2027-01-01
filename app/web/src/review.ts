@@ -1,5 +1,5 @@
 import { hasAddon } from "./addons";
-import type { ActEl, Actions, BulkResult, DupeGroup, Duplicates, FolderPairs, FoundFilms, QueueRow, ReviewView, Rule, SuggestionGroup, SuggestionGroups, HistoryRow } from "./types";
+import type { ActEl, Actions, Approved, BulkResult, DupeGroup, Duplicates, FolderPairs, FoundFilms, QueueRow, ReviewView, Rule, SuggestionGroup, SuggestionGroups, HistoryRow } from "./types";
 import { $, $$, $maybe, api, debounce, errText, esc, emptyHTML, fmtBytes, fmtDate, fmtDateTime, guard, icon, need, tgtEl, toast, typeName, pageSearch } from "./dom";
 import { thumbHTML } from "./items";
 import { mayOpen, parseHash, renderNav, runsIt } from "./router";
@@ -195,7 +195,10 @@ function rvTyped(among: (row: HTMLElement) => boolean) {
 /** Sends those there, one by one, as the Approve button beside them does. What couldn't go, and why */
 async function rvSend(typed: Map<number, string>) {
   const failed: BulkResult["failed"] = [];
-  for (const [id, to_path] of typed) await api(`/api/suggestions/${id}/approve`, { method: "POST", body: { to_path } }).catch((e: unknown) => { failed.push({ id, error: errText(e) }); });
+  const stayed: BulkResult["failed"] = [];              // it moved, but a file of its photo didn't
+  for (const [id, to_path] of typed) await api(`/api/suggestions/${id}/approve`, { method: "POST", body: { to_path } }).catch((e: unknown) => { failed.push({ id, error: errText(e) }); })
+    .then(r => { stayed.push(...((r as Approved | undefined)?.errors ?? []).map(error => ({ id, error }))); });
+  if (stayed.length) alert(stayed.map(f => f.error).join("\n"));
   rvForget([...typed.keys()].filter(id => !failed.some(f => f.id === id)));
   return failed;
 }
@@ -560,7 +563,8 @@ export const actions = {
     const moved = el.dataset.moved === "1";
     if (moved && !confirm("Move this file back where it was and put the suggestion back in Review?")) return;
     const r = await api<{ result: string }>(`/api/suggestions/${el.dataset.id}/undo`, { method: "POST" });
-    toast(r.result === "moved back and back in Review" ? "Moved back. It's waiting in Review again." : "It's waiting in Review again.");
+    const [what = "", ...stayed] = r.result.split("; ");
+    toast(`${what === "moved back and back in Review" ? "Moved back. It's waiting in Review again." : "It's waiting in Review again."}${stayed.length ? ` ${stayed.join("; ")}` : ""}`, stayed.length ? 9000 : undefined);
     S.pending = (S.pending || 0) + 1; renderNav(parseHash().route);
     viewReview();
   }),
@@ -602,11 +606,14 @@ export const actions = {
     await guard(async () => {
       const to = $<HTMLInputElement>(`.rvto[data-id="${id}"]`), dir = (p: string) => p.replace(/\/?[^/]*$/, "");
       let went = "";                                    // where the file is now: a folder put in the box means into it
-      if (v === "approve") went = (await api<{ to_path: string }>(`/api/suggestions/${id}/approve`, { method: "POST", body: { to_path: to.value } })).to_path;
-      else await api(`/api/suggestions/${id}/reject`, { method: "POST" });
+      let stayed = "";                                  // a file of the photo that couldn't come
+      if (v === "approve") {
+        const r = await api<Approved>(`/api/suggestions/${id}/approve`, { method: "POST", body: { to_path: to.value } });
+        went = r.to_path; stayed = r.errors?.join(" ") ?? "";
+      } else await api(`/api/suggestions/${id}/reject`, { method: "POST" });
       rvForget([Number(id)]);
       S.pending = Math.max(0, (S.pending || 0) - 1); renderNav(parseHash().route);       // another page may be open by now
-      toast(v === "approve" ? "Moved" : "Rejected");
+      toast(stayed || (v === "approve" ? "Moved" : "Rejected"), stayed ? 9000 : undefined);
       const row = $maybe(`[data-sid="${id}"]`);
       if (row) { rvLess(row.dataset.g ?? "", row.dataset.stays === "1", row.dataset.found); $maybe(`[data-peek="${id}"]`)?.remove(); }
       // a corrected folder: offer to make it a rule, so the next ones go there by themselves
