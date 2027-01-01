@@ -272,10 +272,11 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     assert 'if (box.matches(".themepop")) themeMenu();' in escape           # its button is lit while it's open
     assert '$maybe(".themepop")' not in _part(events, 'document.addEventListener("keydown", e => {', "\n});")
     # a folder's menu near the foot of the window opens over its button, not past the edge, and says whose it is
-    menu = _part(_src("security.ts"), "  folderMenu: (el, e) => {", "\n  },\n")
+    menu = _part(_src("filemenu.ts"), "export function popMenu(", "\n}\n")
     assert menu.index("document.body.appendChild(m);") < menu.index("m.offsetHeight") < menu.index("m.style.top = ")
-    assert "b.bottom + 4 + h > innerHeight ? Math.max(8, b.top - 4 - h) : b.bottom + 4" in menu
-    assert 'm.setAttribute("role", "group"); m.setAttribute("aria-label", el.getAttribute("aria-label") ?? "");' in menu
+    assert "below + h > innerHeight ? Math.max(8, above) : below" in menu
+    assert 'm.setAttribute("role", "menu"); m.setAttribute("aria-label", label);' in menu
+    assert 'b.getAttribute("aria-label") ?? ""' in _part(_src("filemenu.ts"), "function openFrom(", "\n}\n")
 
 
 def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
@@ -417,8 +418,10 @@ def test_a_file_thats_kept_offline_isnt_offered_as_if_it_werent():
     assert "(await list()).some(k => k.id === Number(b.dataset.id))" in kept and '$("span", b).textContent = "Update the offline copy";' in kept
     press = _part(off, "  keepOffline: el =>", "\n")
     assert press.index("await keep([{ id: Number(el.dataset.id)") < press.index("await keptButton(el);")
-    assert '<button data-act="keepOffline" data-id="${it.id}" data-name="${esc(it.name)}">${icon("offline")} <span>Keep offline</span></button>' in details
-    assert details.index("pv.innerHTML = `<header>") < details.index("void keptButton($('#pv [data-act=\"keepOffline\"]'));")
+    # the line is the file menu's, and its words stand in a span of their own
+    assert "offline: `data-act=\"keepOffline\" ${named}`" in _src("filemenu.ts") and "<span>${label}</span></button>`" in _src("filemenu.ts")
+    assert details.index("pv.innerHTML = `<header>") < details.index("void keptButton(kept);")
+    assert 'if (offline) void keptButton(offline);' in _src("filemenu.ts")
 
 
 def test_a_date_in_a_list_isnt_broken_in_the_middle():
