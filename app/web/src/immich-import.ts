@@ -11,6 +11,8 @@ import { view } from "./state";
 const SPARE = 2 ** 30;                      // what the server keeps free on the disk
 const onIt = () => { const h = parseHash(); return h.route === "import" && h.rest === "immich"; };
 const active = (st: ImmichStatus | null | undefined) => st?.state === "counting" || st?.state === "running";
+/** Done, but dates or names are still being added: their numbers are worth asking for again, less often. */
+const settling = (st: ImmichStatus | null) => st?.state === "done" && (st.waiting_details > 0 || st.waiting_faces > 0 && !st.faces_off);
 
 // What's chosen and typed in the first card. Not the key: that stays in its box and nowhere else.
 interface Form { who: string; into: string | null; url: string; other: boolean }
@@ -20,6 +22,7 @@ let d: ImmichImport | null = null;
 let editing = false;                        // the first card, though there's a count or an import to show
 let sending = false, pausing = false, asked = 0;
 let said = "";                              // what a button was refused
+const picks = new Map<string, boolean>();   // the "They're mine" boxes pressed here, until the server has heard
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const later = (ms = 2000) => { clearTimeout(timer); timer = setTimeout(() => void again(), ms); };
@@ -39,6 +42,7 @@ async function refresh() {
   // The server writes that it has finished a moment before it lets the next one begin
   if (next.busy && active(was) && !active(next.status)) { next.busy = false; later(800); }
   else if (next.busy || active(next.status)) later();
+  else if (settling(next.status)) later(10_000);
   else clearTimeout(timer);
   d = next;
   if (active(d.status)) editing = false; else pausing = false;
@@ -52,7 +56,7 @@ export async function viewImmich(head: string, here: () => boolean) {
   const next = await api<ImmichImport>("/api/import/immich");
   if (!here()) return;
   if (n !== asked || !onIt()) return;
-  if (!$maybe("#imm")) { form = blank(); editing = false; said = ""; sending = pausing = false; }
+  if (!$maybe("#imm")) { form = blank(); picks.clear(); editing = false; said = ""; sending = pausing = false; }
   d = next;
   if (!$maybe("#imm")) {
     const tab = document.activeElement?.id ?? "";
@@ -62,6 +66,7 @@ export async function viewImmich(head: string, here: () => boolean) {
   draw();
   void ensureFolderList();                   // the folders "Copy them to" suggests
   if (d.busy || active(d.status)) later();
+  else if (settling(d.status)) later(10_000);
 }
 
 // ---------------------------------------------------------------- what's shown
@@ -85,17 +90,39 @@ const bar = (label: string, done: number, total: number) => total
 /** What came in the runs before this one, and is still here: `done` and `total` are only about this run. */
 const before = (st: ImmichStatus) => Math.max(0, (st.counts?.came ?? 0) - (st.counts?.gone ?? 0));
 
+/** Never more than the whole: one that came in part is both here and still to do. */
+const upTo = (st: ImmichStatus, k: number) => st.counts ? Math.min(k, st.counts.photos + st.counts.videos) : k;
+
+/** A folder where it can't be told whether the photos are the person's own or Immich's. They're copied unless said to be theirs. */
+interface Unsure { folder: string; n: number; bytes: number }
+const unsureOf = (st: ImmichStatus) => (st.counts as (ImmichCounts & { unsure?: Unsure[] }) | null)?.unsure ?? [];
+const isMine = (st: ImmichStatus, folder: string) => picks.get(folder) ?? (st as ImmichStatus & { mine?: string[] }).mine?.includes(folder) ?? false;
+/** How many are still to be copied, and how large they are, without those said to be the person's own. */
+function toCopy(st: ImmichStatus) {
+  const own = unsureOf(st).filter(u => isMine(st, u.folder)), c = st.counts;
+  return { new: Math.max(0, (c?.new ?? 0) - own.reduce((k, u) => k + u.n, 0)), need: Math.max(0, (c?.need ?? 0) - own.reduce((k, u) => k + u.bytes, 0)) };
+}
+/** What goes with "start". The whole list each time, so that an unticked box takes it back. */
+const mineSaid = () => {
+  const st = d?.status, all = st ? unsureOf(st) : [];
+  return st && all.length ? { mine: all.filter(u => isMine(st, u.folder)).map(u => u.folder) } : {};
+};
+
+const unsureLine = (st: ImmichStatus, u: Unsure, i: number) => `<div class="impln"><span>${esc(u.n === 1 ? `1 photo in ${u.folder || "the main folder"} looks like Immich's own file`
+  : `${num(u.n)} photos in ${u.folder || "the main folder"} look like Immich's own files`)}<small>They're copied, in case they go when Immich does.</small>
+  <label class="row"><input type="checkbox" id="immMine${i}" data-folder="${esc(u.folder)}"${isMine(st, u.folder) ? " checked" : ""}> They're mine, don't copy them again</label></span></div>`;
+
 /** The signed-in account: an Admin is only offered their own, the owner all of them. */
 const mine = (data: ImmichImport) => data.accounts.length === 1 ? data.accounts[0]!.who : "owner";
 const chosen = (data: ImmichImport) => data.accounts.find(a => a.who === (form.who || data.status?.who)) ?? data.accounts.find(a => a.who === mine(data)) ?? data.accounts[0]!;
 
 /** An address whose key needn't be typed, for the account that's chosen: one that was entered and is still kept, or Settings'. */
-function known(data: ImmichImport): { url: string; from: string } | null {
+function known(data: ImmichImport): { url: string; from: string; settings: boolean } | null {
   const st = data.status, who = chosen(data).who;
   if (form.other) return null;
-  if (st?.key_kept && st.who === who && st.reason !== "refused") return { url: st.url, from: "with the key you entered" };
+  if (st?.key_kept && st.who === who && st.reason !== "refused") return { url: st.url, from: "with the key you entered", settings: false };
   // The key in Settings is the owner's own: somebody else's photos need their own key
-  return data.connected && who === "owner" ? { url: data.connected, from: "from Settings" } : null;
+  return data.connected && who === "owner" ? { url: data.connected, from: "from Settings", settings: true } : null;
 }
 
 const intoOf = (data: ImmichImport) => {
@@ -129,15 +156,16 @@ const leftOut = (st: ImmichStatus) => st.left_out.length ? fold("immLeft", "What
 const forgetButton = (st: ImmichStatus) => st.key_kept ? `<button type="button" class="ghost right" id="imm-immForget" data-act="immForget"${sending ? " disabled" : ""}>Forget the key</button>` : "";
 
 function countedCard(data: ImmichImport, st: ImmichStatus, n: ImmichCounts, busy: boolean) {
-  const all = n.photos + n.videos, short = n.new ? Math.max(0, n.need + SPARE - n.free) : 0;
+  const all = n.photos + n.videos, left = toCopy(st), short = left.new ? Math.max(0, left.need + SPARE - n.free) : 0;
   const here = n.here + n.came;
   const details = [n.dates && `${num(n.dates)} with a date`, n.places && `${num(n.places)} with a place`, n.stars && `${num(n.stars)} with stars`, n.descriptions && `${num(n.descriptions)} with a description`].filter(Boolean).join(", ");
   const whose = st.who === mine(data) ? "" : ` For ${st.name}, into ${st.into}.`;
-  return `<div class="card">${heading(!all ? "Immich has no photos for this key" : n.new ? "This would come over" : "Nothing new to copy")}
+  return `<div class="card">${heading(!all ? "Immich has no photos for this key" : left.new ? "This would come over" : "Nothing new to copy")}
     <p class="muted">Nothing has been copied yet.${esc(whose)}</p>
-    ${big([[num(n.photos), n.photos === 1 ? "photo" : "photos"], [num(n.videos), n.videos === 1 ? "video" : "videos"], [fmtBytes(n.need), "to copy"]])}
+    ${big([[num(n.photos), n.photos === 1 ? "photo" : "photos"], [num(n.videos), n.videos === 1 ? "video" : "videos"], [fmtBytes(left.need), "to copy"]])}
     ${missingHTML(st, "The key isn't allowed everything. Add this to it in Immich, or make a new one:")}
     ${here ? line("Already on this NAS", here, "Not copied again. They still get their albums and favorites.") : ""}
+    ${unsureOf(st).map((u, i) => unsureLine(st, u, i)).join("")}
     ${n.gone ? line("Deleted here since they came", n.gone, "Not brought again") : ""}
     ${n.compare ? line("In a folder Immich only looks at", n.compare, "Compared with what's on the NAS once they're copied") : ""}
     ${n.in_immich ? line("In Immich's own storage", n.in_immich, "Copied out of it all the same: they go when Immich does") : ""}
@@ -149,24 +177,28 @@ function countedCard(data: ImmichImport, st: ImmichStatus, n: ImmichCounts, busy
     ${n.edits ? line("Edits made in Immich", n.edits, "Each beside its photo") : ""}
     ${line("Free space", fmtBytes(n.free))}
     ${leftOut(st)}
-    ${short ? `<p class="err" role="alert">Not enough room: ${fmtBytes(short)} short. It needs ${fmtBytes(n.need)}, and 1 GB is to stay free.</p>` : ""}
+    ${short ? `<p class="err" role="alert">Not enough room: ${fmtBytes(short)} short. It needs ${fmtBytes(left.need)}, and 1 GB is to stay free.</p>` : ""}
     ${alertHTML()}${busyNote(busy)}
-    <div class="row wrap impacts">${all && !short ? button("immCopy", n.new ? "Copy them to Nasby" : "Update albums and favorites", true, busy) : ""}${button("immBack", "Back")}${forgetButton(st)}</div></div>${safe()}`;
+    <div class="row wrap impacts">${all && !short ? button("immCopy", left.new ? "Copy them to Nasby" : n.new ? "Bring over the rest" : "Update albums and favorites", true, busy) : ""}${button("immBack", "Back")}${forgetButton(st)}</div></div>${safe()}`;
 }
 
-function countingCard(st: ImmichStatus) {
+/** The owner also sees an Admin's while it runs: it says whose it is. */
+const whose = (data: ImmichImport, st: ImmichStatus) => st.who === mine(data) ? "" : `<p class="muted">For ${esc(st.name)}, into ${esc(st.into)}.</p>`;
+
+function countingCard(data: ImmichImport, st: ImmichStatus) {
   return `<div class="card"><div class="row">${heading("Counting what's in Immich").replace("<h3", '<h3 class="grow"')}<button type="button" class="sm" id="imm-immStop" data-act="immStop"${sending || pausing ? " disabled" : ""}>Stop</button></div>
-    ${bar("Counting", 0, 0)}<p>${esc(st.message)}</p>${alertHTML()}
+    ${whose(data, st)}${bar("Counting", 0, 0)}<p>${esc(st.message)}</p>${alertHTML()}
     <p class="muted small">Nothing is copied or changed. You can leave this page.</p></div>${safe()}`;
 }
 
-function runningCard(st: ImmichStatus) {
-  const need = st.counts?.need ?? 0, done = before(st) + st.done, total = st.total ? before(st) + st.total : 0;
+function runningCard(data: ImmichImport, st: ImmichStatus) {
+  // No numbers until this run knows how many there are: it can still be waiting for Immich or a drive
+  const need = toCopy(st).need, done = upTo(st, before(st) + st.done), total = st.total ? upTo(st, before(st) + st.total) : 0;
   return `<div class="card"><div class="row">${heading("Copying from Immich").replace("<h3", '<h3 class="grow"')}<button type="button" class="sm" id="imm-immStop" data-act="immStop"${sending || pausing ? " disabled" : ""}>${pausing ? "Pausing…" : "Pause"}</button></div>
-    ${bar("Copied from Immich", done, total)}
+    ${whose(data, st)}${bar("Copied from Immich", done, total)}
     ${total ? `<div class="row wrap"><span class="grow">${num(done)} of ${num(total)}</span><span class="muted">${fmtBytes(st.bytes)}${need ? ` of ${fmtBytes(need)}` : ""}</span></div>` : ""}
     ${!st.total || st.done >= st.total ? `<p>${esc(st.message)}</p>` : ""}${alertHTML()}
-    <p class="muted small">You can leave this page. Each file is checked against Immich before it counts. After a restart, press Go on and Nasby takes it from there.</p></div>${safe()}`;
+    <p class="muted small">You can leave this page. Each file is checked against Immich before it counts. After a restart, Nasby goes on from here.</p></div>${safe()}`;
 }
 
 const STOPPED: Record<string, string> = { you: "Paused", restart: "Stopped when Nasby restarted", away: "Immich isn't answering", refused: "Immich needs the key again", immich: "Immich has errors",
@@ -178,14 +210,14 @@ const hasKey = (data: ImmichImport, st: ImmichStatus) => st.key_kept || (st.who 
 function stoppedCard(data: ImmichImport, st: ImmichStatus, busy: boolean) {
   const counting = st.state === "failed", why = st.reason ?? "nasby";
   const title = st.missing.some(m => m.needed) ? "The key isn't allowed everything" : counting ? (why === "you" ? "Counting stopped" : why === "away" || why === "refused" || why === "immich" ? STOPPED[why]! : "The count didn't finish") : STOPPED[why] ?? STOPPED["nasby"]!;
-  const here = before(st) + st.copied + st.found, total = before(st) + st.total;
+  const here = upTo(st, before(st) + st.copied + st.found), total = upTo(st, before(st) + st.total);
   // A count is tried again with the key that's kept; an import goes on where the server says it can
   const retry = counting ? hasKey(data, st) && (why !== "refused" || st.missing.length > 0) : st.can_go_on;
   const change = why === "folder" ? "Change the folder" : why === "away" || why === "immich" ? "Change the address" : "Back";
   const acts = retry ? `${button(counting ? "immRecount" : "immCopy", counting ? "Try again" : "Go on", true, busy)}${button("immBack", change)}`
     : why === "refused" || (!counting && !st.can_go_on) ? button("immRekey", "Enter the key again", true) : button("immBack", change, true);
   return `<div class="card">${heading(title)}<p>${esc(st.message)}</p>
-    ${!counting && st.total ? `<p class="muted">${num(here)} of ${num(total)} are here and checked. Nothing is lost, and Nasby goes on where it stopped.</p>${bar("Copied from Immich", here, total)}` : ""}
+    ${!counting && st.total ? `<p class="muted">${num(here)} of ${num(total)} are here and checked. Nothing is lost${why === "restart" ? "" : ", and Nasby goes on where it stopped"}.</p>${bar("Copied from Immich", here, total)}` : ""}
     ${missingHTML(st)}${problemsHTML(st)}${alertHTML()}${busyNote(busy)}
     <div class="row wrap impacts">${acts}${forgetButton(st)}</div></div>${safe()}`;
 }
@@ -196,21 +228,32 @@ function problemsHTML(st: ImmichStatus) {
     st.problems.map(p => line(p.name, "", p.why)).join("") + (st.problem_total > st.problems.length ? `<p class="muted small">The first ${st.problems.length} are listed.</p>` : ""), true);
 }
 
+/** "12 of 17": the people of Immich whose name is on a photo here. */
+function peopleLine(st: ImmichStatus) {
+  const all = st.counts?.people;
+  if (!all) return "";
+  const here = Math.min(st.people_here, all);
+  const why = here === all ? "" : st.faces_off ? "Their names wait, as Nasby doesn't look for faces"
+    : st.waiting_faces ? "The rest follow as Nasby finds the faces" : "The others aren't on a photo here";
+  return line("People", `${num(here)} of ${num(all)}`, why);
+}
+
 function doneCard(st: ImmichStatus, busy: boolean) {
   const at = new Date(st.at), when = `${localDay(at) === localDay() ? "today" : fmtDate(at)} at ${fmtTime(at)}`;
-  const people = st.counts?.people ?? 0;
-  const names = st.faces_off && people ? "Their names wait, as Nasby doesn't look for faces" : st.waiting_faces ? `${many(st.waiting_faces, "photo still waits for its names", "photos still wait for their names")}, which follow as Nasby finds the faces` : "";
-  const here = before(st) + st.copied + st.found, n = st.counts;
-  const albums = n?.albums ?? st.laid.albums, favorites = n?.favorites ?? st.laid.favorites;
+  const here = upTo(st, before(st) + st.copied + st.found), n = st.counts;
+  // Albums, favorites and the archive are only known as Immich has them: the reply counts what came of them in one run alone
+  const numbers: [string, string][] = [[num(here), here === 1 ? "photo or video here" : "photos and videos here"]];
+  if (n && n.albums !== null) numbers.push([num(n.albums), n.albums === 1 ? "album in Immich" : "albums in Immich"]);
+  if (n) numbers.push([num(n.favorites), n.favorites === 1 ? "favorite in Immich" : "favorites in Immich"]);
   const title = here ? "Your Immich library is here" : st.problem_total ? "Nothing came over" : "Nothing new in Immich";
   return `<div class="card">${heading(title)}<p class="muted">Finished ${esc(when)}.${st.copied ? " Every copied file was checked against Immich." : ""}</p>
-    ${big([[num(here), here === 1 ? "photo or video here" : "photos and videos here"], [num(albums), albums === 1 ? "album" : "albums"], [num(favorites), favorites === 1 ? "favorite" : "favorites"]])}
+    ${big(numbers)}
     ${st.copied && st.copied !== here ? line("Copied this time", st.copied) : ""}
     ${st.found ? line("On the NAS already", st.found, "Not copied again") : ""}
-    ${st.counts?.gone ? line("Deleted here since they came", st.counts.gone, "Not brought again") : ""}
-    ${n?.archived ? line("Archived", n.archived) : ""}
-    ${people ? line("People with a name", people, names) : ""}
-    ${st.waiting_details ? line("Dates, places, stars and tags", st.waiting_details, "Photos that get them once Nasby has read the file") : ""}
+    ${n?.gone ? line("Deleted here since they came", n.gone, "Not brought again") : ""}
+    ${n?.archived ? line("Archived in Immich", n.archived) : ""}
+    ${peopleLine(st)}
+    ${st.waiting_details ? line("Dates, places, stars and tags", "", `Still being added to ${many(st.waiting_details, "photo", "photos")}, in the background`) : ""}
     ${missingHTML(st, "The key isn't allowed everything:")}${problemsHTML(st)}${leftOut(st)}
     ${alertHTML()}${busyNote(busy)}
     <div class="row wrap impacts">${button("immNew", "Get what's new since", true, busy)}<a class="btn" id="imm-photos" href="#/photos">Open Photos</a>${button("immAnother", "Import another library")}${forgetButton(st)}</div></div>
@@ -220,8 +263,8 @@ function doneCard(st: ImmichStatus, busy: boolean) {
 function cardHTML(data: ImmichImport): [card: string, html: string] {
   const st = data.status, busy = data.busy && !active(st);
   if (!st || editing) return ["connect", connectCard(data, busy)];
-  if (st.state === "counting") return [st.state, countingCard(st)];
-  if (st.state === "running") return [st.state, runningCard(st)];
+  if (st.state === "counting") return [st.state, countingCard(data, st)];
+  if (st.state === "running") return [st.state, runningCard(data, st)];
   if (st.state === "counted" && st.counts) return [st.state, countedCard(data, st, st.counts, busy)];
   if (st.state === "done") return [st.state, doneCard(st, busy)];
   return [st.state === "counted" ? "failed" : st.state, stoppedCard(data, st, busy)];
@@ -237,7 +280,7 @@ function draw() {
   if (html === drawn && was === card) return;
   const at = box.contains(document.activeElement) ? document.activeElement!.id : null;
   const open = new Map($$<HTMLDetailsElement>("details", box).map(x => [x.id, x.open]));
-  const boxes = $$<HTMLInputElement>("input", box);
+  const boxes = $$<HTMLInputElement>("input:not([type=checkbox])", box);
   box.innerHTML = drawn = html;
   box.dataset.card = card;
   // The boxes are moved over as they are, with what's typed in them and where the cursor stands. The key's is never written to.
@@ -257,6 +300,7 @@ function draw() {
 }
 
 function wire(box: HTMLElement) {
+  $$<HTMLInputElement>("input[data-folder]", box).forEach(x => { x.onchange = () => { picks.set(x.dataset.folder!, x.checked); draw(); }; });
   const f = $maybe<HTMLFormElement>("#immForm", box);
   if (!f) return;
   f.onsubmit = e => { e.preventDefault(); void count(); };
@@ -275,7 +319,7 @@ async function send(what: "count" | "start" | "cancel" | "forget", body?: object
   $$<HTMLButtonElement>("#imm button").forEach(b => { b.disabled = true; });
   try {
     await within(api(`/api/import/immich/${what}`, { method: "POST", ...(body ? { body } : {}) }));
-    if (what === "cancel") pausing = true; else { editing = false; form = blank(); }
+    if (what === "cancel") pausing = true; else { editing = false; form = blank(); picks.clear(); }
     asked++;                                // an answer that's on its way is from before this
     await refresh();
   } catch (e) {
@@ -293,7 +337,8 @@ async function count() {
   const k = known(d), a = chosen(d), url = k?.url ?? $<HTMLInputElement>("#immUrl").value.trim();
   const key = k ? "" : $<HTMLInputElement>("#immKey").value.trim(), into = intoOf(d).trim();
   if (!url || (!k && !key)) { said = url ? "Enter the API key" : "Enter the address of Immich"; draw(); $(url ? "#immKey" : "#immUrl").focus(); return; }
-  await send("count", { url, who: a.who, into: into === a.into ? "" : into, ...(key ? { key } : {}) });
+  const from = k?.settings ? { connected: true } : { url, ...(key ? { key } : {}) };
+  await send("count", { ...from, who: a.who, into: into === a.into ? "" : into });
 }
 
 const edit = (patch: Partial<Form> = {}) => {
@@ -307,14 +352,14 @@ export const actions: Actions = {
   immBack: () => edit(),
   immRekey: () => { edit({ other: true }); $("#immKey").focus(); },
   immAnother: () => edit({ other: true, who: "", url: "" }),
-  immCopy: () => void send("start", {}),
+  immCopy: () => void send("start", mineSaid()),
   immRecount: () => void send("count", {}),
   // After everything has come the key that was typed is forgotten: then only the one in Settings is left, and that's for the owner's own
   immNew: () => {
     const st = d?.status;
     if (!d || !st) return;
     if (st.key_kept) void send("start", {});
-    else if (d.connected === st.url && st.who === "owner") void send("start", { url: st.url, who: st.who, into: st.into });
+    else if (d.connected === st.url && st.who === "owner") void send("start", { connected: true, into: st.into });
     else edit();
   },
   immStop: () => void send("cancel"),
