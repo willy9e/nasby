@@ -251,7 +251,9 @@ def perform(conn, a: dict[str, Any], it: dict[str, Any]) -> str:
         said.append(f"a reminder on {on:%b %-d, %Y}")
     if sid and not act.get("review"):
         try:
-            said.append(f"moved to {organize.approve(conn, sid).rsplit('/', 1)[0]}")
+            stayed: list[str] = []
+            said.append(f"moved to {organize.approve(conn, sid, stayed=stayed).rsplit('/', 1)[0]}")
+            said += stayed
         except Exception:                         # a full disk, say: what waited in Review for it waits there again
             _back_in_review(conn, taken)
             raise

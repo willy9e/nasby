@@ -407,13 +407,18 @@ def _near(full: str) -> str:
 
 
 class Room:
-    """What's free on each disk, less what photos that are on their way still need."""
+    """What's free on each disk, less what photos that are on their way still need. This account's own count for as long
+    as they're open. Another's counts while it's really being sent, a piece of it in the last hour: any account could
+    stop everybody's backup by announcing huge files and sending nothing."""
 
     def __init__(self, c) -> None:
         self.free: dict[int, int] = {}
         self.open: dict[int, int] = {}
         for r in c.execute("""SELECT s.folder, sum(greatest(p.size - cardinality(p.got)::bigint * %s, 0))::bigint AS n
-                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open' GROUP BY s.folder""", (PIECE,)):
+                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open'
+                              AND (s.who = %s OR s.at > now() - interval '1 hour'
+                                   AND EXISTS (SELECT 1 FROM photo_send_parts q WHERE q.send = s.id AND cardinality(q.got) > 0))
+                              GROUP BY s.folder""", (PIECE, me())):
             with contextlib.suppress(OSError):
                 dev = os.stat(_near(os.path.join(files._root(), r["folder"]))).st_dev
                 self.open[dev] = self.open.get(dev, 0) + r["n"]
@@ -994,6 +999,8 @@ def _list(c, s: dict[str, Any], p: dict[str, Any], full: str) -> None:
     if p["item_id"] is not None:
         c.execute("UPDATE items SET hash = %s WHERE id = %s", (p["hash"], p["item_id"]))
         _remember(c, p["item_id"], p["size"], p["mtime"], p["sha256"])
+        if p["kind"] in ("motion", "edit_motion"):          # the phone says whose it is: no need to tell by its length (index_one)
+            sensitive.pass_on(c, [rel], clips=True)
         if new:                                 # What changed hears of new files from scans, and no scan will meet this one as new
             c.execute("INSERT INTO file_events (kind, path, size) VALUES ('added', %s, %s)", (rel, p["size"]))
     c.execute("UPDATE photo_send_parts SET path = %s, item_id = %s, mtime = %s WHERE send = %s AND kind = %s", (rel, p["item_id"], p["mtime"], s["id"], p["kind"]))

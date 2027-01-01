@@ -224,6 +224,7 @@ export async function placeBox(list: Target[], ed: Editing): Promise<void> {
     <input type="search" name="town" placeholder="Search for a town" aria-label="Search for a town" autocomplete="off">
     <p class="edsub edno" hidden>The list of towns isn't on the NAS yet, so tap the map.</p>
     <div class="edchips"></div><div class="edmap mapbox" role="application" aria-label="Map: tap to set the place, or press Enter for its middle"></div>
+    <p class="small muted">Only Nasby's place changes. A file you share or download keeps the camera's.</p>
     ${foot(it ? hand ? link("back", "Back to the camera's") : now ? link("none", "Remove the place") : "" : `<span class="edlinks">${link("none", "Remove the place")}${link("back", "Back to the camera's")}</span>`)}`,
     () => { map?.remove(); map = null; });
   if (!b) return;

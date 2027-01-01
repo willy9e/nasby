@@ -19,6 +19,7 @@ import time
 from typing import Any
 
 import requests
+from psycopg.rows import dict_row
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from . import accounts, activity, config, db, formats, reading, tasks
@@ -87,15 +88,36 @@ def _photo_is_marked(conn, part: int, path: str) -> bool:
     return any(part in _part_ids(conn, r["path"], True) for r in marked)
 
 
-def pass_on(conn) -> int:
+def _short(path: str) -> bool:
+    """A video that runs for a clip's few seconds. The index can't say yet of one that has just been listed: a film that
+    isn't read looks like a clip there, and a mark it got by that would stay."""
+    from .livephoto import SHORT
+    return 0 < formats._video_seconds(os.path.join(config.DATA_ROOT, path)) < SHORT
+
+
+def pass_on(conn, paths: list[str] | None = None, clips: bool = False) -> int:
     """The parts of the photos that are marked (the short video of a Live Photo, a RAW, an edit) get their photo's mark, where they
     have none: how many did. One that was found only after its photo had been marked (a phone sends the photo first), or was put
     beside it later, had none. The check gives it one when its turn comes (_look), but that takes the AI, and is off as Nasby comes: such a video stayed
     in Browse and played, also for an account made to hide such pictures. So the worker does this by itself, every minute.
-    Not a file that somebody said something of by itself, and not a film beside its poster (_parts)."""
-    from .routes.common import _belong
+    Not a file that somebody said something of by itself, and not a film beside its poster (_parts). With `paths`, only
+    these files get it: for what has just been listed (scanner.index_one), before anything of it is read. A video among them
+    only when it's short, or when the phone has said that it's a photo's (`clips`)."""
+    from .livephoto import CLIP
+    from .routes.common import THESE, _belong, _could_be_a_part
+    if paths is not None:
+        # Asked for every new file, thousands in a row: most can't be a part of a photo, and often nothing is marked at all
+        paths = [p for p in paths if _could_be_a_part(p)]
+        if not paths or not conn.execute("SELECT 1 FROM items WHERE sensitive LIMIT 1").fetchone():
+            return 0
     which = "photo_name(i.path) COLLATE \"C\" = ANY(ARRAY(SELECT photo_name(path) FROM items WHERE sensitive AND kind IN ('image', 'video')))"
-    found = conn.execute(f"SELECT b.part, b.photo, coalesce(i.sensitive, false) AS marked FROM ({_belong(which)}) b JOIN items i ON i.id = b.photo", ([], [])).fetchall()
+    if paths is not None:
+        which += f" AND {THESE}"
+    cur = conn.cursor(row_factory=dict_row)         # a scan's connection can give its rows as tuples
+    found = cur.execute(f"""SELECT b.part, b.photo, coalesce(i.sensitive, false) AS marked, p.path FROM ({_belong(which)}) b
+                            JOIN items i ON i.id = b.photo JOIN items p ON p.id = b.part""", ([], [], *([paths] if paths is not None else []))).fetchall()
+    if paths is not None:
+        found = [r for r in found if r["path"] in paths and (clips or not r["path"].lower().endswith(CLIP) or _short(r["path"]))]
     parts = {r["part"] for r in found if r["marked"]}
     parts |= {r["part"] for r in found if r["photo"] in parts}             # the edit's own video goes with it
     if not parts:

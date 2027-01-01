@@ -1,9 +1,10 @@
 import type { Actions, BrowseResult, FsResult, LockedFile, LockedList, Params, Uploaded } from "./types";
-import { $, $maybe, SORT_LABEL, api, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
+import { $, $$, $maybe, SORT_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast } from "./dom";
 import { rerenderItems } from "./events";
+import { folderMenu } from "./filemenu";
 import { atWork, itemsHTML, layoutButtons, nFiles } from "./items";
 import { closePreview, stillOpen } from "./preview";
-import { can, canAll, go, isOwner, mayOpen, parseHash, render, runsIt } from "./router";
+import { can, canAll, go, mayOpen, parseHash, render, runsIt } from "./router";
 import { optsButton, pref, setPrefs } from "./prefs";
 import type { PrefValues } from "./prefs-types";
 import { askPassword } from "./security";
@@ -23,7 +24,7 @@ export async function viewBrowse(params: Params, rest?: string) {
   const folderHTML = (f: BrowseResult["folders"][number]) => {
     const fp = (path ? path + "/" : "") + f.name;
     return `<div class="folder ${f.locked ? "locked" : ""}" data-act="cd" data-path="${esc(fp)}">${icon(f.locked ? "lock" : drives.has(f.name) ? "drive" : "folder")}<div class="grow"><div>${esc(f.name)}</div>${sizes || f.locked ? `<div class="meta">${f.locked ? "Locked" : `${f.files.toLocaleString()} files · ${fmtBytes(f.bytes)}`}</div>` : ""}</div>
-      ${isOwner() || (["organize", "delete", "share"] as const).some(r => can(r, fp)) ? `<button class="x fmenu" data-act="folderMenu" data-path="${esc(fp)}" data-locked="${f.locked ? 1 : ""}" aria-label="More for ${esc(f.name)}">⋯</button>` : ""}</div>`;
+      ${folderMenu(fp, !!f.locked).length ? `<button class="x fmenu" data-act="folderMenu" data-path="${esc(fp)}" data-locked="${f.locked ? 1 : ""}" aria-haspopup="menu" aria-label="More for ${esc(f.name)}">⋯</button>` : ""}</div>`;
   };
   const dfold = d.folders.filter(f => drives.has(f.name)), rest2 = d.folders.filter(f => !drives.has(f.name));
   const parts = path ? path.split("/") : [];
@@ -60,8 +61,8 @@ function moreMenu(path: string) {
 
 // The More menu closes once something in it is chosen, and on a click elsewhere (Escape: events.ts)
 document.addEventListener("click", e => {
-  const m = $maybe<HTMLDetailsElement>(".bmore[open]");
-  if (m && !(e.target as Element).closest(".bmore>summary")) m.open = false;
+  const pressed = (e.target as Element).closest(".bmore>summary")?.parentElement;
+  for (const m of $$<HTMLDetailsElement>(".bmore[open]")) if (m !== pressed) m.open = false;
 });
 
 // Upload: the Upload button, or files dropped anywhere on the Browse page. The place that pages are drawn in stays when another one is
@@ -186,20 +187,22 @@ export const actions = {
   fsUpload: () => { const i = $<HTMLInputElement>("#fsFiles"); i.onchange = () => { const fs = [...(i.files ?? [])]; i.value = ""; if (fs.length) uploadFiles(fs, S.browsePath || ""); }; i.click(); },
   // Pressing OK without changing the name asks for nothing, also when it ends in a space (what's typed is sent without it)
   fsRenameItem: el => guard(async () => { const id = Number(el.dataset.id), old = el.dataset.name, n = prompt("Rename to", old); if (!n || n === old || n.trim() === old) return;
-    const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { item_id: id, name: n.trim() } }); toast(`Renamed. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}`); if (stillOpen(id)) closePreview(); if (here()) render(); }),
+    const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { item_id: id, name: n.trim() } }); toast(`Renamed. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}`); if (stillOpen(id)) closePreview(); if (here() && S.photosMoved) { S.photosMoved([id]); return; } if (here()) render(); }),
   fsRenameFolder: el => guard(async () => { const old = (el.dataset.path ?? "").split("/").pop(), n = prompt("Rename the folder to", old); if (!n || n === old || n.trim() === old) return;
     const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { path: el.dataset.path, name: n.trim() } }); if (here()) render(); }),
   // Which page it is, is noted as it's pressed (here), and what's ticked on it once it's sure (ids): by the time the NAS has answered,
   // another page may be open, with ticks of its own. That one isn't drawn again, which would lose what's typed or half done there
   fsMoveFolder: el => guard(async () => { const here = sameAddress(), name = (el.dataset.path ?? "").split("/").pop(), to = await pickFolder(`Move ${name} to…`, "", true); if (to === null) return;
     const r = await atWork(`Moving ${name}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { folders: [el.dataset.path], to } })); toast(r.errors.length ? r.errors[0] : r.moved ? "Moved" : r.missing ? "It isn't there any more" : "It's in that folder already"); if (here()) render(); }),
-  fsMoveSel: () => guard(async () => { const here = sameAddress(), to = await pickFolder(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to…`, S.browsePath || "", true); if (to === null) return;
-    const ids = [...S.sel], r = await atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: ids, to } })), left = stayed(r.errors, "couldn't be moved");
+  // From a file's menu it's that one file, whatever is ticked. Its folder is where the picker begins
+  fsMoveSel: el => guard(async () => { const one = Number(el.dataset.id) || 0, here = sameAddress(), to = await pickFolder(one ? `Move ${el.dataset.name} to…` : `Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to…`, one ? dirOf(S.byId.get(one)?.path ?? "") : S.browsePath || "", true); if (to === null) return;
+    const ids = one ? [one] : [...S.sel], r = await atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: ids, to } })), left = stayed(r.errors, "couldn't be moved");
     toast(r.moved ? `Moved ${r.moved}. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."} ${left}` : left || "Nothing was moved: it's in that folder already, or isn't there any more", left ? 6000 : 4000); if (here() && S.photosMoved) { S.photosMoved(ids); return; } if (here()) render(); }),
   fsTrashItem: el => guard(async () => { const id = Number(el.dataset.id); if (!confirm("Move this file to the Trash? You can put it back from the Trash.")) return;
     const here = sameAddress(), r = await api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: [id] } });
     if (r.errors.length) { toast(r.errors[0], 6000); return; }            // it stays where it is, and its details open
-    toast(r.trashed ? "In the Trash" : "It isn't there any more"); if (stillOpen(id)) closePreview(); if (here()) render(); }),
+    if (stillOpen(id)) closePreview(); if (here() && S.photosTrashed) { S.photosTrashed([id], r); return; }
+    toast(r.trashed ? "In the Trash" : "It isn't there any more"); if (here()) render(); }),
   fsTrashSel: () => guard(async () => { if (!confirm(`Move ${S.sel.size} file${S.sel.size === 1 ? "" : "s"} to the Trash? You can put them back from the Trash.`)) return;
     const ids = [...S.sel], here = sameAddress(), r = await atWork(`Moving ${nFiles(ids.length)} to the Trash…`, () => api<FsResult>("/api/fs/trash", { method: "POST", body: { item_ids: ids } })), left = stayed(r.errors, "couldn't go there");
     if (here() && S.photosTrashed) { S.photosTrashed(ids, r); return; }

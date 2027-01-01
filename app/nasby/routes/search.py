@@ -1,5 +1,6 @@
 """Search, its filters (facets), Browse and saved searches."""
 import os
+import re
 import time
 from datetime import datetime
 from typing import Any
@@ -47,6 +48,14 @@ def _reads_on(c) -> None:
             c.execute("SET LOCAL hnsw.iterative_scan = strict_order")
     except psycopg.Error:
         pass
+
+
+def _by_index(c, q: str) -> None:
+    """Tells Postgres, for the rest of this transaction, to find the words through their indexes and not by reading every
+    file. It reckons a word that half the files have is quicker read through, and isn't: each file's words then have to be
+    unpacked to be compared. Only where a word has three letters in a row: without, the index of names is no help."""
+    if re.search(r"\w{3}", q):
+        c.execute("SET LOCAL enable_seqscan = off")
 
 
 @router.get("/api/search")
@@ -103,18 +112,22 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
         words, wp = _by_words(q)
 
         def by_words():
-            return c.execute(
-                f"""SELECT {ITEM_COLS},
-                       ts_headline('english', left(coalesce(text_content, ''), 50000), query,
-                         'MaxFragments=2,MaxWords=18,MinWords=6,StartSel=<mark>,StopSel=</mark>') AS snippet
-                    FROM items, websearch_to_tsquery('english', %s) query
-                    WHERE {words} {where}
-                    ORDER BY {order or 'ts_rank(tsv, query) + 2 * ts_rank(meta_tsv, query) DESC, mtime DESC NULLS LAST'}
-                    LIMIT %s""",
-                [q, *wp, *params, n]).fetchall()
+            with c.transaction():
+                _by_index(c, q)
+                return c.execute(
+                    f"""SELECT {ITEM_COLS},
+                           ts_headline('english', left(coalesce(text_content, ''), 50000), query,
+                             'MaxFragments=2,MaxWords=18,MinWords=6,StartSel=<mark>,StopSel=</mark>') AS snippet
+                        FROM items, websearch_to_tsquery('english', %s) query
+                        WHERE {words} {where}
+                        ORDER BY {order or 'ts_rank(tsv, query) + 2 * ts_rank(meta_tsv, query) DESC, mtime DESC NULLS LAST'}
+                        LIMIT %s""",
+                    [q, *wp, *params, n]).fetchall()
 
         kw = by_words() if mode in ("keyword", "hybrid") or order else []
-        total = c.execute(f"SELECT count(*) AS n FROM items WHERE {words} {where}", [*wp, *params]).fetchone()["n"]
+        with c.transaction():
+            _by_index(c, q)
+            total = c.execute(f"SELECT count(*) AS n FROM items WHERE {words} {where}", [*wp, *params]).fetchone()["n"]
         sem = []
         if mode in ("semantic", "hybrid") and not order:
             try:
@@ -200,17 +213,23 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
                  sensitive=sensitive, person=person, ending=ending, place=place)
     # The words are matched once (m below), and each filter's counts come from those matches,
     # all in one query: the slow part, the text match, isn't repeated six times.
-    src, pre, pre_p = "items", "", []
+    # As the filter by date has it (build_where): a photo or video by when it was taken
+    year = f"extract(year FROM CASE WHEN {MEDIA} THEN {_taken_sql()} ELSE mtime AT TIME ZONE 'UTC' END)::int"
+    src, pre, pre_p, later = "items", "", [], f
     if q:
-        mw, mp = build_where({"q": q, "_kw_filter": True})
+        # What every list counts by is asked once, here: only the filters that some list leaves out are asked again.
+        # So m holds a few short columns, and not what each file's camera wrote, which filled a file on disk
+        own = ("kind", "not_kind", "category", "not_category", "doc_type", "correspondent")
+        mw, mp = build_where({**{k: v for k, v in f.items() if k not in own}, "_kw_filter": True})
+        later = {k: v for k, v in f.items() if k in own}
         src = "m"
-        pre = ("WITH m AS MATERIALIZED (SELECT id, name, path, ext, kind, size, mtime, meta, category, tags, doc_type, "
-               f"correspondent, sensitive FROM items WHERE true {mw}) ")
+        pre = ("WITH m AS MATERIALIZED (SELECT path, kind, category, tags, doc_type, correspondent, sensitive, "
+               f"CASE WHEN mtime IS NOT NULL THEN {year} END AS year FROM items WHERE true {mw}) ")
         pre_p = mp
     parts, params = [], list(pre_p)
 
     def add(facet: str, col: str, skip: tuple[str, ...], cond: str = "true", frm: str = "") -> None:
-        w, p = build_where({k: v for k, v in f.items() if k != "q"}, skip=skip)
+        w, p = build_where({k: v for k, v in later.items() if k != "q"}, skip=skip)
         parts.append(f"SELECT '{facet}' AS f, ({col})::text AS v, count(*) AS n FROM {src}{frm} WHERE {cond} {w} GROUP BY 2")
         params.extend(p)
 
@@ -221,13 +240,15 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
     add("doc_type", "doc_type", ("doc_type",), "doc_type IS NOT NULL")
     add("correspondent", "correspondent", ("correspondent",), "correspondent IS NOT NULL")
     add("tag", "t", (), frm=", unnest(tags) t")
-    # As the filter by date has it (build_where): a photo or video by when it was taken
     if q:
-        add("year", f"extract(year FROM CASE WHEN {MEDIA} THEN {_taken_sql()} ELSE mtime AT TIME ZONE 'UTC' END)::int", (), "mtime IS NOT NULL")
+        add("year", "year", (), "year IS NOT NULL")
     else:
         add("year", "extract(year FROM mtime AT TIME ZONE 'UTC')::int", (), f"mtime IS NOT NULL AND ({MEDIA}) IS NOT TRUE")
     with conn() as c:
-        rows = c.execute(pre + " UNION ALL ".join(parts), params).fetchall()
+        with c.transaction():
+            if q:
+                _by_index(c, q)
+            rows = c.execute(pre + " UNION ALL ".join(parts), params).fetchall()
         if not q:
             w, p = build_where(f, skip=("date",))
             since, to = _span(f)

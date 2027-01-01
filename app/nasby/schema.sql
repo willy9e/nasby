@@ -150,6 +150,8 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS meta_tsv tsvector GENERATED ALWAYS AS
 CREATE INDEX IF NOT EXISTS items_meta_tsv_idx ON items USING gin (meta_tsv);
 CREATE INDEX IF NOT EXISTS items_expires_idx ON items (expires) WHERE expires IS NOT NULL;
 CREATE INDEX IF NOT EXISTS items_doc_type_idx ON items (doc_type);
+-- "Missing details", counted for every open page each minute (routes/status.py): without reading the whole table
+CREATE INDEX IF NOT EXISTS items_no_doc_type_idx ON items (kind) WHERE status = 'done' AND doc_type IS NULL;
 CREATE INDEX IF NOT EXISTS items_correspondent_idx ON items (correspondent);
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -410,6 +412,13 @@ CREATE INDEX IF NOT EXISTS items_phash_idx ON items (phash) WHERE phash IS NOT N
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS unlocked_until TIMESTAMPTZ;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS px INTEGER;                       -- width × height, for the best of a burst
 ALTER TABLE items ADD COLUMN IF NOT EXISTS expiry_checked BOOLEAN NOT NULL DEFAULT false;
+-- What the worker's idle rounds ask for (expiry.py): only what's still to be done is in it, so a round with nothing waiting
+-- reads one page of it instead of the whole table
+CREATE INDEX IF NOT EXISTS items_expiry_todo_idx ON items (id) WHERE expires IS NULL AND NOT expiry_checked AND text_content IS NOT NULL;
+-- The same for photos without a fingerprint (similar.py). The endings are similar.EXTS, as a RAW stays without one for
+-- ever and would fill it. A change to that list needs this index under a new name
+CREATE INDEX IF NOT EXISTS items_phash_todo_idx ON items (id)
+    WHERE kind = 'image' AND phash IS NULL AND ext IN ('.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp', '.tif', '.tiff', '.avif', '.jxl', '.jfif');
 ALTER TABLE items ADD COLUMN IF NOT EXISTS added_at TIMESTAMPTZ;     -- when Nasby first saw it (NULL for files from before 0.10)
 ALTER TABLE items ALTER COLUMN added_at SET DEFAULT now();
 
@@ -452,6 +461,10 @@ CREATE INDEX IF NOT EXISTS file_versions_hash_idx ON file_versions (hash);
 
 -- 0.14: tidy names, file changes, photo text
 ALTER TABLE items ADD COLUMN IF NOT EXISTS tidy_checked BOOLEAN NOT NULL DEFAULT false;
+-- The same for names still to be looked at (tidy.py). The kinds are tidy.KINDS: the others stay unmarked for ever.
+-- A change to that list needs this index under a new name
+CREATE INDEX IF NOT EXISTS items_tidy_todo_idx ON items (id)
+    WHERE status = 'done' AND NOT tidy_checked AND kind IN ('pdf', 'document', 'spreadsheet', 'presentation', 'image', 'email');
 ALTER TABLE items ADD COLUMN IF NOT EXISTS photo_text_checked BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS changed_at TIMESTAMPTZ;     -- when the scanner last saw its size or date change
 CREATE TABLE IF NOT EXISTS file_events (
