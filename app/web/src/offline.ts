@@ -84,7 +84,7 @@ export async function viewOffline() {
 }
 
 export const actions = {
-  keepOffline: el => guard(async () => { await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: S.current?.kind, size: S.current?.size }]); await keptButton(el); }),
+  keepOffline: el => guard(async () => { const id = Number(el.dataset.id), it = S.current?.id === id ? S.current : S.byId.get(id); await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: it?.kind, size: it?.size }]); await keptButton(el); }),
   keepOfflineSel: () => guard(async () => {
     const ids = [...S.sel], items = ids.map(id => S.results.find(r => r.id === id) ?? S.byId.get(id)).filter((x): x is Item => !!x);
     await keep(items.length ? items : ids.map(id => ({ id, name: `file ${id}` })));

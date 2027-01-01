@@ -89,7 +89,9 @@ def test_a_page_opened_while_files_are_moved_isnt_drawn_again_when_they_are_ther
     assert "S.sel.clear(); S.selecting = false; updateBulk();" in _part(_src("router.ts"), "export async function render() {", "\n}\n")
     # what's sent, and counted in what is said after, is what was ticked when it was pressed ("Updated 0 files", on another page)
     for name in ("browse.ts fsMoveSel", "browse.ts fsTrashSel", "items.ts"):
-        assert late[name].index("const ids = [...S.sel]") < late[name].index('"/api/') and "S.sel" not in late[name][late[name].index('"/api/'):], name
+        # (from one file's own menu it's that file, whatever is ticked)
+        picked = "const ids = one ? [one] : [...S.sel]" if name == "browse.ts fsMoveSel" else "const ids = [...S.sel]"
+        assert late[name].index(picked) < late[name].index('"/api/') and "S.sel" not in late[name][late[name].index('"/api/'):], name
 
 
 def test_a_line_says_that_the_nas_is_at_work_on_many_files():
@@ -103,8 +105,9 @@ def test_a_line_says_that_the_nas_is_at_work_on_many_files():
     assert at == sorted(at)                 # the line goes however it ends, and the bar is back when files are still ticked
     # The bar isn't made by that, only shown where there is one: the ticks in an album are the album's own, and have no bar
     assert 'const showBar = (bar: HTMLElement | null) => { if (bar) bar.style.display = busy ? "none" : ""; };' in items
-    bar = _part(items, "export function updateBulk() {", "\n}\n")
+    bar = _part(items, "export function selBar(", "\n}\n")
     assert bar.index("bar.innerHTML = ") < bar.index("showBar(bar);")           # one that's made meanwhile, for files ticked on another page, waits too
+    assert "selBar({" in _part(items, "export function updateBulk() {", "\n}\n")
     said = {"fsMoveSel": "atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>(\"/api/fs/move\"",
             "fsTrashSel": "atWork(`Moving ${nFiles(ids.length)} to the Trash…`, () => api<FsResult>(\"/api/fs/trash\"",
             # a folder with thousands of files in it takes as long

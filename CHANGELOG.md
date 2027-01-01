@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.54.0 - 2027-01-01
+
+### New
+- A file has one menu wherever you meet it on the web: three dots on its row or a right-click, in Browse, Search, Home, Photos and albums, with the same lines in the same order as in its details and the photo viewer. Folders have the same kind of menu, with icons.
+- Several files selected get one bar on every page: Move, Album, Offline, Share, Trash, and More for the rest.
+
 ## 0.53.0 - 2027-01-01
 
 ### New
