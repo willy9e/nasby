@@ -6,11 +6,12 @@ import { counted } from "./marks";
 import { loadMapLib, streetTiles } from "./photos";
 import { can } from "./router";
 import { S } from "./state";
-import type { Item, PhotosChanged, PhotoWas } from "./types";
+import type { Item, PhotosChanged, PhotoWas, PlaceAt, Towns } from "./types";
 
 export type Field = "taken" | "place" | "rating";
 export interface Spot { lat: number; lon: number }
-export interface Town extends Spot { name: string; region?: string | null; country?: string | null }
+/** A place to choose: a town the NAS knows, or one chosen lately */
+type Choice = Spot & { name: string; region?: string | null; country?: string | null };
 /** One of the photos that's being changed */
 export interface Target { id: number; video: boolean; taken: Date | null; place?: string | null }
 export interface Editing {
@@ -52,18 +53,15 @@ export const starRow = (n: number, off = false) => `<div class="stars${off ? " r
 
 // ---------------------------------------------------------------- the towns the NAS knows
 /** The towns whose names begin so. `ready` false: the NAS hasn't got its list of towns */
-async function towns(q: string): Promise<{ ready: boolean; towns: Town[] }> {
-  const r = await within(api<Town[] | { ready?: boolean; towns?: Town[]; places?: Town[] }>(`/api/places/towns?q=${encodeURIComponent(q)}`));
-  return Array.isArray(r) ? { ready: true, towns: r } : { ready: r.ready !== false, towns: r.towns ?? r.places ?? [] };
-}
+const towns = (q: string) => within(api<Towns>(`/api/places/towns?q=${encodeURIComponent(q)}`));
 const names = new Map<string, Promise<string | null>>();
 /** What the place there is called; null when the NAS can't say */
 export function placeName(p: Spot): Promise<string | null> {
   const q = `lat=${p.lat}&lon=${p.lon}`;
   let n = names.get(q);
   if (!n) {
-    n = within(api<string | { name?: string | null } | null>(`/api/places/at?${q}`)).then(r => typeof r === "string" ? r : r?.name ?? null)
-      .catch(() => { names.delete(q); return null; });
+    // (an answer without the list of towns isn't kept: the names come once it's there)
+    n = within(api<PlaceAt>(`/api/places/at?${q}`)).then(r => { if (!r.ready) names.delete(q); return r.name; }).catch(() => { names.delete(q); return null; });
     names.set(q, n);
   }
   return n;
@@ -71,10 +69,10 @@ export function placeName(p: Spot): Promise<string | null> {
 
 // The places chosen lately. Not with "nasby." in front: those are choices, which a settings file carries (security.ts)
 const LATELY = "nasby-places";
-function lately(): Town[] {
-  try { const l: unknown = JSON.parse(localStorage.getItem(LATELY) ?? "[]"); return Array.isArray(l) ? (l as Town[]) : []; } catch { return []; }
+function lately(): Choice[] {
+  try { const l: unknown = JSON.parse(localStorage.getItem(LATELY) ?? "[]"); return Array.isArray(l) ? (l as Choice[]) : []; } catch { return []; }
 }
-function remember(t: Town) {
+function remember(t: Choice) {
   try { localStorage.setItem(LATELY, JSON.stringify([t, ...lately().filter(x => x.name !== t.name)].slice(0, 5))); } catch { /* storage is blocked */ }
 }
 
@@ -230,8 +228,8 @@ export async function placeBox(list: Target[], ed: Editing): Promise<void> {
     () => { map?.remove(); map = null; });
   if (!b) return;
   const sub = $(".edsub", b.box), chips = $(".edchips", b.box), input = $<HTMLInputElement>("[name=town]", b.box), el = $(".edmap", b.box);
-  let shown: Town[] = [], asked = 0;
-  const draw = (list: Town[], none = "") => {
+  let shown: Choice[] = [], asked = 0;
+  const draw = (list: Choice[], none = "") => {
     shown = list;
     chips.innerHTML = list.map((t, i) => `<button type="button" data-town="${i}" class="${picked && picked.lat === t.lat && picked.lon === t.lon ? "on" : ""}">${esc(t.name)}${
       list.some(x => x !== t && x.name === t.name) || input.value ? `<small>${esc([t.region, t.country].filter(Boolean).join(", "))}</small>` : ""}</button>`).join("") || (none && `<span class="edsub">${esc(none)}</span>`);

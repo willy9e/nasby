@@ -41,6 +41,8 @@ export interface Config {
   photo_marks?: boolean;
   /** When and where photos were taken, and their stars, can be set (photo_details.py) */
   photo_details?: boolean;
+  /** Photos can be filtered by stars, place, camera and lens */
+  photo_filters?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
   /** This account's interface options (prefs.ts), and what the owner locked on it */
