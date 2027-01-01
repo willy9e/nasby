@@ -665,7 +665,7 @@ def _people(im: Immich) -> int:
         out = _dict(im.get("/api/people", withHidden="true", page=page, size=500))
         its = _dicts(out.get("people"))
         n += sum(bool(str(p.get("name") or "").strip()) for p in its)
-        if not its or not out.get("hasNextPage") or page >= 2000:
+        if not its or not out.get("hasNextPage") or page >= 200:          # a hundred thousand people: a list that never ends, not a family's
             return n
         page += 1
 

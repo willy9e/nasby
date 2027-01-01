@@ -69,6 +69,7 @@ LIB = Library()
 
 class Server(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True          # or Linux holds back each answer for a twenty-fifth of a second
 
     def log_message(self, *a): pass
 

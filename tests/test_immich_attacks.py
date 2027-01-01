@@ -239,6 +239,7 @@ def test_people_that_never_end(nas, lib):  # noqa: F811
     st = count(nas.api)
     print("people", time.time() - began)
     assert st["state"] == "counted"
+    assert len([p for _, p in lib.asked if p == "/api/people"]) <= 200          # not as many as a slow Immich takes minutes for
 
 
 @pytest.mark.parametrize("how", ["silent", "headers", "nobody stops it"])
