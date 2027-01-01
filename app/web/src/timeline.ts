@@ -1,6 +1,6 @@
 // Photos' own grid (#/photos): months laid out from their counts, filled as they come near the screen, a date rail down the
 // right edge, and selecting. A search shows its results in the same grid. The viewer only hears of shots (viewer.ts).
-import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
+import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoFilters, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
 import { $, $maybe, api, errText, esc, icon, isPhone, ls, toast, undoToast, within } from "./dom";
 import { can, go, mayOpen, parseHash, render } from "./router";
 import { S, onPage, view } from "./state";
@@ -12,7 +12,7 @@ import { shareDialog } from "./security";
 import { squidWait } from "./squid";
 import { canMark, counted, setMarks, type MarkField, type MarkPage } from "./marks";
 import { dateBox, editable, placeBox, ratingBox, type Editing, type Field, type Target } from "./details";
-import { NONE, canFilter, filterBox, filterChips, filterParams, filtering, filtersFrom, type Choices, type Filters } from "./filters";
+import { NONE, canFilter, filterBox, filterChips, filterParams, filtering, filtersFrom, type Filters } from "./filters";
 
 export interface TimelineOpts { nas: boolean; kind: "" | "photos" | "videos"; q: string; favorites: boolean; archive: boolean; filters: Filters; ready?: () => unknown }
 
@@ -43,7 +43,7 @@ export async function showTimeline(o: TimelineOpts) {
   const unit = o.kind === "videos" ? "video" : "photo";
   const count = (n: number) => `${n.toLocaleString()} ${unit}${n === 1 ? "" : "s"}`;
   // The filter (filters.ts): what's on, what can be chosen, and the box while it's open. Only where the NAS can, and never over Immich's
-  let fl = o.filters, choices: Choices | null = null, panel: ReturnType<typeof filterBox> | null = null, ready = false, round = 0, asked = 0;
+  let fl = o.filters, choices: PhotoFilters | null = null, panel: ReturnType<typeof filterBox> | null = null, ready = false, round = 0, asked = 0;
   const filterable = o.nas && !!S.cfg.photo_filters;
   const link = (kind: string) => { const p = new URLSearchParams({ ...(kind ? { kind } : {}), ...(o.q ? { q: o.q } : {}), ...filterParams(fl) }).toString(); return `#/photos${p ? "?" + p : ""}`; };
 
@@ -775,7 +775,7 @@ export async function showTimeline(o: TimelineOpts) {
     if (!filterable) return;
     const mine = ++asked;
     // (no answer leaves what was there: the photos are the page, and they say it when the NAS is away)
-    const got = await within(api<Choices>(`/api/photos/filters?${nasQuery()}`)).catch(() => null);
+    const got = await within(api<PhotoFilters>(`/api/photos/filters?${nasQuery()}`)).catch(() => null);
     if (dead || mine !== asked) return;
     if (got) choices = got;
     else if (panel && !choices) { toast("What can be chosen couldn't be asked for", 6000); panel.shut(); }

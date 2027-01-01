@@ -529,12 +529,10 @@ function make(v: Viewing, asked: Set<string>) {
         at = { key: on.key, month: date ? localDay(date).slice(0, 7) : "undated" };
       }
     }
-    if (field !== "rating") {
-      const l = list(), before = on ? l[l.findIndex(x => x.key === on.key) - 1]?.key : undefined;
-      await v.edited?.(ids, field, at);
-      // Moved to where the page hasn't got to: it stays here all the same
-      if (on && !v.shots().some(x => x.key === on.key) && !restored.some(r => r.shot.key === on.key)) restored.push({ shot: on, after: before });
-    }
+    const was = list(), before = on ? was[was.findIndex(x => x.key === on.key) - 1]?.key : undefined;
+    await v.edited?.(ids, field, at);
+    // Moved to where the page hasn't got to, or not one of what's filtered for any more: it stays here all the same
+    if (on && !v.shots().some(x => x.key === on.key) && !restored.some(r => r.shot.key === on.key)) restored.push({ shot: on, after: before });
     if (dead) return;
     const focus = (document.activeElement as HTMLElement | null)?.dataset.v ?? lastEdit;
     const l = list(), i = where(l), now = l[i];

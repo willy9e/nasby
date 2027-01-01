@@ -2,16 +2,9 @@
 // and the chips above the photos are here, the months and results they narrow are timeline.ts
 import { $, $maybe, esc, icon } from "./dom";
 import { starRow } from "./details";
-import type { Params } from "./types";
+import type { Params, PhotoFilters } from "./types";
 
 export interface Filters { rating: string; place: string; camera: string; lens: string }
-/** What can be chosen, most frequent first (GET /api/photos/filters) */
-export interface Choices {
-  ratings: Record<string, number>;
-  places: { name: string; value: string; count: number }[];
-  cameras: { name: string; count: number }[];
-  lenses: { name: string; count: number }[];
-}
 const KEYS = ["rating", "place", "camera", "lens"] as const;
 export const NONE: Filters = { rating: "", place: "", camera: "", lens: "" };
 
@@ -19,11 +12,14 @@ export const filtersFrom = (p: Params): Filters => ({ rating: /^[1-5]$/.test(p.r
 export const filtering = (f: Filters) => KEYS.some(k => f[k]);
 /** The ones that are on, for an address or a question to the NAS */
 export const filterParams = (f: Filters): Record<string, string> => Object.fromEntries(KEYS.filter(k => f[k]).map(k => [k, f[k]]));
-export const canFilter = (c: Choices | null) => !!c && (Object.values(c.ratings).some(n => n > 0) || !!(c.places.length || c.cameras.length || c.lenses.length));
+export const canFilter = (c: PhotoFilters | null) => !!c && (Object.values(c.ratings).some(n => n > 0) || !!(c.places.length || c.cameras.length || c.lenses.length));
 
 const stars = (r: string) => `${r}${r < "5" ? "+" : ""} star${r === "1" ? "" : "s"}`;
-export function filterChips(f: Filters, c: Choices | null) {
-  const place = c?.places.find(p => p.value === f.place)?.name ?? f.place;
+// What a place is called, kept: one that nothing is left of is no longer among the choices, and its chip still names it
+const called = new Map<string, string>();
+export function filterChips(f: Filters, c: PhotoFilters | null) {
+  for (const p of c?.places ?? []) called.set(p.value, p.name);
+  const place = called.get(f.place) ?? f.place;
   return KEYS.filter(k => f[k]).map(k => {
     const t = k === "rating" ? stars(f.rating) : k === "place" ? place : f[k];
     return `<button type="button" data-tl="unfilter" data-f="${k}" aria-label="Without ${esc(t)}"><span>${esc(t)}</span>${icon("x")}</button>`;
@@ -32,7 +28,7 @@ export function filterChips(f: Filters, c: Choices | null) {
 
 export interface FilterPage {
   now: () => Filters;
-  choices: () => Choices | null;
+  choices: () => PhotoFilters | null;
   /** How many are shown, as "28 photos"; "" while that isn't known */
   shown: () => string;
   set: (f: Filters) => void;
@@ -57,7 +53,7 @@ export function filterBox(page: FilterPage): { draw: () => void; shut: () => voi
     const row = (k: "place" | "camera" | "lens", title: string, all: { name: string; value?: string }[], most = Infinity) => {
       const list = all.map(x => ({ name: x.name, value: x.value ?? x.name }));
       const top = list.slice(0, most);
-      if (f[k] && !top.some(x => x.value === f[k])) top.push(list.find(x => x.value === f[k]) ?? { name: f[k], value: f[k] });
+      if (f[k] && !top.some(x => x.value === f[k])) top.push(list.find(x => x.value === f[k]) ?? { name: called.get(f[k]) ?? f[k], value: f[k] });
       return top.length ? `<h5>${title}</h5><div class="edchips" role="group" aria-label="${title}">${top.map(x =>
         `<button type="button" data-k="${k}" data-val="${esc(x.value)}" class="${f[k] === x.value ? "on" : ""}" aria-pressed="${f[k] === x.value}">${esc(x.name)}</button>`).join("")}</div>` : "";
     };
