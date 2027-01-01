@@ -274,7 +274,7 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     # a folder's menu near the foot of the window opens over its button, not past the edge, and says whose it is
     menu = _part(_src("filemenu.ts"), "export function popMenu(", "\n}\n")
     assert menu.index("document.body.appendChild(m);") < menu.index("m.offsetHeight") < menu.index("m.style.top = ")
-    assert "below + h > floor - 8 ? Math.max(8, Math.min(above, floor - 8 - h)) : below" in menu
+    assert "below + h > floor - 8 ? (above >= 8 ? above : Math.max(8, floor - 8 - h)) : below" in menu
     assert 'm.setAttribute("role", "menu"); m.setAttribute("aria-label", label);' in menu
     assert 'b.getAttribute("aria-label") ?? ""' in _part(_src("filemenu.ts"), "function openFrom(", "\n}\n")
 
