@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.55.1 - 2027-01-01
+
 ### Changed
 - The part that reads the text out of your files is called Text extraction (Tika) on Apps, in Settings and in System check, so it isn't mistaken for the Document editor.
 
