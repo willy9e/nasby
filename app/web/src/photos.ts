@@ -8,6 +8,7 @@ import { backTo, openViewer } from "./viewer";
 import { squidWait } from "./squid";
 import { canMark } from "./marks";
 import { photoBox, showTimeline } from "./timeline";
+import { NONE, filtersFrom } from "./filters";
 
 export async function viewPhotos(params: Params, rest?: string) {
   const kind = params.kind === "photos" || params.kind === "videos" ? params.kind : "";      // "" is both
@@ -17,9 +18,9 @@ export async function viewPhotos(params: Params, rest?: string) {
   // Favorites and the archive are of the NAS's photos: an address that asks for them where there are none is Photos
   const marking = nas && canMark(), archive = marking && rest === "archive";
   const q = archive ? "" : params.q || "", favorites = marking && !archive && !q && params.kind === "favorites";
-  // Until search by what's in a picture is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
-  if (!nas || S.cfg.pictures) photoBox(true, q);
-  await showTimeline({ nas, kind, q, favorites, archive, ready: () => { if (nas && !archive && runsIt()) void pictureNote(); } });
+  // Until search by what's in a picture or by place is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
+  if (!nas || S.cfg.pictures || S.cfg.places) photoBox(true, q);
+  await showTimeline({ nas, kind, q, favorites, archive, filters: nas && S.cfg.photo_filters ? filtersFrom(params) : NONE, ready: () => { if (nas && !archive && runsIt()) void pictureNote(); } });
 }
 
 const blurred = (sens: boolean | null | undefined) => !!sens && pref("photos.sensitive") === "blur";

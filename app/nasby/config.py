@@ -253,6 +253,8 @@ MEANING_SEARCH = env("MEANING_SEARCH", "true").lower() == "true"
 PHOTO_TAGS = env("PHOTO_TAGS", "true").lower() == "true"
 # Search photos by what's in them (pictures.py). Turned on from Photos, which downloads its model.
 PICTURE_SEARCH = env("PICTURE_SEARCH", "false").lower() == "true"
+# The town and country of photos that carry a position (places.py). Turned on in Settings, which downloads GeoNames' files.
+PLACE_NAMES = env("PLACE_NAMES", "false").lower() == "true"
 # The Library: movies, TV, books and audiobooks (library.py). Blank folders: found by their names.
 LIBRARY_MENU = env("LIBRARY_MENU", "true").lower() == "true"
 MOVIE_FOLDERS: list[str] = []
@@ -484,6 +486,7 @@ SETTINGS = {
     "homes_folder": ("HOMES_FOLDER", lambda v: (str(v or "Users").strip().strip("/") or "Users")[:1000] if ".." not in str(v).split("/") and "\0" not in str(v) else _bad(), False),
     "hold_on_change": ("HOLD_ON_CHANGE", _bool, False),
     "picture_search": ("PICTURE_SEARCH", _bool, False),
+    "place_names": ("PLACE_NAMES", _bool, False),
     "meaning_search": ("MEANING_SEARCH", _bool, False),
     "photo_tags": ("PHOTO_TAGS", _bool, False),
     "library_menu": ("LIBRARY_MENU", _bool, False),

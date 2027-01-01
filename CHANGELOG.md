@@ -6,12 +6,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
-- On the web, a photo's details have stars, and pencils to change when and where it was taken. Several photos can be changed at once from the selection's More menu, each time with Undo.
-- The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, and show people's ages and birthdays.
-- People's ages show in a photo's details, a person can be given a birthday, and a face Nasby missed can be marked with “+”.
+- Photos can be filtered by stars, place, camera and lens, together with All, Photos, Videos, Favorites, the archive and the search: on the web with the funnel beside the size slider (on a phone under ⋯). The filter stays in the address, so Back, a reload and a link keep it.
+- The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
 - Put right when and where a photo or video was taken, and give it stars, for one or for many at once: a camera's clock that was an hour off is moved for all of them in one go. Your files aren't touched, all files of a photo go along, and you can undo it or go back to what the camera said.
+- Photos that carry a position show their town and country, and search finds them by town, region or country ("Lisbon"). Turn on Place names in Settings → AI → Smart features: the names are downloaded once, and no position ever leaves the NAS.
+- Give a person a birthday, and a photo's details show how old they were in it ("Emma, 7"). Mark a face that Nasby missed with “+”.
 - Search finds the words in iPhone photos (HEIC) too, and in AVIF, JPEG XL and camera RAW photos. The ones you have are read in the background. Faces are now found in RAW photos that have no JPEG or HEIC beside them.
-- The server can now keep a person's birthday, and a face marked by hand where Nasby found none. Marked faces stay when the photo is looked at again. The portraits of faces in RAW photos show now.
 
 ## 0.51.0 - 2026-12-31
 

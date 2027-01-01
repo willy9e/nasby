@@ -515,17 +515,18 @@ const chipLater = () => {
   }, 5000);
 };
 async function smartDraw() {
-  const [m, p] = await Promise.all([api<Smart>("/api/meaning").catch(() => null), api<Smart>("/api/pictures").catch(() => null)]), box = $maybe("#smart");
+  const [m, p, n] = await Promise.all([api<Smart>("/api/meaning").catch(() => null), api<Smart>("/api/pictures").catch(() => null), api<Smart>("/api/places/setup").catch(() => null)]), box = $maybe("#smart");
   if (!box) return;
   // A missed answer takes nothing away that's on the screen
-  if (!m || !p) { smartLater(5000); if (!(m || p) || box.querySelector(".it")) return; }
+  if (!m || !p || !n) { smartLater(5000); if (!(m || p || n) || box.querySelector(".it")) return; }
   // The NAS keeps what went wrong at the last Turn on until the next one: beside a part that's on and working it's old news
   const row = (d: Smart | null, name: string, what: string, act: string, key: string) => !d ? "" : `<div class="it"><div class="grow"><div class="name">${name}</div><div class="small muted">${what}${d.error && !(d.ready && d.on) ? ` <span class="err">${esc(d.error)}</span>` : ""}</div></div>
     ${d.downloading ? `<span class="small muted"><span class="spin"></span> ${d.percent ?? 0}%</span>` : d.ready && d.on ? `<span class="chip">On${d.left ? `, ${d.left.toLocaleString()} to go` : ""}</span><button class="sm" data-act="smartOff" data-key="${key}">Turn off</button>`
-      : `<button class="sm primary" data-act="smartOn" data-w="${act}">Turn on${d.ready ? "" : ` (${fmtBytes(d.bytes)})`}</button>`}</div>`;
+      : `<button class="sm primary" data-act="smartOn" data-w="${act}">Turn on${d.ready ? "" : ` (${fmtBytes(d.bytes)})`}</button>${key === "place_names" && d.on ? `<button class="sm" data-act="smartOff" data-key="${key}">Turn off</button>` : ""}`}</div>`;
   box.innerHTML = row(m, "Search by meaning", "Finds “what I paid the roofer” even if the file never says roofer, and suggests folders from where files like it already are.", "meaning", "meaning_search")
-    + row(p, "Photo search and tags", "Search photos by what's in them, like “dog on the beach”, and tag the clear ones: beach, dog, birthday, food.", "pictures", "picture_search");
-  if (m?.downloading || p?.downloading) smartLater(1500);
+    + row(p, "Photo search and tags", "Search photos by what's in them, like “dog on the beach”, and tag the clear ones: beach, dog, birthday, food.", "pictures", "picture_search")
+    + row(n, "Place names", "Photos that carry a position get their town and country, and search finds them by those. Worked out on the NAS; no position is sent anywhere. Names from <a href=\"https://www.geonames.org\" target=\"_blank\" rel=\"noopener\">GeoNames</a> (CC BY 4.0).", "places", "place_names");
+  if (m?.downloading || p?.downloading || n?.downloading) smartLater(1500);
   if (p?.ready && p.on) void chipDraw();
 }
 
