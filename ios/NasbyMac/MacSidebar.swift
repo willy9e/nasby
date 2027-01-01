@@ -3,8 +3,6 @@ import SwiftUI
 /// What's open beside the sidebar: a page, one an add-on brings, or a saved search.
 enum SidePlace: Hashable {
     case home, search
-    /// Photos, on its videos.
-    case videos
     case page(Page)
     case addon(route: String, title: String)
     case saved(SavedSearch)
@@ -14,7 +12,6 @@ enum SidePlace: Hashable {
         switch self {
         case .home: "home"
         case .search: "search"
-        case .videos: "videos"
         case .page(let page): page.rawValue
         case .addon(let route, _): "addon:\(route)"
         case .saved(let search): "search:\(search.id)"
@@ -26,7 +23,6 @@ enum SidePlace: Hashable {
         switch name {
         case "home": self = .home
         case "search": self = .search
-        case "videos": self = .videos
         default:
             guard let page = Page.allCases.first(where: { $0.rawValue == name || $0.menuName == name }) else { return nil }
             self = .page(page)

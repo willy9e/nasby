@@ -119,15 +119,8 @@ struct MacBrowse: ViewModifier {
         fetch(item) { NSWorkspace.shared.open($0) }
     }
 
-    /// Brings a copy here, as the file's own page does. Not of a picture this account has veiled: that one is seen
-    /// only where its page says so.
     private func fetch(_ item: Item, then: @escaping @MainActor (URL) -> Void) {
-        guard !(session.config?.sensitiveMode ?? .blur).veils(item.sensitive), let client = session.client else { return }
-        Task {
-            var file: URL?
-            problem = await session.attempt { _ in file = try await Opened.shared.file(for: item, from: client) { _ in } }
-            if let file { then(file) }
-        }
+        MacCopy.fetch(item, session, problem: $problem, then: then)
     }
 }
 

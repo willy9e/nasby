@@ -34,7 +34,6 @@ struct HomeView: View {
     /// What's asked about one of the newest files from its menu.
     @State private var picks = SearchPicks()
     #if os(macOS)
-    @Environment(\.macShell) private var shell
     // A Mac's Home has the cards of the account's Home, as the web page does
     @AccountOption("home.cards") private var cardOrder: [String]
     @AccountOption("home.hidden") private var cardsOut: [String]
@@ -164,7 +163,7 @@ struct HomeView: View {
             }
             .bare()
             pushApart()
-            MacTopActions(shell: shell, name: session.config?.me.firstName)
+            MacTopActions(config: session.config)
             #endif
         }
         .addSheets($adding, folder: session.ownPlaceToAdd)

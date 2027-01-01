@@ -127,28 +127,82 @@ extension EnvironmentValues {
     @Entry var isWebCard = false
 }
 
-/// What a page's top bar asks of the window.
-struct MacShell {
-    /// The open page has a field of its own to search in: a round button beside it would say it twice.
-    var hasField: @MainActor () -> Void = {}
-    var search: @MainActor () -> Void
-    var account: @MainActor () -> Void
+/// What a page's top bar asks of the window, which any page may: one that was opened from another is told
+/// nothing its stack was.
+@MainActor @Observable
+final class MacTop {
+    static let shared = MacTop()
+    enum Ask: Equatable {
+        /// The words typed in the field at the top, if any.
+        case search(String)
+        case appearance, signOut
+    }
+    var asked: Ask?
 }
 
-extension EnvironmentValues {
-    @Entry var macShell: MacShell?
+/// A row of the menu of the round button at the top right: the web app's (accounts-page.ts, meMenu), in its order.
+enum MacAccountRow: Equatable {
+    case settings, account, notifications, appearance, signOut
+
+    var title: String {
+        switch self {
+        case .settings: "Settings"
+        case .account: "Your account"
+        case .notifications: "Notifications"
+        case .appearance: "Appearance"
+        case .signOut: "Sign out"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .settings: "gearshape"
+        case .account: "person"
+        case .notifications: "bell"
+        case .appearance: "paintpalette"
+        case .signOut: "rectangle.portrait.and.arrow.right"
+        }
+    }
+
+    /// Whoever runs Nasby has Settings, where the alerts are too. Anybody else has Notifications of their own, on a
+    /// NAS that sends to devices (`NotificationsView.isOffered`).
+    static func rows(for me: Me?, sendsToDevices: Bool) -> [MacAccountRow] {
+        let runsIt = me?.runsIt ?? true
+        var rows: [MacAccountRow] = runsIt ? [.settings, .account] : [.account]
+        if !runsIt, sendsToDevices { rows.append(.notifications) }
+        return rows + [.appearance, .signOut]
+    }
+
+    @MainActor func perform() {
+        switch self {
+        case .settings: MacSettingsPlace.shared.ask()
+        case .account: MacSettingsPlace.shared.ask(.account)
+        case .notifications: MacSettingsPlace.shared.ask(.notifications)
+        case .appearance: MacTop.shared.asked = .appearance
+        case .signOut: MacTop.shared.asked = .signOut
+        }
+    }
 }
 
-/// The round search button and the account's own, at the right of a page's bar, as in the web app's.
+/// The field to search everything and the account's button, at the right of a page's bar, as in the web app's.
 struct MacTopActions: ToolbarContent {
-    var shell: MacShell?
-    var name: String?
+    var config: ServerConfig?
+    /// Not where the page has a field of its own: there's one field in the bar.
     var searches = true
 
     var body: some ToolbarContent {
-        if searches { searchButton }
+        if searches {
+            ToolbarItem(placement: .automatic) { MacSearchEverything() }.bare()
+        }
         ToolbarItem(placement: .automatic) {
-            Button { shell?.account() } label: {
+            let name = config?.me.firstName
+            Menu {
+                Section(config.map { "\($0.me.name) · \(AccountWords.what($0.me))" } ?? "") {
+                    ForEach(MacAccountRow.rows(for: config?.me, sendsToDevices: config?.push == true), id: \.self) { row in
+                        Button(row.title, systemImage: row.icon) { row.perform() }
+                    }
+                }
+            } label: {
                 RoundFace(fill: Theme.shared.soft, edge: false) {
                     if let name, !name.isEmpty {
                         Text(AccountAvatar.initial(name)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.shared.accent)
@@ -157,6 +211,8 @@ struct MacTopActions: ToolbarContent {
                     }
                 }
             }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .help(name.map { "\($0): settings and your account" } ?? "Settings")
             .accessibilityLabel("Your account")
@@ -164,17 +220,47 @@ struct MacTopActions: ToolbarContent {
         }
         .bare()
     }
+}
 
-    @ToolbarContentBuilder private var searchButton: some ToolbarContent {
-        ToolbarItem(placement: .automatic) {
-            Button { shell?.search() } label: {
-                RoundFace { Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Theme.muted) }
-            }
-            .buttonStyle(.plain)
-            .help("Search everything")
-            .accessibilityLabel("Search")
-            .accessibilityIdentifier("topSearch")
+/// The web app's field at the top: what's typed in it is looked for in everything.
+private struct MacSearchEverything: View {
+    @State private var words = ""
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            TextField("Search everything…", text: $words)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .onSubmit {
+                    MacTop.shared.asked = .search(words.trimmingCharacters(in: .whitespaces))
+                    words = ""
+                }
+                .accessibilityAddTraits(.isSearchField)
+                .accessibilityIdentifier("topSearch")
         }
-        .bare()
+        .padding(.horizontal, 12)
+        .frame(width: min(max((Space.shared.width - 300) * 0.4, 150), 300), height: 32)
+        .background(Theme.field, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.line))
+    }
+}
+
+/// A page says that it has a field of its own in the bar.
+struct MacHasField: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// The two on a page of the window, after what the page itself puts in its bar. `isOn` is off on Home, which places
+/// them itself, and for a page in a sheet.
+struct MacTopBar: ViewModifier {
+    var isOn: Bool
+    @Environment(Session.self) private var session: Session?
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(MacHasField.self) { hasField in
+            if isOn { Color.clear.allowsHitTesting(false).toolbar { MacTopActions(config: session?.config, searches: !hasField) } }
+        }
     }
 }

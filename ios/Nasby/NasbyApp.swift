@@ -208,6 +208,10 @@ final class Router {
             held = held.filter { $0 <= path.count }
         }
     }
+    #if os(macOS)
+    /// A page of the window's stack: what's opened in it has the window's search field and account button.
+    @ObservationIgnored var hasTopBar = false
+    #endif
     /// The folders among the open pages, by how many pages lie under each.
     @ObservationIgnored var folders: [Int: String] = [:]
     /// The open pages that mustn't be left unasked, told the same way: something on them would be lost.
@@ -546,6 +550,9 @@ extension View {
         // Its name stands right beside Back, as it does where a page's bar has more in it: iOS would have it in the middle.
         modifier(AboveStrips()).background(Theme.bg.ignoresSafeArea()).navigationBarTitleDisplayMode(.inline).toolbarRole(.editor)
             .placesBack().barMakesWay()
+            #if os(macOS)
+            .modifier(MacTopBar(isOn: router?.hasTopBar == true))
+            #endif
             // A Mac doesn't hand a page that was opened what its stack was told
             .environment(router)
     }

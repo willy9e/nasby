@@ -145,6 +145,11 @@ struct ItemView: View {
         .bareCover(item: $playing) { VideoScreen(what: $0) }
         .problem($problem)
         .said($said)
+        #if os(macOS)
+        // Beside a list, the menu bar is about the file that's chosen in the list
+        .modifier(MacPageCommands(isOn: pane == nil, offer: .menu(menuRows, of: it, me: me), file: it,
+                                  rename: { act(.rename) }, trash: { act(.trash) }))
+        #endif
         .task { await load() }
         // A file that finished coming while the page was out of sight is shown when it's back. A page
         // opened over this one may have put another in its place, so it's read again too
