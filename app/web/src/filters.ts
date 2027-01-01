@@ -17,9 +17,11 @@ export const canFilter = (c: PhotoFilters | null) => !!c && (Object.values(c.rat
 const stars = (r: string) => `${r}${r < "5" ? "+" : ""} star${r === "1" ? "" : "s"}`;
 // What a place is called, kept: one that nothing is left of is no longer among the choices, and its chip still names it
 const called = new Map<string, string>();
+// (after a reload nobody has said its name: then it's the town and the country of "Lisbon, Lisbon, Portugal")
+const nameOf = (place: string) => { const p = place.split(", "); return called.get(place) ?? (p.length > 2 ? `${p[0]}, ${p[p.length - 1]}` : place); };
 export function filterChips(f: Filters, c: PhotoFilters | null) {
   for (const p of c?.places ?? []) called.set(p.value, p.name);
-  const place = called.get(f.place) ?? f.place;
+  const place = nameOf(f.place);
   return KEYS.filter(k => f[k]).map(k => {
     const t = k === "rating" ? stars(f.rating) : k === "place" ? place : f[k];
     return `<button type="button" data-tl="unfilter" data-f="${k}" aria-label="Without ${esc(t)}"><span>${esc(t)}</span>${icon("x")}</button>`;
@@ -53,7 +55,7 @@ export function filterBox(page: FilterPage): { draw: () => void; shut: () => voi
     const row = (k: "place" | "camera" | "lens", title: string, all: { name: string; value?: string }[], most = Infinity) => {
       const list = all.map(x => ({ name: x.name, value: x.value ?? x.name }));
       const top = list.slice(0, most);
-      if (f[k] && !top.some(x => x.value === f[k])) top.push(list.find(x => x.value === f[k]) ?? { name: called.get(f[k]) ?? f[k], value: f[k] });
+      if (f[k] && !top.some(x => x.value === f[k])) top.push(list.find(x => x.value === f[k]) ?? { name: k === "place" ? nameOf(f[k]) : f[k], value: f[k] });
       return top.length ? `<h5>${title}</h5><div class="edchips" role="group" aria-label="${title}">${top.map(x =>
         `<button type="button" data-k="${k}" data-val="${esc(x.value)}" class="${f[k] === x.value ? "on" : ""}" aria-pressed="${f[k] === x.value}">${esc(x.name)}</button>`).join("")}</div>` : "";
     };
