@@ -68,3 +68,16 @@ def test_a_page_is_called_what_the_side_menu_calls_it():
                        ("addons/resumes/web/resumes.ts", "Resumes"), ("addons/business/web/business.ts", "Business")):
         assert f'<h2 style="margin:0">{name}</h2>' in pages[page], page
         assert not re.search(r'<h2 style="margin:0">(Inventory|Upkeep|Applications)</h2>', pages[page]), page
+
+
+def test_on_a_phone_the_three_dots_stand_on_the_titles_line():
+    """The rule moved only the old Options button up beside the title: the three dots fell to a line of their own, at the left."""
+    css = _read(ROOT, "app", "nasby", "static", "app.css")
+    line = ".toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))"
+    assert ".optbtn{order" not in css and ".phead>.right{display:contents}" not in css
+    assert line + ">.right:not(.viewsw){order:-2;flex-wrap:nowrap}" in css and line + ">.muted{order:-3;flex:1 1 0;" in css
+    assert css.index(line + ">h2{order:-4;") < css.index(line + '::after{content:"";order:-1;flex-basis:100%')
+    # the button beside them is its picture alone there, as Upload is in Browse, and keeps its word for a screen reader
+    assert ".lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}" in css
+    for page in ("albums.ts", "status.ts", "trash.ts", "check.ts", "changes.ts"):
+        assert 'class="lword"' in _read(WEB, page), page

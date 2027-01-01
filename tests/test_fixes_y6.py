@@ -308,7 +308,7 @@ def test_history_offers_what_changed_only_to_who_can_open_it():
     assert '"history"' in pages and '"changes"' not in pages                    # an editor has History, and not What changed
     assert "export const mayOpen = (r: string) => opens(S.cfg.me ?? EVERYTHING, r);" in router
     hist = _page("status.ts")
-    button = '<a class="btn sm" href="#/changes">What changed on the NAS</a>'
+    button = '<a class="btn sm" href="#/changes">${icon("history")} <span class="lword">What changed on the NAS</span></a>'
     assert hist.count(button) == 1
     assert '${mayOpen("changes") ? `<span class="right">' + button + '</span>` : ""}' in hist, "the button is there for everybody"
     assert re.search(r'^import \{ [^}]*\bmayOpen\b[^}]* \} from "\./router";$', _page("status.ts"), re.M)

@@ -113,11 +113,24 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 /* A toolbar's buttons on the right go on to a second line when there are more than fit beside each other: in a
    window some 1,000 px wide, and on a phone, the one line of them ran off the page's edge, and the page could be pushed sideways */
 .toolbar>.right.row{flex-wrap:wrap;justify-content:flex-end}
-/* A page's header (class="toolbar phead"): h2, a muted .count, controls, and .right at the end. On a phone the gear stays up beside
-   the title and everything else goes under them (.right steps aside so the gear can be moved; ::after breaks the line) */
+/* A page's top line: its name (h2), a muted count, what filters it, and .right at the end. .viewsw is a view switch that stands before it */
 .toolbar.phead{column-gap:10px}.phead>h2{margin:0}.phead>.count{font-size:var(--t-m)}.phead+p{max-width:70ch}
-@media (max-width:520px){.phead>.right{display:contents}.phead>h2{order:-3}.phead>.count{order:-2}.phead .optbtn{order:-1;margin-left:auto}
-  .phead::after{content:"";order:-1;flex-basis:100%;margin-top:-8px}}
+.toolbar>.viewsw{margin-left:auto}.toolbar>.viewsw+.right{margin-left:0}
+/* On a phone the first line is the name, the count and what's at the right; all else goes under them (::after breaks the line).
+   The count takes the room that's left, so it can't push the three dots to a line of their own */
+@media (max-width:520px){
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>a:first-child{order:-5}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>h2{order:-4;margin:0;min-width:0}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.muted{order:-3;flex:1 1 0;min-width:6em;overflow-wrap:anywhere}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.count{min-width:0;overflow:hidden;line-height:1.25;max-height:2.5em}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.right:not(.viewsw){order:-2;flex-wrap:nowrap}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.viewsw{margin-left:0}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.viewsw+.right{margin-left:auto}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>h2.cut{flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))>.muted.below{order:0;flex-basis:100%}
+  .toolbar:has(>.right):is(:has(>h2:first-child),:has(>a:first-child+h2))::after{content:"";order:-1;flex-basis:100%;margin-top:-8px}}
+/* As Upload in Browse (.hide-sm): the line's button is its picture alone where it's narrow, and still says its word to a screen reader */
+@media (max-width:820px){.toolbar :has(>.lword){position:relative}.lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-m);font-weight:500;padding:3px 11px;border-radius:var(--r-pill);background:var(--chip);color:var(--accent);border:0}
 .chip.cat{background:transparent;border:1px solid var(--accent)}
@@ -1283,7 +1296,6 @@ nas-squid{display:block;flex:none}
 .astep{padding-left:20px;margin:10px 0}.astep li{margin-bottom:12px}.astep .copybox,.asbtn{margin-top:6px}
 .asfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 @media (max-width:820px){.asin{padding-left:14px}}
-@media (max-width:520px){.asst .phead .asgo{order:-1;margin-left:auto}}
 @media (pointer:coarse){
   .asmodal button,.asmodal a.btn,.asmodal select,.asmodal input:not([type=radio]){min-height:44px}.asmodal .chip button{min-width:44px}
   .asread a,.asacts a{display:inline-flex;align-items:center;min-height:44px}

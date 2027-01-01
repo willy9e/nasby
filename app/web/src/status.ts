@@ -45,7 +45,7 @@ function drawHistory() {
   // The lists of files that were open stay open: after an Undo in one of them, the next file to put back may be in the same list
   const shown = new Set($$<HTMLDetailsElement>("details[data-b]").filter(d => d.open).map(d => d.dataset.b));
   // "What changed" is a page of its own, and on the web the owner's: its button is for whoever can open it
-  view().innerHTML = `<div class="toolbar phead"><h2>History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">What changed on the NAS</a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length, shown.has(m.batch ?? "")) : `
+  view().innerHTML = `<div class="toolbar phead"><h2>History</h2>${mayOpen("changes") ? `<span class="right"><a class="btn sm" href="#/changes">${icon("history")} <span class="lword">What changed on the NAS</span></a></span>` : ""}</div>${list.length ? `<div class="card" style="overflow:auto"><table><tr><th>When</th><th>From</th><th>To</th><th></th></tr>${list.map(m => m.group ? batchRow(m, m.group, m.group.filter(x => !x.undone_at).length, shown.has(m.batch ?? "")) : `
     <tr><td class="small">${fmtDateTime(m.moved_at)}</td><td class="small">${esc(m.from_path)}</td><td class="small">${esc(m.to_path)}</td>
     <td>${m.undone_at ? '<span class="muted small">undone</span>' : `<button class="sm" data-act="undo" data-id="${m.id}">Undo</button>`}</td></tr>`).join("")}</table></div>
     ${past.more ? `<div class="row" style="justify-content:center"><button class="sm" data-act="historyOlder">Show older</button></div>` : ""}` : emptyHTML("history", days >= 3650 ? "No files moved yet" : `No files moved in the last ${days.toLocaleString()} days`, "Files that are moved, renamed or deleted show here, and can be put back.")}`;
@@ -105,7 +105,7 @@ export async function viewStatus() {
   const maxK = Math.max(1, ...s.kinds.map(k => Number(k.bytes)));
   S.pending = s.pending; renderNav("status");
   const H = (p: string) => hiddenPart("status.hidden", p);
-  view().innerHTML = `<div class="toolbar phead"><h2>Status</h2><span class="right row">${optsButton("status", pageLink("#/check", "shield", "Check everything"))}<button class="primary" data-act="scan">Scan now</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Status</h2><span class="right row">${optsButton("status", pageLink("#/check", "shield", "Check everything"))}<button class="primary" data-act="scan">${icon("repeat")} <span class="lword">Scan now</span></button></span></div>
     ${H("stats") ? "" : `<div class="stats two">
       <div class="card stat"><div class="muted">Indexed</div><div class="v">${total.toLocaleString()}</div><div class="muted">${fmtBytes(bytes)}</div></div>
       <div class="card stat"><div class="muted">Fully processed</div><div class="v">${(by.done || 0).toLocaleString()}</div><div class="muted">${(by.new || 0).toLocaleString()} to extract · ${(by.extracted || 0).toLocaleString()} to tag</div></div>

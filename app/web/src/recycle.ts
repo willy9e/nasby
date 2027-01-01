@@ -42,7 +42,7 @@ export async function viewRecycle(params: Params = {}) {
   const drawn = $$<HTMLDetailsElement>(".bin"), opened = new Set(drawn.filter(d => d.open).map(d => d.dataset.bin));   // drawn again while measuring: keep what's open
   const where = b?.root ? `<b>${esc(b.root)}</b>` : "your Nasby folder";
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Recycle bin</h2>${b ? `<span class="muted">${fmtBytes(b.bytes)} in ${count(b.files)}</span>` : ""}
-      <span class="right row">${pageDots(pageLink("#/analytics", "chart", "Analytics"))}<button class="sm" data-act="rbScan" ${r.running ? "disabled" : ""}>${r.running ? "Measuring…" : "Measure again"}</button></span></div>
+      <span class="right row">${pageDots(pageLink("#/analytics", "chart", "Analytics"))}<button class="sm" data-act="rbScan" ${r.running ? "disabled" : ""}>${icon("repeat")} <span class="lword">${r.running ? "Measuring…" : "Measure again"}</span></button></span></div>
     <p class="muted small">Files deleted outside Nasby, over the network or in your NAS's own file app, can wait in a recycle folder and still take space.
       Nothing can be changed here: to put files back or empty a recycle folder, use your NAS's file app. Things deleted in Nasby are in <a href="#/trash">its own Trash</a>.</p>
     ${b ? `<p class="muted small">Measured ${ago(b.at)}, in ${where}. Other volumes and drives aren't included. Dates are when a file was last changed, not when it was deleted.

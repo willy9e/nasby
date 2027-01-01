@@ -15,7 +15,7 @@ export async function viewBinder() {
   B.d = d;
   const filled = d.sections.reduce((n, s) => n + s.entries.length, 0);
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Emergency binder</h2>
-      <span class="right row">${pageDots(pageLink("/api/binder/print", "download", "Print", ' target="_blank" rel="noopener"'))}<button class="sm primary" data-act="bdSave">Save to the NAS</button></span></div>
+      <span class="right row">${pageDots(pageLink("/api/binder/print", "download", "Print", ' target="_blank" rel="noopener"'))}<button class="sm primary" data-act="bdSave">${icon("check")} <span class="lword">Save to the NAS</span></button></span></div>
     <p class="muted small">What someone you trust would need if something happened to you. For accounts, say where the sign-in is kept (a password manager, the safe), never the password: the binder is printed and shared.
       ${d.saved ? `Last saved into the <a href="#/browse/Emergency%20binder">Emergency binder</a> folder on ${day(d.saved)}. <a href="javascript:void 0" data-act="shareFolder" data-path="Emergency binder">Share a link to that folder</a>.` : "Save to the NAS writes it, with copies of its documents, into an Emergency binder folder you can share with a share link."}</p>
     ${!filled ? `<div class="card small">Start with <b>Who to call</b> and <b>Where things are</b>: those help most in the first days.</div>` : ""}

@@ -391,7 +391,7 @@ export async function viewDupes() {
   const groups = d0.groups.map(g => ({ ...g, files: g.files.filter(f => !ex.some(e => f.path.startsWith(e))) })).filter(g => g.files.length > 1).map(g => ({ ...g, copies: g.files.length }));
   const d = { ...d0, groups };
   dupNow = { sets: d.total_groups, bytes: d.total_wasted };
-  view().innerHTML = `<div class="toolbar phead"><h2>Duplicates</h2><span class="right row">${d.groups.length ? `<button class="sm" data-act="dupAuto">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</button>` : ""}</span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Duplicates</h2><span class="right row">${d.groups.length ? `<button class="sm" data-act="dupAuto">${icon("check")} <span class="lword">Keep ${KEEP_LABEL[pref("dupes.keep")]} in every set below</span></button>` : ""}</span></div>
     <div class="card"><span id="dtop">${dupTop()}</span>
       <div class="small muted" style="margin-top:4px">Extra copies go to the <a href="#/trash">Trash</a>. Put them back from there, or undo from History. ${!d.trash_days && !runsIt() ? "Nothing is deleted until the owner empties the Trash." : d.trash_days ? `Each is deleted for good ${d.trash_days} day${d.trash_days === 1 ? "" : "s"} after it went in${runsIt() ? " (change it in Settings → Drives & folders)" : ""}.` : "Nothing is deleted until you empty the Trash."}</div></div>
     <div id="dgroups">${d.groups.map(g => `
@@ -483,7 +483,7 @@ export async function viewRules() {
     const then = [r.set_category && `category <b>${esc(r.set_category)}</b>`, r.add_tags.length && `tags ${r.add_tags.map(t => "#" + esc(t)).join(" ")}`, r.target_folder && `file into <b>${esc(r.target_folder)}</b>`].filter(Boolean).join(", ");
     return `If ${what} → ${then || "nothing"}`;
   };
-  view().innerHTML = `<div class="toolbar phead"><h2>Rules</h2><span class="right row"><button class="primary" data-act="ruleEdit">New rule</button></span></div>
+  view().innerHTML = `<div class="toolbar phead"><h2>Rules</h2><span class="right row"><button class="primary" data-act="ruleEdit">${icon("plus")} <span class="lword">New rule</span></button></span></div>
     <p class="muted small">Rules run before the AI and win over it. Moves still wait in Review.</p>
     ${rows.map(r => `<div class="card"><div class="row wrap">
       <button class="toggle ${r.enabled ? "on" : ""}" data-act="ruleToggle" data-id="${r.id}" aria-label="Enabled"></button>

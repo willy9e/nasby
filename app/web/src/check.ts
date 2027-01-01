@@ -37,13 +37,13 @@ function headHTML() {
 
 function draw() {
   if (!d) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">System check</h2><span class="right row" style="flex-wrap:wrap;justify-content:flex-end">${pageDots(`${pageLink("/api/diagnostics", "download", "Download diagnostics", ' download title="One text file to send along with a problem: versions, containers, what\'s indexed and what failed, the last scans, the drives, and the last warnings. No file contents, passwords or keys; it does name files that couldn\'t be read."')}${pageRow("ckCopy", "copy", "Copy report")}`)}<button class="primary" data-act="ckAll" id="ckall">Check everything</button></span></div>
+  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">System check</h2><span class="right row" style="flex-wrap:wrap;justify-content:flex-end">${pageDots(`${pageLink("/api/diagnostics", "download", "Download diagnostics", ' download title="One text file to send along with a problem: versions, containers, what\'s indexed and what failed, the last scans, the drives, and the last warnings. No file contents, passwords or keys; it does name files that couldn\'t be read."')}${pageRow("ckCopy", "copy", "Copy report")}`)}<button class="primary" data-act="ckAll" id="ckall">${icon("shield")} <span class="lword">Check everything</span></button></span></div>
     <div class="card" id="ckhead" role="status">${headHTML()}</div><div class="list" id="cklist">${d.checks.map(rowHTML).join("")}</div>`;
 }
 function paint(key?: string) {
   if (!d || parseHash().route !== "check") return;
   const h = $maybe("#ckhead"); if (h) h.innerHTML = headHTML();
-  const all = $maybe("#ckall"); if (all) all.textContent = running ? "Stop" : "Check everything";
+  const all = $maybe("#ckall"); if (all) ($maybe("span", all) ?? all).textContent = running ? "Stop" : "Check everything";
   for (const c of d.checks) if (!key || c.key === key) { const el = $maybe(`.ckrow[data-key="${c.key}"]`); if (el) el.outerHTML = rowHTML(c); }
   $$<HTMLButtonElement>("[data-act=ckOne]").forEach(b => { b.disabled = !!running; });
 }

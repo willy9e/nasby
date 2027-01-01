@@ -1,7 +1,7 @@
 // Clean-up: what could go to free space, ticked and sent to the Trash in one go
 import { optsButton } from "./prefs";
 import type { Actions, CleanupPlan } from "./types";
-import { $, $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, toast, pageLink } from "./dom";
+import { $, $$, api, esc, emptyHTML, fmtBytes, fmtDate, guard, toast, pageLink, icon } from "./dom";
 import { comparing } from "./review";
 import { onPage, view } from "./state";
 
@@ -18,7 +18,7 @@ export async function viewCleanup() {
 function draw() {
   const p = plan; if (!p) return;
   view().innerHTML = `<div class="toolbar phead"><h2>Clean up</h2><span class="muted count">${fmtBytes(p.bytes)} could be freed</span>
-      <span class="right row">${optsButton("cleanup", pageLink("#/analytics", "chart", "Analytics"))}<a class="btn sm" href="#/trash">Trash (${fmtBytes(p.trash.bytes)})</a></span></div>
+      <span class="right row">${optsButton("cleanup", pageLink("#/analytics", "chart", "Analytics"))}<a class="btn sm" href="#/trash">${icon("trash")} <span class="lword">Trash (${fmtBytes(p.trash.bytes)})</span></a></span></div>
     <p class="muted small">Tick what to clear. It goes to the Trash, not deleted: you can put it back for ${p.trash_days ? `${p.trash_days} days` : "as long as you keep it there"}. Nothing here is chosen for you.</p>
     ${p.groups.length ? p.groups.map(g => `<details class="card cleang" ${p.groups.length <= 2 ? "open" : ""}><summary class="row"><input type="checkbox" data-act="cuGroup" data-k="${g.key}" aria-label="All of ${esc(g.label)}">
         <b class="grow">${esc(g.label)}</b><span class="muted small">${g.files.toLocaleString()} file${g.files === 1 ? "" : "s"} · ${fmtBytes(g.bytes)}</span></summary>

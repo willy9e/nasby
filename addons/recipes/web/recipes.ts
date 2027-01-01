@@ -19,7 +19,7 @@ export async function viewRecipes(params: Params, rest?: string) {
   if (!here()) return;
   all = d.recipes;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Recipes</h2>
-      <span class="right row">${pageDots(canManage() ? `${pageRow("rcNew", "plus", "Add")}${pageRow("rcScan", "repeat", "Look again")}` : "")}<a class="btn sm primary" href="#/recipes/plan">${icon("cal")} Meal plan</a></span></div>
+      <span class="right row">${pageDots(canManage() ? `${pageRow("rcNew", "plus", "Add")}${pageRow("rcScan", "repeat", "Look again")}` : "")}<a class="btn sm primary" href="#/recipes/plan">${icon("cal")} <span class="lword">Meal plan</span></a></span></div>
     <p class="muted small">Recipes Nasby found among your documents and photos (anything with an ingredients list and steps)${d.still_looking ? `, still looking through ${d.still_looking.toLocaleString()} more files` : ""}. Photographed recipe cards are read too.</p>
     ${d.tags.length ? `<div class="chips" style="margin-bottom:10px">${d.tags.map(t => `<a class="chip ${t.tag === tag ? "on" : ""}" href="#/recipes${t.tag === tag ? "" : `?tag=${encodeURIComponent(t.tag)}`}">${esc(t.tag)} <span class="muted">${t.n}</span></a>`).join("")}</div>` : ""}
     <div id="rcform"></div>
@@ -34,7 +34,7 @@ async function viewRecipe(id: number) {
   if (!here()) return;
   view().innerHTML = `<div class="toolbar"><a href="#/recipes" class="small">‹ Recipes</a></div>
     <div class="toolbar"><h2 style="margin:0">${esc(r.title)}</h2><span class="muted">${[mins(r.minutes), r.servings ? `serves ${r.servings}` : ""].filter(Boolean).join(" · ")}</span>
-      <span class="right row">${pageDots(canManage() ? `${r.item_id ? pageRow("rcEdit", "pen", "Edit", ` data-id="${r.id}"`) : ""}${pageRow("rcDel", "trash", r.item_id ? "Not a recipe" : "Delete", ` data-id="${r.id}" class="danger"`)}` : "")}${r.item_id ? `<button class="sm" data-act="open" data-id="${r.item_id}">The original</button>` : canManage() ? `<button class="sm" data-act="rcEdit" data-id="${r.id}">Edit</button>` : ""}</span></div>
+      <span class="right row">${pageDots(canManage() ? `${r.item_id ? pageRow("rcEdit", "pen", "Edit", ` data-id="${r.id}"`) : ""}${pageRow("rcDel", "trash", r.item_id ? "Not a recipe" : "Delete", ` data-id="${r.id}" class="danger"`)}` : "")}${r.item_id ? `<button class="sm" data-act="open" data-id="${r.item_id}">${icon("file")} <span class="lword">The original</span></button>` : canManage() ? `<button class="sm" data-act="rcEdit" data-id="${r.id}">${icon("pen")} <span class="lword">Edit</span></button>` : ""}</span></div>
     <div id="rcform"></div>
     <div class="grid2"><div class="card proprep"><h3 style="margin-top:0">Ingredients</h3><ul class="rcing">${r.ingredients.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>
       <div class="card proprep"><h3 style="margin-top:0">Steps</h3><div style="white-space:pre-wrap">${esc(r.steps ?? "")}</div></div></div>
