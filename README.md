@@ -30,7 +30,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   become searchable PDFs, and the original is always kept.
 - **One Photos page**: everything by month in one timeline, a date strip to jump through the years, filters for photos,
   videos and favorites, an archive for what you don't want to scroll past, and selecting with Trash and Undo.
-  Favorites and the archive are each account's own.
+  Favorites and the archive are each account's own. Put right the date and place of one photo or many, give them stars,
+  and filter by stars, place, camera and lens; the files themselves aren't touched. Birthdays show how old someone was.
 - **Photos and videos** through [Immich](https://immich.app): timeline, smart search, video playback, Live Photos that play when you hover or press and hold,
   AI descriptions, and a map of everything geotagged.
 - **Understands lots of file types**: documents, spreadsheets, email, camera RAW from every major
@@ -596,7 +597,7 @@ others for something without you having connected them. Like every website, they
 | Is there a new Nasby? | GitHub | Once a day | Settings → Updates: weekly, monthly or never |
 | Fresh copies of the programs inside Nasby | Docker Hub, Debian and the makers of its parts | About once a month | Settings → Updates |
 | Are there newer versions of the apps on this NAS? (Status → Apps) | Where each app came from, such as Docker Hub | Once a day | There's no switch for this yet |
-| The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map | Don't open it |
+| The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map, or change a photo's place | Don't open it |
 | The list of add-ons | GitHub | When you open Add-ons | Don't open it |
 | Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
 | Place names for photos (about 14 MB of towns, regions and countries). No position is sent: they're looked up on the NAS | GeoNames | Once, when you turn Place names on | Settings → AI → Smart features: leave it off, or turn it off |
