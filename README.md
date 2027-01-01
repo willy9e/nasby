@@ -547,7 +547,8 @@ the storage is laid out (for Drives & folders); for that it shares the NAS's pro
 
 ## Import from Google or iCloud
 
-**Browse → Import** (or the command palette) unpacks a Google Takeout or an iCloud export that's on
+**Browse → Import** (or the command palette) opens the Import page, for the owner and Admins, with
+two choices: Immich and Google or iCloud. The second unpacks a Google Takeout or an iCloud export that's on
 the NAS: the `.zip` or `.tgz` files, or a folder you unpacked them into. Photos and videos go to
 `Photos/Imported/Google` or `Photos/Imported/iCloud`, in a folder per year and month, dated when
 they were taken (from Google's `.json` beside each photo or iCloud's `Photo Details.csv`, then the
@@ -558,8 +559,9 @@ where they are.
 
 ## Import from Immich
 
-**Browse → Import** also brings a person's library over from Immich. Give it Immich's address and an API
-key of that person's (the owner can use the one in Settings), and Nasby first counts: what's there,
+**Import → Immich** (also a button under Settings → Photos & media → Immich) brings a person's library over
+from Immich. Give it Immich's address and an API key of that person's (for their own photos the owner can
+use the one in Settings), and Nasby first counts: what's there,
 how much of it is on the NAS already, what won't come and why, and whether there's room. The import then copies each original to
 `Photos/Imported/Immich` (for another account, in its own folder), checked against Immich's checksum,
 a Live Photo with its moving half and an edit made in Immich beside its photo. Favorites, the
