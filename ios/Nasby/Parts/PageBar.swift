@@ -212,11 +212,34 @@ struct BarTabs<Tab: Hashable>: View {
     var title: (Tab) -> String
 
     var body: some View {
+        #if os(macOS)
+        // A window's bar asks for a row's whole width and drops what comes after it, the search field and the
+        // account's button, when that doesn't fit: in a narrow window the menu stands here instead
+        if isCramped { short } else { fitting }
+        #else
+        fitting
+        #endif
+    }
+
+    #if os(macOS)
+    private var isCramped: Bool {
+        let page = Space.shared.width
+        let row = tabs.reduce(6) { $0 + 26 + 6.3 * CGFloat(icon?($1) == nil ? title($1).count : 3) }
+        // Beside the row: the page's own button, the field and the account's button, with the room between them
+        return page > 0 && row + MacBar.fieldWidth(beside: page) + 118 > page
+    }
+    #endif
+
+    @ViewBuilder private var short: some View {
+        if let name { BarName(name: name).onAppear { tell(false) } } else { menu }
+    }
+
+    private var fitting: some View {
         // Beside a folded iPhone Duo's clock three parts are more than there's room for: one button there, with a menu
         ViewThatFits(in: .horizontal) {
             row(inside: 13).onAppear { tell(true) }
             row(inside: 9).onAppear { tell(true) }
-            if let name { BarName(name: name).onAppear { tell(false) } } else { menu }
+            short
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)              // the bar doesn't grow with the type: hold it to see it large
     }

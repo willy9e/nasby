@@ -68,6 +68,19 @@ struct MacCommandsTests {
         #expect(MacFileOffer.menu([], of: nil, me: nil) == MacFileOffer())
     }
 
+    /// Browse goes by the same: one file chosen, beside the list or picked, has all four.
+    @Test func browseHasAllFourForOneChosenFile() throws {
+        let files = [try file(1), try file(2)], owner = try owner()
+        func offer(beside: Item?, selecting: Bool, picked: Set<Int>) -> MacFileOffer {
+            .chosen(MacBrowse.marked(files, beside: beside, selecting: selecting, picked: picked), me: owner)
+        }
+        let all = MacFileOffer(open: true, quickLook: true, rename: true, trash: true)
+        #expect(offer(beside: files[0], selecting: false, picked: []) == all)
+        #expect(offer(beside: nil, selecting: true, picked: [2]) == all)
+        #expect(offer(beside: nil, selecting: true, picked: [1, 2]) == MacFileOffer(trash: true))
+        #expect(offer(beside: nil, selecting: false, picked: []) == MacFileOffer())
+    }
+
     @Test func spaceAndReturnAreLeftToTheList() {
         for command in MacCommand.allCases {
             #expect(command.keys?.key != .space)

@@ -353,16 +353,10 @@ struct PhotosView: View {
             picks.stop()
             Task { await search() }
         }) : nil, isOff: picks.on) {
-            // The month in view and its count, as this page's name. On a Mac the sidebar has Videos under Photos, as
-            // the web's menu does
+            // The month in view and its count, as this page's name
             HStack(spacing: 12) {
                 monthName
-                #if os(iOS)
                 if !isArchive { kindSwitch }
-                #else
-                // The sidebar has Videos; Favorites is what the page itself still has to offer
-                if !isArchive, marks { kindSwitch }
-                #endif
             }
         }
         .background(Theme.bg.ignoresSafeArea())

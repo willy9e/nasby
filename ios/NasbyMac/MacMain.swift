@@ -44,10 +44,6 @@ struct MainView: View {
         if isInSettings {
             // Its list stays beside the pages opened in it, which have their own way further in
             MacSettingsPage(routers: routers)
-                .toolbar {
-                    pushApart()
-                    MacTopActions(config: session.config)
-                }
         } else {
             TabPages(router: pages(of: open)) {
                 // Home puts its own beside what's added there

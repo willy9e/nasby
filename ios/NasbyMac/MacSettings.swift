@@ -210,7 +210,7 @@ struct MacSettingsPage: View {
     /// The chosen part, with its own way further in.
     private var chosen: some View {
         let spot = spot
-        return TabPages(router: routers[spot.key]) {
+        return TabPages(router: pages(spot.key)) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title(of: spot)).font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -220,9 +220,17 @@ struct MacSettingsPage: View {
             .background(Theme.bg)
             // The heading says which part it is, and the web app's bar has no name in it
             .toolbar(removing: .title)
+            .modifier(MacTopBar(isOn: true, pushes: true))
         }
         .environment(\.settingsCards, true)
         .id(spot)
+    }
+
+    /// A part's stack, with the search field and the account's button on its pages.
+    private func pages(_ key: String) -> Router {
+        let pages = routers[key]
+        pages.hasTopBar = true
+        return pages
     }
 
     private func title(of spot: MacSettingsSpot) -> String {
@@ -240,9 +248,10 @@ struct MacSettingsPage: View {
     }
 
     private var found: some View {
-        TabPages(router: routers["settings:found"]) {
+        TabPages(router: pages("settings:found")) {
             CardList { SettingHits(query: query, countsReview: countsReview) }
                 .background(Theme.bg)
+                .modifier(MacTopBar(isOn: true))
         }
         .environment(\.settingsCards, true)
     }

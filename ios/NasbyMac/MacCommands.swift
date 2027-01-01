@@ -174,6 +174,8 @@ struct MacCommands: Commands {
 final class MacFind {
     static let shared = MacFind()
     var isWanted = false
+    /// Goes up each time "Find on This Page" is chosen.
+    var finds = 0
     /// What was typed in the field at the top of another page, for the search page to look for.
     var words: String?
 }
