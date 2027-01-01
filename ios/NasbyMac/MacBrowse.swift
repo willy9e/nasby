@@ -20,6 +20,8 @@ struct MacBrowse: ViewModifier {
     @Environment(Session.self) private var session
     @State private var peek: URL?
     @State private var problem: String?
+    /// The folder is on the screen: one that was left for a page opened from it speaks for no file.
+    @State private var isShown = false
     @FocusState private var hasKeys: Bool
 
     func body(content: Content) -> some View {
@@ -46,11 +48,13 @@ struct MacBrowse: ViewModifier {
             .problem($problem)
             .focusedSceneValue(\.macNewFolder, newFolder.map { make in MacAction { make() } })
             .focusedSceneValue(\.macUpload, upload.map { send in MacAction { send() } })
-            // The file's own commands only while the list has the keys: in a field ⌘⌫ takes away words
-            .focusedSceneValue(\.macOpen, chosen == nil ? nil : MacAction { if let item = chosen { open(item) } })
-            .focusedSceneValue(\.macQuickLook, chosen == nil ? nil : MacAction { _ = look() })
-            .focusedSceneValue(\.macRename, mayRename ? MacAction { _ = renameBeside() } : nil)
-            .focusedSceneValue(\.macTrash, mayTrash ? MacAction { trashMarked() } : nil)
+            // The four of the menu bar, by what's chosen, as on the other pages
+            .onAppear { isShown = true }
+            .onDisappear { isShown = false }
+            .focusedSceneValue(\.macOpen, offer.open ? MacAction { if let item = marked.first { fetch(item) { NSWorkspace.shared.open($0) } } } : nil)
+            .focusedSceneValue(\.macQuickLook, offer.quickLook ? MacAction { if let item = marked.first { fetch(item) { peek = $0 } } } : nil)
+            .focusedSceneValue(\.macRename, offer.rename ? MacAction { if let item = marked.first { rename(item) } } : nil)
+            .focusedSceneValue(\.macTrash, offer.trash ? MacAction { trashMarked() } : nil)
             #if DEBUG
             .onChange(of: files.map(\.id), initial: true) {
                 if let name = TryOut.file, let file = files.first(where: { $0.name == name }) { (beside, hasKeys) = (file, true) }
@@ -58,11 +62,13 @@ struct MacBrowse: ViewModifier {
             #endif
     }
 
-    /// The one file a command is about.
-    private var chosen: Item? { hasKeys && !selecting ? beside : nil }
-    private var mayRename: Bool { chosen.map { FilesExtra.FilePowers([$0], me: session.config?.me).organizes } ?? false }
-    private var marked: [Item] { !hasKeys ? [] : selecting ? files.filter { picked.contains($0.id) } : beside.map { [$0] } ?? [] }
-    private var mayTrash: Bool { !marked.isEmpty && FilesExtra.FilePowers(marked, me: session.config?.me).deletes }
+    /// The files that are chosen: those picked, or the one that's open beside the list.
+    static func marked(_ files: [Item], beside: Item?, selecting: Bool, picked: Set<Int>) -> [Item] {
+        selecting ? files.filter { picked.contains($0.id) } : beside.map { [$0] } ?? []
+    }
+
+    private var marked: [Item] { isShown ? Self.marked(files, beside: beside, selecting: selecting, picked: picked) : [] }
+    private var offer: MacFileOffer { .chosen(marked, me: session.config?.me) }
 
     private func click(_ item: Item) {
         hasKeys = true
@@ -102,7 +108,7 @@ struct MacBrowse: ViewModifier {
     }
 
     private func trashMarked() {
-        let marked = selecting ? files.filter { picked.contains($0.id) } : beside.map { [$0] } ?? []
+        let marked = Self.marked(files, beside: beside, selecting: selecting, picked: picked)
         guard !marked.isEmpty, FilesExtra.FilePowers(marked, me: session.config?.me).deletes else { return }
         if selecting { trashPicked() } else { trash(marked[0]) }
     }
@@ -119,15 +125,8 @@ struct MacBrowse: ViewModifier {
         fetch(item) { NSWorkspace.shared.open($0) }
     }
 
-    /// Brings a copy here, as the file's own page does. Not of a picture this account has veiled: that one is seen
-    /// only where its page says so.
     private func fetch(_ item: Item, then: @escaping @MainActor (URL) -> Void) {
-        guard !(session.config?.sensitiveMode ?? .blur).veils(item.sensitive), let client = session.client else { return }
-        Task {
-            var file: URL?
-            problem = await session.attempt { _ in file = try await Opened.shared.file(for: item, from: client) { _ in } }
-            if let file { then(file) }
-        }
+        MacCopy.fetch(item, session, problem: $problem, then: then)
     }
 }
 

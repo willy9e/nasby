@@ -34,6 +34,27 @@ final class SigningOut {
         callOff()
         isAsking = false
     }
+
+    /// What waits here to be sent and would be lost.
+    static func look(_ session: Session) async -> String? {
+        let files = await FilesApp.shared.unsent()
+        let words = [Uploads.shared.staying(of: PhotoBackup.shared.who, by: session.client?.token), files].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+}
+
+/// The question itself, on whatever it's asked from.
+struct AsksToSignOut: ViewModifier {
+    @Environment(Session.self) private var session
+    @Bindable var signingOut: SigningOut
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Sign out of Nasby on this \(ThisDevice.name)?", isPresented: $signingOut.isAsking, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+        } message: {
+            if let found = signingOut.found { Text(found) }
+        }
+    }
 }
 
 /// "Sign out", on every page that has it. `label` is told whether it's looking just now, for a wheel.
@@ -44,24 +65,14 @@ struct SignOutButton<Content: View>: View {
     @ViewBuilder var label: (Bool) -> Content
 
     var body: some View {
-        Button(role: .destructive) { signingOut.ask(look) } label: { label(signingOut.isLooking) }
+        Button(role: .destructive) { signingOut.ask { await SigningOut.look(session) } } label: { label(signingOut.isLooking) }
             .disabled(signingOut.isLooking)
             .accessibilityLabel("Sign out")         // without the wheel, which the value stands for
             .accessibilityValue(signingOut.isLooking ? "Checking what's still to be sent" : "")
             // Asked from the button itself, so on a wide screen the question points at it
-            .confirmationDialog("Sign out of Nasby on this \(ThisDevice.name)?", isPresented: $signingOut.isAsking, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive) { Task { await session.signOut() } }
-            } message: {
-                if let found = signingOut.found { Text(found) }
-            }
+            .modifier(AsksToSignOut(signingOut: signingOut))
             .onDisappear { signingOut.callOff() }
             .onChange(of: scenePhase) { if scenePhase == .background { signingOut.close() } }
-    }
-
-    private func look() async -> String? {
-        let files = await FilesApp.shared.unsent()
-        let words = [Uploads.shared.staying(of: PhotoBackup.shared.who, by: session.client?.token), files].compactMap(\.self)
-        return words.isEmpty ? nil : words.joined(separator: " ")
     }
 }
 

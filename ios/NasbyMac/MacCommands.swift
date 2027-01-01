@@ -156,7 +156,14 @@ struct MacCommands: Commands {
 
     private func item(_ command: MacCommand) -> some View {
         let action = command.action(in: all)
-        return Button(command.title) { action?.run() }
+        return Button(command.title) {
+            // ⌘⌫ in a field takes away words, as everywhere on a Mac, whatever is chosen on the page
+            if command == .trash, NSApp.currentEvent?.type == .keyDown, let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isEditable {
+                field.deleteToBeginningOfLine(nil)
+            } else {
+                action?.run()
+            }
+        }
             .keyboardShortcut(command.keys)
             .disabled(action == nil)
     }
@@ -167,4 +174,8 @@ struct MacCommands: Commands {
 final class MacFind {
     static let shared = MacFind()
     var isWanted = false
+    /// Goes up each time "Find on This Page" is chosen.
+    var finds = 0
+    /// What was typed in the field at the top of another page, for the search page to look for.
+    var words: String?
 }

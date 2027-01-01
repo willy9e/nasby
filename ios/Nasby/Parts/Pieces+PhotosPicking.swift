@@ -920,6 +920,13 @@ private struct ShotBar: View {
             }
         }
         .disabled(chosen.isEmpty || away)
+        #if os(macOS)
+        // The same as a picture's menu and the bar: Rename opens its box, Move to Trash asks first
+        .modifier(MacFileCommands(offer: .picked(chosen, can: can, me: session.config?.me, busy: away), file: chosen.first?.file,
+                                  veiled: chosen.contains { (session.config?.sensitiveMode ?? .blur).veils($0.sensitive) },
+                                  rename: { if let shot = chosen.first { (deeds.rewording, deeds.reworded) = (shot.file, shot) } },
+                                  trash: { trashing = true }))
+        #endif
     }
 
     private func keep(_ chosen: [Shot]) {
@@ -1005,7 +1012,8 @@ struct ShotMenu: View {
         FileMenuView(rows: rows, disabled: deeds.work.busy ? [.share, .sensitive(on: true), .sensitive(on: false)] : [], link: shot.link, perform: act)
     }
 
-    private func act(_ row: FileMenuRow) {
+    /// Also what the Mac's menu bar does.
+    func act(_ row: FileMenuRow) {
         switch row {
         case .select: select?()
         case .favorite(let loved): deeds.set(.favorite, !loved, of: [shot], say: .nothing, with: session, tell)

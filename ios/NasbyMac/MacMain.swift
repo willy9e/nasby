@@ -12,8 +12,9 @@ struct MainView: View {
     @State private var spot = ViewSpot()
     /// Another page than Home has been open since the app came in: something may be picked or typed there.
     @State private var hasLeftHome = false
-    /// The pages that have their own field to search in.
-    @State private var withField: Set<String> = []
+    /// The two things the account's menu puts up here.
+    @State private var showsAppearance = false
+    @State private var signingOut = SigningOut()
     @AccountOption("menu.saved") private var savedGo: MenuView.SavedGo
     /// What was open before Settings was: Back leads there.
     @State private var before = SidePlace.home
@@ -26,7 +27,12 @@ struct MainView: View {
             detail
                 // The web app's bar is the page's own color, with no line under it
                 .toolbarBackground(.hidden, for: .windowToolbar)
-                .environment(\.macShell, shell)
+                // Under the account's button, which is where both were asked for
+                .overlay(alignment: .topTrailing) {
+                    Color.clear.frame(width: 1, height: 1).padding(.trailing, 24).allowsHitTesting(false)
+                        .popover(isPresented: $showsAppearance, arrowEdge: .bottom) { AppearanceView().frame(width: 420, height: 520) }
+                }
+                .modifier(AsksToSignOut(signingOut: signingOut))
                 .id(open.key)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured($0) }
         }
@@ -38,21 +44,19 @@ struct MainView: View {
         if isInSettings {
             // Its list stays beside the pages opened in it, which have their own way further in
             MacSettingsPage(routers: routers)
-                .toolbar {
-                    pushApart()
-                    MacTopActions(shell: shell, name: session.config?.me.firstName)
-                }
         } else {
-            TabPages(router: routers[open.key]) {
-                // Laid over the page, so that they stand after what the page puts in its bar: the account's is the last one
-                root.overlay {
-                    // Home puts its own beside what's added there; the search page has its field
-                    if open != .home, open != .search {
-                        Color.clear.allowsHitTesting(false).toolbar { MacTopActions(shell: shell, name: session.config?.me.firstName, searches: !withField.contains(open.key)) }
-                    }
-                }
+            TabPages(router: pages(of: open)) {
+                // Home puts its own beside what's added there
+                root.modifier(MacTopBar(isOn: open != .home))
             }
         }
+    }
+
+    /// A page's stack. The pages opened in it carry the search field and the account's button too.
+    private func pages(of place: SidePlace) -> Router {
+        let pages = routers[place.key]
+        pages.hasTopBar = true
+        return pages
     }
 
     /// The pages of what's open: in Settings, those of the part that's chosen there.
@@ -97,6 +101,11 @@ struct MainView: View {
         .onChange(of: MacSettingsPlace.shared.asks, initial: true) {
             if MacSettingsPlace.shared.take() { showSettings() }
         }
+        .onChange(of: MacTop.shared.asked) { _, ask in
+            guard let ask else { return }
+            MacTop.shared.asked = nil
+            answer(ask)
+        }
         .onChange(of: session.fronts) {
             // What's asked of an owner without a name takes the place of all this: only where nobody has begun anything
             if !hasLeftHome, routers.areAtFirst, !spot.isBusy, session.atWork == 0 { session.askProfile() }
@@ -129,10 +138,16 @@ struct MainView: View {
         }
     }
 
-    private var shell: MacShell {
-        MacShell(hasField: { withField.insert(open.key) },
-                 search: { MacFind.shared.isWanted = true; open = .search; hasLeftHome = true },
-                 account: { MacSettingsPlace.shared.ask(.account) })
+    /// What the top bar of a page asked for.
+    private func answer(_ ask: MacTop.Ask) {
+        switch ask {
+        case .search(let words):
+            if words.isEmpty { MacFind.shared.isWanted = true } else { MacFind.shared.words = words }
+            routers["search"].back(to: 0)
+            (open, hasLeftHome) = (.search, true)
+        case .appearance: showsAppearance = true
+        case .signOut: signingOut.ask { await SigningOut.look(session) }
+        }
     }
 
     /// The sidebar's pages in its order, for Go and ⌘1 to ⌘9.
@@ -175,7 +190,6 @@ struct MainView: View {
         switch open {
         case .home: HomeView()
         case .search: SearchView()
-        case .videos: PhotosView(starts: "videos")
         case .page(.files): BrowseView(path: "", starts: true)
         case .page(let page): RouteView(route: page.route)
         case .addon(let route, let title): RouteView(route: .web(route: route, title: title))

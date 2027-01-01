@@ -202,8 +202,6 @@ extension NasbyClient {
 /// folders. A picture the NAS marked sensitive is blurred until tapped, shown or left out, as the
 /// account chose.
 struct PhotosView: View {
-    /// "videos" where it's opened on them, as the web app has an address for those.
-    var starts: String?
     /// The archive: the same page with what was archived, opened from Photos' menu.
     var isArchive = false
     /// The filter the page starts with: the archive is opened with what Photos was filtered by.
@@ -309,7 +307,7 @@ struct PhotosView: View {
     private var kind: String {
         // The archive is all there is in it
         if isArchive { return "" }
-        var chosen = picked ?? starts ?? ""
+        var chosen = picked ?? ""
         if chosen == "favorites", !marks { chosen = "" }
         return chosen.isEmpty && !together ? "photos" : chosen
     }
@@ -355,22 +353,16 @@ struct PhotosView: View {
             picks.stop()
             Task { await search() }
         }) : nil, isOff: picks.on) {
-            // The month in view and its count, as this page's name. On a Mac the sidebar has Videos under Photos, as
-            // the web's menu does
+            // The month in view and its count, as this page's name
             HStack(spacing: 12) {
                 monthName
-                #if os(iOS)
                 if !isArchive { kindSwitch }
-                #else
-                // The sidebar has Videos; Favorites is what the page itself still has to offer
-                if !isArchive, marks { kindSwitch }
-                #endif
             }
         }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
         .shotDesk(deeds, $picks, of: onPage, details: true, heard)
-        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : isArchive ? "Archive" : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
+        .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : isArchive ? "Archive" : "Photos")
         .toolbar {
             if picks.on {
                 PicksTools(picks: $picks, all: onPage.map(\.id))
@@ -487,8 +479,6 @@ struct PhotosView: View {
     /// switch's two halves.
     private var kindSwitch: some View {
         var tabs = together ? ["", "photos", "videos"] : ["photos", "videos"]
-        // On a Mac the sidebar's two pages are its Photos and Videos
-        if ThisDevice.isMac { tabs = [starts ?? (together ? "" : "photos")] }
         if marks { tabs.append("favorites") }
         return BarTabs(tabs: tabs, tab: Binding(get: { kind }, set: { picked = $0 }), icon: { $0 == "favorites" ? "heart" : nil }) {
             $0.isEmpty ? "All" : $0.capitalized
@@ -1362,6 +1352,7 @@ struct PhotoViewer: View {
             guard let shot, hasHeart(shot) else { return }
             deeds.set(mark, !shot.has(mark), of: [shot], say: .one, with: session, heard)
         }))
+        .modifier(macCommands)
         #endif
         .onAppear {
             if at == nil {
@@ -1386,6 +1377,25 @@ struct PhotoViewer: View {
     }
 
     #if os(macOS)
+    /// The menu bar's file commands, for the picture that's open: as its menu has them.
+    private var macCommands: MacFileCommands {
+        let shot = shot, me = session.config?.me
+        let rows = shot.map { one in
+            onNews == nil ? [] : FileMenus.shot(one, me: me, album: album, markable: one.markable(on: session.config), picking: false,
+                                                shows: onFolder != nil, kept: one.file.map { Offline.shared.has($0.id) } ?? false)
+        } ?? []
+        func act(_ row: FileMenuRow) {
+            guard let shot else { return }
+            ShotMenu(shot: shot, deeds: deeds, session: session, album: album, show: onFolder, askTrash: {
+                // The question hangs on the menu's button, which has to be there
+                chrome = true
+                Task { deeds.trashing = shot.id }
+            }, tell: heard).act(row)
+        }
+        return MacFileCommands(offer: .menu(rows, of: shot?.file, me: me), file: shot?.file, veiled: shot.map(isVeiled) ?? false,
+                               rename: { act(.rename) }, trash: { act(.trash) })
+    }
+
     private func step(_ by: Int) {
         guard let i = pages.firstIndex(where: { $0.id == at }), pages.indices.contains(i + by) else { return }
         withAnimation(reduceMotion ? nil : .snappy) { at = pages[i + by].id }
