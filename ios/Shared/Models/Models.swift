@@ -107,6 +107,10 @@ struct ServerConfig: Codable, Sendable {
     var photoMarks: Bool?
     /// The NAS lets dates, places and stars of photos be set by hand. Older ones don't say.
     var photoDetails: Bool?
+    /// Photos can be filtered by stars, place, camera and lens.
+    var photoFilters: Bool?
+    /// Photos that carry a position have their town and country, and search finds them by it.
+    var places: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String
@@ -473,6 +477,8 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable, Edited {
     var length: String?
     var favorite: Bool?
     var archived: Bool?
+    /// "Lisbon, Portugal", where the NAS has place names on.
+    var place: String?
 }
 
 extension NasPhoto {
@@ -485,7 +491,7 @@ extension NasPhoto {
                       liveId: c.decodeIfPresent(Int.self, forKey: .liveId),
                       editId: c.decodeIfPresent(Int.self, forKey: .editId), editV: c.decodeIfPresent(Int.self, forKey: .editV), editLiveId: c.decodeIfPresent(Int.self, forKey: .editLiveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
                       length: c.decodeIfPresent(String.self, forKey: .length), favorite: c.decodeIfPresent(Bool.self, forKey: .favorite),
-                      archived: c.decodeIfPresent(Bool.self, forKey: .archived))
+                      archived: c.decodeIfPresent(Bool.self, forKey: .archived), place: c.decodeIfPresent(String.self, forKey: .place))
     }
 }
 

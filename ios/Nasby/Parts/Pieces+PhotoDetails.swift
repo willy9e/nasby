@@ -428,8 +428,6 @@ private struct PlaceSheet: View {
     var deeds: ShotDeeds
     var tell: ShotDeeds.Teller
     @State private var facts: PhotoFacts?
-    /// What the place is called where it is now.
-    @State private var called: String?
     @State private var picked: (spot: Spot, name: String?)?
     @State private var typed = ""
     /// What the NAS found for what's typed; nil while nothing is typed.
@@ -495,7 +493,7 @@ private struct PlaceSheet: View {
         if let picked { return picked.name ?? picked.spot.words }
         guard one != nil else { return "The originals stay as they are." }
         guard let spot = facts?.spot else { return "No place yet" }
-        return called ?? spot.words
+        return facts?.named ?? spot.words
     }
 
     @ViewBuilder private var chips: some View {
@@ -530,8 +528,13 @@ private struct PlaceSheet: View {
             }
             .onMapCameraChange { shown = $0.region }
         }
-        // As much of the sheet as the rest leaves room for
+        // As much of the sheet as the rest leaves room for. A Mac's sheet is low, and what's under a taller map
+        // would be out of sight with no bar to say so
+        #if os(macOS)
+        .frame(height: 170)
+        #else
         .containerRelativeFrame(.vertical) { height, _ in max(220, height * 0.68) }
+        #endif
         .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         .accessibilityLabel("Map: tap to set the place")
         .accessibilityAction(named: "Set the place at the middle") { if let shown { tap(shown.center) } }
@@ -569,7 +572,6 @@ private struct PlaceSheet: View {
         if let failed = await session.attempt({ got = try await $0.photoFacts(id) }) { return why = failed }
         if let spot = got?.spot { look(at: spot) }
         facts = got
-        if let spot = got?.spot { called = await session.client?.placeName(spot) }
     }
 
     private func search() async {
