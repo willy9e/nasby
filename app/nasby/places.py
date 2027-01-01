@@ -394,6 +394,16 @@ def _name(p) -> str:
     return ", ".join(filter(None, (p["town"], p["country"])))
 
 
+def _value(p) -> str:
+    """What a search's `place` takes: the region too, as towns can share a name."""
+    return ", ".join(filter(None, (p["town"], p["region"], p["country"])))
+
+
+def _order(p) -> tuple[str, str, str]:
+    """How two places with as many photos stand."""
+    return p["town"].lower(), p["country"] or "", p["region"] or ""
+
+
 @router.get("/api/places")
 def listing(lately: bool = False):
     """The places this account's photos and videos were taken in, most first. `value` is what search's `place` takes, `lat`
@@ -409,7 +419,7 @@ def listing(lately: bool = False):
                                   JOIN photo_places p ON {SAME.format(i="i")}
                              WHERE p.town IS NOT NULL GROUP BY 1, 2, 3 ORDER BY {order} lower(p.town), 3, 2 LIMIT %s""",
                          [*params, *pp, most]).fetchall()
-    return [{**r, "name": _name(r), "value": ", ".join(filter(None, (r["town"], r["region"], r["country"])))} for r in rows]
+    return [{**r, "name": _name(r), "value": _value(r)} for r in rows]
 
 
 # These two read only the public list of towns, so every account may ask

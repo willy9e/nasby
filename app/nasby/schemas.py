@@ -383,6 +383,25 @@ class NasMonths(TypedDict):
     months: list[PhotoMonth]
 
 
+class GearCount(TypedDict):
+    name: str
+    count: int
+
+
+class PlaceCount(TypedDict):
+    name: str                       # "Lisbon, Portugal"
+    value: str                      # what `place` takes
+    count: int
+
+
+class PhotoFilters(TypedDict):
+    """What Photos can be filtered by (routes/photos.py)."""
+    ratings: dict[str, int]         # "1" to "5": how many have that many stars or more
+    cameras: list[GearCount]
+    lenses: list[GearCount]
+    places: list[PlaceCount]
+
+
 class PhotoSearch(TypedDict):
     enabled: bool
     results: list[Photo]
@@ -2346,6 +2365,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/import"): ImportState,
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
+    ("GET", "/api/photos/filters"): PhotoFilters,
     ("POST", "/api/photos/marks"): Marked,
     ("POST", "/api/photos/details"): PhotosChanged,
     ("POST", "/api/photos/details/undo"): PhotosChanged,
