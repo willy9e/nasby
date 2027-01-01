@@ -109,7 +109,7 @@ extension FilesExtra {
 
     /// What was picked from the bar's More, for all the selected files or for those it names.
     enum BulkWish {
-        case tag(BulkTagging), category(String), details, copies, rename, pages
+        case tag(BulkTagging), category(String), details, rename, pages
         case sensitive([Item], Bool), searchable([Item]), vision([Item])
     }
 
@@ -127,40 +127,39 @@ extension FilesExtra {
             let runsIt = session.config?.me.runsIt == true
             let pictures = files.filter { $0.kind == "image" || $0.kind == "video" }
             let pdfs = files.filter { $0.type == "pdf" }, pages = files.filter { $0.kind == "pdf" || $0.kind == "image" }
+            let rows = MoreRow.files(files, can: can, runsIt: runsIt, ai: session.config?.has(addon: "ai") == true)
             Menu {
-                if can.organizes {
-                    Button("Add tag", systemImage: "tag") { wish(.tag(.add)) }
-                    Button("Remove tag", systemImage: "tag.slash") { wish(.tag(.remove)) }
-                    Menu("Set category", systemImage: "square.grid.2x2") {
-                        Button("(none)") { wish(.category("")) }
-                        ForEach(session.config?.categories ?? [], id: \.self) { name in
-                            Button(name) { wish(.category(name)) }
-                        }
-                    }
-                    Button("Edit details…", systemImage: "square.and.pencil") { wish(.details) }
-                }
-                Section {
-                    Button("Share or save copies", systemImage: "square.and.arrow.up") { wish(.copies) }
-                    if can.organizes { Button("Rename…", systemImage: "pencil") { wish(.rename) } }
-                    if can.makes {
-                        Button(files.count > 1 ? "Combine into a PDF" : "Edit pages", systemImage: "doc.on.doc") { wish(.pages) }
-                    }
-                }
-                Section {
-                    if can.organizes, !pictures.isEmpty {
-                        let on = !pictures.allSatisfy { $0.sensitive == true }
-                        Button(words(on ? "Mark as sensitive" : "Not sensitive", pictures), systemImage: on ? "eye.slash" : "eye") { wish(.sensitive(pictures, on)) }
-                    }
-                    if runsIt, !pdfs.isEmpty {
-                        Button(words("Make searchable", pdfs), systemImage: "doc.text.magnifyingglass") { wish(.searchable(pdfs)) }
-                    }
-                    if runsIt, !pages.isEmpty, session.config?.has(addon: "ai") == true {
-                        Button(words("Read with AI vision", pages), systemImage: "text.viewfinder") { asksToRead = true }
-                    }
-                }
+                MoreRowsView(rows: rows,
+                             categories: session.config?.categories ?? [],
+                             title: { row in
+                                 switch row {
+                                 case .sensitive: words(row.words(files: files.count), pictures)
+                                 case .searchable: words(row.words(files: files.count), pdfs)
+                                 case .vision: words(row.words(files: files.count), pages)
+                                 default: row.words(files: files.count)
+                                 }
+                             },
+                             perform: { row in
+                                 switch row {
+                                 case .addTag: wish(.tag(.add))
+                                 case .removeTag: wish(.tag(.remove))
+                                 case .editDetails: wish(.details)
+                                 case .rename: wish(.rename)
+                                 case .combine: wish(.pages)
+                                 case .sensitive(let on): wish(.sensitive(pictures, on))
+                                 case .searchable: wish(.searchable(pdfs))
+                                 case .vision: asksToRead = true
+                                 default: break
+                                 }
+                             },
+                             category: { wish(.category($0)) })
             } label: {
                 BulkLabel(title: "More", icon: "ellipsis.circle")
             }
+            // In the order written, from the top: the menu opens upwards from the bar, and iOS would turn it round
+            .menuOrder(.fixed)
+            // Picked are some that this account may do nothing of this with
+            .disabled(rows.isEmpty)
             .accessibilityLabel("More for the selected files")
             .confirmationDialog("Read \(FilesExtra.files(pages.count)) with AI vision?", isPresented: $asksToRead, titleVisibility: .visible) {
                 Button("Read with AI vision") { wish(.vision(pages)) }
@@ -440,7 +439,7 @@ extension FilesExtra {
                             Group { if isOver { short } else { coming } }.padding(.horizontal, 20).padding(.top, 24)
                         }
                         .background(Theme.bg.ignoresSafeArea())
-                        .navigationTitle("Share or save copies")
+                        .navigationTitle(files.count == 1 ? "Share or save a copy" : "Share or save copies")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel") { dismiss() } } }
                     }

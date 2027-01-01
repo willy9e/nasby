@@ -415,6 +415,7 @@ struct PhotosView: View {
                         onNearStart: { if !v.searching { Task { await newer(than: v.month) } } },
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
+                        onFolder: { viewing = nil; router?.push(.folder($0)) },
                         onNews: heardInViewer,
                         leaving: v.searching ? nil : !isArchive)
         }
@@ -691,7 +692,7 @@ struct PhotosView: View {
         .pickable(picks, shot.id, away: ShotDeeds.isAway(shot, on: session.client))
         .accessibilityLabel(PhotoTile.spoken(video: shot.isVideo, length: shot.length, live: lives, veiled: veiled, favorite: loved, archived: boxed, shot.taken?.asMoment))
         .accessibilityHint(veiled && !picks.on ? "Shows it" : "")
-        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, open: { pushed = $0 }, tell: heard)
+        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, tell: heard)
     }
 
     private func isVeiled(_ shot: Shot) -> Bool { mode.veils(shot.sensitive, tapped: shown.contains(shot.id)) }
@@ -1084,6 +1085,7 @@ struct PhotosView: View {
             if on { shown.subtract(news.ids) }
             change(news.ids) { $0.sensitive = on }
         case .moved(let folder): change(news.ids) { $0.move(to: folder) }
+        case .renamed(let name): change(news.ids) { $0.rename(to: name) }
         case .partly, .unsure:
             stale = true
             Task {
@@ -1214,6 +1216,8 @@ struct PhotoViewer: View {
     var onMark: ((Shot, Bool) async -> String?)?
     /// Leaves for a file's own page.
     var onFile: ((Item) -> Void)?
+    /// Leaves for the folder a file is in.
+    var onFolder: ((String) -> Void)?
     /// The album these are in, which has things of its own to do with them.
     var album: AlbumPage.Info?
     /// Told what became of a picture that something was done with here. Without it nothing can be.
@@ -1408,7 +1412,7 @@ struct PhotoViewer: View {
     /// What can be done with the picture that's open.
     private func menu(_ shot: Shot) -> some View {
         Menu {
-            ShotMenu(shot: shot, deeds: deeds, session: session, album: album, open: onFile, askTrash: { deeds.trashing = shot.id }, tell: heard)
+            ShotMenu(shot: shot, deeds: deeds, session: session, album: album, show: onFolder, askTrash: { deeds.trashing = shot.id }, tell: heard)
         } label: {
             Self.mark("ellipsis")
         }

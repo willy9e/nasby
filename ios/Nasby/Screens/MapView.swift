@@ -270,7 +270,7 @@ struct MapView: View {
         // Nothing a map shows: it needn't be made again
         case .changed, .cover, .favorite, .archived: break
         case .edited(let field): if field == .place { Task { await load() } }
-        case .gone, .marked, .moved:
+        case .gone, .marked, .moved, .renamed:
             lately.hear(news)
             if let before = places.value { places = .here(Places(before.all.after(news, mode), trouble: before.trouble)) }
             picked = picked.after(news, mode)
@@ -288,6 +288,7 @@ extension [MapPin] {
             var pin = pin
             if case .marked(let on) = news.what { pin.sensitive = on }
             if case .moved(let folder) = news.what { pin.folder = folder }
+            if case .renamed(let name) = news.what { pin.name = name }
             return pin
         }
     }
@@ -419,6 +420,7 @@ final class PlaceGallery {
             shots.change(news.ids) { $0.sensitive = on }
         }
         if case .moved(let folder) = news.what { shots.change(news.ids) { $0.move(to: folder) } }
+        if case .renamed(let name) = news.what { shots.change(news.ids) { $0.rename(to: name) } }
         if news.isGone(mode) { shots.removeAll { news.ids.contains($0.id) } }
     }
 }
@@ -427,6 +429,7 @@ final class PlaceGallery {
 private struct PlaceViewer: ViewModifier {
     @Environment(Session.self) private var session
     @Bindable var gallery: PlaceGallery
+    @Environment(Router.self) private var router: Router?
     @Binding var viewing: PlaceGallery.Viewing?
     var mode: SensitiveMode
     /// The page behind keeps up with what's done with a picture here.
@@ -448,6 +451,7 @@ private struct PlaceViewer: ViewModifier {
                             viewing = nil
                             onFile(file)
                         },
+                        onFolder: { viewing = nil; router?.push(.folder($0)) },
                         onNews: heard)
         }
     }
@@ -682,7 +686,7 @@ struct PlaceView: View {
         let shot = shot(pin), veiled = pin.isPicture && mode.veils(pin.sensitive, tapped: gallery.shown.contains(pin.id))
         return PlaceTile(pin: pin, gallery: gallery, mode: mode, onPick: picks.on ? { picks.tap(pin.id) } : nil, onView: view, onFile: { pushed = $0 })
             .pickable(picks, pin.id, away: shot.map { ShotDeeds.isAway($0, on: session.client) } ?? false)
-            .heldForMenu(shot, veiled: veiled, $picks, deeds, session, open: { pushed = $0 }, tell: heard)
+            .heldForMenu(shot, veiled: veiled, $picks, deeds, session, tell: heard)
     }
 
     private func shot(_ pin: MapPin) -> Shot? { session.client.flatMap { PlaceGallery.shot(pin, from: $0) } }

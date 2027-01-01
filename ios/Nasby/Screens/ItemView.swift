@@ -254,31 +254,9 @@ struct ItemView: View {
     /// What can be done with the file, by this account's switches. Having it read again is for whoever runs Nasby, as on the web.
     private var menu: some View {
         Menu("Actions", systemImage: "ellipsis.circle") {
-            Section {
-                Button("Share or save a copy", systemImage: "square.and.arrow.up") { fetchFile(toShare: true) }
-                    .disabled(opening)
-                if session.mayLink(to: it.path) { Button("Share a link…", systemImage: "link") { linking = true } }
-                Button("Add to album", systemImage: "rectangle.stack.badge.plus") { choosingAlbum = true }
-            }
-            if mayOrganize {
-                Section {
-                    // The form is filled from what the NAS knows, so it waits for the NAS to have said it:
-                    // filled from a list's few facts, saving would wipe the rest
-                    Button("Edit details…", systemImage: "square.and.pencil") { editing = full }
-                        .disabled(full == nil)
-                    Button("Rename…", systemImage: "pencil") { newName = it.name; renaming = true }
-                    Button("Move to…", systemImage: "folder") { moving = true }
-                    Button("Remind me…", systemImage: "bell.badge") { reminding = true }
-                    if it.kind == "image" || it.kind == "video" { sensitivity }
-                }
-            }
-            Section { paperwork }
-            Section { errands }
-            if session.may(.delete, at: [it.path]) {
-                Section { Button("Move to Trash", systemImage: "trash", role: .destructive) { trashing = true }.tint(.red) }
-            }
+            FileMenuView(rows: menuRows, disabled: notYet, perform: act)
         }
-        .confirmationDialog("Move \(it.name) to the Trash?", isPresented: $trashing, titleVisibility: .visible) {
+        .confirmationDialog(FilesExtra.trashQuestion(it.name), isPresented: $trashing, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) {
                 Task {
                     problem = await session.attempt { try await $0.trash(items: [it.id]).checked() }
@@ -288,59 +266,89 @@ struct ItemView: View {
                     }
                 }
             }
+        } message: {
+            Text(FilesExtra.trashNote(1))
+        }
+    }
+
+    private var menuRows: [FileMenuRow] {
+        // Reached from its folder, or beside its list, there's nowhere else to show it
+        let under = (router?.path.count ?? 0) - 1
+        let inFolder = pane != nil || router == nil || router?.folders[under]?.onDisk == it.folder.onDisk
+        return FileMenus.file(it, me: me, in: .page(inFolder: inFolder), kept: offline.kept(it.id) != nil || offline.fetching.contains(it.id),
+                              extras: paperwork + errands)
+    }
+
+    private var notYet: Set<FileMenuRow> {
+        var rows: Set<FileMenuRow> = opening ? [.share] : []
+        // The form is filled from what the NAS knows, so it waits for the NAS to have said it: filled from a
+        // list's few facts, saving would wipe the rest
+        if full == nil { rows.formUnion([.editDetails, .sensitive(on: true), .sensitive(on: false)]) }
+        return rows
+    }
+
+    private func act(_ row: FileMenuRow) {
+        switch row {
+        case .share: fetchFile(toShare: true)
+        case .shareLink: linking = true
+        case .addToAlbum: choosingAlbum = true
+        case .keepOffline: keep(true)
+        case .showInFolder: router?.go(to: it.folder)
+        case .editDetails: editing = full
+        case .rename: newName = it.name; renaming = true
+        case .move: moving = true
+        case .remind: reminding = true
+        case .sensitive(let on): mark(on)
+        case .editPages: router?.push(.pdfPages([it]))
+        case .fillForm: router?.push(.pdfForm(it))
+        case .editor: router?.push(.web(route: "edit/\(it.id)", title: it.name))
+        case .readAI: change(Said("Queued: the AI will read this file next.")) { try await $0.readWithAI(item: it.id) }
+        case .searchable: change(Said("Queued: it'll be a searchable PDF in a minute or two.")) { try await $0.makeSearchable(item: it.id) }
+        case .errand(let errand): run(errand)
+        case .trash: trashing = true
+        default: break
         }
     }
 
     /// For a document: its pages, its boxes, the editor, and having its words read again.
-    @ViewBuilder private var paperwork: some View {
+    private var paperwork: [FileMenuRow] {
         let pdf = it.kind == "pdf", runsIt = me?.runsIt == true
+        var rows: [FileMenuRow] = []
         if pdf, mayMakePages {
-            Button("Edit pages", systemImage: "doc.on.doc") { router?.push(.pdfPages([it])) }
-            if hasForm { Button("Fill in form", systemImage: "checklist") { router?.push(.pdfForm(it)) } }
+            rows.append(.editPages)
+            if hasForm { rows.append(.fillForm) }
         }
-        if let title = ItemPieces.editorTitle(for: it, with: session.config) {
-            Button(title, systemImage: "pencil.and.scribble") { router?.push(.web(route: "edit/\(it.id)", title: it.name)) }
-        }
+        if let title = ItemPieces.editorTitle(for: it, with: session.config) { rows.append(.editor(title)) }
         // The AI can't look at one that opens only with a password
         if runsIt, pdf || it.kind == "image", extras.pdfLock == nil, session.config?.has(addon: "ai") == true {
-            Button(extras.ocrSource == "vision" ? "Re-read with AI" : "Read with AI vision", systemImage: "text.viewfinder") {
-                change(Said("Queued: the AI will read this file next.")) { try await $0.readWithAI(item: it.id) }
-            }
+            rows.append(.readAI(again: extras.ocrSource == "vision"))
         }
         if runsIt, asked, it.ext?.lowercased() == ".pdf", extras.pdfLock == nil, extras.conversion == nil, !["done", "skipped", "queued"].contains(extras.ocrState ?? "") {
-            Button("Make searchable", systemImage: "doc.text.magnifyingglass") {
-                change(Said("Queued: it'll be a searchable PDF in a minute or two.")) { try await $0.makeSearchable(item: it.id) }
-            }
+            rows.append(.searchable)
         }
+        return rows
     }
 
     /// What the add-ons do with a file like this one. An invoice's form is on the add-on's own page.
-    private var errands: some View {
-        ForEach(ItemPieces.errands(for: it, with: session.config), id: \.self) { errand in
-            Button(errand.title, systemImage: errand.icon) {
-                switch errand {
-                case .invoice: router?.push(.web(route: "business?invoice_from=\(it.id)", title: "Business"))
-                case .resume: change(Said("Added to Resumes")) { try await $0.addToResumes(item: it.id) }
-                case .inventory: owning = true
-                }
-            }
+    private var errands: [FileMenuRow] { ItemPieces.errands(for: it, with: session.config).map { .errand($0) } }
+
+    private func run(_ errand: ItemPieces.Errand) {
+        switch errand {
+        case .invoice: router?.push(.web(route: "business?invoice_from=\(it.id)", title: "Business"))
+        case .resume: change(Said("Added to Resumes")) { try await $0.addToResumes(item: it.id) }
+        case .inventory: owning = true
         }
     }
 
-    /// Says a picture is sensitive, or that it isn't, and what that does to it for this account.
     /// This account has it blurred. Neither the share sheet nor iOS's picture of the app is to show it sharp,
     /// also when it was tapped to show.
     private var isBlurred: Bool { (session.config?.sensitiveMode ?? .blur).veils(it.sensitive) }
 
-    private var sensitivity: some View {
-        let on = it.sensitive != true
-        return Button(on ? "Mark as sensitive" : "Not sensitive", systemImage: on ? "eye.slash" : "eye") {
-            change(Said(on ? ItemPieces.marked(session.config?.sensitiveMode ?? .blur) : "Marked as not sensitive")) {
-                try await $0.markSensitive(item: it.id, on: on)
-                Marks.shared.mark([it.id], on)
-            }
+    private func mark(_ on: Bool) {
+        change(Said(on ? ItemPieces.marked(session.config?.sensitiveMode ?? .blur) : "Marked as not sensitive")) {
+            try await $0.markSensitive(item: it.id, on: on)
+            Marks.shared.mark([it.id], on)
         }
-        .disabled(full == nil)
     }
 
     // ---------------------------------------------------------------- the picture, the name, and opening it

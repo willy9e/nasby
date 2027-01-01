@@ -174,6 +174,7 @@ struct PersonView: View {
     @State private var page: Loaded<PersonPage> = .waiting
     @State private var round = Round()
     @State private var shown: Set<String> = []
+    @Environment(Router.self) private var router: Router?
     @State private var viewing: Viewing?
     @State private var pushed: Item?
     @State private var fetchingMore = false
@@ -273,6 +274,7 @@ struct PersonView: View {
                             viewing = nil
                             pushed = file
                         },
+                        onFolder: { viewing = nil; router?.push(.folder($0)) },
                         onNews: heardInViewer)
         }
         .opens($pushed) { Route.item($0) }
@@ -372,7 +374,7 @@ struct PersonView: View {
         .pickable(picks, key, away: shot.map { ShotDeeds.isAway($0, on: session.client) } ?? false)
         .accessibilityLabel((veiled ? "Sensitive, blurred" : photo.name) + (photo.favorite == true ? ", favorite" : ""))
         .accessibilityHint(veiled && !picks.on ? "Shows it" : "")
-        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, open: { pushed = $0 }, tell: heard) {
+        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, tell: heard) {
             if session.mayEverywhere(.organize) {
                 Section {
                     Button("Use as their picture", systemImage: "person.crop.circle") { Task { await setCover(photo) } }
@@ -533,6 +535,12 @@ struct PersonView: View {
         for i in now.photos.indices where these.contains(now.photos[i].id) {
             if case .favorite(let on) = news.what { now.photos[i].favorite = on }
             if case .archived(let on) = news.what { now.photos[i].archived = on }
+        }
+        if case .renamed(let name) = news.what {
+            for i in now.photos.indices where these.contains(now.photos[i].id) {
+                now.photos[i].path = Shot.path(name, in: (now.photos[i].path as NSString).deletingLastPathComponent)
+                now.photos[i].name = name
+            }
         }
         if news.isGone(mode) {
             now.photos.removeAll { these.contains($0.id) }
