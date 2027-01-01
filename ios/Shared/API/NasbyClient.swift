@@ -1080,5 +1080,11 @@ final class Locked<Value: Sendable>: @unchecked Sendable {
     var value: Value {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
+        // For a change in place, like `value.append(x)`: read and written back one after the other, another one in between would be lost
+        _modify {
+            lock.lock()
+            defer { lock.unlock() }
+            yield &stored
+        }
     }
 }
