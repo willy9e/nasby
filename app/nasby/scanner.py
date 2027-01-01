@@ -447,7 +447,8 @@ def _write(cur, start, batch) -> None:
     with cur.connection.transaction():      # as in index_one: what's new beside a marked photo is listed with the mark
         cur.execute(ADDED, (start, paths, [b[1] for b in batch], [b[2] for b in batch], sizes, mtimes))
         added = [(r["id"], r["path"]) if isinstance(r, dict) else r for r in cur.fetchall()]
-        sensitive.pass_on(cur.connection, paths)
+        if added:                           # only those: a walk meets every file there is, each time
+            sensitive.pass_on(cur.connection, [path for _, path in added])
     # The walk met them up to 2,000 files ago. What was renamed, moved or trashed since has left its old place, with its row: a new one
     # there would open to nothing, and count as deleted at the next scan. Looked at after it's written, not before, so nothing slips in between
     if left := [i for i, path in added if not os.path.lexists(os.path.join(config.DATA_ROOT, path))]:
