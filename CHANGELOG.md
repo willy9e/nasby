@@ -9,6 +9,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### New
 - Bring your library over from Immich, on the web and in the iPhone, iPad and Mac apps: on the Import page beside Google and iCloud, or from Settings → Photos & media → Immich. Nasby counts first what's there, what you have already and what won't come, and then copies each original into your own folders, checked against Immich's checksum, a Live Photo with its moving half and an edit beside its photo. Stop it and go on whenever you like; after a restart it goes on by itself. Run it again later for what's new. Immich is only read, never changed.
+- The iPhone, iPad and Mac apps have the web's menu: hold a file or folder (right-click on the Mac) for the same list in the same order everywhere, with Move to Trash last, and choosing several files shows the same bar on every page.
 
 ## 0.55.1 - 2027-01-01
 

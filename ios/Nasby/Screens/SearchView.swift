@@ -818,17 +818,8 @@ struct SearchView: View {
         .opacity(fetching == nil ? 1 : 0.45)
     }
 
-    @ViewBuilder
     private func fileMenu(_ item: Item) -> some View {
-        // In a section of its own: at the top of the menu itself VoiceOver is told it's "selected"
-        Section { Button("Select", systemImage: "checkmark.circle") { picks.start(with: item.id) } }
-        Button("Go to its folder", systemImage: "arrow.turn.down.right") { router.push(.folder(item.folder)) }
-        if !picks.isOnItsWay(item, on: session.client) {
-            if session.may(.organize, at: [item.path]) { Button("Move to…", systemImage: "folder") { picks.move(item) } }
-            if session.may(.delete, at: [item.path]) {
-                Button("Move to Trash", systemImage: "trash", role: .destructive) { picks.trashing = item }.tint(.red)
-            }
-        }
+        ResultFileMenu(item: item, picks: picks, place: .search)
     }
 
     /// The end of what's loaded: the next lot is fetched as it comes into view.

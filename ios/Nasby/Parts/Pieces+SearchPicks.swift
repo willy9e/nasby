@@ -16,12 +16,25 @@ final class SearchPicks {
     fileprivate var sentToRename: [Item] = []
 
     /// What a file's own menu asked for: that file by itself, with nothing selected.
-    enum Wish: Equatable { case move(Item), trash(Item) }
+    struct Wish: Equatable {
+        var row: FileMenuRow
+        var item: Item
+    }
     fileprivate var wish: Wish?
     /// The file that's being asked about, before it goes to the Trash.
     var trashing: Item?
 
-    func move(_ item: Item) { wish = .move(item) }
+    /// A row of a file's menu was chosen.
+    func act(_ row: FileMenuRow, on item: Item, with session: Session, router: Router?) {
+        switch row {
+        case .select: start(with: item.id)
+        case .showInFolder: router?.push(.folder(item.folder))
+        case .keepOffline: FilesExtra.BulkKeeper.shared.keep([item], with: session)
+        // Asked about on the row first
+        case .trash: trashing = item
+        default: wish = Wish(row: row, item: item)
+        }
+    }
 
     /// Where a change asked for from a list of results can be seen, besides in the files' folders.
     /// No folder's path begins like this.
@@ -75,11 +88,27 @@ struct SearchTrashQuestion: ViewModifier {
     var picks: SearchPicks
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(FilesExtra.trashQuestion(1), isPresented: Binding(get: { picks.trashing?.id == item.id }, set: { if !$0 { picks.trashing = nil } }),
+        content.confirmationDialog(FilesExtra.trashQuestion(item.name), isPresented: Binding(get: { picks.trashing?.id == item.id }, set: { if !$0 { picks.trashing = nil } }),
                                    titleVisibility: .visible) {
-            Button("Move to Trash", role: .destructive) { picks.wish = .trash(item) }
+            Button("Move to Trash", role: .destructive) { picks.wish = .init(row: .trash, item: item) }
         } message: {
-            Text("You can put it back from the Trash.")
+            Text(FilesExtra.trashNote(1))
+        }
+    }
+}
+
+/// A file's menu in a list of results, which Home's newest files have too.
+struct ResultFileMenu: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router: Router?
+    var item: Item
+    var picks: SearchPicks
+    var place: FileMenus.Place
+
+    var body: some View {
+        FileMenuView(rows: FileMenus.file(item, me: session.config?.me, in: place, busy: picks.isOnItsWay(item, on: session.client),
+                                          kept: Offline.shared.has(item.id))) { row in
+            picks.act(row, on: item, with: session, router: router)
         }
     }
 }
@@ -87,7 +116,7 @@ struct SearchTrashQuestion: ViewModifier {
 /// The bars over and under a list of results while files are selected in it, and what they ask.
 struct SearchPicking: ViewModifier {
     @Environment(Session.self) private var session
-    @Environment(Router.self) private var router
+    @Environment(Router.self) private var router: Router?
     var picks: SearchPicks
     /// All that's listed so far.
     var files: [Item]
@@ -99,6 +128,10 @@ struct SearchPicking: ViewModifier {
     /// Details filled in for some files that the NAS hasn't taken yet: nobody should have to type them twice.
     @State private var unsaved: (files: Set<Int>, details: FilesExtra.BulkDetails)?
     @State private var trashing = false
+    /// What a file's own menu asks about.
+    @State private var linking: Item?
+    @State private var renaming: Item?
+    @State private var editing: Item?
     @State private var tagging: FilesExtra.BulkTagging?
     @State private var tag = ""
 
@@ -132,11 +165,27 @@ struct SearchPicking: ViewModifier {
             }
             .onChange(of: picks.wish) { _, wish in
                 picks.wish = nil
-                switch wish {
-                case .move(let item): asking = FilesExtra.BulkAsk(what: .move, files: [item])
-                case .trash(let item): trash([item])
-                case nil: break
+                guard let item = wish?.item else { return }
+                switch wish?.row {
+                case .move: asking = FilesExtra.BulkAsk(what: .move, files: [item])
+                case .share: asking = FilesExtra.BulkAsk(what: .copies, files: [item])
+                case .addToAlbum: asking = FilesExtra.BulkAsk(what: .album, files: [item])
+                case .shareLink: linking = item
+                case .rename: renaming = item
+                case .editDetails: editing = item
+                case .trash: trash([item])
+                default: break
                 }
+            }
+            .renames($renaming) { item, name in
+                change([item], "Renaming “\(item.name)”…") { client, ids in
+                    for id in ids { _ = try await client.rename(item: id, to: name) }
+                    return FilesExtra.BulkResult(words: "Renamed", page: .moves)
+                }
+            }
+            .editsDetails($editing, problem: $problem) { _ in Task { await reload() } }
+            .bareSheet(item: $linking) { item in
+                FilesExtra.SharedLinkSheet(to: .file(id: item.id, name: item.name)).presentationDetents([.medium, .large])
             }
             .bareSheet(item: $asking) { ask in
                 switch ask.what {
@@ -174,37 +223,11 @@ struct SearchPicking: ViewModifier {
         let chosen = chosen, me = session.config?.me
         // The buttons are the list's, and stay where they are; which of them do something is up to what's picked
         let page = FilesExtra.FilePowers.anywhere(in: files, me: me), can = FilesExtra.FilePowers(chosen, me: me)
-        return FilesExtra.BulkBar {
-            if page.organizes {
-                FilesExtra.BulkButton(title: "Move", icon: "folder") { ask(.move) }.disabled(!can.organizes)
-                    .accessibilityIdentifier("searchBulkMove")
-            }
-            FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") { ask(.album) }
-                .accessibilityIdentifier("searchBulkAlbum")
-            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep offline") {
-                FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
-                picks.stop()
-            }
-            .accessibilityIdentifier("searchBulkKeep")
-            // For an account that may do more, it's in More
-            if !page.hasMore {
-                FilesExtra.BulkButton(title: "Share", icon: "square.and.arrow.up", says: "Share or save copies") { ask(.copies) }
-                    .accessibilityIdentifier("searchBulkShare")
-            }
-            if page.deletes {
-                FilesExtra.BulkButton(title: "Trash", icon: "trash", says: "Move to Trash", warns: true) { trashing = true }
-                    .disabled(!can.deletes)
-                    .accessibilityIdentifier("searchBulkTrash")
-                    .confirmationDialog(FilesExtra.trashQuestion(chosen.count), isPresented: $trashing, titleVisibility: .visible) {
-                        Button("Move to Trash", role: .destructive) { trash(chosen) }
-                    } message: {
-                        Text(chosen.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
-                    }
-            }
-            if page.hasMore {
-                FilesExtra.BulkMore(files: chosen, can: can, wish: wished).accessibilityIdentifier("searchBulkMore")
-            }
-        }
+        return FilesExtra.SelectionBar(page: page, can: can, chosen: chosen, id: "searchBulk", trashing: $trashing, ask: ask,
+                                       keep: {
+                                           FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
+                                           picks.stop()
+                                       }, trash: { trash(chosen) }, wish: wished)
         .disabled(chosen.isEmpty || chosen.contains { picks.isOnItsWay($0, on: session.client) })
     }
 
@@ -222,11 +245,10 @@ struct SearchPicking: ViewModifier {
         case .tag(let way): (tag, tagging) = ("", way)
         case .category(let name): edit(.category(name))
         case .details: ask(.details)
-        case .copies: ask(.copies)
         case .rename:
             picks.sentToRename = chosen
-            router.push(.rename(chosen))
-        case .pages: router.push(.pdfPages(chosen))
+            router?.push(.rename(chosen))
+        case .pages: router?.push(.pdfPages(chosen))
         case .sensitive(let pictures, let on):
             let mode = session.config?.sensitiveMode ?? .blur
             change(pictures, "Updating \(FilesExtra.files(pictures.count))…") { client, ids in try await FilesExtra.mark(ids, sensitive: on, mode, on: client) }

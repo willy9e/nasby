@@ -191,6 +191,7 @@ struct PhotoAlbumView: View {
     @State private var problem: String?
     /// Sensitive pictures that were tapped to show, by the name the viewer knows each by.
     @State private var shown: Set<String> = []
+    @Environment(Router.self) private var router: Router?
     @State private var viewing: Viewing?
     @State private var pushed: Item?
     /// A song from an album that somebody else shared.
@@ -288,6 +289,7 @@ struct PhotoAlbumView: View {
             PhotoViewer(shots: shots.filter(\.isPicture), start: v.id, mode: mode, shown: $shown, showsLive: session.config?.showsLivePhotos ?? true,
                         onMark: { await mark($0, sensitive: $1) },
                         onFile: { leave(for: $0) },
+                        onFolder: { viewing = nil; router?.push(.folder($0)) },
                         album: page.value?.album, onNews: heardInViewer)
         }
         .bareCover(item: $song, onDismiss: showWhatCame) { AlbumPlayer(file: $0) }
@@ -445,7 +447,7 @@ struct PhotoAlbumView: View {
         .accessibilityLabel(picture ? PhotoTile.spoken(video: item.kind == "video", veiled: veiled, favorite: item.favorite == true, item.displayName) : item.displayName)
         .accessibilityValue(coming ? "Fetching the file" : "")
         .accessibilityHint(picks.on ? "" : picture && veiled ? "Shows it" : coming ? "Stops fetching it" : "")
-        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, in: page.album, open: { pushed = $0 }, tell: heard)
+        .heldForMenu(shot, veiled: veiled, $picks, deeds, session, in: page.album, tell: heard)
     }
 
     /// The name the viewer and the picking know a file by.
@@ -627,6 +629,10 @@ struct PhotoAlbumView: View {
                 if case .favorite(let on) = news.what { now.items[i].favorite = on }
                 if case .archived(let on) = news.what { now.items[i].archived = on }
                 if case .moved(let folder) = news.what { now.items[i].path = Shot.path(now.items[i].name, in: folder) }
+                if case .renamed(let name) = news.what {
+                    now.items[i].path = Shot.path(name, in: (now.items[i].path as NSString).deletingLastPathComponent)
+                    now.items[i].name = name
+                }
             }
         }
         if news.what == .gone, let cover = page.value?.album.cover, ids.contains("n\(cover)") {

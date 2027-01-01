@@ -31,6 +31,8 @@ struct HomeView: View {
     /// What's gone on with from "Carry on".
     @State private var desk = GoingDesk()
     @State private var problem: String?
+    /// What's asked about one of the newest files from its menu.
+    @State private var picks = SearchPicks()
     #if os(macOS)
     @Environment(\.macShell) private var shell
     // A Mac's Home has the cards of the account's Home, as the web page does
@@ -139,6 +141,8 @@ struct HomeView: View {
             }
         }
         .background(Theme.bg.ignoresSafeArea())
+        // The sheets and questions of a file's menu, as over what a search found
+        .modifier(SearchPicking(picks: picks, files: home.value?.recent ?? [], said: $said, problem: $problem, reload: load))
         .navigationTitle("Home")
         #if os(macOS)
         .toolbar(removing: .title)
@@ -417,6 +421,9 @@ struct HomeView: View {
                             .accessibilityElement(children: .combine)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu { ResultFileMenu(item: item, picks: picks, place: .home) }
+                        .modifier(SearchTrashQuestion(item: item, picks: picks))
+                        .opacity(picks.isOnItsWay(item, on: session.client) ? 0.45 : 1)
                     }
                 }
             }

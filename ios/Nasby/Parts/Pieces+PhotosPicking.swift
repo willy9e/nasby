@@ -58,6 +58,14 @@ extension Shot {
     /// A file's place in a folder.
     static func path(_ name: String, in folder: String) -> String { folder.isEmpty ? name : "\(folder)/\(name)" }
 
+    mutating func rename(to name: String) {
+        guard var file else { return }
+        file.path = Self.path(name, in: file.folder)
+        file.name = name
+        (self.file, self.name) = (file, name)
+        if case .file = play { play = .file(file) }
+    }
+
     /// The file is in another folder now. It may have been given another name there, so as not to go over
     /// one that has its name; the NAS says that when it's next asked.
     mutating func move(to folder: String) {
@@ -203,6 +211,8 @@ final class ShotDeeds {
             case marked(Bool)
             /// They're in this folder now.
             case moved(String)
+            /// The file is called this now.
+            case renamed(String)
             /// Tagged, given a category, or put in an album: a page of photos shows none of that.
             case changed
             /// The album they're in has this one on its front now, or the one the NAS chooses.
@@ -271,6 +281,12 @@ final class ShotDeeds {
     /// A date, a place or stars asked for.
     var editing: DetailsAsk?
     var tagging: Tagging?
+    /// The one whose new name is being asked, and the file whose details are.
+    var rewording: Item?
+    var detailing: Item?
+    /// Which pictures those are. Kept apart: a box that closes empties what it was asking before its button's work is done.
+    var reworded: Shot?
+    var detailed: String?
     var tag = ""
     /// The picture whose tile asks whether it's to go to the Trash.
     var trashing: String?
@@ -367,6 +383,13 @@ final class ShotDeeds {
     /// Copies of the files, kept on this iPhone. That goes on by itself, with a strip of its own on every page.
     func keep(_ shots: [Shot], with session: Session) {
         FilesExtra.BulkKeeper.shared.keep(shots.compactMap(\.file), with: session)
+    }
+
+    func rename(_ shot: Shot, to name: String, with session: Session, _ tell: @escaping Teller) {
+        change([shot], "Renaming “\(shot.file?.name ?? "")”…", means: .renamed(name), with: session, tell) { client, ids in
+            for id in ids { _ = try await client.rename(item: id, to: name) }
+            return FilesExtra.BulkResult(words: "Renamed", page: .moves)
+        }
     }
 
     func trash(_ shots: [Shot], with session: Session, _ tell: @escaping Teller) {
@@ -745,6 +768,12 @@ private struct ShotAsks: ViewModifier {
             } message: { now in
                 Text(now.which.question)
             }
+            .renames($deeds.rewording) { _, name in
+                if let shot = deeds.reworded { deeds.rename(shot, to: name, with: session, tell) }
+            }
+            .editsDetails($deeds.detailing, problem: $deeds.problem) { _ in
+                if let id = deeds.detailed { tell(ShotDeeds.News(what: .changed, ids: [id])) }
+            }
             .alert(deeds.short?.title ?? "", isPresented: Binding(get: { deeds.short != nil }, set: { if !$0 { deeds.short = nil } }),
                    presenting: deeds.short) { short in
                 Button("Cancel", role: .cancel) {}
@@ -828,65 +857,66 @@ private struct ShotBar: View {
         // The buttons are the page's, and stay where they are; which of them do something is up to what's picked
         let page = ofPage.powers(for: shots, me: session.config?.me, album: album)
         let can = ShotPowers(chosen, me: session.config?.me, album: album)
-        let hasMore = page.organizes || page.makes
         let config = session.config
         let hearts = shots.contains { $0.markable(on: config) }
         let markable = !chosen.isEmpty && chosen.allSatisfy { $0.markable(on: config) }
         let loved = markable && chosen.allSatisfy { $0.has(.favorite) }
+        let edits = details && shots.contains { $0.editsDetails(config) }
+        let slots = BarSlot.photos(page, hearts: hearts, edits: edits)
         FilesExtra.BulkBar {
-            if hearts {
-                FilesExtra.BulkButton(title: loved ? "Not favorite" : "Favorite", icon: loved ? "heart.fill" : "heart",
-                                      says: loved ? "Not a favorite" : "Favorite") {
-                    deeds.set(.favorite, !loved, of: chosen, say: .counted, with: session, tell)
-                }
-                .disabled(!markable)
-                .accessibilityIdentifier("photosBulkFavorite")
-            }
-            // With the heart there's no room for it on the bar: it's in More
-            if page.takesOut, !hearts, let album {
-                FilesExtra.BulkButton(title: "Take out", icon: "minus.circle", says: "Take out of the album") {
-                    deeds.takeOut(chosen, of: album, with: session, tell)
-                }
-                .accessibilityIdentifier("photosBulkTakeOut")
-            }
-            if page.files {
-                FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") {
-                    deeds.asking = .init(what: .album, shots: chosen)
-                }
-                .disabled(!can.files)
-                .accessibilityIdentifier("photosBulkAlbum")
-            }
-            // They stay picked: what's shared is often put away next
-            FilesExtra.BulkButton(title: "Share", icon: "square.and.arrow.up", says: "Share or save copies") { deeds.share(chosen, with: session) }
-            .disabled(deeds.work.busy)
-            .accessibilityIdentifier("photosBulkShare")
-            // With five on the bar already, it's in the menu
-            if page.files, !(page.takesOut && hasMore), !hearts {
-                FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep offline") { keep(chosen) }
-                    .disabled(!can.files)
-                    .accessibilityIdentifier("photosBulkKeep")
-            }
-            if page.deletes {
-                FilesExtra.BulkButton(title: "Trash", icon: "trash", says: "Move to Trash", warns: true) { trashing = true }
-                    .disabled(!can.deletes)
-                    .accessibilityIdentifier("photosBulkTrash")
-                    .confirmationDialog(FilesExtra.trashQuestion(chosen.count), isPresented: $trashing, titleVisibility: .visible) {
-                        Button("Move to Trash", role: .destructive) { deeds.trash(chosen, with: session, tell) }
-                    } message: {
-                        Text(chosen.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
+            ForEach(slots, id: \.self) { slot in
+                switch slot {
+                case .favorite:
+                    FilesExtra.BulkButton(title: loved ? "Not favorite" : "Favorite", icon: loved ? "heart.fill" : "heart",
+                                          says: loved ? "Not a favorite" : "Favorite") {
+                        deeds.set(.favorite, !loved, of: chosen, say: .counted, with: session, tell)
                     }
-            }
-            let edits = details && shots.contains { $0.editsDetails(config) }
-            if hasMore || hearts || edits {
-                more(chosen, can, page, hearts: hearts, markable: markable, edits: edits)
-            } else if page.marks {
-                // Immich's own, of which there's nothing else to do
-                FilesExtra.BulkButton(title: "Sensitive", icon: "eye.slash", says: "Mark as sensitive") { deeds.mark(chosen, true, with: session, tell) }
-                    .disabled(!can.marks || deeds.work.busy || chosen.allSatisfy(\.sensitive))
-                    .accessibilityIdentifier("photosBulkSensitive")
-                FilesExtra.BulkButton(title: "Not sensitive", icon: "eye") { deeds.mark(chosen, false, with: session, tell) }
-                    .disabled(!can.marks || deeds.work.busy || !chosen.contains(where: \.sensitive))
-                    .accessibilityIdentifier("photosBulkNotSensitive")
+                    .disabled(!markable)
+                    .accessibilityIdentifier("photosBulkFavorite")
+                case .takeOut:
+                    FilesExtra.BulkButton(title: "Take out", icon: "minus.circle", says: "Take out of the album") {
+                        if let album { deeds.takeOut(chosen, of: album, with: session, tell) }
+                    }
+                    .accessibilityIdentifier("photosBulkTakeOut")
+                case .move:
+                    FilesExtra.BulkButton(title: "Move", icon: "folder") { deeds.asking = .init(what: .move, shots: chosen) }
+                        .disabled(!can.organizes)
+                        .accessibilityIdentifier("photosBulkMove")
+                case .album:
+                    FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") {
+                        deeds.asking = .init(what: .album, shots: chosen)
+                    }
+                    .disabled(!can.files)
+                    .accessibilityIdentifier("photosBulkAlbum")
+                case .keep:
+                    FilesExtra.BulkButton(title: "Offline", icon: "arrow.down.circle", says: "Keep offline") { keep(chosen) }
+                        .disabled(!can.files)
+                        .accessibilityIdentifier("photosBulkKeep")
+                case .share:
+                    // They stay picked: what's shared is often put away next
+                    FilesExtra.BulkButton(title: "Share", icon: "square.and.arrow.up", says: "Share or save copies") { deeds.share(chosen, with: session) }
+                        .disabled(deeds.work.busy)
+                        .accessibilityIdentifier("photosBulkShare")
+                case .trash:
+                    FilesExtra.BulkButton(title: "Trash", icon: "trash", says: "Move to Trash", warns: true) { trashing = true }
+                        .disabled(!can.deletes)
+                        .accessibilityIdentifier("photosBulkTrash")
+                        .confirmationDialog(FilesExtra.trashQuestion(chosen.count), isPresented: $trashing, titleVisibility: .visible) {
+                            Button("Move to Trash", role: .destructive) { deeds.trash(chosen, with: session, tell) }
+                        } message: {
+                            Text(FilesExtra.trashNote(chosen.count))
+                        }
+                case .more:
+                    more(chosen, can, bar: slots, hearts: hearts, markable: markable, edits: edits)
+                case .sensitive:
+                    FilesExtra.BulkButton(title: "Sensitive", icon: "eye.slash", says: "Mark as sensitive") { deeds.mark(chosen, true, with: session, tell) }
+                        .disabled(!can.marks || deeds.work.busy || chosen.allSatisfy(\.sensitive))
+                        .accessibilityIdentifier("photosBulkSensitive")
+                case .notSensitive:
+                    FilesExtra.BulkButton(title: "Not sensitive", icon: "eye") { deeds.mark(chosen, false, with: session, tell) }
+                        .disabled(!can.marks || deeds.work.busy || !chosen.contains(where: \.sensitive))
+                        .accessibilityIdentifier("photosBulkNotSensitive")
+                }
             }
         }
         .disabled(chosen.isEmpty || away)
@@ -898,69 +928,43 @@ private struct ShotBar: View {
     }
 
     /// The rest of the web's bulk bar.
-    private func more(_ chosen: [Shot], _ can: ShotPowers, _ page: ShotPowers, hearts: Bool, markable: Bool, edits: Bool) -> some View {
+    private func more(_ chosen: [Shot], _ can: ShotPowers, bar: [BarSlot], hearts: Bool, markable: Bool, edits: Bool) -> some View {
         let editable = edits ? chosen.filter { $0.editsDetails(session.config) } : []
         let files = chosen.compactMap(\.file)
-        let archived = markable && chosen.allSatisfy { $0.has(.archived) }
+        let rows = MoreRow.photos(chosen, can: can, bar: bar, hearts: hearts, markable: markable, edits: edits)
+        func isOff(_ row: MoreRow) -> Bool {
+            switch row {
+            case .date, .place, .rating: editable.isEmpty
+            case .sensitive: deeds.work.busy
+            default: false
+            }
+        }
         return Menu {
-            if edits {
-                Section {
-                    Button("Date and time…", systemImage: "calendar") { askDetails(.taken, editable, of: chosen) }
-                    Button("Place…", systemImage: "mappin.and.ellipse") { askDetails(.place, editable, of: chosen) }
-                    Button("Rating…", systemImage: "star") { askDetails(.rating, editable, of: chosen) }
-                }
-                .disabled(editable.isEmpty)
-            }
-            if hearts, page.takesOut, let album {
-                Button("Take out of the album", systemImage: "minus.circle") { deeds.takeOut(chosen, of: album, with: session, tell) }
-            }
-            if page.takesOut || hearts, can.files {
-                Button("Keep offline", systemImage: "arrow.down.circle") { keep(chosen) }
-            }
-            if markable {
-                Button(archived ? "Put back in Photos" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
-                    deeds.set(.archived, !archived, of: chosen, say: .counted, with: session, tell)
-                }
-            }
-            if can.marks {
-                Section {
-                    if chosen.contains(where: { !$0.sensitive }) {
-                        Button("Mark as sensitive", systemImage: "eye.slash") { deeds.mark(chosen, true, with: session, tell) }
-                    }
-                    if chosen.contains(where: \.sensitive) {
-                        Button("Not sensitive", systemImage: "eye") { deeds.mark(chosen, false, with: session, tell) }
-                    }
-                }
-                .disabled(deeds.work.busy)
-            }
-            if can.organizes {
-                Section {
-                    Button("Add tag", systemImage: "tag") { ask(.add, chosen) }
-                    Button("Remove tag", systemImage: "tag.slash") { ask(.remove, chosen) }
-                    Menu("Set category", systemImage: "square.grid.2x2") {
-                        Button("(none)") { deeds.edit(chosen, .category(""), with: session, tell) }
-                        ForEach(session.config?.categories ?? [], id: \.self) { name in
-                            Button(name) { deeds.edit(chosen, .category(name), with: session, tell) }
-                        }
-                    }
-                }
-            }
-            Section {
-                if can.organizes {
-                    Button("Move to…", systemImage: "folder") { deeds.asking = .init(what: .move, shots: chosen) }
-                    Button("Rename…", systemImage: "pencil") { leave(for: .rename(files)) }
-                }
-                if can.makes {
-                    Button(files.count > 1 ? "Combine into a PDF" : "Edit pages", systemImage: "doc.on.doc") { leave(for: .pdfPages(files)) }
-                }
-            }
+            MoreRowsView(rows: rows, categories: session.config?.categories ?? [], title: { $0.words(files: files.count) }, disabled: isOff,
+                         perform: { row in
+                             switch row {
+                             case .favorite(let loved): deeds.set(.favorite, !loved, of: chosen, say: .counted, with: session, tell)
+                             case .addTag: ask(.add, chosen)
+                             case .removeTag: ask(.remove, chosen)
+                             case .date: askDetails(.taken, editable, of: chosen)
+                             case .place: askDetails(.place, editable, of: chosen)
+                             case .rating: askDetails(.rating, editable, of: chosen)
+                             case .rename: leave(for: .rename(files))
+                             case .combine: leave(for: .pdfPages(files))
+                             case .archive(let archived): deeds.set(.archived, !archived, of: chosen, say: .counted, with: session, tell)
+                             case .sensitive(let on): deeds.mark(chosen, on, with: session, tell)
+                             case .takeOut: if let album { deeds.takeOut(chosen, of: album, with: session, tell) }
+                             default: break
+                             }
+                         },
+                         category: { deeds.edit(chosen, .category($0), with: session, tell) })
         } label: {
             FilesExtra.BulkLabel(title: "More", icon: "ellipsis.circle")
         }
         // In the order written, from the top: the menu opens upwards from the bar, and iOS would turn it round
-        .menuOrder(edits ? .fixed : .automatic)
+        .menuOrder(.fixed)
         // Picked are some that this account may do nothing of this with
-        .disabled(!(can.organizes || can.makes || can.marks || markable || !editable.isEmpty || ((page.takesOut || hearts) && can.files) || (hearts && page.takesOut)))
+        .disabled(rows.allSatisfy(isOff))
         .accessibilityLabel("More for the selected photos")
         .accessibilityIdentifier("photosBulkMore")
     }
@@ -990,66 +994,38 @@ struct ShotMenu: View {
     var album: AlbumPage.Info?
     /// Starts picking, with this one. Not in the viewer.
     var select: (() -> Void)?
-    /// Leaves for the file's own page.
-    var open: ((Item) -> Void)?
+    /// Leaves for the folder the file is in.
+    var show: ((String) -> Void)?
     var askTrash: () -> Void
     var tell: ShotDeeds.Teller
 
     var body: some View {
-        let can = ShotPowers([shot], me: session.config?.me, album: album)
-        let markable = shot.markable(on: session.config), loved = shot.has(.favorite), archived = shot.has(.archived)
-        if let select {
-            Section { Button("Select", systemImage: "checkmark.circle", action: select) }
-            // The viewer has its own heart
-            if markable {
-                Section {
-                    Button(loved ? "Not a favorite" : "Favorite", systemImage: loved ? "heart.fill" : "heart") {
-                        deeds.set(.favorite, !loved, of: [shot], say: .nothing, with: session, tell)
-                    }
-                }
-            }
-        }
-        Section {
-            Button("Share or save a copy", systemImage: "square.and.arrow.up") { deeds.share([shot], with: session) }.disabled(deeds.work.busy)
-            if can.files, let file = shot.file {
-                Button("Add to album", systemImage: "rectangle.stack.badge.plus") { deeds.asking = .init(what: .album, shots: [shot]) }
-                if !Offline.shared.has(file.id) {
-                    Button("Keep offline", systemImage: "arrow.down.circle") {
-                        deeds.keep([shot], with: session)
-                        // The strip that says how it goes is on the page under the viewer
-                        if select == nil { deeds.said = Said("Keeping a copy on this \(ThisDevice.name)…") }
-                    }
-                }
-                if can.links { Button("Share a link…", systemImage: "link") { deeds.asking = .init(what: .link, shots: [shot]) } }
-                if let open { Button("Go to the file", systemImage: "doc") { open(file) } }
-            }
-            if let link = shot.link { Link(destination: link) { Label("Open in Immich", systemImage: "arrow.up.forward.square") } }
-        }
-        Section {
-            if markable {
-                Button(archived ? "Put back in Photos" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
-                    deeds.set(.archived, !archived, of: [shot], say: .one, with: session, tell)
-                }
-            }
-            // The NAS takes no cover that this account can't open, which comes without its folder
-            if let album, shot.isPicture, album.mine || can.takesOut, album.cover != shot.file?.id, shot.file?.path != "" {
-                Button("Use as the album's cover", systemImage: "photo.on.rectangle") { deeds.cover(shot, of: album, with: session, tell) }
-            }
-            if can.marks {
-                Button(shot.sensitive ? "Not sensitive" : "Mark as sensitive", systemImage: shot.sensitive ? "eye" : "eye.slash") {
-                    deeds.mark([shot], !shot.sensitive, with: session, tell)
-                }
-                .disabled(deeds.work.busy)
-            }
-            if can.takesOut, let album {
-                Button("Take out of the album", systemImage: "minus.circle") { deeds.takeOut([shot], of: album, with: session, tell) }
-            }
-        }
-        if can.organizes || can.deletes {
-            Section {
-                if can.organizes { Button("Move to…", systemImage: "folder") { deeds.asking = .init(what: .move, shots: [shot]) } }
-                if can.deletes { Button("Move to Trash", systemImage: "trash", role: .destructive, action: askTrash).tint(.red) }
-            }
+        let rows = FileMenus.shot(shot, me: session.config?.me, album: album, markable: shot.markable(on: session.config),
+                                  picking: select != nil, shows: show != nil, kept: shot.file.map { Offline.shared.has($0.id) } ?? false)
+        FileMenuView(rows: rows, disabled: deeds.work.busy ? [.share, .sensitive(on: true), .sensitive(on: false)] : [], link: shot.link, perform: act)
+    }
+
+    private func act(_ row: FileMenuRow) {
+        switch row {
+        case .select: select?()
+        case .favorite(let loved): deeds.set(.favorite, !loved, of: [shot], say: .nothing, with: session, tell)
+        case .share: deeds.share([shot], with: session)
+        case .addToAlbum: deeds.asking = .init(what: .album, shots: [shot])
+        case .keepOffline:
+            deeds.keep([shot], with: session)
+            // The strip that says how it goes is on the page under the viewer
+            if select == nil { deeds.said = Said("Keeping a copy on this \(ThisDevice.name)…") }
+        case .shareLink: deeds.asking = .init(what: .link, shots: [shot])
+        case .showInFolder: if let file = shot.file { show?(file.folder) }
+        case .rename: (deeds.rewording, deeds.reworded) = (shot.file, shot)
+        case .move: deeds.asking = .init(what: .move, shots: [shot])
+        case .editDetails: (deeds.detailing, deeds.detailed) = (shot.file, shot.id)
+        case .archive(let archived): deeds.set(.archived, !archived, of: [shot], say: .one, with: session, tell)
+        case .cover: if let album { deeds.cover(shot, of: album, with: session, tell) }
+        case .sensitive(let on): deeds.mark([shot], on, with: session, tell)
+        case .takeOut: if let album { deeds.takeOut([shot], of: album, with: session, tell) }
+        case .trash: askTrash()
+        default: break
         }
     }
 }
@@ -1058,20 +1034,20 @@ extension View {
     /// A tile held down: the whole picture, and what can be done with it. `first` is what its page has of
     /// its own to do, over the rest. While pictures are being picked there's no menu.
     func heldForMenu(_ shot: Shot?, veiled: Bool, _ picks: Binding<Picks>, _ deeds: ShotDeeds, _ session: Session, in album: AlbumPage.Info? = nil,
-                     open: @escaping (Item) -> Void, tell: @escaping ShotDeeds.Teller, @ViewBuilder first: () -> some View = { EmptyView() }) -> some View {
-        modifier(HeldTile(shot: shot, veiled: veiled, picks: picks, deeds: deeds, session: session, album: album, open: open, tell: tell, first: first()))
+                     tell: @escaping ShotDeeds.Teller, @ViewBuilder first: () -> some View = { EmptyView() }) -> some View {
+        modifier(HeldTile(shot: shot, veiled: veiled, picks: picks, deeds: deeds, session: session, album: album, tell: tell, first: first()))
     }
 
     /// Asks before a picture goes to the Trash. It hangs on the tile, or on the button of the menu it was
     /// asked from: iOS draws the question beside what it's attached to.
     func asksToTrash(_ shot: Shot?, _ deeds: ShotDeeds, _ session: Session, _ tell: @escaping ShotDeeds.Teller) -> some View {
         let isAsked = Binding(get: { shot != nil && deeds.trashing == shot?.id }, set: { if !$0, deeds.trashing == shot?.id { deeds.trashing = nil } })
-        return confirmationDialog("Move “\(shot?.file?.name ?? "")” to the Trash?", isPresented: isAsked, titleVisibility: .visible) {
+        return confirmationDialog(FilesExtra.trashQuestion(shot?.file?.name ?? ""), isPresented: isAsked, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) {
                 if let shot { deeds.trash([shot], with: session, tell) }
             }
         } message: {
-            Text("It stays in Nasby's Trash for a while, where it can be put back.")
+            Text(FilesExtra.trashNote(1))
         }
     }
 }
@@ -1083,9 +1059,9 @@ private struct HeldTile<First: View>: ViewModifier {
     var deeds: ShotDeeds
     var session: Session
     var album: AlbumPage.Info?
-    var open: (Item) -> Void
     var tell: ShotDeeds.Teller
     var first: First
+    @Environment(Router.self) private var router: Router?
 
     func body(content: Content) -> some View {
         Group {
@@ -1102,8 +1078,8 @@ private struct HeldTile<First: View>: ViewModifier {
     @ViewBuilder private func menu(_ shot: Shot) -> some View {
         if !picks.on {
             first
-            ShotMenu(shot: shot, deeds: deeds, session: session, album: album, select: { picks.start(with: shot.id) }, open: open,
-                     askTrash: { deeds.trashing = shot.id }, tell: tell)
+            ShotMenu(shot: shot, deeds: deeds, session: session, album: album, select: { picks.start(with: shot.id) },
+                     show: router.map { router in { router.push(.folder($0)) } }, askTrash: { deeds.trashing = shot.id }, tell: tell)
         }
     }
 }
