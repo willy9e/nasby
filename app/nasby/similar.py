@@ -73,9 +73,11 @@ def compute_batch(conn, limit=BATCH):
     """Fingerprint photos that don't have one yet. Returns how many were done."""
     _forget_old_looks(conn)
     from . import scanner
+    # (The endings are written into it, not handed over: only so is it plain that items_phash_todo_idx has all of them.
+    # reachable_sql has no parameters, and its percent signs stay single: this is run without any)
+    exts = ", ".join(f"'{e}'" for e in EXTS)
     rows = conn.execute(f"""SELECT id, path FROM items WHERE kind = 'image' AND phash IS NULL
-                            AND ext = ANY(%s){scanner.reachable_sql(conn)} ORDER BY id DESC LIMIT %s""",
-                        (list(EXTS), limit)).fetchall()
+                            AND ext IN ({exts}){scanner.reachable_sql(conn)} ORDER BY id DESC LIMIT {int(limit)}""").fetchall()
     for r in rows:
         tasks.note(r["path"])
         fp = fingerprint(os.path.join(config.DATA_ROOT, r["path"]))
