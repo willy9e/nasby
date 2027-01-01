@@ -169,7 +169,7 @@ function countedCard(data: ImmichImport, st: ImmichStatus, n: ImmichCounts, busy
     ${n.compare ? line("In a folder Immich only looks at", n.compare, "Compared with what's on the NAS once they're copied") : ""}
     ${n.in_immich ? line("In Immich's own storage", n.in_immich, "Copied out of it all the same: they go when Immich does") : ""}
     ${n.albums === null ? "" : line("Albums", n.albums)}
-    ${n.people === null ? "" : line("People with a name", n.people, st.faces_off ? "Their names wait, as Nasby doesn't look for faces" : "Matched once Nasby has found the faces itself")}
+    ${n.people === null ? "" : line("People with a name", n.people, !n.people ? "" : st.faces_off ? "Their names wait, as Nasby doesn't look for faces" : "Matched once Nasby has found the faces itself")}
     ${line("Favorites", n.favorites)}${line("Archived", n.archived)}
     ${details ? line("Dates, places and stars", "", details) : ""}
     ${n.tags ? line("Tags", n.tags) : ""}
@@ -234,7 +234,7 @@ function peopleLine(st: ImmichStatus) {
   const here = Math.min(st.people_here, all);
   const why = here === all ? "" : st.faces_off ? "Their names wait, as Nasby doesn't look for faces"
     : st.waiting_faces ? "The rest follow as Nasby finds the faces" : "The others aren't on a photo here";
-  return line("People", `${num(here)} of ${num(all)}`, why);
+  return line("People with a name", `${num(here)} of ${num(all)}`, why);
 }
 
 function doneCard(st: ImmichStatus, busy: boolean) {
