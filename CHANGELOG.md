@@ -8,6 +8,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### New
 - The iPhone, iPad and Mac apps have the web's menu: hold a file or folder (right-click on the Mac) for the same list in the same order everywhere, with Move to Trash last, and choosing several files shows the same bar on every page.
 
+## 0.55.1 - 2027-01-01
+
+### Changed
+- The part that reads the text out of your files is called Text extraction (Tika) on Apps, in Settings and in System check, so it isn't mistaken for the Document editor.
+
 ## 0.55.0 - 2027-01-01
 
 ### New

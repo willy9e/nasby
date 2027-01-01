@@ -52,7 +52,7 @@ mkdir -p "$DIR/state"
 # Tika runs as a user of its own, which has to be able to read its settings
 [ ! -d "$DIR/tika" ] || { chmod 755 "$DIR/tika" && chmod 644 "$DIR"/tika/*.json; } 2>/dev/null || true
 
-# The document reader, sized to this NAS: how many files it reads at once (READER_CLIENTS, 1 to 4, to
+# Text extraction (Tika), sized to this NAS: how many files it reads at once (READER_CLIENTS, 1 to 4, to
 # set your own) and the most memory it and the database may take (READER_MEMORY, DB_MEMORY_MAX). The
 # four below are worked out again on every run, so they follow a new processor or more memory.
 mb() {   # 1g, 1536m, 256MB, 2GB -> megabytes; anything else -> the second argument
