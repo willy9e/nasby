@@ -49,6 +49,23 @@ export interface PhotoPart {
   size: number | null;
 }
 
+export interface Place {
+  lat: number;
+  lon: number;
+}
+
+/** What a photo's file itself says, whatever was set by hand. */
+export interface FilesOwn {
+  taken: string | null;
+  place: Place | null;
+  rating: number | null;
+}
+
+export interface PhotoDetails {
+  set: ("taken" | "place" | "rating")[];
+  file: FilesOwn;
+}
+
 /** A file Nasby has indexed. Lists send some of these fields; a file's details send most. */
 export interface Item {
   ext?: string | null;
@@ -63,6 +80,7 @@ export interface Item {
   edit_id?: number | null;
   edit_v?: number | null;
   edit_live_id?: number | null;
+  photo_details?: PhotoDetails;
   parts?: PhotoPart[];
   favorite?: boolean;
   archived?: boolean;
@@ -124,6 +142,7 @@ export interface Due {
   edit_id?: number | null;
   edit_v?: number | null;
   edit_live_id?: number | null;
+  photo_details?: PhotoDetails;
   parts?: PhotoPart[];
   favorite?: boolean;
   archived?: boolean;
@@ -1096,6 +1115,20 @@ export interface NasPhotos {
 export interface Marked {
   ok: boolean;
   ids: number[];
+}
+
+/** What was set for a photo before a change, of what the change was about; null: nothing was. */
+export interface PhotoWas {
+  id: number;
+  taken?: string | null;
+  place?: Place | false | null;
+  rating?: number | null;
+}
+
+export interface PhotosChanged {
+  ok: boolean;
+  ids: number[];
+  undo: PhotoWas[];
 }
 
 export interface SensitiveStatus {

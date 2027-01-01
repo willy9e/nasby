@@ -261,9 +261,11 @@ def _spellfix(c, q):
 
 # When a photo or a video was taken is worked out in the database (camera_moment and photo_taken in schema.sql, where it says how),
 # which keeps an index by it: Photos, albums, People, search, Ask, Similar photos and renaming many at once all ask here.
-def _camera_sql(alias: str = "") -> str:
-    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is."""
-    return f"camera_moment({alias}meta)"
+def _camera_sql(alias: str = "", own: bool = False) -> str:
+    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is. What somebody
+    set by hand counts as that (photo_details.py); with `own` it's the camera's all the same: two files are of one photo by that."""
+    meta = f"CASE WHEN {alias}photo_set IS NULL THEN {alias}meta ELSE coalesce({alias}meta, '{{}}') || ({alias}photo_set->'own') END" if own else f"{alias}meta"
+    return f"camera_moment({meta})"
 
 
 def _taken_sql(alias: str = "") -> str:
@@ -271,10 +273,10 @@ def _taken_sql(alias: str = "") -> str:
     return f"photo_taken({alias}meta, {alias}mtime)"
 
 
-def _taken_said(alias: str = "") -> str:
+def _taken_said(alias: str = "", own: bool = False) -> str:
     """The same as a reply tells it. A camera writes down the time on the clock where it was, and no zone; the date of a file is a
     moment, and says so with its Z: shown as it stands, a screenshot's was hours off anywhere but in Greenwich."""
-    return f"""coalesce(replace({_camera_sql(alias)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
+    return f"""coalesce(replace({_camera_sql(alias, own)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
 
 
 # Spelled out in each question about them: the index by date taken is of these alone, and is used only where that's plain to see
@@ -336,7 +338,7 @@ def _belong(which: str = "true") -> str:
     phone's, whose photo had the same name. (Two videos can tell the time by different clocks: whole quarters of an hour are
     nothing.) And what's marked sensitive belongs to no photo that isn't: it would be shown, or named, by that one."""
     # (Looked up for each pair. Joined, the database reads the whole table for the few photos of a page)
-    at = lambda f: f"(SELECT {_camera_sql('a.')}::timestamp FROM items a WHERE a.id = {f}.id)"        # noqa: E731
+    at = lambda f: f"(SELECT {_camera_sql('a.', own=True)}::timestamp FROM items a WHERE a.id = {f}.id)"        # noqa: E731
     off = f"abs(extract(epoch FROM {at('s')} - {at('p')}))"
     first = "lower(p.path), p.path"            # of two that would do, everywhere the same: the phone's own .mov before an .mp4
     return f"""
@@ -452,6 +454,25 @@ def _part_ids(c, path: str, marked: bool | None = None) -> list[int]:
     """The parts of the photo at this path; `marked` says whether to take it as marked sensitive."""
     row = {"path": path} if marked is None else {"path": path, "sensitive": marked}
     return list(dict.fromkeys(i for _, i in _Parts(c, [row]).of(path)))
+
+
+def _all_files(c, ids: list[int]) -> list[int]:
+    """These files, and of each that belongs to a photo all the others of it, whichever of them it is."""
+    rows = c.execute(f"SELECT id, path FROM items WHERE id = ANY(%s) AND {MEDIA}", (ids,)).fetchall()
+    every = {r["id"] for r in rows}
+    for at in range(0, len(rows), 250):             # (as many as the Map asks about at a time: _map_files)
+        some = rows[at:at + 250]
+        has: dict[int, list[int]] = {}
+        of: dict[int, int] = {}
+        for f in c.execute(_belong(THESE), ([], [], [r["path"] for r in some])):
+            has.setdefault(f["photo"], []).append(f["part"])
+            of[f["part"]] = min(f["photo"], of.get(f["part"], f["photo"]))
+        for r in some:
+            photo = of.get(r["id"], r["id"])
+            photo = of.get(photo, photo)            # an edit's own are its photo's
+            for i in (photo, *has.get(photo, [])):
+                every |= {i, *has.get(i, [])}
+    return sorted(every)
 
 
 def _parts(c, row) -> list[dict[str, Any]]:

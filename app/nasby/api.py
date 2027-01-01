@@ -60,6 +60,7 @@ from . import (
     pdf_tools,
     phone,
     photo_backup,
+    photo_details,
     pictures,
     player,
     prefs,
@@ -166,6 +167,7 @@ app.include_router(filing_rules.router)
 app.include_router(faces.router)
 app.include_router(albums.router)
 app.include_router(marks.router)
+app.include_router(photo_details.router)
 app.include_router(photo_backup.router)
 app.include_router(tasks.router)
 for _m in (selfcheck, diagnostics, compact, pictures, meaning, uploads, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20

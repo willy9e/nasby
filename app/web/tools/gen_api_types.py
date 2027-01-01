@@ -39,7 +39,7 @@ def ts(t) -> str:
         # null last, the way people write it
         return " | ".join(sorted(dict.fromkeys(parts), key=lambda p: p == "null"))
     if origin is typing.Literal:
-        return " | ".join(f'"{a}"' if isinstance(a, str) else str(a) for a in args)
+        return " | ".join(f'"{a}"' if isinstance(a, str) else str(a).lower() for a in args)
     if origin is list:
         inner = ts(args[0])
         return f"({inner})[]" if " " in inner else f"{inner}[]"

@@ -69,6 +69,23 @@ class PhotoPart(TypedDict):
     size: int | None
 
 
+class Place(TypedDict):
+    lat: float
+    lon: float
+
+
+class FilesOwn(TypedDict):
+    """What a photo's file itself says, whatever was set by hand."""
+    taken: str | None               # without a zone, or the date of the file, with its Z, when the camera said nothing
+    place: Place | None
+    rating: int | None              # 1 to 5; -1: rejected, in Lightroom
+
+
+class PhotoDetails(TypedDict):
+    set: list[Literal["taken", "place", "rating"]]                  # which of them somebody set by hand (photo_details.py)
+    file: FilesOwn
+
+
 class _ItemFields(TypedDict, total=False):
     ext: str | None
     kind: str | None
@@ -82,6 +99,7 @@ class _ItemFields(TypedDict, total=False):
     edit_id: int | None             # of a photo that was edited: the id of the edit, whose picture is shown instead
     edit_v: int | None              # and how new its picture is, for the picture's address
     edit_live_id: int | None        # and of the edit's own video half, which plays then in place of live_id
+    photo_details: PhotoDetails     # in a photo's or a video's details
     parts: list[PhotoPart]          # in a file's details: what else belongs to this photo
     favorite: bool                  # in an album: of the account that's looking, for what it can open itself
     archived: bool                  # the same
@@ -1063,6 +1081,20 @@ class NasPhotos(TypedDict):
 class Marked(TypedDict):
     ok: bool
     ids: list[int]                  # what it was done to
+
+
+class PhotoWas(TypedDict):
+    """What was set for a photo before a change, of what the change was about; null: nothing was."""
+    id: int
+    taken: NotRequired[str | None]
+    place: NotRequired[Place | Literal[False] | None]               # false: no place
+    rating: NotRequired[int | None]
+
+
+class PhotosChanged(TypedDict):
+    ok: bool
+    ids: list[int]                  # what it was done to
+    undo: list[PhotoWas]            # for /api/photos/details/undo: all files of those photos
 
 
 class SensitiveStatus(TypedDict):
@@ -2262,6 +2294,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
     ("POST", "/api/photos/marks"): Marked,
+    ("POST", "/api/photos/details"): PhotosChanged,
+    ("POST", "/api/photos/details/undo"): PhotosChanged,
     ("POST", "/api/photos/backup"): PhotoBackup,
     ("PUT", "/api/photos/backup/{send}/{kind}/{n}"): BackupPiece,
     ("DELETE", "/api/photos/backup/{send}"): Done,

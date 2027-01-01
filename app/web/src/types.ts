@@ -39,6 +39,8 @@ export interface Config {
   push?: boolean;
   /** Photos can be favorites, and archived (marks.py) */
   photo_marks?: boolean;
+  /** When and where photos were taken, and their stars, can be set (photo_details.py) */
+  photo_details?: boolean;
   /** Installed add-ons, whose web.js the page loads */
   addons?: { id: string; name: string; version: string }[];
   /** This account's interface options (prefs.ts), and what the owner locked on it */

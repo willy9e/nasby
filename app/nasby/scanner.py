@@ -533,10 +533,10 @@ def index_one(conn, rel: str) -> int | None:
 
 def _keep_yours(cur, where: str, args: list, skip, volumes) -> None:
     """Files the sorter took for a program's stay when you've done something with them: edited their
-    details, put them in an album or playlist, or marked them in Photos. (`where`: what this scan is about to forget.)"""
+    details, put them in an album or playlist, marked them in Photos, or said when they were taken. (`where`: what this scan is about to forget.)"""
     cur.execute(f"""SELECT i.path FROM items i WHERE (i.locked OR EXISTS (SELECT 1 FROM album_items a WHERE a.item_id = i.id)
                       OR EXISTS (SELECT 1 FROM playlist_items p WHERE p.item_id = i.id)
-                      OR EXISTS (SELECT 1 FROM photo_marks m WHERE m.item_id = i.id)) AND {where}""", args)
+                      OR EXISTS (SELECT 1 FROM photo_marks m WHERE m.item_id = i.id) OR i.photo_set IS NOT NULL) AND {where}""", args)
     keep = []
     for r in cur.fetchall():
         p = r["path"] if isinstance(r, dict) else r[0]

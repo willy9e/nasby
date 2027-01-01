@@ -1019,6 +1019,11 @@ CREATE TABLE IF NOT EXISTS photo_marks (
 );
 CREATE INDEX IF NOT EXISTS photo_marks_who_idx ON photo_marks (who, item_id);
 
+-- ---- when and where a photo was taken, and its stars, as somebody set them by hand (photo_details.py) ----
+-- An older version leaves this as it is, and shows what it finds in meta. What it reads again meanwhile is seen to at the next start.
+ALTER TABLE items ADD COLUMN IF NOT EXISTS photo_set JSONB;
+CREATE INDEX IF NOT EXISTS items_photo_set_idx ON items (id) WHERE photo_set IS NOT NULL;
+
 -- ---- a phone's photo backup (photo_backup.py) ----
 -- A photo that's on its way here, or came: its parts wait under hidden names until all are there. No row here points to a file's
 -- row, nor does one there to these: an older version knows nothing of them, and needn't

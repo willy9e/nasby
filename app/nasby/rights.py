@@ -110,6 +110,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("DELETE", r"/api/(prefs|(albums|passkeys|phone|shared/folders)/\d+)", _ALL),
     # files, asked again where it's known which
     ("POST", r"/api/fs/(folder|upload|replace|rename|move|trash)", _FILE),
+    ("POST", r"/api/photos/details(/undo)?", _FILE),      # when and where they were taken, and their stars (photo_details.py)
     ("POST", r"/api/photos/backup", _FILE),               # a phone's photos (photo_backup.py)
     ("PUT", r"/api/photos/backup/[^/]+/[^/]+/\d+", _FILE),
     ("DELETE", r"/api/photos/backup/[^/]+", _ALL),       # one it began to send: to anybody else it isn't there

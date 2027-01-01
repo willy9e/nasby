@@ -237,11 +237,15 @@ def _save(conn, row, out):
     # What's looked for in a file only after this went with the old text, or was found in it, and is looked for again: the
     # words in a photo (photo_text), what's said in a recording (media_text), what the AI sees in a scan (reading), the
     # date something expires (expiry). Not that date in a file whose details were changed by hand: it may have been taken away
-    sets += ["hash=%s", "meta=%s", "mime=%s", "status=%s", "error=NULL", "updated_at=now()",
+    sets += ["hash=%s", "meta=%s", "photo_set=%s", "mime=%s", "status=%s", "error=NULL", "updated_at=now()",
              "photo_text_checked=false", "transcript_state=NULL", "ocr_source=NULL", "expiry_checked=expiry_checked AND locked"]
-    params += [out["digest"], json.dumps(out["meta"], default=str), out["mime"],
-               "done" if out["done"] else "extracted"]
-    conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id=%s", [*params, row["id"]])
+    from . import photo_details
+    with conn.transaction():
+        meta, kept = photo_details.read_again(conn, row["id"], out["meta"])        # what somebody set by hand stays over what the file says
+        params += [out["digest"], meta, kept, out["mime"], "done" if out["done"] else "extracted"]
+        conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id=%s", [*params, row["id"]])
+        if not kept:
+            photo_details.as_its_photo(conn, row["id"], row["path"])
     if (row["ext"] or "").lower() in formats.AUDIO_EXT:
         from . import music
         it = conn.execute("SELECT id, path, name, mtime FROM items WHERE id=%s", (row["id"],)).fetchone()

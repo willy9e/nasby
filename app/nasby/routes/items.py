@@ -5,8 +5,8 @@ import time
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
-from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, _one_photo, _parts, conn
+from .. import accounts, config, db, delivery, intake, mail, organize, photo_details, prefs, reading, sensitive, shipping, storage, thumbs
+from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, _one_photo, _parts, _taken_said, conn
 
 router = APIRouter()
 
@@ -14,7 +14,7 @@ router = APIRouter()
 def item(item_id: int):
     with conn() as c:
         row = c.execute(
-            f"SELECT {ITEM_COLS}, meta, error, mime, ocr_state, ocr_error, pdf_lock, left(text_content, 8000) AS text_preview, "
+            f"SELECT {ITEM_COLS}, meta, error, mime, ocr_state, ocr_error, pdf_lock, photo_set, {_taken_said(own=True)} AS taken_file, left(text_content, 8000) AS text_preview, "
             "length(text_content) AS text_len FROM items WHERE id=%s", (item_id,)).fetchone()
         if not row:
             raise HTTPException(404)
@@ -43,6 +43,9 @@ def item(item_id: int):
             (item_id, *sp)).fetchone()
         _live_pairs(c, [row], edits=True)
         row["parts"] = _parts(c, row)
+        kept, taken = row.pop("photo_set"), row.pop("taken_file")
+        if row["kind"] in ("image", "video"):
+            row["photo_details"] = photo_details.said(row["meta"], kept, taken)
         # The file as it is now counts as one, also when that one isn't kept (not yet, or it isn't a document: the binder's
         # page). The web app lists them from two on.
         row["versions"] = c.execute("SELECT count(*) + (count(*) > 0 AND NOT coalesce(bool_or(hash = %s), false))::int AS n "

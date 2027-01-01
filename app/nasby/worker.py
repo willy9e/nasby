@@ -26,6 +26,7 @@ from . import (
     media_text,
     movein,
     notify,
+    photo_details,
     photo_tags,
     photo_text,
     pictures,
@@ -242,6 +243,7 @@ def main():
         scanner.forget_libraries(conn)
         scanner.reread_new_images(conn)
         formats.unescape_book_names(conn)
+        photo_details.lay_again(conn)
         extract.retry_unread(conn)
         extract.after_a_stop(conn)
     except Exception as e:
