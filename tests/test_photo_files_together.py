@@ -161,3 +161,40 @@ def test_what_another_account_only_announces_takes_no_room(nas, monkeypatch):  #
         photo_backup.accounts.CURRENT.reset(tok)
     b, = ask(nas.api, photo({"photo": ("more.jpg", bytes_(3000, 10))}, id="more"))
     assert b["state"] == "no" and "room" in b["why"]            # its own still counts against itself
+
+
+# ---------------------------------------------------------------- the sensitive mark
+def test_a_raw_backed_up_beside_a_marked_photo_has_the_mark_at_once(nas):  # noqa: F811
+    heic = {"photo": LIVE["photo"]}
+    out = send(nas.api, heic)
+    assert nas.api.post(f"/api/items/{out['items'][0]}/sensitive", json={"on": True}).status_code == 200
+    send(nas.api, {**heic, "raw": ("IMG_0001.DNG", bytes_(900, 3)), "motion": LIVE["motion"]})
+    assert {r["name"]: r["sensitive"] for r in rows("SELECT name, sensitive FROM items WHERE path LIKE 'Photos/%%'")} == {
+        "IMG_0001.HEIC": True, "IMG_0001.DNG": True, "IMG_0001.MOV": True}
+
+
+def test_a_raw_that_an_upload_or_a_scan_finds_has_the_mark_at_once(cl):
+    from nasby import config, db, scanner
+    main = _put("Pics/IMG_0001.HEIC", sensitive=True)
+    _put("Pics/IMG_0002.HEIC", sensitive=True)
+    for name in ("IMG_0001.DNG", "IMG_0002.DNG"):
+        open(os.path.join(config.DATA_ROOT, "Pics", name), "wb").write(b"raw")
+    with db.connect() as c:
+        scanner.index_one(c, "Pics/IMG_0001.DNG")
+    assert _rows("SELECT sensitive FROM items WHERE path = 'Pics/IMG_0001.DNG'")[0]["sensitive"] is True and main
+    with db.connect() as c:
+        scanner.scan(c, "Pics")
+    assert _rows("SELECT sensitive FROM items WHERE path = 'Pics/IMG_0002.DNG'")[0]["sensitive"] is True
+
+
+def test_a_clip_that_a_scan_finds_has_the_mark_at_once_and_a_film_does_not(cl, monkeypatch):
+    from nasby import config, db, formats, scanner
+    _put("Pics/IMG_0001.HEIC", sensitive=True)
+    _put("Pics/Wedding.jpg", sensitive=True)
+    for name in ("IMG_0001.MOV", "Wedding.mp4"):
+        open(os.path.join(config.DATA_ROOT, "Pics", name), "wb").write(b"video")
+    monkeypatch.setattr(formats, "_video_seconds", lambda full, *a, **k: 3.0 if "IMG" in full else 4000.0)
+    with db.connect() as c:
+        scanner.scan(c, "Pics")
+    assert {r["name"]: r["sensitive"] for r in _rows("SELECT name, sensitive FROM items WHERE ext IN ('.mov', '.mp4')")} == {
+        "IMG_0001.MOV": True, "Wedding.mp4": None}

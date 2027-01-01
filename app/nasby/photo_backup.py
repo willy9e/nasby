@@ -995,6 +995,8 @@ def _list(c, s: dict[str, Any], p: dict[str, Any], full: str) -> None:
     if p["item_id"] is not None:
         c.execute("UPDATE items SET hash = %s WHERE id = %s", (p["hash"], p["item_id"]))
         _remember(c, p["item_id"], p["size"], p["mtime"], p["sha256"])
+        if p["kind"] in ("motion", "edit_motion"):          # the phone says whose it is: no need to tell by its length (index_one)
+            sensitive.pass_on(c, [rel], clips=True)
         if new:                                 # What changed hears of new files from scans, and no scan will meet this one as new
             c.execute("INSERT INTO file_events (kind, path, size) VALUES ('added', %s, %s)", (rel, p["size"]))
     c.execute("UPDATE photo_send_parts SET path = %s, item_id = %s, mtime = %s WHERE send = %s AND kind = %s", (rel, p["item_id"], p["mtime"], s["id"], p["kind"]))
