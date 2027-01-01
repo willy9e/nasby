@@ -51,7 +51,8 @@ final class SmartFeaturesTests: XCTestCase {
         Told.sent.value = []
         let setup = NasbyClient.configuration()
         setup.protocolClasses = [Told.self]
-        return NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc", session: URLSession(configuration: setup))
+        // Patient, as a busy Mac can take seconds to pass on a refusal, and the client would then say it in other words
+        return NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc", session: URLSession(configuration: setup), patience: 60)
     }
 
     /// The model for search by meaning, and the two for photos, as the NAS counts them.

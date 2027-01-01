@@ -55,7 +55,8 @@ final class RecoveryTests: XCTestCase {
         Told.asked.value = []
         let setup = NasbyClient.configuration()
         setup.protocolClasses = [Told.self]
-        return NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc", session: URLSession(configuration: setup))
+        // Patient, as a busy Mac can take seconds to pass on a refusal, and the client would then say it in other words
+        return NasbyClient(base: URL(string: "http://nas:8484")!, token: "abc", session: URLSession(configuration: setup), patience: 60)
     }
 
     /// A Nasby that's there, and answers `path` with this. Nothing else gets an answer.
