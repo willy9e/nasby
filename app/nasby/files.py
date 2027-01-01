@@ -488,6 +488,13 @@ def _clips(conn, ids: list[int]) -> dict[int, int]:
     return clips
 
 
+def parts_along(conn, item_id: int) -> list[dict[str, Any]]:
+    """The other files of a photo that go where it goes (move): not a sensitive one that the owner hides from this account."""
+    seen, kept = accounts.sight(conn), sensitive.made_to_hide(conn)
+    rows = conn.execute("SELECT id, path, sensitive FROM items WHERE id = ANY(%s) ORDER BY id", (list(_clips(conn, [item_id])),)).fetchall()
+    return [r for r in rows if seen(r["path"]) and not (kept and r["sensitive"])]
+
+
 def _batch(what: str) -> str:
     """For moves that are one in History, with one Undo for all of them."""
     return f"{what}-{datetime.now():%Y%m%d-%H%M%S}-{os.urandom(3).hex()}"

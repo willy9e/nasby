@@ -1731,12 +1731,14 @@ def _deciding(conn, suggestion_id):
             pass
 
 
-def approve(conn, suggestion_id, to_path=None):
+def approve(conn, suggestion_id, to_path=None, stayed: list[str] | None = None, went: set[int] | None = None):
+    """Move what was suggested, a photo with all its files. A file of it that couldn't come is said in `stayed`, or
+    in History's log when nobody asks. `went` gets the suggestions of such files that came to where they were to go."""
     with _deciding(conn, suggestion_id):
-        return _approve(conn, suggestion_id, to_path)
+        return _approve(conn, suggestion_id, to_path, stayed, went)
 
 
-def _approve(conn, suggestion_id, to_path):
+def _approve(conn, suggestion_id, to_path, stayed=None, went=None):
     s = conn.execute(
         "SELECT s.*, i.path AS current_path FROM suggestions s JOIN items i ON i.id = s.item_id "
         "WHERE s.id=%s", (suggestion_id,)
@@ -1758,16 +1760,63 @@ def _approve(conn, suggestion_id, to_path):
     # by the file itself, and rename it to "name (2)"
     if _same_file(s["from_path"], target):
         raise MoveError("the file is already there")
-    from . import livephoto
+    from . import files, livephoto
+    from .routes.common import photo_name
     _drives_there(conn, s["from_path"], _in_found(target))
+    # Found before the photo moves: they belong to it by its name. Their new names have to be free under the photo's number
+    parts = files.parts_along(conn, s["item_id"])
+    edit = photo_name(s["from_path"])[1]
+    along = [(photo_name(p["path"])[1] != edit, posixpath.splitext(p["path"])[1]) for p in parts]
+    batch = files._batch("move") if parts else None       # one row in History, with one Undo for all of it
     try:
         with _in_words():
-            return move(conn, s["from_path"], livephoto.place(s["from_path"], target), item_id=s["item_id"], suggestion_id=suggestion_id)
+            final = move(conn, s["from_path"], livephoto.place(s["from_path"], target, along), item_id=s["item_id"],
+                         suggestion_id=suggestion_id, batch=batch)
     except Exception as e:
         if str(e) != BUSY:                      # that's no reason not to be asked again
             conn.execute("UPDATE suggestions SET status='failed', error=%s, decided_at=now() WHERE id=%s AND status='pending'",
                          (str(e)[:500], suggestion_id))
         raise
+    if parts:
+        left = _parts_follow(conn, parts, along, final, batch, went)
+        if stayed is None and left:
+            from . import activity
+            for said in left:
+                activity.log("move", said[:400], conn=conn, who="")
+        elif stayed is not None:
+            stayed += left
+    return final
+
+
+def _parts_follow(conn, parts: list[dict[str, Any]], along: list[tuple[bool, str]], final: str, batch: str | None, went: set[int] | None) -> list[str]:
+    """A photo's other files go after it. The photo has moved by now, so one that can't doesn't stop the rest: it's said."""
+    from fastapi import HTTPException
+
+    from . import files
+    from .routes.common import part_name
+    left = []
+    for p, (edited, end) in zip(parts, along):
+        to = part_name(posixpath.splitext(final)[0], edited, end)
+        if to == p["path"]:
+            continue
+        waits = conn.execute("SELECT id, to_path FROM suggestions WHERE item_id = %s AND status = 'pending'", (p["id"],)).fetchall()
+        try:
+            files._guard(conn, p["path"])
+            accounts.need("organize", p["path"])
+            with _in_words():
+                at = move(conn, p["path"], to, item_id=p["id"], batch=batch)
+        except Gone:
+            continue
+        except (HTTPException, MoveError, OSError) as e:
+            left.append(f"{posixpath.basename(final)} was moved, but {posixpath.basename(p['path'])}, which belongs to it, stayed: {getattr(e, 'detail', e)}")
+            continue
+        # What waited to file it into that very folder has happened. Left waiting, under a number that the photo's files
+        # got it would ask to take this one away from them again
+        done = [w["id"] for w in waits if posixpath.dirname(w["to_path"]) == posixpath.dirname(at)]
+        conn.execute("DELETE FROM suggestions WHERE id = ANY(%s) AND status = 'pending'", (done,))
+        if went is not None:
+            went.update(done)
+    return left
 
 
 def _approve_folder(conn, s: dict[str, Any], target: str) -> str:
@@ -2079,6 +2128,13 @@ def reopen(conn, suggestion_id):
         if m and not m["undone_at"]:
             from_path = undo(conn, m["id"])
             what = "moved back and back in Review"
+            # A photo's other files went with it, as one batch: they come back after it (approve)
+            for p in conn.execute("SELECT id, from_path FROM moves WHERE batch = %s AND id > %s AND undone_at IS NULL ORDER BY id",
+                                  (m["batch"], m["id"])).fetchall():
+                try:
+                    undo(conn, p["id"])
+                except (MoveError, OSError) as e:
+                    what += f"; {posixpath.basename(p['from_path'])}, which belongs to it, stayed where it was moved to: {e}"
         elif not conn.execute("SELECT 1 FROM items WHERE id=%s AND (path=%s OR %s AND starts_with(path, %s || '/'))",
                               (s["item_id"], s["from_path"], s["folder"], s["from_path"])).fetchone():
             raise MoveError("the file isn't where it was before this move any more")
