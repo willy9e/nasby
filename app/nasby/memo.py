@@ -40,6 +40,15 @@ def _writing(c) -> bool:
         return True
 
 
+def settled(c) -> int:
+    """items_version when it can be gone by for skipping work: nobody is changing files this moment, so what's read
+    next has everything counted in it. -1 otherwise, and in the tests, as in get()."""
+    if config.env("NASBY_TESTS") and not config.env("NASBY_MEMO"):
+        return -1
+    v = items_version(c)        # first: a change that begins after this moves the number on
+    return -1 if _writing(c) else v
+
+
 def touched() -> None:
     """Someone has just changed something through the web (api.py says so for each such request).
     The web is one process, so remembering when is enough."""
