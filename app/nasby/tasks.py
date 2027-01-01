@@ -52,7 +52,7 @@ TASKS: dict[str, tuple[str, str, str, bool]] = {
     "captions": ("Describing Immich photos", "photo", "So you can search photos by what's in them", True),
     "versions": ("Keeping earlier versions", "history", "A copy of each document when it changes", False),
     "verify": ("Bit-rot check", "shield", "Re-reads stored files to catch damage", False),
-    "import": ("Importing", "upload", "A Google Takeout or iCloud export", False),
+    "import": ("Importing", "upload", "From Immich, or a Google Takeout or iCloud export", False),
     "cloud": ("Copying from cloud drives", "cloud", "Connected cloud drives, onto the NAS", False),
     "offsite": ("Off-site backup", "cloud", "Sends the newest backup and your chosen folders away from home", False),
     "measure": ("Measuring the NAS", "chart", "Sizes of every folder, for Analytics (daily)", False),
@@ -584,7 +584,7 @@ def now():
 def all_tasks():
     """The Tasks page: everything running, waiting (and why), and finished lately."""
     _owner()
-    from . import backups, background, importer, media_text, offsite, offsite_files, sensitive
+    from . import backups, background, immich_import, importer, media_text, offsite, offsite_files, sensitive
     with db.connect() as c:
         procs = _processes(c)
         jobs = {j["key"]: j for j in _jobs(c, procs)}
@@ -608,6 +608,8 @@ def all_tasks():
                       coalesce(sum(n) FILTER (WHERE slot > now() - interval '1 day'), 0)::bigint AS day FROM task_counts GROUP BY key""")}
         last_scan = db.get_state(c, "last_scan")
         imp = importer.status(c) or {}
+        if (imm := immich_import.status(c)) and imm["state"] in ("counting", "running"):
+            imp = imm
         off = _json(db.get_state(c, "offsite_status"))
         off_files = (offsite_files.status(c) or {}) if offsite_files.configured() else {}
         off_on = offsite.configured()

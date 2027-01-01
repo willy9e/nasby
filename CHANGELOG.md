@@ -6,6 +6,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
+- Bring your library over from Immich: Nasby counts first what's there, what you have already and what won't come, and then copies each original into your own folders, checked against Immich's checksum, a Live Photo with its moving half and an edit beside its photo. Stop it and go on whenever you like, and run it again later for what's new. Immich is only read, never changed.
 - The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
 
 ## 0.52.0 - 2026-12-31

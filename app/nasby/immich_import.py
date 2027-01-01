@@ -1,7 +1,9 @@
 """Import from Immich: somebody's library there becomes photos on this NAS, in Nasby.
 
 One of Immich's keys is one person, and their library goes to one account here. First it can be counted, which changes nothing:
-what's there, how much of it is on the NAS already, and what won't come.
+what's there, how much of it is on the NAS already, and what won't come. Then it's copied: each photo with its moving half and its edit, checked
+against Immich's checksum, under a hidden name until all of it is there. It gets its names the way a phone's photo does (photo_backup._place), which
+also carries on what a power cut stops. It can stop at any moment; the next time only what isn't here yet is asked for.
 
 Immich is only ever read (Immich._ask lets nothing else through), and its key goes nowhere but to the address it was given for.
 """
@@ -10,12 +12,14 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import errno
 import hashlib
 import json
 import logging
 import os
 import posixpath
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -24,9 +28,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 import requests
+import urllib3
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, files, importer, locked, photo_backup, scanner, sensitive, targets, tasks
+from . import accounts, activity, config, db, extract, files, formats, importer, locked, memo, organize, photo_backup, scanner, sensitive, storage, targets, tasks
 from .albums import me
 from .connectors.immich import valid_id
 
@@ -44,6 +49,9 @@ LONGEST = 300                               # seconds for a whole answer that is
 BIGGEST = 256 << 20                         # bytes of such an answer
 SPARE = 1 << 30                             # what stays free on the disk
 SHOWN = 50                                  # problems that are listed
+SLOW = (120, 64 << 10)                      # in so many seconds at least so many bytes of a file have to come
+IN_A_ROW = 10                               # so many that Immich can't give, one after the other: it's not about those photos
+DEVICE = "Import from Immich"               # in photo_sends, where a phone's photos have the phone's name
 # What a key has to be allowed, and what's missing without it. The first three: nothing at all can come
 NEEDS = {"user.read": "to know whose key it is", "asset.read": "to see the photos", "asset.download": "to copy them",
          "album.read": "for the albums", "person.read": "for the people", "face.read": "for the people's faces", "tag.read": "to count the tags"}
@@ -51,6 +59,7 @@ MUST = ("user.read", "asset.read", "asset.download")
 # Immich's own folders, side by side in its storage. Its photos are in the first two
 OWN = ("upload", "library", "thumbs", "encoded-video", "profile", "backups")
 UPLOADED = re.compile(r"(?:^|/)upload/[0-9a-f-]{36}/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}[^/]*$", re.I)
+FULL = "The NAS is full. What came stays. Go on once there's room"
 BAD_KEY = "The API key has a character in it that can't be in a key. Copy it again, all of it"
 
 
@@ -60,6 +69,10 @@ class Halt(Exception):
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason, self.message = reason, message
+
+
+class Away(Halt):
+    """Immich doesn't answer."""
 
 
 class Odd(Exception):
@@ -78,6 +91,11 @@ class Denied(Odd):
         self.may = may
 
 
+def _text(v: Any, most: int = 400) -> str:
+    """What Immich calls something, as the database and a page can take it."""
+    return str(v or "").encode("utf-8", "replace").decode().replace("\0", "")[:most]
+
+
 # ---------------------------------------------------------------- asking Immich
 class Immich:
     """One of Immich's servers, read with one key. None of what it says in words is passed on: it could say anything."""
@@ -92,7 +110,7 @@ class Immich:
 
     @property
     def away(self) -> Halt:
-        return Halt("away", f"Immich doesn't answer at {self.url}. What came stays. Go on once it's back")
+        return Away("away", f"Immich doesn't answer at {self.url}. What came stays. Go on once it's back")
 
     def stop(self) -> None:
         if self._stopped():
@@ -122,7 +140,11 @@ class Immich:
             if r.status_code == 401:
                 raise Halt("refused", "Immich refused the key. It may have been deleted there: make a new one and enter it")
             if r.status_code == 403:
-                m = re.search(r"permissions?: *([a-zA-Z.]{3,40})", r.raw.read(4000, decode_content=True).decode("utf-8", "replace"))
+                try:
+                    words = r.raw.read(4000, decode_content=True).decode("utf-8", "replace")
+                except (urllib3.exceptions.HTTPError, OSError):
+                    words = ""
+                m = re.search(r"permissions?: *([a-zA-Z.]{3,40})", words)
                 raise Denied(m[1] if m and m[1] in NEEDS else "")
             if r.status_code >= 400:
                 raise Odd("Immich doesn't have it any more" if r.status_code in (400, 404) else f"Immich had an error with it ({r.status_code})", r.status_code)
@@ -130,6 +152,23 @@ class Immich:
             r.close()
             raise
         return r
+
+    def _comes(self, r: requests.Response) -> Iterator[bytes]:
+        """What an answer has in it, as it comes: so that Stop is heard, and one that only trickles isn't waited for for ever."""
+        since, n = time.monotonic(), 0
+        try:
+            while chunk := r.raw.read1(1 << 18, decode_content=True):
+                self.stop()
+                n += len(chunk)
+                if time.monotonic() - since > SLOW[0]:
+                    if n < SLOW[1]:
+                        raise requests.Timeout()
+                    since, n = time.monotonic(), 0
+                yield chunk
+        except (urllib3.exceptions.HTTPError, OSError) as e:
+            if isinstance(e, requests.RequestException):
+                raise
+            raise requests.ConnectionError() from None
 
     def tried(self, go: Callable[[], Any]) -> Any:
         """Asks again when the line breaks or Immich has an error, a few times. Then: it's away, or can't do this one."""
@@ -150,8 +189,7 @@ class Immich:
             end = time.monotonic() + LONGEST
             with self._ask(method, path, json_, params=params) as r:
                 out = bytearray()
-                for chunk in r.iter_content(1 << 16):
-                    self.stop()
+                for chunk in self._comes(r):
                     out += chunk
                     if len(out) > BIGGEST or time.monotonic() > end:
                         raise requests.Timeout()
@@ -163,6 +201,31 @@ class Immich:
 
     def get(self, path: str, **params: Any) -> Any:
         return self.read("GET", path, params=params or None)
+
+    def fetch(self, asset: str, to: str, edited: bool | None = None) -> bool:
+        """Copies a file there. Whether Immich said how long it is: that much came then, to the byte."""
+        def go() -> bool:
+            with self._ask("GET", f"/api/assets/{asset}/original", params=None if edited is None else {"edited": str(edited).lower()}) as r, open(to, "wb") as f:
+                said = r.headers.get("Content-Length", "")
+                n, looked = 0, 0
+                for chunk in self._comes(r):
+                    f.write(chunk)
+                    n += len(chunk)
+                    if n - looked > 64 << 20:
+                        looked = n
+                        if shutil.disk_usage(os.path.dirname(to)).free < SPARE:
+                            raise Halt("full", FULL)
+                sized = said.isdigit() and not r.headers.get("Content-Encoding")
+                if sized and n != int(said):
+                    raise requests.ConnectionError()
+                f.flush()
+                os.fsync(f.fileno())
+                return sized
+        try:
+            return self.tried(go)
+        except Away:
+            self.get("/api/users/me")           # it's there: then it's this file
+            raise Odd("It broke off each time it was fetched", 599) from None
 
     def pages(self, ask: dict[str, Any]) -> Iterator[list[dict[str, Any]]]:
         """Everything a search finds, a page at a time. Immich 4 says where the next one begins, those before by its number."""
@@ -273,10 +336,10 @@ def _row(a: dict[str, Any], part: str, mine: str) -> dict[str, Any] | None:
     hidden = part == "hidden" or a.get("visibility") == "hidden" or a.get("isVisible") is False
     clip, size = a.get("livePhotoVideoId"), _number(x.get("fileSizeInByte"))
     return {"asset": a["id"].lower(), "kind": "clip" if hidden else "video" if a.get("type") == "VIDEO" else "photo",
-            "state": "out" if why else "new", "why": why, "name": str(a.get("originalFileName") or "")[:400].replace("\0", ""),
+            "state": "out" if why else "new", "why": why, "name": _text(a.get("originalFileName")),
             "size": int(size) if size and size > 0 else None, "sha1": _sum(a.get("checksum")), "library": bool(a.get("libraryId")),
             "clip": clip.lower() if isinstance(clip, str) and valid_id(clip) else None, "edited": a.get("isEdited") is True,
-            "lies": [] if a.get("libraryId") else _tails(str(a.get("originalPath") or "").replace("\0", ""))}
+            "lies": [] if a.get("libraryId") else _tails(_text(a.get("originalPath"), 4000))}
 
 
 KEYS = ("asset", "kind", "state", "why", "name", "size", "sha1", "library", "clip", "edited", "lies")
@@ -543,6 +606,348 @@ def _weigh(c, here: Here, who: str, turn: str, into: str, say: Callable[..., Non
     return {**w, "came": came["n"], "gone": came["gone"], "free": free}
 
 
+# ---------------------------------------------------------------- the copy
+KNOWN = {*config.IMAGE_EXT, *config.RAW_EXT, *formats.VIDEO_EXT}
+BY_TYPE = {"image/jpeg": ".jpg", "image/png": ".png", "image/heic": ".heic", "image/heif": ".heif", "image/webp": ".webp", "image/avif": ".avif", "image/gif": ".gif",
+           "image/tiff": ".tif", "image/x-adobe-dng": ".dng", "image/jxl": ".jxl", "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+PICTURE = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic", "AVIF": ".avif", "TIFF": ".tif", "GIF": ".gif", "JXL": ".jxl"}
+
+
+class _Found(Exception):
+    """It's on the NAS already, as was seen once it was copied. None: the one it was to go beside is no longer there."""
+
+    def __init__(self, row: dict[str, Any] | None) -> None:
+        self.row = row
+
+
+def _named(name: Any, d: dict[str, Any], kind: str) -> tuple[str, str]:
+    """The file's own name, as a file here can have it, and its ending."""
+    plain = photo_backup._plain(_text(name)).strip(" .")
+    stem, ending = os.path.splitext(plain)
+    if ending.lower() not in KNOWN:
+        stem, ending = plain, os.path.splitext(_text(d.get("originalPath"), 4000))[1]
+    if ending.lower() not in KNOWN:
+        ending = BY_TYPE.get(str(d.get("originalMimeType")), {"photo": ".jpg", "video": ".mp4", "motion": ".mov"}.get(kind, ".jpg"))
+    return organize.cut(stem, 180).strip(" .") or "Photo", ending
+
+
+def _when(d: dict[str, Any]) -> datetime | None:
+    """When it was taken, by the clock where that was: the same that a photo says itself (importer.exif_date), so that it gets the same date here."""
+    for k in ("localDateTime", "fileCreatedAt"):
+        with contextlib.suppress(ValueError, OverflowError, OSError):
+            t = datetime.fromisoformat(str(d.get(k) or "")[:19])
+            if 1800 <= t.year <= datetime.now().year + 1:
+                return t.astimezone()
+    return None
+
+
+def _disks(c, folder: str, e: OSError) -> Halt | Odd:
+    """What the disk refused: nothing more can be written, or only this one file."""
+    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        return Halt("full", FULL)
+    if (why := storage.not_there(c, folder)) or e.errno in (errno.EIO, errno.ENODEV, errno.ENXIO, errno.EROFS, errno.ESTALE, errno.ENOTCONN):
+        return Halt("drive", f"{why or 'The drive it goes to can\'t be written to'}. What came stays. Go on once it's back")
+    if e.errno in (errno.EACCES, errno.EPERM):
+        return Halt("folder", f"Nasby may not write in {folder}. What came stays")
+    return Odd(f"The NAS couldn't write it ({e.strerror or 'an error'})")
+
+
+def _may(c, folder: str) -> tuple[str, str]:
+    try:
+        return photo_backup._may_go(c, folder)
+    except HTTPException as e:
+        if why := storage.not_there(c, folder):
+            raise Halt("drive", f"{why}. What came stays. Go on once it's back") from None
+        raise Halt("folder", f"Photos can't go to {folder} any more: {e.detail}") from None
+
+
+def _cut_off(c) -> None:
+    """Photos that were on their way when it ended the last time: one that was getting its names gets the rest of them, and what had only arrived in part goes."""
+    mine = lambda: c.execute("SELECT * FROM photo_sends WHERE who = %s AND device = %s", (me(), DEVICE)).fetchall()
+    for s in mine():
+        if s["state"] == "placing":
+            try:
+                photo_backup._finishing(s["id"]).result()
+            except HTTPException as e:
+                log.info("a photo from Immich couldn't get its place: %s", e.detail)
+    for s in mine():
+        if s["state"] == "done":
+            _came(c, s)
+        elif s["state"] == "open":
+            photo_backup._drop(c, s)
+        else:
+            raise Halt("drive", "A photo from the last time is still half in its place, as its folder can't be reached. Go on once it's back")
+
+
+def _came(c, s: dict[str, Any]) -> None:
+    """A photo that has its place: written down as brought, and then it's no longer on its way."""
+    with c.transaction():
+        c.execute("UPDATE immich_assets SET item_id = coalesce(%s, item_id), brought = brought OR %s, at = now() WHERE who = %s AND asset = %s",
+                  (s["items"][0] if s["items"] else None, s["main_id"] is None, s["who"], s["photo"]))
+        c.execute("DELETE FROM photo_sends WHERE id = %s", (s["id"],))
+
+
+def _check(im: Immich, p: dict[str, Any], path: str) -> None:
+    """Fetches one part, and makes sure that it's what Immich has. What's on the disk is read for that, not what came in."""
+    for n in (1, 2):
+        sized = im.fetch(p["asset"], path, p["edit"])
+        size = os.path.getsize(path)
+        sha1, sha256 = _sums(path)
+        if not size:
+            raise Odd("It's empty in Immich")
+        if p["kind"] == "edit":                 # Immich has no checksum of those
+            try:
+                from PIL import Image
+                with Image.open(path) as pic:
+                    p["ending"] = PICTURE.get(pic.format or "", ".jpg")
+                    pic.verify()
+            except Exception:
+                raise Odd("What Immich gives as its edit isn't a picture") from None
+            break
+        if sha1 == p["sha1"]:
+            break
+        # In a folder that Immich only looks at the checksum can be one of the path, and then its size is all there is to go by
+        if p["library"] or not p["sha1"]:
+            if p["size"] == size or not p["size"] and sized:
+                break
+            raise Odd("It isn't as big as Immich says. It may have been changed since: let Immich look through that folder again")
+        if n == 2:
+            raise Odd("What arrives isn't what Immich says it has: the checksum is another. The file may be damaged there")
+    p.update(size=size, sha1=sha1, sha256=sha256, hash=extract.file_hash(path, size))
+
+
+class Copy:
+    """One run of the import."""
+
+    def __init__(self, c, im: Immich, st: dict[str, Any], here: Here, into: str) -> None:
+        self.c, self.im, self.st, self.here, self.into = c, im, st, here, into
+        self.made: list[str] = []               # folders it made
+
+    # ---- one photo
+    def one(self, a: dict[str, Any]) -> None:
+        d = self.im.get(f"/api/assets/{a['asset']}")
+        if not isinstance(d, dict):
+            raise Odd("Immich doesn't have it any more")
+        if d.get("isTrashed") is True or d.get("visibility") == "locked":
+            raise Odd("It went to Immich's trash, or its locked folder, a moment ago")
+        lacks, copied = "", False
+        if a["state"] == "part":                # the photo that came, whatever has become of it
+            main = self.c.execute("SELECT id, path FROM items WHERE id = %s", (a["item_id"],)).fetchone()
+            if not main or not accounts.seen(self.c, [main["id"]]):
+                raise Odd("What was still missing of it didn't come: the photo isn't where this account may put something beside it")
+        else:
+            main = self.here.find(a["size"], a["sha1"])
+        if a["clip"] and not a["clip_state"]:
+            raise Odd("It's a Live Photo, and Immich says nothing of its moving half")
+        for _ in range(3):                      # again when it turns out to be here, or what it was to go beside has moved
+            parts = self.parts(a, d, main)
+            if not parts:
+                break
+            try:
+                main, lacks, copied = self.bring(a, d, parts, main)
+                break
+            except _Found as f:
+                main = f.row
+                if a["state"] == "part":
+                    raise Odd("What was still missing of it can't go beside the photo: there's something of that name") from None
+        else:
+            raise Odd("The photo on the NAS that it belongs to was moved again and again")
+        self.seen_to(a, d, main, lacks, copied)
+
+    def parts(self, a: dict[str, Any], d: dict[str, Any], main: dict[str, Any] | None) -> list[dict[str, Any]]:
+        """Which files of it are to come: none when all are here. With the photo here, what's missing goes beside it. Where it can't, all of it comes
+        once more: a photo without its moving half isn't the whole of it."""
+        kind = a["kind"]
+        stem, ending = _named(a["name"], d, kind)
+        out = [{"kind": kind, "asset": a["asset"], "size": a["size"], "sha1": a["sha1"], "library": a["library"], "ending": ending, "stem": stem,
+                "edit": False if a["edited"] else None, "found": main}]
+        if a["clip"]:
+            out.append({"kind": "motion", "asset": a["clip"], "size": a["clip_size"], "sha1": a["clip_sha1"], "library": bool(a["clip_library"]), "edit": None,
+                        "ending": _named(a["clip_name"], {}, "motion")[1], "stem": stem, "found": self.here.find(a["clip_size"], a["clip_sha1"])})
+        if a["edited"] and kind == "photo":
+            out.append({"kind": "edit", "asset": a["asset"], "size": None, "sha1": None, "library": False, "ending": ".jpg", "stem": stem, "edit": True, "found": None})
+        if not main:
+            return out
+        less = [p for p in out if not p["found"] and p["kind"] not in photo_backup.MAIN]
+        if (edit := next((p for p in less if p["kind"] == "edit"), None)) and self.room_beside(main, [edit]) == "taken":
+            less.remove(edit)                   # it has an edit here: that one stays
+        if not less or self.room_beside(main, less) == "free":
+            return less
+        if a["state"] == "part":                # never the photo itself a second time
+            raise Odd("What was still missing of it can't go beside the photo: there's something of that name, or this account may not add to that folder")
+        return out
+
+    def room_beside(self, main: dict[str, Any], parts: list[dict[str, Any]]) -> str:
+        """Can these parts go beside the photo that's here? "free", "taken" (an earlier edit has the place), or "no"."""
+        try:
+            rel, full = photo_backup._may_go(self.c, posixpath.dirname(main["path"]))
+            names = photo_backup._beside(self.c, rel, full, posixpath.basename(main["path"]), parts)
+        except (HTTPException, OSError):
+            return "no"
+        return "no" if names is None else "taken" if any(old for _, old in names.values()) else "free"
+
+    def folder(self, rel: str, full: str) -> None:
+        if os.path.isdir(full):
+            return
+        files._no_lock_left(self.c, rel)
+        made: list[str] = []
+        organize.make_dirs(full, made=made)
+        self.made += made
+        if made:
+            accounts.folder_made(self.c, os.path.relpath(made[0], files._root()))
+
+    def bring(self, a: dict[str, Any], d: dict[str, Any], parts: list[dict[str, Any]], main: dict[str, Any] | None) -> tuple[dict[str, Any], str, bool]:
+        """Copies these files and gives them their names, all at once. The photo's row, what of it couldn't come, and whether anything did."""
+        c, beside = self.c, main is not None and parts[0]["kind"] not in photo_backup.MAIN
+        when = _when(d)
+        folder = posixpath.dirname(main["path"]) if beside and main else posixpath.join(self.into, importer._month(when.timestamp() if when else None))
+        rel, full = _may(c, folder)
+        sid = secrets.token_urlsafe(18)
+        s: dict[str, Any] = {"id": sid, "folder": rel}
+        try:
+            self.folder(rel, full)
+            stem = parts[0]["stem"]
+            if not all(files._scans_keep(c, posixpath.join(rel, n)) for n in photo_backup._names(stem, parts).values()):
+                stem = f"Photo {stem}"          # a name that lists leave out (Thumbs, one of those in Settings): nobody would ever see it
+                if not all(files._scans_keep(c, posixpath.join(rel, n)) for n in photo_backup._names(stem, parts).values()):
+                    raise Odd("Nasby leaves files of that name out of its lists (Settings has which), so it would never be seen")
+            with c.transaction():
+                c.execute("INSERT INTO photo_sends (id, who, device, photo, root, folder, name, main_id, taken) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                          (sid, me(), DEVICE, a["asset"], self.into, rel, stem, main["id"] if beside and main else None, when))
+                for p in parts:                 # the hidden names first: what a power cut leaves of them is found by that
+                    p["tmp"] = f"{scanner.HIDDEN}upload-{secrets.token_hex(4)}"
+                    c.execute("INSERT INTO photo_send_parts (send, kind, ending, size, hash, sha256, tmp) VALUES (%s, %s, %s, %s, '', '', %s)",
+                              (sid, p["kind"], p["ending"], p["size"] or 0, p["tmp"]))
+            lacks: list[str] = []
+            its = next((p for p in parts if p["kind"] in photo_backup.MAIN), None)
+            for p in list(parts):
+                if shutil.disk_usage(full).free < (p["size"] or 0) + SPARE:
+                    raise Halt("full", FULL)
+                path = os.path.join(full, p["tmp"])
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600))
+                found = None
+                try:
+                    _check(self.im, p, path)
+                    if p["kind"] == "edit" and p["sha1"] == (its["sha1"] if its else a["sha1"]):
+                        raise Odd("Immich gave the photo without its edit")
+                    found = self.here.find(p["size"], p["sha1"])
+                    if found and p is its and not main:
+                        raise _Found(found)
+                    drop = bool(found and beside)
+                except Odd as e:
+                    if p is its or e.code >= 500:       # (Immich has trouble: all of it is asked for again, the next time)
+                        raise
+                    lacks.append(f"{'Its moving half' if p['kind'] == 'motion' else 'Its edit'} didn't come: {e}")
+                    drop = True
+                if drop:
+                    parts.remove(p)
+                    os.unlink(path)
+                    c.execute("DELETE FROM photo_send_parts WHERE send = %s AND kind = %s", (sid, p["kind"]))
+                    continue
+                c.execute("UPDATE photo_send_parts SET ending = %s, size = %s, hash = %s, sha256 = %s, got = %s, checked = true WHERE send = %s AND kind = %s",
+                          (p["ending"], p["size"], p["hash"], p["sha256"], list(range(-(-p["size"] // photo_backup.PIECE))), sid, p["kind"]))
+                self.st["bytes"] += p["size"]
+            if main and not [p for p in parts if p is not its]:         # nothing came that isn't here
+                return main, ". ".join(lacks), False
+            return self.place(a, sid, rel, parts, main if beside else None), ". ".join(lacks), True
+        except OSError as e:
+            raise _disks(c, rel, e) from None
+        except HTTPException as e:
+            if e.status_code == 507:
+                raise Halt("full", FULL) from None
+            _may(c, rel)                        # the drive has gone, or the folder was locked just now: that's not about this photo
+            if beside and main and e.status_code == 409:
+                raise _Found(self.here.find(a["size"], a["sha1"])) from None
+            raise Odd(str(e.detail)) from None
+        finally:
+            with contextlib.suppress(Exception):        # the database or the drive is away: looked at the next time (_cut_off)
+                photo_backup._drop(c, s)
+
+    def place(self, a: dict[str, Any], sid: str, rel: str, parts: list[dict[str, Any]], main: dict[str, Any] | None) -> dict[str, Any]:
+        c = self.c
+        with photo_backup._turn(c, 770243, f"item {main['id']}" if main else parts[0]["sha256"]), photo_backup._turn(c, 770244, rel):
+            photo_backup._place(c, sid, None, imported=True)
+        s = c.execute("SELECT * FROM photo_sends WHERE id = %s", (sid,)).fetchone()
+        for p in parts:                         # so that the next one with the same in it needn't read it again
+            c.execute("""INSERT INTO immich_sums (item_id, size, mtime, sha1) SELECT item_id, size, mtime, %s FROM photo_send_parts
+                         WHERE send = %s AND kind = %s AND item_id IS NOT NULL AND mtime IS NOT NULL
+                         ON CONFLICT (item_id) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, sha1 = excluded.sha1""", (p["sha1"], sid, p["kind"]))
+        _came(c, s)
+        row = c.execute("SELECT id, path FROM items WHERE id = %s", (s["items"][0],)).fetchone() if s["items"] else None
+        if not row:
+            raise Odd("It was copied, but the folder is one that Nasby doesn't list")
+        return dict(row)
+
+    def seen_to(self, a: dict[str, Any], d: dict[str, Any], main: dict[str, Any] | None, lacks: str, copied: bool) -> None:
+        c = self.c
+        if not main:
+            raise Odd("It couldn't be found again")
+        state = "part" if lacks else "done" if copied else "there"
+        c.execute("""UPDATE immich_assets SET state = CASE WHEN brought AND %s = 'there' THEN 'done' ELSE %s END, why = %s, item_id = %s, at = now(),
+                     name = CASE WHEN %s = 'part' THEN name END WHERE who = %s AND asset = %s""", (state, state, lacks or None, main["id"], state, me(), a["asset"]))
+        self.st["copied" if copied else "found"] += 1
+        if lacks:
+            self.problem(a, lacks)
+
+    def problem(self, a: dict[str, Any], why: str) -> None:
+        self.st["problem_total"] += 1
+        if len(self.st["problems"]) < SHOWN:
+            self.st["problems"].append({"name": a["name"] or "A photo", "why": why})
+
+    # ---- all of them
+    def all(self, kept: dict[str, Any], turn: str, say: Callable[..., None]) -> None:
+        c, st, who = self.c, self.st, me()
+        todo = ("new", "failed", "part")
+        st["total"] = c.execute("SELECT count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND kind <> 'clip' AND state = ANY(%s)", (who, turn, list(todo))).fetchone()["n"]
+        say("Copying from Immich", now=True)
+        row = 0
+        try:
+            for a in _todo(c, who, turn, todo):
+                say(f"Copying from Immich: {st['done']:,} of {st['total']:,}")
+                if st["done"] % 20 == 0:
+                    accounts.CURRENT.set(_account(c, kept))         # what it may do can have changed, and what's locked
+                    self.here.shut = [*locked.folders(c), *scanner.locked_roads(c)]
+                    memo.touched()
+                    tasks.wake()
+                # Part of it came, and was deleted here since: it isn't brought again
+                if a["state"] != "part" or c.execute("SELECT 1 FROM items WHERE id = %s", (a["item_id"],)).fetchone():
+                    try:
+                        self.one(a)
+                        row = 0
+                    except Odd as e:
+                        if isinstance(e, Denied):
+                            st["missing"] = _said({p: w for p, w in NEEDS.items() if p == (e.may or "asset.download")})
+                            raise Halt("refused", _lacks({e.may or "asset.download": ""})) from None
+                        c.execute("UPDATE immich_assets SET state = CASE WHEN state = 'part' THEN state ELSE 'failed' END, why = %s, at = now() WHERE who = %s AND asset = %s", (str(e), who, a["asset"]))
+                        self.problem(a, str(e))
+                        row = row + 1 if e.code >= 500 else 0
+                        if row >= IN_A_ROW:
+                            raise Halt("immich", f"Immich had an error with {row} photos one after the other. Look at its log, and go on once it's well again") from None
+                st["done"] += 1
+        finally:
+            for p in sorted(self.made, key=len, reverse=True):          # those with nothing in them: what was to go there was here already
+                with contextlib.suppress(OSError):
+                    os.rmdir(p)
+            memo.touched()
+            tasks.wake()
+
+
+def _many(n: int) -> str:
+    return f"{n:,} photo or video" if n == 1 else f"{n:,} photos and videos"
+
+
+def _ending(st: dict[str, Any]) -> str:
+    n = st["counts"]
+    out = [f"Copied {_many(st['copied'])}"]
+    if st["found"]:
+        out.append(f"{_many(st['found'])} {'was' if st['found'] == 1 else 'were'} on the NAS already")
+    if n["gone"]:
+        out.append(f"{_many(n['gone'])} that came before {'was' if n['gone'] == 1 else 'were'} deleted here since, and {'wasn\'t' if n['gone'] == 1 else 'weren\'t'} brought again")
+    if st["problem_total"]:
+        out.append(f"{_many(st['problem_total'])} didn't come, or not all of {'it' if st['problem_total'] == 1 else 'them'}: run it again to try those once more")
+    return ". ".join([*out, "Nothing in Immich was changed"])
+
+
 # ---------------------------------------------------------------- the key, while it's needed
 def _keep(kept: dict[str, Any]) -> None:
     """Keeps the address and its key for going on after a restart. In a file of its own that only Nasby can read, and not in the database: each
@@ -594,7 +999,7 @@ def _save(conn, st: dict[str, Any]) -> None:
 
 def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str) -> dict[str, Any]:
     return {"state": state, "by": kept["by"], "who": kept["who"], "name": name, "into": into, "url": kept["url"], "message": message, "reason": None,
-            "done": 0, "total": 0, "bytes": 0, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
+            "done": 0, "total": 0, "bytes": 0, "copied": 0, "found": 0, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
 
 
 def settle(conn) -> dict[str, Any] | None:
@@ -662,13 +1067,13 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
     """One count or one import, from its beginning to how it ended."""
     last = 0.0
 
-    def say(message: str = "") -> None:
+    def say(message: str = "", now: bool = False) -> None:
         nonlocal last
         if _stop.is_set():
             raise Halt("you", "Stopped. What came stays")
         if message:
             st["message"] = message
-        if time.monotonic() - last > 1:
+        if now or time.monotonic() - last > 1:
             last = time.monotonic()
             _save(c, st)
     try:
@@ -687,11 +1092,23 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
             into = kept["into"] or _usual(u)
             st["into"] = into
             turn = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%f}"
-            _count(c, Immich(kept["url"], key, _stop.is_set), st, kept["who"], turn, into, say)
+            im = Immich(kept["url"], key, _stop.is_set)
+            if not count:
+                _cut_off(c)
+            here = _count(c, im, st, kept["who"], turn, into, say)
+            n = st["counts"]
             if count:
-                n = st["counts"]
                 st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. {n['new']:,} would come, and "
                                                    f"{n['here'] + n['came']:,} are here already. Nothing was copied or changed")
+            else:
+                if here.immichs(posixpath.join(into, "x.jpg")):
+                    raise Halt("folder", f"{into} is in Immich's own storage, which goes when Immich does. Pick another folder")
+                if n["need"] + SPARE > n["free"]:
+                    raise Halt("full", f"It needs {n['need'] / 1e9:.1f} GB and the NAS has {n['free'] / 1e9:.1f} GB free, of which 1 GB is to stay so. Nothing was copied")
+                Copy(c, im, st, here, into).all(kept, turn, say)
+                st.update(state="done", message=_ending(st))
+                if not st["problem_total"]:             # it has done what it was given for
+                    _forget()
     except Halt as e:
         st.update(state="failed" if count else "stopped", reason=e.reason, message="Stopped. Nothing was copied" if count and e.reason == "you" else e.message)
     except HTTPException as e:
@@ -706,6 +1123,7 @@ def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, 
     kept, u = _asked(c, body)
     with _as(u):
         into = _goes(c, kept["into"] or _usual(u))
+    by = accounts.current()["name"]
     importer.take_turn()
     try:
         _stop.clear()
@@ -715,14 +1133,20 @@ def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, 
 
         def go() -> None:
             try:
-                with db.connect() as conn, tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
-                    _work(conn, st, kept, count)
+                with db.connect() as conn:
+                    with tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
+                        _work(conn, st, kept, count)
+                    if not count:
+                        tasks.done("import", 1)
+                        activity.log("system", f"Import from Immich for {st['name']}: {st['message']}", conn=conn, who=by)
             finally:
                 importer._lock.release()
         threading.Thread(target=go, name="immich-import", daemon=True).start()
     except Exception:
         importer._lock.release()
         raise
+    if not count:
+        activity.log("system", f"Started importing photos from Immich for {st['name']}", request)
     return {"ok": True}
 
 
@@ -805,6 +1229,14 @@ def count(request: Request, body: dict = Body(...)):
     _admin()
     with db.connect() as c:
         return _begin(c, request, body, True)
+
+
+@router.post("/api/import/immich/start")
+def start(request: Request, body: dict = Body(...)):
+    """Copies what isn't here yet. With nothing said it's the one that was counted, or goes on with the one that stopped."""
+    _admin()
+    with db.connect() as c:
+        return _begin(c, request, body, False)
 
 
 def _ours(c) -> dict[str, Any] | None:

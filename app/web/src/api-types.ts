@@ -1167,6 +1167,8 @@ export interface ImmichStatus {
   done: number;
   total: number;
   bytes: number;
+  copied: number;
+  found: number;
   counts: ImmichCounts | null;
   left_out: ImmichLeft[];
   missing: ImmichMissing[];

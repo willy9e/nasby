@@ -861,9 +861,10 @@ def _said(c, s: dict[str, Any]) -> dict[str, Any]:
     return {"left": 0, "done": True, "items": items, "path": rows.get(s["items"][0], "") if s["items"] else s["path"] or ""}
 
 
-def _place(c, send: str, request: Request | None) -> dict[str, Any]:
+def _place(c, send: str, request: Request | None, imported: bool = False) -> dict[str, Any]:
     """The parts get their names. First it's written down which, so that what a power cut stops in the middle is carried on
-    (settle), and scans pass by those names until all of it is there (scanner.ADDED)."""
+    (settle), and scans pass by those names until all of it is there (scanner.ADDED). `imported`: it's from immich_import.py, which has
+    looked for it here itself, by other rules, and tells of all of them in one line. And never over an edit that's there."""
     s, parts = _load(c, send)
     if s["state"] == "done":
         return _said(c, s)
@@ -876,9 +877,11 @@ def _place(c, send: str, request: Request | None) -> dict[str, Any]:
             raise
     else:
         rel, full = _may_go(c, s["folder"])
-        if came := _came_already(c, s, parts, full):
+        if not imported and (came := _came_already(c, s, parts, full)):
             return came
         names = _choose(c, s, parts, rel, full)
+        if imported and any(old for _, old in names.values()):
+            raise HTTPException(*MOVED)
         with c.transaction():
             if not c.execute("""UPDATE photo_sends SET state = 'placing' WHERE id = %s AND state = 'open'
                                 AND NOT EXISTS (SELECT 1 FROM photo_send_parts WHERE send = %s AND NOT checked) RETURNING 1 AS ok""", (send, send)).fetchone():
@@ -898,7 +901,8 @@ def _place(c, send: str, request: Request | None) -> dict[str, Any]:
     except BaseException:
         _take_back(c, s, parts)
         raise
-    activity.log("move", f"Uploaded {out['path'] or s['folder']}", request, dedupe=60)
+    if not imported:
+        activity.log("move", f"Uploaded {out['path'] or s['folder']}", request, dedupe=60)
     return out
 
 

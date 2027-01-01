@@ -1132,6 +1132,8 @@ class ImmichStatus(TypedDict):
     done: int
     total: int
     bytes: int                 # copied so far
+    copied: int                # photos and videos that came
+    found: int                 # that were on the NAS already
     counts: ImmichCounts | None
     left_out: list[ImmichLeft]
     missing: list[ImmichMissing]
