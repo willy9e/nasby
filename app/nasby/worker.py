@@ -16,6 +16,7 @@ from . import (
     expiry,
     extract,
     faces,
+    immich_import,
     filetypes,
     formats,
     films,
@@ -129,6 +130,8 @@ def connections_loop():
             worked += min(1, tasks.run_rested("library", library.next_batch, conn))
             worked += min(1, tasks.run_rested("small", films.next_batch, conn))
             worked += min(1, tasks.run_for("faces", faces.next_batch, conn))
+            worked += min(1, tasks.run_for("small", immich_import.lay_known, conn, seconds=5))
+            worked += min(1, tasks.run_for("small", immich_import.lay_names, conn, seconds=5))
             worked += min(1, tasks.run_for("pictures", pictures.next_batch, conn))
             worked += min(1, tasks.run_for("small", photo_tags.next_batch, conn, seconds=5))
             worked += min(1, tasks.run_for("meaning", reading.embed_older, conn, seconds=5))

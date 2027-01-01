@@ -1159,10 +1159,30 @@ CREATE TABLE IF NOT EXISTS immich_assets (
     lies      TEXT[] NOT NULL DEFAULT '{}',     -- what the path of its file ends with, in Immich's own storage
     brought   BOOLEAN NOT NULL DEFAULT false,   -- this import put it on the NAS
     item_id   BIGINT,
+    known     JSONB,                            -- what Immich knows of it and isn't laid yet: {"taken", "place", "rating", "text", "tags"}
+    faces     JSONB,                            -- who is where in it, until Nasby has looked for faces itself: [{"person", "name", "born", "hidden", "box"}]
+    albums    TEXT[] NOT NULL DEFAULT '{}',     -- Immich's numbers of the albums it was put into: taken out of one here, it stays out
     at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (who, asset)
 );
 CREATE INDEX IF NOT EXISTS immich_assets_state_idx ON immich_assets (who, state, asset);
+CREATE INDEX IF NOT EXISTS immich_assets_known_idx ON immich_assets (item_id) WHERE known IS NOT NULL;
+CREATE INDEX IF NOT EXISTS immich_assets_faces_idx ON immich_assets (item_id) WHERE faces IS NOT NULL;
+-- Which album and which person here came of which there. They stay when that one is deleted here: an album isn't made a second time
+CREATE TABLE IF NOT EXISTS immich_albums (
+    who       TEXT NOT NULL,
+    album     TEXT NOT NULL,
+    album_id  BIGINT NOT NULL,
+    covered   BOOLEAN NOT NULL DEFAULT false,   -- it was given Immich's cover
+    PRIMARY KEY (who, album)
+);
+CREATE TABLE IF NOT EXISTS immich_people (
+    who       TEXT NOT NULL,
+    person    TEXT NOT NULL,
+    person_id BIGINT NOT NULL,
+    made      BOOLEAN NOT NULL,                 -- the import gave them their name. Otherwise somebody here did
+    PRIMARY KEY (who, person)
+);
 -- The SHA-1 of files that were compared with Immich's, as long as they have this size and date. '' for one that couldn't be read
 CREATE TABLE IF NOT EXISTS immich_sums (
     item_id   BIGINT PRIMARY KEY,

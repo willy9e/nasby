@@ -555,6 +555,23 @@ Google products go to `Imports/Google <product>`. Anything already on the NAS is
 second export or an album that repeats a photo adds nothing twice. The exports themselves stay
 where they are.
 
+## Import from Immich
+
+**Browse → Import** also brings a person's library over from Immich. Give it Immich's address and an API
+key of that person's (the owner can use the one in Settings), and Nasby first counts: what's there,
+how much of it is on the NAS already, what won't come and why, and whether there's room. The import then copies each original to
+`Photos/Imported/Immich` (for another account, in its own folder), checked against Immich's checksum,
+a Live Photo with its moving half and an edit made in Immich beside its photo. Favorites, the
+archive, albums, dates, places, stars, tags, descriptions and the names of people come along. You can
+stop it, go on later, and run it again for what's new: what you deleted or changed in Nasby since
+stays so. Photos that lie in Immich's own storage are copied out of it, as they go when Immich does.
+Immich is only read: nothing there is changed or deleted.
+
+The key needs these permissions: `user.read`, `asset.read` and `asset.download`, and for the rest
+`album.read`, `person.read`, `face.read` and `tag.read`. Nasby keeps it only until everything has come.
+Photos in Immich's locked folder can't be seen with a key, and its trash, stacks, comments and shared
+links don't come.
+
 ## Apps
 
 **Apps** in the menu lists every Docker container on the NAS (Nasby's own, Immich, Tailscale,

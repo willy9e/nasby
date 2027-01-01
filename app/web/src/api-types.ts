@@ -1156,6 +1156,12 @@ export interface ImmichProblem {
   why: string;
 }
 
+export interface ImmichLaid {
+  favorites: number;
+  archived: number;
+  albums: number;
+}
+
 export interface ImmichStatus {
   state: "counting" | "counted" | "running" | "stopped" | "done" | "failed";
   reason: string | null;
@@ -1169,6 +1175,10 @@ export interface ImmichStatus {
   bytes: number;
   copied: number;
   found: number;
+  laid: ImmichLaid;
+  waiting_details: number;
+  waiting_faces: number;
+  faces_off: boolean;
   counts: ImmichCounts | null;
   left_out: ImmichLeft[];
   missing: ImmichMissing[];

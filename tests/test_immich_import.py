@@ -968,3 +968,231 @@ def test_tasks_shows_it_while_it_runs(nas, lib):  # noqa: F811
     go.set()
     assert job["detail"] == "Photos from Immich" and t["progress"] == [0, 2], t
     assert ended(nas.api)["state"] == "done"
+
+
+# ---------------------------------------------------------------- what's known of them
+def read_by_the_worker(nas, **said):  # noqa: F811
+    """The worker has read every photo: what the files say of themselves, by their name ("A.jpg": {...})."""
+    from nasby import db, immich_import
+    for r in rows("SELECT id, name FROM items WHERE status = 'new'"):
+        rows("UPDATE items SET status = 'done', meta = %s WHERE id = %s", json.dumps(said.get(r["name"].split(".")[0], {})), r["id"])
+    with db.connect() as c:
+        while immich_import.lay_known(c):
+            pass
+
+
+def item(where):
+    r, = rows("SELECT * FROM items WHERE path = %s", where)
+    return r
+
+
+def marks(who="owner"):
+    return {r["name"]: (r["favorite"], r["archived"]) for r in rows("SELECT i.name, m.favorite, m.archived FROM photo_marks m JOIN items i ON i.id = m.item_id WHERE m.who = %s", who)}
+
+
+def test_date_place_stars_words_and_tags_come_along_and_can_be_undone(nas, lib):  # noqa: F811
+    lib.add("A.jpg", taken="2020-02-03T04:05:06", exif={"latitude": 12.5, "longitude": -3.25, "rating": 4, "description": "At the lake"},
+            tags=[{"id": str(uuid.uuid4()), "name": "Lake", "value": "Places/Lake"}])
+    lib.add("same.jpg", taken="2021-01-01T10:00:00", exif={"latitude": 1.00001, "longitude": 2, "rating": 3, "description": "CAMERA"})
+    st = start(nas.api)
+    assert st["waiting_details"] == 2
+    read_by_the_worker(nas, A={"DateTimeOriginal": "2019-02-03 04:05:06", "geo:lat": "1", "geo:long": "2"},
+                       same={"DateTimeOriginal": "2021-01-01 10:00:00", "geo:lat": "1.0", "geo:long": "2.0", "Rating": 3, "ImageDescription": "CAMERA"})
+    a = item(f"{INTO}/2020/02/A.jpg")
+    assert a["photo_set"]["set"] == {"taken": "2020-02-03T04:05:06", "place": {"lat": 12.5, "lon": -3.25}, "rating": 4}
+    assert (a["summary"], a["tags"], a["by_hand"]) == ("At the lake", ["lake"], ["summary"])
+    b = item(f"{INTO}/2021/01/same.jpg")
+    assert b["photo_set"] is None and not b["summary"]          # nothing that the file doesn't say itself
+    assert get(nas.api)["status"]["waiting_details"] == 0
+    r = nas.api.post("/api/photos/details", json={"ids": [a["id"]], "taken": None, "place": None, "rating": None})         # Back to the camera's
+    assert r.status_code == 200
+    assert item(a["path"])["photo_set"] is None and item(a["path"])["meta"]["DateTimeOriginal"] == "2019-02-03 04:05:06"
+
+
+def test_what_somebody_changed_here_stays(nas, lib):  # noqa: F811
+    i = lib.add("A.jpg", isFavorite=True, exif={"rating": 4, "description": "theirs"})
+    start(nas.api)
+    a = item(f"{INTO}/2024/05/A.jpg")
+    # before Nasby had read it, and after
+    assert nas.api.post("/api/photos/details", json={"ids": [a["id"]], "rating": 1}).status_code == 200
+    read_by_the_worker(nas)
+    assert item(a["path"])["photo_set"]["set"]["rating"] == 1
+    assert nas.api.post("/api/photos/marks", json={"ids": [a["id"]], "favorite": False}).status_code == 200
+    rows("UPDATE items SET summary = 'mine' WHERE id = %s", a["id"])
+    lib.assets[i]["exifInfo"]["rating"] = 5
+    assert start(nas.api)["state"] == "done"
+    read_by_the_worker(nas)
+    now = item(a["path"])
+    assert now["photo_set"]["set"]["rating"] == 1 and now["summary"] == "mine" and not any(marks().get("A.jpg", ()))
+
+
+def test_favorites_and_the_archive_are_of_the_account(nas, lib):  # noqa: F811
+    lib.add("fav.jpg", isFavorite=True)
+    lib.add("arch.jpg", visibility="archive")
+    lib.add("plain.jpg")
+    k = lib.add("kept.jpg", isFavorite=True, visibility="archive")
+    i = nas.file("Photos/kept.jpg", lib.data[k])
+    rows("INSERT INTO photo_marks (item_id, who, favorite, archived) VALUES (%s, %s, true, false)", i, f"user:{nas.ann}")
+    st = start(nas.api, who=f"user:{nas.ann}")
+    assert marks(f"user:{nas.ann}") == {"fav.jpg": (True, False), "arch.jpg": (False, True), "kept.jpg": (True, False)} and marks() == {}
+    assert (st["laid"]["favorites"], st["laid"]["archived"]) == (1, 1)
+
+
+def test_a_photo_thats_here_already_only_gets_what_it_lacks(nas, lib):  # noqa: F811
+    a, b, c = (lib.add(f"{x}.jpg", exif={"rating": 5, "description": "theirs"}, tags=[{"id": "1", "name": "new", "value": "new"}]) for x in "abc")
+    nas.file("Photos/a.jpg", lib.data[a])
+    nas.file("Photos/b.jpg", lib.data[b], summary="mine", tags=["old"])
+    nas.file("Only/c.jpg", lib.data[c])
+    kim = nas.account("Kim", [x for x in ALL if x != "organize"], folders=("Only",), level="editor")
+    assert start(nas.api)["found"] == 3
+    read_by_the_worker(nas)
+    x, y = item("Photos/a.jpg"), item("Photos/b.jpg")
+    assert (x["summary"], x["tags"]) == ("theirs", ["new"]) and (y["summary"], y["tags"]) == ("mine", ["old"])
+    assert x["photo_set"]["set"]["rating"] == 5
+    rows("UPDATE items SET photo_set = NULL, meta = '{}', summary = NULL, tags = '{}' WHERE path = 'Only/c.jpg'")
+    st = start(nas.api, who=f"user:{kim}", into="Only/new")
+    assert st["found"] == 1, st
+    read_by_the_worker(nas)
+    z = item("Only/c.jpg")                      # Kim may not change what's there
+    assert z["photo_set"] is None and not z["summary"] and not z["tags"]
+
+
+def test_all_files_of_a_live_photo_get_the_date(nas, lib):  # noqa: F811
+    photo, _ = lib.live("IMG_7.HEIC", taken="2020-02-03T04:05:06")
+    start(nas.api)
+    d = {"DateTimeOriginal": "2019-02-03 04:05:06"}
+    read_by_the_worker(nas, IMG_7=d)
+    got = {r["name"]: r["photo_set"]["set"]["taken"] for r in rows("SELECT name, photo_set FROM items WHERE photo_set IS NOT NULL")}
+    assert got == dict.fromkeys(("IMG_7.HEIC", "IMG_7.MOV"), "2020-02-03T04:05:06")
+
+
+def album(lib, name, *assets, owner=ME, cover=None):
+    i = str(uuid.uuid4())
+    lib.albums[i] = {"id": i, "albumName": name, "assetCount": len(assets), "albumThumbnailAssetId": cover, "albumUsers": [{"role": "owner", "user": {"id": owner}}],
+                     "_assets": list(assets), **({"ownerId": owner, "assets": []} if lib.old else {})}
+    return i
+
+
+def in_albums(who="owner"):
+    return {(r["name"], r["id"]): r["its"] for r in rows("""SELECT a.id, a.name, array_remove(array_agg(i.name ORDER BY x.added_at), NULL) AS its FROM albums a
+        LEFT JOIN album_items x ON x.album_id = a.id LEFT JOIN items i ON i.id = x.item_id WHERE a.owner = %s GROUP BY a.id""", who)}
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_albums_come_once_and_grow(nas, lib, old):  # noqa: F811
+    lib.old = old
+    a, b, c = (lib.add(f"{x}.jpg", taken=f"2024-05-0{n}T00:00:00") for n, x in enumerate("abc", 1))
+    nas.file("Mine/c.jpg", lib.data[c])
+    mine = nas.api.post("/api/albums", json={"name": "Trip"}).json()["id"]
+    trip, theirs, gone = album(lib, "Trip", a, c, cover=c), album(lib, "Theirs", a, owner=OTHER), album(lib, "Gone", b)
+    st = start(nas.api)
+    assert st["laid"]["albums"] == 2 and st["problem_total"] == 0, st
+    its = in_albums()
+    assert its[("Trip", mine)] == [] and sorted((n, v) for (n, i), v in its.items() if i != mine) == [("Gone", ["b.jpg"]), ("Trip", ["a.jpg", "c.jpg"])]
+    new = next(i for n, i in its if n == "Trip" and i != mine)
+    assert rows("SELECT cover FROM albums WHERE id = %s", new)[0]["cover"] == item("Mine/c.jpg")["id"]
+    # changed here: one photo taken out, the other album deleted, the cover taken off
+    rows("DELETE FROM album_items WHERE album_id = %s AND item_id = %s", new, item("Mine/c.jpg")["id"])
+    rows("UPDATE albums SET cover = NULL, name = 'My trip' WHERE id = %s", new)
+    rows("DELETE FROM albums WHERE name = 'Gone'")
+    d = lib.add("d.jpg")
+    for x in (trip, gone):
+        lib.albums[x]["_assets"].append(d)
+        lib.albums[x]["assetCount"] += 1
+    st = start(nas.api)
+    assert st["laid"]["albums"] == 0
+    assert in_albums() == {("Trip", mine): [], ("My trip", new): ["a.jpg", "d.jpg"]} and rows("SELECT cover FROM albums WHERE id = %s", new)[0]["cover"] is None
+    assert theirs
+
+
+def test_an_album_immich_wont_tell_of_is_said(nas, lib):  # noqa: F811
+    a, _ = lib.add("a.jpg"), lib.add("b.jpg")
+    x = album(lib, "Odd", a)
+    lib.albums[x]["_assets"] = list(lib.assets)         # it gives more than are in it
+    st = start(nas.api)
+    assert st["problem_total"] == 1 and st["problems"][0]["name"] == "Album Odd" and in_albums() == {}
+
+
+def face(name, box, person=None, **more):
+    """Somebody's face, as Immich has it: in a picture of 1000 by 500."""
+    x, y, w, h = box
+    return {"id": str(uuid.uuid4()), "boundingBoxX1": int(x * 1000), "boundingBoxY1": int(y * 500), "boundingBoxX2": int((x + w) * 1000), "boundingBoxY2": int((y + h) * 500),
+            "imageWidth": 1000, "imageHeight": 500, "person": {"id": person or str(uuid.uuid4()), "name": name, "birthDate": None, "isHidden": False, **more}}
+
+
+def found(where, box, person=None, **cols):
+    """Nasby has looked, and found a face."""
+    v = {"item_id": item(where)["id"], "box": list(box), "score": 0.9, "embedding": str([0.1] * 128), "person_id": person, **cols}
+    rows("UPDATE items SET faces_checked = true WHERE path = %s", where)
+    return rows(f"INSERT INTO faces ({', '.join(v)}) VALUES ({', '.join(['%s'] * len(v))}) RETURNING id", *v.values())[0]["id"]
+
+
+def who_is(fid):
+    r = rows("SELECT p.* FROM faces f JOIN people p ON p.id = f.person_id WHERE f.id = %s", fid)
+    return r[0] if r else None
+
+
+def names_laid(monkeypatch):
+    from nasby import db, faces, immich_import
+    monkeypatch.setattr(faces, "available", lambda: True)
+    with db.connect() as c:
+        while immich_import.lay_names(c):
+            pass
+
+
+def test_people_get_their_names_once_nasby_found_the_faces(nas, lib, monkeypatch):  # noqa: F811
+    L, R, M = (0.1, 0.2, 0.1, 0.2), (0.6, 0.2, 0.1, 0.2), (0.35, 0.6, 0.1, 0.2)
+    a, b, c, e = (lib.add(f"{x}.jpg") for x in "abce")
+    lib.assets[e]["isEdited"], lib.edited[e] = True, picture(77)
+    emma, tom, kim = (str(uuid.uuid4()) for _ in range(3))
+    lib.people = {p: {"id": p, "name": n} for p, n in ((emma, "Emma"), (tom, "Tom"), (kim, "Kim"))}
+    lib.faces = {a: [face("Emma", L, emma, birthDate="2015-06-07"), face("Tom", R, tom, isHidden=True), face("", M)],
+                 b: [face("Emma", L, emma), face("Kim", R, kim)], c: [face("Emma", L, emma), face("Tom", R, tom)], e: [face("Emma", L, emma)]}
+    st = start(nas.api)
+    assert st["waiting_faces"] == 3             # (not in the one that was edited there)
+    names_laid(monkeypatch)                     # Nasby hasn't looked yet
+    assert get(nas.api)["status"]["waiting_faces"] == 3 and not rows("SELECT 1 FROM people")
+    at = f"{INTO}/2024/05/"
+    group = rows("INSERT INTO people DEFAULT VALUES RETURNING id")[0]["id"]
+    nasbys_kim = rows("INSERT INTO people (name, birthday) VALUES ('kim', '2001-01-01') RETURNING id")[0]["id"]
+    anna = rows("INSERT INTO people (name) VALUES ('Anna') RETURNING id")[0]["id"]
+    ea, ta, nobody = found(at + "a.jpg", (0.11, 0.21, 0.1, 0.2), group), found(at + "a.jpg", R), found(at + "a.jpg", M)
+    eb, kb = found(at + "b.jpg", L), found(at + "b.jpg", R)
+    named, byhand = found(at + "c.jpg", L, anna), found(at + "c.jpg", R, None, manual=True)
+    names_laid(monkeypatch)
+    assert who_is(ea)["id"] == group and who_is(ea)["name"] == "Emma" and str(who_is(ea)["birthday"]) == "2015-06-07"
+    assert who_is(ta)["name"] == "Tom" and who_is(ta)["hidden"] and not who_is(ea)["hidden"]
+    assert who_is(eb)["id"] == group and who_is(kb)["id"] == nasbys_kim and who_is(kb)["name"] == "kim" and str(who_is(kb)["birthday"]) == "2001-01-01"
+    assert who_is(nobody) is None and who_is(named)["name"] == "Anna" and who_is(byhand) is None
+    assert get(nas.api)["status"]["waiting_faces"] == 0
+    # one that somebody renames here keeps that name
+    rows("UPDATE people SET name = 'Emma S' WHERE id = %s", group)
+    d = lib.add("d.jpg")
+    lib.faces[d] = [face("Emma", L, emma)]
+    start(nas.api)
+    ed = found(at + "d.jpg", L)
+    names_laid(monkeypatch)
+    assert who_is(ed)["id"] == group and who_is(ed)["name"] == "Emma S"
+
+
+def test_without_the_right_to_the_rest_the_photos_come(nas, lib):  # noqa: F811
+    a = lib.add("a.jpg")
+    lib.people = {"p": {"id": str(uuid.uuid4()), "name": "Emma"}}
+    lib.faces = {a: [face("Emma", (0.1, 0.1, 0.1, 0.1))]}
+    album(lib, "Trip", a)
+    lib.may = ["user.read", "asset.read", "asset.download", "person.read"]
+    st = start(nas.api)
+    assert st["state"] == "done" and st["copied"] == 1 and {m["permission"] for m in st["missing"]} == {"album.read", "face.read", "tag.read"} and in_albums() == {}
+
+
+def test_rows_of_a_photo_or_an_account_thats_gone_dont_block_the_others(nas, lib, monkeypatch):  # noqa: F811
+    from nasby import db, immich_import
+    a = lib.add("a.jpg", exif={"rating": 4})
+    start(nas.api, who=f"user:{nas.ann}")
+    start(nas.api)
+    rows("UPDATE users SET disabled = true WHERE id = %s", nas.ann)
+    rows("DELETE FROM items WHERE path LIKE %s", INTO + "%")
+    read_by_the_worker(nas)
+    with db.connect() as c:
+        immich_import._gone(c, "known")
+    assert not rows("SELECT 1 FROM immich_assets WHERE known IS NOT NULL") and a

@@ -5,6 +5,10 @@ what's there, how much of it is on the NAS already, and what won't come. Then it
 against Immich's checksum, under a hidden name until all of it is there. It gets its names the way a phone's photo does (photo_backup._place), which
 also carries on what a power cut stops. It can stop at any moment; the next time only what isn't here yet is asked for.
 
+What Immich knows of a photo is laid once, when it first comes: what somebody changes here afterwards stays. Favorites, the archive and albums at
+once; the date, the place, stars, tags and what was written about it once Nasby has read the file (lay_known), and who is in it once Nasby has
+looked for faces (lay_names).
+
 Immich is only ever read (Immich._ask lets nothing else through), and its key goes nowhere but to the address it was given for.
 """
 from __future__ import annotations
@@ -31,9 +35,10 @@ import requests
 import urllib3
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from . import accounts, activity, config, db, extract, files, formats, importer, locked, memo, organize, photo_backup, scanner, sensitive, storage, targets, tasks
+from . import accounts, activity, albums, config, db, extract, faces, files, formats, importer, locked, memo, organize, photo_backup, photo_details, scanner, sensitive, storage, targets, tasks
 from .albums import me
 from .connectors.immich import valid_id
+from .routes.common import MEDIA, _all_files, _camera_sql
 
 log = logging.getLogger("nasby.immich_import")
 router = APIRouter()
@@ -521,7 +526,7 @@ def _albums(im: Immich, mine: str) -> tuple[list[dict[str, Any]], int]:
     return own, len(every) - len(own)
 
 
-def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, say: Callable[..., None]) -> Here:
+def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, say: Callable[..., None]) -> tuple[Here, str]:
     """What's there, what's here already and what it takes. Nothing but rows of this import's own is written."""
     mine, missing = _hello(im)
     if must := [p for p in MUST if p in missing]:
@@ -542,7 +547,7 @@ def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, sa
             raise Halt("refused", _lacks({"asset.download": ""})) from None
         except Odd:
             pass
-    albums = _soft(im, missing, "album.read", lambda: _albums(im, mine))
+    own = _soft(im, missing, "album.read", lambda: _albums(im, mine))
     people = _soft(im, missing, "person.read", lambda: _people(im))
     tags = _soft(im, missing, "tag.read", lambda: len(im.get("/api/tags")))
     links = _soft(im, {}, "", lambda: len(im.get("/api/shared-links")))
@@ -555,13 +560,13 @@ def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, sa
     if n["blind"]:
         left.append(_out("locked", None, "In Immich's locked folder: a key can't see those, so Nasby can't say how many there are. Take them out of it in Immich first, if you want them"))
     left += [_out(k, v) for k, v in (("others", n["others"]), ("hidden", lone), ("stacks", n["stacks"]), ("links", links or 0)) if v]
-    if albums and albums[1]:
-        left.append(_out("others", albums[1], "Albums of somebody else's that were shared with you"))
+    if own and own[1]:
+        left.append(_out("others", own[1], "Albums of somebody else's that were shared with you"))
     left.append(_out("comments", None))
     counts: dict[str, Any] = {k: n[k] for k in ("photos", "videos", "archived", "favorites", "dates", "places", "stars", "descriptions", "edits")}
-    counts |= {"albums": len(albums[0]) if albums else None, "people": people, "tags": tags, "in_immich": here.stored(who, turn)}
+    counts |= {"albums": len(own[0]) if own else None, "people": people, "tags": tags, "in_immich": here.stored(who, turn)}
     st["counts"], st["left_out"] = {**counts, **_weigh(c, here, who, turn, into, say)}, left
-    return here
+    return here, mine
 
 
 def _said(missing: dict[str, str]) -> list[dict[str, Any]]:
@@ -722,6 +727,7 @@ class Copy:
     def __init__(self, c, im: Immich, st: dict[str, Any], here: Here, into: str) -> None:
         self.c, self.im, self.st, self.here, self.into = c, im, st, here, into
         self.made: list[str] = []               # folders it made
+        self.laid: dict[str, int] = st["laid"]
 
     # ---- one photo
     def one(self, a: dict[str, Any]) -> None:
@@ -730,6 +736,7 @@ class Copy:
             raise Odd("Immich doesn't have it any more")
         if d.get("isTrashed") is True or d.get("visibility") == "locked":
             raise Odd("It went to Immich's trash, or its locked folder, a moment ago")
+        who = self.faces(a) if a["state"] != "part" else []
         lacks, copied = "", False
         if a["state"] == "part":                # the photo that came, whatever has become of it
             main = self.c.execute("SELECT id, path FROM items WHERE id = %s", (a["item_id"],)).fetchone()
@@ -752,7 +759,7 @@ class Copy:
                     raise Odd("What was still missing of it can't go beside the photo: there's something of that name") from None
         else:
             raise Odd("The photo on the NAS that it belongs to was moved again and again")
-        self.seen_to(a, d, main, lacks, copied)
+        self.seen_to(a, d, main, lacks, copied, who)
 
     def parts(self, a: dict[str, Any], d: dict[str, Any], main: dict[str, Any] | None) -> list[dict[str, Any]]:
         """Which files of it are to come: none when all are here. With the photo here, what's missing goes beside it. Where it can't, all of it comes
@@ -878,16 +885,101 @@ class Copy:
             raise Odd("It was copied, but the folder is one that Nasby doesn't list")
         return dict(row)
 
-    def seen_to(self, a: dict[str, Any], d: dict[str, Any], main: dict[str, Any] | None, lacks: str, copied: bool) -> None:
+    def seen_to(self, a: dict[str, Any], d: dict[str, Any], main: dict[str, Any] | None, lacks: str, copied: bool, who: list[dict[str, Any]]) -> None:
         c = self.c
         if not main:
             raise Odd("It couldn't be found again")
         state = "part" if lacks else "done" if copied else "there"
-        c.execute("""UPDATE immich_assets SET state = CASE WHEN brought AND %s = 'there' THEN 'done' ELSE %s END, why = %s, item_id = %s, at = now(),
-                     name = CASE WHEN %s = 'part' THEN name END WHERE who = %s AND asset = %s""", (state, state, lacks or None, main["id"], state, me(), a["asset"]))
+        known = _known(d) if a["state"] != "part" else {}           # (the rest of one that came earlier: it was laid then)
+        fav, arch = d.get("isFavorite") is True, d.get("isArchived") is True or d.get("visibility") == "archive"
+        with c.transaction():
+            c.execute("""UPDATE immich_assets SET state = CASE WHEN brought AND %s = 'there' THEN 'done' ELSE %s END, why = %s, item_id = %s, at = now(),
+                         name = CASE WHEN %s = 'part' THEN name END, known = coalesce(%s, known), faces = coalesce(%s, faces) WHERE who = %s AND asset = %s""",
+                      (state, state, lacks or None, main["id"], state, json.dumps(known) if known else None, json.dumps(who) if who else None, me(), a["asset"]))
+            if (fav or arch) and a["state"] != "part":
+                c.execute("SELECT pg_advisory_xact_lock(770242, hashtext(%s))", (me(),))            # as marks.mark does
+                new = c.execute(f"""INSERT INTO photo_marks (item_id, who, favorite, archived) SELECT id, %s, %s, %s FROM items WHERE id = %s AND {MEDIA} FOR KEY SHARE
+                                    ON CONFLICT DO NOTHING""", (me(), fav, arch, main["id"])).rowcount
+                self.laid["favorites"] += new * fav
+                self.laid["archived"] += new * arch
         self.st["copied" if copied else "found"] += 1
         if lacks:
             self.problem(a, lacks)
+
+    def faces(self, a: dict[str, Any]) -> list[dict[str, Any]]:
+        """Who is where in a photo, of those with a name. Not in one that was edited there: it isn't the original that the frames are of."""
+        if a["kind"] != "photo" or a["edited"] or not self.st["counts"]["people"] or any(m["permission"] == "face.read" for m in self.st["missing"]):
+            return []
+        try:
+            its = self.im.get("/api/faces", id=a["asset"])
+        except Denied:
+            self.st["missing"].append({"permission": "face.read", "why": NEEDS["face.read"], "needed": False})
+            return []
+        except Odd:
+            return []
+        out = []
+        for f in its if isinstance(its, list) else []:
+            p = f.get("person") if isinstance(f, dict) else None
+            n = [_number(f.get(k)) for k in ("boundingBoxX1", "boundingBoxY1", "boundingBoxX2", "boundingBoxY2", "imageWidth", "imageHeight")] if p else []
+            name = _text(p.get("name"), 60).strip() if isinstance(p, dict) else ""
+            if not p or not name or not valid_id(str(p.get("id") or "")) or None in n or not n[4] or not n[5] or n[2] <= n[0] or n[3] <= n[1]:       # type: ignore[operator]
+                continue
+            x1, y1, x2, y2, w, h = (v or 0.0 for v in n)
+            out.append({"person": p["id"].lower(), "name": name, "born": _text(p.get("birthDate"), 10) or None, "hidden": p.get("isHidden") is True,
+                        "box": [x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h]})
+        return out
+
+    # ---- albums
+    def album(self, al: dict[str, Any]) -> None:
+        """One album: what came of it is put in, in the order that Immich gives (it doesn't tell in which they were added)."""
+        c, who, aid, name = self.c, me(), al["id"].lower(), _text(al.get("albumName"), 80).strip() or "Album"
+        its = c.execute("SELECT album_id, covered FROM immich_albums WHERE who = %s AND album = %s", (who, aid)).fetchone()
+        if its and not c.execute("SELECT 1 FROM albums WHERE id = %s", (its["album_id"],)).fetchone():
+            return                              # deleted here
+        ids = self.in_album(al)
+        most = al.get("assetCount")
+        if isinstance(most, int) and len(ids) > most:          # a search that didn't understand what it was asked
+            raise Odd("Immich didn't say which photos are in it")
+        for at in range(0, len(ids), 500):
+            new = {r["asset"]: r["item_id"] for r in c.execute("""
+                SELECT a.asset, a.item_id FROM immich_assets a JOIN items i ON i.id = a.item_id WHERE a.who = %s AND a.asset = ANY(%s) AND NOT %s = ANY(a.albums)""",
+                (who, ids[at:at + 500], aid))}
+            ok = set(accounts.seen(c, list(new.values())))
+            new = {a: new[a] for a in ids[at:at + 500] if a in new and new[a] in ok}
+            if not new:
+                continue
+            if not its:
+                with c.transaction():
+                    n = c.execute("INSERT INTO albums (name, owner) VALUES (%s, %s) RETURNING id", (name, who)).fetchone()["id"]
+                    c.execute("INSERT INTO immich_albums (who, album, album_id) VALUES (%s, %s, %s)", (who, aid, n))
+                its = {"album_id": n, "covered": False}
+                self.laid["albums"] += 1
+            albums._add(c, its["album_id"], list(new.values()))
+            c.execute("UPDATE immich_assets SET albums = array_append(albums, %s) WHERE who = %s AND asset = ANY(%s) AND NOT %s = ANY(albums)", (aid, who, list(new), aid))
+        if its and not its["covered"]:
+            cover = c.execute("""SELECT x.item_id FROM immich_assets a JOIN album_items x ON x.item_id = a.item_id AND x.album_id = %s WHERE a.who = %s AND a.asset = %s""",
+                              (its["album_id"], who, str(al.get("albumThumbnailAssetId") or "").lower())).fetchone()
+            if cover:
+                with c.transaction():
+                    c.execute("UPDATE albums SET cover = %s WHERE id = %s AND cover IS NULL", (cover["item_id"], its["album_id"]))
+                    c.execute("UPDATE immich_albums SET covered = true WHERE who = %s AND album = %s", (who, aid))
+
+    def in_album(self, al: dict[str, Any]) -> list[str]:
+        one = self.im.get(f"/api/albums/{al['id']}") if self.im.old or "assets" in al else {}
+        if isinstance(one, dict) and isinstance(one.get("assets"), list):          # before Immich 4 the album itself says so
+            return list(dict.fromkeys(str(a.get("id")).lower() for a in one["assets"] if isinstance(a, dict)))
+        return list(dict.fromkeys(a["id"].lower() for _, page in self.im.listed({"albumIds": [al["id"]], "order": "asc"}, ("timeline", "archive")) for a in page))
+
+    def albums(self, mine: str, say: Callable[..., None]) -> None:
+        if any(m["permission"] == "album.read" for m in self.st["missing"]):
+            return
+        its = _soft(self.im, {}, "album.read", lambda: _albums(self.im, mine))
+        for k, al in enumerate(its[0] if its else []):
+            say(f"Albums: {k:,} of {len(its[0]):,}")
+            try:
+                self.album(al)
+            except (Odd, HTTPException) as e:
+                self.problem({"name": f"Album {_text(al.get('albumName'), 80)}"}, str(e.detail if isinstance(e, HTTPException) else e))
 
     def problem(self, a: dict[str, Any], why: str) -> None:
         self.st["problem_total"] += 1
@@ -932,6 +1024,158 @@ class Copy:
             tasks.wake()
 
 
+# ---------------------------------------------------------------- what Immich knows of a photo
+def _known(d: dict[str, Any]) -> dict[str, Any]:
+    """Its date, place, stars, tags and what was written about it, those that Nasby can have."""
+    x = d.get("exifInfo") or {}
+    out: dict[str, Any] = {}
+    if when := _when(d):
+        out["taken"] = when.replace(tzinfo=None).isoformat()
+    with contextlib.suppress(HTTPException):
+        if x.get("latitude") is not None and x.get("longitude") is not None:
+            out["place"] = photo_details._place({"lat": x["latitude"], "lon": x["longitude"]})
+    if (n := _number(x.get("rating"))) and n in (1, 2, 3, 4, 5):
+        out["rating"] = int(n)
+    if text := _text(x.get("description"), 1000).strip():
+        out["text"] = text
+    tags = [_text(t.get("name") or str(t.get("value") or "").rpartition("/")[2], 40).strip().lower() for t in d.get("tags") or [] if isinstance(t, dict)]
+    if tags := list(dict.fromkeys(t for t in tags if t)):
+        out["tags"] = tags
+    return out
+
+
+def _gone(conn, col: str) -> None:
+    """What was to be laid on a photo that isn't there any more."""
+    conn.execute(f"UPDATE immich_assets a SET {col} = NULL WHERE {col} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = a.item_id)")
+
+
+def _theirs(conn, rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Each of these rows, as the account it's for."""
+    for r in rows:
+        if u := accounts.by_key(conn, r["who"]):
+            with _as(u):
+                yield r
+
+
+def lay_known(conn, n: int = 100) -> int:
+    """The worker's: lays what Immich knows over what the files say, where that differs, once they're read. Through photo_details, so that it can be
+    undone and taken back to the camera's. What somebody set here stays, also since. Tags wait until Nasby has thought of its own, which would go over them."""
+    rows = conn.execute("""
+        SELECT a.who, a.asset FROM immich_assets a JOIN items i ON i.id = a.item_id
+        WHERE a.known IS NOT NULL AND (i.status IN ('done', 'error') OR i.status <> 'new' AND a.known ?| '{taken,place,rating,text}') ORDER BY a.item_id LIMIT %s""", (n,)).fetchall()
+    if not rows:
+        _gone(conn, "known")
+    for r in _theirs(conn, rows):
+        with conn.transaction():
+            a = conn.execute("SELECT * FROM immich_assets WHERE who = %s AND asset = %s AND known IS NOT NULL FOR UPDATE", (r["who"], r["asset"])).fetchone()
+            ids = _all_files(conn, [a["item_id"]]) if a else []
+            its = {i["id"]: i for i in conn.execute(f"""SELECT id, path, mtime, meta, photo_set, status, tags, summary, by_hand, {_camera_sql()} AS camera, star_rating(meta) AS stars
+                                                        FROM items WHERE id = ANY(%s) AND {MEDIA} ORDER BY id FOR NO KEY UPDATE""", (ids,)).fetchall()}
+            i = its.get(a["item_id"]) if a else None
+            left = {k: v for k, v in a["known"].items() if k == "tags"} if a and i and i["status"] not in ("done", "error") else {}
+            if a and i and (a["brought"] or accounts.seen(conn, [i["id"]]) and accounts.may("organize", i["path"])):
+                _lay(conn, a, i, [x for x in its.values() if a["brought"] or accounts.may("organize", x["path"])], tags=not left)
+            conn.execute("UPDATE immich_assets SET known = %s WHERE who = %s AND asset = %s", (json.dumps(left) if left else None, r["who"], r["asset"]))
+    _orphans(conn, rows, "known")
+    return len(rows)
+
+
+def _orphans(conn, rows: list[dict[str, Any]], col: str) -> None:
+    """Those of an account that's turned off: nobody is there to lay it for, and the others are to get their turn."""
+    for who in {r["who"] for r in rows}:
+        if not accounts.by_key(conn, who):
+            conn.execute(f"UPDATE immich_assets SET {col} = NULL WHERE who = %s AND {col} IS NOT NULL", (who,))
+
+
+def _lay(conn, a: dict[str, Any], i: dict[str, Any], parts: list[dict[str, Any]], tags: bool) -> None:
+    known, meta, had = a["known"], i["meta"] or {}, (i["photo_set"] or {}).get("set", {})
+    put: dict[str, Any] = {}
+    if "taken" in known and "taken" not in had:
+        now = datetime.fromisoformat(i["camera"]) if i["camera"] else i["mtime"].astimezone().replace(tzinfo=None) if i["mtime"] else None
+        if now is None or abs((datetime.fromisoformat(known["taken"]) - now).total_seconds()) >= (1 if i["camera"] else 60):
+            put["taken"] = known["taken"]
+    if "place" in known and "place" not in had:
+        try:
+            far = max(abs(float(meta[k]) - known["place"][w]) for k, w in zip(photo_details.PLACE, ("lat", "lon")))
+        except (KeyError, TypeError, ValueError):
+            far = 1.0
+        if far > 0.0005:                        # some fifty metres: less is only how it was rounded
+            put["place"] = known["place"]
+    if "rating" in known and "rating" not in had and known["rating"] != i["stars"]:
+        put["rating"] = known["rating"]
+    if put:
+        photo_details._save(conn, [(p, {**(p["photo_set"] or {}).get("set", {}), **put}) for p in parts])
+    text = known.get("text")
+    if text and "summary" not in i["by_hand"] and (a["brought"] or not i["summary"]) and not any(text == str(v).strip() for v in meta.values()):
+        conn.execute("UPDATE items SET summary = %s, by_hand = array_append(by_hand, 'summary'), updated_at = now() WHERE id = %s", (text, i["id"]))
+    if tags and known.get("tags") and (a["brought"] or not i["tags"]):
+        conn.execute("UPDATE items SET tags = ARRAY(SELECT DISTINCT t FROM unnest(coalesce(tags, '{}') || %s::text[]) t ORDER BY t), updated_at = now() WHERE id = %s", (known["tags"], i["id"]))
+
+
+def lay_names(conn, n: int = 100) -> int:
+    """The worker's: names the faces that Nasby found itself where Immich has somebody. Nobody that was named here is called otherwise, and no face that
+    somebody saw to is touched. One that Nasby doesn't find has no name either: it couldn't tell it from others."""
+    if not config.FACES or not faces.available():
+        return 0
+    rows = conn.execute("""SELECT a.who, a.asset FROM immich_assets a JOIN items i ON i.id = a.item_id
+                           WHERE a.faces IS NOT NULL AND i.faces_checked ORDER BY a.item_id LIMIT %s""", (n,)).fetchall()
+    if not rows:
+        _gone(conn, "faces")
+    for r in _theirs(conn, rows):
+        with conn.transaction():
+            a = conn.execute("SELECT * FROM immich_assets WHERE who = %s AND asset = %s AND faces IS NOT NULL FOR UPDATE", (r["who"], r["asset"])).fetchone()
+            i = a and conn.execute("SELECT id, path FROM items WHERE id = %s FOR NO KEY UPDATE", (a["item_id"],)).fetchone()          # as for a face marked by hand
+            if i and (a["brought"] or accounts.may("organize", i["path"])) and accounts.seen(conn, [i["id"]]):
+                _name_them(conn, a, i["id"])
+            conn.execute("UPDATE immich_assets SET faces = NULL WHERE who = %s AND asset = %s", (r["who"], r["asset"]))
+    _orphans(conn, rows, "faces")
+    return len(rows)
+
+
+def _name_them(conn, a: dict[str, Any], item_id: int) -> None:
+    there = conn.execute("""SELECT f.id, f.box, f.person_id, f.manual OR f.by_hand OR f.rejected AS seen_to, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
+                            WHERE f.item_id = %s""", (item_id,)).fetchall()
+    pairs = sorted(((-faces._overlap(w["box"], f["box"]), k, f["id"]) for k, w in enumerate(a["faces"]) for f in there if faces._same_spot(w["box"], f["box"])))
+    used: set[int] = set()
+    done: set[int] = set()
+    for _, k, fid in pairs:                     # the closest first, and each but once
+        if k in done or fid in used:
+            continue
+        done.add(k)
+        used.add(fid)
+        w, f = a["faces"][k], next(x for x in there if x["id"] == fid)
+        if f["seen_to"]:
+            continue
+        m = conn.execute("""SELECT p.id, p.name, m.made FROM immich_people m JOIN people p ON p.id = m.person_id AND p.name IS NOT NULL WHERE m.who = %s AND m.person = %s""",
+                         (a["who"], w["person"])).fetchone()
+        now = conn.execute("SELECT p.name, EXISTS (SELECT 1 FROM immich_people m WHERE m.person_id = p.id AND m.made) AS made FROM people p WHERE p.id = %s", (f["person_id"],)).fetchone()
+        if now and now["name"] and not now["made"]:
+            continue                            # somebody named them here
+        made = bool(m and m["made"])
+        pid = m["id"] if m else None
+        if pid is None and (who := faces._called(conn, w["name"])):
+            pid = who["id"]
+        if pid is None:
+            made = True
+            if now and not now["name"]:         # the group that Nasby had put it in gets the name
+                pid = f["person_id"]
+                conn.execute("UPDATE people SET name = %s WHERE id = %s", (w["name"], pid))
+            else:
+                pid = conn.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (w["name"],)).fetchone()["id"]
+            if w["hidden"]:
+                conn.execute("UPDATE people SET hidden = true WHERE id = %s", (pid,))
+        if not m:
+            conn.execute("""INSERT INTO immich_people (who, person, person_id, made) VALUES (%s, %s, %s, %s)
+                            ON CONFLICT (who, person) DO UPDATE SET person_id = excluded.person_id, made = excluded.made""", (a["who"], w["person"], pid, made))
+            with contextlib.suppress(HTTPException):
+                if born := faces._birthday(w["born"]):
+                    conn.execute("UPDATE people SET birthday = %s WHERE id = %s AND birthday IS NULL", (born, pid))
+        if pid != f["person_id"]:
+            conn.execute("UPDATE faces SET person_id = %s WHERE id = %s", (pid, fid))
+        faces._confirmed(conn, pid)
+    conn.execute(f"DELETE FROM people p WHERE p.name IS NULL AND {faces.NOBODYS}")
+
+
 def _many(n: int) -> str:
     return f"{n:,} photo or video" if n == 1 else f"{n:,} photos and videos"
 
@@ -944,7 +1188,7 @@ def _ending(st: dict[str, Any]) -> str:
     if n["gone"]:
         out.append(f"{_many(n['gone'])} that came before {'was' if n['gone'] == 1 else 'were'} deleted here since, and {'wasn\'t' if n['gone'] == 1 else 'weren\'t'} brought again")
     if st["problem_total"]:
-        out.append(f"{_many(st['problem_total'])} didn't come, or not all of {'it' if st['problem_total'] == 1 else 'them'}: run it again to try those once more")
+        out.append(f"{st['problem_total']:,} didn't come, or not all of it: run it again to try once more")
     return ". ".join([*out, "Nothing in Immich was changed"])
 
 
@@ -999,7 +1243,7 @@ def _save(conn, st: dict[str, Any]) -> None:
 
 def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str) -> dict[str, Any]:
     return {"state": state, "by": kept["by"], "who": kept["who"], "name": name, "into": into, "url": kept["url"], "message": message, "reason": None,
-            "done": 0, "total": 0, "bytes": 0, "copied": 0, "found": 0, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
+            "done": 0, "total": 0, "bytes": 0, "copied": 0, "found": 0, "laid": {"favorites": 0, "archived": 0, "albums": 0}, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
 
 
 def settle(conn) -> dict[str, Any] | None:
@@ -1095,7 +1339,7 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
             im = Immich(kept["url"], key, _stop.is_set)
             if not count:
                 _cut_off(c)
-            here = _count(c, im, st, kept["who"], turn, into, say)
+            here, mine = _count(c, im, st, kept["who"], turn, into, say)
             n = st["counts"]
             if count:
                 st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. {n['new']:,} would come, and "
@@ -1105,7 +1349,9 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
                     raise Halt("folder", f"{into} is in Immich's own storage, which goes when Immich does. Pick another folder")
                 if n["need"] + SPARE > n["free"]:
                     raise Halt("full", f"It needs {n['need'] / 1e9:.1f} GB and the NAS has {n['free'] / 1e9:.1f} GB free, of which 1 GB is to stay so. Nothing was copied")
-                Copy(c, im, st, here, into).all(kept, turn, say)
+                job = Copy(c, im, st, here, into)
+                job.all(kept, turn, say)
+                job.albums(mine, say)
                 st.update(state="done", message=_ending(st))
                 if not st["problem_total"]:             # it has done what it was given for
                     _forget()
@@ -1115,7 +1361,7 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
         st.update(state="failed" if count else "stopped", reason="folder", message=str(e.detail))
     except Exception as e:
         log.exception("the import from Immich ended: %s", type(e).__name__)
-        st.update(state="failed", reason="nasby", message="Something went wrong in Nasby, and its log says what. What came stays")
+        st.update(state="failed" if count else "stopped", reason="nasby", message="Something went wrong in Nasby, and its log says what. What came stays")
     _save(c, st)
 
 
@@ -1217,7 +1463,10 @@ def get_immich():
         else:
             kept = _kept()
             ready = bool(kept and kept["by"] == me())
-            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(ready and kept and kept["key"]), "can_go_on": st["state"] == "stopped" and ready and st["reason"] != "refused"}
+            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(ready and kept and kept["key"]), "can_go_on": st["state"] == "stopped" and ready and (st["reason"] != "refused" or bool(st["missing"])),
+                     **c.execute("""SELECT count(*) FILTER (WHERE known IS NOT NULL) AS waiting_details, count(*) FILTER (WHERE faces IS NOT NULL) AS waiting_faces
+                                    FROM immich_assets WHERE who = %s AND (known IS NOT NULL OR faces IS NOT NULL)""", (st["who"],)).fetchone(),
+                     "faces_off": not config.FACES or not faces.available()}
         return {"connected": config.IMMICH_URL if owner and config.IMMICH_URL and config.IMMICH_API_KEY else None,
                 "accounts": [{"who": "owner" if u["role"] == "owner" else f"user:{u['id']}", "name": _name(c, u), "into": _usual(u)} for u in whose],
                 "busy": importer._lock.locked(), "status": locked.unsaid(c, shown)}

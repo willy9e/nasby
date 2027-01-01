@@ -1240,7 +1240,7 @@ def delete_account(uid: int, request: Request):
     with db.connect() as c:
         not_an_admin((c.execute("SELECT level FROM users WHERE id = %s", (uid,)).fetchone() or {}).get("level"))
         r = c.execute("DELETE FROM users WHERE id = %s RETURNING name", (uid,)).fetchone()
-        for t in ("photo_marks", "immich_assets"):
+        for t in ("photo_marks", "immich_assets", "immich_albums", "immich_people"):
             c.execute(f"DELETE FROM {t} WHERE who = %s", (f"user:{uid}",))
         for t in ("shares", "upload_links") if r else ():      # they end with it
             c.execute(f"UPDATE {t} SET revoked_at = now() WHERE created_by = %s AND revoked_at IS NULL", (r["name"],))

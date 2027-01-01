@@ -1121,6 +1121,12 @@ class ImmichProblem(TypedDict):
     why: str
 
 
+class ImmichLaid(TypedDict):
+    favorites: int             # marked by this run
+    archived: int
+    albums: int                # made by this run. It adds to those that are there without a word
+
+
 class ImmichStatus(TypedDict):
     state: Literal["counting", "counted", "running", "stopped", "done", "failed"]
     reason: str | None         # stopped or failed: you, restart, away, refused, immich, full, drive, folder, account, nasby
@@ -1134,6 +1140,10 @@ class ImmichStatus(TypedDict):
     bytes: int                 # copied so far
     copied: int                # photos and videos that came
     found: int                 # that were on the NAS already
+    laid: ImmichLaid
+    waiting_details: int       # photos whose date, place, stars, tags or description are laid once Nasby has read them
+    waiting_faces: int         # whose people get their names once Nasby has looked for faces in them
+    faces_off: bool            # which it doesn't do now: it's turned off, or not there
     counts: ImmichCounts | None
     left_out: list[ImmichLeft]
     missing: list[ImmichMissing]
