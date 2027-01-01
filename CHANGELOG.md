@@ -7,6 +7,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### New
 - The iPhone, iPad and Mac apps have the web's menu: hold a file or folder (right-click on the Mac) for the same list in the same order everywhere, with Move to Trash last, and choosing several files shows the same bar on every page.
+- Mac app: the account button opens the web's menu (Settings, Your account, Appearance, Sign out) and is always the last thing in the top bar, with the search field beside it on every page. Open, Quick Look, Rename… and Move to Trash in the menu bar work wherever one file is chosen or open, not only in Browse. The extra Videos row is gone: Photos has the Photos and Videos switch instead.
 
 ## 0.55.1 - 2027-01-01
 
