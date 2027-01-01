@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+- The iPhone, iPad and Mac apps have the web's menu: hold a file or folder (right-click on the Mac) for the same list in the same order everywhere, with Move to Trash last, and choosing several files shows the same bar on every page.
+
 ## 0.54.0 - 2027-01-01
 
 ### New
