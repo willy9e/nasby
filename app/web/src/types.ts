@@ -26,7 +26,7 @@ export interface Config {
   media_tabs?: string;
   music_menu?: boolean;
   library_menu?: boolean;
-  pictures?: boolean;
+  pictures?: boolean; places?: boolean;
   move_waiting?: boolean;
   hold?: boolean;
   thumb_exts?: string[];

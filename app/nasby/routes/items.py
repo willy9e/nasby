@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import accounts, config, db, delivery, intake, mail, organize, prefs, reading, sensitive, shipping, storage, thumbs
+from .. import accounts, config, db, delivery, intake, mail, organize, places, prefs, reading, sensitive, shipping, storage, thumbs
 from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, _one_photo, _parts, conn
 
 router = APIRouter()
@@ -42,6 +42,7 @@ def item(item_id: int):
             f"SELECT id, to_path FROM suggestions WHERE item_id=%s AND status='pending'{sc}",
             (item_id, *sp)).fetchone()
         _live_pairs(c, [row], edits=True)
+        places.put(c, [row])
         row["parts"] = _parts(c, row)
         # The file as it is now counts as one, also when that one isn't kept (not yet, or it isn't a document: the binder's
         # page). The web app lists them from two on.

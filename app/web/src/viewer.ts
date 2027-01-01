@@ -340,8 +340,9 @@ function make(v: Viewing, asked: Set<string>) {
     const size = [ph?.dims ?? (w && h ? `${w} × ${h}` : ""), it?.size != null ? fmtBytes(it.size) : ph?.bytes ? fmtBytes(ph.bytes) : ""].filter(Boolean).join(" · ");
     const path = it?.path ?? "", folder = path ? dirOf(path) : "";
     const toMap = mayOpen("map") ? `<a href="#/map">Show on the map</a>` : "";
+    const where = s.place || it?.place || "";      // opened from a list that doesn't say it: the file's details do
     return `${about ? `<p class="vwabout">${esc(about)}</p>` : ""}${faces ? `<div class="vwwho" aria-label="People">${faces}</div>` : ""}
-      ${fact("cal", esc(date), esc(time))}${fact("map", esc(s.place || at), s.place || at ? toMap : "")}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
+      ${fact("cal", esc(date), esc(time))}${fact("map", esc(where || at), where || at ? toMap : "")}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
       ${fact("photo", esc(it?.name ?? s.name), [esc(size), it ? partsHTML(it) : ""].filter(Boolean).join("<br>"))}
       ${path ? fact("folder", esc(folder || "Top folder"), mayOpen("browse") ? `<a href="#/browse/${folder.split("/").map(encodeURIComponent).join("/")}">Show in Browse</a>` : "") : ""}
       ${s.album || nasPath(s) ? fact("album", s.album ? `<a href="#/albums/${s.album.id}">${esc(s.album.name)}</a>` : "Albums", nasPath(s) ? `<button class="vwlink" data-v="album">Add to album</button>` : "") : ""}

@@ -79,10 +79,11 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/library(/(movies|shows|books|audiobooks)/(list|one)|/cover/\d+|/(epub|comic)/\d+(/.+)?)?", _ALL),
     ("GET", r"/api/play/(\d+(/subs/\w+)?|s/.+)", _ALL),
     ("GET", r"/api/pictures/search", _ALL),
+    ("GET", r"/api/places(/towns|/at)?", _ALL),
     ("GET", r"/api/capture/page/[^/]+", _ALL),           # the paper just photographed, by a number nobody can guess
     ("GET", r"/api/docedit/(status|config/\d+)", _ALL),
     # looking at what works on files from everywhere
-    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|intake|addons|changes|photos|photos/timeline(/months)?|photos/nas(/months)?|pictures)", _FULL),
+    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|intake|addons|changes|photos|photos/timeline(/months)?|photos/nas(/months)?|pictures|places/setup)", _FULL),
     ("GET", r"/api/(duplicates|duplicates/folders|similar|moves|suggestions|suggestions/groups|suggestions/history|rules|locked-pdfs|saved|review/views|storage/forecast)", _FULL),
     ("GET", r"/api/suggestions/\d+/rule", _FULL),
     ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
@@ -144,7 +145,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(accounts(/\d+/signout)?|addons/[^/]+|analytics/scan|apps/(refresh|[^/]+/(logs|restart))|automations(/test|/\d+/existing)?)", _ADMIN),
     ("POST", r"/api/(backups/(run|verify)|changes/hold|cleanup/trash|cloud(/sync|/[^/]+/test)?|config-backup/export|connections/rotate|conversions/\d+/restore)", _ADMIN),
     ("POST", r"/api/(database/compact|drives/(check|[^/]+/test)|import(/cancel)?|integrity/\d+/(accept|restore)|items/\d+/(searchable|vision)|mail/check)", _ADMIN),
-    ("POST", r"/api/(meaning/setup|music/organize|notify/test|offsite/(send|files/run)|pictures/(chip|setup)|reprocess|rules(/test|/\d+/apply)?|scan|searchable/all)", _ADMIN),
+    ("POST", r"/api/(meaning/setup|music/organize|notify/test|offsite/(send|files/run)|pictures/(chip|setup)|places/setup|reprocess|rules(/test|/\d+/apply)?|scan|searchable/all)", _ADMIN),
     ("POST", r"/api/(selfcheck/[^/]+|setup/(detect|test)|storage/(drives|refresh)|suggestions/\d+/rule|transcribe/test|trash/delete)", _ADMIN),
     ("POST", r"/api/(updates/(apply|check|restart|system)|weekly/send)", _ADMIN),
     # the owner alone

@@ -17,8 +17,8 @@ export async function viewPhotos(params: Params, rest?: string) {
   // Favorites and the archive are of the NAS's photos: an address that asks for them where there are none is Photos
   const marking = nas && canMark(), archive = marking && rest === "archive";
   const q = archive ? "" : params.q || "", favorites = marking && !archive && !q && params.kind === "favorites";
-  // Until search by what's in a picture is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
-  if (!nas || S.cfg.pictures) photoBox(true, q);
+  // Until search by what's in a picture or by place is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
+  if (!nas || S.cfg.pictures || S.cfg.places) photoBox(true, q);
   await showTimeline({ nas, kind, q, favorites, archive, ready: () => { if (nas && !archive && runsIt()) void pictureNote(); } });
 }
 

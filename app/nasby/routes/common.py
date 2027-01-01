@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import accounts, config, db, organize, spell
+from .. import accounts, config, db, organize, places, spell
 
 log = logging.getLogger("nasby.api")
 
@@ -169,6 +169,14 @@ def _dated(since: datetime | None, to: datetime | None) -> tuple[str, list[Any]]
             [day.replace(tzinfo=None).isoformat() for _, day in ends] + [day.isoformat() for _, day in ends])
 
 
+def _by_words(q):
+    """SQL for the files that what was typed finds: in what they say, in their details, in their name, or by where they were taken."""
+    ids = places.taken_in([q])
+    at = " OR id = ANY(%s::bigint[])" if ids else ""            # nothing said of places: a search that names none runs as it did
+    return (f"(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s{at})",
+            [q, q, _like_within(q), *([ids] if ids else [])])
+
+
 def build_where(f, skip=()):
     """Filters -> (sql, params). `skip` leaves out one facet's own filter."""
     sql, params = [], []
@@ -214,9 +222,12 @@ def build_where(f, skip=()):
         params.append([int(x) for x in _csv(f["person"]) if x.isdecimal()])          # not isdigit(): to that a ² is a digit, and int() can't read it
     if f.get("sensitive") == "only":
         sql.append("sensitive")
+    if f.get("place") and "place" not in skip:          # where photos were taken (places.py)
+        sql.append("id = ANY(%s::bigint[])")
+        params.append(places.taken_in(f["place"] if isinstance(f["place"], list) else _csv(f["place"], names=True)))
     if f.get("q") and f.get("_kw_filter"):
-        sql.append("(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s)")
-        params += [f["q"], f["q"], _like_within(f["q"])]
+        words, wp = _by_words(f["q"])
+        sql.append(words); params += wp
     sc, sp = accounts.scope_sql()          # an account limited to some folders sees only those
     from .. import sensitive
     return ("".join(" AND " + s for s in sql)) + sc + sensitive.sql(), params + sp
@@ -240,6 +251,7 @@ def _spellfix(c, q):
     seen, sp = build_where({})
 
     def hit(qq):
+        ids = places.taken_in([qq])
         # Three separate checks, each able to use its own index. (One "… OR … LIMIT 1" made the
         # planner read the whole table when nothing matched.) The name and details checks count
         # instead of stopping at the first: told it may stop at one, the planner guesses a table
@@ -247,8 +259,9 @@ def _spellfix(c, q):
         # very many: that check does stop at the first, but is planned as if it had to find them all.
         return c.execute(f"SELECT EXISTS (WITH m AS MATERIALIZED (SELECT 1 FROM items WHERE tsv @@ websearch_to_tsquery('english', %s){seen}) SELECT 1 FROM m) "
                          f"OR (SELECT count(*) > 0 FROM items WHERE name ILIKE %s{seen}) "
-                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) AS hit",
-                         (qq, *sp, _like_within(qq), *sp, qq, *sp)).fetchone()["hit"]
+                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) "
+                         f"OR (SELECT count(*) > 0 FROM items WHERE id = ANY(%s::bigint[]){seen}) AS hit",
+                         (qq, *sp, _like_within(qq), *sp, qq, *sp, ids, *sp)).fetchone()["hit"]
     if hit(q):
         return None
     try:

@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Photos that carry a position show their town and country, and search finds them by town, region or country ("Lisbon"). Turn on Place names in Settings → AI → Smart features: the names are downloaded once, and no position ever leaves the NAS.
+
 ## 0.51.0 - 2026-12-31
 
 ### New

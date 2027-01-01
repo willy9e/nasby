@@ -61,6 +61,7 @@ from . import (
     phone,
     photo_backup,
     pictures,
+    places,
     player,
     prefs,
     public,
@@ -105,6 +106,7 @@ async def lifespan(app):
         tasks.OFTEN.append(storage.pass_on)      # the worker wants to know which disks are in the drives' places
         tasks.RESTS.append(addons.catch_up)      # an add-on that couldn't be fetched at start: again, until it's here
         tasks.RESTS.append(pictures.chip_model)  # the graphics chip's model, when the chip is on and it isn't here
+        tasks.RESTS.append(places.rest)          # the list of towns, once nobody's looking one up
         files.start()                        # empty the Trash of old things
         accounts.ensure_homes()              # a private folder for each account
         storage.start()                      # empty folders where a removed drive was mounted
@@ -168,7 +170,7 @@ app.include_router(albums.router)
 app.include_router(marks.router)
 app.include_router(photo_backup.router)
 app.include_router(tasks.router)
-for _m in (selfcheck, diagnostics, compact, pictures, meaning, uploads, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
+for _m in (selfcheck, diagnostics, compact, pictures, places, meaning, uploads, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
     app.include_router(_m.router)
 addons.attach(app)          # add-ons' routes join as they're loaded
 
@@ -252,9 +254,9 @@ def _mind_reader() -> None:
 # What a page sends by itself while you watch or listen: no reason for the background loops to look again
 NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push")
 # What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
-# photo search has got (the last three) would hold off the very work it's watching.
+# photo search has got, or place names (the last four) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",
-         "/api/meaning", "/api/pictures", "/api/pictures/chip")
+         "/api/meaning", "/api/pictures", "/api/pictures/chip", "/api/places/setup")
 # The same for the pages that ask again by themselves for as long as they're open: Status as often as you've set it (the
 # iPhone app's asks for the checks and for updates too), Remote access, and while something is under way Import, Move in,
 # Analytics, off-site copies, Apps, Updates, AI, System check (it compacts the database) and a document whose editor is

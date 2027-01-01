@@ -83,6 +83,7 @@ class _ItemFields(TypedDict, total=False):
     edit_v: int | None              # and how new its picture is, for the picture's address
     edit_live_id: int | None        # and of the edit's own video half, which plays then in place of live_id
     parts: list[PhotoPart]          # in a file's details: what else belongs to this photo
+    place: str | None               # where a photo was taken, "Lisbon, Portugal" (places.py)
     favorite: bool                  # in an album: of the account that's looking, for what it can open itself
     archived: bool                  # the same
     status: str
@@ -1046,6 +1047,7 @@ class NasPhoto(TypedDict):
     taken: str | None
     ratio: float | None             # width ÷ height, as it's shown
     length: str | None              # of a video: "0:34"
+    place: str | None               # where it was taken, "Lisbon, Portugal" (places.py)
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
     edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
     edit_v: NotRequired[int]        # and how new its picture is, for the picture's address
@@ -1814,6 +1816,36 @@ class PictureState(TypedDict):
     bytes: int
 
 
+class Place(TypedDict):
+    """A town that photos and videos were taken in (places.listing)."""
+    town: str
+    region: str | None
+    country: str | None
+    n: int                              # photos and videos; a photo's clip, RAW and edit count with it
+    lat: float | None                   # the town's own
+    lon: float | None
+    name: str                           # "Lisbon, Portugal"
+    value: str                          # what search's `place` takes: the region too, as towns can share a name
+
+
+class Town(TypedDict):
+    name: str
+    region: str | None
+    country: str | None
+    lat: float
+    lon: float
+
+
+class Towns(TypedDict):
+    ready: bool                         # false: the list of towns isn't on this NAS
+    towns: list[Town]
+
+
+class PlaceAt(TypedDict):
+    ready: bool
+    name: str | None                    # "Lisbon, Portugal"
+
+
 class ChipTest(TypedDict):
     """The graphics chip measured against the processor on 8 photos' worth (pictures.chip_test, as the worker kept
     it), or, while the model the chip uses is still being downloaded, only that it's waited for."""
@@ -1846,6 +1878,7 @@ class PictureHit(TypedDict):
     ext: str | None
     sensitive: bool | None
     score: float
+    place: str | None               # where it was taken (places.py)
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half
     edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
     edit_v: NotRequired[int]        # and how new its picture is, for the picture's address
@@ -2194,6 +2227,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,
     ("GET", "/api/pictures/search"): PictureHits,
+    ("GET", "/api/places"): list[Place],
+    ("GET", "/api/places/towns"): Towns,
+    ("GET", "/api/places/at"): PlaceAt,
+    ("GET", "/api/places/setup"): PictureState,
     ("GET", "/api/upload-links"): list[UploadLink],
     ("GET", "/api/phone"): Phones,
     ("GET", "/api/automations"): list[Automation],
