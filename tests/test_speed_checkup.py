@@ -88,7 +88,7 @@ def test_the_checks_that_find_nothing_read_their_own_small_index(cl, monkeypatch
     from nasby import db, expiry, similar, tidy
     db.init()                   # as an update does, over a database that has them already
     _rows("""INSERT INTO items (path, name, ext, status, phash, tidy_checked, expiry_checked, text_content, doc_type)
-             SELECT 'Speed/' || g || e, g || e, e, 'done', CASE WHEN e = '.jpg' THEN g END, e <> '.zip', true, 'words', 'bill'
+             SELECT 'Speed/' || g || e, g || e, e, 'done', CASE WHEN e = '.jpg' THEN g END, e <> '.zip', true, 'words', CASE WHEN e = '.pdf' THEN 'bill' END
              FROM generate_series(1, 3000) g, unnest(ARRAY['.jpg', '.pdf', '.zip', '.arw']) e""")
     _rows("INSERT INTO state (key, value) VALUES ('expiry_after_reading', '1'), ('similar_follows_edits', '1') ON CONFLICT (key) DO UPDATE SET value = '1'")
     _rows("VACUUM ANALYZE items")
@@ -404,3 +404,24 @@ def test_another_drive_under_the_same_name_gets_a_real_look(nas):
     (nas.st / "sda.asleep").write_text("")
     assert "-n" not in nas.round()["/dev/sda"].split()
     assert "-n standby,3" in nas.round()["/dev/sda"]
+
+
+def test_a_new_file_that_is_no_part_of_a_photo_asks_nothing_about_marked_photos(cl, monkeypatch):
+    """An unpacked archive lists thousands of files one by one: asked for each of them, it took several times as long."""
+    from nasby import config, db, scanner
+    from nasby.routes import common
+    asked = []
+    whole = common._belong
+    monkeypatch.setattr(common, "_belong", lambda *a: asked.append(1) or whole(*a))
+    os.makedirs(os.path.join(config.DATA_ROOT, "Speed"), exist_ok=True)
+    for name in ("a.txt", "b.jpg", "c.dng"):
+        open(os.path.join(config.DATA_ROOT, "Speed", name), "wb").write(b"x")
+    with db.connect() as c:
+        for name in ("a.txt", "b.jpg", "c.dng"):            # nothing is marked: not even for the RAW
+            assert scanner.index_one(c, f"Speed/{name}")
+        assert not asked
+        c.execute("UPDATE items SET sensitive = true WHERE path = 'Speed/b.jpg'")
+        scanner.index_one(c, "Speed/a.txt")
+        assert not asked
+        scanner.index_one(c, "Speed/c.dng")
+        assert asked
