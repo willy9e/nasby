@@ -1514,4 +1514,4 @@ html.viewing{overflow:hidden}
 .impacts{margin-top:18px}.impsafe{margin:0 4px}
 .sfbar.wait i{width:30%;animation:impwait 1.6s ease-in-out infinite alternate}@keyframes impwait{to{margin-left:70%}}
 @media (prefers-reduced-motion:reduce){.sfbar.wait i{animation:none}}
-@media (pointer:coarse){.imp input:not([type=checkbox]),.imp summary{min-height:44px}.imp summary{line-height:44px}}
+@media (pointer:coarse){.imp input:not([type=checkbox]),.imp summary,.imp .impln label{min-height:44px}.imp summary{line-height:44px}}
