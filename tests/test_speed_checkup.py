@@ -226,3 +226,70 @@ def test_search_leaves_the_connection_as_it_was(cl):
         with c.transaction():
             search._by_index(c, "a b")
             assert c.execute("SHOW enable_seqscan").fetchone()["enable_seqscan"] == was
+
+
+# ---------------------------------------------------------------- Similar photos
+def _burst(folder, look, **cols):
+    """Two takes of one shot."""
+    return [_file(f"Speed/{folder}/shot {n}.jpg", phash=look + n * 16, sharp=2.0 - n, px=1000, mtime=f"2025-05-01T10:00:0{n}+00:00", **cols) for n in (0, 1)]
+
+
+def _shown(who):
+    return sorted(sorted(p["id"] for p in g["photos"]) for g in who.get("/api/similar").json()["groups"])
+
+
+def test_similar_photos_are_kept_and_right_at_once(cl, monkeypatch):
+    from nasby import similar
+    monkeypatch.setenv("NASBY_MEMO", "1")          # answers are kept, as on a NAS
+    _account(cl, "Kim")
+    _account(cl, "Lee")
+    home, kim = _burst("Home", 0x0F0F0F0F0F0F0F0F), _burst("Kim", 0x3333333333333333)
+    lee, vault = _burst("Lee", 0x0123456789ABCDEF), _burst("Vault", 0x5555555555555555)
+    for who, ids in (("Kim", kim), ("Lee", lee)):           # into their private folders
+        os.makedirs(os.path.join(os.environ["DATA_ROOT"], "Users", who), exist_ok=True)
+        for n, i in enumerate(ids):
+            was = os.path.join(os.environ["DATA_ROOT"], f"Speed/{who}/shot {n}.jpg")
+            os.replace(was, os.path.join(os.environ["DATA_ROOT"], f"Users/{who}/shot {n}.jpg"))
+            _rows("UPDATE items SET path = %s WHERE id = %s", f"Users/{who}/shot {n}.jpg", i)
+    grouped = []
+    real = similar.groups
+    monkeypatch.setattr(similar, "groups", lambda *a, **k: grouped.append(1) or real(*a, **k))
+    every = sorted([home, kim, lee, vault])
+    kims, lees = _signin("Kim"), _signin("Lee")
+    assert _shown(cl) == every and _shown(kims) == sorted([home, kim, vault]) and _shown(lees) == sorted([home, lee, vault])
+    n = len(grouped)
+    assert _shown(cl) == every and _shown(kims) == sorted([home, kim, vault]) and len(grouped) == n            # kept
+    one = cl.get("/api/similar?limit=1").json()
+    assert (one["total"], len(one["groups"]), len(grouped)) == (4, 1, n)
+    # marked sensitive, for an account that hides those
+    assert cl.put("/api/prefs", json={"photos.sensitive": "hide"}).status_code == 200
+    assert _shown(cl) == every
+    assert cl.post(f"/api/items/{home[1]}/sensitive", json={"on": True}).status_code == 200
+    assert _shown(cl) == sorted([kim, lee, vault])
+    assert cl.put("/api/prefs", json={"photos.sensitive": "show"}).status_code == 200
+    assert _shown(cl) == every
+    # the options
+    assert cl.put("/api/prefs", json={"dupes.exclude": ["Speed/Home"]}).status_code == 200
+    assert _shown(cl) == sorted([kim, lee, vault]) and _shown(kims) == sorted([home, kim, vault])
+    assert cl.put("/api/prefs", json={"dupes.exclude": []}).status_code == 200
+    assert _shown(cl) == every
+    # what the bit-rot check found, which changes no file
+    _rows("INSERT INTO integrity_issues (item_id, path, expected, found) VALUES (%s, 'x', 'a', 'b')", home[0])
+    assert _shown(cl) == sorted([kim, lee, vault])
+    _rows("UPDATE integrity_issues SET resolved = 'sound'")
+    assert _shown(cl) == every
+    # a folder that's locked
+    assert cl.post("/api/locked", json={"path": "Speed/Vault"}).status_code == 200
+    assert _shown(cl) == sorted([home, kim, lee]) and _shown(lees) == sorted([home, lee])
+    # one kept and the other gone
+    got = cl.post("/api/similar/keep", json={"keep": home[0], "remove": [home[1]]}).json()
+    assert got.get("trashed") == 1, got
+    assert _shown(cl) == sorted([kim, lee]) and _shown(lees) == [lee]
+    # moved out of somebody's sight
+    got = cl.post("/api/fs/move", json={"item_ids": [lee[1]], "to": "Users/Kim"}).json()
+    assert got.get("moved") == 1, got
+    assert _shown(cl) == sorted([kim, lee]) and _shown(lees) == []
+    # trashed elsewhere
+    got = cl.post("/api/fs/trash", json={"item_ids": [kim[1]]}).json()
+    assert got.get("trashed") == 1, got
+    assert _shown(cl) == [lee] and _shown(kims) == []

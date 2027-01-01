@@ -14,7 +14,7 @@ from typing import Any, Collection, Sequence
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from . import accounts, activity, config, db, files, organize, tasks
+from . import accounts, activity, config, db, files, memo, organize, tasks
 from .routes.common import _camera_sql, _id, _ids, _live_halves, _live_pairs
 
 router = APIRouter()
@@ -176,12 +176,24 @@ def score(p):
     return math.log1p(max(p["sharp"] or 0, 0)) + 0.35 * math.log1p((p["px"] or 0) / 1e6)
 
 
+def _kept_groups(c, strict: str, exclude: Sequence[str]):
+    """groups() for the page (as many as it can ask for), kept until files change (memo.py): grouping tens of thousands of
+    photos took most of a second on every visit. Each account has its own, by what it may see and hides, and by its
+    options; what the bit-rot check found or settled changes no file, so that's in the key too."""
+    u, hide = accounts.current(), _hide()
+    sc, sp = accounts.scope_sql()
+    bad = c.execute("SELECT count(*) AS n, coalesce(max(id), 0) AS last FROM integrity_issues WHERE resolved IS NULL").fetchone()
+    key = ("similar", u["id"], u["role"], sc, tuple(map(str, sp)), hide, strict, tuple(exclude), bad["n"], bad["last"])
+    return memo.get(c, key, lambda: groups(c, 500, strict, exclude))
+
+
 @router.get("/api/similar")
 def similar(limit: int = Query(60, ge=1, le=500)):
     from . import prefs
     with db.connect() as c:
         p = prefs.effective(c)
-        g, total = groups(c, limit, p["dupes.strict"], p["dupes.exclude"])
+        found, total = _kept_groups(c, p["dupes.strict"], p["dupes.exclude"])
+        g = [{**x, "photos": [dict(ph) for ph in x["photos"]]} for x in found[:limit]]       # copies: _live_pairs writes into them
         own, op = accounts.scope_items()
         from . import scanner
         left = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE kind = 'image' AND phash IS NULL{scanner.reachable_sql(c)}",        # (as compute_batch)
