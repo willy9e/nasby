@@ -210,6 +210,7 @@ export const ICONS: Record<string, string> = {
   shelf: '<path d="M4 4v16M8 4v16M12 4v16M4 20h17M4 4h8"/><path d="m15.5 5.5 4.5 14"/>',
   bot: '<rect x="4.5" y="8.5" width="15" height="11" rx="3"/><path d="M12 8.5V5M9.5 13v1.5M14.5 13v1.5M2 13v2.5M22 13v2.5"/><circle cx="12" cy="3.8" r="1.2"/>',
   wand: '<path d="m4 20 11-11"/><path d="M15 4v3M19 8h-3M18.5 4.5 17 6M20 12v2M9 3v2"/>',
+  pencil: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17zM14 8l3 3"/>',
   pen: '<path d="M4 20c2-5 4-9 6-9s0 5 2 5 3-3 4-3 1 2 4 2"/><path d="M4 20h16"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
