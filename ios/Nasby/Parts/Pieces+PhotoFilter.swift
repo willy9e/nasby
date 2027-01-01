@@ -39,7 +39,8 @@ struct PhotoFilterSheet: View {
             .navigationTitle("Filter")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large])
+        // Beside a folded Duo's clock half a sheet showed the stars and places, and little else
+        .presentationDetents(Space.shared.isTight ? [.large] : [.medium, .large])
     }
 
     @ViewBuilder private var fields: some View {

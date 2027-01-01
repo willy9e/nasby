@@ -107,6 +107,8 @@ final class FilterTests: XCTestCase {
         XCTAssertEqual(PhotoFilter(rating: 1).inShort, "1+ star")
         XCTAssertEqual(PhotoFilter(camera: "Canon EOS R6 Mark II").inShort, "Canon EOS R6 Ma…")
         XCTAssertEqual(chosen.inShort, "3 filters")
+        XCTAssertEqual(PhotoFilter(place: "x", placeName: "Lisbon, Portugal").inShort(tight: true), "1 filter")
+        XCTAssertEqual(PhotoFilter(rating: 4).inShort(tight: true), "4+ stars")
         XCTAssertEqual(chosen.words, ["4+ stars", "Lisbon, Portugal", "Canon EOS R6"])
         XCTAssertEqual(chosen.without(0).rating, 0)
         XCTAssertEqual(chosen.without(1).place, "")

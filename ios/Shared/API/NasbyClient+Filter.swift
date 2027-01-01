@@ -37,9 +37,14 @@ struct PhotoFilter: Hashable, Sendable {
     }
 
     /// For the one line under a page's name, which has no room for a list.
-    var inShort: String {
+    var inShort: String { inShort(tight: false) }
+
+    /// `tight`: beside a folded Duo's clock a word longer than the month's name pushes the switch under the menu.
+    func inShort(tight: Bool) -> String {
         let words = words
-        guard words.count == 1, let one = words.first else { return words.isEmpty ? "" : "\(words.count) filters" }
+        guard words.count == 1, let one = words.first, !(tight && one.count > 9) else {
+            return words.isEmpty ? "" : "\(words.count) filter\(words.count == 1 ? "" : "s")"
+        }
         return one.count > 16 ? "\(one.prefix(15))…" : one
     }
 

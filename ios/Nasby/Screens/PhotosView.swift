@@ -499,7 +499,7 @@ struct PhotosView: View {
     private var monthName: some View {
         VStack(alignment: .leading, spacing: 0) {
             // What's filtered by stands in the line the count has, in the accent colour, and opens the filter
-            let filtered = canFilter ? filtering.filter.inShort : ""
+            let filtered = canFilter ? filtering.filter.inShort(tight: Space.shared.isTight) : ""
             if isArchive {
                 Text("Archive").font(.headline).foregroundStyle(Theme.ink)
                 if byMonth == true { under(timeline.sections.reduce(0) { $0 + $1.count }, filtered) } else { under(nil, filtered) }
