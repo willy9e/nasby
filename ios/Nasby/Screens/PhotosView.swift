@@ -169,7 +169,8 @@ extension NasbyClient {
         s.favorite = item.favorite
         s.archived = item.archived
         s.file = item
-        s.hasFileDay = true
+        s.taken = item.taken ?? item.mtime
+        s.hasFileDay = item.taken == nil
         return s
     }
 
@@ -357,7 +358,7 @@ struct PhotosView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
-        .shotDesk(deeds, $picks, of: onPage, heard)
+        .shotDesk(deeds, $picks, of: onPage, details: true, heard)
         .navigationTitle(picks.on ? picks.title(kind == "videos" ? "videos" : "photos") : isArchive ? "Archive" : ThisDevice.isMac && kind == "videos" ? "Videos" : "Photos")
         .toolbar {
             if picks.on {
@@ -1024,6 +1025,10 @@ struct PhotosView: View {
         case .archived(let on):
             change(news.ids) { $0.archived = on }
             marked(news.ids, comesBack: on == isArchive)
+        case .edited(let field):
+            // The grid shows no stars. A new date moves pictures about and changes what the months count: they're
+            // read again where the page stands, once no picture is open over it
+            if field != .rating { Task { await renew() } }
         case .gone, .changed, .cover: break
         }
     }
@@ -1291,7 +1296,7 @@ struct PhotoViewer: View {
         .task(id: landing) { await land() }
         .onDisappear { live.rest() }
         .bareSheet(isPresented: $details) {
-            if let shot { PhotoDetails(shot: shot, mode: mode, onMark: onMark, onFile: onFile) }
+            if let shot { PhotoDetails(shot: shot, mode: mode, onMark: onMark, onFile: onFile, onNews: heard) }
         }
         .bareCover(item: $playing) { VideoScreen(what: $0) }
         .bareCover(item: $clip) { AlbumPlayer(file: $0) }
@@ -1335,6 +1340,10 @@ struct PhotoViewer: View {
     }
 
     private func heard(_ news: ShotDeeds.News) {
+        if case .edited(.taken) = news.what, let client = session.client {
+            // The day over the picture may be one that was learned from its file
+            for one in pages where news.ids.contains(one.id) { Task { await live.relearn(one, from: client) } }
+        }
         var news = news
         // Undone: it's among them again, and on the screen
         if case .archived(let on) = news.what, on != leaving, !away.isDisjoint(with: news.ids) {
@@ -1444,10 +1453,17 @@ struct PhotoDetails: View {
     var mode: SensitiveMode
     var onMark: ((Shot, Bool) async -> String?)?
     var onFile: ((Item) -> Void)?
+    /// Told when its date, place or stars were changed here.
+    var onNews: ShotDeeds.Teller?
     /// What the camera wrote into a file on the NAS: asked for when the sheet opens.
     @State private var extra: PhotoFacts?
-    /// Who the NAS found in it, those that have a name.
-    @State private var people: [String] = []
+    /// Who the NAS found in it.
+    @State private var faces: [FoundFace] = []
+    /// What its place is called, where the NAS can say.
+    @State private var called: String?
+    /// Goes up when something was changed here: it's all asked for again.
+    @State private var changes = 0
+    @State private var deeds = ShotDeeds()
     @State private var marking = false
     /// What marking it did, in the web's words.
     @State private var said: String?
@@ -1459,25 +1475,43 @@ struct PhotoDetails: View {
         var text: String
         var detail = ""
         var strong = false
+        /// It can be changed, with this.
+        var edits: PhotoChange.Field?
 
         var id: String { icon + text }
     }
 
     /// The lines, in the web's order. `extra` and `people` fill in the camera and the names for a file on the NAS.
-    nonisolated static func facts(for shot: Shot, extra: PhotoFacts? = nil, people: [String] = []) -> [Fact] {
+    /// `own`: its date and place can be set by hand on this NAS, and `edits` by this account. `called` is the
+    /// place's name.
+    nonisolated static func facts(for shot: Shot, extra: PhotoFacts? = nil, people: [String] = [], own: Bool = false, edits: Bool = false,
+                                  called: String? = nil) -> [Fact] {
         func pick(_ own: String?, _ read: String?) -> String { own?.isEmpty == false ? own! : read ?? "" }
         var out: [Fact] = []
         let kind = [shot.isVideo ? "Video" : nil, shot.length, shot.isLive || extra?.clip != nil ? "Live Photo" : nil].compactMap { $0 }.joined(separator: " · ")
-        if let day = extra?.taken ?? shot.taken ?? extra?.mtime {
-            out.append(Fact(icon: "calendar", text: day.asLongMoment, detail: kind, strong: true))
+        let hand = own ? extra?.photoDetails?.set ?? [] : []
+        // Set by hand, the list it came from may still have the old day
+        if let day = own ? extra?.wallClock.map(WallClock.here) ?? shot.taken : extra?.taken ?? shot.taken ?? extra?.mtime {
+            let detail = [kind, hand.contains("taken") ? "changed by hand" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            out.append(Fact(icon: "calendar", text: day.asLongMoment, detail: detail, strong: true, edits: edits ? .taken : nil))
         } else if shot.file == nil || extra != nil {
             // One of the NAS's own that came without its day isn't undated: that's for the NAS to say
             out.append(Fact(icon: "calendar", text: "Undated", detail: kind, strong: true))
         }
-        let place = pick(shot.place, extra?.place)
-        if !place.isEmpty { out.append(Fact(icon: "mappin.and.ellipse", text: place)) }
+        let place = own ? called ?? extra?.spot?.words ?? "" : pick(shot.place, extra?.place)
         let names = shot.people.isEmpty ? people : shot.people
-        if !names.isEmpty { out.append(Fact(icon: "person.2", text: names.joined(separator: ", "))) }
+        // With ages in them a comma would tell nobody apart
+        let who = names.isEmpty ? nil : Fact(icon: "person.2", text: names.joined(separator: names.contains { $0.contains(",") } ? " · " : ", "))
+        if own {
+            // The web's order: who, then where
+            if let who { out.insert(who, at: 0) }
+            let detail = hand.contains("place") ? "Changed by hand" : place.isEmpty ? "Not known" : ""
+            out.append(Fact(icon: "mappin.and.ellipse", text: !place.isEmpty ? place : edits ? "Add a place" : "Place", detail: detail,
+                            edits: edits ? .place : nil))
+        } else {
+            if !place.isEmpty { out.append(Fact(icon: "mappin.and.ellipse", text: place)) }
+            if let who { out.append(who) }
+        }
         let camera = [pick(shot.camera, extra?.camera), pick(shot.settings, extra?.settings), pick(shot.lens, extra?.lens)].filter { !$0.isEmpty }
         if let first = camera.first { out.append(Fact(icon: "camera", text: first, detail: camera.dropFirst().joined(separator: "\n"))) }
         if let caption = shot.caption, !caption.isEmpty { out.append(Fact(icon: "text.quote", text: caption)) }
@@ -1530,35 +1564,96 @@ struct PhotoDetails: View {
         .presentationBackground(Theme.bg)
         .presentationDragIndicator(.visible)
         .problem($problem)
-        .task(id: shot.id) {
-            extra = nil
-            people = []
-            said = nil
+        .shotAsks(deeds, heard)
+        .task(id: "\(shot.id) \(changes)") {
             guard case .nas(let id) = shot.home, let c = session.client else { return }
-            async let faces = c.faces(in: id)
-            extra = try? await c.photoFacts(id)
-            people = FoundFace.names(in: (try? await faces) ?? [])
+            async let found = c.faces(in: id)
+            let got = try? await c.photoFacts(id)
+            var name: String?
+            if let spot = got?.spot, got?.photoDetails != nil { name = await c.placeName(spot) }
+            let all = (try? await found) ?? []
+            // Refused or away after a change: what was there stays
+            guard !Task.isCancelled else { return }
+            if let got { (extra, called) = (got, name) }
+            if !all.isEmpty || got != nil { faces = all }
+        }
+        .onChange(of: shot.id) { (extra, faces, called, said) = (nil, [], nil, nil) }
+    }
+
+    /// Its date, place and stars are kept by this NAS: one that does, and a file of its own there.
+    private var own: Bool { session.config?.editsPhotos == true && extra?.photoDetails != nil && shot.inAlbum == nil }
+    private var edits: Bool {
+        guard own, let path = extra?.path ?? shot.file?.path, !path.isEmpty else { return false }
+        return session.may(.organize, at: [path])
+    }
+
+    /// The shot with where it is, which one that came without only has from the NAS.
+    private var located: Shot {
+        var shot = shot
+        shot.file = shot.file(knowing: extra)
+        return shot
+    }
+
+    private func change(_ field: PhotoChange.Field) {
+        deeds.editing = DetailsAsk(field: field, shots: [located])
+    }
+
+    /// The star that's set takes them all off.
+    private func star(_ n: Int) {
+        let stars = extra?.stars == n ? 0 : n
+        Task {
+            if let failed = await deeds.setDetails(DetailsAsk(field: .rating, shots: [located]), PhotoChange(rating: stars), with: session, heard) {
+                problem = failed
+            }
         }
     }
 
+    private func heard(_ news: ShotDeeds.News) {
+        changes += 1
+        onNews?(news)
+    }
+
     private var lines: some View {
-        let facts = Self.facts(for: shot, extra: extra, people: people)
+        let born = own ? extra?.wallClock : nil
+        let names = born == nil ? FoundFace.names(in: faces) : FoundFace.names(in: faces, at: born)
+        let facts = Self.facts(for: shot, extra: extra, people: names, own: own, edits: edits, called: called)
         return VStack(spacing: 0) {
+            if own {
+                StarRow(stars: extra?.stars ?? 0, can: edits, pick: star).padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading)
+                CardDivider(inset: 0)
+            }
             ForEach(Array(facts.enumerated()), id: \.element.id) { i, fact in
                 if i > 0 { CardDivider(inset: 48) }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: fact.icon).font(.subheadline).foregroundStyle(Theme.muted).iconColumn(22).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if !fact.text.isEmpty { Text(fact.text).font(fact.strong ? .body.weight(.semibold) : .body).foregroundStyle(Theme.ink) }
-                        if !fact.detail.isEmpty { Text(fact.detail).font(.footnote).foregroundStyle(Theme.muted) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+                if let field = fact.edits {
+                    Button { change(field) } label: { line(fact) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(field == .taken ? "Change the date and time" : "Change the place")
+                        .accessibilityIdentifier(field == .taken ? "editDate" : "editPlace")
+                } else {
+                    line(fact).accessibilityElement(children: .combine)
                 }
-                .cardRow()
-                .accessibilityElement(children: .combine)
             }
         }
         .card(padding: 0)
+    }
+
+    private func line(_ fact: Fact) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: fact.icon).font(.subheadline).foregroundStyle(Theme.muted).iconColumn(22).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if !fact.text.isEmpty { Text(fact.text).font(fact.strong ? .body.weight(.semibold) : .body).foregroundStyle(Theme.ink) }
+                if !fact.detail.isEmpty { Text(fact.detail).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if fact.edits != nil {
+                Image(systemName: "pencil").font(.subheadline).foregroundStyle(Theme.shared.accent).accessibilityHidden(true)
+            }
+        }
+        .cardRow()
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     /// Whether the file itself is this account's to go to. One in an album that somebody else shared may

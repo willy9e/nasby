@@ -160,6 +160,8 @@ enum RecentSearches {
 
     static func forget(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key)
+        // The places chosen for photos say as much about a person, and go the same way
+        RecentPlaces.forget(in: defaults)
     }
 
     /// Whose searches these are: a NAS and an account on it.
@@ -172,7 +174,7 @@ enum RecentSearches {
         let was = defaults.string(forKey: ownerKey)
         guard was != owner else { return }
         // A list from before this was kept track of is the account's that's still signed in
-        if was != nil { defaults.removeObject(forKey: key) }
+        if was != nil { forget(in: defaults) }
         defaults.set(owner, forKey: ownerKey)
     }
 

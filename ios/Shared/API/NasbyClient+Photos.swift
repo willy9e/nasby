@@ -199,6 +199,23 @@ struct PhotoFacts: Decodable, Sendable, Edited {
     /// Where it is, and the day its file has: for a photo that came without them.
     var path: String?
     var mtime: Date?
+    /// What was set by hand. Nil for a file that's no photo, and from a NAS that can't.
+    var photoDetails: SetByHand?
+
+    /// The camera's clock as the details say it now (or the one set by hand), else the file's own date.
+    var wallClock: Date? {
+        WallClock.date(first("exif:DateTimeOriginal", "DateTimeOriginal")) ?? mtime.map { WallClock.date(moment: $0) }
+    }
+
+    var spot: Spot? {
+        guard let lat = Double(first("geo:lat")), let lon = Double(first("geo:long")), lat != 0 || lon != 0 else { return nil }
+        return Spot(lat: lat, lon: lon)
+    }
+
+    var stars: Int {
+        let n = Int((Double(meta?["Rating"]?.shown ?? "") ?? 0).rounded())
+        return (1...5).contains(n) ? n : 0
+    }
 
     /// The first of these the picture has, as the web's file panel looks them up.
     private func first(_ keys: String...) -> String {

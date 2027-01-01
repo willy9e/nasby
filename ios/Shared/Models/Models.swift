@@ -105,6 +105,8 @@ struct ServerConfig: Codable, Sendable {
     var push: Bool?
     /// The NAS keeps favorites and an archive of Photos, each account's own. Older ones don't say.
     var photoMarks: Bool?
+    /// The NAS lets dates, places and stars of photos be set by hand. Older ones don't say.
+    var photoDetails: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String
@@ -215,6 +217,8 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     /// This account's own marks on a photo or video, where the NAS says them.
     var favorite: Bool?
     var archived: Bool?
+    /// In an album: when a photo was taken, which the date of its file needn't be. A NAS from before doesn't say.
+    var taken: Date?
 
     /// The folder the file is in ("" at the top).
     var folder: String { path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : "" }

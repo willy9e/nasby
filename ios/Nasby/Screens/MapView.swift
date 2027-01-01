@@ -269,6 +269,7 @@ struct MapView: View {
         case .partly, .unsure: Task { await load() }
         // Nothing a map shows: it needn't be made again
         case .changed, .cover, .favorite, .archived: break
+        case .edited(let field): if field == .place { Task { await load() } }
         case .gone, .marked, .moved:
             lately.hear(news)
             if let before = places.value { places = .here(Places(before.all.after(news, mode), trouble: before.trouble)) }

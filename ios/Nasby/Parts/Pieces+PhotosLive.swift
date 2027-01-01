@@ -54,6 +54,12 @@ final class LivePlayer {
         if shot.hasFileDay { taken[shot.id] = facts.taken }
     }
 
+    /// Its date was changed: the one learned before says nothing now.
+    func relearn(_ shot: Shot, from client: NasbyClient) async {
+        guard case .nas(let id) = shot.home, let facts = try? await client.photoFacts(id) else { return }
+        taken[shot.id] = facts.wallClock.map(WallClock.here)
+    }
+
     /// The kinds the NAS looks for a clip beside (`LIVE_STILL` in common.py): what a phone takes photos in.
     nonisolated static func canMove(_ shot: Shot) -> Bool {
         !shot.isVideo && ["heic", "heif", "jpg", "jpeg", "avif"].contains((shot.name as NSString).pathExtension.lowercased())

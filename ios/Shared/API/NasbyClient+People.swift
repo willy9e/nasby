@@ -13,6 +13,8 @@ struct Person: Decodable, Sendable, Identifiable, Hashable {
     var photos: Int?
     /// The face that stands for them.
     var cover: Int?
+    /// "2019-05-04", as somebody said it.
+    var birthday: String?
 }
 
 /// The People page, as the NAS sends it: those with a name first, then by how many photos they're in.
@@ -46,6 +48,7 @@ struct PersonPage: Decodable, Sendable {
         var editLiveId: Int?
         var favorite: Bool?
         var archived: Bool?
+        var taken: Date?
     }
 
     var person: Person
@@ -58,6 +61,7 @@ struct FoundFace: Decodable, Sendable, Identifiable, Hashable {
     var id: Int
     var personId: Int?
     var name: String?
+    var birthday: String?
 
     /// Somebody with a name: their page is worth going to.
     var isNamed: Bool { personId != nil && name?.isEmpty == false }
@@ -66,6 +70,14 @@ struct FoundFace: Decodable, Sendable, Identifiable, Hashable {
     static func names(in faces: [FoundFace]) -> [String] {
         var had: Set<String> = []
         return faces.compactMap { $0.isNamed ? $0.name : nil }.filter { had.insert($0).inserted }
+    }
+
+    /// The same, each with how old they were then where a birthday says: "Emma, 7".
+    static func names(in faces: [FoundFace], at day: Date?) -> [String] {
+        names(in: faces).map { name in
+            guard let age = WallClock.age(born: faces.first { $0.name == name }?.birthday, at: day) else { return name }
+            return "\(name), \(age)"
+        }
     }
 }
 

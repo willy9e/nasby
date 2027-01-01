@@ -209,6 +209,8 @@ final class ShotDeeds {
             case cover(Int?)
             case favorite(Bool)
             case archived(Bool)
+            /// When or where they were taken, or their stars, are other than they were.
+            case edited(PhotoChange.Field)
             /// Some went and some didn't, and the NAS doesn't say which.
             case partly
             /// The NAS went quiet over it: it may have done it, and may not.
@@ -262,6 +264,8 @@ final class ShotDeeds {
     }
 
     var asking: Ask?
+    /// A date, a place or stars asked for.
+    var editing: DetailsAsk?
     var tagging: Tagging?
     var tag = ""
     /// The picture whose tile asks whether it's to go to the Trash.
@@ -705,10 +709,11 @@ extension View {
     }
 
     /// All that a page of pictures has for picking them: the bar, the strips that say how it goes, and what
-    /// they ask. `shots` is everything on the page that can be picked, in its order.
-    func shotDesk(_ deeds: ShotDeeds, _ picks: Binding<Picks>, of shots: [Shot], in album: AlbumPage.Info? = nil,
+    /// they ask. `shots` is everything on the page that can be picked, in its order. `details`: its date, place and
+    /// stars are changed from here too.
+    func shotDesk(_ deeds: ShotDeeds, _ picks: Binding<Picks>, of shots: [Shot], in album: AlbumPage.Info? = nil, details: Bool = false,
                   _ tell: @escaping ShotDeeds.Teller) -> some View {
-        modifier(ShotDesk(deeds: deeds, picks: picks, shots: shots, album: album, tell: tell))
+        modifier(ShotDesk(deeds: deeds, picks: picks, shots: shots, album: album, details: details, tell: tell))
     }
 }
 
@@ -760,6 +765,7 @@ private struct ShotAsks: ViewModifier {
                 }
             }
             .bareSheet(item: $deeds.handing) { ShareFiles(copies: $0.copies) }
+            .bareSheet(item: $deeds.editing) { DetailsSheet(ask: $0, deeds: deeds, tell: tell) }
     }
 }
 
@@ -769,6 +775,7 @@ private struct ShotDesk: ViewModifier {
     @Binding var picks: Picks
     var shots: [Shot]
     var album: AlbumPage.Info?
+    var details: Bool
     var tell: ShotDeeds.Teller
 
     func body(content: Content) -> some View {
@@ -781,7 +788,7 @@ private struct ShotDesk: ViewModifier {
                     if !going.isEmpty { FilesExtra.UnderwayStrip(changes: going).transition(.opacity) }
                     if deeds.work.busy { OneByOneStrip(work: deeds.work).transition(.opacity) }
                     if picks.on {
-                        ShotBar(deeds: deeds, picks: $picks, shots: shots, album: album, tell: heard).transition(.opacity)
+                        ShotBar(deeds: deeds, picks: $picks, shots: shots, album: album, details: details, tell: heard).transition(.opacity)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: picks.on)
@@ -806,6 +813,7 @@ private struct ShotBar: View {
     /// Everything on the page.
     var shots: [Shot]
     var album: AlbumPage.Info?
+    var details: Bool
     var tell: ShotDeeds.Teller
     @State private var trashing = false
     @State private var ofPage = ShotPowers.OfPage()
@@ -864,8 +872,9 @@ private struct ShotBar: View {
                         Text(chosen.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
                     }
             }
-            if hasMore || hearts {
-                more(chosen, can, page, hearts: hearts, markable: markable)
+            let edits = details && shots.contains { $0.editsDetails(config) }
+            if hasMore || hearts || edits {
+                more(chosen, can, page, hearts: hearts, markable: markable, edits: edits)
             } else if page.marks {
                 // Immich's own, of which there's nothing else to do
                 FilesExtra.BulkButton(title: "Sensitive", icon: "eye.slash", says: "Mark as sensitive") { deeds.mark(chosen, true, with: session, tell) }
@@ -885,10 +894,19 @@ private struct ShotBar: View {
     }
 
     /// The rest of the web's bulk bar.
-    private func more(_ chosen: [Shot], _ can: ShotPowers, _ page: ShotPowers, hearts: Bool, markable: Bool) -> some View {
+    private func more(_ chosen: [Shot], _ can: ShotPowers, _ page: ShotPowers, hearts: Bool, markable: Bool, edits: Bool) -> some View {
+        let editable = edits ? chosen.filter { $0.editsDetails(session.config) } : []
         let files = chosen.compactMap(\.file)
         let archived = markable && chosen.allSatisfy { $0.has(.archived) }
         return Menu {
+            if edits {
+                Section {
+                    Button("Date and time…", systemImage: "calendar") { askDetails(.taken, editable, of: chosen) }
+                    Button("Place…", systemImage: "mappin.and.ellipse") { askDetails(.place, editable, of: chosen) }
+                    Button("Rating…", systemImage: "star") { askDetails(.rating, editable, of: chosen) }
+                }
+                .disabled(editable.isEmpty)
+            }
             if hearts, page.takesOut, let album {
                 Button("Take out of the album", systemImage: "minus.circle") { deeds.takeOut(chosen, of: album, with: session, tell) }
             }
@@ -935,10 +953,16 @@ private struct ShotBar: View {
         } label: {
             FilesExtra.BulkLabel(title: "More", icon: "ellipsis.circle")
         }
+        // In the order written, from the top: the menu opens upwards from the bar, and iOS would turn it round
+        .menuOrder(edits ? .fixed : .automatic)
         // Picked are some that this account may do nothing of this with
-        .disabled(!(can.organizes || can.makes || can.marks || markable || ((page.takesOut || hearts) && can.files) || (hearts && page.takesOut)))
+        .disabled(!(can.organizes || can.makes || can.marks || markable || !editable.isEmpty || ((page.takesOut || hearts) && can.files) || (hearts && page.takesOut)))
         .accessibilityLabel("More for the selected photos")
         .accessibilityIdentifier("photosBulkMore")
+    }
+
+    private func askDetails(_ field: PhotoChange.Field, _ editable: [Shot], of chosen: [Shot]) {
+        deeds.editing = DetailsAsk(field: field, shots: editable, left: chosen.count - editable.count)
     }
 
     private func ask(_ which: FilesExtra.BulkTagging, _ chosen: [Shot]) {

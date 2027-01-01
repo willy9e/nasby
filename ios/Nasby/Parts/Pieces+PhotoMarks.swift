@@ -52,9 +52,7 @@ extension ShotDeeds {
             guard mark == .archived else { return nil }
             return on ? "Archived" : "Back in Photos"
         case .counted:
-            let videos = shots.filter(\.isVideo).count
-            let noun = videos == 0 ? "photo" : videos == shots.count ? "video" : "item"
-            let what = "\(shots.count.formatted()) \(noun)\(shots.count == 1 ? "" : "s")"
+            let what = counted(shots)
             return switch mark {
             case .favorite: on ? "\(what) added to Favorites" : "\(what) taken out of Favorites"
             case .archived: on ? "\(what) archived" : "\(what) back in Photos"
