@@ -294,3 +294,113 @@ def test_similar_photos_are_kept_and_right_at_once(cl, monkeypatch):
     got = cl.post("/api/fs/trash", json={"item_ids": [kim[1]]}).json()
     assert got.get("trashed") == 1, got
     assert _shown(cl) == [lee] and _shown(kims) == []
+
+
+# ---------------------------------------------------------------- drives that sleep
+ATA = {"device": {"name": "/dev/sda", "type": "sat", "protocol": "ATA"}, "serial_number": "ATA1", "model_name": "Disk", "smart_status": {"passed": True},
+       "temperature": {"current": 30}}
+NVME = {"device": {"name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe"}, "serial_number": "NV1", "model_name": "Stick", "smart_status": {"passed": True}}
+USB = {"device": {"name": "/dev/sdb", "type": "scsi", "protocol": "SCSI"}, "serial_number": "USB1", "model_name": "Box"}
+
+
+class _Nas:
+    """health.sh with a smartctl of our own. A drive is asleep while a file says so: then, asked with -n standby, it
+    ends with the status it was given and prints no data, as smartctl does."""
+
+    def __init__(self, st):
+        self.st, self.bin, self.sys = st, st / "bin", st / "sys"
+        self.bin.mkdir()
+        (st / "smart").mkdir()
+        (st / "storage").mkdir()
+        for name, r in (("sda", ATA), ("nvme0", NVME), ("sdb", USB)):
+            (st / f"{name}.report").write_text(json.dumps(r, indent=2))
+            self.disk(name, f"id of {name}")
+        (self.bin / "smartctl").write_text(f"""#!/bin/sh
+case "$*" in
+  "--scan-open -j") echo '{{}}'; exit 0 ;;
+  "--scan-open") printf '/dev/sda -d sat # /dev/sda [SAT], ATA device\\n/dev/nvme0 -d nvme # NVMe device\\n/dev/sdb # no type\\n'; exit 0 ;;
+esac
+echo "$*" >> {st}/asked
+for dev; do :; done
+n=${{dev#/dev/}}
+case "$*" in *"-n standby,"*) if [ -f {st}/$n.asleep ]; then
+  echo '{{"smartctl": {{"messages": [{{"string": "Device is in STANDBY mode, exit(3)"}}]}}, "device": {{"name": "'$dev'"}}}}'; exit 3; fi ;; esac
+cat {st}/$n.report
+exit $(cat {st}/$n.status 2>/dev/null || echo 0)
+""")
+        (self.bin / "smartctl").chmod(0o755)
+
+    def disk(self, name, wwid):
+        d = self.sys / "class" / "block" / name / "device"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "wwid").write_text(wwid + "\n")
+
+    def round(self, request=None):
+        """One look at the drives. What smartctl was asked of each."""
+        (self.st / "asked").unlink(missing_ok=True)
+        (self.st / "smart" / "checked-at").unlink(missing_ok=True)
+        (self.st / "storage" / "at").write_text(str(int(time.time())))
+        if request is not None:
+            (self.st / "health-request").write_text(request)
+        subprocess.run(["sh", os.path.join(ROOT, "health", "health.sh")], check=True, timeout=60, capture_output=True,
+                       env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", "ST": str(self.st), "SYS": str(self.sys), "ONCE": "1"})
+        return {line.split()[-1]: line for line in (self.st / "asked").read_text().splitlines()}
+
+    def reports(self):
+        return {json.loads(p.read_text())["device"]["name"]: p for p in sorted((self.st / "smart").glob("[0-9]*.json"))}
+
+
+@pytest.fixture()
+def nas(tmp_path, monkeypatch):
+    reset_db()
+    from nasby import health
+    monkeypatch.setattr(health, "STATE_DIR", str(tmp_path))
+    return _Nas(tmp_path)
+
+
+def test_a_drive_that_sleeps_is_left_asleep_and_keeps_its_report(nas):
+    asked = nas.round()                              # no reports yet: one real look at each
+    assert all("-n" not in a.split() for a in asked.values()) and len(asked) == 3
+    old = time.time() - 7200
+    for p in nas.reports().values():
+        os.utime(p, (old, old))
+    for name in ("sda", "sdb"):
+        (nas.st / f"{name}.asleep").write_text("")
+    for _ in range(2):                              # kept round after round, with its own date
+        asked = nas.round()
+        assert asked["/dev/sda"] == "-n standby,3 -j -a -d sat /dev/sda" and asked["/dev/sdb"] == "-n standby,3 -j -a /dev/sdb"
+        assert asked["/dev/nvme0"] == "-j -a -d nvme /dev/nvme0"                          # it has no standby
+        kept = nas.reports()["/dev/sda"]
+        assert json.loads(kept.read_text()) == ATA and abs(kept.stat().st_mtime - old) < 2 and len(nas.reports()) == 3
+    cl = client(addons=())
+    (nas.st / "health-alive").write_text(str(int(time.time())))
+    drives = {d["key"]: d for d in cl.get("/api/drives").json()["drives"]}
+    assert drives["ATA1"]["status"] == "ok" and drives["ATA1"]["asleep"] and "asleep" not in drives["NV1"]
+    one, now = cl.get("/api/drives/ATA1").json(), cl.get("/api/drives/NV1").json()
+    assert one["checked"] == one["asleep"] < now["checked"]
+    from nasby import db, health
+    with db.connect() as c:
+        assert health.record(c) == 1                 # nothing was read of the sleeping ones today
+    # "Check now" is somebody asking: a real look, and the drive wakes
+    asked = nas.round(request="1")
+    assert all("-n" not in a.split() for a in asked.values()) and "asleep" not in cl.get("/api/drives/ATA1").json()
+    # the end of a self-test only makes the file: the others sleep on
+    assert "-n standby,3" in nas.round(request="")["/dev/sda"]
+
+
+def test_a_drive_that_is_awake_is_read_whatever_smartctl_ends_with(nas):
+    nas.round()
+    (nas.st / "sda.report").write_text(json.dumps({**ATA, "smart_status": {"passed": False}}, indent=2))
+    for status in ("2", "8", "64"):                  # a drive it couldn't open, a failing one, one with errors logged
+        (nas.st / "sda.status").write_text(status)
+        nas.round()
+        assert json.loads(nas.reports()["/dev/sda"].read_text())["smart_status"] == {"passed": False}, status
+        assert not list((nas.st / "smart").glob("*.asleep"))
+
+
+def test_another_drive_under_the_same_name_gets_a_real_look(nas):
+    nas.round()
+    nas.disk("sda", "another drive altogether")
+    (nas.st / "sda.asleep").write_text("")
+    assert "-n" not in nas.round()["/dev/sda"].split()
+    assert "-n standby,3" in nas.round()["/dev/sda"]
