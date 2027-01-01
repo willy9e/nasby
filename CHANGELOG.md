@@ -7,6 +7,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### New
 - Put right when and where a photo or video was taken, and give it stars, for one or for many at once: a camera's clock that was an hour off is moved for all of them in one go. Your files aren't touched, all files of a photo go along, and you can undo it or go back to what the camera said.
+- Search finds the words in iPhone photos (HEIC) too, and in AVIF, JPEG XL and camera RAW photos. The ones you have are read in the background. Faces are now found in RAW photos that have no JPEG or HEIC beside them.
 
 ## 0.51.0 - 2026-12-31
 

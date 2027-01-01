@@ -498,6 +498,7 @@ def _waiting(conn) -> dict[str, int]:
     alone until it's back (scanner.reachable_sql: a drive that isn't connected, a main folder that came up empty): counted, it
     stood there as waiting for as long as the drive was away."""
     from . import integrity, library, meaning, media_text, photo_text, pictures, scanner, sensitive, similar, thumbs
+    from .routes.common import _no_raw_beside
     on = _counted()
     here = scanner.reachable_sql(conn, "i.")
     more = {"library": library.left(conn) if on["library"] else 0}
@@ -510,13 +511,14 @@ def _waiting(conn) -> dict[str, int]:
     lo = int(db.get_state(conn, "thumbs_ahead_low") or 0)
     top = db.get_state(conn, "thumbs_ahead_top")
     # (thumbs: that job goes through the files by their numbers and passes over one it can't open, so its count is right as it is)
+    words, wp = photo_text.todo_sql(conn)
+    once, op = _no_raw_beside(conn)
     r = conn.execute(f"""
         SELECT count(*) FILTER (WHERE status = 'new' AND here) AS read, count(*) FILTER (WHERE status = 'extracted' AND here) AS ai,
                count(*) FILTER (WHERE ocr_state = 'queued' AND here) AS ocr,
-               count(*) FILTER (WHERE kind = 'image' AND NOT faces_checked AND here) AS faces,
+               count(*) FILTER (WHERE kind = 'image' AND NOT faces_checked{once} AND here) AS faces,
                count(*) FILTER (WHERE kind = 'image' AND phash IS NULL AND ext = ANY(%s) AND here) AS similar,
-               count(*) FILTER (WHERE kind = 'image' AND status = 'done' AND NOT photo_text_checked AND lower(ext) = ANY(%s)
-                                AND size <= %s AND coalesce(text_content, '') = '' AND here) AS photo_text,
+               count(*) FILTER (WHERE {words} AND here) AS photo_text,
                count(*) FILTER (WHERE kind IN ('image', 'video') AND (sensitive IS NULL OR sensitive_by = 'changed') AND status IN ('done', 'extracted')
                                 AND lower(ext) = ANY(%s) AND size <= %s AND here) AS sensitive,
                count(*) FILTER (WHERE status = 'done' AND transcript_state IS NULL AND kind = ANY(%s) AND here) AS transcribe,
@@ -524,7 +526,7 @@ def _waiting(conn) -> dict[str, int]:
                count(*) FILTER (WHERE status = 'done' AND hash IS NOT NULL AND size > 0
                                 AND coalesce(verified_at, added_at, '2000-01-01') < now() - make_interval(days => %s)) AS verify,
                count(*) FILTER (WHERE status = 'error') AS errors
-        FROM (SELECT i.*, (true{here}) AS here FROM items i) items""", (list(similar.EXTS), list(photo_text.EXTS), photo_text.MAX_BYTES, list(sensitive.IMAGE_EXTS + sensitive.VIDEO_EXTS),
+        FROM (SELECT i.*, (true{here}) AS here FROM items i) items""", (*op, list(similar.EXTS), *wp, list(sensitive.IMAGE_EXTS + sensitive.VIDEO_EXTS),
                         sensitive.MAX_BYTES, media_text.kinds(), thumbs.thumb_exts(), lo if top is not None else 2**62, int(top or 0),
                         max(1, config.INTEGRITY_DAYS))).fetchone()
     return {**{k: int(v) for k, v in r.items() if on.get(k, True)}, **more}

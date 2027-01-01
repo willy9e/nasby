@@ -21,7 +21,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from . import accounts, config, db, marks, organize, sensitive, sizing, tasks
-from .routes.common import _id, _live_pairs, _part_ids, _photo_of, _taken_said, _taken_sql
+from .routes.common import _id, _live_pairs, _no_raw_beside, _part_ids, _photo_of, _taken_said, _taken_sql
 
 log = logging.getLogger("nasby.faces")
 router = APIRouter()
@@ -71,18 +71,10 @@ def _load():
 def _open(path: str):
     """The photo, upright and at most MAX_SIDE across, as an OpenCV (BGR) array; None if unreadable."""
     import numpy as np
-    from PIL import Image, ImageOps
+
+    from . import thumbs
     try:
-        from pillow_heif import register_heif_opener
-        register_heif_opener()
-    except Exception:
-        pass
-    try:
-        with Image.open(path) as src:
-            src.draft("RGB", (MAX_SIDE, MAX_SIDE))
-            im = ImageOps.exif_transpose(src).convert("RGB")
-            im.thumbnail((MAX_SIDE, MAX_SIDE))
-            return np.asarray(im)[:, :, ::-1].copy()
+        return np.asarray(thumbs.picture(path, MAX_SIDE))[:, :, ::-1].copy()
     except Exception:
         return None
 
@@ -137,6 +129,11 @@ def _look_again(conn) -> None:
     if not db.get_state(conn, "faces_follow_edits"):
         conn.execute("UPDATE items SET faces_checked = false WHERE kind = 'image' AND faces_checked AND changed_at IS NOT NULL")
         db.set_state(conn, "faces_follow_edits", "1")
+    # Once: RAW photos couldn't be opened here, and were marked as looked at all the same
+    if not db.get_state(conn, "faces_in_raw"):
+        conn.execute("""UPDATE items i SET faces_checked = false WHERE kind = 'image' AND faces_checked AND lower(ext) = ANY(%s)
+                        AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.item_id = i.id)""", (list(config.RAW_EXT),))
+        db.set_state(conn, "faces_in_raw", "1")
 
 
 def next_batch(conn, n: int = BATCH) -> int:
@@ -145,8 +142,9 @@ def next_batch(conn, n: int = BATCH) -> int:
         return 0
     _look_again(conn)
     from . import scanner
-    rows = conn.execute(f"""SELECT id, path FROM items WHERE kind = 'image' AND NOT faces_checked{scanner.reachable_sql(conn)}
-                            ORDER BY id DESC LIMIT %s""", (n,)).fetchall()
+    once, op = _no_raw_beside(conn)
+    rows = conn.execute(f"""SELECT id, path FROM items WHERE kind = 'image' AND NOT faces_checked{once}{scanner.reachable_sql(conn)}
+                            ORDER BY id DESC LIMIT %s""", (*op, n)).fetchall()
     for r in rows:
         tasks.note(r["path"])
         img = _open(os.path.join(config.DATA_ROOT, r["path"]))
@@ -236,8 +234,9 @@ def people(hidden: int = 0, all: int = 0):
     from . import scanner
     with db.connect() as c:
         here = scanner.reachable_sql(c, "i.")           # as next_batch takes them: not what's on a drive that's away
+        once, op = _no_raw_beside(c)
         state = {"available": available(), "on": config.FACES,
-                 "left": c.execute(f"SELECT count(*) AS n FROM items i WHERE i.kind = 'image' AND NOT i.faces_checked{sc}{here}", sp).fetchone()["n"],
+                 "left": c.execute(f"SELECT count(*) AS n FROM items i WHERE i.kind = 'image' AND NOT i.faces_checked{once}{sc}{here}", [*op, *sp]).fetchone()["n"],
                  "faces": c.execute(f"SELECT count(*) AS n FROM faces f JOIN items i ON i.id = f.item_id WHERE true{sc}" if sc
                                     else "SELECT count(*) AS n FROM faces", sp).fetchone()["n"]}
     return {"people": rows, **state}
