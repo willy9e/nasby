@@ -64,7 +64,7 @@ export const actions = {
     const here = sameAddress();
     if (el.dataset.id) await api(`/api/inventory/${el.dataset.id}`, { method: "PUT", body }); else await api("/api/inventory", { method: "POST", body });
     toast("Saved"); if (here()) viewInventory(); }),
-  invDelete: el => guard(async () => { if (!confirm("Remove this from the inventory? Its files stay where they are.")) return; const here = sameAddress(); await api(`/api/inventory/${el.dataset.id}`, { method: "DELETE" }); if (here()) viewInventory(); }),
+  invDelete: el => guard(async () => { if (!confirm("Delete this from the inventory? Its files stay where they are.")) return; const here = sameAddress(); await api(`/api/inventory/${el.dataset.id}`, { method: "DELETE" }); if (here()) viewInventory(); }),
   // (a button in a file's details: it leads on to the inventory only while those are still open)
   invFrom: el => guard(async () => { const id = Number(el.dataset.id), pre = await api<Partial<InventoryItem>>(`/api/inventory/from/${id}`); if (!stillOpen(id)) return; closePreview(); S.invDraft = pre; go("inventory"); }),
 } satisfies Actions;

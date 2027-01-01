@@ -5,7 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.53.0 - 2027-01-01
+
 ### New
+- One name per thing, on the web and in the apps: "Move to Trash" for what goes to the Trash, "Move to…", "Share a link…" for a link anyone can open and "Share with people…" for other accounts, "Offline", "What changed", and "Decisions" for what you approved in Review. Add-on forms have Cancel before Save, and Delete at the left.
 - The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
 
 ## 0.52.0 - 2026-12-31

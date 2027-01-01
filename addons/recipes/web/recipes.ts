@@ -46,7 +46,7 @@ function form(r: Partial<Recipe> = {}) {
   $("#rcform").innerHTML = `<div class="card" style="padding:16px;margin-bottom:14px"><div class="grid2"><div class="field"><label>Name</label><input id="rfTitle" value="${esc(r.title ?? "")}"></div>
       <div class="field"><label>Tags (comma separated)</label><input id="rfTags" value="${esc((r.tags ?? []).join(", "))}"></div><div class="field"><label>Minutes</label><input id="rfMin" type="number" value="${r.minutes ?? ""}"></div><div class="field"><label>Serves</label><input id="rfServ" type="number" value="${r.servings ?? ""}"></div></div>
     <div class="grid2"><div class="field"><label>Ingredients (one per line)</label><textarea id="rfIng" rows="8">${esc((r.ingredients ?? []).join("\n"))}</textarea></div><div class="field"><label>Steps</label><textarea id="rfSteps" rows="8">${esc(r.steps ?? "")}</textarea></div></div>
-    <div class="row"><button class="primary sm" data-act="rcSave" data-id="${r.id ?? ""}">Save</button><button class="sm" data-act="rcCancel">Cancel</button></div></div>`;
+    <div class="row"><button class="sm" data-act="rcCancel">Cancel</button><button class="primary sm" data-act="rcSave" data-id="${r.id ?? ""}">Save</button></div></div>`;
 }
 
 // Meals picked one after another: the plan is drawn once the NAS has taken the last of them, and only what was asked for last is
@@ -91,7 +91,7 @@ export const actions = {
     toast("Saved"); if (here()) go("recipes", {}, String(r.id));
   }),
   // back at the list before the NAS has answered: only its line goes there, and what's being typed stays
-  rcDel: el => guard(async () => { if (!confirm("Remove this recipe? The file stays where it is.")) return; const here = sameAddress(); await api(`/api/recipes/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("recipes"); else $maybe(`a.it[href="#/recipes/${el.dataset.id}"]`)?.remove(); }),
+  rcDel: el => guard(async () => { if (!confirm(el.textContent === "Delete" ? "Delete this recipe?" : "Remove this recipe? The file stays where it is.")) return; const here = sameAddress(); await api(`/api/recipes/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("recipes"); else $maybe(`a.it[href="#/recipes/${el.dataset.id}"]`)?.remove(); }),
   rcScan: el => guard(async () => { el.disabled = true; el.textContent = "Looking…"; const here = sameAddress(); let r: { looked_at: number };
     try { r = await api<{ looked_at: number }>("/api/recipes/scan", { method: "POST" }); } finally { el.disabled = false; el.textContent = "Look again"; }
     toast(`Looked through ${r.looked_at.toLocaleString()} files`); if (here()) go("recipes"); }),

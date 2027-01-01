@@ -94,7 +94,7 @@ def test_a_smart_album_that_cant_be_read_still_has_a_page_to_delete_it_from(cl):
     unread = _part(web, "function unread(", "\n}\n")
     assert "${esc(a.name)}" in unread and "${esc(why)}" in unread
     # its two buttons, for whose album it is; and the name Rename offers is this album's, not the last one opened
-    assert '${a.mine ? `<span class="right row"><button class="sm" data-act="albumRename" data-id="${a.id}">Rename</button>' in unread
+    assert '${a.mine ? `<span class="right row"><button class="sm" data-act="albumRename" data-id="${a.id}">Rename…</button>' in unread
     assert '<button class="sm ghost" data-act="albumDelete" data-id="${a.id}">Delete album</button>' in unread
     assert unread.index("A.page = {") < unread.index("view().innerHTML")
     assert 'prompt("New name:", A.page?.album.name ?? "")' in web

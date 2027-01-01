@@ -140,7 +140,7 @@ export function itemsHTML(items: Item[]) {
 
 export function layoutButtons() {
   // Browse and Search have the two views as one control, and Select in their More menu: while selecting, it's ended from here
-  return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done selecting" aria-label="Done selecting">${icon("check")}<span class="hide-sm">Done selecting</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
+  return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done" aria-label="Done">${icon("check")}<span class="hide-sm">Done</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
     `<button class="${S.layout === v ? "on" : ""}" data-act="layout" data-v="${v}" aria-label="${v === "list" ? "List" : "Grid"}" aria-pressed="${S.layout === v}">${icon(v)}</button>`).join("")}</span>`;
 }
 
@@ -158,7 +158,7 @@ export function updateBulk() {
   if (!bar) { bar = document.createElement("div"); bar.className = "bulkbar"; document.body.appendChild(bar); }
   // what may be done to the ones selected, as far as they're on this page (the NAS asks again for each)
   const paths = S.results.filter(r => S.sel.has(r.id)).map(r => r.path), edit = can("organize", ...paths);
-  bar.innerHTML = `<strong>${S.sel.size} selected</strong>${edit ? `<button class="sm" data-act="bulkAddTag">Add tag</button><button class="sm" data-act="bulkRmTag">Remove tag</button><button class="sm" data-act="bulkCat">Set category</button><button class="sm" data-act="bulkRename">Rename…</button>` : ""}<button class="sm" data-act="albumAddSel">Add to album</button><button class="sm" data-act="keepOfflineSel">Keep offline</button>${canCombine() && can("add", ...paths) ? `<button class="sm" data-act="pdSel">${S.sel.size > 1 ? "Combine into a PDF" : "Edit pages"}</button>` : ""}${edit ? `<button class="sm" data-act="fsMoveSel">Move to…</button>` : ""}${can("delete", ...paths) ? `<button class="sm" data-act="fsTrashSel">Delete</button>` : ""}<button class="sm" data-act="selAll">All on page</button><button class="sm" data-act="selClear">Clear</button>`;
+  bar.innerHTML = `<strong>${S.sel.size} selected</strong>${edit ? `<button class="sm" data-act="bulkAddTag">Add tag</button><button class="sm" data-act="bulkRmTag">Remove tag</button><button class="sm" data-act="bulkCat">Set category</button><button class="sm" data-act="bulkRename">Rename…</button>` : ""}<button class="sm" data-act="albumAddSel">Add to album</button><button class="sm" data-act="keepOfflineSel">Keep offline</button>${canCombine() && can("add", ...paths) ? `<button class="sm" data-act="pdSel">${S.sel.size > 1 ? "Combine into a PDF" : "Edit pages"}</button>` : ""}${edit ? `<button class="sm" data-act="fsMoveSel">Move to…</button>` : ""}${can("delete", ...paths) ? `<button class="sm" data-act="fsTrashSel">Move to Trash</button>` : ""}<button class="sm" data-act="selAll">All on page</button><button class="sm" data-act="selClear">Clear</button>`;
   showBar(bar);
 }
 

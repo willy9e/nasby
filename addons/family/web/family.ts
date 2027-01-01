@@ -28,7 +28,7 @@ function personForm(p: Partial<Person> = {}) {
       <div class="field"><label>Vet (name and phone)</label><input id="fpVet" value="${esc(p.vet ?? "")}"></div>` : ""}
       <div class="field"><label>Other names their documents use (comma separated)</label><input id="fpKw" value="${esc((p.keywords ?? []).join(", "))}"></div></div>
     <div class="field"><label>${pet ? "Notes for the summary (food, medicines, allergies, habits, the sitter's instructions)" : "Notes for the summary (allergies, blood type, doctors, medicines)"}</label><textarea id="fpNotes" rows="3">${esc(p.notes ?? "")}</textarea></div>
-    <div class="row"><button class="primary sm" data-act="fmSave" data-id="${p.id ?? ""}">Save</button><button class="sm" data-act="fmCancel">Cancel</button>${p.id ? `<button class="sm ghost right" data-act="fmDel" data-id="${p.id}">Remove</button>` : ""}</div></div>`;
+    <div class="row">${p.id ? `<button class="sm ghost" data-act="fmDel" data-id="${p.id}">Delete</button>` : ""}<span class="right row"><button class="sm" data-act="fmCancel">Cancel</button><button class="primary sm" data-act="fmSave" data-id="${p.id ?? ""}">Save</button></span></div></div>`;
 }
 
 // Two kinds changed one after another each draw the page again: the answer that was asked for last is drawn, and not the one that
@@ -49,7 +49,7 @@ export async function viewPerson(id: number, params: Params) {
     ${pr.notes ? `<div class="card note" style="white-space:pre-wrap;margin-bottom:12px">${esc(pr.notes)}</div>` : ""}
     ${p.groups.map(g => `<h3>${esc(g.label)}</h3><div class="tablewrap"><table class="small fmtable"><tr class="muted"><td>What</td><td>Date</td><td>Ends</td><td class="noprint"></td></tr>
       ${g.records.map(r => `<tr><td>${r.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${r.item_id}">${esc(r.title)}</a>` : esc(r.title)}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ""}</td><td>${d(r.on_date)}</td><td>${d(r.expires)}</td>
-        <td class="noprint"><select class="sm" data-act="fmKind" data-id="${r.id}" aria-label="Kind">${p.kinds.map(k => `<option value="${k.kind}" ${k.kind === r.kind ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select> <a href="javascript:void 0" data-act="fmRecDel" data-id="${r.id}" aria-label="Remove">✕</a></td></tr>`).join("")}</table></div>`).join("")
+        <td class="noprint"><select class="sm" data-act="fmKind" data-id="${r.id}" aria-label="Kind">${p.kinds.map(k => `<option value="${k.kind}" ${k.kind === r.kind ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select> <a href="javascript:void 0" data-act="fmRecDel" data-id="${r.id}">Delete</a></td></tr>`).join("")}</table></div>`).join("")
       || `<p class="muted">No records yet.</p>`}
     <div class="noprint" style="margin-top:16px"><div class="row"><button class="sm primary" data-act="fmFind">Find their documents</button><button class="sm" data-act="fmRecNew">${icon("plus")} Add a record without a document</button></div><div id="fmrec"></div><div id="fmsug"></div></div>
     <p class="small muted onlyprint">From Nasby, ${fmtDate(Date.now())}.</p>`;
@@ -77,7 +77,7 @@ export const actions = {
     toast("Saved"); if (here()) go("family", {}, String(p.id));
   }),
   // back at the list before the NAS has answered: only their card goes there, and what's being typed stays
-  fmDel: el => guard(async () => { if (!confirm("Remove this person and their records? The documents stay where they are.")) return; const here = sameAddress(); await api(`/api/family/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("family"); else $maybe(`.propgrid [href="#/family/${el.dataset.id}"]`)?.remove(); }),
+  fmDel: el => guard(async () => { if (!confirm("Delete this person and their records? The documents stay where they are.")) return; const here = sameAddress(); await api(`/api/family/${el.dataset.id}`, { method: "DELETE" }); if (here()) go("family"); else $maybe(`.propgrid [href="#/family/${el.dataset.id}"]`)?.remove(); }),
   fmPrint: () => window.print(),
   fmFind: el => guard(async () => {
     if (!F.page) return; const id = F.page.person.id; let sug: Suggestion[]; el.disabled = true;
@@ -98,7 +98,7 @@ export const actions = {
   }),
   fmRecCancel: () => { $("#fmrec").innerHTML = ""; },
   fmRecNew: () => { if (!F.page) return; $("#fmrec").innerHTML = `<div class="grid2" style="margin-top:10px"><div class="field"><label>What</label><input id="frTitle" placeholder="${F.page.person.kind === "pet" ? "Rabies vaccine" : "Flu shot"}"></div><div class="field"><label>Kind</label><select id="frKind">${F.page.kinds.map(k => `<option value="${k.kind}">${esc(k.label)}</option>`).join("")}</select></div>
-      <div class="field"><label>Date</label><input id="frDate" type="date"></div><div class="field"><label>Ends, or due again</label><input id="frEnds" type="date"></div></div><div class="row"><button class="primary sm" data-act="fmRecSave">Add</button><button class="sm" data-act="fmRecCancel">Cancel</button></div>`; },
+      <div class="field"><label>Date</label><input id="frDate" type="date"></div><div class="field"><label>Ends, or due again</label><input id="frEnds" type="date"></div></div><div class="row"><button class="sm" data-act="fmRecCancel">Cancel</button><button class="primary sm" data-act="fmRecSave">Add</button></div>`; },
   fmRecSave: () => guard(async () => { if (!F.page) return; const here = sameAddress(); await api(`/api/family/${F.page.person.id}/records`, { method: "POST", body: { title: v("frTitle"), kind: v("frKind"), on_date: v("frDate") || null, expires: v("frEnds") || null } }); if (here()) reload(); }),
   fmRecDel: el => guard(async () => { const here = sameAddress(); await api(`/api/family-records/${el.dataset.id}`, { method: "DELETE" }); if (here()) reload(); }),
 } satisfies Actions;

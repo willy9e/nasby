@@ -156,7 +156,7 @@ struct GoTo: Identifiable {
     ]
 
     /// What some pages were called before, which is as good as their name to those who knew them by it.
-    private static let before = ["page files": "Files", "page library": "Library", "setting homes": "Home folders"]
+    private static let before = ["page files": "Files", "page activity": "Activity", "page offline": "On this iPhone iPad Mac", "page library": "Library", "setting homes": "Home folders"]
 
     /// The best few for what's typed so far, by what this account gets on this NAS. Every word typed
     /// has to begin one of a page's own: "free up" and "undo" find one, "invoice" finds none.
