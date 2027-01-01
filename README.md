@@ -538,7 +538,8 @@ that degrades, rebuilds or stops sends an alert (Settings → Notifications).
 
 The `health` service reads each drive's SMART data once an hour with `smartctl` and shows it in
 Status and on Home: model, temperature, age, wear and any reallocated or pending sectors. A drive
-that needs attention or is failing sends an alert (Settings → Notifications). It runs privileged so
+that needs attention or is failing sends an alert (Settings → Notifications). A drive that's asleep
+isn't woken for that: its last report is shown, with the date it was read. It runs privileged so
 `smartctl` can reach the disks, and has no network. Most USB drives don't share SMART data and show
 as "no health data". To turn it off, set `DRIVE_HEALTH=off` in `.env`. The same service notes how
 the storage is laid out (for Drives & folders); for that it shares the NAS's process list

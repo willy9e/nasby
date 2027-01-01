@@ -604,12 +604,13 @@ def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path
     assert pv.index("if (!edit) return;") < min(pv.index(x) for x in ('$("#pvcat").onchange', '$("#pvsum")', '$("#pvtag").onkeydown'))
     known = _part(_src("preview.ts"), "const knownRows = ", '.join("");')
     assert all(f"it.{k}" in known for k in ("title", "doc_type", "correspondent", "amount", "doc_date", "expires", "category", "tags"))
-    for act in ("vision", "searchable", "restoreOrig"):
-        line = next(x for x in pv.splitlines() if f'data-act="{act}"' in x)
-        assert "${runsIt() " in line[:line.index(f'data-act="{act}"')], act
+    # the two in the file's menu are lines of it only where they run
+    assert "vision: runsIt() && " in pv and "const searchable = runsIt() && " in pv
+    line = next(x for x in pv.splitlines() if 'data-act="restoreOrig"' in x)
+    assert "${runsIt() " in line[:line.index('data-act="restoreOrig"')]
     # and the bar over files that were ticked, and an earlier version's Put back
     bar = _part(_src("items.ts"), "export function updateBulk() {", "\n}\n")
-    assert bar.index("${edit ? `<button") < min(bar.index(f'data-act="{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
+    assert bar.index("...(edit ? [") < min(bar.index(f'data-act="{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
     assert '${can("organize", S.current?.path) ? `<button class="sm" data-act="verRestore"' in _src("safety.ts")
     # what is read there now can be a long title: it goes on at a word, and only what has no spaces is cut where the line ends
     css = open(os.path.join(ROOT, "app", "nasby", "static", "app.css")).read()

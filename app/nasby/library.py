@@ -29,7 +29,7 @@ import requests
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
-from . import accounts, config, db, dvd, formats, sensitive, tasks
+from . import accounts, config, db, dvd, formats, memo, sensitive, tasks
 
 log = logging.getLogger("nasby.library")
 router = APIRouter()
@@ -222,19 +222,35 @@ def left(conn) -> int:
 
 
 _swept = 0.0
+_idle: tuple[Any, ...] | None = None        # what the last look that found nothing went by (_goes_by)
+_swept_by: tuple[Any, ...] | None = None    # and the last sweep
+
+
+def _goes_by(conn, p: list[Any], there: str) -> tuple[Any, ...] | None:
+    """All that the look for files to sort depends on: the files, the chosen folders, and which of them can be got at
+    (a drive away or back, a folder that couldn't be read). None when it can't be told. Kept in memory only, so a new
+    version of Nasby looks afresh."""
+    v = memo.settled(conn)
+    if v < 0:
+        return None
+    return (v, str(p), there, db.get_state(conn, "scan_unread"), db.get_state(conn, "scan_unread_all"))
 
 
 def next_batch(conn) -> int:
-    global _swept
+    global _swept, _idle, _swept_by
     if not config.LIBRARY_MENU:
         return 0
     f, p = _todo_sql()
-    if time.time() - _swept > 600:          # files that were moved out, or whose folder isn't one of these any more
-        _swept = time.time()
-        conn.execute(f"DELETE FROM library WHERE item_id IN (SELECT l.item_id {f} WHERE l.item_id IS NOT NULL AND i.want IS NULL)", p)
     from . import scanner
-    rows = conn.execute(f"SELECT i.* {f} WHERE {TODO}{scanner.reachable_sql(conn, 'i.')} ORDER BY i.id LIMIT %s",
-                        [*p, BATCH]).fetchall()
+    there = scanner.reachable_sql(conn, "i.")
+    # Both looks below read every file's row, each time the worker asks. Nothing changed since, nothing to find
+    now = _goes_by(conn, p, there)
+    if time.time() - _swept > 600 and (now is None or now != _swept_by):     # files that were moved out, or whose folder isn't one of these any more
+        _swept, _swept_by = time.time(), now
+        conn.execute(f"DELETE FROM library WHERE item_id IN (SELECT l.item_id {f} WHERE l.item_id IS NOT NULL AND i.want IS NULL)", p)
+    if now is not None and now == _idle:
+        return look_up(conn)
+    rows = conn.execute(f"SELECT i.* {f} WHERE {TODO}{there} ORDER BY i.id LIMIT %s", [*p, BATCH]).fetchall()
     for r in rows:
         tasks.note(r["path"])
         try:
@@ -254,6 +270,7 @@ def next_batch(conn) -> int:
                      {**{k: None for k in ("year", "series", "season", "episode", "author", "overview", "rating", "duration", "cover")}, "genres": [], **r, **d})
     if rows:
         return len(rows)
+    _idle = now
     return look_up(conn)
 
 

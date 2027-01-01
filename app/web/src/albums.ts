@@ -1,10 +1,14 @@
 // Albums (picked by hand, or smart: a saved search that fills itself) and what's shared between
 // the accounts on this NAS (albums.py)
 import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
+import { fileMenu, fileRows, popMenu, type Own } from "./filemenu";
+import { selBar, type BarMore } from "./items";
+import { canMark, setMarks } from "./marks";
 import { dateBox, editable, placeBox, ratingBox, type Editing, type Target } from "./details";
 import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
 import { can, parseHash, runsIt } from "./router";
+import { shareDialog } from "./security";
 import { asShown, nasShot, takenAt, thumbAt, type Shot } from "./shots";
 import { S, onPage, sameAddress, view } from "./state";
 import { backTo, openViewer } from "./viewer";
@@ -103,12 +107,58 @@ function drawAlbum(id: number, d: AlbumPage) {
       ${a.mine ? `<button class="sm ghost" data-act="albumDelete" data-id="${id}">Delete album</button>` : ""}</span></div>
     ${smart ? `<p class="small">Smart album: ${smart} <a href="#/search?${new URLSearchParams(a.smart ?? {}).toString()}">Open as a search</a></p>` : ""}
     ${d.shared_with.length && a.mine ? `<p class="muted small">Shared with ${esc(d.shared_with.map(u => u.name).join(", "))}.</p>` : ""}
-    ${S.selecting && !a.smart ? `<div class="row" style="margin-bottom:10px"><span class="small" id="alsel">${S.sel.size} selected</span><button class="sm" data-act="albumRemove" data-id="${id}">Take out of the album</button>${S.cfg.photo_details && can("organize") ? `<details class="bmore right"><summary title="More" aria-label="More">⋯</summary><span>${
-      [["albumDate", "cal", "Date and time…"], ["albumPlace", "map", "Place…"], ["albumRating", "star", "Rating…"]].map(([act, ic, l]) => `<button type="button" class="aled" data-act="${act}"${S.sel.size ? "" : " disabled"}>${icon(ic!)}<span>${l}</span></button>`).join("")}</span></details>` : ""}</div>` : ""}
     <div id="albumform"></div>
     ${p.items.length ? `<div class="pgrid">${p.items.map(it => tileFor(a, it)).join("")}</div>` : emptyHTML("album", "Nothing in this album yet", a.smart ? "Nothing matches this search yet." : "Select photos or files elsewhere and choose Add to album.")}
     ${A.shown < d.total ? `<div style="text-align:center;margin:14px"><button class="sm" data-act="albumMore" data-id="${id}">Show more</button></div>` : ""}`;
+  // The bar and the menus find a file's name here (one that's only lent has no path, and nothing is done to it by name)
+  for (const it of p.items) if (it.path) S.byId.set(it.id, it);
+  albumBar();
 }
+
+/** The bar for what's ticked in the album that's open */
+function albumBar() {
+  const p = A.page; if (!p || p.album.smart) return;
+  if (!S.selecting) { $maybe(".bulkbar")?.remove(); return; }
+  const id = p.album.id, n = S.sel.size, picked = p.items.filter(it => S.sel.has(it.id)), paths = picked.map(it => it.path);
+  // (a lent one has no path: nothing is offered for it that goes by one)
+  const may = (right: "share" | "organize" | "delete") => picked.every(it => it.path) && can(right, ...paths);
+  const edits: BarMore[] = S.cfg.photo_details && can("organize") ? [['data-act="albumDate"', "cal", "Date and time…"], ['data-act="albumPlace"', "map", "Place…"], ['data-act="albumRating"', "star", "Rating…"]] : [];
+  selBar({
+    n, done: `data-act="albumSelect" data-id="${id}"`, album: 'data-act="albumAddSel"', offline: 'data-act="keepOfflineSel"',
+    move: may("organize") ? 'data-act="fsMoveSel"' : null, share: may("share") ? 'data-act="shareSel"' : null, trash: may("delete") ? 'data-act="fsTrashSel"' : null,
+    more: [[`data-act="albumRemove" data-id="${id}"`, "x", "Take out of the album"], ...edits],
+  });
+}
+
+/** The menu of a picture or file in an album. One that's only lent is offered what the album's own addresses give */
+function tileMenu(id: number, at: { x: number; y: number }, tile: HTMLElement) {
+  const p = A.page, it = p?.items.find(x => x.id === id); if (!p || !it) return;
+  const a = p.album, media = it.kind === "image" || it.kind === "video", only = lent(a, it), how = pref("photos.sensitive");
+  const marked = !only && media && canMark() && typeof it.favorite === "boolean", choose = !a.smart && (a.mine || a.others_add);
+  const groups = fileMenu({ path: only ? null : it.path, kind: it.kind }, {
+    select: choose, download: true, cover: a.mine && media, fav: marked ? !!it.favorite : undefined, archived: marked ? !!it.archived : undefined,
+    sensitive: media && !(it.sensitive && how === "hide") ? !!it.sensitive : undefined,
+  });
+  const mark = (field: "favorite" | "archived") => () => setMarks([it.id], field, !it[field], { show: (_ids, f, value) => { it[f] = value; } }, () => field === "favorite" ? it[field] ? "Added to Favorites" : "Taken out of Favorites" : it[field] ? "Archived" : "Back in Photos");
+  const own: Own = {
+    cover: () => guard(async () => { await api(`/api/albums/${a.id}`, { method: "PUT", body: { cover: it.id } }); toast(`It's the cover of ${a.name} now`); }),
+    fav: mark("favorite"), archive: mark("archived"),
+    // Both as the album shows it: with the edit, and not the original with what was cropped away
+    share: () => shareDialog({ item_id: it.edit_id ?? it.id, label: it.name }),
+    download: () => { const l = document.createElement("a"); l.href = only ? `/api/albums/${a.id}/file/${it.id}?download=true` : `/api/file/${it.edit_id ?? it.id}?download=true`; l.download = ""; document.body.appendChild(l); l.click(); l.remove(); },
+  };
+  if (choose) own.select = () => { const y = scrollY; S.selecting = true; S.sel.add(it.id); drawAlbum(a.id, p); scrollTo(0, y); };
+  popMenu(fileRows(groups, it, own), `More for ${it.name}`, at, tile, own);
+}
+
+document.addEventListener("contextmenu", e => {
+  if (e.shiftKey) return;
+  const tile = (e.target as Element).closest<HTMLElement>('[data-act="albumOpen"]'); if (!tile) return;
+  // A finger held on a Live Photo plays it
+  if ((e as PointerEvent).pointerType === "touch" && tile.matches(".islive")) return;
+  e.preventDefault();
+  tileMenu(Number(tile.dataset.id), { x: e.clientX, y: e.clientY }, tile);
+});
 
 /** Dates changed: all that was on the page is asked for again, in its new order, and the page stays where it is */
 async function redated(id: number) {
@@ -255,11 +305,10 @@ export async function shareFolder(path: string) {
   await api("/api/shared/folders", { method: "POST", body: { path, users: ids } }); toast("Shared");
 }
 
-/** A file in the album ticked, or its tick taken away: the count above them goes along */
+/** A file in the album ticked, or its tick taken away: the count in the bar goes along */
 const tick = (id: number, on: boolean) => {
   if (on) S.sel.add(id); else S.sel.delete(id);
-  const n = $maybe("#alsel"); if (n) n.textContent = `${S.sel.size} selected`;
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".aled")) b.disabled = !S.sel.size;
+  albumBar();
 };
 
 export const actions = {

@@ -548,10 +548,11 @@ def test_a_pins_picture_fills_its_frame():
 def test_the_count_of_selected_files_in_an_album_goes_along():
     """Ticking files in an album left "0 selected" above them, whichever way they were ticked: by the box or by the picture."""
     js = _page("albums.ts")
-    shown = re.search(r'<span class="small" id="(\w+)">\$\{S\.sel\.size\} selected</span>', js)
-    assert shown, "nothing says where the count is"
+    bar = _between(js, "function albumBar() {", "\n}\n")
+    assert "n = S.sel.size" in bar and "selBar({" in bar                   # the bar says how many (items.ts)
+    assert '${o.n.toLocaleString()} selected' in _page("items.ts")
     tick = _between(js, "const tick = (", "\n};\n")
-    assert "S.sel.add(id)" in tick and "S.sel.delete(id)" in tick and f'"#{shown[1]}"' in tick and "`${S.sel.size} selected`" in tick
+    assert "S.sel.add(id)" in tick and "S.sel.delete(id)" in tick and "albumBar();" in tick
     for act in ("albumOpen", "albumPick"):
         part = _between(js, f"  {act}: ", "\n  album")
         assert "tick(" in part and "S.sel.add(" not in part, act

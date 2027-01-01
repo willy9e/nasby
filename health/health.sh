@@ -8,6 +8,8 @@
 # partitions (lsblk), what's mounted where on the NAS itself (/proc/1/mountinfo; the container shares
 # the NAS's process list for this), how full each of those is, and the RAID arrays and pools the
 # NAS's kernel keeps (mdadm's /proc/mdstat, btrfs and ZFS in /sys and /proc). It only reads.
+# A drive that's asleep isn't woken for the hourly look: its last report is kept, with its date, and <n>.asleep
+# says so. One that has no report yet gets a real look, and so does every drive when "Check now" is pressed.
 set -u
 ST=${ST:-/state}
 EVERY=${EVERY_MIN:-60}
@@ -16,6 +18,31 @@ ONCE=${ONCE:-}
 SYS=${SYS:-/sys}; DEV=${DEV:-/dev}         # somewhere else in the tests
 mkdir -p "$ST/smart"
 
+# Which drive is behind a device's name, as the kernel remembers it (asking wakes nothing). The names move about
+whose() { cat "$SYS/class/block/${1#/dev/}/device/wwid" 2>/dev/null; }
+
+# The report there already is of this drive (<device> [<type>]), if any
+had() {
+  for f in "$ST/smart/"[0-9]*.json; do
+    # (behind a RAID controller the report can call a type "sat+" what the scan called it without)
+    [ -f "$f" ] && grep -qF "\"name\": \"$1\"" "$f" && { [ -z "${2:-}" ] || grep -qF -e "\"type\": \"$2\"" -e "+$2\"" "$f"; } || continue
+    [ "$(cat "${f%.json}.id" 2>/dev/null)" = "$(whose "$1")" ] || [ ! -f "${f%.json}.id" ] || continue
+    echo "$f"; return
+  done
+}
+
+# One drive's report into <file> (<device> [<type>]). $asked: somebody pressed "Check now"
+look() {
+  out=$1; dev=$2; type=${3:-}
+  old=$(had "$dev" "$type"); nap=
+  # Only ATA drives have a standby to ask about (also those in USB boxes and behind SATA controllers). NVMe has none
+  case "$type:$dev" in nvme*|snt*|*:/dev/nvme*) ;; *) [ -n "$asked" ] || [ -z "$old" ] || nap="-n standby,3" ;; esac
+  smartctl $nap -j -a ${type:+-d "$type"} "$dev" > "$out" 2>/dev/null
+  # 3 is what it was told to end with when the drive is asleep (no real look ends so): what it printed then has no data
+  if [ $? = 3 ] && [ -n "$nap" ]; then cp -p "$old" "$out"; : > "${out%.json}.asleep"; fi
+  whose "$dev" > "${out%.json}.id"
+}
+
 check() {
   tmp="$ST/smart/.new"; rm -rf "$tmp"; mkdir -p "$tmp"
   smartctl --scan-open -j > "$tmp/scan.json" 2> "$tmp/scan.err"
@@ -23,15 +50,14 @@ check() {
   smartctl --scan-open 2>/dev/null | sed 's/#.*//' | while read -r dev opt type rest; do
     [ -n "$dev" ] || continue
     n=$((n + 1))
-    if [ "$opt" = "-d" ] && [ -n "$type" ]; then
-      smartctl -j -a -d "$type" "$dev" > "$tmp/$n.json" 2>/dev/null
-    else
-      smartctl -j -a "$dev" > "$tmp/$n.json" 2>/dev/null
-    fi
+    [ "$opt" = "-d" ] || type=
+    look "$tmp/$n.json" "$dev" "$type"
   done
   rm -rf "$ST/smart/prev"; mkdir -p "$ST/smart/prev"
   mv "$ST/smart/"*.json "$ST/smart/prev/" 2>/dev/null
+  rm -f "$ST/smart/"*.asleep "$ST/smart/"*.id
   mv "$tmp/"*.json "$ST/smart/" 2>/dev/null
+  mv "$tmp/"*.asleep "$tmp/"*.id "$ST/smart/" 2>/dev/null
   rm -rf "$tmp"
   date -u +%FT%TZ > "$ST/smart/checked"
 }
@@ -106,6 +132,8 @@ while true; do
     last=$(cat "$ST/smart/checked-at" 2>/dev/null || echo 0)
     now=$(date -u +%s)
     if [ -f "$ST/health-request" ] || [ $((now - last)) -ge $((EVERY * 60)) ]; then
+      # "Check now" writes something into it; the end of a self-test only makes the file, and wakes no other drive
+      asked=; [ -s "$ST/health-request" ] && asked=1
       rm -f "$ST/health-request"
       check
       echo "$now" > "$ST/smart/checked-at"
