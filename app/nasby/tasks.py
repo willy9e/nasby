@@ -456,7 +456,7 @@ def _containers(procs: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     rows = apps.listing()["apps"]
     project = next((a["project"] for a in rows if a["service"] == "worker" and apps.ours(a["image"], a["project"], "worker")), "")
     t = time.time()
-    label = {"web": "Pages", "worker": "Background work", "intake": "Inbox, email and scans", "db": "Database", "tika": "Document reader (Tika)",
+    label = {"web": "Pages", "worker": "Background work", "intake": "Inbox, email and scans", "db": "Database", "tika": "Text extraction (Tika)",
              "backup": "Backups", "health": "Drive health", "updater": "Updater", "docedit": "Document editor",
              "ai-ollama": "AI on this NAS", "remote-tailscale": "Remote access (Tailscale)", "remote-cloudflare": "Remote access (Cloudflare)",
              "remote-pangolin": "Remote access (Pangolin)"}
