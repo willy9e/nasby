@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import accounts, config, db, delivery, intake, mail, organize, photo_details, prefs, reading, sensitive, shipping, storage, thumbs
+from .. import accounts, config, db, delivery, intake, mail, organize, photo_details, places, prefs, reading, sensitive, shipping, storage, thumbs
 from .common import ITEM_COLS, _ids, _like_prefix, _live_pairs, _one_photo, _parts, _taken_said, conn
 
 router = APIRouter()
@@ -42,6 +42,7 @@ def item(item_id: int):
             f"SELECT id, to_path FROM suggestions WHERE item_id=%s AND status='pending'{sc}",
             (item_id, *sp)).fetchone()
         _live_pairs(c, [row], edits=True)
+        places.put(c, [row])
         row["parts"] = _parts(c, row)
         kept, taken = row.pop("photo_set"), row.pop("taken_file")
         if row["kind"] in ("image", "video"):

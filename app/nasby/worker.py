@@ -30,6 +30,7 @@ from . import (
     photo_tags,
     photo_text,
     pictures,
+    places,
     reading,
     scanner,
     sensitive,
@@ -105,6 +106,7 @@ def connections_loop():
             if time.time() >= next_drives:
                 next_drives = time.time() + 3600
                 health.record(conn)                  # each drive's readings, day by day
+            worked += min(1, tasks.run_for("small", places.name_batch, conn, seconds=5))
             worked += tasks.run_rested("photo_text", photo_text.next_batch, conn)
             worked += min(1, tasks.run_rested("similar", similar.compute_batch, conn))
             worked += min(1, tasks.run_rested("small", lambda: sum(n or 0 for n in addons.call_all("worker", conn))))

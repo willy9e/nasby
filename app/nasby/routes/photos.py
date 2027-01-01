@@ -5,15 +5,15 @@ import os
 import re
 import time
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from PIL import Image
 
-from .. import accounts, extract, marks, media_text, memo, prefs, thumbs
+from .. import accounts, extract, marks, media_text, memo, places, prefs, thumbs
 from ..connectors import immich
-from .common import MEDIA, _csv, _endings, _every_part, _gear, _like_prefix, _live_halves, _live_pairs, _Parts, _edit_versions, _photo_map, _taken_said, _taken_sql, conn, photo_filters
+from .common import MEDIA, _csv, _endings, _every_part, _gear, _like_prefix, _no_nul, _live_halves, _live_pairs, _Parts, _edit_versions, _photo_map, _short, _taken_said, _taken_sql, conn, photo_filters
 
 log = logging.getLogger("nasby.api")
 
@@ -277,13 +277,13 @@ def _details(c, rows: list[dict[str, Any]]) -> None:
 
 @router.get("/api/photos/nas/months")
 def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0,
-               rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = ""):
+               rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = "", place: str = ""):
     """How many photos and videos the NAS's own Photos has in each month, newest first: what a page of them is laid out by
     before they're there, and jumps through. A photo with its clip, its RAW and its edit is one. The filters as in nas_timeline."""
 
     def count(c) -> list[dict[str, Any]]:
         # From one month there are photos in to the next, each found through the index by date. To work out every photo's month
-        # took seconds, but favorites and the archive are few: from month to month everything between them was passed over (so too with one camera, lens or rating). The files
+        # took seconds, but favorites and the archive are few: from month to month everything between them was passed over (so too with one camera, lens, place or rating). The files
         # that the timeline leaves out as only a part of a photo are found in one go (as _live_halves finds them, for a page), and counted off.
         taken = _taken_sql()
         rows = c.execute(f"""SELECT date_trunc('month', {taken}) AS m, count(*) AS n FROM items WHERE {where} AND {taken} IS NOT NULL
@@ -305,25 +305,25 @@ def nas_months(kind: str = "", screenshots: int = 1, exclude: str = "", favorite
 
     with conn() as c, c.transaction():
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        wanted = photo_filters(c, rating, camera, lens)
+        wanted = photo_filters(c, rating, camera, lens, place)
         where, params = _nas_where(kind, screenshots, exclude, favorites, archived, wanted)
-        return {"months": memo.get(c, ("photo-months", where, tuple(map(str, params)), marks.version(c)), lambda: count(c), stale=20, own=True)}
+        return {"months": memo.get(c, ("photo-months", where, _short(params), marks.version(c)), lambda: count(c), stale=20, own=True)}
 
 
 @router.get("/api/photos/nas")
 def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0,
                  month: str = Query("", pattern=f"{MONTH}|^$"), after: str = Query("", max_length=60),
-                 rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = ""):
+                 rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = "", place: str = ""):
     """Photos and videos on the NAS itself, newest first by when they were taken: for Photos without
     Immich, or when its options say to show the NAS's own. A photo that lies there as several files is one thing here, as in Immich:
     the photo, which carries the ids of its short video and of its edit. What this account archived is left out, or with `archived` it's all there
-    is; `favorites` keeps to those. `rating` keeps to that many stars and up, `camera` and `lens` to those named (one or several).
+    is; `favorites` keeps to those. `rating` keeps to that many stars and up, `camera`, `lens` and `place` to those named (one or several).
 
     Asked for by month, it answers with that month's alone, up to IN_A_MONTH of them, and `after`: what to send along for the
     rest. That says where the last one stood and not how many came before, so what's added or goes meanwhile moves nothing."""
     size, (ahead, far) = (IN_A_MONTH, (IN_A_MONTH * 2, IN_A_MONTH * 48)) if month else (120, NAS_READS)
     with conn() as c:
-        wanted = photo_filters(c, rating, camera, lens)
+        wanted = photo_filters(c, rating, camera, lens, place)
     where, params = _nas_where(kind, screenshots, exclude, favorites, archived, wanted)
     taken = _taken_sql()
     if month:
@@ -376,77 +376,112 @@ def nas_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", screensh
             stood = c.execute(f"SELECT {taken} AS t FROM items WHERE id = %s", (last["id"],)).fetchone()["t"]
             rest = f"{stood.isoformat() if stood else '-'}~{last['id']}"
         _details(c, items)
-        marks.put(c, items)
+        places.put(c, marks.put(c, items))
     if month:
         return {"items": items, "next": None, "after": rest}
     return {"items": items, "next": page if more else None}
 
 
-MOST_NAMES = 50             # cameras or lenses offered as filters
+MOST_NAMES = 50             # cameras, lenses or places offered as filters
 
 
-def _by_gear(c, where: str, params: list[Any]) -> dict[tuple[int, frozenset, frozenset], int]:
-    """How many of these photos there are with each rating, cameras and lenses. A photo's other files say some too, those
-    that this account may see, and it counts as the filters find it (photo_filters)."""
+class _Says(NamedTuple):
+    """What a photo's files say that it's filtered by."""
+    stars: int
+    cameras: frozenset[str]
+    lenses: frozenset[str]
+    places: frozenset[tuple[str, str]]      # (value, name), as places.listing has them
+    there: bool                             # it's in the place that's asked for
+
+    def with_(self, other: "_Says") -> "_Says":
+        return _Says(max(self.stars, other.stars), self.cameras | other.cameras, self.lenses | other.lenses, self.places | other.places, self.there or other.there)
+
+
+def _says(r: dict[str, Any], order: dict[str, tuple[str, str, str]]) -> _Says:
+    at: frozenset[tuple[str, str]] = frozenset()
+    if r["town"]:
+        value, name = places._value(r), places._name(r)
+        order[value] = places._order(r)
+        at = frozenset([(value, name)])
+    return _Says(r["r"] or 0, frozenset(filter(None, [r["c"]])), frozenset(filter(None, [r["l"]])), at, r["there"])
+
+
+def _by_gear(c, where: str, params: list[Any], there: list[int], order: dict[str, tuple[str, str, str]]) -> dict[_Says, int]:
+    """How many of these photos there are with each rating, cameras, lenses and places. A photo's other files say some too, those
+    that this account may see, and it counts as the filters find it (photo_filters). `there`: the files in the place asked for."""
     from .. import sensitive
     of = _photo_map(c)
-    combos: dict[tuple[int, frozenset, frozenset], int] = {}
-
-    def add(stars: int | None, cameras: list, lenses: list, n: int) -> None:
-        key = (stars or 0, frozenset(filter(None, cameras)), frozenset(filter(None, lenses)))
-        combos[key] = combos.get(key, 0) + n
-
-    # The others counted by the database, those with more files one by one, to add what their files say
-    more: dict[int, tuple[int | None, list, list]] = {}
+    combos: dict[_Says, int] = {}
     # (Joined: asked of each row "is it in this long list", the database went through the list each time, for seconds)
-    for r in c.execute(f"""SELECT h.id, star_rating(meta) AS r, camera_name(meta) AS c, lens_name(meta) AS l, count(*) AS n
-                           FROM (SELECT id AS item, meta FROM items WHERE {where} AND id <> ALL(%s::bigint[])) i
-                           LEFT JOIN unnest(%s::bigint[]) h(id) ON h.id = i.item GROUP BY 1, 2, 3, 4""", [*params, list(of), list(set(of.values()))]):
-        if r["id"] is None:
-            add(r["r"], [r["c"]], [r["l"]], r["n"])
+    said = f"""star_rating(i.meta) AS r, camera_name(i.meta) AS c, lens_name(i.meta) AS l, p.town, p.region, p.country, w.id IS NOT NULL AS there"""
+    joined = f"""LEFT JOIN photo_places p ON {places.SAME.format(i="i")} AND p.town IS NOT NULL
+                 LEFT JOIN unnest(%s::bigint[]) w(id) ON w.id = i.id"""
+    more: dict[int, _Says] = {}         # those with more files one by one, to add what their files say; the others counted by the database
+    for r in c.execute(f"""SELECT h.id AS one, {said}, count(*) AS n
+                           FROM (SELECT id, meta FROM items WHERE {where} AND id <> ALL(%s::bigint[])) i {joined}
+                           LEFT JOIN unnest(%s::bigint[]) h(id) ON h.id = i.id GROUP BY 1, 2, 3, 4, 5, 6, 7, 8""",
+                       [*params, list(of), there, list(set(of.values()))]):
+        says = _says(r, order)
+        if r["one"] is None:
+            combos[says] = combos.get(says, 0) + r["n"]
         else:
-            more[r["id"]] = (r["r"], [r["c"]], [r["l"]])
+            more[r["one"]] = says
     if more:
         sc, sp = accounts.scope_sql()
-        for r in c.execute(f"""SELECT id, star_rating(meta) AS r, camera_name(meta) AS c, lens_name(meta) AS l FROM items
-                               WHERE id = ANY(%s::bigint[]) AND {MEDIA}{sc}{sensitive.sql()}""", [list(of), *sp]):
-            if at := more.get(of[r["id"]]):
-                stars, cameras, lenses = at
-                cameras.append(r["c"])
-                lenses.append(r["l"])
-                more[of[r["id"]]] = (max(stars or 0, r["r"] or 0), cameras, lenses)
-        for stars, cameras, lenses in more.values():
-            add(stars, cameras, lenses, 1)
+        for r in c.execute(f"""SELECT i.id, {said} FROM (SELECT id, meta FROM items WHERE id = ANY(%s::bigint[]) AND {MEDIA}{sc}{sensitive.sql()}) i {joined}""",
+                           [list(of), *sp, there]):
+            if (photo := of[r["id"]]) in more:
+                more[photo] = more[photo].with_(_says(r, order))
+        for says in more.values():
+            combos[says] = combos.get(says, 0) + 1
     return combos
 
 
 @router.get("/api/photos/filters")
 def nas_filters(kind: str = "", screenshots: int = 1, exclude: str = "", favorites: int = 0, archived: int = 0,
-                rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = ""):
+                rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = "", place: str = ""):
     """What the NAS's own Photos can be filtered by, among the photos the timeline shows with the same parameters: ratings (n and
-    up), cameras and lenses with how many photos each has, most first. Each list leaves out its own filter."""
+    up), cameras, lenses and places with how many photos each has, most first. Each list leaves out its own filter."""
     stars, cameras, lenses = rating, set(_csv(camera, names=True)[:50]), set(_csv(lens, names=True)[:50])
-    ratings = dict.fromkeys("12345", 0)
-    names: tuple[dict[str, int], dict[str, int]] = ({}, {})
+    named = _csv(_no_nul("place", place), names=True)[:50]
     where, params = _nas_where(kind, screenshots, exclude, favorites, archived)
 
-    def count(c) -> dict[str, Any]:
-        for (r, cs, ls), n in _by_gear(c, where, params).items():
-            fits = (r >= stars, not cameras or bool(cameras & cs), not lenses or bool(lenses & ls))
-            if fits[1] and fits[2]:
-                for s in range(1, r + 1):
+    def count(c, there: list[int]) -> dict[str, Any]:
+        ratings = dict.fromkeys("12345", 0)
+        counted: tuple[dict, dict, dict] = ({}, {}, {})
+        order: dict[str, tuple[str, str, str]] = {}
+        own: set[str] = set()
+        for says, n in _by_gear(c, where, params, there, order).items():
+            if not n:
+                continue
+            fits = (says.stars >= stars, not cameras or bool(cameras & says.cameras), not lenses or bool(lenses & says.lenses), not named or says.there)
+            but = lambda k: all(ok for j, ok in enumerate(fits) if j != k)          # noqa: E731
+            if but(0):
+                for s in range(1, says.stars + 1):
                     ratings[str(s)] += n
-            for at, have, ok in ((0, cs, fits[0] and fits[2]), (1, ls, fits[0] and fits[1])):
-                if ok:
-                    for name in have:
-                        names[at][name] = names[at].get(name, 0) + n
-        top = [[{"name": k, "count": n} for k, n in sorted(d.items(), key=lambda x: (-x[1], x[0].lower(), x[0])) if n > 0][:MOST_NAMES] for d in names]
-        return {"ratings": ratings, "cameras": top[0], "lenses": top[1]}
+            # A town without a region is found by its name and country, and with it every town there that's called so
+            at = dict(says.places)
+            own.update(at)
+            for value, name in says.places:
+                at.setdefault(name, name)
+            for k, have in enumerate((says.cameras, says.lenses, at), 1):
+                if but(k):
+                    for one in have:
+                        key = (one, at[one]) if k == 3 else one
+                        counted[k - 1][key] = counted[k - 1].get(key, 0) + n
+
+        def top(d: dict, key) -> list:
+            return sorted(d.items(), key=lambda x: (-x[1], key(x[0])))[:MOST_NAMES]
+        return {"ratings": ratings,
+                **{f: [{"name": k, "count": n} for k, n in top(d, lambda k: (k.lower(), k))] for f, d in zip(("cameras", "lenses"), counted)},
+                "places": [{"name": name, "value": value, "count": n} for (value, name), n in
+                           top({k: n for k, n in counted[2].items() if k[0] in own}, lambda k: order[k[0]])]}
 
     with conn() as c, c.transaction():
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        key = ("photo-filters", where, tuple(map(str, params)), stars, tuple(sorted(cameras)), tuple(sorted(lenses)), marks.version(c))
-        return memo.get(c, key, lambda: count(c), stale=20, own=True)
+        there = places.taken_in(named)
+        key = ("photo-filters", where, _short(params), stars, tuple(sorted(cameras)), tuple(sorted(lenses)), bool(named), _short(there), marks.version(c))
+        return memo.get(c, key, lambda: count(c, there), stale=20, own=True)
 
 
 @router.get("/api/immich/asset/{asset_id}")

@@ -3,7 +3,7 @@
 // app, so the sign-in page (a small bundle of its own) can use it too.
 
 // What someone left in this browser for themselves, and the next person to sign in here shouldn't find: the
-// recent searches, the saved signature and the last name typed in Rename. (How the app looks here, its colours,
+// recent searches, the saved signature, the places chosen for photos and the last name typed in Rename. (How the app looks here, its colours,
 // layouts and sizes, stays.)
 const THEIRS = ["recentSearches", "sign", "renamePattern"];
 
@@ -16,7 +16,7 @@ export let forgotten = false;
  *  there's no connection). */
 async function forget() {
   // (and what the NAS was told of this browser for notifications, which was for that sign-in: push.ts)
-  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at");
+  try { sessionStorage.removeItem("nasby.chat"); localStorage.removeItem("nasby-push-at"); localStorage.removeItem("nasby-places");
     for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k && THEIRS.includes(k.slice(k.indexOf(".") + 1))) localStorage.removeItem(k);
     const now = String(Date.now()); localStorage.setItem("nasby-signed-out", now); } catch { /* storage is blocked: nothing was kept */ }
   try { await caches.delete("nasby-offline"); await caches.delete("nasby-pages-v1"); } catch { /* none, or not over HTTPS */ }

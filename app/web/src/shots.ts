@@ -38,7 +38,7 @@ export interface Shot {
   open?: string;
 }
 
-type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length" | "favorite" | "archived">> & Edited & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
+type OnNas = Pick<NasPhoto, "id" | "name"> & Partial<Pick<NasPhoto, "path" | "taken" | "ratio" | "length" | "place" | "favorite" | "archived">> & Edited & { live_id?: number | null; kind?: string | null; sensitive?: boolean | null; mtime?: string | null };
 
 interface Edited { edit_id?: number | null; edit_v?: number | null; edit_live_id?: number | null }
 /** A photo as it's looked at: `pic` is the file that's shown, its edit where it has one, and then the few seconds are the edit's own */
@@ -59,7 +59,7 @@ export const partsHTML = (it: Item) => it.parts?.length ? [{ id: it.id, name: it
 
 const shotOf = (p: OnNas & { pic: number }): Shot => ({
   key: `n${p.id}`, home: "nas", id: String(p.id), name: p.name, taken: p.taken ?? p.mtime ?? null, video: p.kind === "video", length: p.length ?? null, ratio: p.ratio ?? null,
-  live: p.live_id ? `/api/file/${p.live_id}` : null, sensitive: !!p.sensitive, path: p.path ?? null, place: null, photo: null,
+  live: p.live_id ? `/api/file/${p.live_id}` : null, sensitive: !!p.sensitive, path: p.path ?? null, place: p.place ?? null, photo: null,
   ...(p.pic !== p.id ? { edit: String(p.pic), editV: p.edit_v ?? null } : {}),
   ...(typeof p.favorite === "boolean" ? { favorite: p.favorite, archived: !!p.archived } : {}),
 });

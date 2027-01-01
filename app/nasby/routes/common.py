@@ -1,4 +1,5 @@
 """Helpers the API's route files share: a database connection, item columns, and search filters."""
+import hashlib
 import logging
 import math
 import os
@@ -11,7 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import accounts, config, db, organize, spell
+from .. import accounts, config, db, organize, places, spell
 
 log = logging.getLogger("nasby.api")
 
@@ -169,14 +170,15 @@ def _dated(since: datetime | None, to: datetime | None) -> tuple[str, list[Any]]
             [day.replace(tzinfo=None).isoformat() for _, day in ends] + [day.isoformat() for _, day in ends])
 
 
-# What Photos is filtered by besides: stars (that many and up), camera and lens (schema.sql says what a file's are called)
-GEAR = {"rating": "star_rating({}meta) >= %s", "camera": "camera_name({}meta) = ANY(%s)", "lens": "lens_name({}meta) = ANY(%s)"}
+# What Photos is filtered by besides: stars (that many and up), camera, lens and place (schema.sql and places.py say what a file's are called)
+GEAR = {"rating": "star_rating({}meta) >= %s", "camera": "camera_name({}meta) = ANY(%s)", "lens": "lens_name({}meta) = ANY(%s)",
+        "place": "{}id = ANY(%s::bigint[])"}
 
 
 def _asked(k: str, v: Any) -> Any:
     """What's asked of one of these: the stars as a number, or the names."""
     if k != "rating":
-        return _csv(_no_nul(k, v), names=True)[:50]
+        return (v if isinstance(v, list) else _csv(_no_nul(k, v), names=True))[:50]
     if str(v) not in ("0", "1", "2", "3", "4", "5"):
         raise HTTPException(400, "rating is a number of stars, 1 to 5")
     return int(v)
@@ -190,7 +192,7 @@ def _gear(f: dict[str, Any], skip: tuple[str, ...] = (), alias: str = "") -> tup
         if k in skip or not f.get(k) or not (value := _asked(k, f[k])):
             continue
         cond = cond.format(alias)
-        params.append(value)
+        params.append(places.taken_in(value) if k == "place" else value)
         if through := f.get("_parts", {}).get(k):
             cond = f"({cond} OR {alias}id = ANY(%s::bigint[]))"
             params.append(through)
@@ -198,11 +200,16 @@ def _gear(f: dict[str, Any], skip: tuple[str, ...] = (), alias: str = "") -> tup
     return sql, params
 
 
-def photo_filters(c, rating: int, camera: str, lens: str) -> dict[str, Any]:
+def _short(params: Any) -> str:
+    """A question's parameters as a key to keep its answer by: a place can be fifty thousand ids long."""
+    return hashlib.sha1(str(params).encode()).hexdigest()
+
+
+def photo_filters(c, rating: int, camera: str, lens: str, place: str = "") -> dict[str, Any]:
     """These as build_where takes them for lists that show a photo once (Photos): with the photos that don't say it themselves
     but have a file that does, among those this account may see: the RAW, the edit or the clip."""
     from .. import memo, sensitive
-    f: dict[str, Any] = {k: v for k, v in (("rating", rating), ("camera", camera), ("lens", lens)) if v and _asked(k, v)}
+    f: dict[str, Any] = {k: v for k, v in (("rating", rating), ("camera", camera), ("lens", lens), ("place", place)) if v and _asked(k, v)}
     if not f or not (of := _photo_map(c)):
         return f
     sc, sp = accounts.scope_sql()
@@ -218,8 +225,16 @@ def photo_filters(c, rating: int, camera: str, lens: str) -> dict[str, Any]:
             if parts and (sc or hidden):
                 parts = [r["id"] for r in c.execute(f"SELECT id FROM items WHERE id = ANY(%s){sc}{hidden}", [parts, *sp])]
             return sorted({of[i] for i in parts})
-        through[k] = memo.get(c, ("photo-filter", k, str(value), sc, tuple(map(str, sp)), hidden), find, stale=20, own=True)
+        through[k] = memo.get(c, ("photo-filter", k, _short(value), sc, tuple(map(str, sp)), hidden), find, stale=20, own=True)
     return {**f, "_parts": through}
+
+
+def _by_words(q):
+    """SQL for the files that what was typed finds: in what they say, in their details, in their name, or by where they were taken."""
+    ids = places.taken_in([q])
+    at = " OR id = ANY(%s::bigint[])" if ids else ""            # nothing said of places: a search that names none runs as it did
+    return (f"(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s{at})",
+            [q, q, _like_within(q), *([ids] if ids else [])])
 
 
 def build_where(f, skip=()):
@@ -271,8 +286,8 @@ def build_where(f, skip=()):
     sql += gear
     params += gp
     if f.get("q") and f.get("_kw_filter"):
-        sql.append("(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s)")
-        params += [f["q"], f["q"], _like_within(f["q"])]
+        words, wp = _by_words(f["q"])
+        sql.append(words); params += wp
     sc, sp = accounts.scope_sql()          # an account limited to some folders sees only those
     from .. import sensitive
     return ("".join(" AND " + s for s in sql)) + sc + sensitive.sql(), params + sp
@@ -296,6 +311,7 @@ def _spellfix(c, q):
     seen, sp = build_where({})
 
     def hit(qq):
+        ids = places.taken_in([qq])
         # Three separate checks, each able to use its own index. (One "… OR … LIMIT 1" made the
         # planner read the whole table when nothing matched.) The name and details checks count
         # instead of stopping at the first: told it may stop at one, the planner guesses a table
@@ -303,8 +319,9 @@ def _spellfix(c, q):
         # very many: that check does stop at the first, but is planned as if it had to find them all.
         return c.execute(f"SELECT EXISTS (WITH m AS MATERIALIZED (SELECT 1 FROM items WHERE tsv @@ websearch_to_tsquery('english', %s){seen}) SELECT 1 FROM m) "
                          f"OR (SELECT count(*) > 0 FROM items WHERE name ILIKE %s{seen}) "
-                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) AS hit",
-                         (qq, *sp, _like_within(qq), *sp, qq, *sp)).fetchone()["hit"]
+                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) "
+                         f"OR (SELECT count(*) > 0 FROM items WHERE id = ANY(%s::bigint[]){seen}) AS hit",
+                         (qq, *sp, _like_within(qq), *sp, qq, *sp, ids, *sp)).fetchone()["hit"]
     if hit(q):
         return None
     try:

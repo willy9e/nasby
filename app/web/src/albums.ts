@@ -1,10 +1,11 @@
 // Albums (picked by hand, or smart: a saved search that fills itself) and what's shared between
 // the accounts on this NAS (albums.py)
 import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
+import { dateBox, editable, placeBox, ratingBox, type Editing, type Target } from "./details";
 import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
-import { parseHash, runsIt } from "./router";
-import { asShown, nasShot, thumbAt, type Shot } from "./shots";
+import { can, parseHash, runsIt } from "./router";
+import { asShown, nasShot, takenAt, thumbAt, type Shot } from "./shots";
 import { S, onPage, sameAddress, view } from "./state";
 import { backTo, openViewer } from "./viewer";
 
@@ -88,6 +89,11 @@ async function viewAlbum(id: number, more = false) {
   if (!here()) return;
   if (!more) { A.page = d; A.shown = 0; } else if (A.page) A.page.items.push(...d.items);
   A.shown += d.items.length;
+  drawAlbum(id, d);
+}
+
+/** `d`: what the NAS said last; all that has been fetched is in A.page */
+function drawAlbum(id: number, d: AlbumPage) {
   const a = d.album, p = A.page ?? d;
   const smart = a.smart ? Object.entries(a.smart).filter(([k]) => k !== "sort").map(([k, v]) => `<span class="chip">${esc(SMART_LABEL[k] ?? k)}: ${esc(k === "person" ? "someone" : k === "size_min" || k === "size_max" ? `${v} MB` : v)}</span>`).join(" ") : "";
   view().innerHTML = `<div class="toolbar"><a href="#/albums"><button class="sm ghost">${icon("back")} Albums</button></a><h2 style="margin:0">${esc(a.name)}</h2>
@@ -97,10 +103,36 @@ async function viewAlbum(id: number, more = false) {
       ${a.mine ? `<button class="sm ghost" data-act="albumDelete" data-id="${id}">Delete album</button>` : ""}</span></div>
     ${smart ? `<p class="small">Smart album: ${smart} <a href="#/search?${new URLSearchParams(a.smart ?? {}).toString()}">Open as a search</a></p>` : ""}
     ${d.shared_with.length && a.mine ? `<p class="muted small">Shared with ${esc(d.shared_with.map(u => u.name).join(", "))}.</p>` : ""}
-    ${S.selecting && !a.smart ? `<div class="row" style="margin-bottom:10px"><span class="small" id="alsel">${S.sel.size} selected</span><button class="sm" data-act="albumRemove" data-id="${id}">Take out of the album</button></div>` : ""}
+    ${S.selecting && !a.smart ? `<div class="row" style="margin-bottom:10px"><span class="small" id="alsel">${S.sel.size} selected</span><button class="sm" data-act="albumRemove" data-id="${id}">Take out of the album</button>${S.cfg.photo_details && can("organize") ? `<details class="bmore right"><summary title="More" aria-label="More">⋯</summary><span>${
+      [["albumDate", "cal", "Date and time…"], ["albumPlace", "map", "Place…"], ["albumRating", "star", "Rating…"]].map(([act, ic, l]) => `<button type="button" class="aled" data-act="${act}"${S.sel.size ? "" : " disabled"}>${icon(ic!)}<span>${l}</span></button>`).join("")}</span></details>` : ""}</div>` : ""}
     <div id="albumform"></div>
     ${p.items.length ? `<div class="pgrid">${p.items.map(it => tileFor(a, it)).join("")}</div>` : emptyHTML("album", "Nothing in this album yet", a.smart ? "Nothing matches this search yet." : "Select photos or files elsewhere and choose Add to album.")}
     ${A.shown < d.total ? `<div style="text-align:center;margin:14px"><button class="sm" data-act="albumMore" data-id="${id}">Show more</button></div>` : ""}`;
+}
+
+/** Dates changed: all that was on the page is asked for again, in its new order, and the page stays where it is */
+async function redated(id: number) {
+  const open = () => parseHash().route === "albums" && parseHash().rest === String(id) && A.page?.album.id === id;
+  if (!open()) return;
+  const want = A.shown, items: Item[] = [];
+  let d: AlbumPage;
+  do { d = await api<AlbumPage>(`/api/albums/${id}?offset=${items.length}&limit=200`); items.push(...d.items); } while (items.length < want && d.items.length);
+  if (!open()) return;
+  const y = scrollY;
+  A.page = { ...d, items }; A.shown = items.length;
+  drawAlbum(id, d); scrollTo(0, y);
+}
+const edited = (id: number) => (_ids: number[], field: string) => field === "rating" ? undefined : guard(() => redated(id));
+
+/** What's ticked of it that this account may change */
+function editTicked(run: (list: Target[], ed: Editing) => unknown) {
+  const id = A.page?.album.id; if (id === undefined) return;
+  const list = (A.page?.items ?? []).filter(it => S.sel.has(it.id) && (it.kind === "image" || it.kind === "video") && editable(it.path))
+    .map(it => ({ id: it.id, video: it.kind === "video", taken: takenAt(nasShot(it)) }));
+  $maybe<HTMLDetailsElement>(".bmore[open]")?.removeAttribute("open");
+  if (!list.length) { toast("Of what's ticked, there's no photo or video you may change"); return; }
+  const left = S.sel.size - list.length;
+  void run(list, { changed: edited(id), saved: () => { S.sel.clear(); S.selecting = false; again(id); if (left) toast(`${left} of the ticked ones stay as they were`, 6000); } });
 }
 
 /** An album drawn again after a change to it, if it's still the one that's open: not over the list, or over another album */
@@ -122,7 +154,7 @@ function shots(): Shot[] {
 function show(id: number) {
   const aid = A.page?.album.id; if (aid === undefined) return;
   openViewer({
-    shots, at: `n${id}`,
+    shots, at: `n${id}`, edited: edited(aid),
     more: async () => { const p = A.page; if (!p || p.album.id !== aid || A.shown >= p.total) return false; const n = p.items.length; await viewAlbum(aid, true); return (A.page?.items.length ?? 0) > n; },
     closed: key => backTo(`.pgrid a[data-id="${key.slice(1)}"]`),
     // It stays in the album, marked or not
@@ -227,6 +259,7 @@ export async function shareFolder(path: string) {
 const tick = (id: number, on: boolean) => {
   if (on) S.sel.add(id); else S.sel.delete(id);
   const n = $maybe("#alsel"); if (n) n.textContent = `${S.sel.size} selected`;
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".aled")) b.disabled = !S.sel.size;
 };
 
 export const actions = {
@@ -240,6 +273,9 @@ export const actions = {
     if (S.selecting) { const ck = el.querySelector<HTMLInputElement>(".ck"); if (ck) { ck.checked = !ck.checked; tick(it.id, ck.checked); } return; }
     show(it.id);
   },
+  albumDate: () => editTicked(dateBox),
+  albumPlace: () => editTicked(placeBox),
+  albumRating: () => editTicked(ratingBox),
   albumPick: (el, e) => { e.stopPropagation(); tick(Number(el.dataset.id), el.checked); },
   albumSelect: el => { S.selecting = !S.selecting; S.sel.clear(); viewAlbum(Number(el.dataset.id)); },
   // What's ticked is noted as it's pressed: by the time the NAS has answered, another page may be open, with ticks of its own

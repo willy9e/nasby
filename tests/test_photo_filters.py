@@ -228,3 +228,113 @@ def test_the_indexes_are_the_ones_used(cl):
             c.execute("SET LOCAL enable_indexscan = off")          # leaves the bitmap, which can't go through another index's order
             plan = str(c.execute(f"EXPLAIN SELECT count(*) FROM items WHERE {where}", params).fetchall())
         assert index in plan, plan
+
+
+LISBON, SINTRA, PORTO = ("Lisbon", "Lisbon District", "Portugal"), ("Sintra", "Lisbon District", "Portugal"), ("Porto", None, "Portugal")
+ZURICH, OTHER_PORTO = ("Zurich", "Zurich", "Switzerland"), ("Porto", "Faro", "Portugal")
+FULL = "Lisbon, Lisbon District, Portugal"
+
+
+def _at(rel, place, taken="2025-06-01T10:00:00", **meta):
+    """A file with a position, named as the worker names it."""
+    from nasby import db, places
+    i = _shot(rel, taken, meta={"geo:lat": "38.7", "geo:long": "-9.1", **meta})
+    p = dict(zip(("town", "region", "country"), place))
+    p.update(town_ascii=p["town"], region_ascii=p["region"])
+    with db.connect() as c:
+        c.execute("INSERT INTO photo_places (item_id, lat, lon, town, region, country, town_lat, town_lon, keys) VALUES (%s, '38.7', '-9.1', %s, %s, %s, 1, 2, %s)",
+                  (i, *place, places.keys(p)))
+    return i
+
+
+def _offers_places(who, **p):
+    got = _offers_what_it_lists(who, **p)
+    for row in got["places"]:
+        assert sum(_months(who, **{**p, "place": row["value"]}).values()) == row["count"], (row, p)
+    return got
+
+
+def _places(got):
+    return [(r["value"], r["count"]) for r in got["places"]]
+
+
+def test_places_go_with_the_other_filters(cl, monkeypatch):
+    a = _at("Pics/a.jpg", LISBON, Rating=5, **R6)
+    b = _at("Pics/b.jpg", LISBON, "2025-05-01T10:00:00", Rating=2, **PHONE)
+    c = _at("Pics/c.jpg", SINTRA, **PHONE)
+    d = _at("Pics/d.jpg", ZURICH, Rating=4, **R6)
+    e = _shot6("Pics/e.jpg", Rating=5, **R6)
+    got = _offers_places(cl)
+    assert got["places"][0] == {"name": "Lisbon, Portugal", "value": FULL, "count": 2}
+    assert _places(got)[1:] == [("Sintra, Lisbon District, Portugal", 1), ("Zurich, Zurich, Switzerland", 1)]
+    # what the search takes, whole or a country, one or several
+    assert _ids(cl, place=FULL) == [a, b] and _ids(cl, place="Portugal") == [a, b, c] and _ids(cl, place="Lisbon,Zurich") == [a, b, d]
+    assert _ids(cl, place=FULL, rating=3) == [a] and _ids(cl, place=FULL, camera="Apple iPhone 15 Pro") == [b]
+    assert _ids(cl, place="Atlantis") == [] and _ids(cl, place=",,") == _ids(cl) == sorted([a, b, c, d, e])
+    for p in ({}, {"rating": 4}, {"camera": "Canon EOS R6"}, {"lens": "RF24-105mm F4 L IS USM"}, {"place": FULL},
+              {"place": "Switzerland", "rating": 4}, {"place": "Portugal", "camera": "Apple iPhone 15 Pro"}, {"place": "Atlantis"}):
+        _agree(cl, **p)
+        _offers_places(cl, **p)
+    # its own filter doesn't narrow the list of places, and does the others
+    got = _filters(cl, place="Zurich")
+    assert len(got["places"]) == 3 and got["cameras"] == [{"name": "Canon EOS R6", "count": 1}] and got["ratings"]["1"] == 1
+    assert _places(_filters(cl, camera="Canon EOS R6")) == [(FULL, 1), ("Zurich, Zurich, Switzerland", 1)]
+    _vectors()
+    assert _pictures(cl, monkeypatch, cl, "beach", place=FULL, rating=3) == [a]
+    assert _pictures(cl, monkeypatch, cl, ".jpg", place="Portugal", camera="Apple iPhone 15 Pro") == sorted([b, c])
+    assert _pictures(cl, monkeypatch, cl, "Lisbon", rating=5) == sorted([a, e])          # by what it looks like, too
+    assert _pictures(cl, monkeypatch, cl, "Lisbon", place="Zurich") == [d]
+
+
+def test_a_place_with_no_region_is_counted_as_its_found(cl):
+    _at("Pics/a.jpg", PORTO)
+    _at("Pics/b.jpg", OTHER_PORTO)
+    assert _places(_offers_places(cl)) == [("Porto, Portugal", 2), ("Porto, Faro, Portugal", 1)]
+
+
+def test_no_names_no_places(cl):
+    _shot6("Pics/a.jpg", **{"geo:lat": "1", "geo:long": "2"})
+    assert _filters(cl)["places"] == []
+
+
+def test_a_photo_is_found_by_where_any_of_its_files_was_taken(cl):
+    photo = _shot6("Pics/IMG_1.HEIC")
+    _at("Pics/IMG_1.DNG", LISBON, Rating=3)
+    _at("Pics/IMG_1.MOV", ZURICH, Length="0:02")
+    twice = _at("Pics/IMG_2.HEIC", LISBON)
+    _at("Pics/IMG_2.MOV", LISBON, Length="0:02")
+    assert _ids(cl, place="Zurich") == [photo] and _ids(cl, place=FULL) == sorted([photo, twice])
+    assert _ids(cl, place="Zurich", rating=3) == [photo]
+    assert _places(_offers_places(cl)) == [(FULL, 2), ("Zurich, Zurich, Switzerland", 1)]
+    _offers_places(cl, rating=3)
+    _offers_places(cl, place="Zurich")
+
+
+def test_the_only_photo_from_a_place_is_named_to_nobody_who_may_not_see_it(cl, monkeypatch):
+    _at("Pics/a.jpg", SINTRA)
+    _at("Vault/v.jpg", ZURICH)
+    _at("Pics/nude.jpg", LISBON)
+    _at("Users/Ada/own.jpg", PORTO)
+    from nasby import db
+    with db.connect() as c:
+        c.execute("UPDATE items SET sensitive = true WHERE path = 'Pics/nude.jpg'")
+    for name, more in (("Ed", {"level": "editor", "everything": True}), ("Kit", {"level": "viewer", "folders": ["Pics"]})):
+        assert cl.post("/api/accounts", json={"name": name, "password": PW, **more}).status_code == 200
+    ids = {a["name"]: a["id"] for a in cl.get("/api/accounts").json()}
+    assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200
+    for name in ids:
+        if name in ("Ed", "Kit"):
+            assert cl.put(f"/api/accounts/{ids[name]}/prefs", json={"locked": {"photos.sensitive": "hide"}}).status_code == 200
+    _vectors()
+    assert {r["name"] for r in _offers_places(cl)["places"]} == {"Sintra, Portugal", "Lisbon, Portugal", "Porto, Portugal"}
+    ed = _signin("Ed")
+    got = _offers_places(ed)
+    assert [r["name"] for r in got["places"]] == ["Sintra, Portugal"]
+    for hidden in ("Lisbon", "Zurich", "Porto", "Switzerland"):
+        assert _months(ed, place=hidden) == {} and _filters(ed, place=hidden)["ratings"]["1"] == 0
+        assert _month(ed, "2025-06", place=hidden) == []
+    kit = _signin("Kit")
+    for q in ("Zurich", "Porto", "Lisbon"):
+        assert _pictures(cl, monkeypatch, kit, ".jpg", place=q) == []
+        monkeypatch.setattr("nasby.config.PICTURE_SEARCH", False)
+        assert kit.get("/api/pictures/search", params={"q": q}).json() == {"on": False, "items": []}

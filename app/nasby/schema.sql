@@ -1123,3 +1123,19 @@ CREATE TABLE IF NOT EXISTS signin_links (
 ALTER TABLE signin_links ADD COLUMN IF NOT EXISTS pw TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS signin_links_user ON signin_links (coalesce(user_id, 0));
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;                -- 'signin': came in by it, and ends with it
+
+-- ---- where photos were taken (places.py) ----
+-- `lat` and `lon` are the file's position as its details said it when the name was looked up: with another one there, the
+-- row no longer counts and is made anew. NULL town: no town anywhere near. The version before doesn't look at this table.
+CREATE TABLE IF NOT EXISTS photo_places (
+    item_id  BIGINT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    lat      TEXT NOT NULL,
+    lon      TEXT NOT NULL,
+    town     TEXT,
+    region   TEXT,
+    country  TEXT,
+    town_lat DOUBLE PRECISION,                 -- where the town itself is, to set another photo there
+    town_lon DOUBLE PRECISION,
+    keys     TEXT[] NOT NULL DEFAULT '{}'      -- what search finds it by (places.keys)
+);
+CREATE INDEX IF NOT EXISTS photo_places_keys_idx ON photo_places USING gin (keys);

@@ -14,6 +14,7 @@ from .common import (
     ITEM_COLS,
     MEDIA,
     SORTS,
+    _by_words,
     _endings,
     _filters,
     _like_prefix,
@@ -54,9 +55,9 @@ def search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = ""
            folder: str = "", ext: str = "", date_from: str = "", date_to: str = "",
            size_min: str = "", size_max: str = "", sort: str = "relevance",
            limit: int = Query(60, ge=1, le=300), offset: int = Query(0, ge=0, le=100_000), exact: str = "",
-           not_kind: str = "", not_category: str = "", sensitive: str = "", person: str = ""):
+           not_kind: str = "", not_category: str = "", sensitive: str = "", person: str = "", place: str = ""):
     out = _search(q, mode, kind, category, tag, doc_type, correspondent, folder, ext, date_from, date_to,
-                  size_min, size_max, sort, limit, offset, exact, not_kind, not_category, sensitive, person)
+                  size_min, size_max, sort, limit, offset, exact, not_kind, not_category, sensitive, person, place=place)
     with conn() as c:
         _live_pairs(c, out.get("results") or [])
     return out
@@ -67,7 +68,7 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
            folder: str = "", ext: str = "", date_from: str = "", date_to: str = "",
            size_min: str = "", size_max: str = "", sort: str = "relevance",
            limit: int = 60, offset: int = 0, exact: str = "", not_kind: str = "", not_category: str = "", sensitive: str = "",
-           person: str = "", only: tuple[str, list[Any]] | None = None):
+           person: str = "", only: tuple[str, list[Any]] | None = None, place: str = ""):
     """`only`: more SQL that the files have to go by, and its parameters."""
     q = _no_nul("q", q).strip()
     with conn() as c:
@@ -83,7 +84,7 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
     f = _filters(kind=kind, category=category, tag=tag, folder=folder, ext=ext,
                  date_from=date_from, date_to=date_to, size_min=size_min, size_max=size_max,
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category, sensitive=sensitive,
-                 person=person, ending=ending)
+                 person=person, ending=ending, place=place)
     where, params = build_where(f)
     if only:
         where, params = where + only[0], [*params, *only[1]]
@@ -99,6 +100,7 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
             return {"results": rows, "total": total, "note": None}
 
         n = limit + offset
+        words, wp = _by_words(q)
 
         def by_words():
             return c.execute(
@@ -106,16 +108,13 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
                        ts_headline('english', left(coalesce(text_content, ''), 50000), query,
                          'MaxFragments=2,MaxWords=18,MinWords=6,StartSel=<mark>,StopSel=</mark>') AS snippet
                     FROM items, websearch_to_tsquery('english', %s) query
-                    WHERE (tsv @@ query OR meta_tsv @@ query OR name ILIKE %s) {where}
+                    WHERE {words} {where}
                     ORDER BY {order or 'ts_rank(tsv, query) + 2 * ts_rank(meta_tsv, query) DESC, mtime DESC NULLS LAST'}
                     LIMIT %s""",
-                [q, _like_within(q), *params, n]).fetchall()
+                [q, *wp, *params, n]).fetchall()
 
         kw = by_words() if mode in ("keyword", "hybrid") or order else []
-        total = c.execute(
-            f"SELECT count(*) AS n FROM items WHERE (tsv @@ websearch_to_tsquery('english', %s) "
-            f"OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s) {where}",
-            [q, q, _like_within(q), *params]).fetchone()["n"]
+        total = c.execute(f"SELECT count(*) AS n FROM items WHERE {words} {where}", [*wp, *params]).fetchone()["n"]
         sem = []
         if mode in ("semantic", "hybrid") and not order:
             try:
@@ -187,7 +186,7 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
            doc_type: str = "", correspondent: str = "",
            folder: str = "", ext: str = "", date_from: str = "", date_to: str = "",
            size_min: str = "", size_max: str = "", exact: str = "",
-           not_kind: str = "", not_category: str = "", sensitive: str = "", person: str = ""):
+           not_kind: str = "", not_category: str = "", sensitive: str = "", person: str = "", place: str = ""):
     q = _no_nul("q", q).strip()
     with conn() as c:
         ending = _endings(c, q)
@@ -198,7 +197,7 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
     f = _filters(q=q, kind=kind, category=category, tag=tag, folder=folder,
                  ext=ext, date_from=date_from, date_to=date_to, size_min=size_min, size_max=size_max,
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category,
-                 sensitive=sensitive, person=person, ending=ending)
+                 sensitive=sensitive, person=person, ending=ending, place=place)
     # The words are matched once (m below), and each filter's counts come from those matches,
     # all in one query: the slow part, the text match, isn't repeated six times.
     src, pre, pre_p = "items", "", []

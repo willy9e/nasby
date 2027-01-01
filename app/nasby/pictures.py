@@ -23,7 +23,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import accounts, config, db, marks, sensitive, sizing, tasks
+from . import accounts, config, db, marks, places, sensitive, sizing, tasks
 
 log = logging.getLogger("nasby.pictures")
 router = APIRouter()
@@ -583,18 +583,26 @@ def search(conn, q: str, limit: int = 60, kind: str = "", where: str = "", args:
 
 @router.get("/api/pictures/search")
 def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(60, ge=1, le=300), kind: str = Query("", pattern="^(|photos|videos)$"),
-         rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = ""):
-    if not config.PICTURE_SEARCH or not ready():
-        return {"on": False, "items": []}
+         rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = "", place: str = ""):
     from .routes.common import _as_one, _endings, _gear, _taken_sql, build_where, photo_filters
+    on = config.PICTURE_SEARCH and ready()
     with db.connect() as c:
-        wanted = photo_filters(c, rating, camera, lens)
-        if ending := _endings(c, q.strip()):
+        wanted = photo_filters(c, rating, camera, lens, place)
+        kinds = {"photos": "image", "videos": "video"}.get(kind, "image,video")
+        if on and (ending := _endings(c, q.strip())):
             # ".zip" looks like nothing: asked for "a photo of .zip", the model gave whatever came nearest. So these are the
             # pictures and videos whose names end so, newest first, and for .zip there are none
-            w, p = build_where({"ending": ending, "kind": {"photos": "image", "videos": "video"}.get(kind, "image,video"), **wanted})
-            return {"on": True, "items": marks.put(c, c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
-                                                       WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall())}
+            w, p = build_where({"ending": ending, "kind": kinds, **wanted})
+            return {"on": True, "items": places.put(c, marks.put(c, c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
+                                                       WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall()))}
         # A photo's clip, its RAW and its edit look like the photo, so all are found: one tile, as in the timeline
-        gear, args = _gear(wanted, alias="i.")
-        return {"on": True, "items": marks.put(c, _as_one(c, search(c, q, limit, kind, "".join(" AND " + g for g in gear), args)))}
+        # Where photos were taken comes first, and needs no model. What only looks like the words follows: "Turkey" is a bird too
+        w, p = build_where({"kind": kinds, **wanted})
+        found = c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
+                              WHERE path NOT LIKE '\\_to\\_delete/%%' AND id = ANY(%s::bigint[]) {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""",
+                          [places.taken_in([q]), *p, limit]).fetchall()
+        if on:
+            there = {r["id"] for r in found}
+            gear, args = _gear(wanted, alias="i.")
+            found += [r for r in search(c, q, limit, kind, "".join(" AND " + g for g in gear), args) if r["id"] not in there]
+        return {"on": bool(on or found), "items": places.put(c, marks.put(c, _as_one(c, found)[:limit]))}
