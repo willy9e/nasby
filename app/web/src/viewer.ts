@@ -12,7 +12,7 @@ import { can, canAll, mayOpen, render } from "./router";
 import { shareDialog } from "./security";
 import { partsHTML, takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { S } from "./state";
-import type { FaceInPhoto, FsResult, Item, People, Photo, TrashList } from "./types";
+import type { FaceInPhoto, FsResult, Item, MarkedFace, People, Photo, TrashList } from "./types";
 
 export interface Viewing {
   /** What can be gone through, in order; asked anew at each step, as more may have come */
@@ -307,16 +307,14 @@ function make(v: Viewing, asked: Set<string>) {
   }
 
   // ------------------------------------------------------------ details
-  // A birthday comes with each face where the NAS keeps them
-  type Face = FaceInPhoto & { birthday?: string | null };
-  interface Details { item?: Item; faces?: Face[]; photo?: Photo; place?: string | null; error?: string }
+  interface Details { item?: Item; faces?: FaceInPhoto[]; photo?: Photo; place?: string | null; error?: string }
   function more(s: Shot): Promise<Details> {
     let d = details.get(s.key);
     if (!d) {
       d = (async (): Promise<Details> => {
         if (s.home === "immich") return { photo: await api<Photo>(`/api/immich/asset/${encodeURIComponent(s.id)}`) };
         if (s.path === null) return {};
-        const [item, faces] = await Promise.all([api<Item>(`/api/items/${s.id}`), s.video ? [] : api<Face[]>(`/api/items/${s.id}/faces`).catch((): Face[] => [])]);
+        const [item, faces] = await Promise.all([api<Item>(`/api/items/${s.id}`), s.video ? [] : api<FaceInPhoto[]>(`/api/items/${s.id}/faces`).catch((): FaceInPhoto[] => [])]);
         const spot = item.photo_details ? spotOf(item) : null;
         return { item, faces, place: spot ? await placeName(spot) : null };
       })().catch((e: unknown) => { details.delete(s.key); return { error: errText(e) }; });
@@ -610,11 +608,19 @@ function make(v: Viewing, asked: Set<string>) {
     if (m.sending) return;
     m.sending = true;
     try {
-      const r = await within(api<{ face: number; person: { name: string | null } }>(`/api/items/${m.s.id}/faces`, { method: "POST", body: { x: +m.x.toFixed(4), y: +m.y.toFixed(4), w: +m.w.toFixed(4), h: +m.h.toFixed(4), ...who } }));
+      const r = await within(api<MarkedFace>(`/api/items/${m.s.id}/faces`, { method: "POST", body: { x: +m.x.toFixed(4), y: +m.y.toFixed(4), w: +m.w.toFixed(4), h: +m.h.toFixed(4), ...who } }));
+      // The same name on the same spot gives back the face that was there: an Undo would take that one away
+      const was = await details.get(m.s.key), had = was?.faces?.some(f => f.id === r.face && f.person_id === r.person.id && !!f.name);
       if (marking === m) endMark();
       facesChanged(m.s.key);
-      undoToast(`${r.person.name ?? "Someone"} is in this photo`, async () => { await within(api(`/api/faces/${r.face}`, { method: "DELETE" })); facesChanged(m.s.key); });
-    } catch (e) { m.sending = false; toast(errText(e), 6000); }
+      if (had) toast(`${r.person.name ?? "Someone"} is already marked there`);
+      else undoToast(`${r.person.name ?? "Someone"} is in this photo`, async () => { await within(api(`/api/faces/${r.face}`, { method: "DELETE" })); facesChanged(m.s.key); });
+    } catch (e) {
+      m.sending = false;
+      // Said where the names are: a message at the foot would lie over them
+      const why = marking === m ? $maybe("p", m.panel) : null;
+      if (why) { why.setAttribute("role", "alert"); why.textContent = errText(e); } else toast(errText(e), 6000);
+    }
   }
   function facesChanged(k: string) { details.delete(k); if (!dead && key === k) drawInfo(); }
 

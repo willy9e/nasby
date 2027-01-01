@@ -148,7 +148,7 @@ function editBox(ed: Editing, title: string, html: string, closed?: () => void):
   return { bg, box, shut, gone: () => shutAlready, save };
 }
 
-const foot = (links: string, save = true) => `<div class="edwhy err" role="alert"></div><div class="foot">${links}<span class="grow"></span><button type="button" data-m="cancel">Cancel</button>${save ? `<button type="submit" class="primary">Save</button>` : ""}</div>`;
+const foot = (links: string, save = true) => `<div class="edwhy err" role="alert"></div><div class="foot">${links}<span class="edend"><button type="button" data-m="cancel">Cancel</button>${save ? `<button type="submit" class="primary">Save</button>` : ""}</span></div>`;
 const link = (m: string, text: string) => `<button type="button" class="tx" data-m="${m}">${text}</button>`;
 const sayDate = (d: Date) => `${d.toLocaleDateString(undefined, { weekday: "short" })}, ${fmtDateTime(d)}`;
 const two = (n: number) => String(n).padStart(2, "0");

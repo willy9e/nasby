@@ -45,8 +45,7 @@ async function viewPerson(id: number, more = false) {
 
 /** `d`: what the NAS said last; all that has been fetched is in P.page */
 function drawPerson(id: number, d: PersonPage) {
-  // A birthday is there where the NAS keeps them
-  const p: PersonPage["person"] & { birthday?: string | null } = d.person, edit = canAll("organize");
+  const p = d.person, edit = canAll("organize");
   const others = (P.list?.people ?? []).filter(x => x.id !== id);
   // The tiles Photos shows for the NAS's own photos: a sensitive one is blurred until tapped, where the account blurs them
   const tiles = (P.page?.photos ?? []).map(ph => nasTile(ph)).join("");
@@ -55,7 +54,7 @@ function drawPerson(id: number, d: PersonPage) {
       <a class="right" href="#/search?person=${id}"><button class="sm">${icon("search")} Search within</button></a></div>
     ${edit ? `<div class="card row" style="padding:12px;margin-bottom:12px;gap:8px;flex-wrap:wrap">
       <input id="pname" value="${esc(p.name ?? "")}" placeholder="Their name" style="max-width:220px"><button class="primary sm" data-act="personName" data-id="${id}">Save name</button>
-      ${p.birthday !== undefined ? `<label class="pborn muted small">Birthday <input id="pbirth" type="date" min="1800-01-01" max="${localDay()}" value="${esc(p.birthday ?? "")}"></label><button class="sm" data-act="personBorn" data-id="${id}">Save birthday</button>` : ""}
+      <label class="pborn muted small">Birthday <input id="pbirth" type="date" min="1800-01-01" max="${localDay()}" value="${esc(p.birthday ?? "")}"></label><button class="sm" data-act="personBorn" data-id="${id}">Save birthday</button>
       ${others.length ? `<span class="muted small">or</span><select id="pmerge"><option value="">Same person as…</option>${others.map(o => `<option value="${o.id}">${o.name ? esc(o.name) : `Unnamed (${o.photos} photos)`}</option>`).join("")}</select><button class="sm" data-act="personMerge" data-id="${id}">Merge</button>` : ""}
       <button class="sm ghost right" data-act="personHide" data-id="${id}" data-on="${p.hidden ? "" : "1"}">${p.hidden ? "Show on People" : "Hide from People"}</button></div>` : ""}
     <div class="pgrid">${tiles}</div>
@@ -122,7 +121,7 @@ export const actions = {
     const input = $maybe<HTMLInputElement>("#pbirth"), birthday = input?.value || null, id = Number(el.dataset.id);
     if (input && input.validity.badInput) { toast("That isn't a date"); return; }
     await api(`/api/people/${id}`, { method: "PUT", body: { birthday } });
-    if (P.page?.person.id === id) (P.page.person as { birthday?: string | null }).birthday = birthday;
+    if (P.page?.person.id === id) P.page.person.birthday = birthday;
     toast(birthday ? "Birthday saved" : "Birthday cleared");
   }),
   personMerge: el => guard(async () => {
