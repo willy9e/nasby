@@ -144,8 +144,10 @@ struct PhotoFeed: Hashable, Sendable {
     /// The favorites alone, and the archive instead of the timeline: only the NAS's own pictures have either.
     var favorites = false
     var archived = false
+    /// Only for the NAS's own photos, and a NAS that can.
+    var filter = PhotoFilter()
 
-    init(_ config: ServerConfig?, kind: String = "", archived: Bool = false) {
+    init(_ config: ServerConfig?, kind: String = "", archived: Bool = false, filter: PhotoFilter = PhotoFilter()) {
         source = config?.photoSource ?? "both"
         immich = config?.immich == true
         // The web's rule: the NAS's own folders when asked for, or when there's no Immich to ask
@@ -155,6 +157,7 @@ struct PhotoFeed: Hashable, Sendable {
         let marks = config?.marksPhotos == true && nas
         favorites = marks && kind == "favorites"
         self.archived = marks && archived
+        if nas, config?.filtersPhotos == true { self.filter = filter }
         screenshots = config?.showsScreenshots ?? true
         exclude = config?.photoExclusions ?? []
         hide = config?.sensitiveMode == .hide
@@ -199,6 +202,30 @@ struct PhotoFacts: Decodable, Sendable, Edited {
     /// Where it is, and the day its file has: for a photo that came without them.
     var path: String?
     var mtime: Date?
+    /// What was set by hand. Nil for a file that's no photo, and from a NAS that can't.
+    var photoDetails: SetByHand?
+    /// The town and country, "Lisbon, Portugal", where the NAS has place names on.
+    var named: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sensitive, meta, liveId, editId, editV, editLiveId, parts, path, mtime, photoDetails
+        case named = "place"
+    }
+
+    /// The camera's clock as the details say it now (or the one set by hand), else the file's own date.
+    var wallClock: Date? {
+        WallClock.date(first("exif:DateTimeOriginal", "DateTimeOriginal")) ?? mtime.map { WallClock.date(moment: $0) }
+    }
+
+    var spot: Spot? {
+        guard let lat = Double(first("geo:lat")), let lon = Double(first("geo:long")), lat != 0 || lon != 0 else { return nil }
+        return Spot(lat: lat, lon: lon)
+    }
+
+    var stars: Int {
+        let n = Int((Double(meta?["Rating"]?.shown ?? "") ?? 0).rounded())
+        return (1...5).contains(n) ? n : 0
+    }
 
     /// The first of these the picture has, as the web's file panel looks them up.
     private func first(_ keys: String...) -> String {
@@ -258,8 +285,9 @@ extension NasbyClient {
 
     /// The months of Immich's timeline, or of the NAS's own pictures. Nil from a NAS too old to say: its timeline
     /// is read a page at a time.
-    func photoMonths(nas: Bool, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false, archived: Bool = false) async throws -> PhotoMonths? {
-        var params = Self.asking([:], kind: kind, favorites: favorites, archived: archived)
+    func photoMonths(nas: Bool, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false, archived: Bool = false,
+                     filter: PhotoFilter = PhotoFilter()) async throws -> PhotoMonths? {
+        var params = Self.asking(filter.params, kind: kind, favorites: favorites, archived: archived)
         if nas {
             params["screenshots"] = screenshots ? "1" : "0"
             if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
@@ -283,8 +311,8 @@ extension NasbyClient {
 
     /// One month of the NAS's own pictures.
     func nasPhotos(month: String, after: String?, kind: String, screenshots: Bool, exclude: [String], favorites: Bool = false,
-                   archived: Bool = false) async throws -> NasPhotos {
-        var params = Self.asking(["month": month, "screenshots": screenshots ? "1" : "0"], kind: kind, favorites: favorites, archived: archived)
+                   archived: Bool = false, filter: PhotoFilter = PhotoFilter()) async throws -> NasPhotos {
+        var params = Self.asking(filter.params.merging(["month": month, "screenshots": screenshots ? "1" : "0"]) { _, own in own }, kind: kind, favorites: favorites, archived: archived)
         params["after"] = after
         if !exclude.isEmpty { params["exclude"] = exclude.joined(separator: ",") }
         return try await get("/api/photos/nas", params)
@@ -306,8 +334,8 @@ extension NasbyClient {
     }
 
     /// The NAS's own pictures by what's in them ("dog on the beach").
-    func pictureSearch(_ text: String, kind: String, limit: Int = 200) async throws -> PictureHits {
-        try await get("/api/pictures/search", Self.asking(["q": text, "limit": String(limit)], kind: kind))
+    func pictureSearch(_ text: String, kind: String, limit: Int = 200, filter: PhotoFilter = PhotoFilter()) async throws -> PictureHits {
+        try await get("/api/pictures/search", Self.asking(filter.params.merging(["q": text, "limit": String(limit)]) { _, own in own }, kind: kind))
     }
 
     func pictureSearchState() async throws -> PictureSearchState { try await get("/api/pictures") }

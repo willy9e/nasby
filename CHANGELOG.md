@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
+
 ## 0.52.0 - 2026-12-31
 
 ### New

@@ -263,7 +263,7 @@ struct PhotoAlbumView: View {
             }
         }
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
-        .shotDesk(deeds, $picks, of: picks.on ? shots : [], in: page.value?.album, heard)
+        .shotDesk(deeds, $picks, of: picks.on ? shots : [], in: page.value?.album, details: true, heard)
         .navigationTitle(picks.on ? picks.title("files") : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -637,6 +637,8 @@ struct PhotoAlbumView: View {
         switch news.what {
         case .cover(let item): change { $0.album.cover = item }
         case .partly, .unsure: Task { await load() }
+        // Another date puts them elsewhere in it, and a smart album may look for the day or the place
+        case .edited(let field): if field != .rating || now.smart { Task { await load() } }
         default:
             if news.what == .marked(true) { shown.subtract(ids) }
             // A smart album may not find them any more, or find others. And of a long album there can be more

@@ -105,6 +105,12 @@ struct ServerConfig: Codable, Sendable {
     var push: Bool?
     /// The NAS keeps favorites and an archive of Photos, each account's own. Older ones don't say.
     var photoMarks: Bool?
+    /// The NAS lets dates, places and stars of photos be set by hand. Older ones don't say.
+    var photoDetails: Bool?
+    /// Photos can be filtered by stars, place, camera and lens.
+    var photoFilters: Bool?
+    /// Photos that carry a position have their town and country, and search finds them by it.
+    var places: Bool?
 
     struct AddonOn: Codable, Sendable, Hashable {
         var id: String
@@ -215,6 +221,8 @@ struct Item: Codable, Sendable, Identifiable, Hashable {
     /// This account's own marks on a photo or video, where the NAS says them.
     var favorite: Bool?
     var archived: Bool?
+    /// In an album: when a photo was taken, which the date of its file needn't be. A NAS from before doesn't say.
+    var taken: Date?
 
     /// The folder the file is in ("" at the top).
     var folder: String { path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : "" }
@@ -469,6 +477,8 @@ struct NasPhoto: Codable, Sendable, Identifiable, Hashable, Edited {
     var length: String?
     var favorite: Bool?
     var archived: Bool?
+    /// "Lisbon, Portugal", where the NAS has place names on.
+    var place: String?
 }
 
 extension NasPhoto {
@@ -481,7 +491,7 @@ extension NasPhoto {
                       liveId: c.decodeIfPresent(Int.self, forKey: .liveId),
                       editId: c.decodeIfPresent(Int.self, forKey: .editId), editV: c.decodeIfPresent(Int.self, forKey: .editV), editLiveId: c.decodeIfPresent(Int.self, forKey: .editLiveId), ratio: c.decodeIfPresent(Double.self, forKey: .ratio),
                       length: c.decodeIfPresent(String.self, forKey: .length), favorite: c.decodeIfPresent(Bool.self, forKey: .favorite),
-                      archived: c.decodeIfPresent(Bool.self, forKey: .archived))
+                      archived: c.decodeIfPresent(Bool.self, forKey: .archived), place: c.decodeIfPresent(String.self, forKey: .place))
     }
 }
 

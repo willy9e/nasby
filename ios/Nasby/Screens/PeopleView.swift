@@ -183,6 +183,7 @@ struct PersonView: View {
     /// The name somebody else has already: whether they're the same person is asked.
     @State private var taken: String?
     @State private var choosing = false
+    @State private var born = false
     @State private var picks = Picks()
     @State private var deeds = ShotDeeds()
     @State private var problem: String?
@@ -229,7 +230,7 @@ struct PersonView: View {
             }
         }
         .coveredWhenPutAway(mode == .blur && !shown.isEmpty)
-        .shotDesk(deeds, $picks, of: picks.on ? shots : [], heard)
+        .shotDesk(deeds, $picks, of: picks.on ? shots : [], details: true, heard)
         .navigationTitle(picks.on ? picks.title("photos") : called ?? "Someone")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -251,6 +252,15 @@ struct PersonView: View {
             Button("Merge") { Task { await save(name, merging: true) } }
         } message: { _ in
             Text("Merge them into one? They can't be told apart again.")
+        }
+        .bareSheet(isPresented: $born) {
+            BirthdaySheet(person: who, birthday: page.value?.person.birthday) { day in
+                if var now = page.value {
+                    now.person.birthday = day
+                    page = .here(now)
+                }
+                deeds.said = Said(day == nil ? "Birthday cleared" : "Birthday saved")
+            }
         }
         .bareSheet(isPresented: $choosing) {
             PersonChooser(except: who, called: called) { other in Task { await merge(into: other) } }
@@ -278,6 +288,9 @@ struct PersonView: View {
             Task { await load() }
         }
     }
+
+    /// Birthdays are for who says who's who, on a NAS that keeps them.
+    private var hasBirthdays: Bool { session.config?.editsPhotos == true && session.mayEverywhere(.organize) }
 
     /// How many the web asks for at a time.
     private static let pageSize = 200
@@ -309,6 +322,13 @@ struct PersonView: View {
                 if session.mayEverywhere(.organize) {
                     Button("Same person as…") { choosing = true }.buttonStyle(.quiet)
                 }
+                if hasBirthdays {
+                    Button { born = true } label: {
+                        Label(page.person.birthday.flatMap { Dates.day($0) }.map { "Born \($0.asDay)" } ?? "Birthday", systemImage: "gift")
+                    }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("personBirthday")
+                }
             }
             .disabled(picks.on)
         }
@@ -322,6 +342,7 @@ struct PersonView: View {
             if session.mayEverywhere(.organize) {
                 Button(person.isNamed ? "Change the name" : "Name them", systemImage: "pencil") { ask() }
                 Button("Same person as…", systemImage: "person.2") { choosing = true }
+                if hasBirthdays { Button("Birthday…", systemImage: "gift") { born = true } }
                 Button(person.hidden ? "Show on People" : "Hide from People", systemImage: person.hidden ? "eye" : "eye.slash") {
                     Task { await hide(!person.hidden) }
                 }
@@ -369,7 +390,7 @@ struct PersonView: View {
 
     private func shot(of photo: PersonPage.Picture) -> Shot? {
         guard var shot = session.client?.shot(Item(id: photo.id, path: photo.path, name: photo.name, kind: photo.kind, mtime: photo.mtime, liveId: photo.liveId,
-                                                       editId: photo.editId, editV: photo.editV, editLiveId: photo.editLiveId)) else { return nil }
+                                                       editId: photo.editId, editV: photo.editV, editLiveId: photo.editLiveId, taken: photo.taken)) else { return nil }
         shot.sensitive = photo.sensitive == true
         shot.favorite = photo.favorite
         shot.archived = photo.archived
@@ -499,7 +520,7 @@ struct PersonView: View {
     private func heard(_ news: ShotDeeds.News) {
         deeds.noted()
         // Which of them went isn't known
-        if news.what == .partly || news.what == .unsure {
+        if news.what == .partly || news.what == .unsure || news.what == .edited(.taken) {
             Task { await load() }
             return
         }
