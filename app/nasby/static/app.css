@@ -1424,6 +1424,8 @@ html.viewing{overflow:hidden}
 .stars button{width:38px;height:44px;padding:0;border:0;border-radius:var(--r-s);background:none;color:inherit;display:grid;place-items:center}
 .stars button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .stars button:disabled{opacity:1}.stars button:disabled:hover{background:none}
+/* only shown, not to be pressed: closer together, and the empty ones faint */
+.stars.ro{margin-left:0}.stars.ro button{width:24px;cursor:default}.stars.ro button:not(.f){opacity:.3}
 .stars svg.i{width:20px;height:20px}.stars button.f svg.i{fill:currentColor}
 @media(pointer:coarse){.stars button{width:44px}}
 .modal.ed1{width:min(430px,100%);padding:20px}

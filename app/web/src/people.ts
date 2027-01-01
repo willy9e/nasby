@@ -53,8 +53,8 @@ function drawPerson(id: number, d: PersonPage) {
       ${face(P.page?.photos[0]?.face ?? null, "big")}<h2 style="margin:0">${p.name ? esc(p.name) : "Someone"}</h2><span class="muted small">${d.total.toLocaleString()} photo${d.total === 1 ? "" : "s"}</span>
       <a class="right" href="#/search?person=${id}"><button class="sm">${icon("search")} Search within</button></a></div>
     ${edit ? `<div class="card row" style="padding:12px;margin-bottom:12px;gap:8px;flex-wrap:wrap">
-      <input id="pname" value="${esc(p.name ?? "")}" placeholder="Their name" style="max-width:220px"><button class="primary sm" data-act="personName" data-id="${id}">Save name</button>
-      <label class="pborn muted small">Birthday <input id="pbirth" type="date" min="1800-01-01" max="${localDay()}" value="${esc(p.birthday ?? "")}"></label><button class="sm" data-act="personBorn" data-id="${id}">Save birthday</button>
+      <input id="pname" value="${esc(p.name ?? "")}" placeholder="Their name" style="max-width:220px">
+      <label class="pborn muted small">Birthday <input id="pbirth" type="date" min="1800-01-01" max="${localDay()}" value="${esc(p.birthday ?? "")}"></label><button class="primary sm" data-act="personName" data-id="${id}">Save</button>
       ${others.length ? `<span class="muted small">or</span><select id="pmerge"><option value="">Same person as…</option>${others.map(o => `<option value="${o.id}">${o.name ? esc(o.name) : `Unnamed (${o.photos} photos)`}</option>`).join("")}</select><button class="sm" data-act="personMerge" data-id="${id}">Merge</button>` : ""}
       <button class="sm ghost right" data-act="personHide" data-id="${id}" data-on="${p.hidden ? "" : "1"}">${p.hidden ? "Show on People" : "Hide from People"}</button></div>` : ""}
     <div class="pgrid">${tiles}</div>
@@ -108,21 +108,16 @@ export const actions = {
   personOpen: el => show(Number(el.dataset.id)),
   personName: el => guard(async () => {
     const here = sameAddress(), name = ($maybe<HTMLInputElement>("#pname")?.value ?? "").trim(), id = Number(el.dataset.id);
-    try { await api(`/api/people/${id}`, { method: "PUT", body: { name } }); }
+    const born = $maybe<HTMLInputElement>("#pbirth"), birthday = born?.value || null;
+    if (born?.validity.badInput) { toast("That birthday isn't a date"); return; }
+    try { await api(`/api/people/${id}`, { method: "PUT", body: { name, birthday } }); }
     catch (e) {
       if (!String(e).includes("already called") || !askAnyway(`${name} is already someone else here. Merge them into one? This can't be undone.`)) throw e;
-      await api(`/api/people/${id}`, { method: "PUT", body: { name, merge: true } });
+      await api(`/api/people/${id}`, { method: "PUT", body: { name, birthday, merge: true } });
       if (here()) location.hash = "#/people";
       return;
     }
-    toast(name ? `Named ${name}` : "Name cleared"); again(id);
-  }),
-  personBorn: el => guard(async () => {
-    const input = $maybe<HTMLInputElement>("#pbirth"), birthday = input?.value || null, id = Number(el.dataset.id);
-    if (input && input.validity.badInput) { toast("That isn't a date"); return; }
-    await api(`/api/people/${id}`, { method: "PUT", body: { birthday } });
-    if (P.page?.person.id === id) P.page.person.birthday = birthday;
-    toast(birthday ? "Birthday saved" : "Birthday cleared");
+    toast(name ? `${name} is saved` : "Saved without a name"); again(id);
   }),
   personMerge: el => guard(async () => {
     const into = Number($maybe<HTMLSelectElement>("#pmerge")?.value || 0); if (!into) return;

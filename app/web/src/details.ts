@@ -47,7 +47,7 @@ export function ageAt(birthday: string | null | undefined, when: Date | null): n
   return age >= 0 ? age : null;
 }
 
-export const starRow = (n: number, off = false) => `<div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(i =>
+export const starRow = (n: number, off = false) => `<div class="stars${off ? " ro" : ""}" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(i =>
   `<button type="button" data-v="star" data-star="${i}" class="${i <= n ? "f" : ""}" aria-pressed="${i === n}" aria-label="${i} star${i > 1 ? "s" : ""}"${off ? " disabled" : ""}>${icon("star")}</button>`).join("")}</div>`;
 
 // ---------------------------------------------------------------- the towns the NAS knows
