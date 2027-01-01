@@ -71,7 +71,7 @@ export function rerenderItems() {
   const { route } = parseHash();
   if (route === "search" || route === "browse") { if (S.results.length) r.innerHTML = itemsHTML(S.results); }
   $$(".toolbar .right").forEach(el => { const keep = [...el.children].filter(c => !c.matches("[data-act=layout],[data-act=selecting],.viewseg")); el.innerHTML = layoutButtons(); keep.forEach(c => el.appendChild(c)); });
-  $$(".bmore [data-act=selecting] span").forEach(el => { el.textContent = S.selecting ? "Stop selecting" : "Select"; });
+  $$(".bmore [data-act=selecting] span").forEach(el => { el.textContent = S.selecting ? "Done" : "Select"; });
 }
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */

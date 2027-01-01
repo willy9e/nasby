@@ -264,10 +264,10 @@ struct ItemView: View {
                 Section {
                     // The form is filled from what the NAS knows, so it waits for the NAS to have said it:
                     // filled from a list's few facts, saving would wipe the rest
-                    Button("Edit details", systemImage: "square.and.pencil") { editing = full }
+                    Button("Edit details…", systemImage: "square.and.pencil") { editing = full }
                         .disabled(full == nil)
-                    Button("Rename", systemImage: "pencil") { newName = it.name; renaming = true }
-                    Button("Move", systemImage: "folder") { moving = true }
+                    Button("Rename…", systemImage: "pencil") { newName = it.name; renaming = true }
+                    Button("Move to…", systemImage: "folder") { moving = true }
                     Button("Remind me…", systemImage: "bell.badge") { reminding = true }
                     if it.kind == "image" || it.kind == "video" { sensitivity }
                 }
@@ -505,7 +505,7 @@ struct ItemView: View {
             Toggle(isOn: Binding(get: { copy != nil || coming }, set: { keep($0) })) {
                 HStack(spacing: 10) {
                     Label {
-                        Text("Keep on this \(ThisDevice.name)").foregroundStyle(Theme.ink)
+                        Text("Keep offline").foregroundStyle(Theme.ink)
                     } icon: {
                         Image(systemName: "arrow.down.circle").foregroundStyle(Theme.shared.accent)
                     }

@@ -64,7 +64,7 @@ function unread(a: AlbumCard, why: string) {
   A.shown = 0;
   view().innerHTML = `<div class="toolbar"><a href="#/albums"><button class="sm ghost">${icon("back")} Albums</button></a><h2 style="margin:0">${esc(a.name)}</h2>
       <span class="muted small">Smart album${a.shared_by ? ` · shared by ${esc(a.shared_by)}` : ""}</span>
-      ${a.mine ? `<span class="right row"><button class="sm" data-act="albumRename" data-id="${a.id}">Rename</button><button class="sm ghost" data-act="albumDelete" data-id="${a.id}">Delete album</button></span>` : ""}</div>
+      ${a.mine ? `<span class="right row"><button class="sm" data-act="albumRename" data-id="${a.id}">Rename…</button><button class="sm ghost" data-act="albumDelete" data-id="${a.id}">Delete album</button></span>` : ""}</div>
     <div class="empty">This smart album can't be opened: ${esc(why)}.<br>
       ${a.mine ? "Delete it and make it again: search for what the album should hold, then choose Save as smart album." : `Only ${esc(a.shared_by ?? "whoever made it")} can delete it and make it again.`}</div>`;
 }
@@ -98,7 +98,7 @@ function drawAlbum(id: number, d: AlbumPage) {
   const smart = a.smart ? Object.entries(a.smart).filter(([k]) => k !== "sort").map(([k, v]) => `<span class="chip">${esc(SMART_LABEL[k] ?? k)}: ${esc(k === "person" ? "someone" : k === "size_min" || k === "size_max" ? `${v} MB` : v)}</span>`).join(" ") : "";
   view().innerHTML = `<div class="toolbar"><a href="#/albums"><button class="sm ghost">${icon("back")} Albums</button></a><h2 style="margin:0">${esc(a.name)}</h2>
       <span class="muted small">${d.total.toLocaleString()} file${d.total === 1 ? "" : "s"}${a.shared_by ? ` · shared by ${esc(a.shared_by)}` : ""}</span>
-      <span class="right row">${a.mine ? `<button class="sm" data-act="albumShare" data-id="${id}">${icon("users")} Share${d.shared_with.length ? ` (${d.shared_with.length})` : ""}</button><button class="sm" data-act="albumRename" data-id="${id}">Rename</button>` : ""}
+      <span class="right row">${a.mine ? `<button class="sm" data-act="albumShare" data-id="${id}">${icon("users")} Share with people…${d.shared_with.length ? ` (${d.shared_with.length})` : ""}</button><button class="sm" data-act="albumRename" data-id="${id}">Rename…</button>` : ""}
       ${!a.smart && (a.mine || a.others_add) ? `<button class="sm ${S.selecting ? "primary" : ""}" data-act="albumSelect" data-id="${id}">Select</button>` : ""}
       ${a.mine ? `<button class="sm ghost" data-act="albumDelete" data-id="${id}">Delete album</button>` : ""}</span></div>
     ${smart ? `<p class="small">Smart album: ${smart} <a href="#/search?${new URLSearchParams(a.smart ?? {}).toString()}">Open as a search</a></p>` : ""}
@@ -239,13 +239,13 @@ export async function viewShared() {
   const bare = !d.folders.length && !d.albums.length && !d.mine.length;
   const none = (title: string, text = "") => bare ? `<div class="shnone">${emptyHTML("link", title, text)}</div>` : `<div class="empty">${title}. ${text}</div>`;
   view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Shared</h2></div>
-    <p class="muted small">Folders and albums the accounts on this NAS share with each other. A shared folder shows in Browse and search as if it were yours; a shared album shows here and in Albums. (To send a link to someone without an account, use Share in a file's details.)</p>
+    <p class="muted small">Folders and albums the accounts on this NAS share with each other. A shared folder shows in Browse and search as if it were yours; a shared album shows here and in Albums. (To send a link to someone without an account, use “Share a link…” in a file's details.)</p>
     <h3>Shared with you</h3>
     ${d.folders.length || d.albums.length ? `<div class="list">${d.folders.map(f => `<div class="it row"><span>${icon("folder")}</span><a class="grow" href="${browseLink(f.path)}">${esc(f.path)}</a><span class="muted small">from ${esc(f.shared_by ?? "")}</span></div>`).join("")}
       ${d.albums.map(a => `<div class="it row"><span>${icon("album")}</span><a class="grow" href="#/albums/${a.id}">${esc(a.name)}</a><span class="muted small">from ${esc(a.shared_by ?? "")}</span></div>`).join("")}</div>` : none("Nothing shared with you yet")}
     <h3>You've shared</h3>
     ${d.mine.length ? `<div class="list">${[...byPath].map(([path, who]) => `<div class="it row"><span>${icon("folder")}</span><a class="grow" href="${browseLink(path)}">${esc(path)}</a><span class="muted small">with ${esc(who.join(", "))}</span>
-        ${d.mine.filter(m => m.path === path).map(m => `<button class="sm ghost" data-act="unshareFolder" data-id="${m.id}" title="Stop sharing with ${esc(m.user_name ?? "")}">Stop (${esc(m.user_name ?? "")})</button>`).join("")}</div>`).join("")}</div>` : none("You haven't shared a folder", "Open one in Browse and choose Share folder.")}`;
+        ${d.mine.filter(m => m.path === path).map(m => `<button class="sm ghost" data-act="unshareFolder" data-id="${m.id}" title="Stop sharing with ${esc(m.user_name ?? "")}">Stop (${esc(m.user_name ?? "")})</button>`).join("")}</div>`).join("")}</div>` : none("You haven't shared a folder", "Open one in Browse and choose “Share with people…”.")}`;
 }
 
 export async function shareFolder(path: string) {

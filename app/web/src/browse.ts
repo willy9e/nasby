@@ -27,7 +27,7 @@ export async function viewBrowse(params: Params, rest?: string) {
   };
   const dfold = d.folders.filter(f => drives.has(f.name)), rest2 = d.folders.filter(f => !drives.has(f.name));
   const parts = path ? path.split("/") : [];
-  const crumbs = [`<a href="#/browse">Files</a>`].concat(parts.map((p, i) =>
+  const crumbs = [`<a href="#/browse">Browse</a>`].concat(parts.map((p, i) =>
     `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
   view().innerHTML = `
     <div class="crumbs">${crumbs}</div>
@@ -48,11 +48,11 @@ function moreMenu(path: string) {
   const item = (act: string, ic: string, label: string, more = "") => `<button data-act="${act}" data-path="${esc(path)}"${more}>${icon(ic)}<span>${label}</span></button>`;
   const share = !!path && can("share", path);
   return `<details class="bmore"><summary title="More" aria-label="More">⋯</summary><span>
-    ${item("selecting", "check", S.selecting ? "Stop selecting" : "Select")}
+    ${item("selecting", "check", S.selecting ? "Done" : "Select")}
     ${path ? item("searchHere", "search", "Search here") : ""}
-    ${share ? item("shareFolderHere", "users", "Share folder", ' title="Share this folder with other accounts on this NAS"') : ""}
+    ${share ? item("shareFolderHere", "users", "Share with people…", ' title="Share this folder with other accounts on this NAS"') : ""}
     ${path && mayOpen("ask") ? item("askHere", "ask", "Ask about this folder") : ""}
-    ${share ? item("shareFolder", "link", "Share") : ""}
+    ${share ? item("shareFolder", "link", "Share a link…") : ""}
     ${share && can("add", path) ? item("ulHere", "download", "Get files", ' title="Get files from someone: a link for adding files to this folder"') : ""}
     ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import a Google Takeout or iCloud export"') : ""}
     ${optsButton("browse")}</span></details>`;
@@ -148,7 +148,7 @@ export async function viewLocked(path: string) {
   const here = onPage("browse");
   dropUpload(view(), () => path);        // the NAS says no to that. It used to go into the folder seen before this one, for all to find
   const parts = path.split("/");
-  const crumbs = [`<a href="#/browse">Files</a>`].concat(parts.map((p, i) => `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
+  const crumbs = [`<a href="#/browse">Browse</a>`].concat(parts.map((p, i) => `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
   let d: LockedList;
   try { d = await api<LockedList>(`/api/locked/list?path=${encodeURIComponent(path)}`); }
   catch (e) {

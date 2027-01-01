@@ -46,7 +46,7 @@ function taskForm(t: Partial<UpkeepTask> = {}) {
     <div class="field"><label>For (from the inventory)</label><select id="upItem"><option value="">Nothing in particular</option>${(s?.items ?? []).map(i => `<option value="${i.id}" ${i.id === t.inventory_id ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></div>
     ${places.length ? `<div class="field"><label>Which house</label><select id="upPlace"><option value="">Home</option>${places.map(p => `<option value="${esc(p)}" ${p === t.place ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label>Notes (filter size, who to call)</label><input id="upNotes" value="${esc(t.notes ?? "")}"></div></div>
-    <div class="row"><button class="primary sm" data-act="upSave" data-id="${t.id ?? ""}">Save</button><button class="sm" data-act="upCancel">Cancel</button>${t.id ? `<button class="sm ghost right" data-act="upDel" data-id="${t.id}">Delete</button>` : ""}</div></div>`;
+    <div class="row">${t.id ? `<button class="sm ghost" data-act="upDel" data-id="${t.id}">Delete</button>` : ""}<span class="right row"><button class="sm" data-act="upCancel">Cancel</button><button class="primary sm" data-act="upSave" data-id="${t.id ?? ""}">Save</button></span></div></div>`;
 }
 
 export const actions = {
@@ -72,7 +72,7 @@ export const actions = {
   upHist: el => guard(async () => { const id = el.dataset.id ?? "", box = $(`#uplog${id}`); const log = await api<UpkeepLog[]>(`/api/upkeep/${id}/log`);
     if (!box.isConnected) return;               // another page by now
     box.innerHTML = log.length ? `<table class="small" style="margin-top:8px">${log.map(l => `<tr><td>${d(l.done_on)}</td><td>${esc(l.who)}</td><td>${l.cost != null ? money(l.cost) : ""}</td><td>${esc(l.notes)}</td>
-        <td>${l.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${l.item_id}">${esc(l.file_name ?? "receipt")}</a>` : ""}</td><td>${canManage() ? `<a href="javascript:void 0" data-act="upLogDel" data-id="${l.id}" aria-label="Remove">✕</a>` : ""}</td></tr>`).join("")}</table>`
+        <td>${l.item_id ? `<a href="javascript:void 0" data-act="open" data-id="${l.item_id}">${esc(l.file_name ?? "receipt")}</a>` : ""}</td><td>${canManage() ? `<a href="javascript:void 0" data-act="upLogDel" data-id="${l.id}">Delete</a>` : ""}</td></tr>`).join("")}</table>`
       : `<p class="small muted">Not done yet.</p>`; }),
   upLogDel: el => guard(async () => { const here = sameAddress(); await api(`/api/upkeep-log/${el.dataset.id}`, { method: "DELETE" }); if (here()) viewUpkeep(); }),
 } satisfies Actions;

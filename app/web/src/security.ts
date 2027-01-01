@@ -172,7 +172,7 @@ export function linksHTML(list: Share[], compact: boolean) {
     <div class="path">${x.live ? (x.expires_at ? `until ${fmtDate(x.expires_at)}` : "no end date") : x.revoked_at ? `turned off ${fmtDate(x.revoked_at)}` : `ended ${fmtDate(x.expires_at)}`}
       · opened ${x.views} time${x.views === 1 ? "" : "s"}${x.download ? "" : " · view only"}${x.created_by ? ` · by ${esc(x.created_by)}` : ""}${compact ? "" : ` · <code>${esc(x.path)}</code>`}</div>${x.stopped ? `<div class="err small">${esc(x.stopped)}</div>` : ""}</div>
     ${x.url ? `<button class="sm" data-act="copyText" data-v="${esc(x.url)}">Copy link</button>` : ""}${x.live ? `<button class="sm" data-act="linkEnd" data-id="${x.id}">Turn off</button>` : ""}</div>`;
-  return `<div id="linkbox">${compact ? "" : `<p class="small muted">Links that open one file or folder without signing in. Make one from a file's details (Share) or from a folder in Browse. Anyone with the link can see what it points to until it ends.</p>`}
+  return `<div id="linkbox">${compact ? "" : `<p class="small muted">Links that open one file or folder without signing in. Make one from a file's details (Share a link…) or from a folder in Browse. Anyone with the link can see what it points to until it ends.</p>`}
     ${live.length ? `<div class="list">${live.map(row).join("")}</div>` : `<div class="muted small">${compact ? "" : "No links yet."}</div>`}
     ${old.length && !compact ? `<details style="margin-top:10px"><summary class="small muted">${old.length} ended</summary><div class="list">${old.slice(0, 50).map(row).join("")}</div></details>` : ""}</div>`;
 }
@@ -339,10 +339,10 @@ export const actions = {
   folderMenu: (el, e) => {
     e.stopPropagation(); document.querySelector(".popmenu")?.remove();
     const p = el.dataset.path, lk = !!el.dataset.locked, m = document.createElement("div"); m.className = "popmenu card";
-    m.innerHTML = [lk || !can("organize", p) ? "" : `<button data-act="fsRenameFolder" data-path="${esc(p)}">Rename</button>`, lk || !can("organize", p) ? "" : `<button data-act="fsMoveFolder" data-path="${esc(p)}">Move to…</button>`,
-      lk || !can("share", p) ? "" : `<button data-act="shareFolder" data-path="${esc(p)}">Share</button>`, lk || !mayOpen("ask") ? "" : `<button data-act="askHere" data-path="${esc(p)}">Ask about it</button>`,
+    m.innerHTML = [lk || !can("organize", p) ? "" : `<button data-act="fsRenameFolder" data-path="${esc(p)}">Rename…</button>`, lk || !can("organize", p) ? "" : `<button data-act="fsMoveFolder" data-path="${esc(p)}">Move to…</button>`,
+      lk || !can("share", p) ? "" : `<button data-act="shareFolder" data-path="${esc(p)}">Share a link…</button>`, lk || !mayOpen("ask") ? "" : `<button data-act="askHere" data-path="${esc(p)}">Ask about it</button>`,
       isOwner() ? (lk ? `<button data-act="unlockFolder" data-path="${esc(p)}">Stop locking</button>` : `<button data-act="lockFolder" data-path="${esc(p)}">Lock folder…</button>`) : "",
-      lk || !can("delete", p) ? "" : `<button data-act="fsTrashFolder" data-path="${esc(p)}">Delete</button>`].join("");
+      lk || !can("delete", p) ? "" : `<button data-act="fsTrashFolder" data-path="${esc(p)}">Move to Trash</button>`].join("");
     m.setAttribute("role", "group"); m.setAttribute("aria-label", el.getAttribute("aria-label") ?? "");
     const b = el.getBoundingClientRect(); m.style.cssText = `position:fixed;left:${Math.min(b.left, innerWidth - 200)}px;z-index:60`;
     document.body.appendChild(m);

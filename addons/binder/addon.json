@@ -1,6 +1,6 @@
 {
   "id": "binder",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "name": "Emergency binder",
   "icon": "shield",
   "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
@@ -9,6 +9,6 @@
     "addon_binder/__init__.py": "5e318014bdecfebcf39b584c6681ba0cb679fb15ce01852310075f2339ec823e",
     "addon_binder/binder.py": "b1a57f7430eb7dc70575432ef02306b3d3534cb31affe7a94581e85013e4f71c",
     "addon_binder/schema.sql": "b693e5c99a1d9b20f0117484a59a306630b52f2e3ded67011849e07977316a36",
-    "web.js": "ff27148c8bf5d810a53e24ade635735f11442114b7cc6a317b46fd4bc265188c"
+    "web.js": "f1f9ae3fc7c6f946ed7a4ce2000558afda01d7ba6afa7cab72337f7d9af64ab6"
   }
 }

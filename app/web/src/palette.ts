@@ -21,7 +21,7 @@ export const ACTIONS: [label: string, icon: string, run: () => unknown, when?: (
   ["Switch to dark mode", "bolt", () => { ls("mode", "dark"); refreshAppearance(); }, () => document.documentElement.dataset.mode !== "dark"],
   ["Switch to light mode", "bolt", () => { ls("mode", "light"); refreshAppearance(); }, () => document.documentElement.dataset.mode === "dark"],
   ["Rename files in bulk (select files in Search or Browse first)", "bolt", () => S.sel.size ? openRename([...S.sel]) : go("browse"), () => can("organize")],
-  ["Review history (undo)", "history", () => { S.rv = { ...S.rv, tab: "history" }; go("review"); }, () => mayOpen("review")],
+  ["Review decisions (undo)", "history", () => { S.rv = { ...S.rv, tab: "history" }; go("review"); }, () => mayOpen("review")],
   ["Clean up old files", "trash", () => go("cleanup"), () => mayOpen("cleanup")],
   ["Recycle bin: what's in it", "trash", () => go("recycle"), () => runsIt()],
   ["Import from Google Takeout or iCloud", "download", () => go("import"), () => mayOpen("import")],

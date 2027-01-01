@@ -996,7 +996,7 @@ extension FilesExtra {
                     NavigationLink {
                         WebPageView(route: has ? "remote" : "addons", title: has ? "Remote access" : "Add-ons")
                     } label: {
-                        SettingsLabel(title: has ? "Remote access" : "Add-ons", icon: "globe",
+                        SettingsLabel(title: has ? "Remote access" : "Manage add-ons", icon: "globe",
                                       detail: "Cloudflare or Pangolin can give Nasby a public address.")
                     }
                 }

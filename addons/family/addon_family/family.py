@@ -111,7 +111,7 @@ def delete_person(pid: int, request: Request):
     with db.connect() as c:
         p = _person(c, pid)
         c.execute("DELETE FROM family_people WHERE id = %s", (pid,))
-    activity.log("settings", f"Removed {p['name']} from Family records", request)
+    activity.log("settings", f"Deleted {p['name']} from Family records", request)
     return {"ok": True}
 
 
