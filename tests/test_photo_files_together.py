@@ -129,3 +129,35 @@ def test_put_back_keeps_the_raw_with_its_photo_when_the_raws_name_is_taken(cl):
     assert r.status_code == 200, r.text
     assert _there("Pics") == ["IMG_0001 (2).DNG", "IMG_0001 (2).HEIC", "IMG_0001.DNG"]
     assert [p["id"] for p in cl.get(f"/api/items/{main}").json()["parts"]] == [got["IMG_0001.DNG"]]
+
+
+# ---------------------------------------------------------------- room on the disk
+def test_what_another_account_only_announces_takes_no_room(nas, monkeypatch):  # noqa: F811
+    from collections import namedtuple
+
+    from nasby import db, photo_backup
+    use = namedtuple("use", "total used free")
+    monkeypatch.setattr(photo_backup.shutil, "disk_usage", lambda p: use(0, 0, 4000))
+    big = {"photo": ("big.jpg", bytes_(3500, 9))}
+    a, = ask(nas.api, photo(big, id="big"))
+    assert a["state"] == "send"
+
+    def others(need):
+        with db.connect() as c:
+            room = photo_backup.Room(c)
+            room.take(str(nas.root), need)
+    tok = photo_backup.accounts.CURRENT.set({**photo_backup.accounts.OWNER, "id": 4242, "role": "editor"})
+    try:
+        others(3700)                                            # announced, and nothing sent
+        put(nas.api, a["send"], "photo", 0, big["photo"][1])
+        try:
+            others(3700)
+            raise AssertionError("room that's being filled right now was given away")
+        except photo_backup.HTTPException as e:
+            assert e.status_code == 507
+        rows("UPDATE photo_sends SET at = now() - interval '2 hours'")
+        others(3700)                                            # stopped sending
+    finally:
+        photo_backup.accounts.CURRENT.reset(tok)
+    b, = ask(nas.api, photo({"photo": ("more.jpg", bytes_(3000, 10))}, id="more"))
+    assert b["state"] == "no" and "room" in b["why"]            # its own still counts against itself

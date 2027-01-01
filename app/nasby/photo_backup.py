@@ -407,13 +407,18 @@ def _near(full: str) -> str:
 
 
 class Room:
-    """What's free on each disk, less what photos that are on their way still need."""
+    """What's free on each disk, less what photos that are on their way still need. This account's own count for as long
+    as they're open. Another's counts while it's really being sent, a piece of it in the last hour: any account could
+    stop everybody's backup by announcing huge files and sending nothing."""
 
     def __init__(self, c) -> None:
         self.free: dict[int, int] = {}
         self.open: dict[int, int] = {}
         for r in c.execute("""SELECT s.folder, sum(greatest(p.size - cardinality(p.got)::bigint * %s, 0))::bigint AS n
-                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open' GROUP BY s.folder""", (PIECE,)):
+                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open'
+                              AND (s.who = %s OR s.at > now() - interval '1 hour'
+                                   AND EXISTS (SELECT 1 FROM photo_send_parts q WHERE q.send = s.id AND cardinality(q.got) > 0))
+                              GROUP BY s.folder""", (PIECE, me())):
             with contextlib.suppress(OSError):
                 dev = os.stat(_near(os.path.join(files._root(), r["folder"]))).st_dev
                 self.open[dev] = self.open.get(dev, 0) + r["n"]
