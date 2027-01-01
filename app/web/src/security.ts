@@ -4,7 +4,7 @@ import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Sh
 import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
-import { can, go, isOwner, mayOpen, parseHash, renderNav, runsIt } from "./router";
+import { go, isOwner, parseHash, renderNav, runsIt } from "./router";
 import { mailSteps } from "./mail-guide";
 import { followOffsite } from "./offfiles";
 import { V, WZ, drawPart, settle, saveSettings, typedSince, viewSettings, wzCollect } from "./settings";
@@ -336,21 +336,14 @@ export const actions = {
     toast(`Password reset by email is on, to ${r.email}`, 4000); rsReload(); }),
   rsRemove: () => guard(async () => { const pw = await askPassword("Turn off password reset by email"); if (!pw) return;
     await api("/api/reset/email/remove", { method: "POST", body: { password: pw } }); toast("Password reset by email is off"); rsReload(); }),
-  folderMenu: (el, e) => {
-    e.stopPropagation(); document.querySelector(".popmenu")?.remove();
-    const p = el.dataset.path, lk = !!el.dataset.locked, m = document.createElement("div"); m.className = "popmenu card";
-    m.innerHTML = [lk || !can("organize", p) ? "" : `<button data-act="fsRenameFolder" data-path="${esc(p)}">Rename…</button>`, lk || !can("organize", p) ? "" : `<button data-act="fsMoveFolder" data-path="${esc(p)}">Move to…</button>`,
-      lk || !can("share", p) ? "" : `<button data-act="shareFolder" data-path="${esc(p)}">Share a link…</button>`, lk || !mayOpen("ask") ? "" : `<button data-act="askHere" data-path="${esc(p)}">Ask about it</button>`,
-      isOwner() ? (lk ? `<button data-act="unlockFolder" data-path="${esc(p)}">Stop locking</button>` : `<button data-act="lockFolder" data-path="${esc(p)}">Lock folder…</button>`) : "",
-      lk || !can("delete", p) ? "" : `<button data-act="fsTrashFolder" data-path="${esc(p)}">Move to Trash</button>`].join("");
-    m.setAttribute("role", "group"); m.setAttribute("aria-label", el.getAttribute("aria-label") ?? "");
-    const b = el.getBoundingClientRect(); m.style.cssText = `position:fixed;left:${Math.min(b.left, innerWidth - 200)}px;z-index:60`;
-    document.body.appendChild(m);
-    // Under its button, or over it where there's no room left below
-    const h = m.offsetHeight; m.style.top = `${b.bottom + 4 + h > innerHeight ? Math.max(8, b.top - 4 - h) : b.bottom + 4}px`;
-    setTimeout(() => addEventListener("click", () => m.remove(), { once: true }), 0);
-  },
   shareItem: el => shareDialog({ item_id: Number(el.dataset.id), label: el.dataset.name ?? "this file" }),
+  shareSel: () => {
+    const [id, more] = [...S.sel];
+    if (id === undefined || more !== undefined) { toast("A link is for one file at a time. For several, add them to an album and share that."); return; }
+    // An album shows a photo with its edit, and so does the link. A list shows each file by itself
+    const it = S.results.find(r => r.id === id) ?? S.byId.get(id);
+    shareDialog({ item_id: it?.edit_id ?? id, label: it?.name ?? "this file" });
+  },
   shareFolder: el => { const path = el.dataset.path ?? ""; shareDialog({ path, label: path.split("/").pop() || path }); },
   shMake: el => guard(async () => {
     const t = need(S.shTarget, "The share"), box = el.closest(".modal-bg"), d = $<HTMLInputElement>("#shDays").value;

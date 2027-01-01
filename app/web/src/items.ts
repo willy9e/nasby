@@ -73,6 +73,9 @@ function why(s: string) {
 /** The color of the small tag with a file's type on its picture */
 const EXT_TONE: Record<string, string> = { pdf: "pdf", document: "doc", spreadsheet: "xls", finance: "xls", image: "img" };
 
+/** The three dots of a file's menu (filemenu.ts) */
+const dots = (it: Item) => `<button type="button" class="x fmenu" data-act="fileMenu" data-id="${it.id}" aria-haspopup="menu" aria-label="More for ${esc(it.name)}">⋯</button>`;
+
 function rowHTML(it: Item, ck: string) {
   const type = it.doc_type ? typeName(it.doc_type) : "", ext = (it.ext || "").replace(".", "").slice(0, 4);
   let facts = [esc(type.charAt(0).toUpperCase() + type.slice(1)), esc(it.correspondent), money(it.amount)].filter(Boolean);
@@ -84,14 +87,14 @@ function rowHTML(it: Item, ck: string) {
     <span class="tnbox">${tnHTML(it)}${ext ? `<em class="ext ${EXT_TONE[it.kind ?? ""] ?? ""}">${esc(ext)}</em>` : ""}</span>
     <div class="grow"><div class="name" title="${esc(parseHash().route === "search" ? it.path : it.name)}">${esc(it.title || it.name)}</div><div class="path">${found ? why(found) : facts.join(" · ")}</div></div>
     ${it.expires ? `<span class="c-due">${dueChip(it.expires)}</span>` : `<span class="c-due none" aria-hidden="true">–</span>`}
-    <span class="c-size">${fmtBytes(it.size)}</span><span class="c-date">${fmtDate(it.mtime)}</span></div>`;
+    <span class="c-size">${fmtBytes(it.size)}</span><span class="c-date">${fmtDate(it.mtime)}</span>${dots(it)}</div>`;
 }
 
 export function itemHTML(it: Item) {
   S.byId.set(it.id, it);
   const ck = S.selecting ? `<input type="checkbox" class="ck" data-act="pick" data-id="${it.id}" ${S.sel.has(it.id) ? "checked" : ""}>` : "";
   if (S.layout === "grid")
-    return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}" data-act="open" data-id="${it.id}">${ck}${tnHTML(it)}<div class="cap" title="${esc(it.name)}">${esc(it.title || it.name)}</div></div>`;
+    return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}" data-act="open" data-id="${it.id}">${ck}${tnHTML(it)}<div class="cap" title="${esc(it.name)}">${esc(it.title || it.name)}</div>${dots(it)}</div>`;
   if (dense()) return rowHTML(it, ck);
   return `<div class="it ${S.sel.has(it.id) ? "sel" : ""}" data-act="open" data-id="${it.id}">${ck}
     ${tnHTML(it)}
@@ -99,7 +102,7 @@ export function itemHTML(it: Item) {
       <div class="path">${it.title ? esc(it.name) + " · " : ""}${it.correspondent ? esc(it.correspondent) + " · " : ""}${where(it)} · ${fmtBytes(it.size)} · ${fmtDate(it.doc_date ? it.doc_date + "T00:00:00" : it.mtime)}</div>
       ${it.summary ? `<div class="sum">${esc(it.summary)}</div>` : ""}
       ${it.snippet ? `<div class="snip">…${snip(it.snippet)}…</div>` : ""}
-      ${chipsHTML(it)}</div></div>`;
+      ${chipsHTML(it)}</div>${dots(it)}</div>`;
 }
 
 // Long lists are drawn a screenful at a time: the first CHUNK now, the next when the reader
@@ -134,13 +137,13 @@ export function growingHTML<T>(all: T[], one: (x: T) => string, shown = 0) {
 
 export function itemsHTML(items: Item[]) {
   const cls = dense() ? `list rows${S.selecting ? " picking" : ""}` : S.layout;
-  const head = dense() ? `<div class="rowhd"><span></span><span>Name</span><span class="c-due">Needs you by</span><span class="c-size">Size</span><span class="c-date">Changed</span></div>` : "";
+  const head = dense() ? `<div class="rowhd"><span></span><span>Name</span><span class="c-due">Needs you by</span><span class="c-size">Size</span><span class="c-date">Changed</span><span></span></div>` : "";
   return `<div class="${cls}">${head}${growingHTML(items, itemHTML)}</div>`;
 }
 
 export function layoutButtons() {
-  // Browse and Search have the two views as one control, and Select in their More menu: while selecting, it's ended from here
-  return `${S.selecting ? `<button class="sm" data-act="selecting" title="Done" aria-label="Done">${icon("check")}<span class="hide-sm">Done</span></button>` : ""}<span class="viewseg">${(["list", "grid"] as const).map(v =>
+  // Browse and Search have the two views as one control, and Select in their More menu: while selecting, it's ended from the bar below
+  return `<span class="viewseg">${(["list", "grid"] as const).map(v =>
     `<button class="${S.layout === v ? "on" : ""}" data-act="layout" data-v="${v}" aria-label="${v === "list" ? "List" : "Grid"}" aria-pressed="${S.layout === v}">${icon(v)}</button>`).join("")}</span>`;
 }
 
@@ -152,14 +155,44 @@ const canCombine = () => { const k = S.results.filter(r => S.sel.has(r.id)); ret
 let busy = 0;
 const showBar = (bar: HTMLElement | null) => { if (bar) bar.style.display = busy ? "none" : ""; };
 
+/** A line of the bar's More: its button's attributes, icon, words, and whether it needs something ticked */
+export type BarMore = [attrs: string, icon: string, label: string, needsPick?: boolean];
+export interface SelBar {
+  n: number;
+  /** The attributes of each button; null where this account may not, and it's left out */
+  move: string | null; album: string | null; offline: string | null; share: string | null; trash: string | null;
+  more: BarMore[];
+  done: string;
+  /** What a page does itself, for its data-sel buttons */
+  run?: Record<string, () => unknown>;
+}
+
+/** The one bar for what's ticked: in Browse, Search, Photos and an album */
+export function selBar(o: SelBar) {
+  let bar = $maybe(".bulkbar");
+  if (!bar) { bar = document.createElement("div"); bar.className = "bulkbar"; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Selected files"); document.body.appendChild(bar); }
+  const off = (needs: boolean) => needs && !o.n ? " disabled" : "";
+  const button = (attrs: string | null, ic: string, word: string, label: string, needs = true, cls = "") =>
+    attrs === null ? "" : `<button type="button" class="selb${cls}" ${attrs} aria-label="${label}" title="${label}"${off(needs)}>${icon(ic)}<span>${word}</span></button>`;
+  bar.innerHTML = `<strong role="status">${o.n.toLocaleString()} selected</strong>${button(o.move, "folder", "Move", "Move to…")}${button(o.album, "album", "Album", "Add to album")}${button(o.offline, "cloud", "Offline", "Keep offline")}${button(o.share, "link", "Share", "Share a link…")}${button(o.trash, "trash", "Trash", "Move to Trash", true, " danger")}${o.more.length ? `<details class="bmore"><summary class="selb" aria-label="More" title="More">${icon("more")}<span>More</span></summary><span>${o.more.map(([attrs, ic, label, needs]) => `<button type="button" ${attrs}${off(needs ?? true)}>${icon(ic)}<span>${label}</span></button>`).join("")}</span></details>` : ""}${button(o.done, "x", "Done", "Done", false)}`;
+  bar.onclick = e => { void o.run?.[(e.target as Element).closest<HTMLButtonElement>("[data-sel]:not(:disabled)")?.dataset.sel ?? ""]?.(); };
+  showBar(bar);
+}
+
 export function updateBulk() {
-  let bar = $(".bulkbar");
-  if (!S.sel.size) { bar?.remove(); return; }
-  if (!bar) { bar = document.createElement("div"); bar.className = "bulkbar"; document.body.appendChild(bar); }
+  const n = S.sel.size;
+  if (!n && !S.selecting) { $maybe(".bulkbar")?.remove(); return; }
   // what may be done to the ones selected, as far as they're on this page (the NAS asks again for each)
   const paths = S.results.filter(r => S.sel.has(r.id)).map(r => r.path), edit = can("organize", ...paths);
-  bar.innerHTML = `<strong>${S.sel.size} selected</strong>${edit ? `<button class="sm" data-act="bulkAddTag">Add tag</button><button class="sm" data-act="bulkRmTag">Remove tag</button><button class="sm" data-act="bulkCat">Set category</button><button class="sm" data-act="bulkRename">Rename…</button>` : ""}<button class="sm" data-act="albumAddSel">Add to album</button><button class="sm" data-act="keepOfflineSel">Keep offline</button>${canCombine() && can("add", ...paths) ? `<button class="sm" data-act="pdSel">${S.sel.size > 1 ? "Combine into a PDF" : "Edit pages"}</button>` : ""}${edit ? `<button class="sm" data-act="fsMoveSel">Move to…</button>` : ""}${can("delete", ...paths) ? `<button class="sm" data-act="fsTrashSel">Move to Trash</button>` : ""}<button class="sm" data-act="selAll">All on page</button><button class="sm" data-act="selClear">Clear</button>`;
-  showBar(bar);
+  const more: BarMore[] = [
+    ...(edit ? [['data-act="bulkAddTag"', "plus", "Add tag"], ['data-act="bulkRmTag"', "x", "Remove tag"], ['data-act="bulkCat"', "rules", "Set category"], ['data-act="bulkRename"', "pen", "Rename…"]] as BarMore[] : []),
+    ...(n && canCombine() && can("add", ...paths) ? [['data-act="pdSel"', "dupes", n > 1 ? "Combine into a PDF" : "Edit pages"] as BarMore] : []),
+    ['data-act="selAll"', "check", "All on page", false], ['data-act="selClear"', "circle", "Clear"],
+  ];
+  selBar({
+    n, more, done: 'data-act="selecting"', album: 'data-act="albumAddSel"', offline: 'data-act="keepOfflineSel"',
+    move: edit ? 'data-act="fsMoveSel"' : null, share: can("share", ...paths) ? 'data-act="shareSel"' : null, trash: can("delete", ...paths) ? 'data-act="fsTrashSel"' : null,
+  });
 }
 
 /** "1 file", "3,000 files" */
@@ -196,7 +229,7 @@ export function chooseCategory() {
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   pick: (el, e) => { e.stopPropagation(); const id = Number(el.dataset.id); el.checked ? S.sel.add(id) : S.sel.delete(id); el.closest(".it")?.classList.toggle("sel", el.checked); updateBulk(); },
-  selecting: () => { S.selecting = !S.selecting; if (!S.selecting) { S.sel.clear(); updateBulk(); } rerenderItems(); },
+  selecting: () => { S.selecting = !S.selecting; if (!S.selecting) S.sel.clear(); updateBulk(); rerenderItems(); },
   selAll: () => { S.results.forEach(r => S.sel.add(r.id)); S.selecting = true; rerenderItems(); updateBulk(); },
   selClear: () => { S.sel.clear(); updateBulk(); rerenderItems(); },
   bulkAddTag: () => { const t = prompt("Tag to add to the selected files:"); if (t && t.trim()) bulkEdit({ add_tags: [t.trim()] }); },

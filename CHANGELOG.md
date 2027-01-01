@@ -5,10 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.53.1 - 2027-01-01
+## 0.54.1 - 2027-01-01
 
 ### Repaired
-- Privacy: a link made from the Photos page to an edited photo opens the edit. It opened the original, with everything that had been cropped away. The iPhone, iPad and Mac apps get the same with a coming version.
+- Privacy: a link made from the Photos page or an album to an edited photo opens the edit. It opened the original, with everything that had been cropped away. The iPhone, iPad and Mac apps get the same with a coming version.
 - Approving a photo's move in Review, or by an automation, takes all of its files along: its RAW, its Live Photo clip and its edit. They stayed behind, and one photo became several. Undo brings them all back.
 - A photo that's put back from the Trash keeps its RAW when another file has taken the RAW's name meanwhile.
 - Big files that one account only announced, and never sent, no longer stop everybody else's photo backup.
@@ -21,6 +21,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - A hard drive that's asleep is no longer woken every hour to ask how it's doing. Its last report is shown, with the date it was read; "Check now" still asks every drive.
 - Nasby leaves the disk alone when there's nothing new to read, rename, compare or add to Movies & books.
 - Searching for a common word is quicker, and so are the filters beside the results. Similar photos opens at once when no file has changed since your last visit.
+
+## 0.54.0 - 2027-01-01
+
+### New
+- A file has one menu wherever you meet it on the web: three dots on its row or a right-click, in Browse, Search, Home, Photos and albums, with the same lines in the same order as in its details and the photo viewer. Folders have the same kind of menu, with icons.
+- Several files selected get one bar on every page: Move, Album, Offline, Share, Trash, and More for the rest.
 
 ## 0.53.0 - 2027-01-01
 

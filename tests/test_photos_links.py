@@ -16,8 +16,14 @@ def _between(text, start, end):
 
 def test_a_link_to_an_edited_photo_is_to_the_edit():
     """From the grid it was to the original, with all that had been cropped away. The viewer's was right."""
-    assert "shareDialog({ item_id: Number(list[0]!.edit ?? list[0]!.id)" in _between(_page("timeline.ts"), "  function share() {", "\n  }\n")
+    photos, albums = _page("timeline.ts"), _page("albums.ts")
     assert "shareDialog({ item_id: Number(s.edit ?? s.id)" in _page("viewer.ts")
+    assert "const linkTo = (s: Shot) => shareDialog({ item_id: Number(s.edit ?? s.id)" in photos and photos.count("shareDialog({") == 1
+    assert "linkTo(list[0]!)" in _between(photos, "  function share() {", "\n  }\n")
+    # The three dots on a picture, and one that's ticked in an album
+    assert "share: () => linkTo(s)" in _between(photos, "  function tileMenu(", "\n  }\n")
+    assert "share: () => shareDialog({ item_id: it.edit_id ?? it.id" in _between(albums, "function tileMenu(", "\n}\n")
+    assert "shareDialog({ item_id: it?.edit_id ?? id" in _between(_page("security.ts"), "  shareSel: () => {", "\n  },")
 
 
 def test_an_answer_to_the_filters_before_is_dropped():

@@ -1,7 +1,7 @@
 // Photos' own grid (#/photos): months laid out from their counts, filled as they come near the screen, a date rail down the
 // right edge, and selecting. A search shows its results in the same grid. The viewer only hears of shots (viewer.ts).
 import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoFilters, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
-import { $, $maybe, api, errText, esc, icon, isPhone, ls, toast, undoToast, within } from "./dom";
+import { $, $maybe, api, errText, esc, guard, icon, isPhone, ls, toast, undoToast, within } from "./dom";
 import { can, go, mayOpen, parseHash, render } from "./router";
 import { S, onPage, view } from "./state";
 import { optsButton, pref, askAnyway } from "./prefs";
@@ -9,8 +9,11 @@ import { PREF_DEFAULTS } from "./prefs-types";
 import { immichShot, nasShot, takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
+import { fileMenu, fileRows, popMenu, type Own } from "./filemenu";
+import { selBar, type BarMore } from "./items";
+import { keep } from "./offline";
 import { squidWait } from "./squid";
-import { canMark, counted, setMarks, type MarkField, type MarkPage } from "./marks";
+import { canMark, counted, markable, setMarks, type MarkField, type MarkPage } from "./marks";
 import { dateBox, editable, placeBox, ratingBox, type Editing, type Field, type Target } from "./details";
 import { NONE, canFilter, filterBox, filterChips, filterParams, filtering, filtersFrom, type Filters } from "./filters";
 
@@ -69,24 +72,13 @@ export async function showTimeline(o: TimelineOpts) {
   function selectedPaths() { return [...S.sel].map(id => paths.get(id)); }
 
   function drawBar() {
-    bar.classList.toggle("sel", picking);
     page.classList.toggle("picking", picking);
     if (picking) {
-      const n = S.sel.size, p = selectedPaths(), move = n > 0 && can("organize", ...p), del = n > 0 && can("delete", ...p), share = n > 0 && can("share", ...p);
-      const off = n ? "" : "disabled";
-      const picked = chosen(), faved = n > 0 && picked.every(s => s.favorite), away = n > 0 ? picked.every(s => s.archived) : o.archive;
-      const heart = marking ? button('data-tl="fav"', "heart", faved ? "Not a favorite" : "Favorite", off, faved ? "faved" : "") : "";
-      // Date, place and stars are above the others in More, which a wide screen has for them
-      const may = !!S.cfg.photo_details && (n ? selectedPaths().every(editable) : can("organize"));
-      const edits = may ? ([['data-tl="date"', "cal", "Date and time…"], ['data-tl="place"', "map", "Place…"], ['data-tl="rating"', "star", "Rating…"]] as const)
-        .map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("") : "";
-      const album = button('data-act="albumAddSel"', "album", "Add to album", off), shareB = share || !n ? button('data-tl="share"', "link", "Share a link…", off) : "";
-      const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move to…", move], ['data-tl="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive", marking], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
-      bar.innerHTML = `${button('data-tl="done"', "x", "Done")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${heart}${album}${shareB}
-        <span class="wide row">${rest.filter(r => r[3]).map(([a, i, l]) => button(a, i, l, off)).join("")}</span>
-        <details class="bmore${edits ? "" : " phone"}"><summary title="More" aria-label="More">⋯</summary><span>${edits}<span class="phone tlrest">${rest.filter(r => r[3]).map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("")}</span></span></details>`;
+      bar.innerHTML = `<h2 class="grow-phone"></h2>`;
+      current = -1; heading(); pickBar();
       return;
     }
+    $maybe(".bulkbar")?.remove();
     // No funnel when there's nothing to filter by, unless a filter is on
     const funnel = filterable && (filtering(fl) || canFilter(choices)), lit = filtering(fl) ? " lit" : "";
     bar.innerHTML = `${o.archive ? button('data-tl="leave"', "back", "Back to Photos") : ""}<h2 class="grow-phone"></h2>${results ? button('data-tl="clear"', "x", "Clear the search") : ""}${o.archive ? "" : `<div class="segl wide">${filters("")}</div>`}<span class="grow wide"></span>
@@ -96,6 +88,51 @@ export async function showTimeline(o: TimelineOpts) {
       <details class="bmore"><summary title="More" aria-label="More">⋯</summary><span><button type="button" data-tl="slideshow">${icon("film")}<span>Slideshow</span></button>${funnel ? `<span class="phone"><button type="button" data-tl="filter" class="${lit.trim()}">${icon("funnel")}<span>Filter…</span></button></span>` : ""}
         ${o.archive ? "" : `<span class="phone tlkinds">${filters("")}</span>`}${marking && !o.archive ? `<button type="button" data-tl="archive">${icon("archive")}<span>Archive</span></button>` : ""}${optsButton("photos")}</span></details>`;
     current = -1; heading();
+  }
+
+  /** The bar for what's ticked (items.ts) */
+  function pickBar() {
+    const n = S.sel.size, p = selectedPaths(), picked = chosen(), may = (right: "share" | "organize" | "delete") => can(right, ...p);
+    const faved = n > 0 && picked.every(s => s.favorite), away = n > 0 ? picked.every(s => s.archived) : o.archive;
+    const edits: BarMore[] = !!S.cfg.photo_details && (n ? p.every(editable) : can("organize"))
+      ? [['data-sel="date"', "cal", "Date and time…"], ['data-sel="place"', "map", "Place…"], ['data-sel="rating"', "star", "Rating…"]] : [];
+    const more: BarMore[] = [
+      ...(marking ? [['data-sel="fav"', "heart", faved ? "Not a favorite" : "Favorite"] as BarMore] : []),
+      ['data-sel="download"', "download", "Download"],
+      ...(marking ? [['data-sel="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive"] as BarMore] : []),
+      ...edits,
+    ];
+    selBar({
+      n, more, done: 'data-sel="done"', album: 'data-act="albumAddSel"', offline: 'data-sel="offline"',
+      move: may("organize") ? 'data-act="fsMoveSel"' : null, share: may("share") ? 'data-sel="share"' : null, trash: may("delete") ? 'data-act="fsTrashSel"' : null,
+      run: {
+        done: () => setPicking(false), share, download: () => download(chosen()), fav: () => markChosen("favorite"), arch: () => markChosen("archived"),
+        date: () => editChosen(dateBox), place: () => editChosen(placeBox), rating: () => editChosen(ratingBox),
+        offline: () => guard(() => keep(chosen().map(s => ({ id: Number(s.id), name: s.name, kind: s.video ? "video" : "image" })))),
+      },
+    });
+  }
+
+  /** The menu of one tile */
+  function tileMenu(key: string, at: { x: number; y: number }, tile: HTMLElement) {
+    const f = find(key); if (!f) return;
+    const s = blocks[f[0]]!.items[f[1]]!, id = Number(s.id), how = pref("photos.sensitive");
+    if (s.home === "immich") {
+      const url = s.photo?.url || (S.cfg.immich_url ? `${S.cfg.immich_url}/photos/${s.id}` : "");
+      const own: Own = { immich: () => { window.open(url, "_blank", "noopener"); } };
+      popMenu(fileRows(fileMenu({ path: null, kind: null }, { immich: !!url }), { id: 0, name: s.name, path: null }, own), `More for ${s.name}`, at, tile, own);
+      return;
+    }
+    const marks = markable(s), groups = fileMenu({ path: s.path, kind: s.video ? "video" : "image" }, {
+      select: true, fav: marks ? !!s.favorite : undefined, archived: marks ? !!s.archived : undefined,
+      sensitive: !(s.sensitive && how === "hide") ? s.sensitive : undefined,
+    });
+    const own: Own = {
+      select: () => { if (S.sel.has(id)) setPicking(true); else void toggle(key, false); },
+      download: () => download([s]), offline: () => guard(() => keep([{ id, name: s.name, kind: s.video ? "video" : "image" }])),
+      fav: () => markChosen("favorite", [s]), archive: () => markChosen("archived", [s]), share: () => linkTo(s),
+    };
+    popMenu(fileRows(groups, { id, name: s.name, path: s.path, sensitive: s.sensitive }, own), `More for ${s.name}`, at, tile, own);
   }
 
   /** The month under the line above, with its count */
@@ -427,18 +464,18 @@ export async function showTimeline(o: TimelineOpts) {
   }
 
   const chosen = () => blocks.flatMap(b => b.items).filter(s => S.sel.has(Number(s.id)));
-  function download() {
-    const list = chosen();
+  function download(list: Shot[]) {
     if (list.length > 20 && !askAnyway(`Download ${list.length.toLocaleString()} files one by one?`)) return;
     list.forEach((s, i) => setTimeout(() => {
       const a = document.createElement("a"); a.href = `/api/file/${s.edit ?? s.id}?download=true`; a.download = s.name; document.body.appendChild(a); a.click(); a.remove();
     }, i * 300));
   }
+  /** As it's shown: with the edit, and not the original with what was cropped away (as in the viewer) */
+  const linkTo = (s: Shot) => shareDialog({ item_id: Number(s.edit ?? s.id), label: s.name });
   function share() {
     const list = chosen();
     if (list.length !== 1) { toast("A link is for one photo at a time. For several, add them to an album and share that."); return; }
-    // As it's shown: with the edit, and not the original with what was cropped away (as in the viewer)
-    shareDialog({ item_id: Number(list[0]!.edit ?? list[0]!.id), label: list[0]!.name });
+    linkTo(list[0]!);
   }
 
   // ------------------------------------------------------------ after files have been moved or trashed
@@ -572,8 +609,8 @@ export async function showTimeline(o: TimelineOpts) {
       if (!viewing()) catchUp();
     },
   };
-  function markChosen(field: MarkField) {
-    const list = chosen(); if (!list.length) return;
+  function markChosen(field: MarkField, list = chosen()) {
+    if (!list.length) return;
     // All of them have it: it's taken off. Else all of them get it
     const value = !list.every(s => s[field]), todo = list.filter(s => !!s[field] !== value);
     const said = (done: number[]) => {
@@ -645,19 +682,11 @@ export async function showTimeline(o: TimelineOpts) {
     if (act) {
       t.closest<HTMLDetailsElement>(".bmore")?.removeAttribute("open");
       if (act === "select") setPicking(true);
-      if (act === "done") setPicking(false);
       if (act === "clear") go("photos", { kind: o.kind, ...filterParams(fl) });
       if (act === "archive") go("photos", filterParams(fl), "archive");
       if (act === "leave") go("photos", filterParams(fl));
       if (act === "filter") openFilter();
       if (act === "unfilter") { const k = t.closest<HTMLElement>("[data-f]")!.dataset.f as keyof Filters; setFilters({ ...fl, [k]: NONE[k] }, true); }
-      if (act === "fav") markChosen("favorite");
-      if (act === "arch") markChosen("archived");
-      if (act === "date") editChosen(dateBox);
-      if (act === "place") editChosen(placeBox);
-      if (act === "rating") editChosen(ratingBox);
-      if (act === "download") download();
-      if (act === "share") share();
       if (act === "slideshow") { const first = body.querySelectorAll<HTMLElement>(".ph"), y = barTop() + bar.offsetHeight; const at = [...first].find(el => el.getBoundingClientRect().top >= y - 4) ?? first[0]; if (at) open(at.dataset.k!, true); }
       if (act === "again") { const b = blocks.find(x => x.el.contains(t)); if (b) { b.failed = ""; results ? void showTimeline(o) : void fetchMore(b).then(pump); } }
       if (act === "month") { const b = blocks.find(x => x.el.contains(t)); if (b && picking) void pickMonth(b); }
@@ -683,7 +712,12 @@ export async function showTimeline(o: TimelineOpts) {
   }, on);
   body.addEventListener("pointermove", e => { if (Math.hypot(e.clientX - fx, e.clientY - fy) > 10) clearTimeout(holdT); }, on);
   for (const x of ["pointerup", "pointercancel"] as const) body.addEventListener(x, () => clearTimeout(holdT), on);
-  body.addEventListener("contextmenu", e => { if (held || (e as PointerEvent).pointerType === "touch") e.preventDefault(); }, on);
+  // A finger's hold selects; a right-click, without Shift, opens the tile's menu
+  body.addEventListener("contextmenu", e => {
+    if (held || (e as PointerEvent).pointerType === "touch") { e.preventDefault(); return; }
+    const el = (e.target as Element).closest<HTMLElement>(".ph"); if (!el || e.shiftKey) return;
+    e.preventDefault(); tileMenu(el.dataset.k!, { x: e.clientX, y: e.clientY }, el);
+  }, on);
   // Before the Escape in events.ts, which would take a menu away first and then look no different from nothing being open
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && picking && !$maybe(".modal-bg, .bmore[open], .optpop, .popmenu, .palette")) setPicking(false);
@@ -706,7 +740,7 @@ export async function showTimeline(o: TimelineOpts) {
   addEventListener("resize", () => { if (innerHeight !== seenH && blocks.length) { seenH = innerHeight; draw(); drawRail(); pump(); } }, on);
 
   const me = now = { dispose() {
-    dead = true; panel?.shut(); stop.abort(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
+    dead = true; panel?.shut(); stop.abort(); if (picking) $maybe(".bulkbar")?.remove(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
     if (S.photosTrashed === trashed) { delete S.photosTrashed; delete S.photosMoved; }
     if (now === me) now = null;
   } };

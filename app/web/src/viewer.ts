@@ -4,6 +4,8 @@ import { pickFolder } from "./browse";
 import { ageAt, coords, dateBox, editable, placeBox, placeName, setStars, spotOf, starRow, starsOf, takenOf, type Editing, type Field, type Target } from "./details";
 import { $, $maybe, api, dirOf, errText, esc, fmtBytes, fmtTime, guard, icon, isPhone, localDay, ls, toast, undoToast, within } from "./dom";
 import { atWork } from "./items";
+import { fileMenu, menuHTML, menuRow } from "./filemenu";
+import { keep } from "./offline";
 import { markable, setMarks, type MarkField, type MarkPage } from "./marks";
 import { inPlace, type InPlace, type PlayState } from "./player";
 import { pref } from "./prefs";
@@ -380,18 +382,16 @@ function make(v: Viewing, asked: Set<string>) {
   function openMenu() {
     if (closeMenu()) return;
     const s = current(); if (!s) return;
-    const path = nasPath(s), file = fileOf(s), edit = !!path && can("organize", path), how = pref("photos.sensitive");
-    const items: [string, string, string, boolean][] = [
-      ["slides", "play", "Slideshow", true], ["download", "download", "Download", s.home === "nas" && !!file], ["album", "album", "Add to album", !!path],
-      ["cover", "photo", "Use as cover", !!s.album?.mine && !s.open], ["move", "folder", "Move to…", edit],
-      ["archive", s.archived ? "unarchive" : "archive", s.archived ? "Put back in Photos" : "Archive", markable(s)], ["rename", "pen", "Rename…", edit],
-      ["sensitive", "eye", s.sensitive ? "Not sensitive" : "Mark as sensitive", edit && !s.open && !(s.sensitive && how === "hide")],
-      ["trash", "trash", "Move to Trash", !isPhone() && !!path && can("delete", path)],
-    ];
+    const path = nasPath(s), file = fileOf(s), how = pref("photos.sensitive");
     const immich = s.home === "immich" ? s.photo?.url || (S.cfg.immich_url ? `${S.cfg.immich_url}/photos/${s.id}` : "") : "";
-    menu = document.createElement("div"); menu.className = "vwmenu"; menu.setAttribute("role", "menu");
-    menu.innerHTML = items.filter(x => x[3]).map(([a, ic, label]) => `<button role="menuitem" data-v="${a}">${icon(ic)}${label}</button>`).join("")
-      + (immich ? `<a role="menuitem" href="${esc(immich)}" target="_blank" rel="noopener">${icon("link")}Open in Immich</a>` : "");
+    // What a file has anywhere, and what only a picture on the screen has
+    const groups = fileMenu({ path, kind: s.open ? null : s.video ? "video" : "image" }, {
+      slides: true, download: s.home === "nas" && !!file, cover: !!s.album?.mine && !s.open, immich: !!immich,
+      fav: markable(s) ? !!s.favorite : undefined, archived: markable(s) ? !!s.archived : undefined,
+      sensitive: !s.open && !(s.sensitive && how === "hide") ? s.sensitive : undefined,
+    });
+    menu = document.createElement("div"); menu.className = "vwmenu"; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "More");
+    menu.innerHTML = menuHTML(groups, e => e[0] === "immich" ? `<a role="menuitem" href="${esc(immich)}" target="_blank" rel="noopener">${icon(e[1])}<span>${e[2]}</span></a>` : menuRow(e, `data-v="${e[0]}"`));
     box.appendChild(menu);
     $("[role=menuitem]", menu).focus();
   }
@@ -630,6 +630,9 @@ function make(v: Viewing, asked: Set<string>) {
     star: (s, b) => { const n = Number(b.dataset.star); lastEdit = "star"; withDetails(s, (t, d) => void setStars([t], d.item && starsOf(d.item) === n ? 0 : n, editing).then(why => { if (why) toast(why, 6000); })); },
     who: s => void startMark(s),
     close: () => shut(true), prev: () => go(-1), next: () => go(1), more: openMenu, slides: slide, download, move: moveTo, rename, sensitive: mark, trash, cover,
+    offline: s => guard(() => keep([{ id: Number(s.id), name: s.name, kind: s.video ? "video" : "image" }])),
+    details: () => { if (!showInfo) press.info?.(current() as Shot, box); },
+    folder: s => void shut(false).then(() => { location.hash = `#/browse/${dirOf(s.path ?? "").split("/").map(encodeURIComponent).join("/")}`; }),
     fav: s => setMark(s, "favorite"), archive: s => setMark(s, "archived"),
     share: s => shareDialog({ item_id: Number(s.edit ?? s.id), label: s.name }),
     album: s => guard(() => addToAlbum([Number(s.id)])),
@@ -718,9 +721,9 @@ function make(v: Viewing, asked: Set<string>) {
       return;
     }
     if (marking) { e.stopPropagation(); return; }
-    if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    if (menu && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
       eat(); const all = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")], i = all.indexOf(on);
-      all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus(); return;
+      all[e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus(); return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) { if (e.key.toLowerCase() === "k") eat(); return; }
     if (on.tagName === "VIDEO" && /^(Arrow| )/.test(e.key)) { e.stopPropagation(); return; }       // the video's own keys
