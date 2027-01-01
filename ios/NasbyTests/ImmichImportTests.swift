@@ -161,6 +161,7 @@ final class ImmichImportTests: XCTestCase {
         XCTAssertEqual(lines[0].label, "Already on this NAS")
         XCTAssertEqual(lines[1].label, "\(1204.formatted()) photos in Pictures/Ann look like Immich's own files")
         XCTAssertEqual(lines[1].note, "They're copied, in case they go when Immich does.")
+        XCTAssertEqual(ImmichImportView.facts(counts, facesOff: false, mine: ["Pictures/Ann"])[1].note, "They stay where they are, and still get their albums and favorites.")
         XCTAssertEqual(ImmichImportView.looksImmichs(counts.unsure[0]).mine, "They're mine, don't copy them again")
     }
 

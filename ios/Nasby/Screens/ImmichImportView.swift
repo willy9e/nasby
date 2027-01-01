@@ -253,10 +253,10 @@ struct ImmichImportView: View {
         return counts.here > 0 ? "Add their albums and favorites" : nil
     }
 
-    nonisolated static func looksImmichs(_ one: ImmichImport.Unsure) -> (label: String, note: String, mine: String) {
+    nonisolated static func looksImmichs(_ one: ImmichImport.Unsure, isMine: Bool = false) -> (label: String, note: String, mine: String) {
         let folder = one.folder.isEmpty ? "the main folder" : one.folder
-        return one.n == 1 ? ("1 photo in \(folder) looks like Immich's own file", "It's copied, in case it goes when Immich does.", "It's mine, don't copy it again")
-            : ("\(one.n.formatted()) photos in \(folder) look like Immich's own files", "They're copied, in case they go when Immich does.", "They're mine, don't copy them again")
+        return one.n == 1 ? ("1 photo in \(folder) looks like Immich's own file", isMine ? "It stays where it is, and still gets its albums and favorites." : "It's copied, in case it goes when Immich does.", "It's mine, don't copy it again")
+            : ("\(one.n.formatted()) photos in \(folder) look like Immich's own files", isMine ? "They stay where they are, and still get their albums and favorites." : "They're copied, in case they go when Immich does.", "They're mine, don't copy them again")
     }
 
     /// Over one that stopped or a count that failed. A key that lacks something it can be given isn't a refused one.
@@ -526,7 +526,7 @@ struct ImmichImportView: View {
                 figures([(counts.photos.formatted(), counts.photos == 1 ? "photo" : "photos"),
                          (counts.videos.formatted(), counts.videos == 1 ? "video" : "videos"),
                          (Words.size(left.need) ?? "", "to copy")])
-                facts(Self.facts(counts, facesOff: status.facesOff))
+                facts(Self.facts(counts, facesOff: status.facesOff, mine: mine))
                 if let short = Self.short(left) {
                     words("Not enough room: \(Words.size(short) ?? "") short. It needs \(Words.size(left.need) ?? "") and the NAS has \(Words.size(counts.free) ?? "") free, of which 1 GB is to stay so.")
                         .accessibilityIdentifier("immichShort")
@@ -558,13 +558,13 @@ struct ImmichImportView: View {
         var unsure: ImmichImport.Unsure?
     }
 
-    nonisolated static func facts(_ n: ImmichImport.Counts, facesOff: Bool) -> [Line] {
+    nonisolated static func facts(_ n: ImmichImport.Counts, facesOff: Bool, mine: Set<String> = []) -> [Line] {
         var out: [Line] = []
         if n.here + n.came > 0 {
             out.append(Line(label: "Already on this NAS", value: (n.here + n.came).formatted(), note: "Not copied again. They still get their albums and favorites."))
         }
         for one in n.unsure {
-            let words = looksImmichs(one)
+            let words = looksImmichs(one, isMine: mine.contains(one.folder))
             out.append(Line(label: words.label, note: words.note, unsure: one))
         }
         if n.gone > 0 { out.append(Line(label: "Deleted here since they came", value: n.gone.formatted(), note: "Not brought again")) }
