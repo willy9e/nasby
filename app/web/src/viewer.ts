@@ -1,17 +1,18 @@
 // The photo and video viewer: the whole screen, dark in light mode too. It knows a list of shots (shots.ts) and nothing of the page that made it.
 import { addToAlbum } from "./albums";
 import { pickFolder } from "./browse";
-import { $, $maybe, api, dirOf, errText, esc, fmtBytes, fmtTime, guard, icon, isPhone, ls, toast } from "./dom";
+import { ageAt, coords, dateBox, editable, placeBox, placeName, setStars, spotOf, starRow, starsOf, takenOf, type Editing, type Field, type Target } from "./details";
+import { $, $maybe, api, dirOf, errText, esc, fmtBytes, fmtTime, guard, icon, isPhone, localDay, ls, toast, undoToast, within } from "./dom";
 import { atWork } from "./items";
 import { markable, setMarks, type MarkField, type MarkPage } from "./marks";
 import { inPlace, type InPlace, type PlayState } from "./player";
 import { pref } from "./prefs";
 import { showMarked } from "./preview";
-import { can, mayOpen, render } from "./router";
+import { can, canAll, mayOpen, render } from "./router";
 import { shareDialog } from "./security";
 import { partsHTML, takenAt, thumbOf, veiled, type Shot } from "./shots";
 import { S } from "./state";
-import type { FaceInPhoto, FsResult, Item, Photo, TrashList } from "./types";
+import type { FaceInPhoto, FsResult, Item, MarkedFace, People, Photo, TrashList } from "./types";
 
 export interface Viewing {
   /** What can be gone through, in order; asked anew at each step, as more may have come */
@@ -26,6 +27,9 @@ export interface Viewing {
   gone?: (key: string) => void;
   /** This one was put back from there. Whether the page sees to it itself: else it's drawn anew */
   back?: (key: string) => boolean;
+  /** When or where these were taken, or their stars, changed. `at`: the one on the screen and the month it's in now; the page
+   *  has that one in `shots` again when this is done, where it can */
+  edited?: (ids: number[], field: Field, at?: { key: string; month: string }) => unknown;
   /** The page's part in favorites and the archive. `leaves`: marked like this it isn't among the page's photos any more */
   marks?: MarkPage & { leaves?: (s: Shot) => boolean };
 }
@@ -41,7 +45,7 @@ export function backTo(selector: string) {
   el.focus({ preventScroll: true });
 }
 
-let open: { shut: (user: boolean) => Promise<void>; slide: () => void } | null = null;
+let open: { shut: (user: boolean) => Promise<void>; slide: () => void; reread: (ids: number[], field: Field) => Promise<void> } | null = null;
 
 export function openViewer(v: Viewing): void {
   if (open) return;
@@ -95,6 +99,7 @@ function make(v: Viewing, asked: Set<string>) {
     if (!s) return void shut(true);
     key = s.key; last = i;
     const me = ++step;
+    endMark();
     stopMedia(); z = 1; ox = oy = 0;
     bars(s, i, l.length);
     stageFor(s, me);
@@ -302,7 +307,7 @@ function make(v: Viewing, asked: Set<string>) {
   }
 
   // ------------------------------------------------------------ details
-  interface Details { item?: Item; faces?: FaceInPhoto[]; photo?: Photo; error?: string }
+  interface Details { item?: Item; faces?: FaceInPhoto[]; photo?: Photo; place?: string | null; error?: string }
   function more(s: Shot): Promise<Details> {
     let d = details.get(s.key);
     if (!d) {
@@ -310,7 +315,8 @@ function make(v: Viewing, asked: Set<string>) {
         if (s.home === "immich") return { photo: await api<Photo>(`/api/immich/asset/${encodeURIComponent(s.id)}`) };
         if (s.path === null) return {};
         const [item, faces] = await Promise.all([api<Item>(`/api/items/${s.id}`), s.video ? [] : api<FaceInPhoto[]>(`/api/items/${s.id}/faces`).catch((): FaceInPhoto[] => [])]);
-        return { item, faces };
+        const spot = item.photo_details ? spotOf(item) : null;
+        return { item, faces, place: spot ? await placeName(spot) : null };
       })().catch((e: unknown) => { details.delete(s.key); return { error: errText(e) }; });
       details.set(s.key, d);
     }
@@ -329,10 +335,13 @@ function make(v: Viewing, asked: Set<string>) {
 
   function detailsHTML(s: Shot, d: Details): string {
     const it = d.item, ph = d.photo ?? s.photo ?? undefined, m = it?.meta ?? {};
-    const [date, time] = when(s);
+    // What's set by hand is the NAS's photos' only: Immich's have none of it, and neither has a picture an album lends
+    const own = it?.photo_details && S.cfg.photo_details ? it.photo_details : null, edit = !!own && editable(it?.path);
+    const taken = own && it ? takenOf(it) : null, at0 = taken ? { ...s, taken } : s;
+    const [date, time] = when(at0), born = takenAt(at0);
     const about = it?.summary || ph?.caption || "";
     const named = [...new Map((d.faces ?? []).filter(f => f.name && f.person_id).map(f => [f.person_id, f])).values()];
-    const faces = named.map(f => { const inner = `<img src="/api/faces/${f.id}/thumb" alt="">${esc(f.name)}`; return mayOpen("people") ? `<a href="#/people/${f.person_id}">${inner}</a>` : `<span>${inner}</span>`; }).join("")
+    const faces = named.map(f => { const age = ageAt(f.birthday, born), inner = `<img src="/api/faces/${f.id}/thumb" alt="">${esc(f.name)}${age === null ? "" : `, ${age}`}`; return mayOpen("people") ? `<a href="#/people/${f.person_id}">${inner}</a>` : `<span>${inner}</span>`; }).join("")
       || (ph?.people ?? []).map(n => `<span>${esc(n)}</span>`).join("");
     const lat = Number(m["geo:lat"]), lon = Number(m["geo:long"]), at = m["geo:lat"] !== undefined && !isNaN(lat) && !isNaN(lon) ? `${lat.toFixed(4)}, ${lon.toFixed(4)}` : "";
     const [cam, settings] = ph ? [ph.camera ?? "", [ph.lens, ph.settings].filter(Boolean).join(" · ")] : camera(m);
@@ -340,8 +349,16 @@ function make(v: Viewing, asked: Set<string>) {
     const size = [ph?.dims ?? (w && h ? `${w} × ${h}` : ""), it?.size != null ? fmtBytes(it.size) : ph?.bytes ? fmtBytes(ph.bytes) : ""].filter(Boolean).join(" · ");
     const path = it?.path ?? "", folder = path ? dirOf(path) : "";
     const toMap = mayOpen("map") ? `<a href="#/map">Show on the map</a>` : "";
-    return `${about ? `<p class="vwabout">${esc(about)}</p>` : ""}${faces ? `<div class="vwwho" aria-label="People">${faces}</div>` : ""}
-      ${fact("cal", esc(date), esc(time))}${fact("map", esc(s.place || at), s.place || at ? toMap : "")}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
+    const add = own && !s.video && !hidden(s) && canAll("organize") ? `<button type="button" class="vwadd" data-v="who" aria-label="Add a person" title="Add a person">${icon("plus")}${faces ? "" : "Add a person"}</button>` : "";
+    /* A row with a pencil: all of it is the button, and a link in it stays a link */
+    const row = (ic: string, label: string, act: string, main: string, sub: string) => edit
+      ? `<div class="vwfact vwed">${icon(ic)}<span>${main}<small>${sub}</small></span><button type="button" data-v="${act}" aria-label="${label}" title="${label}">${icon("pencil")}</button></div>` : fact(ic, main, sub);
+    const hand = (f: Field) => !!own?.set.includes(f), spot = own && it ? spotOf(it) : null, where = d.place || s.place || at;
+    const dateRow = own ? row("cal", "Change the date and time", "date", esc(date), [esc(time), hand("taken") ? "changed by hand" : ""].filter(Boolean).join(" · ")) : fact("cal", esc(date), esc(time));
+    const placeRow = own ? row("map", "Change the place", "place", spot || where ? esc(where || coords(spot!)) : edit ? "Add a place" : "Place",
+      hand("place") ? "Changed by hand" : spot || where ? toMap : "Not known") : fact("map", esc(s.place || at), s.place || at ? toMap : "");
+    return `${about ? `<p class="vwabout">${esc(about)}</p>` : ""}${own && it ? starRow(starsOf(it), !edit) : ""}${faces || add ? `<div class="vwwho" aria-label="People">${faces}${add}</div>` : ""}
+      ${dateRow}${placeRow}${fact("camera", esc(cam || settings), cam ? esc(settings) : "")}
       ${fact("photo", esc(it?.name ?? s.name), [esc(size), it ? partsHTML(it) : ""].filter(Boolean).join("<br>"))}
       ${path ? fact("folder", esc(folder || "Top folder"), mayOpen("browse") ? `<a href="#/browse/${folder.split("/").map(encodeURIComponent).join("/")}">Show in Browse</a>` : "") : ""}
       ${s.album || nasPath(s) ? fact("album", s.album ? `<a href="#/albums/${s.album.id}">${esc(s.album.name)}</a>` : "Albums", nasPath(s) ? `<button class="vwlink" data-v="album">Add to album</button>` : "") : ""}
@@ -480,7 +497,7 @@ function make(v: Viewing, asked: Set<string>) {
   function wait() { clearTimeout(slideT); slideT = window.setTimeout(() => { if (playing) go(1); }, SLIDE); }
   function slide() {
     if (playing) return;
-    closeMenu();
+    closeMenu(); endMark();
     playing = true; box.classList.add("playing"); box.focus({ preventScroll: true });
     const s = current();
     if (s && hidden(s)) { go(1); if (hidden(current() as Shot)) { stopSlides(); toast("Sensitive photos aren't in the slideshow"); return; } }
@@ -494,12 +511,130 @@ function make(v: Viewing, asked: Set<string>) {
   }
 
   // ------------------------------------------------------------ pressing, dragging, keys
-  const press: Record<string, (s: Shot) => unknown> = {
+  // ------------------------------------------------------------ date, place and stars
+  const target = (s: Shot, d: Details): Target => ({ id: Number(s.id), video: s.video, taken: takenAt(d.item ? { ...s, taken: takenOf(d.item) } : s), place: d.place ?? s.place });
+  const editing: Editing = { dark: true, changed: (ids, field) => open ? open.reread(ids, field) : v.edited?.(ids, field) };
+  /** What was changed is asked for anew, the page is brought up to date, and the viewer stays on the photo it shows */
+  async function reread(ids: number[], field: Field) {
+    const mine = new Set(ids.map(id => `n${id}`));
+    for (const k of mine) { details.delete(k); const p = patches.get(k); if (p) { delete p.taken; delete p.place; } }
+    if (dead) { await v.edited?.(ids, field); return; }
+    const s = current(), on = s && mine.has(s.key) ? s : undefined;
+    let at: { key: string; month: string } | undefined;
+    if (on) {
+      const d = await more(on);
+      if (d.item) {
+        const taken = takenOf(d.item), date = takenAt({ ...on, taken });
+        patch(on.key, { taken, place: d.place ?? null });
+        at = { key: on.key, month: date ? localDay(date).slice(0, 7) : "undated" };
+      }
+    }
+    if (field !== "rating") {
+      const l = list(), before = on ? l[l.findIndex(x => x.key === on.key) - 1]?.key : undefined;
+      await v.edited?.(ids, field, at);
+      // Moved to where the page hasn't got to: it stays here all the same
+      if (on && !v.shots().some(x => x.key === on.key) && !restored.some(r => r.shot.key === on.key)) restored.push({ shot: on, after: before });
+    }
+    if (dead) return;
+    const focus = (document.activeElement as HTMLElement | null)?.dataset.v ?? lastEdit;
+    const l = list(), i = where(l), now = l[i];
+    if (!now) return;
+    bars(now, i, l.length); drawStrip(l, i); drawInfo();
+    if (now.key === on?.key && focus && (!document.activeElement || document.activeElement === document.body || info.contains(document.activeElement)))
+      void more(now).then(() => $maybe(`[data-v="${focus}"]`, info)?.focus({ preventScroll: true }));
+  }
+  let lastEdit = "";
+  const withDetails = (s: Shot, run: (t: Target, d: Details) => unknown) => void more(s).then(d => { if (!dead && key === s.key && editable(d.item?.path)) run(target(s, d), d); });
+
+  // ------------------------------------------------------------ somebody the NAS didn't find
+  interface Marking { s: Shot; frame: HTMLElement; panel: HTMLElement; x: number; y: number; w: number; h: number; sending: boolean }
+  let marking: Marking | null = null;
+  function endMark() {
+    if (!marking) return;
+    marking.frame.remove(); marking.panel.remove(); marking = null;
+    box.classList.remove("marking");
+  }
+  function frameAt(m: Marking, x: number, y: number, w = m.w) {
+    // It stays square on the screen, and inside the picture
+    const ratio = pane.offsetWidth / (pane.offsetHeight || 1);
+    m.w = Math.max(.03, Math.min(w, 1, 1 / ratio)); m.h = m.w * ratio;
+    m.x = Math.max(0, Math.min(1 - m.w, x)); m.y = Math.max(0, Math.min(1 - m.h, y));
+    for (const [k, n] of [["left", m.x], ["top", m.y], ["width", m.w], ["height", m.h]] as const) m.frame.style.setProperty(k, `${n * 100}%`);
+  }
+  async function startMark(s: Shot) {
+    if (marking) return;
+    zoom(1);
+    const frame = document.createElement("div"); frame.className = "vwframe"; frame.tabIndex = 0;
+    frame.setAttribute("role", "group"); frame.setAttribute("aria-label", "Frame around the face: arrows move it, plus and minus size it");
+    frame.innerHTML = "<i></i>";
+    const panel = document.createElement("div"); panel.className = "vwmark";
+    const m: Marking = marking = { s, frame, panel, x: 0, y: 0, w: 0, h: 0, sending: false };
+    box.classList.add("marking");                 // on a phone the details lie over the picture: they wait
+    pane.appendChild(frame); stage.appendChild(panel);
+    layout();
+    const side = Math.min(pane.offsetWidth, pane.offsetHeight) * .3 / (pane.offsetWidth || 1);
+    frameAt(m, .5 - side / 2, .35 - side * pane.offsetWidth / (pane.offsetHeight || 1) / 2, side);
+    let grab: { px: number; py: number; x: number; y: number; w: number; size: boolean } | null = null;
+    frame.addEventListener("pointerdown", e => {
+      e.stopPropagation(); e.preventDefault(); frame.setPointerCapture(e.pointerId); frame.focus({ preventScroll: true });
+      grab = { px: e.clientX, py: e.clientY, x: m.x, y: m.y, w: m.w, size: (e.target as Element).tagName === "I" };
+    });
+    frame.addEventListener("pointermove", e => {
+      if (!grab) return;
+      e.stopPropagation();
+      const dx = (e.clientX - grab.px) / pane.offsetWidth, dy = (e.clientY - grab.py) / pane.offsetHeight;
+      if (grab.size) frameAt(m, m.x, m.y, grab.w + dx); else frameAt(m, grab.x + dx, grab.y + dy);
+    });
+    for (const x of ["pointerup", "pointercancel"] as const) frame.addEventListener(x, e => { e.stopPropagation(); grab = null; });
+    const say = (inner: string) => { panel.innerHTML = `<p>Drag the frame onto the face, then pick who it is</p>${inner}`; };
+    const cancel = `<button type="button" data-m="cancel">Cancel</button>`;
+    say(`<div>${cancel}</div>`);
+    panel.addEventListener("click", e => {
+      const t = (e.target as Element).closest<HTMLElement>("button"); if (!t) return;
+      e.stopPropagation();
+      if (t.dataset.m === "cancel") { endMark(); $maybe('[data-v="who"]', info)?.focus(); }
+      if (t.dataset.m === "new") {
+        say(`<form><input name="name" aria-label="Their name" placeholder="Their name" maxlength="60" autocomplete="off"><button type="submit" class="primary">Add</button>${cancel}</form>`);
+        $("input", panel).focus();
+      }
+      if (t.dataset.person) void put(m, { person: Number(t.dataset.person) });
+    });
+    panel.addEventListener("submit", e => { e.preventDefault(); const name = $<HTMLInputElement>("[name=name]", panel).value.trim(); if (name) void put(m, { name }); });
+    frame.focus({ preventScroll: true });
+    const known = await api<People>("/api/people?all=1").then(r => r.people.filter(p => p.name && !p.hidden), () => []);
+    if (marking === m && !$maybe("form", panel)) say(`<div>${known.map(p => `<button type="button" data-person="${p.id}">${esc(p.name)}</button>`).join("")}<button type="button" data-m="new">${icon("plus")}Someone new…</button>${cancel}</div>`);
+  }
+  async function put(m: Marking, who: { person: number } | { name: string }) {
+    if (m.sending) return;
+    m.sending = true;
+    try {
+      const r = await within(api<MarkedFace>(`/api/items/${m.s.id}/faces`, { method: "POST", body: { x: +m.x.toFixed(4), y: +m.y.toFixed(4), w: +m.w.toFixed(4), h: +m.h.toFixed(4), ...who } }));
+      // The same name on the same spot gives back the face that was there: an Undo would take that one away
+      const was = await details.get(m.s.key), had = was?.faces?.some(f => f.id === r.face && f.person_id === r.person.id && !!f.name);
+      if (marking === m) endMark();
+      facesChanged(m.s.key);
+      if (had) toast(`${r.person.name ?? "Someone"} is already marked there`);
+      else undoToast(`${r.person.name ?? "Someone"} is in this photo`, async () => { await within(api(`/api/faces/${r.face}`, { method: "DELETE" })); facesChanged(m.s.key); });
+    } catch (e) {
+      m.sending = false;
+      // Said where the names are: a message at the foot would lie over them
+      const why = marking === m ? $maybe("p", m.panel) : null;
+      if (why) { why.setAttribute("role", "alert"); why.textContent = errText(e); } else toast(errText(e), 6000);
+    }
+  }
+  function facesChanged(k: string) { details.delete(k); if (!dead && key === k) drawInfo(); }
+
+  const press: Record<string, (s: Shot, b: HTMLElement) => unknown> = {
+    date: s => { lastEdit = "date"; withDetails(s, t => void dateBox([t], editing)); },
+    place: s => { lastEdit = "place"; withDetails(s, t => void placeBox([t], editing)); },
+    // The star that's set takes them all off
+    star: (s, b) => { const n = Number(b.dataset.star); lastEdit = "star"; withDetails(s, (t, d) => void setStars([t], d.item && starsOf(d.item) === n ? 0 : n, editing).then(why => { if (why) toast(why, 6000); })); },
+    who: s => void startMark(s),
     close: () => shut(true), prev: () => go(-1), next: () => go(1), more: openMenu, slides: slide, download, move: moveTo, rename, sensitive: mark, trash, cover,
     fav: s => setMark(s, "favorite"), archive: s => setMark(s, "archived"),
     share: s => shareDialog({ item_id: Number(s.edit ?? s.id), label: s.name }),
     album: s => guard(() => addToAlbum([Number(s.id)])),
-    info: () => { showInfo = !showInfo; ls("vinfo", showInfo ? "1" : "0"); const l = list(); bars(l[where(l)] as Shot, where(l), l.length); drawInfo(); $maybe(`${isPhone() ? ".vwrow" : ".vwwide"} [data-v="info"]`, box)?.focus(); },
+    info: () => { endMark(); showInfo = !showInfo; ls("vinfo", showInfo ? "1" : "0"); const l = list(); bars(l[where(l)] as Shot, where(l), l.length); drawInfo(); $maybe(`${isPhone() ? ".vwrow" : ".vwwide"} [data-v="info"]`, box)?.focus(); },
     play: () => video?.play(), live: () => { if (!held) livePlayOnce(); held = false; },
     unveil: s => { asked.add(s.key); show(); box.focus({ preventScroll: true }); }, retry: () => drawInfo(),
   };
@@ -515,7 +650,7 @@ function make(v: Viewing, asked: Set<string>) {
     if (!b || !s || (b as HTMLButtonElement).disabled) return;
     const fn = press[b.dataset.v ?? ""];
     if (menu?.contains(b)) closeMenu();
-    void fn?.(s);
+    void fn?.(s, b);
   });
 
   const pts = new Map<number, PointerEvent>();
@@ -526,7 +661,7 @@ function make(v: Viewing, asked: Set<string>) {
     const t = e.target as Element;
     if (t.closest(".vwlive")) { held = false; holdT = window.setTimeout(() => { held = true; livePlayOnce(); }, 280); return; }
     // A video that's playing has its own buttons
-    if (!stage.contains(t) || t.closest("button, a, .vwnote") || (t.closest("video.vwvid") && videoState === "playing")) return;
+    if (marking || !stage.contains(t) || t.closest("button, a, .vwnote") || (t.closest("video.vwvid") && videoState === "playing")) return;
     pts.set(e.pointerId, e); stage.setPointerCapture?.(e.pointerId);
     if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, ox, oy }; moved = 0; pinched = false; holdT = window.setTimeout(() => { if (moved < 8 && z === 1 && pts.size === 1) { held = true; livePlayOnce(); } }, 280); }
     if (pts.size === 2) { const [a, b] = two(); apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); z0 = z; pinched = true; clearTimeout(holdT); }
@@ -562,7 +697,7 @@ function make(v: Viewing, asked: Set<string>) {
   box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
   box.addEventListener("contextmenu", e => { if ((e.target as Element).closest(".vwlive, .vwpane") && current()?.live) e.preventDefault(); });
   stage.addEventListener("wheel", e => {
-    e.preventDefault(); if (playing) return stopSlides();
+    e.preventDefault(); if (marking) return; if (playing) return stopSlides();
     const [x, y] = point(e);
     zoom(z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0025)), x, y);
   }, { passive: false });
@@ -574,7 +709,16 @@ function make(v: Viewing, asked: Set<string>) {
     const eat = () => { e.preventDefault(); e.stopPropagation(); };
     if (playing) { eat(); stopSlides(); return; }
     const on = e.target as HTMLElement;
-    if (e.key === "Escape") { eat(); if (!closeMenu()) void shut(true); return; }
+    if (e.key === "Escape") { eat(); if (marking) { endMark(); $maybe('[data-v="who"]', info)?.focus(); } else if (!closeMenu()) void shut(true); return; }
+    // What's typed in a field pages nothing
+    if (on.matches("input, textarea, select")) { e.stopPropagation(); return; }
+    if (marking && on === marking.frame) {
+      const m = marking, by: Record<string, [number, number, number]> = { ArrowLeft: [-.01, 0, 0], ArrowRight: [.01, 0, 0], ArrowUp: [0, -.01, 0], ArrowDown: [0, .01, 0], "+": [0, 0, .01], "=": [0, 0, .01], "-": [0, 0, -.01] };
+      const d = by[e.key];
+      if (d) { eat(); frameAt(m, m.x + d[0], m.y + d[1], m.w + d[2]); } else e.stopPropagation();
+      return;
+    }
+    if (marking) { e.stopPropagation(); return; }
     if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       eat(); const all = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")], i = all.indexOf(on);
       all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus(); return;
@@ -583,7 +727,7 @@ function make(v: Viewing, asked: Set<string>) {
     if (on.tagName === "VIDEO" && /^(Arrow| )/.test(e.key)) { e.stopPropagation(); return; }       // the video's own keys
     const f: Record<string, () => unknown> = {
       ArrowLeft: () => go(-1), ArrowRight: () => go(1), "+": () => zoom(z * 1.5), "=": () => zoom(z * 1.5), "-": () => zoom(z / 1.5), "0": () => zoom(1),
-      i: () => press.info?.(current() as Shot), f: () => press.fav?.(current() as Shot), a: () => press.archive?.(current() as Shot), "/": () => {}, ...(video && on.tagName !== "BUTTON" ? { " ": () => video?.play() } : {}),
+      i: () => press.info?.(current() as Shot, box), f: () => press.fav?.(current() as Shot, box), a: () => press.archive?.(current() as Shot, box), "/": () => {}, ...(video && on.tagName !== "BUTTON" ? { " ": () => video?.play() } : {}),
     };
     if (f[e.key]) { eat(); f[e.key]?.(); } else e.stopPropagation();
   };
@@ -623,5 +767,5 @@ function make(v: Viewing, asked: Set<string>) {
   sizes.observe(stage);
   show();
   $('[data-v="close"]', box).focus({ preventScroll: true });
-  return { shut, slide };
+  return { shut, slide, reread };
 }
