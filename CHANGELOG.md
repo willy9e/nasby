@@ -5,6 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Every page and add-on page has the same top line: its name as in the menu, and at the right three dots for the page's options and at most one button. What used to be extra buttons (New folder, New smart album, Analytics, Empty Trash, Print, Spreadsheet and the like) is in the three dots under the same name.
+- One search box: the one at the top searches the page that's open on Music, Movies & books, Review, Recipes and Bank, and says so ("Search Music…"). Their own boxes are gone. Search in the menu, or Ctrl/Cmd+K, still searches everything.
+- On a phone the three dots and the page's button stand beside the page's name, and the button shows its icon only.
+
 ## 0.54.0 - 2027-01-01
 
 ### New
