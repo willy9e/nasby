@@ -403,10 +403,11 @@ function make(v: Viewing, asked: Set<string>) {
 
   const moveTo = (s: Shot) => guard(async () => {
     const to = await pickFolder(`Move ${s.name} to…`, dirOf(s.path ?? ""), true); if (to === null) return;
-    const r = await atWork(`Moving ${s.name}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: [Number(s.id)], to } }));
+    const r = await atWork(`Moving ${s.name}…`, () => api<FsResult>("/api/fs/move", { method: "POST", body: { item_ids: [Number(s.id)], to, places: true } }));
     if (r.errors.length) return toast(r.errors[0] ?? "", 6000);
     toast(r.moved ? `Moved. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}` : "It's in that folder already, or isn't there any more");
-    if (r.moved) { patch(s.key, { path: to ? `${to}/${s.name}` : s.name }); refresh(s.key); }
+    // Where its name was taken it has another one now, and Trash's Undo goes by the path
+    if (r.moved) { const path = r.places?.[String(s.id)] ?? (to ? `${to}/${s.name}` : s.name); patch(s.key, { path, name: path.split("/").pop() ?? s.name }); refresh(s.key); }
   });
 
   const rename = (s: Shot) => guard(async () => {

@@ -198,3 +198,11 @@ def test_a_clip_that_a_scan_finds_has_the_mark_at_once_and_a_film_does_not(cl, m
         scanner.scan(c, "Pics")
     assert {r["name"]: r["sensitive"] for r in _rows("SELECT name, sensitive FROM items WHERE ext IN ('.mov', '.mp4')")} == {
         "IMG_0001.MOV": True, "Wedding.mp4": None}
+
+
+# ---------------------------------------------------------------- where a move put it
+def test_a_move_says_the_path_a_file_got(cl):
+    one, two = _put("Pics/scan.jpg"), _put("Pics/free.jpg")
+    _put("Other/scan.jpg")
+    r = cl.post("/api/fs/move", json={"item_ids": [one, two], "to": "Other", "places": True}).json()
+    assert r == {"moved": 2, "errors": [], "places": {str(one): "Other/scan (2).jpg"}}, json.dumps(r)

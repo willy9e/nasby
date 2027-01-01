@@ -600,11 +600,13 @@ def rename(request: Request, body: dict = Body(...)):
 @router.post("/api/fs/move")
 def move(request: Request, body: dict = Body(...)):
     """{"item_ids": [...], "folders": [...], "to": folder}. What isn't there (any more) is counted in `missing`, which is
-    only in the answer when something was: it's no error, and not what's in that folder already either."""
+    only in the answer when something was: it's no error, and not what's in that folder already either. Asked with
+    "places": true, `places` says, by its number, where a file went that isn't `to` plus its own name: it was taken there."""
     to, to_full = _abs(body.get("to"))
     ids = _ids(body, "item_ids")
     folders = [str(f) for f in (body.get("folders") or [])][:200]
     done, missing, errors = 0, 0, []
+    places: dict[str, str] = {}
     gone: list[str] = []
     refused: HTTPException | None = None
     with db.connect() as c:
@@ -656,6 +658,8 @@ def move(request: Request, body: dict = Body(...)):
                 if both:
                     landed.setdefault(photo, photo_name(dest)[0])
                 went.add(i)
+                if body.get("places") is True and i not in clips and dest != posixpath.join(to, posixpath.basename(rel)):
+                    places[str(i)] = dest
                 done += i not in clips                  # counted with its photo: it's one picture to whoever asked
             except (HTTPException, organize.MoveError, OSError) as e:
                 if i in clips and isinstance(e, organize.Gone):
@@ -702,7 +706,7 @@ def move(request: Request, body: dict = Body(...)):
         raise refused
     if done:
         activity.log("move", f"Moved {done} item{'s' if done != 1 else ''} to {to or 'the top'}", request)
-    return {"moved": done, "errors": errors[:20], **({"missing": missing} if missing else {})}
+    return {"moved": done, "errors": errors[:20], **({"missing": missing} if missing else {}), **({"places": places} if places else {})}
 
 
 @router.post("/api/fs/trash")
