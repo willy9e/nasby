@@ -1469,7 +1469,7 @@ html.viewing{overflow:hidden}
 .vwmark p[role=alert]{color:#fff}
 .vwmark div,.vwmark form{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .vw .vwmark button{min-height:44px;display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:0;color:#fff}
-.vw .vwmark button.primary{background:var(--accent);color:#0d0d0f}
+.vw .vwmark button.primary{background:var(--fill);color:var(--accent-ink)}
 .vwmark input{min-height:44px;min-width:0;flex:1 1 160px}
 .vw.marking .vwzoom,.vw.marking .vwlive{display:none}
 @media(max-width:820px){.vw.marking .vwinfo{display:none}}

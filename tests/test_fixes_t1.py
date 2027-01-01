@@ -1,6 +1,7 @@
 """What Nasby knows about a file waits with it in the Trash, and comes back with it: its marks and details, its
 places in albums and playlists, its reminders, the people named in it, its earlier versions."""
 import logging
+import json
 import os
 import shutil
 import threading
@@ -63,7 +64,7 @@ def _hanging():
 
 def _known(rel):
     """A file on the disk with all that Nasby can know about one. Its number."""
-    from nasby import db, extract, versions
+    from nasby import db, extract, photo_details, versions
     _write(rel, f"what {rel} holds".encode())
     st = os.stat(_full(rel))
     vec = lambda n: "[" + ",".join(["0.25"] * n) + "]"
@@ -98,8 +99,12 @@ def _known(rel):
                         ("INSERT INTO listen_progress (who, item_id, position, duration) VALUES ('owner', %s, 31.5, 600)", i),
                         ("INSERT INTO watch_told (item_id, search_id) VALUES (%s, %s)", i, watch),
                         ("INSERT INTO photo_marks (item_id, who, favorite, archived) VALUES (%s, 'owner', true, false), (%s, 'user:7', false, true)", i, i),
+                        ("INSERT INTO photo_places (item_id, lat, lon, town, country, keys) VALUES (%s, '35.05', '24.5', 'Zaros', 'Greece', '{zaros,greece}')", i),
                         ("INSERT INTO sensitive_aside (item_id) VALUES (%s)", i)):
             c.execute(sql, a)
+        # stars given by hand, as Nasby keeps them
+        meta, kept = photo_details.lay(c.execute("SELECT meta FROM items WHERE id = %s", (i,)).fetchone()["meta"], {"rating": 4})
+        c.execute("UPDATE items SET meta = %s, photo_set = %s WHERE id = %s", (json.dumps(meta), json.dumps(kept), i))
     return i
 
 
