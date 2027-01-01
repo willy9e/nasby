@@ -13,8 +13,12 @@ import subprocess
 from . import config, shipping, tasks
 
 log = logging.getLogger("nasby.photo_text")
-EXTS = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif")      # what Tesseract reads itself
+AS_IS = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif")     # what Tesseract opens itself
+# What it doesn't is opened first, and handed to it as a PNG
+EXTS = (*AS_IS, ".heic", ".heif", ".hif", ".avif", ".jxl", *sorted(config.RAW_EXT))
 MAX_BYTES = 30 * 1024 * 1024
+MAX_RAW_BYTES = 400 * 1024 * 1024       # as for thumbnails: only the preview inside is read, and RAW files are big
+MAX_SIDE = 4032                         # an iPhone's 12 megapixels as they are; bigger is scaled down, to bound time and memory
 MIN_WORDS = 4
 MIN_CONF = 70
 WORD = re.compile(r"[A-Za-z]{3,}|\d[\d.,:/$-]{2,}")
@@ -22,7 +26,22 @@ WORD = re.compile(r"[A-Za-z]{3,}|\d[\d.,:/$-]{2,}")
 
 def read(path: str) -> str:
     """The words Tesseract is sure of, in reading order ("" if too few)."""
-    return _words(path, _upright(path))[0]
+    if os.path.splitext(path)[1].lower() in AS_IS:
+        return _words(path, _upright(path))[0]
+    picture = _converted(path)
+    return _words("stdin", picture)[0] if picture else ""
+
+
+def _converted(path: str) -> bytes | None:
+    """A HEIC, RAW and the like as an upright PNG, kept in memory: nothing is written beside the photo."""
+    from . import thumbs
+    try:
+        out = io.BytesIO()
+        thumbs.picture(path, MAX_SIDE).save(out, "PNG", compress_level=1)
+        return out.getvalue()
+    except Exception as e:
+        log.info("couldn't open %s: %s", path, e)
+        return None
 
 
 def _upright(path: str) -> bytes | None:
@@ -95,14 +114,23 @@ def _words(path: str, picture: bytes | None = None) -> tuple[str, int]:
     return "\n".join(" ".join(w) for w in lines.values()), good
 
 
+def todo_sql(conn) -> tuple[str, list]:
+    """Which photos (of `items`) are still to be read, reachable or not: for the job, and for the count on Tasks."""
+    from .routes.common import _no_raw_beside
+    once, op = _no_raw_beside(conn)
+    return (f"""kind = 'image' AND status = 'done' AND NOT photo_text_checked AND lower(ext) = ANY(%s)
+                AND size <= CASE WHEN lower(ext) = ANY(%s) THEN %s::bigint ELSE %s::bigint END AND coalesce(text_content, '') = ''{once}""",
+            [list(EXTS), list(config.RAW_EXT), MAX_RAW_BYTES, MAX_BYTES, *op])
+
+
 def next_batch(conn, limit: int = 4) -> int:
     """Read a few photos not read yet. Returns how many were looked at."""
     if not config.PHOTO_TEXT:
         return 0
     from . import scanner
-    rows = conn.execute(f"""SELECT id, path, name, ext, kind, size, pdf_lock FROM items WHERE kind = 'image' AND status = 'done' AND NOT photo_text_checked
-                            AND lower(ext) = ANY(%s) AND size <= %s AND coalesce(text_content, '') = ''{scanner.reachable_sql(conn)} ORDER BY id DESC LIMIT %s""",
-                        (list(EXTS), MAX_BYTES, limit)).fetchall()
+    todo, params = todo_sql(conn)
+    rows = conn.execute(f"""SELECT id, path, name, ext, kind, size, pdf_lock FROM items WHERE {todo}{scanner.reachable_sql(conn)}
+                            ORDER BY id DESC LIMIT %s""", (*params, limit)).fetchall()
     for r in rows:
         tasks.note(r["path"])
         text = ""

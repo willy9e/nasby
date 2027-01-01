@@ -65,7 +65,7 @@ def test_a_download_of_smart_features_is_followed_past_a_missed_answer():
         assert f'if (!$maybe("{box}")) return;' in later and "document.hidden" in later
     smart, chip = _part(src, "async function smartDraw()"), _part(src, "async function chipDraw()")
     assert "setTimeout(" not in smart + chip
-    assert 'if (!m || !p) { smartLater(5000); if (!(m || p) || box.querySelector(".it")) return; }' in smart
+    assert 'if (!m || !p || !n) { smartLater(5000); if (!(m || p || n) || box.querySelector(".it")) return; }' in smart
     assert "if (!c) return chipLater();" in chip
 
 

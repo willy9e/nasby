@@ -5,6 +5,15 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.52.0 - 2026-12-31
+
+### New
+- Photos can be filtered by stars, place, camera and lens, together with All, Photos, Videos, Favorites, the archive and the search: on the web with the funnel beside the size slider (on a phone under ⋯). The filter stays in the address, so Back, a reload and a link keep it.
+- Put right when and where a photo or video was taken, and give it stars, for one or for many at once: a camera's clock that was an hour off is moved for all of them in one go. Your files aren't touched, all files of a photo go along, and you can undo it or go back to what the camera said.
+- Photos that carry a position show their town and country, and search finds them by town, region or country ("Lisbon"), and bigger towns by their other names ("München"). Turn on Place names in Settings → AI → Smart features: the names are downloaded once, and no position ever leaves the NAS.
+- Give a person a birthday, and a photo's details show how old they were in it ("Emma, 7"). Mark a face that Nasby missed with “+”.
+- Search finds the words in iPhone photos (HEIC) too, and in AVIF, JPEG XL and camera RAW photos. The ones you have are read in the background. Faces are now found in RAW photos that have no JPEG or HEIC beside them.
+
 ## 0.51.0 - 2026-12-31
 
 ### New

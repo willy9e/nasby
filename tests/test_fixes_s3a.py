@@ -422,7 +422,7 @@ def test_live_photos_are_marked_in_browse_and_in_the_nas_timeline(cl):
 
     r = cl.get("/api/photos/nas").json()
     assert [p["id"] for p in r["items"]] == [alone, plain, still] and r["next"] is None
-    keys = {"id", "name", "kind", "path", "size", "sensitive", "taken", "ratio", "length", "favorite", "archived"}
+    keys = {"id", "name", "kind", "path", "size", "sensitive", "taken", "ratio", "length", "favorite", "archived", "place"}
     assert [set(p) - keys for p in r["items"]] == [set(), set(), {"live_id"}] and r["items"][2]["live_id"] == half
     assert [p["id"] for p in cl.get("/api/photos/nas?kind=videos").json()["items"]] == [alone]
     assert [p.get("live_id") for p in cl.get("/api/photos/nas?kind=photos").json()["items"]] == [None, half]

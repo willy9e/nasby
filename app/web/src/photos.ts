@@ -8,6 +8,7 @@ import { backTo, openViewer } from "./viewer";
 import { squidWait } from "./squid";
 import { canMark } from "./marks";
 import { photoBox, showTimeline } from "./timeline";
+import { NONE, filtersFrom } from "./filters";
 
 export async function viewPhotos(params: Params, rest?: string) {
   const kind = params.kind === "photos" || params.kind === "videos" ? params.kind : "";      // "" is both
@@ -17,9 +18,9 @@ export async function viewPhotos(params: Params, rest?: string) {
   // Favorites and the archive are of the NAS's photos: an address that asks for them where there are none is Photos
   const marking = nas && canMark(), archive = marking && rest === "archive";
   const q = archive ? "" : params.q || "", favorites = marking && !archive && !q && params.kind === "favorites";
-  // Until search by what's in a picture is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
-  if (!nas || S.cfg.pictures) photoBox(true, q);
-  await showTimeline({ nas, kind, q, favorites, archive, ready: () => { if (nas && !archive && runsIt()) void pictureNote(); } });
+  // Until search by what's in a picture or by place is on, the NAS has nothing of its own to search photos with: the box stays the one for everything
+  if (!nas || S.cfg.pictures || S.cfg.places) photoBox(true, q);
+  await showTimeline({ nas, kind, q, favorites, archive, filters: nas && S.cfg.photo_filters ? filtersFrom(params) : NONE, ready: () => { if (nas && !archive && runsIt()) void pictureNote(); } });
 }
 
 const blurred = (sens: boolean | null | undefined) => !!sens && pref("photos.sensitive") === "blur";
@@ -59,6 +60,16 @@ export function loadMapLib() {
   return (window.L ? Promise.resolve() : js(V + "leaflet.js")).then(() => js(V + "leaflet.markercluster.js"));
 }
 
+/** The street map's pictures, on a map in `el` */
+export function streetTiles(el: HTMLElement, map: import("leaflet").Map) {
+  // OpenStreetMap has to be told which site asks, and may stop answering one that doesn't say. Nasby's pages tell others nothing (Referrer-Policy
+  // in api.py), so these pictures have a rule of their own: Nasby's address, never the page. The dark map is the same one, darkened (app.css).
+  // "satellite" is the iPhone's, which has Apple's: here it's the street map, as those pictures want a key of whoever shows them.
+  el.classList.toggle("darkmap", pref("map.layer") === "dark");
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+}
+
 export async function viewMap(params: Params) {
   const here = onPage("map");
   renderNav("map");
@@ -76,12 +87,7 @@ export async function viewMap(params: Params) {
   if (!here()) return;
   $("#map").innerHTML = "";
   const map = L.map("map", { worldCopyJump: true, zoomControl: !isPhone() });
-  // OpenStreetMap has to be told which site asks, and may stop answering one that doesn't say. Nasby's pages tell others nothing (Referrer-Policy
-  // in api.py), so these pictures have a rule of their own: Nasby's address, never the page. The dark map is the same one, darkened (app.css).
-  // "satellite" is the iPhone's, which has Apple's: here it's the street map, as those pictures want a key of whoever shows them.
-  $("#map").classList.toggle("darkmap", pref("map.layer") === "dark");
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+  streetTiles($("#map"), map);
   // Pins are little photo thumbnails; a group shows one of its photos with a count badge.
   const thumbHTML = (src: string | undefined, cls: string, veil: boolean, n?: number) => `<div class="mthumb ${cls}${veil ? " veil" : ""}${n ? " stack" : ""}">${src ? `<img src="${src}" alt="" loading="lazy" onerror="this.remove()">` : ""}${n ? `<span class="mbadge">${n > 999 ? Math.round(n / 100) / 10 + "k" : n}</span>` : ""}</div>`;
   const pin = (src: string, cls: string, veil: boolean) => L.divIcon({ html: thumbHTML(src, cls, veil), className: "mpin", iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -20] });

@@ -69,6 +69,23 @@ class PhotoPart(TypedDict):
     size: int | None
 
 
+class Place(TypedDict):
+    lat: float
+    lon: float
+
+
+class FilesOwn(TypedDict):
+    """What a photo's file itself says, whatever was set by hand."""
+    taken: str | None               # without a zone, or the date of the file, with its Z, when the camera said nothing
+    place: Place | None
+    rating: int | None              # 1 to 5; -1: rejected, in Lightroom
+
+
+class PhotoDetails(TypedDict):
+    set: list[Literal["taken", "place", "rating"]]                  # which of them somebody set by hand (photo_details.py)
+    file: FilesOwn
+
+
 class _ItemFields(TypedDict, total=False):
     ext: str | None
     kind: str | None
@@ -82,7 +99,9 @@ class _ItemFields(TypedDict, total=False):
     edit_id: int | None             # of a photo that was edited: the id of the edit, whose picture is shown instead
     edit_v: int | None              # and how new its picture is, for the picture's address
     edit_live_id: int | None        # and of the edit's own video half, which plays then in place of live_id
+    photo_details: PhotoDetails     # in a photo's or a video's details
     parts: list[PhotoPart]          # in a file's details: what else belongs to this photo
+    place: str | None               # where a photo was taken, "Lisbon, Portugal" (places.py)
     favorite: bool                  # in an album: of the account that's looking, for what it can open itself
     archived: bool                  # the same
     status: str
@@ -362,6 +381,25 @@ class PhotoMonths(TypedDict):
 
 class NasMonths(TypedDict):
     months: list[PhotoMonth]
+
+
+class GearCount(TypedDict):
+    name: str
+    count: int
+
+
+class PlaceCount(TypedDict):
+    name: str                       # "Lisbon, Portugal"
+    value: str                      # what `place` takes
+    count: int
+
+
+class PhotoFilters(TypedDict):
+    """What Photos can be filtered by (routes/photos.py)."""
+    ratings: dict[str, int]         # "1" to "5": how many have that many stars or more
+    cameras: list[GearCount]
+    lenses: list[GearCount]
+    places: list[PlaceCount]
 
 
 class PhotoSearch(TypedDict):
@@ -1046,6 +1084,7 @@ class NasPhoto(TypedDict):
     taken: str | None
     ratio: float | None             # width ÷ height, as it's shown
     length: str | None              # of a video: "0:34"
+    place: str | None               # where it was taken, "Lisbon, Portugal" (places.py)
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half, which isn't listed itself
     edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
     edit_v: NotRequired[int]        # and how new its picture is, for the picture's address
@@ -1063,6 +1102,20 @@ class NasPhotos(TypedDict):
 class Marked(TypedDict):
     ok: bool
     ids: list[int]                  # what it was done to
+
+
+class PhotoWas(TypedDict):
+    """What was set for a photo before a change, of what the change was about; null: nothing was."""
+    id: int
+    taken: NotRequired[str | None]
+    place: NotRequired[Place | Literal[False] | None]               # false: no place
+    rating: NotRequired[int | None]
+
+
+class PhotosChanged(TypedDict):
+    ok: bool
+    ids: list[int]                  # what it was done to
+    undo: list[PhotoWas]            # for /api/photos/details/undo: all files of those photos
 
 
 class SensitiveStatus(TypedDict):
@@ -1204,6 +1257,7 @@ class PersonCard(TypedDict):
     hidden: bool
     photos: int
     cover: int | None                   # a face id (/api/faces/<id>/thumb)
+    birthday: str | None                # "2019-05-04"
 
 
 class People(TypedDict):
@@ -1235,6 +1289,7 @@ class PersonInfo(TypedDict):
     id: int
     name: str | None
     hidden: bool
+    birthday: str | None
 
 
 class PersonPage(TypedDict):
@@ -1248,6 +1303,19 @@ class FaceInPhoto(TypedDict):
     box: list[float]
     person_id: int | None
     name: str | None
+    birthday: str | None
+    by_hand: bool                       # marked by somebody: it can be removed (DELETE /api/faces/<id>)
+
+
+class MarkedPerson(TypedDict):
+    id: int
+    name: str | None                    # None: picked by number, and nobody has named them
+
+
+class MarkedFace(TypedDict):
+    ok: bool
+    face: int
+    person: MarkedPerson
 
 
 # ---------------------------------------------------------------- albums and sharing (albums.py)
@@ -1814,6 +1882,36 @@ class PictureState(TypedDict):
     bytes: int
 
 
+class PhotoPlace(TypedDict):
+    """A town that photos and videos were taken in (places.listing)."""
+    town: str
+    region: str | None
+    country: str | None
+    n: int                              # photos and videos; a photo's clip, RAW and edit count with it
+    lat: float | None                   # the town's own
+    lon: float | None
+    name: str                           # "Lisbon, Portugal"
+    value: str                          # what search's `place` takes: the region too, as towns can share a name
+
+
+class Town(TypedDict):
+    name: str
+    region: str | None
+    country: str | None
+    lat: float
+    lon: float
+
+
+class Towns(TypedDict):
+    ready: bool                         # false: the list of towns isn't on this NAS
+    towns: list[Town]
+
+
+class PlaceAt(TypedDict):
+    ready: bool
+    name: str | None                    # "Lisbon, Portugal"
+
+
 class ChipTest(TypedDict):
     """The graphics chip measured against the processor on 8 photos' worth (pictures.chip_test, as the worker kept
     it), or, while the model the chip uses is still being downloaded, only that it's waited for."""
@@ -1846,6 +1944,7 @@ class PictureHit(TypedDict):
     ext: str | None
     sensitive: bool | None
     score: float
+    place: str | None               # where it was taken (places.py)
     live_id: NotRequired[int]       # for a Live Photo: the id of its video half
     edit_id: NotRequired[int]       # of one that was edited: the id of the edit, whose picture is shown instead
     edit_v: NotRequired[int]        # and how new its picture is, for the picture's address
@@ -2194,6 +2293,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,
     ("GET", "/api/pictures/search"): PictureHits,
+    ("GET", "/api/places"): list[PhotoPlace],
+    ("GET", "/api/places/towns"): Towns,
+    ("GET", "/api/places/at"): PlaceAt,
+    ("GET", "/api/places/setup"): PictureState,
     ("GET", "/api/upload-links"): list[UploadLink],
     ("GET", "/api/phone"): Phones,
     ("GET", "/api/automations"): list[Automation],
@@ -2215,6 +2318,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/people"): People,
     ("GET", "/api/people/{pid}"): PersonPage,
     ("GET", "/api/items/{item_id}/faces"): list[FaceInPhoto],
+    ("POST", "/api/items/{item_id}/faces"): MarkedFace,
     ("GET", "/api/albums"): list[AlbumCard],
     ("GET", "/api/albums/{aid}"): AlbumPage,
     ("GET", "/api/shared"): SharedPage,
@@ -2261,7 +2365,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/import"): ImportState,
     ("GET", "/api/photos/nas"): NasPhotos,
     ("GET", "/api/photos/nas/months"): NasMonths,
+    ("GET", "/api/photos/filters"): PhotoFilters,
     ("POST", "/api/photos/marks"): Marked,
+    ("POST", "/api/photos/details"): PhotosChanged,
+    ("POST", "/api/photos/details/undo"): PhotosChanged,
     ("POST", "/api/photos/backup"): PhotoBackup,
     ("PUT", "/api/photos/backup/{send}/{kind}/{n}"): BackupPiece,
     ("DELETE", "/api/photos/backup/{send}"): Done,

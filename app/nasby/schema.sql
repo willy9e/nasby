@@ -565,6 +565,12 @@ CREATE TABLE IF NOT EXISTS faces (
 CREATE INDEX IF NOT EXISTS faces_item_idx ON faces (item_id);
 CREATE INDEX IF NOT EXISTS faces_person_idx ON faces (person_id);
 CREATE INDEX IF NOT EXISTS faces_embed_idx ON faces USING hnsw (embedding vector_cosine_ops);
+-- A face somebody marked by hand. Where none can be made out its numbers are all zero, not empty: a version from
+-- before this compares them all the same, and can't with none. before: how a face the detector had was before it was
+-- marked, for Undo: {"person", "manual", "rejected", "named": the name the mark gave its unnamed group}.
+ALTER TABLE faces ADD COLUMN IF NOT EXISTS by_hand BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE faces ADD COLUMN IF NOT EXISTS before JSONB;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS birthday DATE;
 
 -- 0.18: albums (picked or smart) and sharing between accounts (albums.py)
 CREATE TABLE IF NOT EXISTS albums (
@@ -997,6 +1003,30 @@ CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS ti
 SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
 CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');
 
+-- ---- which camera and lens a photo was taken with, and its stars: what Photos is filtered by (routes/common.py: GEAR) ----
+-- The document reader says "tiff:Make", and for the lens "Exif SubIFD:Lens Model" or what an editor wrote; RAW pictures and videos
+-- are read by Nasby itself, under "Make", "Model" and "Lens" (raw.py, formats.read_video). One name per camera, as the details
+-- show it: the maker before the model, unless the model begins with it. Cut short, as an index can't hold any length, and every
+-- comma with a space behind it, as a bare one parts two names where several are asked for (_csv). None of these may fail on any
+-- text a file holds, or the file couldn't be saved. To change what one answers, give its index a new name too.
+CREATE OR REPLACE FUNCTION gear_word(v text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT nullif(btrim(left(regexp_replace(regexp_replace($1, '[[:cntrl:][:space:]]+', ' ', 'g'), ' ?,[ ,]*', ', ', 'g'), 100), ' ,'), '') $$;
+CREATE OR REPLACE FUNCTION camera_name(meta jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT CASE WHEN x.make IS NULL OR x.model IS NULL OR starts_with(lower(x.model), rtrim(lower(split_part(x.make, ' ', 1)), ','))
+            THEN coalesce(x.model, x.make) ELSE rtrim(left(x.make || ' ' || x.model, 100), ' ,') END
+FROM (SELECT coalesce(public.gear_word($1->>'Make'), public.gear_word($1->>'tiff:Make'), public.gear_word($1->>'Exif IFD0:Make'), public.gear_word($1->>'exif:Make')) AS make,
+             coalesce(public.gear_word($1->>'Model'), public.gear_word($1->>'tiff:Model'), public.gear_word($1->>'Exif IFD0:Model'), public.gear_word($1->>'exif:Model')) AS model
+      OFFSET 0) x $$;
+CREATE OR REPLACE FUNCTION lens_name(meta jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT coalesce(public.gear_word($1->>'Lens'), public.gear_word($1->>'Exif SubIFD:Lens Model'), public.gear_word($1->>'Lens Model'),
+                public.gear_word($1->>'exifEX:LensModel'), public.gear_word($1->>'exif:LensModel'), public.gear_word($1->>'aux:Lens')) $$;
+-- 1 to 5, whether a number or text. "Rejected", -1, 0 and anything else are no stars
+CREATE OR REPLACE FUNCTION star_rating(meta jsonb) RETURNS int LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT substring($1->>'Rating' FROM '^\s*([1-5])(?:\.\d*)?\s*$')::int $$;
+CREATE INDEX IF NOT EXISTS items_camera_idx ON items (camera_name(meta)) WHERE kind IN ('image', 'video') AND camera_name(meta) IS NOT NULL;
+CREATE INDEX IF NOT EXISTS items_lens_idx ON items (lens_name(meta)) WHERE kind IN ('image', 'video') AND lens_name(meta) IS NOT NULL;
+CREATE INDEX IF NOT EXISTS items_rating_idx ON items (star_rating(meta)) WHERE kind IN ('image', 'video') AND star_rating(meta) IS NOT NULL;
+
 -- Of which photo a file is one, by its name: the path without its ending, of the photo that it's the clip, the RAW or the edit of. An
 -- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. What with
 -- that name does belong to the photo is told in one place (routes/common.py: _belong, and photo_name for a file not listed yet).
@@ -1018,6 +1048,11 @@ CREATE TABLE IF NOT EXISTS photo_marks (
     PRIMARY KEY (item_id, who)
 );
 CREATE INDEX IF NOT EXISTS photo_marks_who_idx ON photo_marks (who, item_id);
+
+-- ---- when and where a photo was taken, and its stars, as somebody set them by hand (photo_details.py) ----
+-- An older version leaves this as it is, and shows what it finds in meta. What it reads again meanwhile is seen to at the next start.
+ALTER TABLE items ADD COLUMN IF NOT EXISTS photo_set JSONB;
+CREATE INDEX IF NOT EXISTS items_photo_set_idx ON items (id) WHERE photo_set IS NOT NULL;
 
 -- ---- a phone's photo backup (photo_backup.py) ----
 -- A photo that's on its way here, or came: its parts wait under hidden names until all are there. No row here points to a file's
@@ -1088,3 +1123,19 @@ CREATE TABLE IF NOT EXISTS signin_links (
 ALTER TABLE signin_links ADD COLUMN IF NOT EXISTS pw TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS signin_links_user ON signin_links (coalesce(user_id, 0));
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;                -- 'signin': came in by it, and ends with it
+
+-- ---- where photos were taken (places.py) ----
+-- `lat` and `lon` are the file's position as its details said it when the name was looked up: with another one there, the
+-- row no longer counts and is made anew. NULL town: no town anywhere near. The version before doesn't look at this table.
+CREATE TABLE IF NOT EXISTS photo_places (
+    item_id  BIGINT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    lat      TEXT NOT NULL,
+    lon      TEXT NOT NULL,
+    town     TEXT,
+    region   TEXT,
+    country  TEXT,
+    town_lat DOUBLE PRECISION,                 -- where the town itself is, to set another photo there
+    town_lon DOUBLE PRECISION,
+    keys     TEXT[] NOT NULL DEFAULT '{}'      -- what search finds it by (places.keys)
+);
+CREATE INDEX IF NOT EXISTS photo_places_keys_idx ON photo_places USING gin (keys);

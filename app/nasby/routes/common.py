@@ -1,4 +1,5 @@
 """Helpers the API's route files share: a database connection, item columns, and search filters."""
+import hashlib
 import logging
 import math
 import os
@@ -11,7 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import accounts, config, db, organize, spell
+from .. import accounts, config, db, organize, places, spell
 
 log = logging.getLogger("nasby.api")
 
@@ -169,6 +170,73 @@ def _dated(since: datetime | None, to: datetime | None) -> tuple[str, list[Any]]
             [day.replace(tzinfo=None).isoformat() for _, day in ends] + [day.isoformat() for _, day in ends])
 
 
+# What Photos is filtered by besides: stars (that many and up), camera, lens and place (schema.sql and places.py say what a file's are called)
+GEAR = {"rating": "star_rating({}meta) >= %s", "camera": "camera_name({}meta) = ANY(%s)", "lens": "lens_name({}meta) = ANY(%s)",
+        "place": "{}id = ANY(%s::bigint[])"}
+
+
+def _asked(k: str, v: Any) -> Any:
+    """What's asked of one of these: the stars as a number, or the names."""
+    if k != "rating":
+        return (v if isinstance(v, list) else _csv(_no_nul(k, v), names=True))[:50]
+    if str(v) not in ("0", "1", "2", "3", "4", "5"):
+        raise HTTPException(400, "rating is a number of stars, 1 to 5")
+    return int(v)
+
+
+def _gear(f: dict[str, Any], skip: tuple[str, ...] = (), alias: str = "") -> tuple[list[str], list[Any]]:
+    """The conditions for these. With `_parts` (photo_filters) a photo is found by what one of its other files says, too."""
+    sql: list[str] = []
+    params: list[Any] = []
+    for k, cond in GEAR.items():
+        if k in skip or not f.get(k) or not (value := _asked(k, f[k])):
+            continue
+        cond = cond.format(alias)
+        params.append(places.taken_in(value) if k == "place" else value)
+        if through := f.get("_parts", {}).get(k):
+            cond = f"({cond} OR {alias}id = ANY(%s::bigint[]))"
+            params.append(through)
+        sql.append(cond)
+    return sql, params
+
+
+def _short(params: Any) -> str:
+    """A question's parameters as a key to keep its answer by: a place can be fifty thousand ids long."""
+    return hashlib.sha1(str(params).encode()).hexdigest()
+
+
+def photo_filters(c, rating: int, camera: str, lens: str, place: str = "") -> dict[str, Any]:
+    """These as build_where takes them for lists that show a photo once (Photos): with the photos that don't say it themselves
+    but have a file that does, among those this account may see: the RAW, the edit or the clip."""
+    from .. import memo, sensitive
+    f: dict[str, Any] = {k: v for k, v in (("rating", rating), ("camera", camera), ("lens", lens), ("place", place)) if v and _asked(k, v)}
+    if not f or not (of := _photo_map(c)):
+        return f
+    sc, sp = accounts.scope_sql()
+    hidden = sensitive.sql()
+    through = {}
+    for k, v in f.items():
+        (cond,), value = _gear({k: v})
+
+        def find(cond=cond, value=value) -> list[int]:
+            # All that match come from the index, without reading what each file says again: by id alone it took a second
+            matched = {r["id"] for r in c.execute(f"SELECT id FROM items WHERE {MEDIA} AND {cond}", value)}
+            parts = [i for i in matched if i in of and of[i] not in matched]          # those whose photo doesn't say it itself
+            if parts and (sc or hidden):
+                parts = [r["id"] for r in c.execute(f"SELECT id FROM items WHERE id = ANY(%s){sc}{hidden}", [parts, *sp])]
+            return sorted({of[i] for i in parts})
+        through[k] = memo.get(c, ("photo-filter", k, _short(value), sc, tuple(map(str, sp)), hidden), find, stale=20, own=True)
+    return {**f, "_parts": through}
+
+
+def _by_words(q):
+    """SQL for the files that what was typed finds: in what they say, in their details, in their name, or by where they were taken."""
+    ids = places.taken_in([q])
+    at = " OR id = ANY(%s::bigint[])" if ids else ""            # nothing said of places: a search that names none runs as it did
+    return (f"(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s{at})",
+            [q, q, _like_within(q), *([ids] if ids else [])])
+
+
 def build_where(f, skip=()):
     """Filters -> (sql, params). `skip` leaves out one facet's own filter."""
     sql, params = [], []
@@ -214,9 +282,12 @@ def build_where(f, skip=()):
         params.append([int(x) for x in _csv(f["person"]) if x.isdecimal()])          # not isdigit(): to that a ² is a digit, and int() can't read it
     if f.get("sensitive") == "only":
         sql.append("sensitive")
+    gear, gp = _gear(f, skip)
+    sql += gear
+    params += gp
     if f.get("q") and f.get("_kw_filter"):
-        sql.append("(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s)")
-        params += [f["q"], f["q"], _like_within(f["q"])]
+        words, wp = _by_words(f["q"])
+        sql.append(words); params += wp
     sc, sp = accounts.scope_sql()          # an account limited to some folders sees only those
     from .. import sensitive
     return ("".join(" AND " + s for s in sql)) + sc + sensitive.sql(), params + sp
@@ -240,6 +311,7 @@ def _spellfix(c, q):
     seen, sp = build_where({})
 
     def hit(qq):
+        ids = places.taken_in([qq])
         # Three separate checks, each able to use its own index. (One "… OR … LIMIT 1" made the
         # planner read the whole table when nothing matched.) The name and details checks count
         # instead of stopping at the first: told it may stop at one, the planner guesses a table
@@ -247,8 +319,9 @@ def _spellfix(c, q):
         # very many: that check does stop at the first, but is planned as if it had to find them all.
         return c.execute(f"SELECT EXISTS (WITH m AS MATERIALIZED (SELECT 1 FROM items WHERE tsv @@ websearch_to_tsquery('english', %s){seen}) SELECT 1 FROM m) "
                          f"OR (SELECT count(*) > 0 FROM items WHERE name ILIKE %s{seen}) "
-                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) AS hit",
-                         (qq, *sp, _like_within(qq), *sp, qq, *sp)).fetchone()["hit"]
+                         f"OR (SELECT count(*) > 0 FROM items WHERE meta_tsv @@ websearch_to_tsquery('english', %s){seen}) "
+                         f"OR (SELECT count(*) > 0 FROM items WHERE id = ANY(%s::bigint[]){seen}) AS hit",
+                         (qq, *sp, _like_within(qq), *sp, qq, *sp, ids, *sp)).fetchone()["hit"]
     if hit(q):
         return None
     try:
@@ -261,9 +334,11 @@ def _spellfix(c, q):
 
 # When a photo or a video was taken is worked out in the database (camera_moment and photo_taken in schema.sql, where it says how),
 # which keeps an index by it: Photos, albums, People, search, Ask, Similar photos and renaming many at once all ask here.
-def _camera_sql(alias: str = "") -> str:
-    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is."""
-    return f"camera_moment({alias}meta)"
+def _camera_sql(alias: str = "", own: bool = False) -> str:
+    """SQL for the moment a photo's or a video's camera wrote down, as text, or NULL when it says none that there is. What somebody
+    set by hand counts as that (photo_details.py); with `own` it's the camera's all the same: two files are of one photo by that."""
+    meta = f"CASE WHEN {alias}photo_set IS NULL THEN {alias}meta ELSE coalesce({alias}meta, '{{}}') || ({alias}photo_set->'own') END" if own else f"{alias}meta"
+    return f"camera_moment({meta})"
 
 
 def _taken_sql(alias: str = "") -> str:
@@ -271,10 +346,10 @@ def _taken_sql(alias: str = "") -> str:
     return f"photo_taken({alias}meta, {alias}mtime)"
 
 
-def _taken_said(alias: str = "") -> str:
+def _taken_said(alias: str = "", own: bool = False) -> str:
     """The same as a reply tells it. A camera writes down the time on the clock where it was, and no zone; the date of a file is a
     moment, and says so with its Z: shown as it stands, a screenshot's was hours off anywhere but in Greenwich."""
-    return f"""coalesce(replace({_camera_sql(alias)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
+    return f"""coalesce(replace({_camera_sql(alias, own)}, ' ', 'T'), to_char({alias}mtime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))"""
 
 
 # Spelled out in each question about them: the index by date taken is of these alone, and is used only where that's plain to see
@@ -336,7 +411,7 @@ def _belong(which: str = "true") -> str:
     phone's, whose photo had the same name. (Two videos can tell the time by different clocks: whole quarters of an hour are
     nothing.) And what's marked sensitive belongs to no photo that isn't: it would be shown, or named, by that one."""
     # (Looked up for each pair. Joined, the database reads the whole table for the few photos of a page)
-    at = lambda f: f"(SELECT {_camera_sql('a.')}::timestamp FROM items a WHERE a.id = {f}.id)"        # noqa: E731
+    at = lambda f: f"(SELECT {_camera_sql('a.', own=True)}::timestamp FROM items a WHERE a.id = {f}.id)"        # noqa: E731
     off = f"abs(extract(epoch FROM {at('s')} - {at('p')}))"
     first = "lower(p.path), p.path"            # of two that would do, everywhere the same: the phone's own .mov before an .mp4
     return f"""
@@ -454,6 +529,25 @@ def _part_ids(c, path: str, marked: bool | None = None) -> list[int]:
     return list(dict.fromkeys(i for _, i in _Parts(c, [row]).of(path)))
 
 
+def _all_files(c, ids: list[int]) -> list[int]:
+    """These files, and of each that belongs to a photo all the others of it, whichever of them it is."""
+    rows = c.execute(f"SELECT id, path FROM items WHERE id = ANY(%s) AND {MEDIA}", (ids,)).fetchall()
+    every = {r["id"] for r in rows}
+    for at in range(0, len(rows), 250):             # (as many as the Map asks about at a time: _map_files)
+        some = rows[at:at + 250]
+        has: dict[int, list[int]] = {}
+        of: dict[int, int] = {}
+        for f in c.execute(_belong(THESE), ([], [], [r["path"] for r in some])):
+            has.setdefault(f["photo"], []).append(f["part"])
+            of[f["part"]] = min(f["photo"], of.get(f["part"], f["photo"]))
+        for r in some:
+            photo = of.get(r["id"], r["id"])
+            photo = of.get(photo, photo)            # an edit's own are its photo's
+            for i in (photo, *has.get(photo, [])):
+                every |= {i, *has.get(i, [])}
+    return sorted(every)
+
+
 def _parts(c, row) -> list[dict[str, Any]]:
     """A photo's parts for its details, those that this account may see."""
     has = _Parts(c, [row]).of(row["path"])
@@ -461,11 +555,23 @@ def _parts(c, row) -> list[dict[str, Any]]:
     return [{"kind": kind, **{k: known[i][k] for k in ("id", "name", "size")}} for kind, i in has if i in known]
 
 
-def _every_part(c) -> list[int]:
-    """The ids of all files that are only a part of a photo: kept until files change, or for the few seconds that a page of
-    months is, as with a hundred thousand of them it takes most of a second."""
+def _photo_map(c) -> dict[int, int]:
+    """Every file that's only a part of a photo, with that photo's id: kept until files change, or for the few seconds that a
+    page of months is, as with a hundred thousand of them it takes most of a second."""
     from .. import memo
-    return memo.get(c, "photo-parts", lambda: [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong()}) b", ([], []))], stale=20, own=True)
+    return memo.get(c, "photo-of", lambda: _photo_of(c, "true"), stale=20, own=True)
+
+
+def _every_part(c) -> list[int]:
+    """The ids of all files that are only a part of a photo."""
+    return list(_photo_map(c))
+
+
+def _no_raw_beside(c) -> tuple[str, list[Any]]:
+    """SQL for the jobs that look at what's in a photo: leaves out a RAW file whose photo is there as a JPEG or HEIC too, which
+    is looked at in its place. It isn't marked as looked at, so it has its turn if that other file goes."""
+    ids = _every_part(c)
+    return (" AND NOT (id = ANY(%s::bigint[]) AND lower(ext) = ANY(%s))", [ids, list(config.RAW_EXT)]) if ids else ("", [])
 
 
 def _photo_of(c, which: str, params: Any = ()) -> dict[int, int]:

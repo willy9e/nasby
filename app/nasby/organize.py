@@ -2438,7 +2438,7 @@ def waiting(conn, place: str | None = None) -> bool:
 def _put_back(conn, path, tables, links, sorter) -> bool:
     from . import files, locked
     k = conn.execute("""SELECT item_id > (SELECT last_value FROM items_id_seq) AS ahead, ARRAY(SELECT jsonb_object_keys(item)) AS item,
-                               coalesce((item->>'locked')::boolean, false) OR linked ?| '{album_items,playlist_items,photo_marks}' AS yours,
+                               coalesce((item->>'locked')::boolean, false) OR linked ?| '{album_items,playlist_items,photo_marks}' OR item->>'photo_set' IS NOT NULL AS yours,
                                (SELECT jsonb_object_agg(t.key, (SELECT jsonb_agg(c) FROM jsonb_object_keys(t.value->0) c)) FROM jsonb_each(linked) t) AS linked,
                                (SELECT i.path FROM items i WHERE i.id = item_id AND i.path = item->>'path') AS still
                         FROM trash_kept WHERE path = %s FOR UPDATE""", (path,)).fetchone()

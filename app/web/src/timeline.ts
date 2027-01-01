@@ -1,6 +1,6 @@
 // Photos' own grid (#/photos): months laid out from their counts, filled as they come near the screen, a date rail down the
 // right edge, and selecting. A search shows its results in the same grid. The viewer only hears of shots (viewer.ts).
-import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
+import type { AlbumCard, FsResult, NasPhotos, People, Photo, PhotoFilters, PhotoMonths, PhotoPage, PhotoSearch, PictureHits } from "./types";
 import { $, $maybe, api, errText, esc, icon, isPhone, ls, toast, undoToast, within } from "./dom";
 import { can, go, mayOpen, parseHash, render } from "./router";
 import { S, onPage, view } from "./state";
@@ -11,8 +11,10 @@ import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
 import { squidWait } from "./squid";
 import { canMark, counted, setMarks, type MarkField, type MarkPage } from "./marks";
+import { dateBox, editable, placeBox, ratingBox, type Editing, type Field, type Target } from "./details";
+import { NONE, canFilter, filterBox, filterChips, filterParams, filtering, filtersFrom, type Filters } from "./filters";
 
-export interface TimelineOpts { nas: boolean; kind: "" | "photos" | "videos"; q: string; favorites: boolean; archive: boolean; ready?: () => unknown }
+export interface TimelineOpts { nas: boolean; kind: "" | "photos" | "videos"; q: string; favorites: boolean; archive: boolean; filters: Filters; ready?: () => unknown }
 
 interface Row { from: number; to: number; y: number; h: number; widths: number[] }
 interface Block {
@@ -40,14 +42,17 @@ export async function showTimeline(o: TimelineOpts) {
   const results = !!o.q, what = o.kind === "videos" ? "videos" : o.kind === "photos" ? "photos" : "photos and videos";
   const unit = o.kind === "videos" ? "video" : "photo";
   const count = (n: number) => `${n.toLocaleString()} ${unit}${n === 1 ? "" : "s"}`;
-  const link = (kind: string) => { const p = new URLSearchParams({ ...(kind ? { kind } : {}), ...(o.q ? { q: o.q } : {}) }).toString(); return `#/photos${p ? "?" + p : ""}`; };
+  // The filter (filters.ts): what's on, what can be chosen, and the box while it's open. Only where the NAS can, and never over Immich's
+  let fl = o.filters, choices: PhotoFilters | null = null, panel: ReturnType<typeof filterBox> | null = null, ready = false, round = 0, asked = 0;
+  const filterable = o.nas && !!S.cfg.photo_filters;
+  const link = (kind: string) => { const p = new URLSearchParams({ ...(kind ? { kind } : {}), ...(o.q ? { q: o.q } : {}), ...filterParams(fl) }).toString(); return `#/photos${p ? "?" + p : ""}`; };
 
   const marking = o.nas && canMark();
   const note = o.archive ? `<p class="tlnote">Kept out of Photos, for you only. They're still in their folders, albums and Search.</p>` : "";
 
-  view().innerHTML = `<div class="tlpage"><div class="tlbar"></div>${note}<div id="pbody" class="tl">${squidWait()}</div>
+  view().innerHTML = `<div class="tlpage"><div class="tlbar"></div>${note}<div class="fchips"></div><div id="pbody" class="tl">${squidWait()}</div>
     <div class="tlrail hidden" role="slider" tabindex="0" aria-label="Jump to a month" aria-orientation="vertical" aria-valuemin="0"><span class="now"></span><span class="bubble"></span></div></div>`;
-  const page = $(".tlpage"), bar = $(".tlbar"), body = $("#pbody"), rail = $(".tlrail"), marker = $(".now", rail), bubble = $(".bubble", rail);
+  const page = $(".tlpage"), bar = $(".tlbar"), chips = $(".fchips"), body = $("#pbody"), rail = $(".tlrail"), marker = $(".now", rail), bubble = $(".bubble", rail);
 
   let blocks: Block[] = [], dead = false, width = 0, picking = false, current = -1, lastKey = "", inflight = 0, dragging = false, hovering = -1;
   let restT: ReturnType<typeof setTimeout> | undefined, idleT: ReturnType<typeof setTimeout> | undefined, holdT: ReturnType<typeof setTimeout> | undefined, frame = 0, held = false, pumpY = 0;
@@ -71,17 +76,24 @@ export async function showTimeline(o: TimelineOpts) {
       const off = n ? "" : "disabled";
       const picked = chosen(), faved = n > 0 && picked.every(s => s.favorite), away = n > 0 ? picked.every(s => s.archived) : o.archive;
       const heart = marking ? button('data-tl="fav"', "heart", faved ? "Not a favorite" : "Favorite", off, faved ? "faved" : "") : "";
+      // Date, place and stars are above the others in More, which a wide screen has for them
+      const may = !!S.cfg.photo_details && (n ? selectedPaths().every(editable) : can("organize"));
+      const edits = may ? ([['data-tl="date"', "cal", "Date and time…"], ['data-tl="place"', "map", "Place…"], ['data-tl="rating"', "star", "Rating…"]] as const)
+        .map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("") : "";
       const album = button('data-act="albumAddSel"', "album", "Add to album", off), shareB = share || !n ? button('data-tl="share"', "link", "Share", off) : "";
       const rest: [string, string, string, boolean][] = [['data-tl="download"', "download", "Download", true], ['data-act="fsMoveSel"', "folder", "Move", move], ['data-tl="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive", marking], ['data-act="fsTrashSel"', "trash", "Move to Trash", del]];
       bar.innerHTML = `${button('data-tl="done"', "x", "Stop selecting")}<b class="grow" role="status">${n ? `${n.toLocaleString()} selected` : "Select photos"}</b>${heart}${album}${shareB}
         <span class="wide row">${rest.filter(r => r[3]).map(([a, i, l]) => button(a, i, l, off)).join("")}</span>
-        <details class="bmore phone"><summary title="More" aria-label="More">⋯</summary><span>${rest.filter(r => r[3]).map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("")}</span></details>`;
+        <details class="bmore${edits ? "" : " phone"}"><summary title="More" aria-label="More">⋯</summary><span>${edits}<span class="phone tlrest">${rest.filter(r => r[3]).map(([a, i, l]) => `<button type="button" ${a} ${off}>${icon(i)}<span>${l}</span></button>`).join("")}</span></span></details>`;
       return;
     }
+    // No funnel when there's nothing to filter by, unless a filter is on
+    const funnel = filterable && (filtering(fl) || canFilter(choices)), lit = filtering(fl) ? " lit" : "";
     bar.innerHTML = `${o.archive ? button('data-tl="leave"', "back", "Back to Photos") : ""}<h2 class="grow-phone"></h2>${results ? button('data-tl="clear"', "x", "Clear the search") : ""}${o.archive ? "" : `<div class="segl wide">${filters("")}</div>`}<span class="grow wide"></span>
       <label class="psize muted wide" title="Photo size">${icon("grid")}<input type="range" min="70" max="340" step="10" value="${rowHeight()}" data-act="ptile" aria-label="Photo size"></label>
+      ${funnel ? button('data-tl="filter"', "funnel", "Filter", "", `wide${lit}`) : ""}
       ${o.nas ? button('data-tl="select"', "check", "Select") : ""}
-      <details class="bmore"><summary title="More" aria-label="More">⋯</summary><span><button type="button" data-tl="slideshow">${icon("film")}<span>Slideshow</span></button>
+      <details class="bmore"><summary title="More" aria-label="More">⋯</summary><span><button type="button" data-tl="slideshow">${icon("film")}<span>Slideshow</span></button>${funnel ? `<span class="phone"><button type="button" data-tl="filter" class="${lit.trim()}">${icon("funnel")}<span>Filter…</span></button></span>` : ""}
         ${o.archive ? "" : `<span class="phone tlkinds">${filters("")}</span>`}${marking && !o.archive ? `<button type="button" data-tl="archive">${icon("archive")}<span>Archive</span></button>` : ""}${optsButton("photos")}</span></details>`;
     current = -1; heading();
   }
@@ -170,7 +182,8 @@ export async function showTimeline(o: TimelineOpts) {
     let a = 0, z = b.rows.length;
     while (a < z) { const m = (a + z) >> 1; if (b.rows[m]!.y + b.rows[m]!.h < lo) a = m + 1; else z = m; }
     for (let i = a; i < b.rows.length && b.rows[i]!.y <= hi; i++) {
-      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => `${s.key}${s.favorite ? "f" : ""}${s.archived ? "a" : ""}`).join(",")}:${picking}`;
+      // (everything a tile shows: a date or place that was put right is a new row. Whether the first one says its day goes by the one before)
+      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => `${s.key}${s.favorite ? "f" : ""}${s.archived ? "a" : ""}${s.taken ?? ""}${s.place ?? ""}`).join(",")}:${b.items[r.from - 1]?.taken ?? ""}:${picking}`;
       let el = b.drawn.get(sig);
       if (!el) {
         el = document.createElement("div"); el.className = "tlr";
@@ -206,14 +219,15 @@ export async function showTimeline(o: TimelineOpts) {
   }
 
   /** What's on the screen stays where it is, whatever grows or shrinks above it */
-  function steady(change: () => void) {
+  function steady(change: () => void, moving = new Set<string>()) {
     const y = anchorY();
     let spot: (() => number) | null = null;
     const i = scrollY > 0 ? blockAt(y) : -1, b = blocks[i];
     if (b && b.el.getBoundingClientRect().top + scrollY <= y) {
-      const bt = topOf(b.body), row = b.rows.find(r => bt + r.y + r.h > y), next = blocks.slice(i + 1).find(x => x.n > 0);
+      // (held by one that stays: not by one that's on its way to another date)
+      const bt = topOf(b.body), stays = (r: Row) => b.items.slice(r.from, r.to).find(s => !moving.has(s.key)), row = b.rows.find(r => bt + r.y + r.h > y && stays(r)), next = blocks.slice(i + 1).find(x => x.n > 0);
       if (row) {
-        const key = b.items[row.from]!.key, off = bt + row.y - y;
+        const key = stays(row)!.key, off = bt + row.y - y;
         spot = () => { const at = b.items.findIndex(s => s.key === key), r = at < 0 ? undefined : rowOf(b, at); return r ? topOf(b.body) + r.y - off : y; };
       } else if (y - topOf(b.el) > innerHeight / 3 && next && topOf(next.el) < y + innerHeight) {
         const off = topOf(next.el) - y; spot = () => topOf(next.el) - off;
@@ -242,7 +256,8 @@ export async function showTimeline(o: TimelineOpts) {
     }
   }
   const showIt = (p: Photo) => pref("photos.screenshots") || !SHOT_NAME.test(p.name || "");
-  const nasQuery = () => `kind=${o.kind}&screenshots=${pref("photos.screenshots") ? 1 : 0}&exclude=${encodeURIComponent(pref("photos.exclude").join(","))}${o.favorites ? "&favorites=1" : ""}${o.archive ? "&archived=1" : ""}`;
+  const nasQuery = () => `kind=${o.kind}&screenshots=${pref("photos.screenshots") ? 1 : 0}&exclude=${encodeURIComponent(pref("photos.exclude").join(","))}${o.favorites ? "&favorites=1" : ""}${o.archive ? "&archived=1" : ""}${filtered()}`;
+  const filtered = () => { const p = new URLSearchParams(filterParams(fl)).toString(); return p ? `&${p}` : ""; };
 
   async function askMonth(month: string, after: string | null): Promise<{ items: Shot[]; after: string | null }> {
     const q = `month=${month}${after ? "&after=" + encodeURIComponent(after) : ""}`;
@@ -427,8 +442,11 @@ export async function showTimeline(o: TimelineOpts) {
 
   // ------------------------------------------------------------ after files have been moved or trashed
   /** The months asked about again, and these months' photos with them: the page stays where it is */
-  async function refresh(months: Set<string>) {
+  async function refresh(months: Set<string>, redated = new Set<string>()) {
     const got = await askMonths();
+    // Dates changed: a month with more or fewer than before got or lost some, wherever they came from
+    if (redated.size) for (const b of blocks) if ((got.get(b.month) ?? 0) !== b.n) months.add(b.month);
+    await Promise.all(blocks.filter(b => months.has(b.month)).map(b => b.loading));
     const fresh = new Map<string, { items: Shot[]; after: string | null }>();
     for (const b of blocks) {
       if (!months.has(b.month) || !b.items.length) continue;
@@ -440,6 +458,13 @@ export async function showTimeline(o: TimelineOpts) {
     }
     if (dead) return;
     steady(() => {
+      // A month there was nothing in before takes its place, newest first and the undated ones last
+      const have = new Set(blocks.map(b => b.month)), rank = (m: string) => m === "undated" ? "" : m;
+      for (const [m, n] of got) {
+        if (have.has(m) || results) continue;
+        const b = block(m, monthTitle(m), n), at = blocks.findIndex(x => rank(x.month) < rank(m));
+        if (at < 0) { body.appendChild(b.el); blocks.push(b); } else { body.insertBefore(b.el, blocks[at]!.el); blocks.splice(at, 0, b); }
+      }
       for (const b of blocks) {
         b.n = got.get(b.month) ?? 0;
         const f = fresh.get(b.month);
@@ -450,10 +475,10 @@ export async function showTimeline(o: TimelineOpts) {
       // What was said to be empty has something again
       if (live().length && !body.querySelector(".tlm")) { body.replaceChildren(...blocks.map(b => b.el)); relayout(); }
       draw();
-    });
+    }, redated);
     current = -1; heading(); drawRail();
     if (!live().length) none();
-    pump();
+    pump(); void loadChoices();
   }
   const monthsOf = (ids: number[]) => new Set(blocks.filter(b => b.items.some(s => ids.includes(Number(s.id)))).map(b => b.month));
   async function changed(months: Set<string>) {
@@ -488,6 +513,31 @@ export async function showTimeline(o: TimelineOpts) {
   }
   S.photosTrashed = trashed;
   S.photosMoved = async ids => { const months = monthsOf(ids); S.sel.clear(); setPicking(false); await changed(months); };
+
+  // ------------------------------------------------------------ date, place and stars
+  /** They were changed. `at`: the one the viewer shows, which is brought along to where it is now */
+  async function edited(ids: number[], field: Field, at?: { key: string; month: string }) {
+    if (dead) { if (["photos", "videos"].includes(parseHash().route) && !viewing()) void render(); return; }
+    // The grid shows no stars: they matter when they're filtered by, and to what the filter offers
+    if (field === "rating" && !fl.rating) { void loadChoices(); return; }
+    try {
+      if (results) {
+        const items = await askResults(), b = blocks[0];
+        if (dead || !b) return;
+        steady(() => { b.items = []; b.seen.clear(); addItems(b, items.shots); b.n = b.items.length; layout(b); draw(); });
+        if (!b.n) none(); else if (!body.querySelector(".tlm")) { body.replaceChildren(b.el); relayout(); draw(); }
+        heading(); void loadChoices();
+        return;
+      }
+      await refresh(monthsOf(ids), new Set(ids.map(id => `n${id}`)));
+      const b = at && !find(at.key) ? blocks.find(x => x.month === at.month) : undefined;
+      while (b && !dead && !b.done && !find(at!.key)) { await fetchMore(b); if (b.failed) break; }
+    } catch (e) { if (!dead) toast(`The page couldn't be brought up to date: ${errText(e)}`, 6000); }
+  }
+  function editChosen(run: (list: Target[], ed: Editing) => unknown) {
+    const list = chosen().map(s => ({ id: Number(s.id), video: s.video, taken: takenAt(s), place: s.place }));
+    if (list.length) void run(list, { changed: edited, saved: () => setPicking(false) });
+  }
 
   // ------------------------------------------------------------ favorites and the archive
   const belongs = (s: Shot) => results || !!s.archived === o.archive && (!o.favorites || !!s.favorite);
@@ -542,12 +592,13 @@ export async function showTimeline(o: TimelineOpts) {
   }
   function open(key: string, slides = false) {
     const at = find(key); if (!at) return;
-    const start = at[0];
-    const shots = () => { const [a, z] = run(start); return blocks.slice(a, z + 1).flatMap(b => b.items); };
+    let month = blocks[at[0]]!.month;            // months come and go as dates are changed, so it's held by its name
+    const start = () => Math.max(0, blocks.findIndex(b => b.month === month));
+    const shots = () => { const [a, z] = run(start()); return blocks.slice(a, z + 1).flatMap(b => b.items); };
     const more = async () => {
       const had = shots().length;
       for (;;) {
-        const [, z] = run(start);
+        const [, z] = run(start());
         let b = blocks[z]!;
         if (b.done) { const next = blocks.slice(z + 1).find(x => x.n > 0); if (!next) return false; b = next; }
         await fetchMore(b);
@@ -578,7 +629,11 @@ export async function showTimeline(o: TimelineOpts) {
     };
     // Put back: its month is asked for again, and the page stays where it is
     const back = (k: string) => { const m = left.get(k); if (dead || !m || !live().length) return false; void changed(new Set([m])); return true; };
-    const v: Viewing = { shots, at: key, more, closed, gone, back, marks: { ...marks, leaves: s => !results && !!s.archived !== o.archive } };
+    const moved = async (ids: number[], field: Field, now?: { key: string; month: string }) => {
+      await edited(ids, field, now);
+      const f = now && find(now.key); if (f) month = blocks[f[0]]!.month;
+    };
+    const v: Viewing = { shots, at: key, more, closed, gone, back, edited: moved, marks: { ...marks, leaves: s => !results && !!s.archived !== o.archive } };
     if (slides) slideshow(v); else openViewer(v);
   }
 
@@ -589,11 +644,16 @@ export async function showTimeline(o: TimelineOpts) {
       t.closest<HTMLDetailsElement>(".bmore")?.removeAttribute("open");
       if (act === "select") setPicking(true);
       if (act === "done") setPicking(false);
-      if (act === "clear") go("photos", o.kind ? { kind: o.kind } : {});
-      if (act === "archive") go("photos", {}, "archive");
-      if (act === "leave") go("photos");
+      if (act === "clear") go("photos", { kind: o.kind, ...filterParams(fl) });
+      if (act === "archive") go("photos", filterParams(fl), "archive");
+      if (act === "leave") go("photos", filterParams(fl));
+      if (act === "filter") openFilter();
+      if (act === "unfilter") { const k = t.closest<HTMLElement>("[data-f]")!.dataset.f as keyof Filters; setFilters({ ...fl, [k]: NONE[k] }, true); }
       if (act === "fav") markChosen("favorite");
       if (act === "arch") markChosen("archived");
+      if (act === "date") editChosen(dateBox);
+      if (act === "place") editChosen(placeBox);
+      if (act === "rating") editChosen(ratingBox);
       if (act === "download") download();
       if (act === "share") share();
       if (act === "slideshow") { const first = body.querySelectorAll<HTMLElement>(".ph"), y = barTop() + bar.offsetHeight; const at = [...first].find(el => el.getBoundingClientRect().top >= y - 4) ?? first[0]; if (at) open(at.dataset.k!, true); }
@@ -644,7 +704,7 @@ export async function showTimeline(o: TimelineOpts) {
   addEventListener("resize", () => { if (innerHeight !== seenH && blocks.length) { seenH = innerHeight; draw(); drawRail(); pump(); } }, on);
 
   const me = now = { dispose() {
-    dead = true; stop.abort(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
+    dead = true; panel?.shut(); stop.abort(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
     if (S.photosTrashed === trashed) { delete S.photosTrashed; delete S.photosMoved; }
     if (now === me) now = null;
   } };
@@ -657,7 +717,7 @@ export async function showTimeline(o: TimelineOpts) {
     return { month, title, n, items: [], seen: new Set(), after: null, done: false, loading: null, failed: "", el, body: el.lastElementChild as HTMLElement, rows: [], height: 0, drawn: new Map() };
   }
   const none = () => {
-    body.innerHTML = `<div class="empty">${o.archive ? "The archive is empty. Photos you archive leave the timeline and wait here." : o.favorites ? "No favorites yet. Open a photo and press the heart."
+    body.innerHTML = `<div class="empty">${filtering(fl) ? "No photos with these filters." : o.archive ? "The archive is empty. Photos you archive leave the timeline and wait here." : o.favorites ? "No favorites yet. Open a photo and press the heart."
       : results ? `No ${what} look like that. Try simpler words, like the main thing in the picture.`
       : o.nas ? `No ${what} found in the NAS's folders.` : `No ${what} yet. Has Immich finished scanning your library?`}</div>`;
     rail.classList.add("hidden");
@@ -668,44 +728,84 @@ export async function showTimeline(o: TimelineOpts) {
     return new Map(r.months.map(m => [m.month, m.n]));
   }
 
-  async function first() {
-    body.innerHTML = squidWait();
+  async function askResults(): Promise<{ shots: Shot[]; why: string }> {
+    if (o.nas) {
+      const r = await within(api<PictureHits>(`/api/pictures/search?limit=200&kind=${o.kind}&q=${encodeURIComponent(o.q)}${filtered()}`));
+      return { shots: r.items.map(nasShot), why: r.on ? "" : "Searching photos by what's in them isn't on." };
+    }
+    const r = await within(api<PhotoSearch>(`/api/photos?q=${encodeURIComponent(o.q)}${o.kind ? "&kind=" + o.kind : ""}`));
+    if (r.error) throw new Error(r.error);
+    return { shots: (r.results || []).filter(showIt).map(immichShot), why: "" };
+  }
+
+  /** `quiet`: what's there stays until the new is here. An answer to an earlier filter is dropped (`round`) */
+  async function first(quiet = false) {
+    const mine = ++round;
+    ready = false; panel?.draw();
+    if (!quiet) body.innerHTML = squidWait();
     try {
       if (results) {
-        const items: Shot[] = [];
-        let why = "";
-        if (o.nas) {
-          const r = await within(api<PictureHits>(`/api/pictures/search?limit=200&kind=${o.kind}&q=${encodeURIComponent(o.q)}`));
-          if (!r.on) why = "Searching photos by what's in them isn't on.";
-          items.push(...r.items.map(nasShot));
-        } else {
-          const r = await within(api<PhotoSearch>(`/api/photos?q=${encodeURIComponent(o.q)}${o.kind ? "&kind=" + o.kind : ""}`));
-          if (r.error) throw new Error(r.error);
-          items.push(...(r.results || []).filter(showIt).map(immichShot));
-        }
-        if (!here() || dead) return;
+        const { shots: items, why } = await askResults();
+        if (!here() || dead || mine !== round) return;
         const b = block("results", "", 0);
-        addItems(b, items); b.done = true; b.n = b.items.length; blocks = [b];
-        if (!b.n) { none(); if (why) body.innerHTML = `<div class="empty">${why}</div>`; heading(); return; }
+        drawn.clear(); addItems(b, items); b.done = true; b.n = b.items.length; blocks = [b];
+        if (!b.n) { none(); if (why) body.innerHTML = `<div class="empty">${why}</div>`; settled(); return; }
       } else {
         const got = await askMonths();
-        if (!here() || dead) return;
-        blocks = [...got].map(([m, n]) => block(m, monthTitle(m), n));
-        if (!blocks.length) { none(); heading(); return; }
+        if (!here() || dead || mine !== round) return;
+        drawn.clear(); blocks = [...got].map(([m, n]) => block(m, monthTitle(m), n));
+        if (!blocks.length) { none(); settled(); return; }
       }
     } catch (e) {
-      if (!here() || dead) return;
-      body.innerHTML = `<div class="empty">The ${what} couldn't be loaded: ${esc(errText(e))}<br><button type="button" class="sm" style="margin-top:12px">Try again</button></div>`;
+      if (!here() || dead || mine !== round) return;
+      blocks = []; rail.classList.add("hidden"); body.innerHTML = `<div class="empty">The ${what} couldn't be loaded: ${esc(errText(e))}<br><button type="button" class="sm" style="margin-top:12px">Try again</button></div>`;
       body.querySelector("button")!.onclick = () => void first();
       return;
     }
     body.replaceChildren(...blocks.map(b => b.el));
-    relayout(); draw(); current = -1; heading(); drawRail(); pump();
+    relayout(); draw(); settled(); drawRail(); pump();
+  }
+  /** What's shown is there: the line above, and the filter's box with its number */
+  function settled() { ready = true; current = -1; heading(); panel?.draw(); }
+
+  // ------------------------------------------------------------ the filter
+  const shownCount = () => ready ? count(blocks.reduce((sum, b) => sum + b.n, 0)) : "";
+  function drawChips() { chips.innerHTML = filterable ? filterChips(fl, choices) : ""; }
+  /** What there is to choose from, for what's shown now */
+  async function loadChoices() {
+    if (!filterable) return;
+    const mine = ++asked;
+    // (no answer leaves what was there: the photos are the page, and they say it when the NAS is away)
+    const got = await within(api<PhotoFilters>(`/api/photos/filters?${nasQuery()}`)).catch(() => null);
+    if (dead || mine !== asked) return;
+    if (got) choices = got;
+    else if (panel && !choices) { toast("What can be chosen couldn't be asked for", 6000); panel.shut(); }
+    if (!picking) { const had = bar.contains(document.activeElement) ? document.activeElement!.getAttribute("data-tl") : null; drawBar(); if (had) bar.querySelector<HTMLElement>(`[data-tl="${had}"]`)?.focus({ preventScroll: true }); }
+    drawChips(); panel?.draw();
+  }
+  /** `add`: as a step that Back takes back. The address changes without the page being drawn anew */
+  function setFilters(next: Filters, add: boolean) {
+    fl = next;
+    const q = new URLSearchParams(filterParams(fl)).toString();
+    history[add ? "pushState" : "replaceState"](history.state, "", o.archive ? `#/photos/archive${q ? "?" + q : ""}` : link(o.favorites ? "favorites" : o.kind));
+    setPicking(false); drawBar(); drawChips(); scrollTo(0, 0);
+    void first(true); void loadChoices();
+  }
+  function openFilter() {
+    if (panel) return;
+    let stepped = false;
+    panel = filterBox({
+      now: () => fl, choices: () => choices, shown: shownCount,
+      set: f => { setFilters(f, !stepped); stepped = true; },
+      closed: () => { panel = null; if (dead) return; const b = bar.querySelector<HTMLElement>('[data-tl="filter"]'); (b?.offsetParent ? b : bar.querySelector<HTMLElement>(".bmore summary"))?.focus({ preventScroll: true }); },
+    });
+    void loadChoices();
   }
 
-  drawBar();
+  drawBar(); drawChips();
   page.style.setProperty("--toph", `${barTop()}px`);
   o.ready?.();
+  void loadChoices();
   await first();
 }
 
@@ -725,7 +825,7 @@ export function photoBox(on: boolean, q = "") {
 }
 const searchFor = (q: string) => {
   const { route, params } = parseHash(), kind = route === "videos" ? "videos" : params.kind === "favorites" ? "" : params.kind || "";
-  go("photos", { ...(kind ? { kind } : {}), ...(q ? { q } : {}) });
+  go("photos", { ...(kind ? { kind } : {}), ...(q ? { q } : {}), ...filterParams(filtersFrom(params)) });
 };
 export const photoSubmit = () => { shut(); searchFor(box().value.trim()); };
 

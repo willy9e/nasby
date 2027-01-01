@@ -30,7 +30,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   become searchable PDFs, and the original is always kept.
 - **One Photos page**: everything by month in one timeline, a date strip to jump through the years, filters for photos,
   videos and favorites, an archive for what you don't want to scroll past, and selecting with Trash and Undo.
-  Favorites and the archive are each account's own.
+  Favorites and the archive are each account's own. Put right the date and place of one photo or many, give them stars,
+  and filter by stars, place, camera and lens; the files themselves aren't touched. Birthdays show how old someone was.
 - **Photos and videos** through [Immich](https://immich.app): timeline, smart search, video playback, Live Photos that play when you hover or press and hold,
   AI descriptions, and a map of everything geotagged.
 - **Understands lots of file types**: documents, spreadsheets, email, camera RAW from every major
@@ -158,6 +159,9 @@ To bring it up to date by hand, run `git pull`, then the last two lines again. D
 - **Photo search and tags** (about 150 MB): "dog on the beach", and tags like beach, dog, food or snow on
   the clear ones. Tags are for photos in your folders; about one photo in five gets any.
 - **Faces**: photos grouped by person.
+- **Place names** (about 14 MB): a photo that carries a position gets its town and country ("Lisbon,
+  Portugal"), and searching for the town, region or country finds it. Looked up on the NAS, in
+  [GeoNames](https://www.geonames.org)' list of towns; no position is sent anywhere.
 
 **The AI add-on** (Add-ons → AI) writes a summary of each file, copes with odd layouts and messy scans,
 files better, and answers questions in Ask. Two ways to run it, from its page:
@@ -593,9 +597,10 @@ others for something without you having connected them. Like every website, they
 | Is there a new Nasby? | GitHub | Once a day | Settings → Updates: weekly, monthly or never |
 | Fresh copies of the programs inside Nasby | Docker Hub, Debian and the makers of its parts | About once a month | Settings → Updates |
 | Are there newer versions of the apps on this NAS? (Status → Apps) | Where each app came from, such as Docker Hub | Once a day | There's no switch for this yet |
-| The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map | Don't open it |
+| The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map, or change a photo's place | Don't open it |
 | The list of add-ons | GitHub | When you open Add-ons | Don't open it |
 | Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
+| Place names for photos (about 14 MB of towns, regions and countries). No position is sent: they're looked up on the NAS | GeoNames | Once, when you turn Place names on | Settings → AI → Smart features: leave it off, or turn it off |
 | Notifications in a browser you turned them on in | The browser's push service: Google, Mozilla, Apple or Microsoft. It learns that browser's push address, and the time and size of each message. The message itself is encrypted for the browser | When Nasby has an alert for you | Remove the browser with × under Settings → Notifications → Your devices |
 | Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and writes nothing down (to stop floods it counts, in memory and briefly, the addresses and tokens it has just seen); Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
 
@@ -790,7 +795,8 @@ settings table: after adding a setting in `app/nasby/config.py`, run
 
 The map uses [Leaflet](https://leafletjs.com) (BSD-2) and Leaflet.markercluster (MIT), and the video
 player [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0), bundled in `app/nasby/static/vendor`.
-Photo search uses OpenAI's CLIP (MIT), downloaded when you turn it on; its word list is bundled. Search by meaning uses nomic-embed-text v1.5 (Apache-2.0), also downloaded when you turn it on. Map tiles © OpenStreetMap contributors. The
+Photo search uses OpenAI's CLIP (MIT), downloaded when you turn it on; its word list is bundled. Search by meaning uses nomic-embed-text v1.5 (Apache-2.0), also downloaded when you turn it on. Map tiles © OpenStreetMap contributors. Place names are from
+[GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), downloaded when you turn them on. The
 [Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1) is bundled in `app/nasby/static/fonts`.
 
 ## License

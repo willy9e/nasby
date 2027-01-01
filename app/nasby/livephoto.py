@@ -115,8 +115,8 @@ def place(src: str, to: str, along: Collection[tuple[bool, str]] = ()) -> str:
     return os.path.relpath(spot(os.path.join(config.DATA_ROOT, src), os.path.join(config.DATA_ROOT, to), along), config.DATA_ROOT)
 
 
-# What the index knows of a photo or a video: when it was taken, and whether it's too long for a clip (as routes/common.py has it)
-KNOWN = f"{_camera_sql()} AS taken, ext IN ('.mov', '.mp4') AND (size >= 50000000 OR meta->>'Length' NOT LIKE '0:0%%') AS film"
+# What the index knows of a photo or a video: when its camera says it was taken, and whether it's too long for a clip (as routes/common.py has it)
+KNOWN = f"{_camera_sql(own=True)} AS taken, ext IN ('.mov', '.mp4') AND (size >= 50000000 OR meta->>'Length' NOT LIKE '0:0%%') AS film"
 
 
 def _moment(row: dict[str, Any]) -> float | None:

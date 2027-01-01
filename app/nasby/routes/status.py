@@ -150,12 +150,12 @@ def get_config(request: Request):
             "update_latest": latest,"version": __version__, "setup_done": config.SETUP_DONE, "has_password": bool(config.AUTH["hash"]),
             "doc_types": config.DOC_TYPES, "doc_type_groups": doctypes.grouped(), "vision_mode": config.VISION_MODE,
             "categories": config.CATEGORIES,
-            "immich": immich.enabled(), "immich_url": config.IMMICH_PUBLIC_URL, "media_tabs": config.MEDIA_TABS, "music_menu": config.MUSIC_MENU, "library_menu": config.LIBRARY_MENU, "pictures": config.PICTURE_SEARCH,
+            "immich": immich.enabled(), "immich_url": config.IMMICH_PUBLIC_URL, "media_tabs": config.MEDIA_TABS, "music_menu": config.MUSIC_MENU, "library_menu": config.LIBRARY_MENU, "pictures": config.PICTURE_SEARCH, "places": config.PLACE_NAMES,
             "move_waiting": waiting, "hold": bool(held),
             "thumb_exts": thumbs.thumb_exts(), "archive_exts": archives.ARCHIVE_EXTS, "me": accounts.me(),
             # With the inbox off, where this account's phone adds instead: an app uploads into the folder named here
             "inbox": config.INBOX_FOLDER or accounts.phone_folder(), "inbox_off": not config.INBOX_FOLDER,
-            "alerts": notify.enabled(), "push": True, "photo_marks": True, "addons": addons.for_config(), **_ui(request)}
+            "alerts": notify.enabled(), "push": True, "photo_marks": True, "photo_details": True, "photo_filters": True, "addons": addons.for_config(), **_ui(request)}
 
 
 def _ui(request: Request):
