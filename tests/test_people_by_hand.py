@@ -281,6 +281,93 @@ def test_somebody_without_a_name_can_be_picked(nas):
     assert _ok(_mark(nas, _photo("Photos/a.jpg"), person=group))["person"] == {"id": group, "name": None}
 
 
+def _state(face):
+    return _rows("""SELECT f.person_id, f.manual, f.rejected, f.by_hand, f.before, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
+                    WHERE f.id = %s""", face)[0]
+
+
+@pytest.mark.parametrize("was", ["in an unnamed group", "alone in an unnamed group", "not a face", "nobody's", "not anyone we know", "put in a group by hand"])
+@pytest.mark.parametrize("whom", ["somebody new", "somebody there already"])
+def test_undo_puts_back_what_was_there(nas, was, whom):
+    i = _photo("Photos/a.jpg")
+    emma = _person("Emma")
+    _auto(_photo("Photos/e.jpg"), 2, emma)
+    group = _person() if "group" in was else None
+    face = _auto(i, person=group)
+    if was == "in an unnamed group":
+        _auto(_photo("Photos/b.jpg"), person=group)
+    if was == "not a face":
+        _rows("UPDATE faces SET rejected = true, manual = true WHERE id = %s", face)
+    if was in ("not anyone we know", "put in a group by hand"):
+        _rows("UPDATE faces SET manual = true WHERE id = %s", face)
+    before = _state(face)
+    who = {"name": "Ben"} if whom == "somebody new" else {"person": emma}
+    assert _ok(_mark(nas, i, **who))["face"] == face
+    _ok(_mark(nas, i, **who))                               # a second click changes nothing about what Undo does
+    _ok(nas.delete(f"/api/faces/{face}"))
+    assert _state(face) == before
+    assert sorted(p["name"] or "" for p in _rows("SELECT name FROM people")) == sorted([*([""] if group else []), "Emma"])
+
+
+def test_a_mark_over_a_mark_undoes_to_the_first_state(nas):
+    i = _photo("Photos/a.jpg")
+    face = _auto(i)
+    before = _state(face)
+    _ok(_mark(nas, i, name="Ben"))
+    _ok(nas.post(f"/api/faces/{face}", json={"person": None}))
+    _ok(_mark(nas, i, name="Ada"))
+    _ok(nas.delete(f"/api/faces/{face}"))
+    assert _state(face) == before
+
+
+@pytest.mark.parametrize("since", ["renamed", "named again", "a birthday", "a birthday taken away again", "merged into", "another face confirmed",
+                                   "another face marked", "another face marked by name"])
+def test_undo_leaves_a_name_that_somebody_confirmed_since(nas, since):
+    i, other = _photo("Photos/a.jpg"), _photo("Photos/b.jpg")
+    group = _person()
+    face, second = _auto(i, person=group), _auto(other, person=group)
+    _ok(_mark(nas, i, name="Emma"))
+    name = "Emma"
+    if since == "renamed":
+        name = "Emily"
+        _ok(nas.put(f"/api/people/{group}", json={"name": name}))
+    if since == "named again":
+        _ok(nas.put(f"/api/people/{group}", json={"name": "Emma"}))
+    if since.startswith("a birthday"):
+        _ok(nas.put(f"/api/people/{group}", json={"birthday": "2019-05-04"}))
+        if since.endswith("again"):
+            _ok(nas.put(f"/api/people/{group}", json={"birthday": None}))
+    if since == "merged into":
+        em = _person("Em")
+        _auto(_photo("Photos/c.jpg"), 8, em)
+        _ok(nas.post(f"/api/people/{em}/merge", json={"into": group}))
+    if since == "another face confirmed":
+        _ok(nas.post(f"/api/faces/{second}", json={"person": group}))
+    if since == "another face marked":
+        _ok(_mark(nas, other, person=group))
+    if since == "another face marked by name":
+        _ok(_mark(nas, other, {"x": 0.6, "y": 0.6, "w": 0.2, "h": 0.2}, name="Emma"))
+    _ok(nas.delete(f"/api/faces/{face}"))
+    assert (_state(face)["person_id"], _state(face)["name"]) == (group, name)
+
+
+def test_undo_when_the_former_group_is_gone_leaves_nobody(nas):
+    i = _photo("Photos/a.jpg")
+    group, emma = _person(), _person("Emma")
+    face = _auto(i, person=group)
+    _ok(_mark(nas, i, person=emma))
+    _ok(nas.post(f"/api/people/{group}/merge", json={"into": emma}))
+    _ok(nas.delete(f"/api/faces/{face}"))
+    assert (_state(face)["person_id"], _state(face)["manual"]) == (None, False)
+
+
+def test_a_taken_name_changes_nothing_else_either(nas):
+    _auto(_photo("Photos/a.jpg"), person=_person("Emma"))
+    ben = _person("Ben", "2019-05-04")
+    assert nas.put(f"/api/people/{ben}", json={"name": "Emma", "birthday": None}).status_code == 409
+    assert _rows("SELECT birthday::text AS b FROM people WHERE id = %s", ben) == [{"b": "2019-05-04"}]
+
+
 def test_only_a_marked_face_is_removed(nas):
     i, other = _photo("Photos/a.jpg"), _photo("Photos/b.jpg")
     emma = _person("Emma")

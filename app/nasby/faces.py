@@ -13,6 +13,7 @@ using the page (background.py).
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -332,6 +333,17 @@ def conn_rows(sql: str, params: list) -> list[dict[str, Any]]:
         return [dict(r) for r in c.execute(sql, params)]
 
 
+# Nobody, and nothing waiting to go back to them (delete_face): a face marked by hand remembers the group it came from
+NOBODYS = """NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)
+             AND NOT EXISTS (SELECT 1 FROM faces WHERE before->'person' = to_jsonb(p.id))"""
+
+
+def _confirmed(c, pid: int, but: int = 0) -> None:
+    """Somebody has said who this is (named, merged, a birthday, another of their faces): from here on Undo of a mark
+    that gave them their name leaves it. `but`: a second click on that very mark says nothing new."""
+    c.execute("UPDATE faces SET before = before - 'named' WHERE before->'person' = to_jsonb(%s::bigint) AND id <> %s", (pid, but))
+
+
 def _called(c, name: str, but: int = 0) -> dict[str, Any] | None:
     """Who goes by this name already, of those this account knows (_known), other than `but`."""
     known, kp = _known()
@@ -377,7 +389,7 @@ def _birthday(value: Any) -> date | None:
 
 @router.put("/api/people/{pid}")
 def edit_person(pid: int, body: dict = Body(...)):
-    with db.connect() as c:
+    with db.connect() as c, c.transaction():           # refused, nothing is changed: also not the birthday sent with a taken name
         me = _person(c, pid)
         cover = _id(body, "cover", "a face's number") if "cover" in body else 0         # read before the name is changed: refused, nothing is
         if "birthday" in body:
@@ -393,6 +405,8 @@ def edit_person(pid: int, body: dict = Body(...)):
             if same:
                 raise HTTPException(409, f"Someone is already called {name}. Merge them instead?")
             c.execute("UPDATE people SET name = %s WHERE id = %s", (name, pid))
+        if "name" in body or "birthday" in body:
+            _confirmed(c, pid)
         if "hidden" in body:
             c.execute("UPDATE people SET hidden = %s WHERE id = %s", (bool(body["hidden"]), pid))
         if "cover" in body:
@@ -423,6 +437,7 @@ def _join(c, a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         c.execute("UPDATE people SET birthday = coalesce(people.birthday, was.birthday) FROM people was WHERE people.id = %s AND was.id = %s",
                   (b["id"], a["id"]))
         _named_by_number(c, a["id"], b["id"])
+        _confirmed(c, b["id"])
         c.execute("DELETE FROM people WHERE id = %s", (a["id"],))
     return {"ok": True, "id": b["id"]}
 
@@ -463,13 +478,16 @@ def fix_face(fid: int, body: dict = Body(...)):
                 pid = same["id"]
             elif group:             # naming a face names the group it's already in
                 c.execute("UPDATE people SET name = %s WHERE id = %s", (name, group["id"]))
+                _confirmed(c, group["id"])
                 return {"ok": True, "person": group["id"]}
             else:
                 pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
         elif pid is not None:       # by number: somebody who is there (a word, or the number of nobody, was a bare "Internal Server Error")
             pid = _person(c, _id(body, "person", "a person's number"))["id"]
         c.execute("UPDATE faces SET person_id = %s, manual = true WHERE id = ANY(%s)", (pid, these))
-        c.execute("DELETE FROM people p WHERE p.name IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)")
+        if pid is not None:
+            _confirmed(c, pid)
+        c.execute(f"DELETE FROM people p WHERE p.name IS NULL AND {NOBODYS}")
     return {"ok": True, "person": pid}
 
 
@@ -525,31 +543,38 @@ def mark_face(item_id: int, body: dict = Body(...)):
         if not c.execute("SELECT 1 FROM items WHERE id = %s FOR NO KEY UPDATE", (item_id,)).fetchone():
             raise HTTPException(404, "not found")
         who = _person(c, number) if number else _called(c, name)            # of those this account knows
-        there = c.execute("""SELECT f.id, f.box, f.person_id, f.rejected, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
+        there = c.execute("""SELECT f.id, f.box, f.person_id, f.manual, f.rejected, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id
                              WHERE f.item_id = %s""", (item_id,)).fetchall()
         at = max((f for f in there if _same_spot(box, f["box"])), key=lambda f: _overlap(box, f["box"]), default=None)
         if at and at["person_id"] and not at["rejected"]:
             if (who and who["id"] == at["person_id"]) or (name and (at["name"] or "").lower() == name.lower()):
+                _confirmed(c, at["person_id"], at["id"])
                 return {"ok": True, "face": at["id"], "person": {"id": at["person_id"], "name": at["name"]}}
             if at["name"]:                          # never over somebody's name without a word
                 raise HTTPException(409, f"{at['name']} is already marked there. Say it isn't {at['name']} first")
+        named = None
         if who:
             pid, name = who["id"], who["name"]
-        elif at and at["person_id"]:                # naming a face names the group it's already in
+            _confirmed(c, pid)
+        elif at and at["person_id"] and not at["rejected"]:         # naming a face names the group it's already in
+            named = name
             pid = at["person_id"]
             c.execute("UPDATE people SET name = %s WHERE id = %s", (name, pid))
         else:
             pid = c.execute("INSERT INTO people (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
-        if at:              # the detector had it already: it stays that face, with its numbers, and says so (delete_face)
+        if at:              # the detector had it already: it stays that face, with its numbers, and how it was is kept
             face = at["id"]
-            c.execute("""UPDATE faces SET person_id = %s, manual = true, rejected = false, by_hand = true, was_found = was_found OR NOT by_hand
-                         WHERE id = %s""", (pid, face))
+            was = {"person": at["person_id"], "manual": at["manual"], "rejected": at["rejected"], **({"named": named} if named else {})}
+            # Marked over a mark: what was there before the first one
+            c.execute("""UPDATE faces SET person_id = %s, manual = true, rejected = false, by_hand = true,
+                                before = CASE WHEN by_hand THEN before ELSE %s::jsonb END
+                         WHERE id = %s""", (pid, json.dumps(was), face))
         else:
             vec, score = seen or (None, 0.0)        # no numbers: never the picture a person is shown with, if there's another
             face = c.execute("""INSERT INTO faces (item_id, box, score, embedding, person_id, manual, by_hand)
                                 VALUES (%s, %s, %s, %s::vector, %s, true, true) RETURNING id""",
                              (item_id, box, score, str(vec) if vec else NO_NUMBERS, pid)).fetchone()["id"]
-        c.execute("DELETE FROM people p WHERE p.name IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)")
+        c.execute(f"DELETE FROM people p WHERE p.name IS NULL AND {NOBODYS}")
     return {"ok": True, "face": face, "person": {"id": pid, "name": name}}
 
 
@@ -557,7 +582,7 @@ def mark_face(item_id: int, body: dict = Body(...)):
 def delete_face(fid: int):
     """Take back a face marked by hand. (One the detector found has "not this person": it would only be found again.)"""
     with db.connect() as c, c.transaction():
-        f = c.execute("""SELECT f.item_id, f.person_id, f.by_hand, f.was_found, i.path FROM faces f JOIN items i ON i.id = f.item_id
+        f = c.execute("""SELECT f.item_id, f.person_id, f.by_hand, f.before, i.path FROM faces f JOIN items i ON i.id = f.item_id
                          WHERE f.id = %s FOR UPDATE OF f""", (fid,)).fetchone()
         if not f:
             raise HTTPException(404, "not found")
@@ -565,12 +590,15 @@ def delete_face(fid: int):
         sensitive.check_details(c, f["item_id"])
         if not f["by_hand"]:
             raise HTTPException(409, "Only a face marked by hand can be removed. For this one, say it isn't that person")
-        if f["was_found"]:          # it was there before it was marked: as it was then, with nobody's name
-            c.execute("UPDATE faces SET person_id = NULL, manual = false, by_hand = false, was_found = false WHERE id = %s", (fid,))
+        if was := f["before"]:      # the detector had it before it was marked: as it was then (with nobody, if they're gone)
+            c.execute("""UPDATE faces SET person_id = (SELECT id FROM people WHERE id = %s), manual = %s, rejected = %s, by_hand = false, before = NULL
+                         WHERE id = %s""", (was["person"], was["manual"], was["rejected"], fid))
+            if was.get("named"):
+                c.execute("UPDATE people SET name = NULL WHERE id = %s AND name = %s AND birthday IS NULL", (was["person"], was["named"]))
         else:
             c.execute("DELETE FROM faces WHERE id = %s", (fid,))
         # Who was only there by this goes too, as after Undo of "Someone new". Not one with a birthday, or with photos in the Trash
-        c.execute("""DELETE FROM people p WHERE id = %s AND birthday IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = p.id)
+        c.execute(f"""DELETE FROM people p WHERE id = %s AND birthday IS NULL AND {NOBODYS}
                      AND NOT EXISTS (SELECT 1 FROM trash_kept k WHERE k.linked->'faces' @> jsonb_build_array(jsonb_build_object('person_id', p.id)))""",
                   (f["person_id"],))
     return {"ok": True}
