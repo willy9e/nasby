@@ -37,6 +37,8 @@ struct BrowseView: View {
     @State private var naming: Naming?
     @State private var newName = ""
     @State private var trashing: Trashing?
+    /// The file whose details are asked for from its menu.
+    @State private var editing: Item?
     @State private var problem: String?
     @State private var adding: Adding?
     @State private var moving: Naming?
@@ -161,7 +163,7 @@ struct BrowseView: View {
         /// The web's question: with a folder goes all that's in it, and it says so.
         var question: String {
             switch self {
-            case .file(let i): "Move “\(i.name)” to the Trash?"
+            case .file(let i): FilesExtra.trashQuestion(i.name)
             case .folder(let n): "Move the folder “\(n)” and everything in it to the Trash?"
             }
         }
@@ -285,6 +287,10 @@ struct BrowseView: View {
             .modifier(LockedBoxes(locking: $locking, unlocking: $unlocking, password: $password, lock: lock, stopLocking: stopLocking))
             .problem($problem)
             .addSheets($adding, folder: path)
+            .editsDetails($editing, problem: $problem) { now in
+                if beside?.id == now.id { besideRound += 1 }
+                Task { await load() }
+            }
             .bareSheet(item: $moving) { what in
                 FolderPicker(title: "Move to", action: "Move here", hidden: { if case .folder(let n) = what { [join(n)] } else { [] } }(), needs: .organize) { to in
                     Task { await move(what, to: to) }
@@ -445,37 +451,11 @@ struct BrowseView: View {
     private var bar: some View {
         // The buttons are the folder's, and stay where they are; which of them do something is up to what's picked
         let page = FilesExtra.FilePowers.anywhere(in: files, me: session.config?.me), can = FilesExtra.FilePowers(chosen, me: session.config?.me)
-        return FilesExtra.BulkBar {
-            if page.organizes {
-                FilesExtra.BulkButton(title: "Move", icon: "folder") { ask(.move) }.disabled(!can.organizes)
-                    .accessibilityIdentifier("browseBulkMove")
-            }
-            FilesExtra.BulkButton(title: "Album", icon: "rectangle.stack.badge.plus", says: "Add to album") { ask(.album) }
-                .accessibilityIdentifier("browseBulkAlbum")
-            FilesExtra.BulkButton(title: "Keep", icon: "arrow.down.circle", says: "Keep offline") {
-                FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
-                stopSelecting()
-            }
-            .accessibilityIdentifier("browseBulkKeep")
-            // For an account that may do more, it's in More
-            if !page.hasMore {
-                FilesExtra.BulkButton(title: "Share", icon: "square.and.arrow.up", says: "Share or save copies") { ask(.copies) }
-                    .accessibilityIdentifier("browseBulkShare")
-            }
-            if page.deletes {
-                FilesExtra.BulkButton(title: "Trash", icon: "trash", says: "Move to Trash", warns: true) { trashingPicked = true }
-                    .disabled(!can.deletes)
-                    .accessibilityIdentifier("browseBulkTrash")
-                    .confirmationDialog(FilesExtra.trashQuestion(picked.count), isPresented: $trashingPicked, titleVisibility: .visible) {
-                        Button("Move to Trash", role: .destructive, action: trashPicked)
-                    } message: {
-                        Text(picked.count == 1 ? "You can put it back from the Trash." : "You can put them back from the Trash.")
-                    }
-            }
-            if page.hasMore {
-                FilesExtra.BulkMore(files: chosen, can: can, wish: wished).accessibilityIdentifier("browseBulkMore")
-            }
-        }
+        return FilesExtra.SelectionBar(page: page, can: can, chosen: chosen, id: "browseBulk", trashing: $trashingPicked, ask: ask,
+                                       keep: {
+                                           FilesExtra.BulkKeeper.shared.keep(chosen, with: session)
+                                           stopSelecting()
+                                       }, trash: trashPicked, wish: wished)
         .disabled(picked.isEmpty || held.contains { !$0.files.isDisjoint(with: picked) })
     }
 
@@ -485,7 +465,6 @@ struct BrowseView: View {
         case .tag(let way): (tag, tagging) = ("", way)
         case .category(let name): edit(.category(name))
         case .details: ask(.details)
-        case .copies: ask(.copies)
         case .rename:
             sentToRename = chosen
             router.push(.rename(chosen))
@@ -815,41 +794,48 @@ struct BrowseView: View {
         }
     }
 
-    /// The web's menu for a folder, in its order, with what this account may do. And with what the web keeps on
-    /// the folder's own page: sharing it with the other accounts.
-    @ViewBuilder
+    /// A folder's menu, with what this account may do. And with what the web keeps on the folder's own page:
+    /// sharing it with the other accounts.
     private func folderMenu(_ folder: BrowseFolder, at full: String) -> some View {
-        let can = powers(of: folder)
-        if can.renames { Button("Rename…", systemImage: "pencil") { newName = folder.name; naming = .folder(folder.name) } }
-        // At the top too, as on the web: a drive of its own stays where it is, and the NAS says so
-        if can.moves { Button("Move to…", systemImage: "folder") { moving = .folder(folder.name) } }
-        if can.gives { Button("Share with people…", systemImage: "person.badge.plus") { sharing = .accounts(full) } }
-        if can.links { Button("Share a link…", systemImage: "link") { sharing = .link(full) } }
-        if asksHere { Button("Ask about it", systemImage: "sparkles") { router.push(.ask(folder: full)) } }
-        if can.locks { Button("Lock folder…", systemImage: "lock") { locking = full } }
-        if can.trashes {
-            Button("Move to Trash", systemImage: "trash", role: .destructive) { trashing = .folder(folder.name) }.tint(.red)
+        FileMenuView(rows: FileMenus.folder(powers(of: folder), asks: asksHere)) { row in
+            switch row {
+            case .rename: newName = folder.name; naming = .folder(folder.name)
+            case .move: moving = .folder(folder.name)
+            case .shareWithPeople: sharing = .accounts(full)
+            case .shareLink: sharing = .link(full)
+            case .ask: router.push(.ask(folder: full))
+            case .lockFolder: locking = full
+            case .trash: trashing = .folder(folder.name)
+            default: break
+            }
         }
     }
 
-    @ViewBuilder
+    private func fileRows(_ item: Item) -> [FileMenuRow] {
+        FileMenus.file(item, me: session.config?.me, in: .browse, kept: Offline.shared.has(item.id))
+    }
+
     private func fileMenu(_ item: Item) -> some View {
-        // In a section of its own: at the top of the menu itself VoiceOver is told it's "selected"
-        Section { Button("Select", systemImage: "checkmark.circle") { select(item.id) } }
-        fileChanges(item)
+        FileMenuView(rows: fileRows(item)) { act($0, on: item) }
     }
 
-    /// What can be done to a file from its folder. VoiceOver has it among a row's actions too: there's no holding down to find.
-    @ViewBuilder private func fileChanges(_ item: Item) -> some View {
-        if session.may(.organize, at: [item.path]) {
-            Button("Rename…", systemImage: "pencil") { newName = item.name; naming = .file(item) }
-            Button("Move to…", systemImage: "folder") { moving = .file(item) }
-        }
-        if session.mayLink(to: item.path) {
-            Button("Share a link…", systemImage: "link") { sharing = .file(id: item.id, name: item.name) }
-        }
-        if session.may(.delete, at: [item.path]) {
-            Button("Move to Trash", systemImage: "trash", role: .destructive) { trashing = .file(item) }.tint(.red)
+    /// What can be done to a file from its folder, as VoiceOver has it among a row's actions: there's no holding down to find.
+    private func fileChanges(_ item: Item) -> some View {
+        FileMenuView(rows: fileRows(item).filter { $0 != .select }, isFlat: true) { act($0, on: item) }
+    }
+
+    private func act(_ row: FileMenuRow, on item: Item) {
+        switch row {
+        case .select: select(item.id)
+        case .shareLink: sharing = .file(id: item.id, name: item.name)
+        case .share: asking = FilesExtra.BulkAsk(what: .copies, files: [item])
+        case .addToAlbum: asking = FilesExtra.BulkAsk(what: .album, files: [item])
+        case .keepOffline: FilesExtra.BulkKeeper.shared.keep([item], with: session)
+        case .rename: newName = item.name; naming = .file(item)
+        case .move: moving = .file(item)
+        case .editDetails: editing = item
+        case .trash: trashing = .file(item)
+        default: break
         }
     }
 
@@ -1167,7 +1153,7 @@ private struct TrashQuestion: ViewModifier {
                                    titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) { Task { await trash(what) } }
         } message: {
-            Text("It stays in Nasby's Trash for a while, where it can be put back.")
+            Text(FilesExtra.trashNote(1))
         }
     }
 }

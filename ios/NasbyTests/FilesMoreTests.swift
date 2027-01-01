@@ -583,7 +583,12 @@ final class FilesMoreTests: XCTestCase {
 
     // ------------------------------------------------------------ what's offered of a folder in Browse
 
-    private let whole = ["Rename\u{2026}", "Move to\u{2026}", "Share with people\u{2026}", "Share a link\u{2026}", "Move to Trash"]
+    private let whole = ["Share a link\u{2026}", "Share with people\u{2026}", "Rename\u{2026}", "Move to\u{2026}", "Move to Trash"]
+
+    /// The groups that lines divide a menu into are menus of their own.
+    private func titles(_ elements: [UIMenuElement]) -> [String] {
+        elements.flatMap { ($0 as? UIMenu).map { titles($0.children) } ?? [$0.title] }
+    }
 
     /// What's in the menu of each folder that Browse lists there. One that has none isn't among them.
     private func menus(at path: String = "", for session: Session) async throws -> [[String]] {
@@ -606,7 +611,7 @@ final class FilesMoreTests: XCTestCase {
             typealias Open = @convention(c) (NSObject, Selector, CGPoint) -> Void
             unsafeBitCast(touch.method(for: open), to: Open.self)(touch, open, CGPoint(x: 5, y: 5))
             await until { tile.menu?.children.isEmpty == false }
-            all.append(tile.menu?.children.map(\.title) ?? [])
+            all.append(titles(tile.menu?.children ?? []))
             touch.dismissMenu()
             try await Task.sleep(for: .milliseconds(500))
         }
@@ -618,7 +623,7 @@ final class FilesMoreTests: XCTestCase {
     func testTheFolderAnAccountIsKeptToKeepsItsName() async throws {
         let on = #"["add", "organize", "delete", "share"]"#
         var there = try await menus(for: await kept(on))
-        XCTAssertEqual(there, [Array(whole.dropFirst())], "Kids alone has a menu, the others are the way down")
+        XCTAssertEqual(there, [whole.filter { $0 != "Rename\u{2026}" }], "Kids alone has a menu, the others are the way down")
         there = try await menus(at: "Kids", for: await signedIn(mira: Self.mira, on, lists: ["Homework"], locked: false))
         XCTAssertEqual(there, [whole])
     }
