@@ -582,16 +582,19 @@ def search(conn, q: str, limit: int = 60, kind: str = "", where: str = "", args:
 
 
 @router.get("/api/pictures/search")
-def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(60, ge=1, le=300), kind: str = Query("", pattern="^(|photos|videos)$")):
+def find(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(60, ge=1, le=300), kind: str = Query("", pattern="^(|photos|videos)$"),
+         rating: int = Query(0, ge=0, le=5), camera: str = "", lens: str = ""):
     if not config.PICTURE_SEARCH or not ready():
         return {"on": False, "items": []}
-    from .routes.common import _as_one, _endings, _taken_sql, build_where
+    from .routes.common import _as_one, _endings, _gear, _taken_sql, build_where, photo_filters
     with db.connect() as c:
+        wanted = photo_filters(c, rating, camera, lens)
         if ending := _endings(c, q.strip()):
             # ".zip" looks like nothing: asked for "a photo of .zip", the model gave whatever came nearest. So these are the
             # pictures and videos whose names end so, newest first, and for .zip there are none
-            w, p = build_where({"ending": ending, "kind": {"photos": "image", "videos": "video"}.get(kind, "image,video")})
+            w, p = build_where({"ending": ending, "kind": {"photos": "image", "videos": "video"}.get(kind, "image,video"), **wanted})
             return {"on": True, "items": marks.put(c, c.execute(f"""SELECT id, name, path, mtime, kind, ext, sensitive, 1.0::float8 AS score FROM items
                                                        WHERE true {w} ORDER BY {_taken_sql()} DESC NULLS LAST, id DESC LIMIT %s""", [*p, limit]).fetchall())}
         # A photo's clip, its RAW and its edit look like the photo, so all are found: one tile, as in the timeline
-        return {"on": True, "items": marks.put(c, _as_one(c, search(c, q, limit, kind)))}
+        gear, args = _gear(wanted, alias="i.")
+        return {"on": True, "items": marks.put(c, _as_one(c, search(c, q, limit, kind, "".join(" AND " + g for g in gear), args)))}

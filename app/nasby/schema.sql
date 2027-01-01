@@ -1003,6 +1003,30 @@ CREATE OR REPLACE FUNCTION photo_taken(meta jsonb, mtime timestamptz) RETURNS ti
 SELECT coalesce(public.camera_moment($1)::timestamp, $2 AT TIME ZONE 'UTC') $$;
 CREATE INDEX IF NOT EXISTS items_taken_idx ON items (photo_taken(meta, mtime) DESC NULLS LAST, id DESC) WHERE kind IN ('image', 'video');
 
+-- ---- which camera and lens a photo was taken with, and its stars: what Photos is filtered by (routes/common.py: GEAR) ----
+-- The document reader says "tiff:Make", and for the lens "Exif SubIFD:Lens Model" or what an editor wrote; RAW pictures and videos
+-- are read by Nasby itself, under "Make", "Model" and "Lens" (raw.py, formats.read_video). One name per camera, as the details
+-- show it: the maker before the model, unless the model begins with it. Cut short, as an index can't hold any length, and every
+-- comma with a space behind it, as a bare one parts two names where several are asked for (_csv). None of these may fail on any
+-- text a file holds, or the file couldn't be saved. To change what one answers, give its index a new name too.
+CREATE OR REPLACE FUNCTION gear_word(v text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT nullif(btrim(left(regexp_replace(regexp_replace($1, '[[:cntrl:][:space:]]+', ' ', 'g'), ' ?,[ ,]*', ', ', 'g'), 100), ' ,'), '') $$;
+CREATE OR REPLACE FUNCTION camera_name(meta jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT CASE WHEN x.make IS NULL OR x.model IS NULL OR starts_with(lower(x.model), rtrim(lower(split_part(x.make, ' ', 1)), ','))
+            THEN coalesce(x.model, x.make) ELSE rtrim(left(x.make || ' ' || x.model, 100), ' ,') END
+FROM (SELECT coalesce(public.gear_word($1->>'Make'), public.gear_word($1->>'tiff:Make'), public.gear_word($1->>'Exif IFD0:Make'), public.gear_word($1->>'exif:Make')) AS make,
+             coalesce(public.gear_word($1->>'Model'), public.gear_word($1->>'tiff:Model'), public.gear_word($1->>'Exif IFD0:Model'), public.gear_word($1->>'exif:Model')) AS model
+      OFFSET 0) x $$;
+CREATE OR REPLACE FUNCTION lens_name(meta jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT coalesce(public.gear_word($1->>'Lens'), public.gear_word($1->>'Exif SubIFD:Lens Model'), public.gear_word($1->>'Lens Model'),
+                public.gear_word($1->>'exifEX:LensModel'), public.gear_word($1->>'exif:LensModel'), public.gear_word($1->>'aux:Lens')) $$;
+-- 1 to 5, whether a number or text. "Rejected", -1, 0 and anything else are no stars
+CREATE OR REPLACE FUNCTION star_rating(meta jsonb) RETURNS int LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+SELECT substring($1->>'Rating' FROM '^\s*([1-5])(?:\.\d*)?\s*$')::int $$;
+CREATE INDEX IF NOT EXISTS items_camera_idx ON items (camera_name(meta)) WHERE kind IN ('image', 'video') AND camera_name(meta) IS NOT NULL;
+CREATE INDEX IF NOT EXISTS items_lens_idx ON items (lens_name(meta)) WHERE kind IN ('image', 'video') AND lens_name(meta) IS NOT NULL;
+CREATE INDEX IF NOT EXISTS items_rating_idx ON items (star_rating(meta)) WHERE kind IN ('image', 'video') AND star_rating(meta) IS NOT NULL;
+
 -- Of which photo a file is one, by its name: the path without its ending, of the photo that it's the clip, the RAW or the edit of. An
 -- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. What with
 -- that name does belong to the photo is told in one place (routes/common.py: _belong, and photo_name for a file not listed yet).

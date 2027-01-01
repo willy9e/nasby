@@ -82,7 +82,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/capture/page/[^/]+", _ALL),           # the paper just photographed, by a number nobody can guess
     ("GET", r"/api/docedit/(status|config/\d+)", _ALL),
     # looking at what works on files from everywhere
-    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|intake|addons|changes|photos|photos/timeline(/months)?|photos/nas(/months)?|pictures)", _FULL),
+    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|intake|addons|changes|photos|photos/timeline(/months)?|photos/nas(/months)?|photos/filters|pictures)", _FULL),
     ("GET", r"/api/(duplicates|duplicates/folders|similar|moves|suggestions|suggestions/groups|suggestions/history|rules|locked-pdfs|saved|review/views|storage/forecast)", _FULL),
     ("GET", r"/api/suggestions/\d+/rule", _FULL),
     ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),

@@ -411,6 +411,18 @@ export interface NasMonths {
   months: PhotoMonth[];
 }
 
+export interface GearCount {
+  name: string;
+  count: number;
+}
+
+/** What Photos can be filtered by (routes/photos.py). */
+export interface PhotoFilters {
+  ratings: Record<string, number>;
+  cameras: GearCount[];
+  lenses: GearCount[];
+}
+
 export interface PhotoSearch {
   enabled: boolean;
   results: Photo[];

@@ -155,7 +155,7 @@ def get_config(request: Request):
             "thumb_exts": thumbs.thumb_exts(), "archive_exts": archives.ARCHIVE_EXTS, "me": accounts.me(),
             # With the inbox off, where this account's phone adds instead: an app uploads into the folder named here
             "inbox": config.INBOX_FOLDER or accounts.phone_folder(), "inbox_off": not config.INBOX_FOLDER,
-            "alerts": notify.enabled(), "push": True, "photo_marks": True, "photo_details": True, "addons": addons.for_config(), **_ui(request)}
+            "alerts": notify.enabled(), "push": True, "photo_marks": True, "photo_details": True, "photo_filters": True, "addons": addons.for_config(), **_ui(request)}
 
 
 def _ui(request: Request):

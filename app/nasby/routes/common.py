@@ -169,6 +169,59 @@ def _dated(since: datetime | None, to: datetime | None) -> tuple[str, list[Any]]
             [day.replace(tzinfo=None).isoformat() for _, day in ends] + [day.isoformat() for _, day in ends])
 
 
+# What Photos is filtered by besides: stars (that many and up), camera and lens (schema.sql says what a file's are called)
+GEAR = {"rating": "star_rating({}meta) >= %s", "camera": "camera_name({}meta) = ANY(%s)", "lens": "lens_name({}meta) = ANY(%s)"}
+
+
+def _asked(k: str, v: Any) -> Any:
+    """What's asked of one of these: the stars as a number, or the names."""
+    if k != "rating":
+        return _csv(_no_nul(k, v), names=True)[:50]
+    if str(v) not in ("0", "1", "2", "3", "4", "5"):
+        raise HTTPException(400, "rating is a number of stars, 1 to 5")
+    return int(v)
+
+
+def _gear(f: dict[str, Any], skip: tuple[str, ...] = (), alias: str = "") -> tuple[list[str], list[Any]]:
+    """The conditions for these. With `_parts` (photo_filters) a photo is found by what one of its other files says, too."""
+    sql: list[str] = []
+    params: list[Any] = []
+    for k, cond in GEAR.items():
+        if k in skip or not f.get(k) or not (value := _asked(k, f[k])):
+            continue
+        cond = cond.format(alias)
+        params.append(value)
+        if through := f.get("_parts", {}).get(k):
+            cond = f"({cond} OR {alias}id = ANY(%s::bigint[]))"
+            params.append(through)
+        sql.append(cond)
+    return sql, params
+
+
+def photo_filters(c, rating: int, camera: str, lens: str) -> dict[str, Any]:
+    """These as build_where takes them for lists that show a photo once (Photos): with the photos that don't say it themselves
+    but have a file that does, among those this account may see: the RAW, the edit or the clip."""
+    from .. import memo, sensitive
+    f: dict[str, Any] = {k: v for k, v in (("rating", rating), ("camera", camera), ("lens", lens)) if v and _asked(k, v)}
+    if not f or not (of := _photo_map(c)):
+        return f
+    sc, sp = accounts.scope_sql()
+    hidden = sensitive.sql()
+    through = {}
+    for k, v in f.items():
+        (cond,), value = _gear({k: v})
+
+        def find(cond=cond, value=value) -> list[int]:
+            # All that match come from the index, without reading what each file says again: by id alone it took a second
+            matched = {r["id"] for r in c.execute(f"SELECT id FROM items WHERE {MEDIA} AND {cond}", value)}
+            parts = [i for i in matched if i in of and of[i] not in matched]          # those whose photo doesn't say it itself
+            if parts and (sc or hidden):
+                parts = [r["id"] for r in c.execute(f"SELECT id FROM items WHERE id = ANY(%s){sc}{hidden}", [parts, *sp])]
+            return sorted({of[i] for i in parts})
+        through[k] = memo.get(c, ("photo-filter", k, str(value), sc, tuple(map(str, sp)), hidden), find, stale=20, own=True)
+    return {**f, "_parts": through}
+
+
 def build_where(f, skip=()):
     """Filters -> (sql, params). `skip` leaves out one facet's own filter."""
     sql, params = [], []
@@ -214,6 +267,9 @@ def build_where(f, skip=()):
         params.append([int(x) for x in _csv(f["person"]) if x.isdecimal()])          # not isdigit(): to that a ² is a digit, and int() can't read it
     if f.get("sensitive") == "only":
         sql.append("sensitive")
+    gear, gp = _gear(f, skip)
+    sql += gear
+    params += gp
     if f.get("q") and f.get("_kw_filter"):
         sql.append("(tsv @@ websearch_to_tsquery('english', %s) OR meta_tsv @@ websearch_to_tsquery('english', %s) OR name ILIKE %s)")
         params += [f["q"], f["q"], _like_within(f["q"])]
@@ -482,11 +538,16 @@ def _parts(c, row) -> list[dict[str, Any]]:
     return [{"kind": kind, **{k: known[i][k] for k in ("id", "name", "size")}} for kind, i in has if i in known]
 
 
-def _every_part(c) -> list[int]:
-    """The ids of all files that are only a part of a photo: kept until files change, or for the few seconds that a page of
-    months is, as with a hundred thousand of them it takes most of a second."""
+def _photo_map(c) -> dict[int, int]:
+    """Every file that's only a part of a photo, with that photo's id: kept until files change, or for the few seconds that a
+    page of months is, as with a hundred thousand of them it takes most of a second."""
     from .. import memo
-    return memo.get(c, "photo-parts", lambda: [r["part"] for r in c.execute(f"SELECT DISTINCT part FROM ({_belong()}) b", ([], []))], stale=20, own=True)
+    return memo.get(c, "photo-of", lambda: _photo_of(c, "true"), stale=20, own=True)
+
+
+def _every_part(c) -> list[int]:
+    """The ids of all files that are only a part of a photo."""
+    return list(_photo_map(c))
 
 
 def _no_raw_beside(c) -> tuple[str, list[Any]]:
