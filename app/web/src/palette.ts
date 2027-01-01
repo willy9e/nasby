@@ -24,7 +24,7 @@ export const ACTIONS: [label: string, icon: string, run: () => unknown, when?: (
   ["Review decisions (undo)", "history", () => { S.rv = { ...S.rv, tab: "history" }; go("review"); }, () => mayOpen("review")],
   ["Clean up old files", "trash", () => go("cleanup"), () => mayOpen("cleanup")],
   ["Recycle bin: what's in it", "trash", () => go("recycle"), () => runsIt()],
-  ["Import from Google Takeout or iCloud", "download", () => go("import"), () => mayOpen("import")],
+  ["Import from Immich, Google or iCloud", "download", () => go("import"), () => mayOpen("import")],
   ["Apps: Docker containers", "box", () => go("apps"), () => mayOpen("apps")],
   ["Drives & folders", "drive", () => go("settings", {}, "drives"), () => runsIt()],
   ["What changed this week", "history", () => go("changes"), () => mayOpen("changes")],

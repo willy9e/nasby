@@ -342,6 +342,9 @@ export async function backupsReload() {
   drawPart("backups", WZ.backups); followOffsite(true);
 }
 
+/** Where a key is made in Immich: said here and on the Import page */
+export const IMMICH_KEY_HELP = "In Immich: profile icon → Account Settings → API Keys → New API Key.";
+
 export function svcStep(svc: string, ku: "immich_url", kp: "immich_public_url", kt: "immich_api_key", label: string, help: string, port: number) {
   const saved = V(kt).set;
   return `<p class="muted small">Optional. Shows your Immich photos on the Photos page.</p>
@@ -370,7 +373,8 @@ export const WZ: Record<string, () => string> = {
     : `<p class="small">The Remote access add-on sets up Tailscale, Cloudflare Tunnel or Pangolin for you.</p><a class="btn sm" href="#/addons">Add it</a>`,
   assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
     : `<p class="small">The Assistants add-on lets Claude, Ollama or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
-  immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", "In Immich: profile icon → Account Settings → API Keys → New API Key.", 2283),
+  immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", IMMICH_KEY_HELP, 2283)
+    + (parseHash().route === "settings" ? `<div class="row wrap" style="margin-top:14px"><span class="grow">Bring your Immich library into Nasby, with albums and favorites.</span><a class="btn sm" href="#/import/immich">Import from Immich</a></div>` : ""),
   organize: () => `<div class="field"><label>Categories (one per line)</label><textarea data-k="categories" data-list="lines" rows="8">${esc((V("categories") || []).join("\n"))}</textarea></div>
     <div class="field"><label>Only suggest moves when it's at least <b id="confv">${Math.round(V("suggest_min_confidence") * 100)}%</b> sure</label>
       <input type="range" min="0.5" max="0.98" step="0.01" data-k="suggest_min_confidence" data-num="1" value="${V("suggest_min_confidence")}" oninput="document.getElementById('confv').textContent=Math.round(this.value*100)+'%'"></div>

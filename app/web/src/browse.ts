@@ -54,7 +54,7 @@ function moreMenu(path: string) {
     ${path && mayOpen("ask") ? item("askHere", "ask", "Ask about this folder") : ""}
     ${share ? item("shareFolder", "link", "Share a link…") : ""}
     ${share && can("add", path) ? item("ulHere", "download", "Get files", ' title="Get files from someone: a link for adding files to this folder"') : ""}
-    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import a Google Takeout or iCloud export"') : ""}
+    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import from Immich, Google or iCloud"') : ""}
     ${optsButton("browse")}</span></details>`;
 }
 

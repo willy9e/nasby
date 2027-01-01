@@ -6,7 +6,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
-- Bring your library over from Immich: Nasby counts first what's there, what you have already and what won't come, and then copies each original into your own folders, checked against Immich's checksum, a Live Photo with its moving half and an edit beside its photo. Stop it and go on whenever you like, and run it again later for what's new. Immich is only read, never changed.
+- Bring your library over from Immich, on the Import page beside Google and iCloud or from Settings → Photos & media → Immich: Nasby counts first what's there, what you have already and what won't come, and then copies each original into your own folders, checked against Immich's checksum, a Live Photo with its moving half and an edit beside its photo. Stop it and go on whenever you like, and run it again later for what's new. Immich is only read, never changed.
 
 ## 0.53.0 - 2027-01-01
 
