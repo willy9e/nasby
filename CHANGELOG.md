@@ -5,6 +5,23 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.54.1 - 2027-01-01
+
+### Repaired
+- Privacy: a link made from the Photos page or an album to an edited photo opens the edit. It opened the original, with everything that had been cropped away. The iPhone, iPad and Mac apps get the same with a coming version.
+- Approving a photo's move in Review, or by an automation, takes all of its files along: its RAW, its Live Photo clip and its edit. They stayed behind, and one photo became several. Undo brings them all back.
+- A photo that's put back from the Trash keeps its RAW when another file has taken the RAW's name meanwhile.
+- Big files that one account only announced, and never sent, no longer stop everybody else's photo backup.
+- A RAW, a clip or an edit that arrives beside a photo marked sensitive is hidden at once, and not up to a minute later.
+- Undo in the photo viewer finds a photo that got another name when it was moved.
+- Choosing another filter while Photos is still updating no longer shows the numbers of the one before.
+
+### Changed
+- Changing or removing a photo's place says that the file itself keeps the camera's: that's what whoever you share it with gets.
+- A hard drive that's asleep is no longer woken every hour to ask how it's doing. Its last report is shown, with the date it was read; "Check now" still asks every drive.
+- Nasby leaves the disk alone when there's nothing new to read, rename, compare or add to Movies & books.
+- Searching for a common word is quicker, and so are the filters beside the results. Similar photos opens at once when no file has changed since your last visit.
+
 ## 0.54.0 - 2027-01-01
 
 ### New

@@ -340,7 +340,9 @@ export const actions = {
   shareSel: () => {
     const [id, more] = [...S.sel];
     if (id === undefined || more !== undefined) { toast("A link is for one file at a time. For several, add them to an album and share that."); return; }
-    shareDialog({ item_id: id, label: (S.results.find(r => r.id === id) ?? S.byId.get(id))?.name ?? "this file" });
+    // An album shows a photo with its edit, and so does the link. A list shows each file by itself
+    const it = S.results.find(r => r.id === id) ?? S.byId.get(id);
+    shareDialog({ item_id: it?.edit_id ?? id, label: it?.name ?? "this file" });
   },
   shareFolder: el => { const path = el.dataset.path ?? ""; shareDialog({ path, label: path.split("/").pop() || path }); },
   shMake: el => guard(async () => {

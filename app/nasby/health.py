@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, HTTPException
 
@@ -31,6 +31,18 @@ def _read(path):
         return None
 
 
+def _report(path) -> dict:
+    """One drive's report as it lies there. Of a drive that was asleep at the last look it's the one from before
+    (health.sh marks it <n>.asleep): `nasby_asleep` is then when it was read."""
+    d = json.loads(_read(path) or "{}")
+    if os.path.exists(path[:-5] + ".asleep"):
+        try:
+            d["nasby_asleep"] = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except OSError:
+            pass
+    return d
+
+
 def key_of(d) -> str:
     """A drive's lasting name in links: its serial number (the device name, /dev/sda, can change)."""
     serial = re.sub(r"[^A-Za-z0-9_-]", "", str(d.get("serial_number") or ""))
@@ -46,6 +58,8 @@ def drive(d):
            "key": key_of(d), "serial": serial[-4:] if serial else "", "size": (d.get("user_capacity") or {}).get("bytes"),
            "temp": (d.get("temperature") or {}).get("current"), "hours": (d.get("power_on_time") or {}).get("hours"),
            "status": "ok", "notes": []}
+    if d.get("nasby_asleep"):
+        out["asleep"] = d["nasby_asleep"]
     msgs = [m.get("string", "") for m in (d.get("smartctl") or {}).get("messages", []) if m.get("severity") == "error"]
     passed = (d.get("smart_status") or {}).get("passed")
     if passed is None:
@@ -127,7 +141,7 @@ def info():
     known = _usb()
     for p in sorted(glob.glob(os.path.join(smart, "[0-9]*.json")), key=lambda p: int(os.path.basename(p)[:-5])):
         try:
-            d = json.loads(_read(p) or "{}")
+            d = _report(p)
             drives.append({**drive(d), "usb": by_usb(d, known)})
         except (ValueError, TypeError, AttributeError):
             continue
@@ -183,7 +197,7 @@ def _find(key: str, folder: str = "") -> dict | None:
     paths = glob.glob(os.path.join(base, "[0-9]*.json")) if base else _files()
     for p in paths:
         try:
-            d = json.loads(_read(p) or "{}")
+            d = _report(p)
         except ValueError:
             continue
         if key_of(d) == key:
@@ -267,7 +281,7 @@ def get_drive(key: str):
     with db.connect() as c:
         out["history"] = c.execute("""SELECT day, temp, hours, reallocated, pending, uncorrectable, wear, written FROM drive_history
                                       WHERE key = %s ORDER BY day DESC LIMIT 365""", (key,)).fetchall()[::-1]
-    out["checked"] = (_read(os.path.join(STATE_DIR, "smart", "checked")) or "").strip() or None
+    out["checked"] = d.get("nasby_asleep") or (_read(os.path.join(STATE_DIR, "smart", "checked")) or "").strip() or None
     out["test_running"] = _testing(_asked_as(d.get("device") or {}))
     return out
 
@@ -345,10 +359,10 @@ def record(conn) -> int:
     n = 0
     for p in _files():
         try:
-            d = json.loads(_read(p) or "{}")
+            d = _report(p)
         except ValueError:
             continue
-        if (d.get("smart_status") or {}).get("passed") is None:
+        if (d.get("smart_status") or {}).get("passed") is None or d.get("nasby_asleep"):       # nothing was read today
             continue
         r = readings(d)
         conn.execute("""INSERT INTO drive_history (key, day, temp, hours, reallocated, pending, uncorrectable, wear, written)
