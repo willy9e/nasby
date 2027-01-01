@@ -13,6 +13,8 @@ final class BackupWholeTests: XCTestCase {
         struct Photo: Codable, Sendable, Equatable { var id: String, taken: String?, parts: [Part] }
         struct Question: Codable, Sendable { var folder: String, pattern: String, device: String, again: Bool, photos: [Photo] }
 
+        /// Where it is. Each test has one of its own: what an earlier one left running still asks now and then.
+        var address = URL(string: "http://nas.test:8484")!
         var isWhole = true
         var piece = 1000
         /// What it has, by the SHA-256.
@@ -30,6 +32,8 @@ final class BackupWholeTests: XCTestCase {
         var losesLastAnswer = false
         /// It takes longer over the last piece than it lets the iPhone wait.
         var checksSlowly = false
+        /// What it says to a piece that came isn't heard yet, while it's known already that others got lost.
+        var isUnheard = false
         /// The folder that photos were sent to has gone.
         var isGone = false
         /// It was renamed on the NAS's drive, and Nasby hasn't looked through its folders since: it lists what was there.
@@ -44,31 +48,36 @@ final class BackupWholeTests: XCTestCase {
 
     private final class Told: URLProtocol {
         static let nas = Locked(NAS())
-        private static let lock = NSLock()
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() {}
+        override func stopLoading() { say = nil }
 
         override func startLoading() {
             let body = sent()
-            let answer: (Int, String)? = Self.lock.withLock {
-                var nas = Self.nas.value
-                defer { Self.nas.value = nas }
-                return Self.answer(request, body, &nas)
-            }
+            let answer = Self.answer(request, body, &Self.nas.value)
             guard let answer, let url = request.url, let http = HTTPURLResponse(url: url, statusCode: answer.0, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else {
                 client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
                 return
             }
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(answer.1.utf8))
-            client?.urlProtocolDidFinishLoading(self)
+            say = { [self] in
+                client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(answer.1.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            sayIt()
+        }
+
+        private var say: (() -> Void)?
+        @objc private func sayIt() {
+            if request.httpMethod == "PUT", Self.nas.value.isUnheard { return perform(#selector(sayIt), with: nil, afterDelay: 0.02) }
+            say?()
+            say = nil
         }
 
         private static func answer(_ request: URLRequest, _ body: Data, _ nas: inout NAS) -> (Int, String)? {
             func text(_ what: [String: Any]) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: what)) ?? Data(), as: UTF8.self) }
-            guard let url = request.url, !nas.isAway else { return nil }
+            guard let url = request.url, url.host() == nas.address.host(), !nas.isAway else { return nil }
             let path = url.path, method = request.httpMethod ?? "GET"
             let folder = URLComponents(string: url.absoluteString)?.queryItems?.first { $0.name == "path" }?.value ?? ""
             switch (method, path) {
@@ -220,8 +229,8 @@ final class BackupWholeTests: XCTestCase {
         suite = "backup-" + nasID
         copies = FileManager.default.temporaryDirectory.appendingPathComponent(nasID, isDirectory: true)
         try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-        Told.nas.value = NAS()
-        defaults.set("http://nas.test:8484", forKey: Session.addressKey)
+        Told.nas.value = NAS(address: URL(string: "http://\(nasID.lowercased()).test:8484")!)
+        defaults.set(Told.nas.value.address.absoluteString, forKey: Session.addressKey)
     }
 
     override func tearDown() async throws {
@@ -259,6 +268,8 @@ final class BackupWholeTests: XCTestCase {
         await wait(backup, line) { $0 == .upToDate && Told.nas.value.questions.count > before }
     }
 
+    /// The copies of pieces that are on the iPhone.
+    private var pieces: [String] { left.filter { $0.contains("photo-") } }
     private var left: [String] { ((try? FileManager.default.subpathsOfDirectory(atPath: copies.path)) ?? []).sorted() }
     private var isAllThere: Bool {
         phone.photos.value.values.allSatisfy { $0.files.values.allSatisfy { data in Told.nas.value.has.contains(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()) } }
@@ -323,7 +334,9 @@ final class BackupWholeTests: XCTestCase {
         var backup: PhotoBackup? = start()
         await wait(backup!) { if case .away = $0 { true } else { false } }
         XCTAssertEqual(lines, [], "it's on no list before the NAS has all of it")
-        XCTAssertEqual(left.filter { $0.contains("photo-") }.count, 6, "what has arrived isn't kept here: \(left)")
+        // It's away as soon as one got lost, and may hear only then of some that came
+        await wait(backup!) { _ in pieces.count <= 6 }
+        XCTAssertEqual(pieces.count, 6, "what has arrived isn't kept here: \(left)")
         let first = Set(Told.nas.value.puts)
         XCTAssertEqual(first.count, 4)
         backup?.isOn = false
@@ -349,6 +362,42 @@ final class BackupWholeTests: XCTestCase {
         await wait(again) { $0 == .upToDate }
         XCTAssertEqual(Set(Told.nas.value.puts).intersection(second), [])
         XCTAssertTrue(isAllThere)
+    }
+
+    /// The NAS has some of it, and the app hears only that the rest got lost: first it's away, and then come the answers.
+    func testWhatArrivedGoesAlsoWhenThatIsHeardLate() async {
+        for isClosed in [false, true] {
+            phone.photos.value[isClosed ? "B/L0/001" : "A/L0/001"] = Fake(files: [.photo: Self.some(9500, isClosed ? 2 : 1)])
+            (Told.nas.value.isUnheard, Told.nas.value.takes, Told.nas.value.puts) = (true, 4, [])
+            var backup: PhotoBackup? = start()
+            await wait(backup!) { if case .away = $0 { true } else { false } }
+            XCTAssertEqual(pieces.count, 10, "nothing was heard yet of those that came")
+            let first = Set(Told.nas.value.puts)
+            if !isClosed {
+                Told.nas.value.isUnheard = false
+                await wait(backup!) { _ in pieces.count <= 6 }
+                XCTAssertEqual(pieces.count, 6, "what has arrived isn't kept here: \(left)")
+            }
+            // Closed before it heard: the next one asks the NAS, and goes by that
+            backup?.isOn = false
+            backup = nil
+            (Told.nas.value.isUnheard, Told.nas.value.isAway, Told.nas.value.takes, Told.nas.value.puts) = (false, false, .max, [])
+            let again = start()
+            await wait(again) { $0 == .upToDate }
+            XCTAssertEqual(Told.nas.value.puts.sorted(), Set((0..<10).map { "photo/\($0)" }).subtracting(first).sorted(), "none goes twice")
+            XCTAssertTrue(isAllThere)
+            XCTAssertEqual(left, [])
+            again.isOn = false
+        }
+    }
+
+    /// What the tests before this one left running still asks now and then. That isn't to change what this one's NAS has heard or says.
+    func testANASOfAnotherTestIsAnotherOne() async {
+        let setup = NasbyClient.configuration()
+        setup.protocolClasses = [Told.self]
+        let earlier = NasbyClient(base: URL(string: "http://earlier.test:8484")!, token: "one", session: URLSession(configuration: setup))
+        _ = try? await earlier.ask(.init(folder: "Photos/Phone", pattern: "", device: "", photos: []))
+        XCTAssertEqual(Told.nas.value.questions.count, 0)
     }
 
     /// The NAS was updated meanwhile, and wants them in another size.
@@ -611,7 +660,7 @@ final class BackupWholeTests: XCTestCase {
         backup.look()
         await wait(backup) { $0 == .gone }
         XCTAssertEqual(Told.nas.value.puts.count, 1)
-        let client = NasbyClient(base: URL(string: "http://nas.test:8484")!, token: "one", session: { let c = NasbyClient.configuration(); c.protocolClasses = [Told.self]; return URLSession(configuration: c) }())
+        let client = NasbyClient(base: Told.nas.value.address, token: "one", session: { let c = NasbyClient.configuration(); c.protocolClasses = [Told.self]; return URLSession(configuration: c) }())
         try await backup.compareAgain(on: client, months: [])
         await wait(backup) { _ in isAllThere && backup.status == .upToDate }
         let again = Told.nas.value.questions.map(\.again)
@@ -622,7 +671,7 @@ final class BackupWholeTests: XCTestCase {
     private var client: NasbyClient {
         let setup = NasbyClient.configuration()
         setup.protocolClasses = [Told.self]
-        return NasbyClient(base: URL(string: "http://nas.test:8484")!, token: "one", session: URLSession(configuration: setup))
+        return NasbyClient(base: Told.nas.value.address, token: "one", session: URLSession(configuration: setup))
     }
 
     /// Backed up, and then the folder is renamed on the NAS. Until Nasby has looked through its folders it still lists what was
@@ -699,7 +748,7 @@ final class BackupWholeTests: XCTestCase {
         await wait(backup) { $0 == .upToDate }
         let setup = NasbyClient.configuration()
         setup.protocolClasses = [Told.self]
-        try await backup.compareAgain(on: NasbyClient(base: URL(string: "http://nas.test:8484")!, token: "one", session: URLSession(configuration: setup)), months: [])
+        try await backup.compareAgain(on: NasbyClient(base: Told.nas.value.address, token: "one", session: URLSession(configuration: setup)), months: [])
         await wait(backup) { _ in lines == ["A/L0/001\t1\t-\t-"] && backup.status == .upToDate }
         XCTAssertEqual(Told.nas.value.questions.filter(\.again).count, 0, "the folder is there, and nobody has said to make it again")
         let before = Told.nas.value.questions.count
