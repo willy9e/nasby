@@ -11,8 +11,8 @@ from conftest import client, reset_db
 from test_photo_months import PW, _shot, _signin
 
 
-def _city(name, lat, lon, country="PT", admin="14", pop=1000, code="PPL", ascii_=""):
-    return "\t".join(["1", name, ascii_ or name, "", str(lat), str(lon), "P", code, country, "", admin, "", "", "", str(pop), "", "5", "Europe/Lisbon", "2026-01-01"])
+def _city(name, lat, lon, country="PT", admin="14", pop=1000, code="PPL", ascii_="", other=""):
+    return "\t".join(["1", name, ascii_ or name, other, str(lat), str(lon), "P", code, country, "", admin, "", "", "", str(pop), "", "5", "Europe/Lisbon", "2026-01-01"])
 
 
 CITIES = [
@@ -333,3 +333,33 @@ def test_a_place_taken_away_takes_its_stored_name(server, cl, on):
     assert cl.get(f"/api/items/{iid}").json()["place"] is None and _found(cl, "Lisbon") == []
     _run()
     assert _sql("SELECT count(*) AS n FROM photo_places")[0]["n"] == 0
+
+
+def test_a_numbered_district_is_its_city(server, cl):
+    """Their list has Paris's and Marseille's districts as towns of their own: a photo of the Louvre was taken in Paris."""
+    served, _ = server
+    served.update(_files([_city("Marseille", 43.2970, 5.3811, "FR", "93", 877215), _city("Marseille 08", 43.2500, 5.3900, "FR", "93", 82000),
+                          _city("Duck Run 02", 43.6000, 5.3900, "FR", "93", 900)]))
+    _on()
+    _run()
+    assert cl.get("/api/places/at?lat=43.2501&lon=5.3901").json()["name"] == "Marseille"
+    assert cl.get("/api/places/at?lat=43.6001&lon=5.3901").json()["name"] == "Duck Run 02"      # no city that it's a part of
+    assert [(t["name"], t["lat"]) for t in cl.get("/api/places/towns?q=marseille").json()["towns"]] == [("Marseille", 43.297)]
+
+
+def test_a_town_is_found_by_its_other_names(server, cl):
+    """Vienna is Wien to those who live there. Chosen and searched by either; a code or a village's other name finds nothing."""
+    served, _ = server
+    served.update(_files([_city("Vienna", 48.2085, 16.3721, "CH", "ZH", 1691468, other="VIE,Vienne,Wien"),
+                          _city("Wiener Neudorf", 48.0800, 16.3100, "CH", "ZH", 9000, other="Neudorf"), _city("Zürich", 47.3667, 8.5500, "CH", "ZH", 341730)]))
+    _at("Pics/v.jpg", 48.2086, 16.3722)
+    _at("Pics/z.jpg", 47.3667, 8.5500)
+    _on()
+    _run()
+    towns = lambda q: [t["name"] for t in cl.get(f"/api/places/towns?q={q}").json()["towns"]]
+    assert towns("wien") == ["Vienna", "Wiener Neudorf"]         # the one that's called just so
+    assert towns("wie") == ["Vienna", "Wiener Neudorf"]          # and a big one before a village
+    assert towns("vienn") == ["Vienna"]
+    assert towns("vie") == ["Vienna"] and towns("neud") == []
+    assert _found(cl, "Wien") == ["v.jpg"]
+    assert _found(cl, "VIE") == _found(cl, "Neudorf") == []

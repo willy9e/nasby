@@ -158,7 +158,7 @@ To bring it up to date by hand, run `git pull`, then the last two lines again. D
 - **Photo search and tags** (about 150 MB): "dog on the beach", and tags like beach, dog, food or snow on
   the clear ones. Tags are for photos in your folders; about one photo in five gets any.
 - **Faces**: photos grouped by person.
-- **Place names** (about 13 MB): a photo that carries a position gets its town and country ("Lisbon,
+- **Place names** (about 14 MB): a photo that carries a position gets its town and country ("Lisbon,
   Portugal"), and searching for the town, region or country finds it. Looked up on the NAS, in
   [GeoNames](https://www.geonames.org)' list of towns; no position is sent anywhere.
 
@@ -599,7 +599,7 @@ others for something without you having connected them. Like every website, they
 | The map | OpenStreetMap, by your browser. It sees which part of the world you look at and Nasby's address, such as `http://nas.local:8484`; no photos, names or pages. In the iPhone app it's Apple's map | When you open Map | Don't open it |
 | The list of add-ons | GitHub | When you open Add-ons | Don't open it |
 | Models for photo search, search by meaning and the AI | Hugging Face and Ollama | When you turn one on | |
-| Place names for photos (about 13 MB of towns, regions and countries). No position is sent: they're looked up on the NAS | GeoNames | Once, when you turn Place names on | Settings → AI → Smart features: leave it off, or turn it off |
+| Place names for photos (about 14 MB of towns, regions and countries). No position is sent: they're looked up on the NAS | GeoNames | Once, when you turn Place names on | Settings → AI → Smart features: leave it off, or turn it off |
 | Notifications in a browser you turned them on in | The browser's push service: Google, Mozilla, Apple or Microsoft. It learns that browser's push address, and the time and size of each message. The message itself is encrypted for the browser | When Nasby has an alert for you | Remove the browser with × under Settings → Notifications → Your devices |
 | Notifications on an iPhone or iPad you turned them on in | push.nasby.app, our relay, which passes them to Apple. It sees the phone's device token and the encrypted message, and writes nothing down (to stop floods it counts, in memory and briefly, the addresses and tokens it has just seen); Apple sees the token too. The message is encrypted for the app | When Nasby has an alert for you | Remove the phone with × under Settings → Notifications → Your devices |
 

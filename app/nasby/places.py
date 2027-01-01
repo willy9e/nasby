@@ -16,13 +16,14 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import threading
 import time
 import unicodedata
 import zipfile
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Collection, Iterable
 
 import requests
 from fastapi import APIRouter, HTTPException, Query
@@ -34,12 +35,14 @@ router = APIRouter()
 
 BASE = "https://download.geonames.org/export/dump/"
 FILES = ("cities500.zip", "admin1CodesASCII.txt", "countryInfo.txt")
-BYTES = 13_000_000           # about what the three files are, for the button and the percentage
+BYTES = 14_200_000           # about what the three files are, for the button and the percentage
 RETRY = 3600                 # a download that failed is tried again after this long
 FAR_KM = 50.0                # further than this from any town, a photo has no place
 EARTH_KM = 6371.0
 # What GeoNames lists as populated but no photo should be named after: parts of towns, and places that are no more
 NOT_TOWNS = {"PPLX", "PPLH", "PPLQ", "PPLW"}
+DISTRICT = re.compile(r"(.+?) \d\d(?: .+)?")      # "Paris 01 Louvre", "Marseille 08": listed as towns, and nobody calls them so
+KNOWN = 15_000               # towns of this size are also found by their other names: Wien, München, Cologne
 
 
 def folder() -> Path:
@@ -105,7 +108,7 @@ def build(zip_path: Path, admin_path: Path, countries_path: Path, dest: Path) ->
         region_at = {k: i for i, k in enumerate(regions)}
         codes = list(countries)
         country_at = {k: i for i, k in enumerate(codes)}
-        lat, lon, pop, reg, cty, names = [], [], [], [], [], []
+        lat, lon, pop, reg, cty, names, others = [], [], [], [], [], [], []
         with zipfile.ZipFile(zip_path) as z, z.open("cities500.txt") as raw:
             # Read to its end, which is where the zip's own checksum is looked at
             for p in _lines(io.TextIOWrapper(raw, encoding="utf-8", newline="")):
@@ -119,6 +122,8 @@ def build(zip_path: Path, admin_path: Path, countries_path: Path, dest: Path) ->
                 reg.append(region_at.get(f"{p[8]}.{p[10]}", -1))
                 cty.append(country_at.get(p[8], -1))
                 names.append(f"{p[1]}\t{p[2]}")
+                # (short ones in plain capitals are codes: VIE, MUC)
+                others.append({x for x in p[3].split(",") if x and not (len(x) <= 3 and x.isascii() and x.isupper())} if pop[-1] >= KNOWN else ())
         if not (names and regions and countries):
             raise Damaged()
     except (zipfile.BadZipFile, KeyError, IndexError, ValueError, EOFError, UnicodeError) as e:
@@ -127,9 +132,20 @@ def build(zip_path: Path, admin_path: Path, countries_path: Path, dest: Path) ->
     la, lo = np.radians(np.array(lat)[order]), np.radians(np.array(lon)[order])
     xyz = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], axis=1).astype(np.float32)
     names_b, names_at = _pack([names[i] for i in order])
-    # Each town under its name and its name without accents, in order: a start typed is then one stretch of the list
-    starts = sorted((fold(x).encode(), row) for row, i in enumerate(order) for x in set(names[i].split("\t")))
-    find_b, find_at = _pack([k for k, _ in starts])
+    # A district stands for its city: a photo there is named after it, and only the city can be chosen
+    city = {(names[i].split("\t")[0], reg[i], cty[i]): row for row, i in enumerate(order) if pop[i] >= 100_000}
+    stands = np.arange(len(names), dtype=np.int32)
+    for row, i in enumerate(order):
+        if m := DISTRICT.fullmatch(names[i].split("\t")[0]):
+            stands[row] = city.get((m[1], reg[i], cty[i]), row)
+    # Each town under its name, its name without accents and its other names, in order: a start typed is then one stretch of the list
+    starts = []
+    for row, i in enumerate(order):
+        if stands[row] == row:
+            own = {fold(x).encode() for x in names[i].split("\t")}
+            starts += [(k, row, False) for k in own] + [(k, row, True) for k in {fold(x).encode() for x in others[i]} - own if k]
+    starts.sort()
+    find_b, find_at = _pack([k for k, _, _ in starts])
     regions_b, regions_at = _pack(list(regions.values()))
     countries_b, countries_at = _pack([countries[c] for c in codes])
     tmp = dest.with_name(dest.name + ".part")
@@ -137,7 +153,8 @@ def build(zip_path: Path, admin_path: Path, countries_path: Path, dest: Path) ->
         with open(tmp, "wb") as f:
             np.savez(f, lat=np.array(lat, dtype=np.float32)[order], xyz=xyz, pop=np.array(pop, dtype=np.int32)[order],
                      region=np.array(reg, dtype=np.int32)[order], country=np.array(cty, dtype=np.int16)[order],
-                     find_b=find_b, find_at=find_at, find_row=np.array([row for _, row in starts], dtype=np.int32),
+                     find_b=find_b, find_at=find_at, find_row=np.array([row for _, row, _ in starts], dtype=np.int32),
+                     find_other=np.array([other for _, _, other in starts], dtype=bool), stands=stands,
                      names_b=names_b, names_at=names_at, regions_b=regions_b, regions_at=regions_at,
                      countries_b=countries_b, countries_at=countries_at)
             f.flush()
@@ -194,7 +211,7 @@ class Index:
         bigger = (pop >= 20 * max(int(pop[n]), 1)) & (km <= np.minimum(20.0, np.sqrt(pop) / 100))
         if bigger.any():
             n = int(np.flatnonzero(bigger)[pop[bigger].argmax()])
-        return self.town(int(lo) + n)
+        return self.town(int(self.a["stands"][int(lo) + n]))
 
     def town(self, i: int) -> dict[str, Any]:
         town, town_ascii = self._text("names", i).split("\t")
@@ -205,19 +222,32 @@ class Index:
                 "country": self._text("countries", c) if c >= 0 else None,
                 "lat": round(float(self.a["lat"][i]), 5), "lon": round(math.degrees(math.atan2(y, x)), 5)}
 
-    def starting(self, typed: str, most: int = 8) -> list[dict[str, Any]]:
-        """The towns whose name starts so, the biggest first."""
-        import numpy as np
-        start = fold(typed).encode()
-        if not start:
-            return []
+    def _under(self, start: bytes, end: bytes) -> slice:
+        """Where the names from `start` up to `end` stand in the list."""
         at, blob = self.a["find_at"], self.a["find_b"]
         name = lambda i: blob[at[i]:at[i + 1]].tobytes()
         every = range(len(at) - 1)
         lo = bisect.bisect_left(every, start, key=name)
-        hi = bisect.bisect_left(every, start + b"\xff", lo, key=name)            # a byte that no text has
-        rows = np.unique(self.a["find_row"][lo:hi])
-        return [self.town(int(i)) for i in rows[np.argsort(-self.a["pop"][rows], kind="stable")][:most]]
+        return slice(lo, bisect.bisect_left(every, end, lo, key=name))
+
+    def starting(self, typed: str, most: int = 8) -> list[dict[str, Any]]:
+        """The towns whose name starts so, the biggest first. One whose whole name it is counts for twenty ("wien": Vienna, not
+        Wiener Neustadt), one that only has an other name like it for a hundredth ("lis": Lisbon, not Alexandria)."""
+        import numpy as np
+        start = fold(typed).encode()
+        if not start:
+            return []
+        found = self._under(start, start + b"\xff")                              # (a byte that no text has)
+        rows, whole = self.a["find_row"][found], np.diff(self.a["find_at"])[found] == len(start)
+        size = self.a["pop"][rows] * np.where(whole, 20, np.where(self.a["find_other"][found], 0.01, 1))
+        best = rows[np.argsort(-size, kind="stable")]
+        return [self.town(int(i)) for i in dict.fromkeys(best.tolist())][:most]
+
+    def otherwise(self, name: str) -> list[dict[str, Any]]:
+        """The towns that have this as an other name: Vienna for "Wien"."""
+        k = fold(name).encode()
+        found = self._under(k, k + b"\0")
+        return [self.town(int(i)) for i in self.a["find_row"][found][self.a["find_other"][found]]]
 
 
 def key(text: str) -> str:
@@ -368,12 +398,15 @@ def name_batch(conn, n: int = 2000) -> int:
 
 
 # ---------------------------------------------------------------- what search and the lists ask
-def taken_in(names: Iterable[str]) -> list[int]:
+def taken_in(names: Collection[str]) -> list[int]:
     """The files taken in a place of one of these names. Read first and handed to the search as a list: asked inside it,
     Postgres went through the list anew for every file, seven seconds for a country with 50,000 photos."""
     wanted = [k for k in map(key, names) if k]
     if not wanted:
         return []
+    index = _loaded() if config.PLACE_NAMES else None
+    if index:
+        wanted += [key(_value(t)) for n in names for t in index.otherwise(n)]
     with db.connect() as c:
         return [r["item_id"] for r in c.execute(
             f"SELECT p.item_id FROM photo_places p JOIN items g ON {SAME.format(i='g')} WHERE p.keys && %s::text[]", (wanted,))]
