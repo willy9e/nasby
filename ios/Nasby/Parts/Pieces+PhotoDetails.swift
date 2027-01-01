@@ -476,7 +476,8 @@ private struct PlaceSheet: View {
             }
             chips
             map
-            VStack(alignment: .leading, spacing: 0) {
+            // Words alone, each taking taps 12 points above and below: any closer, and the lower one takes the upper one's
+            VStack(alignment: .leading, spacing: 24) {
                 if one == nil || (!byHand && facts?.spot != nil) {
                     TextButton("Remove the place") { run(PhotoChange(place: PhotoChange.Place.none)) }
                         .accessibilityIdentifier("editNone")

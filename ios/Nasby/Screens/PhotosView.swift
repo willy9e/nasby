@@ -524,7 +524,8 @@ struct PhotosView: View {
     }
 
     @ViewBuilder private func under(_ count: Int?, _ filtered: String) -> some View {
-        let parts = [count?.formatted(), filtered.isEmpty ? nil : filtered].compactMap { $0 }
+        // Beside a folded Duo's clock there's room for one of them: the sheet says how many there are
+        let parts = [Space.shared.isTight && !filtered.isEmpty ? nil : count?.formatted(), filtered.isEmpty ? nil : filtered].compactMap { $0 }
         if !parts.isEmpty {
             Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(filtered.isEmpty ? Theme.muted : Theme.shared.accent).monospacedDigit()
         }
