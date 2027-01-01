@@ -131,9 +131,9 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(shares|upload-links)", _SHARE),
     # putting things in order
     ("POST", r"/api/suggestions/(\d+/(approve|reject|undo)|bulk|undo)", _ORG),
-    ("POST", r"/api/(saved|music/playlists(/\d+/add)?|locked-pdfs/skip|people/\d+/merge|faces/\d+|immich/asset/[^/]+/sensitive)", _ORG),
+    ("POST", r"/api/(saved|music/playlists(/\d+/add)?|locked-pdfs/skip|people/\d+/merge|faces/\d+|items/\d+/faces|immich/asset/[^/]+/sensitive)", _ORG),
     ("PUT", r"/api/(saved/\d+/watch|music/playlists/\d+|review/views|people/\d+)", _ORG),
-    ("DELETE", r"/api/(saved|music/playlists)/\d+", _ORG),
+    ("DELETE", r"/api/(saved|music/playlists|faces)/\d+", _ORG),
     ("POST", r"/api/(duplicates/resolve|duplicates/folders/resolve|similar/keep)", _ORG_DEL),
     # whoever runs Nasby
     ("GET", r"/api/(settings|activity|backups|database|diagnostics|drives(/[^/]+)?|import|integrity|connections|cleanup|storage(/details)?|tasks(/now)?|updates|versions)", _ADMIN),

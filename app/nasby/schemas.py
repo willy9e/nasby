@@ -1204,6 +1204,7 @@ class PersonCard(TypedDict):
     hidden: bool
     photos: int
     cover: int | None                   # a face id (/api/faces/<id>/thumb)
+    birthday: str | None                # "2019-05-04"
 
 
 class People(TypedDict):
@@ -1235,6 +1236,7 @@ class PersonInfo(TypedDict):
     id: int
     name: str | None
     hidden: bool
+    birthday: str | None
 
 
 class PersonPage(TypedDict):
@@ -1248,6 +1250,19 @@ class FaceInPhoto(TypedDict):
     box: list[float]
     person_id: int | None
     name: str | None
+    birthday: str | None
+    by_hand: bool                       # marked by somebody: it can be removed (DELETE /api/faces/<id>)
+
+
+class MarkedPerson(TypedDict):
+    id: int
+    name: str | None                    # None: picked by number, and nobody has named them
+
+
+class MarkedFace(TypedDict):
+    ok: bool
+    face: int
+    person: MarkedPerson
 
 
 # ---------------------------------------------------------------- albums and sharing (albums.py)
@@ -2215,6 +2230,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/people"): People,
     ("GET", "/api/people/{pid}"): PersonPage,
     ("GET", "/api/items/{item_id}/faces"): list[FaceInPhoto],
+    ("POST", "/api/items/{item_id}/faces"): MarkedFace,
     ("GET", "/api/albums"): list[AlbumCard],
     ("GET", "/api/albums/{aid}"): AlbumPage,
     ("GET", "/api/shared"): SharedPage,

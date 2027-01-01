@@ -1232,6 +1232,7 @@ export interface PersonCard {
   hidden: boolean;
   photos: number;
   cover: number | null;
+  birthday: string | null;
 }
 
 export interface People {
@@ -1263,6 +1264,7 @@ export interface PersonInfo {
   id: number;
   name: string | null;
   hidden: boolean;
+  birthday: string | null;
 }
 
 export interface PersonPage {
@@ -1276,6 +1278,19 @@ export interface FaceInPhoto {
   box: number[];
   person_id: number | null;
   name: string | null;
+  birthday: string | null;
+  by_hand: boolean;
+}
+
+export interface MarkedPerson {
+  id: number;
+  name: string | null;
+}
+
+export interface MarkedFace {
+  ok: boolean;
+  face: number;
+  person: MarkedPerson;
 }
 
 export interface AlbumCard {
