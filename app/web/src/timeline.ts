@@ -182,7 +182,8 @@ export async function showTimeline(o: TimelineOpts) {
     let a = 0, z = b.rows.length;
     while (a < z) { const m = (a + z) >> 1; if (b.rows[m]!.y + b.rows[m]!.h < lo) a = m + 1; else z = m; }
     for (let i = a; i < b.rows.length && b.rows[i]!.y <= hi; i++) {
-      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => `${s.key}${s.favorite ? "f" : ""}${s.archived ? "a" : ""}`).join(",")}:${picking}`;
+      // (everything a tile shows: a date or place that was put right is a new row. Whether the first one says its day goes by the one before)
+      const r = b.rows[i]!, sig = `${r.from}:${r.widths.map(w => w.toFixed(1)).join(",")}:${b.items.slice(r.from, r.to).map(s => `${s.key}${s.favorite ? "f" : ""}${s.archived ? "a" : ""}${s.taken ?? ""}${s.place ?? ""}`).join(",")}:${b.items[r.from - 1]?.taken ?? ""}:${picking}`;
       let el = b.drawn.get(sig);
       if (!el) {
         el = document.createElement("div"); el.className = "tlr";

@@ -2,12 +2,13 @@
 reads and wherever the file goes, and the file itself isn't touched."""
 import json
 import os
+import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import pytest
-from conftest import client, reset_db
+from conftest import ROOT, client, reset_db
 from test_one_photo import ALL, _photo, _put, _rows
 from test_photo_marks import _line, _people
 from test_photo_months import _agree, _months, _shot, _signin
@@ -353,3 +354,11 @@ def test_the_database_is_changed_once_and_stays_as_it_is(cl):
     # What the version before writes, which doesn't name the column
     _rows("INSERT INTO items (path, name, ext) VALUES ('Pics/new.jpg', 'new.jpg', '.jpg')")
     assert _rows("SELECT photo_set FROM items WHERE name = 'new.jpg'")[0]["photo_set"] is None
+
+
+def test_a_photo_in_the_timeline_says_its_new_day_and_place():
+    """A row of the timeline is kept while nothing it shows has changed. It didn't look at the date and place, so a photo that was moved
+    to another day of the same month, or to another town, went on saying the old one until the page was loaded again."""
+    with open(os.path.join(ROOT, "app", "web", "src", "timeline.ts"), encoding="utf-8") as f:
+        kept = re.search(r"const r = b\.rows\[i\]!, sig = (.+);", f.read())[1]
+    assert [x for x in ("s.taken", "s.place", "s.favorite", "s.archived", "b.items[r.from - 1]?.taken") if x not in kept] == []
