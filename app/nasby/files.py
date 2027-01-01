@@ -1188,19 +1188,22 @@ def _was_in(c, rel: str) -> str:
     return (organize.safe_rel(m["from_path"] + rel[len(m["to_path"]):], exact=True) if m else None) or rel[len(TRASH) + 1:]
 
 
-def _back_to(c, rel: str) -> str:
+def _back_to(c, rel: str, parts: list[str] | None = None) -> str:
     """Where something is put back: where it was. But an account's private folder can be there again by then, and so can the one
     they're all in, since Nasby makes them at each start. Beside that it would be nobody's, or open to everybody. So a folder
     goes into the new one: the account has all of its own there, and what's everybody's is where only the owner sees it.
     And the half of a Live Photo doesn't go beside somebody else's photo that has their name by now, it goes with its other
-    half (livephoto)."""
+    half (livephoto). `parts` are where the other files were that come back with it: their names have to be free under
+    the photo's number too."""
     was = _was_in(c, rel)
     if os.path.isdir(os.path.join(_root(), rel)) and os.path.isdir(os.path.join(_root(), was)):
         if accounts.whose_home(c, was):
             return posixpath.join(was, posixpath.basename(was))
         if accounts.has_homes(c) and accounts._in(config.HOMES_FOLDER, [was]):
             return posixpath.join(config.HOMES_FOLDER, posixpath.basename(was))
-    return livephoto.place(rel, was) if livephoto.is_half(was) and os.path.isfile(os.path.join(_root(), rel)) else was
+    edit = photo_name(was)[1]
+    along = [(photo_name(p)[1] != edit, posixpath.splitext(p)[1]) for p in parts or []]
+    return livephoto.place(rel, was, along) if (along or livephoto.is_half(was)) and os.path.isfile(os.path.join(_root(), rel)) else was
 
 
 def _beside(was: str, now: str, part: str) -> str:
@@ -1316,7 +1319,8 @@ def restore(request: Request, body: dict = Body(...)):
                     # Where it was is asked in its turn, and again after a wait, as is whether it's still in there: what went
                     # first may have been this very thing, put back, and something else at its place in here by now
                     was = _was_in(c, rel)
-                    now = organize.move(c, rel, partial(_beside, *landed[its[p][0]], its[p][1]) if p in its and its[p][0] in landed else partial(_back_to, c, rel),
+                    now = organize.move(c, rel, partial(_beside, *landed[its[p][0]], its[p][1]) if p in its and its[p][0] in landed
+                                        else partial(_back_to, c, rel, [part for photo, part in its.values() if photo == p]),
                                         "restored", check=partial(_goes_back, c, rel))
                     landed[p] = was, now
                     every.append(now)

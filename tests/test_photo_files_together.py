@@ -116,3 +116,16 @@ def test_an_account_takes_along_only_what_it_may_see(cl):
     r = _signin("Kit").post(f"/api/suggestions/{sid}/approve", json={})
     assert r.status_code == 200 and "DNG" not in r.text, r.text
     assert _there("Other") == ["IMG_0001.HEIC", "IMG_0001.MOV"] and _there("Pics") == ["IMG_0001.DNG"]
+
+
+# ---------------------------------------------------------------- out of the Trash
+def test_put_back_keeps_the_raw_with_its_photo_when_the_raws_name_is_taken(cl):
+    got = _photo(names=("IMG_0001.HEIC", "IMG_0001.DNG"))
+    main = got["IMG_0001.HEIC"]
+    assert cl.post("/api/fs/trash", json={"item_ids": [main]}).json()["trashed"] == 1
+    _put("Pics/IMG_0001.DNG", "2020-01-01T00:00:00")         # another camera's, arrived meanwhile
+    trash = cl.get("/api/trash").json()["items"]
+    r = cl.post("/api/trash/restore", json={"paths": [e["path"] for e in trash if e["from"].endswith("HEIC")]})
+    assert r.status_code == 200, r.text
+    assert _there("Pics") == ["IMG_0001 (2).DNG", "IMG_0001 (2).HEIC", "IMG_0001.DNG"]
+    assert [p["id"] for p in cl.get(f"/api/items/{main}").json()["parts"]] == [got["IMG_0001.DNG"]]
