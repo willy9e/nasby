@@ -90,11 +90,18 @@ struct ImmichForm: Equatable {
         return Self.asks(connection, address: address, key: key, who: who, into: into)
     }
 
+    /// What "Copy them to Nasby" sends: nothing, but the folders the person said are theirs.
+    static func starting(_ counts: ImmichImport.Counts?, mine: Set<String>) -> [String: J] {
+        let folders = (counts?.unsure ?? []).map(\.folder).filter(mine.contains)
+        return folders.isEmpty ? [:] : ["mine": .strings(folders)]
+    }
+
     /// What's sent to count or to start. The key only when it was just typed.
     static func asks(_ connection: ImmichImportView.Connection, address: String, key: String, who: String, into: String) -> [String: J] {
         var out: [String: J] = ["who": .s(who), "into": .s(into.trimmingCharacters(in: .whitespaces))]
         switch connection {
-        case .kept(let url), .settings(let url): out["url"] = .s(url)
+        case .kept(let url): out["url"] = .s(url)
+        case .settings: out["connected"] = .b(true)        // the NAS takes address and key from its Settings
         case .typed:
             out["url"] = .s(address.trimmingCharacters(in: .whitespaces))
             out["key"] = .s(key.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -119,6 +126,9 @@ struct ImmichImportView: View {
     /// Pause or Stop was tapped, and the NAS hasn't got to it yet.
     @State private var stopping = false
     @State private var problem: String?
+    @State private var asksToForget = false
+    /// The folders the person said are theirs, of those that look like Immich's own.
+    @State private var mine: Set<String> = []
     @FocusState private var typing: Field?
 
     private enum Field { case address, key, into }
@@ -152,6 +162,7 @@ struct ImmichImportView: View {
         .keepsCurrent(every: 2, while: status?.isAtWork == true || now.busy, load)
         .onChange(of: status?.state) {
             showsForm = false
+            mine = []                   // another count is asked about afresh
             if status?.isAtWork != true { stopping = false }
         }
         .problem($problem)
@@ -187,7 +198,8 @@ struct ImmichImportView: View {
         // Refused for what it is, not for a permission it lacks: that key is no use
         let refused = status.map { $0.reason == "refused" && $0.missing.isEmpty } == true
         if let status, status.keyKept, status.who == who, !status.url.isEmpty, !refused { return .kept(status.url) }
-        if let connected, !connected.isEmpty, !(refused && status?.url == connected) { return .settings(connected) }
+        // The key in Settings is the owner's own: somebody else's photos need their own
+        if who == "owner", let connected, !connected.isEmpty, !(refused && status?.url == connected) { return .settings(connected) }
         return .typed
     }
 
@@ -220,11 +232,33 @@ struct ImmichImportView: View {
         return counts.new > 0 && short > 0 ? short : nil
     }
 
+    /// What's still to copy once the folders in `mine` are left where they are.
+    nonisolated static func toCopy(_ counts: ImmichImport.Counts, mine: Set<String>) -> ImmichImport.Counts {
+        var out = counts
+        for one in counts.unsure where mine.contains(one.folder) {
+            out.new = max(0, out.new - one.n)
+            out.need = max(0, out.need - one.bytes)
+        }
+        return out
+    }
+
     /// The words on the button that copies. None where there's no room, or nothing at all to do.
-    nonisolated static func copying(_ counts: ImmichImport.Counts) -> String? {
-        if short(counts) != nil { return nil }
-        if counts.new > 0 { return "Copy them to Nasby" }
+    nonisolated static func copying(_ counts: ImmichImport.Counts, mine: Set<String> = []) -> String? {
+        let left = toCopy(counts, mine: mine)
+        if short(left) != nil { return nil }
+        if left.new > 0 { return "Copy them to Nasby" }
+        if counts.unsure.contains(where: { mine.contains($0.folder) }) { return "Bring over the rest" }
         return counts.here > 0 ? "Add their albums and favorites" : nil
+    }
+
+    nonisolated static func looksImmichs(_ one: ImmichImport.Unsure) -> (label: String, note: String, mine: String) {
+        one.n == 1 ? ("1 photo in \(one.folder) looks like Immich's own file", "It's copied, in case it goes when Immich does.", "It's mine, don't copy it again")
+            : ("\(one.n.formatted()) photos in \(one.folder) look like Immich's own files", "They're copied, in case they go when Immich does.", "They're mine, don't copy them again")
+    }
+
+    /// Over one that stopped or a count that failed. A key that lacks something it can be given isn't a refused one.
+    nonisolated static func title(of status: ImmichImport.Status) -> String {
+        status.missing.contains(where: \.needed) ? "The key isn't allowed everything" : title(stopped: status.reason)
     }
 
     nonisolated static func title(stopped reason: String?) -> String {
@@ -246,11 +280,22 @@ struct ImmichImportView: View {
     /// How far a stopped one got. Nil where it never got to counting what was to come.
     nonisolated static func here(_ status: ImmichImport.Status) -> String? {
         guard status.total > 0 else { return nil }
-        return "\((status.copied + status.found).formatted()) of \(status.total.formatted()) are here and checked. Nothing is lost, and Nasby goes on where it stopped."
+        let earlier = before(status)
+        return "\((earlier + status.copied + status.found).formatted()) of \((earlier + status.total).formatted()) are here and checked. Nothing is lost, and Nasby goes on where it stopped."
+    }
+
+    /// What came in the runs before this one and is still here: `done` and `total` are only about this run.
+    nonisolated static func before(_ status: ImmichImport.Status) -> Int { max(0, (status.counts?.came ?? 0) - (status.counts?.gone ?? 0)) }
+
+    /// How far a running one is, all runs together. Nil while there's no number to stand by: the list is being
+    /// read, or it waits for Immich or the drive after a restart.
+    nonisolated static func far(_ status: ImmichImport.Status) -> (done: Int, total: Int)? {
+        guard status.total > 0, !status.message.hasPrefix("Waiting to go on") else { return nil }
+        return (before(status) + status.done, before(status) + status.total)
     }
 
     nonisolated static func notCome(_ all: Int, listed: Int) -> String {
-        "\(all.formatted()) didn't come over" + (all > listed && listed > 0 ? " (the first \(listed.formatted()) are listed)" : "")
+        "\(all.formatted()) didn't come over, or not all of it" + (all > listed && listed > 0 ? " (the first \(listed.formatted()) are listed)" : "")
     }
 
     /// About the names of the people in the photos, which are laid once Nasby has found the faces itself.
@@ -263,6 +308,12 @@ struct ImmichImportView: View {
     nonisolated static let keep = "Keep Immich until you've looked through your photos here and have a backup of them."
     nonisolated static let taken = "Another import is running, from Immich or from Google or iCloud. This one can start when it's done."
     nonisolated static let keyHelp = "In Immich: profile icon → Account Settings → API Keys → New API Key. Each person in Immich has a key of their own."
+
+    nonisolated static func question(forgetting status: ImmichImport.Status) -> String {
+        status.state == "done" || status.state == "counted"
+            ? "Forget the key? What came stays. For another count or import you enter it again."
+            : "Forget the key? What came stays. The list of what hasn't come goes too, and this import can't go on without the key."
+    }
 
     // MARK: - Connect
 
@@ -309,7 +360,7 @@ struct ImmichImportView: View {
             ImmichPair {
                 if now.accounts.count > 1 {
                     labelled("Whose photos are they?") {
-                        Upkeep.Choice(name: "Whose photos are they?", value: Binding(get: { who }, set: { form.picked = $0 }),
+                        Upkeep.Choice(name: "Whose photos are they?", value: Binding(get: { who }, set: { pick($0) }),
                                       options: now.accounts.map { ($0.who, name($0)) })
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("immichWho")
@@ -332,6 +383,12 @@ struct ImmichImportView: View {
                 .disabled(!ready)
                 .accessibilityIdentifier("immichCount")
         }
+    }
+
+    /// Somebody else's key is on the same Immich as a rule: its address stands ready.
+    private func pick(_ account: String) {
+        form.picked = account
+        if account != "owner", form.address.isEmpty { form.address = status?.url ?? now.connected ?? "" }
     }
 
     private func name(_ account: ImmichImport.Account) -> String {
@@ -367,7 +424,7 @@ struct ImmichImportView: View {
 
     /// A count that failed: what the NAS says about why.
     private func failure(_ status: ImmichImport.Status) -> some View {
-        TitledCard(title: Self.title(stopped: status.reason), warn: true) {
+        TitledCard(title: Self.title(of: status), warn: true) {
             words(status.message)
             missing(status)
             forget(status)
@@ -395,11 +452,11 @@ struct ImmichImportView: View {
         TitledCard(title: "Copying from Immich") {
             // Before the copying itself, and between its parts, the NAS says what it's at
             let says = !status.message.isEmpty && !status.message.hasPrefix("Copying from Immich")
-            if says, status.total > 0 { words(status.message) }
-            if status.total > 0 {
-                Meter(share: Double(status.done) / Double(status.total), warns: false)
+            if let far = Self.far(status) {
+                if says { words(status.message) }
+                Meter(share: Double(far.done) / Double(far.total), warns: false)
                 ImmichPair(least: 0) {
-                    Text("\(status.done.formatted()) of \(status.total.formatted())").font(.subheadline).foregroundStyle(Theme.ink)
+                    Text("\(far.done.formatted()) of \(far.total.formatted())").font(.subheadline).foregroundStyle(Theme.ink)
                 } second: {
                     if let need = status.counts?.need, need > 0 {
                         Text("\(Words.size(status.bytes) ?? "") of \(Words.size(need) ?? "")").font(.subheadline).foregroundStyle(Theme.muted)
@@ -414,8 +471,8 @@ struct ImmichImportView: View {
                 }
             }
             forWhom(status)
-            Insight.Note("You can leave this page. Each file is checked against Immich before it counts. If Nasby restarts, you can go on from here.")
-            if stopping { Insight.Note("Pausing. It finishes the file it's on first.") }
+            Insight.Note("You can leave this page. Each file is checked against Immich before it counts. After a restart, Nasby goes on from here.")
+            if stopping { Insight.Note("Pausing.") }
         }
         .overlay(alignment: .topTrailing) {
             Button("Pause") { stop() }
@@ -433,11 +490,11 @@ struct ImmichImportView: View {
     }
 
     private func stopped(_ status: ImmichImport.Status) -> some View {
-        TitledCard(title: Self.title(stopped: status.reason), warn: status.reason != "you") {
+        TitledCard(title: Self.title(of: status), warn: status.reason != "you") {
             if !status.message.isEmpty { words(status.message) }
             if let here = Self.here(status) {
                 Insight.Note(here)
-                Meter(share: Double(status.done) / Double(status.total), warns: false)
+                Meter(share: Double(Self.before(status) + status.copied + status.found) / Double(Self.before(status) + status.total), warns: false)
             }
             forWhom(status)
             if status.reason == "full", let counts = status.counts, let short = Self.short(counts) { words("\(Words.size(short) ?? "") short.") }
@@ -462,12 +519,13 @@ struct ImmichImportView: View {
         TitledCard(title: "This would come over") {
             Insight.Note("Nothing has been copied yet.")
             if let counts = status.counts {
+                let left = Self.toCopy(counts, mine: mine)
                 figures([(counts.photos.formatted(), counts.photos == 1 ? "photo" : "photos"),
                          (counts.videos.formatted(), counts.videos == 1 ? "video" : "videos"),
-                         (Words.size(counts.need) ?? "", "to copy")])
+                         (Words.size(left.need) ?? "", "to copy")])
                 facts(Self.facts(counts, facesOff: status.facesOff))
-                if let short = Self.short(counts) {
-                    words("Not enough room: \(Words.size(short) ?? "") short. It needs \(Words.size(counts.need) ?? "") and the NAS has \(Words.size(counts.free) ?? "") free, of which 1 GB is to stay so.")
+                if let short = Self.short(left) {
+                    words("Not enough room: \(Words.size(short) ?? "") short. It needs \(Words.size(left.need) ?? "") and the NAS has \(Words.size(counts.free) ?? "") free, of which 1 GB is to stay so.")
                         .accessibilityIdentifier("immichShort")
                 } else if counts.new == 0 {
                     words("Nothing new: everything in Immich is already on this NAS.")
@@ -479,7 +537,7 @@ struct ImmichImportView: View {
             missing(status)
             leftOut(status)
             Flow(spacing: 10, lineSpacing: 10) {
-                if let title = status.counts.flatMap(Self.copying) {
+                if let title = status.counts.flatMap({ Self.copying($0, mine: mine) }) {
                     Button(title) { start() }.buttonStyle(.primary).disabled(sending || isTaken).accessibilityIdentifier("immichStart")
                 }
                 Button("Back") { showsForm = true }.buttonStyle(.quiet).disabled(sending).accessibilityIdentifier("immichBack")
@@ -493,12 +551,18 @@ struct ImmichImportView: View {
         var label: String
         var value = ""
         var note = ""
+        /// A folder that looks like Immich's own: the line has a switch to say it's the person's.
+        var unsure: ImmichImport.Unsure?
     }
 
     nonisolated static func facts(_ n: ImmichImport.Counts, facesOff: Bool) -> [Line] {
         var out: [Line] = []
         if n.here + n.came > 0 {
             out.append(Line(label: "Already on this NAS", value: (n.here + n.came).formatted(), note: "Not copied again. They still get their albums and favorites."))
+        }
+        for one in n.unsure {
+            let words = looksImmichs(one)
+            out.append(Line(label: words.label, note: words.note, unsure: one))
         }
         if n.gone > 0 { out.append(Line(label: "Deleted here since they came", value: n.gone.formatted(), note: "Not brought again")) }
         if n.inImmich > 0 {
@@ -515,11 +579,12 @@ struct ImmichImportView: View {
     }
 
     private func done(_ status: ImmichImport.Status) -> some View {
-        TitledCard(title: "Your Immich library is here") {
-            Insight.Note(Self.finished(Upkeep.moment(status.at)) + "Every copied file was checked against Immich.")
-            if status.copied == 0, status.found == 0, status.problemTotal == 0 { words("Nothing new since the last time.") }
-            figures([(status.copied.formatted(), "photos and videos copied"), (status.laid.albums.formatted(), status.laid.albums == 1 ? "album" : "albums"),
-                     (status.laid.favorites.formatted(), status.laid.favorites == 1 ? "favorite" : "favorites")])
+        let here = Self.before(status) + status.copied + status.found
+        let albums = status.counts?.albums ?? status.laid.albums, favorites = status.counts?.favorites ?? status.laid.favorites
+        return TitledCard(title: Self.title(done: here, problems: status.problemTotal)) {
+            Insight.Note(Self.finished(Upkeep.moment(status.at)) + (status.copied > 0 ? "Every copied file was checked against Immich." : ""))
+            figures([(here.formatted(), here == 1 ? "photo or video here" : "photos and videos here"), (albums.formatted(), albums == 1 ? "album" : "albums"),
+                     (favorites.formatted(), favorites == 1 ? "favorite" : "favorites")])
             facts(Self.after(status))
             forWhom(status)
             missing(status)
@@ -535,6 +600,10 @@ struct ImmichImportView: View {
         }
     }
 
+    nonisolated static func title(done here: Int, problems: Int) -> String {
+        here > 0 ? "Your Immich library is here" : problems > 0 ? "Nothing came over" : "Nothing new in Immich"
+    }
+
     nonisolated static func finished(_ at: Date?) -> String {
         guard let at, let day = Upkeep.day(at) else { return "" }
         return "Finished \(day) at \(at.asTime). "
@@ -542,16 +611,28 @@ struct ImmichImportView: View {
 
     nonisolated static func after(_ status: ImmichImport.Status) -> [Line] {
         var out: [Line] = []
-        if status.found > 0 { out.append(Line(label: "Already on this NAS", value: status.found.formatted())) }
-        if status.laid.archived > 0 { out.append(Line(label: "Archived", value: status.laid.archived.formatted())) }
-        if let people = status.counts?.people, people > 0 {
-            out.append(Line(label: "People with a name", value: people.formatted(), note: names(waiting: status.waitingFaces, off: status.facesOff)))
+        if status.copied > 0, status.copied != before(status) + status.copied + status.found {
+            out.append(Line(label: "Copied this time", value: status.copied.formatted()))
         }
-        if status.waitingDetails > 0 {
-            out.append(Line(label: "Dates, places, stars and tags", note: "Still being laid on \(Upkeep.count(status.waitingDetails, "photo", "photos")), in the background"))
-        }
+        if status.found > 0 { out.append(Line(label: "On the NAS already", value: status.found.formatted(), note: "Not copied again")) }
         if let gone = status.counts?.gone, gone > 0 { out.append(Line(label: "Deleted here since they came", value: gone.formatted(), note: "Not brought again")) }
+        let archived = status.counts?.archived ?? status.laid.archived
+        if archived > 0 { out.append(Line(label: "Archived", value: archived.formatted())) }
+        if let people = status.counts?.people, people > 0 { out.append(peopleLine(people, status)) }
+        if status.waitingDetails > 0 {
+            out.append(Line(label: "Dates, places, stars and tags", note: "Still being added to \(Upkeep.count(status.waitingDetails, "photo", "photos")), in the background"))
+        }
         return out
+    }
+
+    /// "12 of 17": those whose name is on a photo here, never more than there are. An older NAS says only how many.
+    nonisolated static func peopleLine(_ people: Int, _ status: ImmichImport.Status) -> Line {
+        guard let said = status.peopleHere else {
+            return Line(label: "People with a name", value: people.formatted(), note: names(waiting: status.waitingFaces, off: status.facesOff))
+        }
+        let here = min(max(said, 0), people)
+        let note = status.facesOff ? names(waiting: 0, off: true) : here < people ? "The rest follow as Nasby finds the faces" : ""
+        return Line(label: "People with a name", value: "\(here.formatted()) of \(people.formatted())", note: note)
     }
 
     // MARK: - Pieces
@@ -598,6 +679,17 @@ struct ImmichImportView: View {
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
+                if let one = line.unsure {
+                    Toggle(Self.looksImmichs(one).mine, isOn: Binding(get: { mine.contains(one.folder) },
+                                                                      set: { if $0 { mine.insert(one.folder) } else { mine.remove(one.folder) } }))
+                        .toggleStyle(.switch)
+                        .tint(Theme.shared.accent)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                        .frame(minHeight: 44)
+                        .disabled(sending)
+                        .accessibilityIdentifier("immichMine")
+                }
             }
         }
     }
@@ -631,7 +723,10 @@ struct ImmichImportView: View {
 
     @ViewBuilder private func forget(_ status: ImmichImport.Status) -> some View {
         if status.keyKept {
-            TextButton("Forget the key", small: true) { forgetKey() }.disabled(sending).accessibilityIdentifier("immichForget")
+            TextButton("Forget the key", small: true) { asksToForget = true }.disabled(sending).accessibilityIdentifier("immichForget")
+                .confirmationDialog(Self.question(forgetting: status), isPresented: $asksToForget, titleVisibility: .visible) {
+                    Button("Forget the key", role: .destructive) { forgetKey() }
+                }
         }
     }
 
@@ -660,7 +755,10 @@ struct ImmichImportView: View {
         send({ try await $0.countImmich(asks) }) { form.another = false }
     }
 
-    private func start() { send { try await $0.startImmich() } }
+    private func start() {
+        let asks = ImmichForm.starting(status?.counts, mine: mine)
+        send { try await $0.startImmich(asks) }
+    }
     private func goOn() { send { try await $0.startImmich() } }
     private func stop() { send({ try await $0.stopImmich() }) { stopping = true } }
     private func forgetKey() { send({ try await $0.forgetImmichKey() }) { (form.another, showsForm) = (false, false) } }
@@ -678,7 +776,8 @@ struct ImmichImportView: View {
 
     /// Only what's new since. A key that went by itself once everything had come is asked for again.
     private func catchUp(_ status: ImmichImport.Status) {
-        guard status.keyKept || status.url == now.connected else { return again(status, anew: true) }
+        if status.keyKept { return start() }
+        guard status.who == "owner", status.url == now.connected else { return again(status, anew: true) }
         let asks = ImmichForm.asks(.settings(status.url), address: "", key: "", who: status.who, into: status.into)
         send { try await $0.startImmich(asks) }
     }

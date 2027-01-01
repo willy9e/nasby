@@ -8,7 +8,7 @@ struct MacImmichImportTests {
     private func status(_ state: String) throws -> ImmichImport {
         try NasbyClient.decoder.decode(ImmichImport.self, from: Data(#"""
         {"connected": "http://nas.local:2283", "accounts": [{"who": "owner", "name": "Owner", "into": "Photos/Imported/Immich"}], "busy": false,
-         "status": {"state": "\#(state)", "reason": "you", "who": "owner", "url": "http://192.168.1.20:2283", "total": 3, "copied": 1, "found": 1,
+         "status": {"state": "\#(state)", "reason": "you", "who": "owner", "url": "http://192.168.1.20:2283", "total": 3, "copied": 1, "found": 1, "people_here": 2,
                     "key_kept": true, "can_go_on": true, "unknown": 1}}
         """#.utf8))
     }
@@ -17,6 +17,7 @@ struct MacImmichImportTests {
         let now = try status("stopped")
         let said = try #require(now.status)
         #expect(said.canGoOn)
+        #expect(said.peopleHere == 2)
         #expect(ImmichImportView.screen(said, showsForm: false) == .stopped)
         #expect(ImmichImportView.title(stopped: said.reason) == "Paused")
         #expect(ImmichImportView.connection(who: "owner", status: said, connected: now.connected, another: false) == .kept("http://192.168.1.20:2283"))
