@@ -796,7 +796,7 @@ def test_a_full_disk(nas, lib, monkeypatch):  # noqa: F811
         lib.add(f"{n}.jpg")
     monkeypatch.setattr(immich_import.shutil, "disk_usage", lambda p: real(p)._replace(free=(1 << 30) + 100))
     st = start(nas.api)
-    assert st["state"] == "stopped" and st["reason"] == "full" and came(nas) == {}
+    assert st["state"] == "stopped" and st["reason"] == "full" and came(nas) == {} and st["message"].startswith("It needs") and st["done"] == 0
     monkeypatch.setattr(immich_import.shutil, "disk_usage", real)
     # it fills up while it runs
     sums, n = immich_import._sums, []
@@ -864,7 +864,9 @@ def test_deleted_or_moved_here_isnt_brought_again(nas, lib):  # noqa: F811
 def test_what_lies_in_immichs_storage_is_copied_out_of_it(nas, lib):  # noqa: F811
     a = lib.add("A.jpg")
     its = "Server/immich/" + lib.assets[a]["originalPath"].removeprefix("/usr/src/app/upload/")
-    nas.file(its, lib.data[a])
+    i = nas.file(its, lib.data[a])
+    from nasby import extract
+    rows("UPDATE items SET hash = %s WHERE id = %s", extract.file_hash(str(nas.root / its), len(lib.data[a])), i)       # as the worker notes: a phone's photo would count as here
     assert start(nas.api)["copied"] == 1 and list(came(nas).values()) == [lib.data[a]] and (nas.root / its).read_bytes() == lib.data[a]
     lib.add("B.jpg")
     for bad in ("Server/immich/library", "Server/immich/upload/new"):
@@ -1100,7 +1102,7 @@ def test_albums_come_once_and_grow(nas, lib, old):  # noqa: F811
         lib.albums[x]["_assets"].append(d)
         lib.albums[x]["assetCount"] += 1
     st = start(nas.api)
-    assert st["laid"]["albums"] == 0
+    assert st["state"] == "done" and st["problem_total"] == 0 and st["laid"]["albums"] == 0
     assert in_albums() == {("Trip", mine): [], ("My trip", new): ["a.jpg", "d.jpg"]} and rows("SELECT cover FROM albums WHERE id = %s", new)[0]["cover"] is None
     assert theirs
 
@@ -1140,14 +1142,18 @@ def names_laid(monkeypatch):
             pass
 
 
-def test_people_get_their_names_once_nasby_found_the_faces(nas, lib, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("first", ["a", "b"])
+def test_people_get_their_names_once_nasby_found_the_faces(nas, lib, monkeypatch, first):  # noqa: F811
     L, R, M = (0.1, 0.2, 0.1, 0.2), (0.6, 0.2, 0.1, 0.2), (0.35, 0.6, 0.1, 0.2)
     a, b, c, e = (lib.add(f"{x}.jpg") for x in "abce")
+    if (a < b) != (first == "a"):               # the one with the lower number comes first
+        a, b = b, a
+        lib.assets[a]["originalFileName"], lib.assets[b]["originalFileName"] = "a.jpg", "b.jpg"
     lib.assets[e]["isEdited"], lib.edited[e] = True, picture(77)
     emma, tom, kim = (str(uuid.uuid4()) for _ in range(3))
     lib.people = {p: {"id": p, "name": n} for p, n in ((emma, "Emma"), (tom, "Tom"), (kim, "Kim"))}
     lib.faces = {a: [face("Emma", L, emma, birthDate="2015-06-07"), face("Tom", R, tom, isHidden=True), face("", M)],
-                 b: [face("Emma", L, emma), face("Kim", R, kim)], c: [face("Emma", L, emma), face("Tom", R, tom)], e: [face("Emma", L, emma)]}
+                 b: [face("Emma", L, emma, birthDate="2015-06-07"), face("Kim", R, kim)], c: [face("Emma", L, emma), face("Tom", R, tom)], e: [face("Emma", L, emma)]}
     st = start(nas.api)
     assert st["waiting_faces"] == 3             # (not in the one that was edited there)
     names_laid(monkeypatch)                     # Nasby hasn't looked yet
@@ -1157,22 +1163,25 @@ def test_people_get_their_names_once_nasby_found_the_faces(nas, lib, monkeypatch
     nasbys_kim = rows("INSERT INTO people (name, birthday) VALUES ('kim', '2001-01-01') RETURNING id")[0]["id"]
     anna = rows("INSERT INTO people (name) VALUES ('Anna') RETURNING id")[0]["id"]
     ea, ta, nobody = found(at + "a.jpg", (0.11, 0.21, 0.1, 0.2), group), found(at + "a.jpg", R), found(at + "a.jpg", M)
+    nas.file("Mine/old.jpg")                    # which Immich doesn't have: Nasby saw that it's the same face as in a
+    old = found("Mine/old.jpg", L, group)
     eb, kb = found(at + "b.jpg", L), found(at + "b.jpg", R)
     named, byhand = found(at + "c.jpg", L, anna), found(at + "c.jpg", R, None, manual=True)
     names_laid(monkeypatch)
-    assert who_is(ea)["id"] == group and who_is(ea)["name"] == "Emma" and str(who_is(ea)["birthday"]) == "2015-06-07"
+    hers = who_is(ea)["id"]
+    assert (hers == group or first == "b") and who_is(old)["id"] == hers and who_is(ea)["name"] == "Emma" and str(who_is(ea)["birthday"]) == "2015-06-07"
     assert who_is(ta)["name"] == "Tom" and who_is(ta)["hidden"] and not who_is(ea)["hidden"]
-    assert who_is(eb)["id"] == group and who_is(kb)["id"] == nasbys_kim and who_is(kb)["name"] == "kim" and str(who_is(kb)["birthday"]) == "2001-01-01"
+    assert who_is(eb)["id"] == hers and who_is(kb)["id"] == nasbys_kim and who_is(kb)["name"] == "kim" and str(who_is(kb)["birthday"]) == "2001-01-01"
     assert who_is(nobody) is None and who_is(named)["name"] == "Anna" and who_is(byhand) is None
     assert get(nas.api)["status"]["waiting_faces"] == 0
     # one that somebody renames here keeps that name
-    rows("UPDATE people SET name = 'Emma S' WHERE id = %s", group)
+    rows("UPDATE people SET name = 'Emma S' WHERE id = %s", hers)
     d = lib.add("d.jpg")
     lib.faces[d] = [face("Emma", L, emma)]
     start(nas.api)
     ed = found(at + "d.jpg", L)
     names_laid(monkeypatch)
-    assert who_is(ed)["id"] == group and who_is(ed)["name"] == "Emma S"
+    assert who_is(ed)["id"] == hers and who_is(ed)["name"] == "Emma S"
 
 
 def test_without_the_right_to_the_rest_the_photos_come(nas, lib):  # noqa: F811
@@ -1185,14 +1194,43 @@ def test_without_the_right_to_the_rest_the_photos_come(nas, lib):  # noqa: F811
     assert st["state"] == "done" and st["copied"] == 1 and {m["permission"] for m in st["missing"]} == {"album.read", "face.read", "tag.read"} and in_albums() == {}
 
 
-def test_rows_of_a_photo_or_an_account_thats_gone_dont_block_the_others(nas, lib, monkeypatch):  # noqa: F811
+def test_what_waits_for_an_account_thats_turned_off_waits_and_the_others_go_on(nas, lib):  # noqa: F811
     from nasby import db, immich_import
-    a = lib.add("a.jpg", exif={"rating": 4})
+    lib.add("a.jpg", exif={"rating": 4})
     start(nas.api, who=f"user:{nas.ann}")
     start(nas.api)
-    rows("UPDATE users SET disabled = true WHERE id = %s", nas.ann)
+    rows("UPDATE users SET turned_off = true, disabled = true WHERE id = %s", nas.ann)
+    rows("UPDATE items SET status = 'done', meta = '{}' WHERE status = 'new'")
+    with db.connect() as c:
+        assert [immich_import.lay_known(c, 1) for _ in range(3)] == [1, 0, 0]
+        assert item(f"{INTO}/2024/05/a.jpg")["photo_set"]["set"]["rating"] == 4 and not item(f"Users/Ann/{INTO}/2024/05/a.jpg")["photo_set"]
+        rows("UPDATE users SET turned_off = false, disabled = false WHERE id = %s", nas.ann)
+        assert immich_import.lay_known(c, 1) == 1
+    assert item(f"Users/Ann/{INTO}/2024/05/a.jpg")["photo_set"]["set"]["rating"] == 4
+
+
+def test_what_was_for_a_photo_thats_gone_is_forgotten(nas, lib):  # noqa: F811
+    lib.add("a.jpg", exif={"rating": 4})
+    start(nas.api)
     rows("DELETE FROM items WHERE path LIKE %s", INTO + "%")
     read_by_the_worker(nas)
-    with db.connect() as c:
-        immich_import._gone(c, "known")
-    assert not rows("SELECT 1 FROM immich_assets WHERE known IS NOT NULL") and a
+    assert not rows("SELECT 1 FROM immich_assets WHERE known IS NOT NULL")
+
+
+def test_an_edit_that_breaks_off_isnt_taken_for_whole(nas, lib):  # noqa: F811
+    """Immich has no checksum of those, and half a JPEG still opens."""
+    e = lib.add("E.jpg", isEdited=True)
+    lib.edited[e] = picture(99, (400, 300))
+
+    def half(h):
+        if "edited=true" not in h.path:
+            return True
+        h.send_response(200); h.send_header("Content-Length", str(len(lib.edited[e]))); h.end_headers()
+        h.wfile.write(lib.edited[e][:-900]); h.wfile.flush(); h.close_connection = True
+        h.connection.shutdown(2)
+    lib.on = {f"/api/assets/{e}/original": half}
+    st = start(nas.api)
+    assert st["problem_total"] == 1 and came(nas) == {}, st
+    whole(nas)
+    lib.on = {}
+    assert on(nas.api)["problem_total"] == 0 and came(nas, INTO + "/2024/05") == {"E.jpg": lib.data[e], "E-edited.jpg": lib.edited[e]}

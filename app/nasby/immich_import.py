@@ -400,6 +400,7 @@ def _list(c, im: Immich, who: str, mine: str, turn: str, say: Callable[[int], No
                 c.execute("""INSERT INTO immich_assets (who, round, asset, kind, state, why, name, size, sha1, library, lies) VALUES (%s, %s, %s, 'clip', %s, %s, %s, %s, %s, %s, %s)
                              ON CONFLICT (who, asset) DO UPDATE SET round = excluded.round, size = excluded.size, sha1 = excluded.sha1, name = excluded.name, kind = 'clip'""",
                           (who, turn, *(v[k] for k in ("asset", "state", "why", "name", "size", "sha1", "library", "lies"))))
+    c.execute("ANALYZE immich_assets")              # it has just got all its rows: the questions that follow would be answered as for an empty one
     return n
 
 
@@ -422,11 +423,11 @@ class Here:
         self.c = c
         self.shut = [*locked.folders(c), *scanner.locked_roads(c)]
         self.own: list[str] = []
-        for r in c.execute(r"""
+        for r in self._lying(r"""
                 SELECT DISTINCT left(i.path, length(i.path) - length(t.tail)) AS top, split_part(t.tail, '/', 1) AS first
                 FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
                 JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
-                WHERE a.who = %s AND a.round = %s""", (who, turn)):
+                WHERE a.who = %s AND a.round = %s""", [who, turn]):
             top = r["top"].strip("/")
             if not top:                     # the NAS's main folder is Immich's storage, or this is a folder of it that was added by itself
                 self.own.append(r["first"])
@@ -436,16 +437,22 @@ class Here:
                 self.own.append(top)
         self.own = sorted(set(self.own))
 
+    def _lying(self, sql: str, params: list[Any]) -> list[dict[str, Any]]:
+        """Both lists are long, and are gone through once: without this the database went through one of them for each row of the other."""
+        with self.c.transaction():
+            self.c.execute("SET LOCAL enable_nestloop = off")
+            return self.c.execute(sql, params).fetchall()
+
     def immichs(self, path: str) -> bool:
         return bool(UPLOADED.search(path)) or accounts._in(path, self.own)
 
     def stored(self, who: str, turn: str) -> int:
         """How many of these photos lie in Immich's storage where Nasby sees them."""
         sc, sp = accounts.scope_sql("i.path")
-        return self.c.execute(rf"""
+        return self._lying(rf"""
             SELECT count(DISTINCT a.asset) AS n FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
             JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = t.tail OR right(i.path, length(t.tail) + 1) = '/' || t.tail)
-            WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state <> 'out'{sc}""", (who, turn, *sp)).fetchone()["n"]
+            WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state <> 'out'{sc}""", [who, turn, *sp])[0]["n"]
 
     def find(self, size: int | None, sha1: str | None) -> dict[str, Any] | None:
         """A file with this in it, all the way through: a real one, where it was when Nasby last looked, and not a damaged one."""
@@ -1049,6 +1056,11 @@ def _gone(conn, col: str) -> None:
     conn.execute(f"UPDATE immich_assets a SET {col} = NULL WHERE {col} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = a.item_id)")
 
 
+def _live(conn) -> list[str]:
+    """The accounts that are there. What's for one that's turned off waits until it's on again, and isn't in the others' way."""
+    return ["owner", *(f"user:{u['id']}" for u in conn.execute(f"SELECT id FROM users WHERE {accounts.live_sql()}"))]
+
+
 def _theirs(conn, rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
     """Each of these rows, as the account it's for."""
     for r in rows:
@@ -1062,7 +1074,7 @@ def lay_known(conn, n: int = 100) -> int:
     undone and taken back to the camera's. What somebody set here stays, also since. Tags wait until Nasby has thought of its own, which would go over them."""
     rows = conn.execute("""
         SELECT a.who, a.asset FROM immich_assets a JOIN items i ON i.id = a.item_id
-        WHERE a.known IS NOT NULL AND (i.status IN ('done', 'error') OR i.status <> 'new' AND a.known ?| '{taken,place,rating,text}') ORDER BY a.item_id LIMIT %s""", (n,)).fetchall()
+        WHERE a.known IS NOT NULL AND a.who = ANY(%s) AND (i.status IN ('done', 'error') OR i.status <> 'new' AND a.known ?| '{taken,place,rating,text}') ORDER BY a.item_id LIMIT %s""", (_live(conn), n)).fetchall()
     if not rows:
         _gone(conn, "known")
     for r in _theirs(conn, rows):
@@ -1076,15 +1088,7 @@ def lay_known(conn, n: int = 100) -> int:
             if a and i and (a["brought"] or accounts.seen(conn, [i["id"]]) and accounts.may("organize", i["path"])):
                 _lay(conn, a, i, [x for x in its.values() if a["brought"] or accounts.may("organize", x["path"])], tags=not left)
             conn.execute("UPDATE immich_assets SET known = %s WHERE who = %s AND asset = %s", (json.dumps(left) if left else None, r["who"], r["asset"]))
-    _orphans(conn, rows, "known")
     return len(rows)
-
-
-def _orphans(conn, rows: list[dict[str, Any]], col: str) -> None:
-    """Those of an account that's turned off: nobody is there to lay it for, and the others are to get their turn."""
-    for who in {r["who"] for r in rows}:
-        if not accounts.by_key(conn, who):
-            conn.execute(f"UPDATE immich_assets SET {col} = NULL WHERE who = %s AND {col} IS NOT NULL", (who,))
 
 
 def _lay(conn, a: dict[str, Any], i: dict[str, Any], parts: list[dict[str, Any]], tags: bool) -> None:
@@ -1118,7 +1122,7 @@ def lay_names(conn, n: int = 100) -> int:
     if not config.FACES or not faces.available():
         return 0
     rows = conn.execute("""SELECT a.who, a.asset FROM immich_assets a JOIN items i ON i.id = a.item_id
-                           WHERE a.faces IS NOT NULL AND i.faces_checked ORDER BY a.item_id LIMIT %s""", (n,)).fetchall()
+                           WHERE a.faces IS NOT NULL AND i.faces_checked AND a.who = ANY(%s) ORDER BY a.item_id LIMIT %s""", (_live(conn), n)).fetchall()
     if not rows:
         _gone(conn, "faces")
     for r in _theirs(conn, rows):
@@ -1128,7 +1132,6 @@ def lay_names(conn, n: int = 100) -> int:
             if i and (a["brought"] or accounts.may("organize", i["path"])) and accounts.seen(conn, [i["id"]]):
                 _name_them(conn, a, i["id"])
             conn.execute("UPDATE immich_assets SET faces = NULL WHERE who = %s AND asset = %s", (r["who"], r["asset"]))
-    _orphans(conn, rows, "faces")
     return len(rows)
 
 
@@ -1148,6 +1151,7 @@ def _name_them(conn, a: dict[str, Any], item_id: int) -> None:
             continue
         m = conn.execute("""SELECT p.id, p.name, m.made FROM immich_people m JOIN people p ON p.id = m.person_id AND p.name IS NOT NULL WHERE m.who = %s AND m.person = %s""",
                          (a["who"], w["person"])).fetchone()
+        f["person_id"] = conn.execute("SELECT person_id FROM faces WHERE id = %s", (fid,)).fetchone()["person_id"]         # (two in one photo can have been of one group)
         now = conn.execute("SELECT p.name, EXISTS (SELECT 1 FROM immich_people m WHERE m.person_id = p.id AND m.made) AS made FROM people p WHERE p.id = %s", (f["person_id"],)).fetchone()
         if now and now["name"] and not now["made"]:
             continue                            # somebody named them here
@@ -1170,7 +1174,9 @@ def _name_them(conn, a: dict[str, Any], item_id: int) -> None:
             with contextlib.suppress(HTTPException):
                 if born := faces._birthday(w["born"]):
                     conn.execute("UPDATE people SET birthday = %s WHERE id = %s AND birthday IS NULL", (born, pid))
-        if pid != f["person_id"]:
+        if now and not now["name"] and pid != f["person_id"]:       # the group without a name that it was in is them: all of it
+            faces._join(conn, {"id": f["person_id"], "name": None}, {"id": pid, "name": w["name"]})
+        elif pid != f["person_id"]:
             conn.execute("UPDATE faces SET person_id = %s WHERE id = %s", (pid, fid))
         faces._confirmed(conn, pid)
     conn.execute(f"DELETE FROM people p WHERE p.name IS NULL AND {faces.NOBODYS}")
@@ -1342,8 +1348,8 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
             here, mine = _count(c, im, st, kept["who"], turn, into, say)
             n = st["counts"]
             if count:
-                st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. {n['new']:,} would come, and "
-                                                   f"{n['here'] + n['came']:,} are here already. Nothing was copied or changed")
+                st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. To come: {n['new']:,}. Here already: "
+                                                   f"{n['here'] + n['came']:,}. Nothing was copied or changed")
             else:
                 if here.immichs(posixpath.join(into, "x.jpg")):
                     raise Halt("folder", f"{into} is in Immich's own storage, which goes when Immich does. Pick another folder")
