@@ -166,3 +166,63 @@ def test_a_change_that_is_still_being_made_is_looked_for_again(cl, monkeypatch):
         writer.commit()
     with db.connect() as c:
         assert library.next_batch(c) == 1
+
+
+# ---------------------------------------------------------------- search
+def _library():
+    """Documents that mostly hold one word, some in Lee's private folder and some sensitive."""
+    for n in range(40):
+        folder = "Users/Lee" if n % 4 == 0 else "Speed/Other"
+        _file(f"{folder}/paper {n}.pdf", text_content="the invoice total" if n % 5 else "a letter", category="Home" if n % 2 else "Work",
+              tags=[f"t{n % 3}"], doc_type="bill" if n % 3 else None, correspondent=f"Sender {n % 4}", sensitive=n % 7 == 0,
+              mtime=f"{2020 + n % 3}-05-01T10:00:00+00:00")
+
+
+def _expected(where, *args):
+    sql = f"SELECT id FROM items WHERE (tsv @@ websearch_to_tsquery('english', 'invoice')) AND {where}"
+    return {r["id"] for r in _rows(sql, *args)}
+
+
+def test_search_finds_and_counts_the_same(cl):
+    _account(cl, "Ann")                                # not into Lee's folder
+    _account(cl, "Kim", folders=["Speed/Other"])       # one folder: search is all of these it has
+    _library()
+    for who, may, filters in ((cl, "true", True), (_signin("Ann"), "path NOT LIKE 'Users/Lee/%%'", True),
+                              (_signin("Kim"), "path LIKE 'Speed/Other/%%'", False)):
+        want = _expected(may)
+        got = who.get("/api/search?q=invoice&exact=1&mode=keyword&limit=300").json()
+        assert got["total"] == len(want) and {r["id"] for r in got["results"]} == want
+        # page by page the same files, and a word too short for the index of names
+        pages = [who.get(f"/api/search?q=invoice&exact=1&sort=name&limit=5&offset={o}").json() for o in range(0, len(want), 5)]
+        assert {r["id"] for p in pages for r in p["results"]} == want and {p["total"] for p in pages} == {len(want)}
+        assert who.get("/api/search?q=in+a&exact=1").json()["total"] >= 0
+        for picked, sql, args in (("", "true", ()), ("&kind=pdf&category=Home", "category = 'Home'", ()),
+                                  ("&folder=Speed/Other&tag=t1", "path LIKE 'Speed/Other/%%' AND 't1' = ANY(tags)", ()),
+                                  ("&date_from=2021-01-01&date_to=2021-12-31&doc_type=bill", "extract(year FROM mtime) = 2021 AND doc_type = 'bill'", ())) if filters else ():
+            f = who.get(f"/api/facets?q=invoice&exact=1{picked}").json()
+            assert "category" in f, (picked, f)
+            # each list leaves out its own filter, and no other
+            for facet, col in (("category", "category"), ("doc_type", "doc_type"), ("correspondent", "correspondent"), ("year", "extract(year FROM mtime)::int")):
+                but = sql
+                if facet == "category":
+                    but = but.replace("category = 'Home'", "true")
+                if facet == "doc_type":
+                    but = but.replace("doc_type = 'bill'", "true")
+                ids = _expected(f"{may} AND {but}")
+                counted = _rows(f"SELECT {col} AS v, count(*) AS n FROM items WHERE id = ANY(%s) AND {col} IS NOT NULL GROUP BY 1", list(ids))
+                assert {(int(x["v"]) if facet == "year" else x["v"]): x["n"] for x in f[facet]} == {r["v"]: r["n"] for r in counted}, (picked, facet)
+
+
+def test_search_leaves_the_connection_as_it_was(cl):
+    """The connections are shared: what's set for one search mustn't stay for whoever gets it next."""
+    from nasby import db
+    from nasby.routes import search
+    with db.connect() as c:
+        was = c.execute("SHOW enable_seqscan").fetchone()["enable_seqscan"]
+        with c.transaction():
+            search._by_index(c, "invoice")
+            assert c.execute("SHOW enable_seqscan").fetchone()["enable_seqscan"] == "off"
+        assert c.execute("SHOW enable_seqscan").fetchone()["enable_seqscan"] == was
+        with c.transaction():
+            search._by_index(c, "a b")
+            assert c.execute("SHOW enable_seqscan").fetchone()["enable_seqscan"] == was
