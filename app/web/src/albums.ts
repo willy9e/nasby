@@ -8,6 +8,7 @@ import { dateBox, editable, placeBox, ratingBox, type Editing, type Target } fro
 import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast } from "./dom";
 import { pref } from "./prefs";
 import { can, parseHash, runsIt } from "./router";
+import { shareDialog } from "./security";
 import { asShown, nasShot, takenAt, thumbAt, type Shot } from "./shots";
 import { S, onPage, sameAddress, view } from "./state";
 import { backTo, openViewer } from "./viewer";
@@ -142,9 +143,11 @@ function tileMenu(id: number, at: { x: number; y: number }, tile: HTMLElement) {
   const own: Own = {
     cover: () => guard(async () => { await api(`/api/albums/${a.id}`, { method: "PUT", body: { cover: it.id } }); toast(`It's the cover of ${a.name} now`); }),
     fav: mark("favorite"), archive: mark("archived"),
+    // Both as the album shows it: with the edit, and not the original with what was cropped away
+    share: () => shareDialog({ item_id: it.edit_id ?? it.id, label: it.name }),
+    download: () => { const l = document.createElement("a"); l.href = only ? `/api/albums/${a.id}/file/${it.id}?download=true` : `/api/file/${it.edit_id ?? it.id}?download=true`; l.download = ""; document.body.appendChild(l); l.click(); l.remove(); },
   };
   if (choose) own.select = () => { const y = scrollY; S.selecting = true; S.sel.add(it.id); drawAlbum(a.id, p); scrollTo(0, y); };
-  if (only) own.download = () => { const l = document.createElement("a"); l.href = `/api/albums/${a.id}/file/${it.id}?download=true`; l.download = ""; document.body.appendChild(l); l.click(); l.remove(); };
   popMenu(fileRows(groups, it, own), `More for ${it.name}`, at, tile, own);
 }
 

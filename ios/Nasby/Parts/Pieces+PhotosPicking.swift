@@ -258,6 +258,10 @@ final class ShotDeeds {
 
         var id: What { what }
         var files: [Item] { shots.compactMap(\.file) }
+        /// What a link is made to: the photo as it's shown, so its edit, and not the original with what was cropped away.
+        var linked: FilesExtra.SharedLinkTarget? {
+            shots.lazy.compactMap { shot in shot.file.map { .file(id: shot.edit ?? $0.id, name: $0.name) } }.first
+        }
     }
 
     /// A tag that's asked for, to put on these or to take off them.
@@ -788,8 +792,8 @@ private struct ShotAsks: ViewModifier {
                 case .move:
                     FolderPicker(title: "Move \(FilesExtra.files(ask.files.count)) to", action: "Move here", needs: .organize) { deeds.move(ask.shots, to: $0, with: session, tell) }
                 case .link:
-                    if let file = ask.files.first {
-                        FilesExtra.SharedLinkSheet(to: .file(id: file.id, name: file.name)).presentationDetents([.medium, .large])
+                    if let linked = ask.linked {
+                        FilesExtra.SharedLinkSheet(to: linked).presentationDetents([.medium, .large])
                     }
                 }
             }

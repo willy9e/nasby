@@ -93,7 +93,9 @@ export interface AskChunk { photos?: AskPhoto[]; sources?: ChatMsg["sources"]; t
 export interface LockedFile { name: string; path: string; size: number; mtime: number; ext: string }
 export interface LockedList { folders: { name: string; mtime: number }[]; files: LockedFile[] }
 /** /api/fs/move and /api/fs/trash. `missing`: how many of them weren't there (any more); not sent when all were */
-export interface FsResult { moved?: number; trashed?: number; missing?: number; errors: string[] }
+export interface FsResult { moved?: number; trashed?: number; missing?: number; errors: string[]; /** Move: a file that got another path than the folder and its own name, by its number */ places?: Record<string, string> }
+/** /api/suggestions/{id}/approve. `errors`: a file of the photo that didn't come with it */
+export interface Approved { to_path: string; errors?: string[] }
 /** A count or byte total straight from SQL (a big sum can arrive as a string) */
 export type SqlNum = number | string;
 /** /api/config-backup/preview: what loading a settings file would do */
