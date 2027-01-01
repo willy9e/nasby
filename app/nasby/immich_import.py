@@ -57,6 +57,7 @@ WAIT = (10, 60)                             # seconds: to reach Immich, and with
 LONGEST = 300                               # seconds for a whole answer that isn't a file
 HEADERS = 120                               # seconds until an answer has begun
 BIGGEST = 32 << 20                          # bytes of an answer that isn't a file. A page of the list has some two
+PATIENCE = 600                              # seconds that an import which goes on by itself waits for Immich and the drive: the whole NAS can have been restarted
 DULL = 3                                    # pages with nothing new in them, one after the other: the list goes round in a circle
 SPARE = 1 << 30                             # what stays free on the disk
 SHOWN = 50                                  # problems that are listed
@@ -793,22 +794,49 @@ def _may(c, folder: str) -> tuple[str, str]:
         raise Halt("folder", f"Photos can't go to {folder} any more: {e.detail}") from None
 
 
+@contextlib.contextmanager
+def _alone(c, say: Callable[..., None]) -> Iterator[None]:
+    """A Nasby that was killed can have asked the database for one thing more, and that's still on its way when the next one starts: what it says then
+    of the photos on their way is soon untrue. This lock is held until the database is through with the one before."""
+    end = time.monotonic() + 60
+    while not c.execute("SELECT pg_try_advisory_lock(770246) AS ok").fetchone()["ok"]:
+        if time.monotonic() > end:
+            raise Halt("restart", "What ran before Nasby restarted hasn't quite ended yet. Go on in a minute")
+        say()
+        time.sleep(0.2)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(Exception):
+            c.execute("SELECT pg_advisory_unlock(770246)")
+
+
+def _drop(c, s: dict[str, Any]) -> None:
+    """What had arrived of a photo goes, when it has no names yet. The files first and then what's known of them, or a power cut in between leaves
+    some that nobody knows of."""
+    with c.transaction():
+        if c.execute("SELECT 1 FROM photo_sends WHERE id = %s AND state = 'open' FOR UPDATE", (s["id"],)).fetchone():
+            photo_backup._hidden(c, s, [p["tmp"] for p in photo_backup._parts(c, s["id"]) if p["tmp"]])
+            c.execute("DELETE FROM photo_sends WHERE id = %s", (s["id"],))
+
+
 def _cut_off(c) -> None:
     """Photos that were on their way when it ended the last time: one that was getting its names gets the rest of them, and what had only arrived in part goes."""
-    mine = lambda: c.execute("SELECT * FROM photo_sends WHERE who = %s AND device = %s", (me(), DEVICE)).fetchall()
-    for s in mine():
-        if s["state"] == "placing":
-            try:
-                photo_backup._finishing(s["id"]).result()
-            except HTTPException as e:
-                log.info("a photo from Immich couldn't get its place: %s", e.detail)
-    for s in mine():
-        if s["state"] == "done":
-            _came(c, s)
-        elif s["state"] == "open":
-            photo_backup._drop(c, s)
-        else:
-            raise Halt("drive", "A photo from the last time is still half in its place, as its folder can't be reached. Go on once it's back")
+    for _ in range(3):                          # one that can't get its names is taken back, and goes the next time round
+        its = c.execute("SELECT * FROM photo_sends WHERE who = %s AND device = %s", (me(), DEVICE)).fetchall()
+        for s in its:
+            if s["state"] == "done":
+                _came(c, s)
+            elif s["state"] == "open":
+                _drop(c, s)
+            else:
+                try:
+                    photo_backup._finishing(s["id"]).result()
+                except HTTPException as e:
+                    log.info("a photo from Immich couldn't get its place: %s", e.detail)
+        if not its:
+            return
+    raise Halt("drive", "A photo from the last time is still half in its place, as its folder can't be reached. Go on once it's back")
 
 
 def _came(c, s: dict[str, Any]) -> None:
@@ -1000,7 +1028,7 @@ class Copy:
             raise Odd(str(e.detail)) from None
         finally:
             with contextlib.suppress(Exception):        # the database or the drive is away: looked at the next time (_cut_off)
-                photo_backup._drop(c, s)
+                _drop(c, s)
 
     def place(self, a: dict[str, Any], sid: str, rel: str, parts: list[dict[str, Any]], main: dict[str, Any] | None, alone: bool) -> dict[str, Any]:
         """They get their names. `alone`: it wasn't on the NAS a moment ago. Asked again now that no phone can bring the same one at the same time."""
@@ -1432,6 +1460,7 @@ def ended(conn) -> None:
 
 
 _stop = threading.Event()
+STOP = "immich_import_stop"                 # in the state: whose run is to stop, for when Nasby restarts before it has
 
 
 # ---------------------------------------------------------------- how it's going
@@ -1467,22 +1496,69 @@ def settle(conn) -> dict[str, Any] | None:
     if not st or not importer._lock.acquire(blocking=False):
         return st
     try:
-        while st := running(conn):  # again, now that none can be: one that has just ended wrote how
-            st.update(state="stopped" if st["state"] == "running" else "failed", reason="restart",
-                      message="Stopped when Nasby restarted. What came stays" if st["state"] == "running" else "Stopped when Nasby restarted. Count again")
-            _save(conn, st)
+        _settled(conn)              # again, now that none can be: one that has just ended wrote how
         return None
     finally:
         importer._lock.release()
 
 
+def _settled(conn) -> None:
+    while st := running(conn):
+        if db.get_state(conn, STOP) == st["by"]:            # Stop was pressed, and then it restarted before that was heard
+            st.update(state="stopped" if st["state"] == "running" else "failed", reason="you",
+                      message="Stopped. What came stays" if st["state"] == "running" else "Stopped. Nothing was copied")
+        else:
+            st.update(state="stopped" if st["state"] == "running" else "failed", reason="restart",
+                      message="Stopped when Nasby restarted. What came stays" if st["state"] == "running" else "Stopped when Nasby restarted. Count again")
+        _save(conn, st)
+
+
+def _far(conn, who: str) -> int:
+    """How far the photos for this account are. It's more with each that came, or that was tried for the first time."""
+    return conn.execute("""SELECT coalesce(sum(CASE WHEN state IN ('done', 'there') THEN 3 WHEN state IN ('part', 'came') THEN 2 WHEN state = 'failed' THEN 1 ELSE 0 END), 0)::bigint AS n
+                           FROM immich_assets WHERE who = %s""", (who,)).fetchone()["n"]
+
+
 def at_start() -> None:
+    """An import that a restart cut off goes on by itself. (Not a count: it's quickly asked for again.)"""
     try:
         with db.connect() as c:
             settle(c)
             ended(c)
+            its = [by for by in _all_kept() if (st := status(c, by)) and (st["state"] == "running" or _waits(st))]
+        if its:
+            threading.Thread(target=_go_on, args=(its,), name="immich-import", daemon=True).start()
     except Exception as e:          # the disk is full, say: Nasby starts all the same
         log.warning("couldn't tidy up after an import from Immich that was cut off: %s", e)
+
+
+def _waits(st: dict[str, Any]) -> bool:
+    return st["state"] == "stopped" and st["reason"] == "restart"
+
+
+def _go_on(its: list[str]) -> None:
+    """One after the other, each as it is when its turn comes: somebody can have forgotten it meanwhile, or gone on with it."""
+    for by in its:
+        with importer._lock:
+            try:
+                with db.connect() as c:
+                    _settled(c)
+                    st, kept = status(c, by), _kept(by)
+                    if not st or not kept or not _waits(st):
+                        continue
+                    far = _far(c, kept["who"])
+                    tries = 0 if far > st.get("far", -1) else st.get("tries", 0) + 1
+                    if tries >= 2:          # a photo that Nasby goes down over would make it start over for ever
+                        st.update(tries=tries, message="Nasby restarted twice without another photo having come, so it doesn't go on by itself. What came stays")
+                        _save(c, st)
+                        continue
+                    _stop.clear()
+                    db.set_state(c, STOP, None)
+                    st = {**_begun("running", kept, st["name"], st["into"], "Going on after the restart"), "far": far, "tries": tries}
+                    _save(c, st)
+                    _run(c, st, kept, False, (accounts.by_key(c, by) or accounts.OWNER)["name"], again=True)
+            except Exception as e:
+                log.warning("couldn't go on with an import from Immich: %s", type(e).__name__, exc_info=True)
 
 
 # ---------------------------------------------------------------- the job
@@ -1522,8 +1598,41 @@ def _goes(c, into: str) -> str:
     return rel
 
 
-def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
-    """One count or one import, from its beginning to how it ended."""
+def _wait_for(c, im: Immich, into: str, say: Callable[..., None]) -> None:
+    """Until both are there, or for long enough: what's wrong then is said by the import itself."""
+    end = time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        why = storage.not_there(c, into)
+        if not why:
+            try:
+                im._ask("GET", "/api/users/me").close()
+                return
+            except Odd as e:
+                if e.code < 500:
+                    return
+            except requests.RequestException:
+                pass
+        say(f"Waiting to go on. {why or 'Immich doesn\'t answer yet'}", now=True)
+        for _ in range(25):
+            say()
+            time.sleep(0.2)
+
+
+def _for_a_count(message: str) -> str:
+    """A count copies nothing, so nothing came and nothing goes on."""
+    return message.replace("What came stays. Go on once", "Count again once").replace(". What came stays", ". Nothing was copied")
+
+
+def _run(c, st: dict[str, Any], kept: dict[str, Any], count: bool, by: str, again: bool = False) -> None:
+    with tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
+        _work(c, st, kept, count, again)
+    if not count:
+        tasks.done("import", 1)
+        activity.log("system", f"Import from Immich for {st['name']}: {st['message']}", conn=c, who=by)
+
+
+def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool, again: bool = False) -> None:
+    """One count or one import, from its beginning to how it ended. `again`: by itself, after a restart."""
     last = 0.0
 
     def say(message: str = "", now: bool = False) -> None:
@@ -1545,14 +1654,17 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
             key = kept["key"]
             if key is None:         # the one in Settings, for as long as that's for the same address
                 config.refresh(c)
-                key = config.IMMICH_API_KEY if targets.same(kept["url"], config.IMMICH_URL) else ""
+                key = config.IMMICH_API_KEY if kept["who"] == "owner" and targets.same(kept["url"], config.IMMICH_URL) else ""
             if not key:
                 raise Halt("refused", "There's no key for that address any more. Enter it again")
             into = kept["into"] or _usual(u)
             st["into"] = into
             im = lines.enter_context(Immich(kept["url"], key, _stop.is_set))
             turn = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%f}"
+            if again:
+                _wait_for(c, im, into, say)
             if not count:
+                lines.enter_context(_alone(c, say))
                 _cut_off(c)
             here, mine = _count(c, im, st, kept["who"], turn, into, say)
             n = st["counts"]
@@ -1571,12 +1683,12 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool) -> None:
                 if not st["problem_total"]:             # it has done what it was given for
                     _forget(kept["by"])
     except Halt as e:
-        st.update(state="failed" if count else "stopped", reason=e.reason, message="Stopped. Nothing was copied" if count and e.reason == "you" else e.message)
+        st.update(state="failed" if count else "stopped", reason=e.reason, message=_for_a_count(e.message) if count else e.message)
     except HTTPException as e:
         st.update(state="failed" if count else "stopped", reason="folder", message=str(e.detail))
     except Exception as e:
         log.exception("the import from Immich ended: %s", type(e).__name__)
-        st.update(state="failed" if count else "stopped", reason="nasby", message="Something went wrong in Nasby, and its log says what. What came stays")
+        st.update(state="failed" if count else "stopped", reason="nasby", message="Something went wrong in Nasby, and its log says what. " + ("Nothing was copied" if count else "What came stays"))
     _save(c, st)
     if st["reason"] == "account":
         ended(c)
@@ -1590,18 +1702,16 @@ def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, 
     importer.take_turn()
     try:
         _stop.clear()
+        db.set_state(c, STOP, None)
         _keep(kept)
         st = _begun("counting" if count else "running", kept, _name(c, u), into, "Asking Immich what's there")
+        st["far"] = _far(c, kept["who"])
         _save(c, st)
 
         def go() -> None:
             try:
                 with db.connect() as conn:
-                    with tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
-                        _work(conn, st, kept, count)
-                    if not count:
-                        tasks.done("import", 1)
-                        activity.log("system", f"Import from Immich for {st['name']}: {st['message']}", conn=conn, who=by)
+                    _run(conn, st, kept, count, by)
             finally:
                 importer._lock.release()
         threading.Thread(target=go, name="immich-import", daemon=True).start()
@@ -1626,9 +1736,10 @@ def _name(c, u: dict[str, Any]) -> str:
 
 
 def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Which Immich, whose key, and for whom. What isn't said is as it was for the last count or import that this account started."""
-    last = _kept(me())
-    who = body.get("who") or (last["who"] if last else me())
+    """Which Immich, whose key, and for whom. What isn't said is as it was for the last count or import that this account started, as long as that's
+    kept, or else as in Settings. "connected": true is the one in Settings, whatever was typed before."""
+    last, connected = _kept(me()), body.get("connected") is True
+    who = body.get("who") or (last["who"] if last and not connected else me())
     if not isinstance(who, str) or not re.fullmatch(r"owner|user:[0-9]{1,18}", who):
         raise HTTPException(400, "Pick whose photos they become")
     if who != me() and not accounts.is_owner():
@@ -1642,7 +1753,14 @@ def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
             raise HTTPException(400, "That isn't an address, a key or a folder")
     if last and last["who"] != who:
         last = None
-    saved = config.IMMICH_URL if accounts.is_owner() and config.IMMICH_API_KEY else ""        # the key in Settings is the owner's: their photos, and nobody else's to have
+    into = body.get("into") if "into" in body else last["into"] if last else None
+    saved = config.IMMICH_URL if accounts.is_owner() and who == "owner" and config.IMMICH_API_KEY else ""        # the key in Settings is the owner's: their photos, and nobody else's to have
+    if who != me() and accounts.is_owner() and config.IMMICH_API_KEY and not key and (connected or not (last and last["key"])):
+        raise HTTPException(400, "Enter the address and a key of theirs: the key in Settings is for your own photos")
+    if connected:
+        if not saved:
+            raise HTTPException(400, "There's no Immich in Settings that you could use. Enter its address and a key")
+        url, key, last = saved, None, None
     url = url or (last["url"] if last else saved)
     if not url:
         raise HTTPException(400, "Enter the address of Immich")
@@ -1660,7 +1778,6 @@ def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
             key = last["key"]
         elif not (saved and targets.same(url, saved)):
             raise HTTPException(400, "Enter the API key for this address")
-    into = body.get("into") if "into" in body else last["into"] if last else None
     return {"url": url, "key": key, "who": who, "into": (into or "").strip("/ ") or None, "by": me()}, u
 
 
@@ -1675,10 +1792,14 @@ def get_immich():
         st, shown = now if now and (owner or now["by"] == me()) else status(c, me()), None
         if st:
             kept = _kept(me()) if st["by"] == me() else None
-            shown = {**{k: v for k, v in st.items() if k != "by"}, "key_kept": bool(kept and kept["key"]),
+            shown = {**{k: v for k, v in st.items() if k not in ("by", "far", "tries")}, "key_kept": bool(kept and kept["key"]),
                      "can_go_on": st["state"] == "stopped" and bool(kept) and (st["reason"] != "refused" or bool(st["missing"])),
-                     **c.execute("""SELECT count(*) FILTER (WHERE known IS NOT NULL) AS waiting_details, count(*) FILTER (WHERE faces IS NOT NULL) AS waiting_faces
-                                    FROM immich_assets WHERE who = %s AND (known IS NOT NULL OR faces IS NOT NULL)""", (st["who"],)).fetchone(),
+                     # (photos that are still there, each once. What's for one that's gone is cleared away when the worker gets to it)
+                     **c.execute("""SELECT count(DISTINCT i.id) FILTER (WHERE a.known IS NOT NULL) AS waiting_details,
+                                           count(DISTINCT i.id) FILTER (WHERE a.faces IS NOT NULL AND i.kind = 'image') AS waiting_faces
+                                    FROM immich_assets a JOIN items i ON i.id = a.item_id WHERE a.who = %s AND (a.known IS NOT NULL OR a.faces IS NOT NULL)""", (st["who"],)).fetchone(),
+                     **c.execute("""SELECT count(DISTINCT m.person) AS people_here FROM immich_people m JOIN people p ON p.id = m.person_id AND p.name IS NOT NULL
+                                    WHERE m.who = %s AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id)""", (st["who"],)).fetchone(),
                      "faces_off": not config.FACES or not faces.available()}
         return {"connected": config.IMMICH_URL if owner and config.IMMICH_URL and config.IMMICH_API_KEY else None,
                 "accounts": [{"who": "owner" if u["role"] == "owner" else f"user:{u['id']}", "name": _name(c, u), "into": _usual(u)} for u in whose],
@@ -1708,6 +1829,7 @@ def cancel():
         if now := settle(c):
             if not accounts.is_owner() and now["by"] != me():
                 raise HTTPException(409, "Somebody else started that import")
+            db.set_state(c, STOP, now["by"])
             _stop.set()
     return {"ok": True}
 

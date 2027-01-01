@@ -83,12 +83,50 @@ def test_killed_at_random_moments(nas, lib, seed):  # noqa: F811
     assert out.startswith("done None 0"), (out, err, rows("SELECT name, state, why FROM immich_assets WHERE state NOT IN ('done', 'there')"), rows("SELECT value FROM state WHERE key = 'immich_import:owner'"))
     assert midway, kills
     got = tree(nas, INTO)
-    assert sorted(got.values()) == sorted(want)
+    odd = {k for k, v in got.items() if v not in want or list(got.values()).count(v) > 1}
+    assert not odd and len(got) == len(want), (sorted(odd), len(got), len(want), kills, rows("SELECT * FROM photo_sends"), rows("SELECT * FROM photo_send_parts"))
     for stem in {os.path.splitext(k)[0] for k in got if "IMG_7" in k}:           # each photo beside its own half
         assert got[stem + ".MOV"] == pairs[got[stem + ".HEIC"]]
     whole(nas)
     assert set(states().values()) == {"done"}
     assert {r["path"] for r in rows("SELECT path FROM items WHERE path LIKE %s", INTO + "/%")} == {f"{INTO}/{k}" for k in got}
+
+
+def test_cut_off_while_it_cleans_up_leaves_nothing_behind(nas, lib, monkeypatch):  # noqa: F811
+    """Killed between the files and what's known of them. Whatever is left is known, and the next run takes it away."""
+    from nasby import db, immich_import, photo_backup
+    i = lib.add("a.jpg")
+    folder = nas.root / INTO
+    folder.mkdir(parents=True)
+    (folder / ".nasby-upload-0123abcd").write_bytes(b"half")
+    rows("INSERT INTO photo_sends (id, who, device, photo, root, folder, name) VALUES ('s', 'owner', %s, %s, %s, %s, 'a')", immich_import.DEVICE, i, INTO, INTO)
+    rows("INSERT INTO photo_send_parts (send, kind, ending, size, hash, sha256, tmp) VALUES ('s', 'photo', '.jpg', 9, '', '', '.nasby-upload-0123abcd')")
+    real = photo_backup._hidden
+
+    def cut(*a):
+        raise SystemError("the power goes out")
+    with db.connect() as c:
+        for hide in (cut, lambda *a: (real(*a), cut())):
+            monkeypatch.setattr(photo_backup, "_hidden", hide)
+            with pytest.raises(SystemError):
+                immich_import._drop(c, rows("SELECT * FROM photo_sends")[0])
+            assert len(rows("SELECT 1 FROM photo_sends")) == 1
+    monkeypatch.setattr(photo_backup, "_hidden", real)
+    assert start(nas.api)["state"] == "done"
+    assert list(tree(nas, INTO).values()) == [lib.data[i]] and not rows("SELECT 1 FROM photo_sends")
+
+
+def test_what_the_killed_one_still_had_on_its_way_is_waited_for(nas, lib):  # noqa: F811
+    """Its last words reach the database after the next one has started."""
+    import psycopg
+    from nasby import config
+    i = lib.add("a.jpg")
+    with psycopg.connect(config.DATABASE_URL, autocommit=True) as before:
+        before.execute("SELECT pg_advisory_lock(770246)")
+        assert nas.api.post("/api/import/immich/start", json={"url": lib.url, "key": KEY}).status_code == 200
+        time.sleep(1)
+        assert get(nas.api)["status"]["state"] == "running" and not [p for _, p in lib.asked if p.endswith("/original")]
+    assert ended(nas.api)["state"] == "done" and list(tree(nas, INTO).values()) == [lib.data[i]]
 
 
 # ---------------------------------------------------------------- two at once

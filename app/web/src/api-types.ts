@@ -1178,6 +1178,7 @@ export interface ImmichStatus {
   laid: ImmichLaid;
   waiting_details: number;
   waiting_faces: number;
+  people_here: number;
   faces_off: boolean;
   counts: ImmichCounts | null;
   left_out: ImmichLeft[];

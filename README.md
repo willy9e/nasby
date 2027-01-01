@@ -563,7 +563,7 @@ how much of it is on the NAS already, what won't come and why, and whether there
 `Photos/Imported/Immich` (for another account, in its own folder), checked against Immich's checksum,
 a Live Photo with its moving half and an edit made in Immich beside its photo. Favorites, the
 archive, albums, dates, places, stars, tags, descriptions and the names of people come along. You can
-stop it, go on later, and run it again for what's new: what you deleted or changed in Nasby since
+stop it and go on later (after a restart it goes on by itself), and run it again for what's new: what you deleted or changed in Nasby since
 stays so. Photos that lie in Immich's own storage are copied out of it, as they go when Immich does.
 Immich is only read: nothing there is changed or deleted.
 

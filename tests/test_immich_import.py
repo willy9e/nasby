@@ -725,7 +725,7 @@ def test_cut_off_at_any_moment(nas, lib, where, monkeypatch):  # noqa: F811
             return out
         return go
     with monkeypatch.context() as m:
-        m.setattr(photo_backup, "_drop", boom)
+        m.setattr(immich_import, "_drop", boom)
         m.setattr(photo_backup, "_take_back", lambda *a: None)
         if where == "fetching":
             m.setattr(immich_import, "_sums", boom)
@@ -746,7 +746,7 @@ def test_cut_off_at_any_moment(nas, lib, where, monkeypatch):  # noqa: F811
             immich_import._work(c, st, kept, False)
     assert rows("SELECT * FROM photo_sends")
     with db.connect() as c:
-        immich_import.at_start()
+        immich_import.settle(c)
         assert immich_import.status(c)["state"] == "stopped" and immich_import.status(c)["reason"] == "restart"
         if where in ("naming", "named"):
             photo_backup.settle(c)
@@ -756,6 +756,218 @@ def test_cut_off_at_any_moment(nas, lib, where, monkeypatch):  # noqa: F811
     assert st["state"] == "done" and st["problem_total"] == 0, st
     assert came(nas, INTO + "/2024/05") == {"IMG_7.HEIC": lib.data[photo], "IMG_7.MOV": lib.data[moving], "x.jpg": next(v for k, v in lib.data.items() if k not in (photo, moving))}
     whole(nas)
+
+
+class Gone(BaseException):
+    """Nasby is gone: nothing that comes after is done."""
+
+
+def crash(monkeypatch, body=None, by="owner", n=0, t=None, press=False):
+    """An import by this account that ends after n photos as if the power had gone, and then a new Nasby."""
+    from nasby import db, immich_import, importer
+    real, left = immich_import.Copy.one, [n]
+
+    def one(self, a):
+        if not left[0]:
+            if press:
+                assert t.post("/api/import/immich/cancel").status_code == 200
+            raise Gone()
+        left[0] -= 1
+        return real(self, a)
+    save = immich_import._save
+    with monkeypatch.context() as m:
+        m.setattr(immich_import.Copy, "one", one)
+        m.setattr(threading, "excepthook", lambda a: None)
+        if body is None:
+            immich_import.at_start()
+        else:
+            assert t.post("/api/import/immich/start", json=body).status_code == 200
+        end = time.time() + 60
+        while any(x.name == "immich-import" for x in threading.enumerate()):
+            assert time.time() < end
+            time.sleep(0.01)
+    assert not importer._lock.locked() and immich_import._save is save
+    immich_import._mine = None
+    immich_import._stop.clear()
+    with db.connect() as c:
+        return immich_import.status(c, by)
+
+
+def restart(t):
+    from nasby import immich_import
+    immich_import.at_start()
+    while any(x.name == "immich-import" for x in threading.enumerate()):
+        time.sleep(0.01)
+    return get(t)["status"]
+
+
+def test_it_goes_on_by_itself_after_a_restart(nas, lib, monkeypatch):  # noqa: F811
+    ids = [lib.add(f"{n}.jpg") for n in range(4)]
+    st = crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=2)
+    assert st["state"] == "running" and sorted(states().values()) == ["done", "done", "new", "new"]
+    st = restart(nas.api)
+    assert st["state"] == "done" and st["copied"] == 2 and not {"far", "tries", "by"} & set(st)
+    assert sorted(came(nas).values()) == sorted(lib.data[i] for i in ids)
+    assert restart(nas.api) == st                               # and then it's over
+
+
+def test_a_photo_that_nasby_goes_down_over_isnt_tried_for_ever(nas, lib, monkeypatch):  # noqa: F811
+    for n in range(4):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=1)
+    assert crash(monkeypatch, n=0)["tries"] == 0                # one had come since the start
+    assert crash(monkeypatch, n=1)["tries"] == 1                # none since
+    assert crash(monkeypatch, n=0)["tries"] == 0                # one more, so it counts anew
+    assert crash(monkeypatch, n=0)["tries"] == 1
+    lib.asked.clear()
+    st = restart(nas.api)
+    assert (st["state"], st["reason"], st["can_go_on"]) == ("stopped", "restart", True) and "twice" in st["message"] and not lib.asked
+    assert restart(nas.api)["state"] == "stopped" and not lib.asked         # nor the time after that
+    assert on(nas.api)["state"] == "done" and len(came(nas)) == 4           # but for the person it goes on
+
+
+def test_a_stop_by_the_person_stays_one_after_a_restart(nas, lib, monkeypatch):  # noqa: F811
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    # Stop was pressed, and Nasby was gone before that was heard
+    assert crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=1, press=True)["state"] == "running"
+    lib.asked.clear()
+    for _ in range(2):
+        st = restart(nas.api)
+        assert (st["state"], st["reason"], st["can_go_on"]) == ("stopped", "you", True) and not lib.asked
+    assert on(nas.api)["state"] == "done"
+
+
+@pytest.mark.parametrize("what", ["forgotten", "no admin", "a count", "the folder is locked"])
+def test_when_it_doesnt_go_on_by_itself(nas, lib, monkeypatch, what):  # noqa: F811
+    from nasby import db, immich_import
+    dan = nas.account("Dan", ALL, level="admin")
+    t = nas.signin("Dan")
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY, "into": "Photos/New"}, by=f"user:{dan}", t=t, n=1)
+    if what == "forgotten":
+        immich_import._forget(f"user:{dan}")
+    elif what == "no admin":
+        rows("UPDATE users SET level = 'editor' WHERE id = %s", dan)
+    elif what == "a count":
+        with db.connect() as c:
+            immich_import._save(c, {**immich_import.status(c, f"user:{dan}"), "state": "counting"})
+    else:
+        lock("Photos/New")
+    lib.asked.clear()
+    immich_import.at_start()
+    while any(x.name == "immich-import" for x in threading.enumerate()):
+        time.sleep(0.01)
+    with db.connect() as c:
+        st = immich_import.status(c, f"user:{dan}")
+    assert not [p for _, p in lib.asked if p.endswith("/original")][1:] and len([s for s in states().values() if s == "done"]) == 1      # (one is asked for to see that the key may)
+    assert (st["state"], st["reason"]) == (("failed", "restart") if what == "a count" else ("stopped", "folder") if "locked" in what else ("stopped", "restart"))
+
+
+def test_two_that_were_cut_off_go_on_one_after_the_other(nas, lib, monkeypatch):  # noqa: F811
+    from nasby import db, immich_import
+    dan = nas.account("Dan", ALL, level="admin")
+    t = nas.signin("Dan")
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=1)
+    with db.connect() as c:
+        immich_import.settle(c)
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, by=f"user:{dan}", t=t, n=1)
+    assert restart(nas.api)["state"] == "done" and get(t)["status"]["state"] == "done"
+    assert {r["who"] for r in rows("SELECT DISTINCT who FROM immich_assets WHERE state IN ('done', 'there')")} == {"owner", f"user:{dan}"}
+
+
+def test_after_a_restart_it_waits_for_immich(nas, lib, monkeypatch):  # noqa: F811
+    """The whole NAS was restarted, and Immich takes longer than Nasby."""
+    from nasby import immich_import
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=1)
+    lib.on = {"/api/users/me": lambda h: h.no(502)}
+    immich_import.at_start()
+    end = time.time() + 30
+    while "Waiting to go on" not in get(nas.api)["status"]["message"]:
+        assert time.time() < end
+        time.sleep(0.05)
+    lib.on = {}
+    assert ended(nas.api)["state"] == "done"
+
+
+# ---------------------------------------------------------------- whose key
+def test_the_key_in_settings_is_only_for_the_owners_own_photos(nas, lib, monkeypatch):  # noqa: F811
+    from nasby import config
+    monkeypatch.setattr(config, "IMMICH_URL", lib.url)
+    monkeypatch.setattr(config, "IMMICH_API_KEY", KEY)
+    monkeypatch.setattr(config, "refresh", lambda *a, **k: None)
+    lib.add()
+    for body in ({}, {"url": lib.url}, {"connected": True}):
+        r = nas.api.post("/api/import/immich/start", json={"who": f"user:{nas.ann}", **body})
+        assert r.status_code == 400 and "your own photos" in r.json()["detail"], (body, r.text)
+    assert not lib.asked and not rows("SELECT 1 FROM immich_assets")
+    assert count(nas.api, who=f"user:{nas.ann}", key=KEY)["state"] == "counted"
+    assert on(nas.api)["who"] == f"user:{nas.ann}"               # with the key that was typed for her, that's as it was
+
+
+def test_the_one_in_settings_is_used_when_its_said(nas, lib, monkeypatch):  # noqa: F811
+    """A key that was typed before for the same address can be somebody else's."""
+    from nasby import config, immich_import
+    lib.add()
+    lib.on = {"/api/search/metadata": lambda h: h.no(500)}
+    assert start(nas.api, key="typed", status=200)["state"] == "stopped"
+    lib.on = {}
+    monkeypatch.setattr(config, "IMMICH_URL", lib.url)
+    monkeypatch.setattr(config, "IMMICH_API_KEY", KEY)
+    monkeypatch.setattr(config, "refresh", lambda *a, **k: None)
+    lib.keys.clear()
+    on(nas.api)
+    assert lib.keys == {"typed"}                                  # nothing said: it goes on with what it had
+    lib.keys.clear()
+    assert nas.api.post("/api/import/immich/count", json={"connected": True}).status_code == 200
+    assert ended(nas.api)["state"] == "counted" and lib.keys == {KEY} and immich_import._kept("owner")["key"] is None
+    lib.keys.clear()
+    assert on(nas.api)["state"] == "done" and lib.keys == {KEY}   # and so does what follows that count
+    monkeypatch.setattr(config, "IMMICH_API_KEY", "")
+    assert nas.api.post("/api/import/immich/count", json={"connected": True}).status_code == 400
+
+
+def test_a_count_doesnt_speak_of_what_came(nas, lib, monkeypatch):  # noqa: F811
+    from nasby import immich_import
+    st = count(nas.api, url="http://127.0.0.1:9")
+    assert st["reason"] == "away" and "Count again once it's back" in st["message"] and "came" not in st["message"] and "Go on" not in st["message"]
+    for m in (immich_import.FULL, "Stopped. What came stays"):
+        assert "came" not in immich_import._for_a_count(m)
+
+
+def test_what_is_waiting_is_counted_by_photos_that_are_there(nas, lib, monkeypatch):  # noqa: F811
+    """Each photo once, whatever number it has in Immich, and none that's gone."""
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    st = start(nas.api)
+    assert st["waiting_details"] == 3
+    rows("""INSERT INTO immich_assets (who, round, asset, kind, state, size, library, edited, lies, item_id, known)
+            SELECT who, 'old', gen_random_uuid()::text, kind, state, size, library, edited, lies, item_id, known FROM immich_assets, generate_series(1, 5)""")
+    assert get(nas.api)["status"]["waiting_details"] == 3
+    rows("DELETE FROM items WHERE name = '0.jpg'")
+    assert get(nas.api)["status"]["waiting_details"] == 2
+    read_by_the_worker(nas)
+    assert get(nas.api)["status"]["waiting_details"] == 0
+
+
+def test_how_many_people_have_their_name_here(nas, lib, monkeypatch):  # noqa: F811
+    L, R = (0.1, 0.2, 0.1, 0.2), (0.6, 0.2, 0.1, 0.2)
+    emma, otto, mia = (str(uuid.uuid4()) for _ in range(3))
+    lib.people = {i: {"id": i, "name": n} for i, n in ((emma, "Emma"), (otto, "Otto"), (mia, "Mia"))}
+    a = lib.add("a.jpg")
+    lib.faces[a] = [face("Emma", L, emma), face("Otto", R, otto)]
+    st = start(nas.api)
+    assert (st["people_here"], st["counts"]["people"]) == (0, 3)
+    f = found(f"{INTO}/2024/05/a.jpg", L)
+    names_laid(monkeypatch)
+    assert get(nas.api)["status"]["people_here"] == 1
+    nas.api.put(f"/api/people/{who_is(f)['id']}", json={"name": ""})
+    assert get(nas.api)["status"]["people_here"] == 0
 
 
 def test_stop_in_the_middle_of_a_file(nas, lib):  # noqa: F811

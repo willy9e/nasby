@@ -1143,6 +1143,7 @@ class ImmichStatus(TypedDict):
     laid: ImmichLaid
     waiting_details: int       # photos whose date, place, stars, tags or description are laid once Nasby has read them
     waiting_faces: int         # whose people get their names once Nasby has looked for faces in them
+    people_here: int           # people named in Immich who have their name on a photo here so far, of counts.people
     faces_off: bool            # which it doesn't do now: it's turned off, or not there
     counts: ImmichCounts | None
     left_out: list[ImmichLeft]
