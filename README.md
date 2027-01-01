@@ -141,7 +141,7 @@ Settings → Updates.
 git clone https://github.com/willy9e/nasby.git /opt/nasby && cd /opt/nasby
 cp .env.example .env && nano .env          # NAS_ROOT, APPDATA=/opt, DB_PASSWORD, VOLUME_ROOT, TZ
 mkdir -p postgres cache state
-sh scripts/upgrade-env.sh .                # sizes the document reader for this machine
+sh scripts/upgrade-env.sh .                # sizes text extraction for this machine
 docker compose up -d --build
 ```
 
@@ -437,13 +437,13 @@ up totals by themselves don't here. For a PDF without boxes, use Edit pages → 
 ## Looking after itself
 
 - **Logs can't fill the disk**: each container keeps at most 30 MB of its own log.
-- **What hangs is restarted**: the pages, the worker, the inbox and the document reader each have a health
+- **What hangs is restarted**: the pages, the worker, the inbox and text extraction (Tika) each have a health
   check; the updater restarts one that stops answering (at most once in half an hour), and System check
   shows what was restarted this week.
 - **Failed files are tried again** by themselves after an hour, six hours and a day and a half. A file
   that stops the worker twice is given up on, with the reason, so it can't do so after every restart.
 - **Each part has a memory ceiling**, so one huge file fails by itself instead of taking the NAS down.
-- **The document reader rests** when there's nothing to read, and starts again when a file needs it; the
+- **Text extraction rests** when there's nothing to read, and starts again when a file needs it; the
   models for photo search, faces and search by meaning leave memory after ten idle minutes.
 - **Quiet when idle**: after a few passes with nothing to do, the background loops look for work every
   two minutes instead of every twenty seconds, and at once when you change something.
@@ -750,9 +750,9 @@ anywhere), `EXTRACT_WORKERS` (files read at once, if you'd rather not leave that
 larger than this). Nasby sizes itself to your NAS: how much of the
 processor background work may use (Tasks), how many files it reads at once (Settings) and how much memory each part may take go by its
 processor and memory, unless you choose. `WEB_MEMORY`, `WORKER_MEMORY` and `INTAKE_MEMORY` set the most memory each
-part may take, and `READER_RESTS=false` keeps the document reader running all the time. The document reader
+part may take, and `READER_RESTS=false` keeps text extraction (Tika) running all the time. Text extraction
 and the database get a ceiling worked out for your NAS (`READER_MEMORY` and `DB_MEMORY_MAX` set your own; `DB_MEMORY` sets what the database keeps in memory all the time, which otherwise goes by the size of your library), and
-the reader reads one to four files at once by its processor and memory (`READER_CLIENTS`).
+it reads one to four files at once by the NAS's processor and memory (`READER_CLIENTS`).
 
 ## Development
 

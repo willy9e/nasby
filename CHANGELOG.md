@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- The part that reads the text out of your files is called Text extraction (Tika) on Apps, in Settings and in System check, so it isn't mistaken for the Document editor.
+
 ### New
 - The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
 
