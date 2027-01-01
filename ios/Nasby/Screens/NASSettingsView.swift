@@ -366,7 +366,7 @@ extension SettingPart {
                              .words, more: true),
                 SettingField("scan_interval_min", "Look for new files every (minutes)", .number(5...SettingField.anyMore)),
                 SettingField("extract_workers", "Files to read at once", .number(1...16)),
-                SettingField("reader_rests", "The document reader (Tika) while there's nothing to read",
+                SettingField("reader_rests", "Text extraction (Tika) while there's nothing to read",
                              .either(on: "Stops, and starts again when a file needs it (saves memory; the first file waits half a minute)", off: "Always running"), more: true),
             ]),
         ])

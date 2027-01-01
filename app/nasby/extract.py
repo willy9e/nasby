@@ -98,14 +98,14 @@ def tika(path, ocr=True):
         except requests.exceptions.ConnectionError as e:
             reader.want()                       # resting? it's started again, and this file waits for it
             if time.time() > end:
-                raise TikaDown(f"the document reader isn't answering ({type(e).__name__})")
+                raise TikaDown(f"text extraction isn't answering ({type(e).__name__})")
         if time.time() > end + 900:
-            raise TikaDown("the document reader is busy")
+            raise TikaDown("text extraction is busy")
         time.sleep(3)
     if r.status_code == 503:                    # the process reading this file ran out of memory or time
-        raise RuntimeError(f"the document reader gave up on it: {r.text[:200]}")
+        raise RuntimeError(f"text extraction gave up on it: {r.text[:200]}")
     if r.status_code == 413:
-        raise RuntimeError("too big for the document reader")
+        raise RuntimeError("too big for text extraction")
     r.raise_for_status()
     docs = r.json() or [{}]
     main = docs[0]

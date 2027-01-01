@@ -163,12 +163,12 @@ def reading() -> Result:
         for _ in range(24 if waking else 6):
             time.sleep(5)
             if extract.tika_up():
-                return ok("Reads documents. The reader was resting (it stops while there's nothing to read) and started again in time." if waking
-                          else "Reads documents. The reader was just starting.")
+                return ok("Reads documents. Text extraction was resting (it stops while there's nothing to read) and started again in time." if waking
+                          else "Reads documents. Text extraction was just starting.")
         if waking:
-            return warn("The document reader was resting (it stops while there's nothing to read) and is still starting. New documents wait for it.",
+            return warn("Text extraction was resting (it stops while there's nothing to read) and is still starting. New documents wait for it.",
                         "Press Again in a few minutes.", "#/apps")
-        return fail("The document reader (Tika) isn't answering, so new documents can't be searched by their text.", "Restart it on the Apps page. It needs a minute to start.", "#/apps")
+        return fail("Text extraction (Tika) isn't answering, so new documents can't be searched by their text.", "Restart it on the Apps page. It needs a minute to start.", "#/apps")
     try:
         os.makedirs(os.path.join(config.env("CACHE_DIR", "/cache")), exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=config.env("CACHE_DIR", "/cache")):
