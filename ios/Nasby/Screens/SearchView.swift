@@ -824,7 +824,7 @@ struct SearchView: View {
         Section { Button("Select", systemImage: "checkmark.circle") { picks.start(with: item.id) } }
         Button("Go to its folder", systemImage: "arrow.turn.down.right") { router.push(.folder(item.folder)) }
         if !picks.isOnItsWay(item, on: session.client) {
-            if session.may(.organize, at: [item.path]) { Button("Move", systemImage: "folder") { picks.move(item) } }
+            if session.may(.organize, at: [item.path]) { Button("Move to…", systemImage: "folder") { picks.move(item) } }
             if session.may(.delete, at: [item.path]) {
                 Button("Move to Trash", systemImage: "trash", role: .destructive) { picks.trashing = item }.tint(.red)
             }

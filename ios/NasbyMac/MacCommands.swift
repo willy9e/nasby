@@ -31,7 +31,7 @@ enum MacCommand: CaseIterable {
         case .upload: "Upload Files…"
         case .open: "Open"
         case .quickLook: "Quick Look"
-        case .rename: "Rename"
+        case .rename: "Rename…"
         case .trash: "Move to Trash"
         case .find: "Find on This Page"
         case .searchNAS: "Search the NAS"

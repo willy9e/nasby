@@ -1080,7 +1080,7 @@ final class AccountsUITests: XCTestCase {
 
     private func keepAFile(_ app: XCUIApplication) {
         keptFile(app)
-        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep on this \(device)")).firstMatch
+        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep offline")).firstMatch
         XCTAssertTrue(reaches(keep, in: app))
         keep.switches.firstMatch.tap()
         XCTAssertTrue(comes { keep.value as? String == "1" })
@@ -1093,7 +1093,7 @@ final class AccountsUITests: XCTestCase {
         defer { continueAfterFailure = false }
         picture("\(act)-home")
         keptFile(app)
-        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep on this \(device)")).firstMatch
+        let keep = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Keep offline")).firstMatch
         XCTAssertTrue(reaches(keep, in: app) && keep.value as? String == "1", "\(act): the file is kept")
         picture("\(act)-kept-file")
         app.terminate()

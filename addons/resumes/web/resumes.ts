@@ -77,7 +77,7 @@ function appForm(x: Partial<JobApp> = {}) {
     <div class="field"><label>Cover letter sent</label><select id="jaCov">${docOpts("covers", x.cover_id ?? null, x.cover_name)}</select></div></div>
     ${R.d ? "" : `<div class="small muted">Your resumes couldn't be listed just now. Open this page again to pick another one.</div>`}
     <div class="field"><label>Notes</label><textarea id="jaNotes" rows="2">${esc(x.notes ?? "")}</textarea></div>
-    <div class="row"><button class="primary sm" data-act="jaSave" data-id="${x.id ?? ""}">Save</button><button class="sm" data-act="jaCancel">Cancel</button>${x.id ? `<button class="sm ghost right" data-act="jaDel" data-id="${x.id}">Delete</button>` : ""}</div></div>`;
+    <div class="row">${x.id ? `<button class="sm ghost" data-act="jaDel" data-id="${x.id}">Delete</button>` : ""}<span class="right row"><button class="sm" data-act="jaCancel">Cancel</button><button class="primary sm" data-act="jaSave" data-id="${x.id ?? ""}">Save</button></span></div></div>`;
 }
 
 document.addEventListener("change", e => {

@@ -2084,7 +2084,7 @@ final class AccountsTests: XCTestCase {
             }
             XCTAssertEqual(GoTo.find("home folders", for: try config(me)).first?.words, "Private folders", "By the name it had")
             for typed in ["activity", "what changed"] {
-                XCTAssertEqual(GoTo.find(typed, for: try config(me)).map(\.words), ["Activity"], "\(typed): the menu's page, and not one of its lists")
+                XCTAssertEqual(GoTo.find(typed, for: try config(me)).map(\.words), ["What changed"], "\(typed): the menu's page, and not one of its lists")
             }
         }
         for name in ["password reset by email", "signed-in browsers"] { XCTAssertEqual(GoTo.find(name, for: try config(admin)).map(\.words), [], name) }
