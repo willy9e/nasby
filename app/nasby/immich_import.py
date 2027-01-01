@@ -29,7 +29,7 @@ import socket
 import threading
 import time
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timezone
 from typing import Any
 
@@ -63,7 +63,7 @@ SPARE = 1 << 30                             # what stays free on the disk
 SHOWN = 50                                  # problems that are listed
 SLOW = (120, 64 << 10)                      # in so many seconds at least so many bytes of a file have to come
 IN_A_ROW = 10                               # so many that Immich can't give, one after the other: it's not about those photos
-DEVICE = "Import from Immich"               # in photo_sends, where a phone's photos have the phone's name
+DEVICE = photo_backup.IMPORT               # in photo_sends, where a phone's photos have the phone's name
 # What a key has to be allowed, and what's missing without it. The first three: nothing at all can come
 NEEDS = {"user.read": "to know whose key it is", "asset.read": "to see the photos", "asset.download": "to copy them",
          "album.read": "for the albums", "person.read": "for the people", "face.read": "for the people's faces", "tag.read": "to count the tags"}
@@ -516,11 +516,23 @@ LIES = r"""FROM immich_assets a CROSS JOIN LATERAL unnest(a.lies) AS t(tail)
            JOIN items i ON i.name = regexp_replace(t.tail, '^.*/', '') AND (i.path = {tail} OR right(i.path, length({tail}) + 1) = '/' || {tail})"""
 
 
+def _undated(folder: str) -> str:
+    """The folder that the ones by year, month and day are in."""
+    parts = folder.split("/") if folder else []
+    while parts and DATED.fullmatch(parts[-1]):
+        parts.pop()
+    return "/".join(parts)
+
+
+DATED = re.compile(r"(?:18|19|20)\d\d(?:-\d\d){0,2}|\d\d(?:-\d\d)?")
+
+
 class Here:
     """What's on the NAS, for the account that asks. Somebody else's private photos aren't told of, nor what's locked: of those it gets
     a copy of its own. And what lies in Immich's own storage doesn't count, as it goes when Immich does."""
 
-    def __init__(self, c, who: str, turn: str) -> None:
+    def __init__(self, c, who: str, turn: str, usual: str, mine: Iterable[str]) -> None:
+        """`usual`: the import's usual folder, which nobody but Nasby makes. `mine`: what the person said is theirs, of the folders that are in doubt."""
         self.c = c
         self.shut = [*locked.folders(c), *scanner.locked_roads(c)]
         self.own: list[str] = []
@@ -534,9 +546,44 @@ class Here:
                 self.own.append(posixpath.join(top, r["label"]))
         self.own = sorted(set(self.own))
         # That person's folder can have another name here ("anns:/data/library/ann"). Then nothing tells it from a folder of their own with
-        # the same in it, so such a file by itself is no reason to leave a photo with Immich: in doubt it's copied
-        self.maybe = {r["id"] for r in self._lying(rf"""
-                SELECT i.id {LIES.format(tail="regexp_replace(t.tail, '^[^/]+/', '')")} AND i.size = a.size WHERE a.who = %s AND a.round = %s""", [who, turn])}
+        # the same in it, as that's how many people, and Nasby too, lay photos out. doubt() says what can be told all the same
+        self.maybe: dict[int, set[str]] = {}
+        for r in self._lying(rf"""
+                SELECT DISTINCT i.id, regexp_replace(t.tail, '^[^/]+/', '') AS tail {LIES.format(tail="regexp_replace(t.tail, '^[^/]+/', '')")} AND i.size = a.size
+                WHERE a.who = %s AND a.round = %s""", [who, turn]):
+            self.maybe.setdefault(r["id"], set()).add(r["tail"])
+        self.named: dict[str, list[str]] = {}               # what lies in a folder called library or upload
+        for r in self._lying(rf"""
+                SELECT DISTINCT i.path, regexp_replace(t.tail, '^[^/]+/', '') AS tail {LIES.format(tail="t.tail")} AND i.size = a.size
+                WHERE a.who = %s AND a.round = %s AND lower(left(i.path, length(i.path) - length(t.tail))) ~ '(^|/)(library|upload)/$'""", [who, turn]) if self.maybe else []:
+            self.named.setdefault(r["tail"], []).append(r["path"])
+        self.brought = {r["item_id"] for r in c.execute("SELECT item_id FROM immich_assets WHERE brought AND item_id = ANY(%s)", (list(self.maybe),))}
+        self.ours = {usual, *(r["folder"] for r in c.execute("SELECT folder FROM photo_backup_folders UNION SELECT folder FROM immich_folders WHERE what = 'brought'"))}
+        self.usual, self.mine = usual, set(mine)
+        self._told: dict[int, tuple[str, str]] = {}
+
+    def doubt(self, row: dict[str, Any]) -> tuple[str, str]:
+        """Is this file the person's own, or the very one that Immich has? "own", "immich", or "unsure" with the folder that it depends on."""
+        if row["id"] not in self._told:
+            self._told[row["id"]] = self._doubt(row)
+        return self._told[row["id"]]
+
+    def _doubt(self, row: dict[str, Any]) -> tuple[str, str]:
+        path, out = row["path"], ("own", "")
+        for tail in self.maybe.get(row["id"], ()):
+            seen = False
+            for other in self.named.get(tail, ()):
+                with contextlib.suppress(OSError):
+                    a, b = (os.stat(os.path.join(config.DATA_ROOT, p)) for p in (path, other))
+                    if os.path.samestat(a, b):
+                        return "immich", ""
+                    seen = seen or b.st_size == row["size"]         # Immich's own is that one, so this is another
+            if seen or row["id"] in self.brought or accounts._in(path, [self.usual]):
+                continue
+            top = _undated(path[:len(path) - len(tail)].strip("/"))
+            if not any(_undated(posixpath.dirname(path)) == _undated(f) and accounts._in(path, [f]) for f in self.ours):
+                out = "unsure", top
+        return out
 
     def _lying(self, sql: str, params: list[Any]) -> list[dict[str, Any]]:
         """Both lists are long, and are gone through once: without this the database went through one of them for each row of the other."""
@@ -554,8 +601,9 @@ class Here:
             SELECT count(DISTINCT a.asset) AS n {LIES.format(tail="t.tail")}
             WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state <> 'out'{sc}""", [who, turn, *sp])[0]["n"]
 
-    def find(self, size: int | None, sha1: str | None) -> dict[str, Any] | None:
-        """A file with this in it, all the way through: a real one, where it was when Nasby last looked, and not a damaged one."""
+    def find(self, size: int | None, sha1: str | None, unsure: list[str] | None = None) -> dict[str, Any] | None:
+        """A file with this in it, all the way through: a real one, where it was when Nasby last looked, and not a damaged one. One in doubt is none,
+        unless the person said that its folder is theirs. With `unsure`, for the count, that's not asked, and the folder of such a one is put in there."""
         if not size or not sha1:
             return None
         sc, sp = accounts.scope_sql("i.path")
@@ -564,8 +612,11 @@ class Here:
                 LEFT JOIN immich_sums s ON s.item_id = i.id AND s.size = i.size AND s.mtime = i.mtime
                 WHERE i.size = %s{sc}{sensitive.sql('i.')}
                   AND NOT EXISTS (SELECT 1 FROM integrity_issues d WHERE d.item_id = i.id AND d.resolved IS NULL) ORDER BY i.id""", (size, *sp)).fetchall():
-            if r["sha1"] not in (None, sha1) or r["id"] in self.maybe or self.immichs(r["path"]) or locked.is_locked(self.c, r["path"], self.shut) \
+            if r["sha1"] not in (None, sha1) or self.immichs(r["path"]) or locked.is_locked(self.c, r["path"], self.shut) \
                     or not photo_backup._counts(self.c, r, self.shut):
+                continue
+            whose, folder = self.doubt(r)
+            if whose == "immich" or whose == "unsure" and unsure is None and folder not in self.mine:
                 continue
             if r["sha1"] is None:
                 try:
@@ -578,7 +629,9 @@ class Here:
                                   ON CONFLICT (item_id) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, sha1 = excluded.sha1""",
                                (r["id"], r["size"], r["mtime"], r["sha1"]))
             if r["sha1"] == sha1:
-                return r
+                if whose != "unsure" or unsure is None:
+                    return r
+                unsure.append(folder)
         return None
 
 
@@ -633,8 +686,9 @@ def _albums(im: Immich, mine: str) -> tuple[list[dict[str, Any]], int]:
     return own, len(every) - len(own)
 
 
-def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, say: Callable[..., None]) -> tuple[Here, str]:
+def _count(c, im: Immich, st: dict[str, Any], kept: dict[str, Any], turn: str, into: str, say: Callable[..., None]) -> tuple[Here, str]:
     """What's there, what's here already and what it takes. Nothing but rows of this import's own is written."""
+    who = kept["who"]
     mine, missing = _hello(im)
     if must := [p for p in MUST if p in missing]:
         st["missing"] = _said(missing)
@@ -659,7 +713,9 @@ def _count(c, im: Immich, st: dict[str, Any], who: str, turn: str, into: str, sa
     tags = _soft(im, missing, "tag.read", lambda: len(im.get("/api/tags")))
     links = _soft(im, {}, "", lambda: len(im.get("/api/shared-links")))
     st["missing"] = _said(missing)
-    here = Here(c, who, turn)
+    here = Here(c, who, turn, _usual(accounts.current()), kept.get("mine") or [])
+    if kept.get("used") == into:            # photos came into it already, also when the database doesn't know that: an earlier one was put back
+        here.ours.add(into)
     out = {r["why"]: r["n"] for r in c.execute("SELECT why, count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND state = 'out' AND kind <> 'clip' GROUP BY why", (who, turn))}
     lone = c.execute("""SELECT count(*) AS n FROM immich_assets v WHERE who = %s AND round = %s AND kind = 'clip' AND state <> 'out'
                         AND NOT EXISTS (SELECT 1 FROM immich_assets p WHERE p.who = v.who AND p.round = v.round AND p.clip = v.asset)""", (who, turn)).fetchone()["n"]
@@ -686,39 +742,48 @@ WITH_CLIP = """SELECT a.*, v.size AS clip_size, v.sha1 AS clip_sha1, v.library A
 
 
 def _todo(c, who: str, turn: str, states: tuple[str, ...], many: int = 200) -> Iterator[dict[str, Any]]:
-    """The photos and videos of this round that are in these states now, those in the first one first. Some at a time: a library can have hundreds
-    of thousands."""
-    now = c.execute("SELECT clock_timestamp() AS t").fetchone()["t"]
+    """The photos and videos of this round that are in these states, those in the first one first. Some at a time: a library can have hundreds of
+    thousands. One that gets a later one of these states meanwhile comes up again. (By no clock: that of the NAS can be put back.)"""
     for state in states:
-        last = ""                               # (one that gets another state meanwhile doesn't get a second turn)
-        while rows := c.execute(f"""{WITH_CLIP} WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state = %s AND a.at <= %s AND a.asset > %s
-                                    ORDER BY a.asset LIMIT %s""", (who, turn, state, now, last, many)).fetchall():
+        last = ""
+        while rows := c.execute(f"""{WITH_CLIP} WHERE a.who = %s AND a.round = %s AND a.kind <> 'clip' AND a.state = %s AND a.asset > %s
+                                    ORDER BY a.asset LIMIT %s""", (who, turn, state, last, many)).fetchall():
             last = rows[-1]["asset"]
             yield from rows
 
 
-def _weigh(c, here: Here, who: str, turn: str, into: str, say: Callable[..., None]) -> dict[str, int]:
+def _weigh(c, here: Here, who: str, turn: str, into: str, say: Callable[..., None]) -> dict[str, Any]:
     """How much of it is on the NAS by its contents, and how much is to come. In a folder that Immich only looks at, its checksum needn't be
     one of the contents: those not found by it are compared when they're copied, and count as to come until then."""
     w = dict.fromkeys(("bytes", "here", "compare", "new", "need"), 0)
+    unsure: dict[str, dict[str, Any]] = {}
     total = c.execute("SELECT count(*) AS n FROM immich_assets WHERE who = %s AND round = %s AND kind <> 'clip' AND state <> 'out'", (who, turn)).fetchone()["n"]
     for k, a in enumerate(_todo(c, who, turn, ("new", "failed", *DONE))):
         w["bytes"] += (a["size"] or 0) + (a["clip_size"] or 0)
         if a["state"] in DONE:
             continue
         say(f"Looking for them on the NAS: {k:,} of {total:,}")
-        main = here.find(a["size"], a["sha1"])
-        clip = a["clip"] and here.find(a["clip_size"], a["clip_sha1"])
+        maybe: list[str] = []
+        main = here.find(a["size"], a["sha1"], maybe)
+        known = bool(main or maybe)
+        half: list[str] = []
+        clip = a["clip"] and here.find(a["clip_size"], a["clip_sha1"], half)
         if main and (clip or not a["clip"]):
             w["here"] += 1
             continue
         w["new"] += 1
         w["compare"] += a["library"] and not main
-        w["need"] += (0 if main else a["size"] or 0) + (0 if clip or not a["clip"] else a["clip_size"] or 0)
+        need = (0 if main else a["size"] or 0) + (0 if clip or not a["clip"] else a["clip_size"] or 0)
+        w["need"] += need
+        if known and (clip or half or not a["clip"]):           # all of it is here, if the folder is theirs
+            folder = (half if main else maybe)[0]
+            u = unsure.setdefault(folder, {"folder": folder, "n": 0, "bytes": 0})
+            u["n"] += 1
+            u["bytes"] += need
     came = c.execute("""SELECT count(*) AS n, count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = a.item_id)) AS gone FROM immich_assets a
                         WHERE who = %s AND round = %s AND kind <> 'clip' AND state = ANY(%s)""", (who, turn, list(DONE))).fetchone()
     free = shutil.disk_usage(photo_backup._near(os.path.join(files._root(), into))).free
-    return {**w, "came": came["n"], "gone": came["gone"], "free": free}
+    return {**w, "came": came["n"], "gone": came["gone"], "free": free, "unsure": sorted(unsure.values(), key=lambda u: (-u["n"], u["folder"]))}
 
 
 # ---------------------------------------------------------------- the copy
@@ -811,24 +876,37 @@ def _alone(c, say: Callable[..., None]) -> Iterator[None]:
             c.execute("SELECT pg_advisory_unlock(770246)")
 
 
-def _drop(c, s: dict[str, Any]) -> None:
+def _drop(c, s: dict[str, Any]) -> bool:
     """What had arrived of a photo goes, when it has no names yet. The files first and then what's known of them, or a power cut in between leaves
-    some that nobody knows of."""
+    some that nobody knows of. Where they can't be reached they stay known (photo_backup.clear sees to them after a week)."""
     with c.transaction():
-        if c.execute("SELECT 1 FROM photo_sends WHERE id = %s AND state = 'open' FOR UPDATE", (s["id"],)).fetchone():
-            photo_backup._hidden(c, s, [p["tmp"] for p in photo_backup._parts(c, s["id"]) if p["tmp"]])
-            c.execute("DELETE FROM photo_sends WHERE id = %s", (s["id"],))
+        if not c.execute("SELECT 1 FROM photo_sends WHERE id = %s AND state = 'open' FOR UPDATE", (s["id"],)).fetchone():
+            return True
+        names = [p["tmp"] for p in photo_backup._parts(c, s["id"]) if p["tmp"]]
+        try:
+            full = os.path.join(files._root(), files._leads(s["folder"], conn=c))
+            if storage.not_there(c, s["folder"]) or names and not os.path.isdir(full):
+                return False
+            photo_backup._hidden(c, s, names)
+            if any(os.path.lexists(os.path.join(full, n)) for n in names):
+                return False
+        except (HTTPException, OSError):
+            return False
+        c.execute("DELETE FROM photo_sends WHERE id = %s", (s["id"],))
+    return True
 
 
 def _cut_off(c) -> None:
     """Photos that were on their way when it ended the last time: one that was getting its names gets the rest of them, and what had only arrived in part goes."""
+    left: list[str] = []
     for _ in range(3):                          # one that can't get its names is taken back, and goes the next time round
-        its = c.execute("SELECT * FROM photo_sends WHERE who = %s AND device = %s", (me(), DEVICE)).fetchall()
+        its = c.execute("SELECT * FROM photo_sends WHERE who = %s AND device = %s AND id <> ALL(%s)", (me(), DEVICE, left)).fetchall()
         for s in its:
             if s["state"] == "done":
                 _came(c, s)
             elif s["state"] == "open":
-                _drop(c, s)
+                if not _drop(c, s):
+                    left.append(s["id"])
             else:
                 try:
                     photo_backup._finishing(s["id"]).result()
@@ -880,10 +958,11 @@ def _check(im: Immich, p: dict[str, Any], path: str) -> None:
 class Copy:
     """One run of the import."""
 
-    def __init__(self, c, im: Immich, st: dict[str, Any], here: Here, into: str) -> None:
-        self.c, self.im, self.st, self.here, self.into = c, im, st, here, into
+    def __init__(self, c, im: Immich, st: dict[str, Any], here: Here, into: str, kept: dict[str, Any]) -> None:
+        self.c, self.im, self.st, self.here, self.into, self.kept = c, im, st, here, into, kept
         self.made: list[str] = []               # folders it made
         self.laid: dict[str, int] = st["laid"]
+        self.tried: set[str] = set()            # what didn't come, or not all of it: once in each run is enough
 
     # ---- one photo
     def one(self, a: dict[str, Any]) -> None:
@@ -985,7 +1064,7 @@ class Copy:
             lacks: list[str] = []
             its = next((p for p in parts if p["kind"] in photo_backup.MAIN), None)
             for p in list(parts):
-                if shutil.disk_usage(full).free < (p["size"] or 0) + SPARE:
+                if shutil.disk_usage(full).free < (p["size"] or 0) + SPARE + photo_backup.Room(c, phones=True).needed(full):
                     raise Halt("full", FULL)
                 path = os.path.join(full, p["tmp"])
                 os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600))
@@ -1036,6 +1115,10 @@ class Copy:
         with photo_backup._turn(c, 770243, f"item {main['id']}" if main else parts[0]["sha256"]), photo_backup._turn(c, 770244, rel):
             if alone and (found := self.here.find(parts[0]["size"], parts[0]["sha1"])):
                 raise _Found(found)
+            if self.kept.get("used") != self.into:          # before it's there: from now on what lies in there is ours
+                self.kept["used"] = self.into
+                _renew(self.kept)
+                c.execute("INSERT INTO immich_folders (who, folder, what) VALUES (%s, %s, 'brought') ON CONFLICT DO NOTHING", (me(), self.into))
             photo_backup._place(c, sid, None, imported=True)
         s = c.execute("SELECT * FROM photo_sends WHERE id = %s", (sid,)).fetchone()
         for p in parts:                         # so that the next one with the same in it needn't read it again
@@ -1156,6 +1239,7 @@ class Copy:
 
     def problem(self, a: dict[str, Any], why: str) -> None:
         self.st["problem_total"] += 1
+        self.tried.add(a.get("asset", ""))
         if len(self.st["problems"]) < SHOWN:
             self.st["problems"].append({"name": a["name"] or "A photo", "why": why})
 
@@ -1176,6 +1260,8 @@ class Copy:
         row, good = 0, (c.execute("SELECT asset FROM immich_assets WHERE who = %s AND round = %s AND state IN ('done', 'there') ORDER BY brought DESC LIMIT 1", (who, turn)).fetchone() or {}).get("asset")
         try:
             for a in _todo(c, who, turn, todo):
+                if a["asset"] in self.tried:
+                    continue
                 say(f"Copying from Immich: {st['done']:,} of {st['total']:,}")
                 if st["done"] % 20 == 0:
                     accounts.CURRENT.set(_account(c, kept))         # what it may do can have changed, and what's locked
@@ -1204,6 +1290,9 @@ class Copy:
                         if row >= IN_A_ROW:
                             raise Halt("immich", f"Immich had an error with {row} photos one after the other. Look at its log, and go on once it's well again") from None
                 st["done"] += 1
+            if st["done"] < st["total"]:
+                _account(c, kept)
+                raise Halt("nasby", f"{_many(st['total'] - st['done'])} had no turn. What came stays. Go on once more")
         finally:
             for p in sorted(self.made, key=len, reverse=True):          # those with nothing in them: what was to go there was here already
                 with contextlib.suppress(OSError):
@@ -1428,6 +1517,13 @@ def _keep(kept: dict[str, Any]) -> None:
         _write_kept()
 
 
+def _renew(kept: dict[str, Any]) -> None:
+    """More is known of it. Not when it was forgotten meanwhile, with its account: the key mustn't come back."""
+    with _mine_lock:
+        if kept["by"] in _all_kept():
+            _keep(kept)
+
+
 def _forget(by: str) -> None:
     with _mine_lock:
         if _all_kept().pop(by, None):
@@ -1460,6 +1556,7 @@ def ended(conn) -> None:
 
 
 _stop = threading.Event()
+NEXT = "Goes on after the one that's running"
 STOP = "immich_import_stop"                 # in the state: whose run is to stop, for when Nasby restarts before it has
 
 
@@ -1487,7 +1584,7 @@ def _save(conn, st: dict[str, Any]) -> None:
 
 def _begun(state: str, kept: dict[str, Any], name: str, into: str, message: str) -> dict[str, Any]:
     return {"state": state, "by": kept["by"], "who": kept["who"], "name": name, "into": into, "url": kept["url"], "message": message, "reason": None,
-            "done": 0, "total": 0, "bytes": 0, "copied": 0, "found": 0, "laid": {"favorites": 0, "archived": 0, "albums": 0}, "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
+            "done": 0, "total": 0, "bytes": 0, "copied": 0, "found": 0, "laid": {"favorites": 0, "archived": 0, "albums": 0}, "mine": kept.get("mine") or [], "counts": None, "left_out": [], "missing": [], "problems": [], "problem_total": 0}
 
 
 def settle(conn) -> dict[str, Any] | None:
@@ -1527,35 +1624,52 @@ def at_start() -> None:
             ended(c)
             its = [by for by in _all_kept() if (st := status(c, by)) and (st["state"] == "running" or _waits(st))]
         if its:
+            _queue[:] = its
             threading.Thread(target=_go_on, args=(its,), name="immich-import", daemon=True).start()
     except Exception as e:          # the disk is full, say: Nasby starts all the same
         log.warning("couldn't tidy up after an import from Immich that was cut off: %s", e)
 
 
 def _waits(st: dict[str, Any]) -> bool:
-    return st["state"] == "stopped" and st["reason"] == "restart"
+    """Is it one that goes on by itself? It was cut off, or Immich or the drive went first and then Nasby, as when the whole NAS goes down."""
+    return st["state"] == "stopped" and (st["reason"] == "restart" or st["reason"] in ("away", "drive") and not st.get("stays"))
+
+
+def _stays(by: str, at: str) -> None:
+    """Nasby is still there a good while after Immich or the drive had gone: then that's what was wrong, and the person goes on with it."""
+    with contextlib.suppress(Exception), db.connect() as c:
+        st = status(c, by)
+        if st and st["state"] == "stopped" and st["at"] == at:
+            db.set_state(c, f"{STATUS}:{by}", json.dumps({**st, "stays": True}))
+
+
+_queue: list[str] = []                          # whose goes on once it's their turn
 
 
 def _go_on(its: list[str]) -> None:
-    """One after the other, each as it is when its turn comes: somebody can have forgotten it meanwhile, or gone on with it."""
+    """One after the other, each as it is when its turn comes: somebody can have stopped or forgotten it meanwhile, or gone on with it."""
     for by in its:
         with importer._lock:
             try:
                 with db.connect() as c:
                     _settled(c)
-                    st, kept = status(c, by), _kept(by)
-                    if not st or not kept or not _waits(st):
-                        continue
-                    far = _far(c, kept["who"])
-                    tries = 0 if far > st.get("far", -1) else st.get("tries", 0) + 1
-                    if tries >= 2:          # a photo that Nasby goes down over would make it start over for ever
-                        st.update(tries=tries, message="Nasby restarted twice without another photo having come, so it doesn't go on by itself. What came stays")
+                    with _mine_lock:            # (or a Stop at this very moment would be for nobody)
+                        st, kept = status(c, by), _kept(by)
+                        if by not in _queue:
+                            continue
+                        _queue.remove(by)
+                        if not st or not kept or not _waits(st):
+                            continue
+                        far = _far(c, kept["who"])
+                        tries = 0 if far > st.get("far", -1) else st.get("tries", 0) + 1
+                        if tries >= 2:          # a photo that Nasby goes down over would make it start over for ever
+                            st.update(tries=tries, reason="restart", message="Nasby restarted twice without another photo having come, so it doesn't go on by itself. What came stays")
+                            _save(c, st)
+                            continue
+                        _stop.clear()
+                        db.set_state(c, STOP, None)
+                        st = {**_begun("running", kept, st["name"], st["into"], "Going on after the restart"), "far": far, "tries": tries}
                         _save(c, st)
-                        continue
-                    _stop.clear()
-                    db.set_state(c, STOP, None)
-                    st = {**_begun("running", kept, st["name"], st["into"], "Going on after the restart"), "far": far, "tries": tries}
-                    _save(c, st)
                     _run(c, st, kept, False, (accounts.by_key(c, by) or accounts.OWNER)["name"], again=True)
             except Exception as e:
                 log.warning("couldn't go on with an import from Immich: %s", type(e).__name__, exc_info=True)
@@ -1618,6 +1732,13 @@ def _wait_for(c, im: Immich, into: str, say: Callable[..., None]) -> None:
             time.sleep(0.2)
 
 
+def _folders(c, who: str, what: str, folders: list[str]) -> None:
+    with c.transaction():
+        c.execute("DELETE FROM immich_folders WHERE who = %s AND what = %s", (who, what))
+        for f in dict.fromkeys(folders):
+            c.execute("INSERT INTO immich_folders (who, folder, what) VALUES (%s, %s, %s)", (who, f, what))
+
+
 def _for_a_count(message: str) -> str:
     """A count copies nothing, so nothing came and nothing goes on."""
     return message.replace("What came stays. Go on once", "Count again once").replace(". What came stays", ". Nothing was copied")
@@ -1627,6 +1748,10 @@ def _run(c, st: dict[str, Any], kept: dict[str, Any], count: bool, by: str, agai
     with tasks.running("import", "Counting what's in Immich" if count else "Photos from Immich"):
         _work(c, st, kept, count, again)
     if not count:
+        if st["reason"] in ("away", "drive"):
+            t = threading.Timer(PATIENCE, _stays, (st["by"], st["at"]))
+            t.daemon = True
+            t.start()
         tasks.done("import", 1)
         activity.log("system", f"Import from Immich for {st['name']}: {st['message']}", conn=c, who=by)
 
@@ -1666,17 +1791,23 @@ def _work(c, st: dict[str, Any], kept: dict[str, Any], count: bool, again: bool 
             if not count:
                 lines.enter_context(_alone(c, say))
                 _cut_off(c)
-            here, mine = _count(c, im, st, kept["who"], turn, into, say)
+            here, mine = _count(c, im, st, kept, turn, into, say)
             n = st["counts"]
+            kept["unsure"] = [x["folder"] for x in n["unsure"]]
+            _renew(kept)
+            _folders(c, kept["who"], "unsure", kept["unsure"])
             if count:
+                unsure = sum(x["n"] for x in n["unsure"])
                 st.update(state="counted", message=f"{n['photos']:,} photos and {n['videos']:,} videos in Immich. To come: {n['new']:,}. Here already: "
-                                                   f"{n['here'] + n['came']:,}. Nothing was copied or changed")
+                                                   f"{n['here'] + n['came']:,}. " + (f"Of those to come, {unsure:,} may be here already, in a folder that could also be Immich's own. " if unsure else "")
+                                                   + "Nothing was copied or changed")
             else:
                 if here.immichs(posixpath.join(into, "x.jpg")):
                     raise Halt("folder", f"{into} is in Immich's own storage, which goes when Immich does. Pick another folder")
-                if n["need"] + SPARE > n["free"]:
-                    raise Halt("full", f"It needs {n['need'] / 1e9:.1f} GB and the NAS has {n['free'] / 1e9:.1f} GB free, of which 1 GB is to stay so. Nothing was copied")
-                job = Copy(c, im, st, here, into)
+                need = n["need"] - sum(x["bytes"] for x in n["unsure"] if x["folder"] in here.mine)
+                if need + SPARE > n["free"] - photo_backup.Room(c, phones=True).needed(os.path.join(files._root(), into)):
+                    raise Halt("full", f"It needs {need / 1e9:.1f} GB and the NAS has {n['free'] / 1e9:.1f} GB free, of which 1 GB is to stay so, and what phones are sending needs room too. Nothing was copied")
+                job = Copy(c, im, st, here, into, kept)
                 job.all(kept, turn, say)
                 job.albums(mine, say)
                 st.update(state="done", message=_ending(st))
@@ -1704,6 +1835,7 @@ def _begin(c, request: Request, body: dict[str, Any], count: bool) -> dict[str, 
         _stop.clear()
         db.set_state(c, STOP, None)
         _keep(kept)
+        _folders(c, kept["who"], "mine", kept["mine"])
         st = _begun("counting" if count else "running", kept, _name(c, u), into, "Asking Immich what's there")
         st["far"] = _far(c, kept["who"])
         _save(c, st)
@@ -1754,6 +1886,17 @@ def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     if last and last["who"] != who:
         last = None
     into = body.get("into") if "into" in body else last["into"] if last else None
+    used = last.get("used") if last else None
+    said: dict[str, list[str]] = {"unsure": list(last.get("unsure") or []) if last else [], "mine": [], "brought": []}
+    for r in c.execute("SELECT folder, what FROM immich_folders WHERE who = %s ORDER BY folder", (who,)):
+        said[r["what"]].append(r["folder"])
+    theirs = list(last["mine"]) if last and "mine" in last else said["mine"]
+    if (mine := body.get("mine")) is not None:
+        if not isinstance(mine, list) or not all(isinstance(f, str) for f in mine):
+            raise HTTPException(400, "That isn't a list of folders")
+        if not {*mine} <= {*said["unsure"], *said["mine"], *theirs}:
+            raise HTTPException(400, "Only folders that the count named can be said to be yours. Count again")
+        theirs = list(dict.fromkeys(mine))
     saved = config.IMMICH_URL if accounts.is_owner() and who == "owner" and config.IMMICH_API_KEY else ""        # the key in Settings is the owner's: their photos, and nobody else's to have
     if who != me() and accounts.is_owner() and config.IMMICH_API_KEY and not key and (connected or not (last and last["key"])):
         raise HTTPException(400, "Enter the address and a key of theirs: the key in Settings is for your own photos")
@@ -1778,7 +1921,7 @@ def _asked(c, body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
             key = last["key"]
         elif not (saved and targets.same(url, saved)):
             raise HTTPException(400, "Enter the API key for this address")
-    return {"url": url, "key": key, "who": who, "into": (into or "").strip("/ ") or None, "by": me()}, u
+    return {"url": url, "key": key, "who": who, "into": (into or "").strip("/ ") or None, "by": me(), "mine": theirs, "unsure": said["unsure"], "used": used}, u
 
 
 @router.get("/api/import/immich")
@@ -1789,10 +1932,12 @@ def get_immich():
         whose = [accounts.OWNER, *(u for r in c.execute("SELECT id FROM users ORDER BY name").fetchall() if (u := accounts.by_key(c, f"user:{r['id']}")))] \
             if owner else [accounts.current()]
         # Each sees what they started themselves. The owner also an Admin's, while it runs: they can stop it
-        st, shown = now if now and (owner or now["by"] == me()) else status(c, me()), None
+        st, shown = now if now and (owner or now["by"] == me()) and me() not in _queue else status(c, me()), None
+        if st and st["by"] in _queue and _waits(st):
+            st = {**_begun("running", _kept(me()) or {**st, "url": st["url"]}, st["name"], st["into"], NEXT), "at": st["at"]}
         if st:
             kept = _kept(me()) if st["by"] == me() else None
-            shown = {**{k: v for k, v in st.items() if k not in ("by", "far", "tries")}, "key_kept": bool(kept and kept["key"]),
+            shown = {**{k: v for k, v in st.items() if k not in ("by", "far", "tries", "stays")}, "key_kept": bool(kept and kept["key"]),
                      "can_go_on": st["state"] == "stopped" and bool(kept) and (st["reason"] != "refused" or bool(st["missing"])),
                      # (photos that are still there, each once. What's for one that's gone is cleared away when the worker gets to it)
                      **c.execute("""SELECT count(DISTINCT i.id) FILTER (WHERE a.known IS NOT NULL) AS waiting_details,
@@ -1801,6 +1946,10 @@ def get_immich():
                      **c.execute("""SELECT count(DISTINCT m.person) AS people_here FROM immich_people m JOIN people p ON p.id = m.person_id AND p.name IS NOT NULL
                                     WHERE m.who = %s AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id)""", (st["who"],)).fetchone(),
                      "faces_off": not config.FACES or not faces.available()}
+            shut = locked.folders(c)            # one that was locked since the count isn't named any more, to nobody
+            shown["mine"] = [f for f in st["mine"] if not locked.is_locked(c, f, shut)]
+            if st["counts"]:
+                shown["counts"] = {**st["counts"], "unsure": [x for x in st["counts"]["unsure"] if not locked.is_locked(c, x["folder"], shut)]}
         return {"connected": config.IMMICH_URL if owner and config.IMMICH_URL and config.IMMICH_API_KEY else None,
                 "accounts": [{"who": "owner" if u["role"] == "owner" else f"user:{u['id']}", "name": _name(c, u), "into": _usual(u)} for u in whose],
                 "busy": importer._lock.locked(), "status": locked.unsaid(c, shown)}
@@ -1826,6 +1975,13 @@ def start(request: Request, body: dict = Body(...)):
 def cancel():
     _admin()
     with db.connect() as c:
+        with _mine_lock:
+            st = status(c, me()) if me() in _queue else None
+            if st and _waits(st):               # it hasn't begun yet
+                _queue.remove(me())
+                st.update(reason="you", message="Stopped. What came stays")
+                _save(c, st)
+                return {"ok": True}
         if now := settle(c):
             if not accounts.is_owner() and now["by"] != me():
                 raise HTTPException(409, "Somebody else started that import")
@@ -1840,10 +1996,15 @@ def forget():
     _admin()
     with db.connect() as c:
         now, st = settle(c), status(c, me())
-        if now and (now["by"] == me() or st and st["who"] == now["who"]):
-            raise HTTPException(409, "Stop it first")
-        _forget(me())
+        with _mine_lock:
+            waiting = me() in _queue
+            if now and (now["by"] == me() or st and st["who"] == now["who"] and not waiting):
+                raise HTTPException(409, "Stop it first")
+            if waiting:
+                _queue.remove(me())
+            _forget(me())
         if st:
-            c.execute("DELETE FROM immich_assets WHERE who = %s AND state NOT IN ('done', 'there', 'part', 'came')", (st["who"],))
+            if not now or st["who"] != now["who"]:          # (or they are on the list of the one that's running)
+                c.execute("DELETE FROM immich_assets WHERE who = %s AND state NOT IN ('done', 'there', 'part', 'came')", (st["who"],))
             db.set_state(c, f"{STATUS}:{me()}", None)
     return {"ok": True}

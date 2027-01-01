@@ -1081,6 +1081,12 @@ class ImmichAccount(TypedDict):
     into: str                  # the folder its photos go to, unless another is picked
 
 
+class ImmichUnsure(TypedDict):
+    folder: str                # "": the main folder itself
+    n: int
+    bytes: int
+
+
 class ImmichCounts(TypedDict):
     photos: int
     videos: int                # (without the moving half of a Live Photo)
@@ -1103,6 +1109,7 @@ class ImmichCounts(TypedDict):
     in_immich: int             # lie in Immich's own storage on this NAS, which doesn't count as being here
     need: int                  # bytes
     free: int
+    unsure: list[ImmichUnsure]          # among `new` and `need`: on the NAS in such a folder, which is the person's or Immich's storage. Copied, unless it's in `mine`
 
 
 class ImmichLeft(TypedDict):
@@ -1144,6 +1151,7 @@ class ImmichStatus(TypedDict):
     laid: ImmichLaid
     waiting_details: int       # photos whose date, place, stars, tags or description are laid once Nasby has read them
     waiting_faces: int         # whose people get their names once Nasby has looked for faces in them
+    mine: list[str]            # the folders of counts.unsure that were said to be the person's own
     people_here: int           # people named in Immich who have their name on a photo here so far, of counts.people
     faces_off: bool            # which it doesn't do now: it's turned off, or not there
     counts: ImmichCounts | None

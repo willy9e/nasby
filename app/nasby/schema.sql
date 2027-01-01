@@ -1189,6 +1189,12 @@ CREATE TABLE IF NOT EXISTS immich_albums (
     covered   BOOLEAN NOT NULL DEFAULT false,   -- it was given Immich's cover
     PRIMARY KEY (who, album)
 );
+CREATE TABLE IF NOT EXISTS immich_folders (
+    who       TEXT NOT NULL,
+    folder    TEXT NOT NULL,
+    what      TEXT NOT NULL,                    -- brought (photos came into it), unsure (the last count couldn't tell whose it is), mine (the person said that it's theirs)
+    PRIMARY KEY (who, folder, what)
+);
 CREATE TABLE IF NOT EXISTS immich_people (
     who       TEXT NOT NULL,
     person    TEXT NOT NULL,

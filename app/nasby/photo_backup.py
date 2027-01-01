@@ -46,6 +46,7 @@ DEEP, LONG = 6, 200             # how many folders a pattern may make in each ot
 WAIT = 20                       # seconds the last piece waits for the photo to get its name; the phone asks again after that
 TRIES = 3                       # as often as this a photo may arrive as something else than the phone said
 KEEP_DAYS = 7
+IMPORT = "Import from Immich"   # the "phone" of what immich_import.py brings
 GONE = (404, "Nobody is waiting for that. Ask again what's missing")
 MOVED = (409, "The photo it belongs to was moved or changed meanwhile. Ask again what's missing")
 WRONG = "What arrives of it isn't what the phone said it would be. It may have changed on the phone"
@@ -409,19 +410,33 @@ def _near(full: str) -> str:
 class Room:
     """What's free on each disk, less what photos that are on their way still need. This account's own count for as long
     as they're open. Another's counts while it's really being sent, a piece of it in the last hour: any account could
-    stop everybody's backup by announcing huge files and sending nothing."""
+    stop everybody's backup by announcing huge files and sending nothing. `phones`: only those, for the import from Immich."""
 
-    def __init__(self, c) -> None:
+    def __init__(self, c, phones: bool = False) -> None:
         self.free: dict[int, int] = {}
         self.open: dict[int, int] = {}
         for r in c.execute("""SELECT s.folder, sum(greatest(p.size - cardinality(p.got)::bigint * %s, 0))::bigint AS n
-                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open'
+                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open' AND s.device <> %s
                               AND (s.who = %s OR s.at > now() - interval '1 hour'
                                    AND EXISTS (SELECT 1 FROM photo_send_parts q WHERE q.send = s.id AND cardinality(q.got) > 0))
-                              GROUP BY s.folder""", (PIECE, me())):
+                              GROUP BY s.folder""", (PIECE, IMPORT, me())):
+            self._add(r["folder"], r["n"])
+        # The import has no pieces: what has come of its one photo is what's in its files
+        for r in [] if phones else c.execute("""SELECT s.folder, p.tmp, p.size FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id
+                                                WHERE s.state = 'open' AND s.device = %s AND s.at > now() - interval '1 day'""", (IMPORT,)):
+            there = 0
             with contextlib.suppress(OSError):
-                dev = os.stat(_near(os.path.join(files._root(), r["folder"]))).st_dev
-                self.open[dev] = self.open.get(dev, 0) + r["n"]
+                there = os.stat(os.path.join(files._root(), r["folder"], r["tmp"] or "")).st_size if r["tmp"] else 0
+            self._add(r["folder"], max(r["size"] - there, 0))
+
+    def _add(self, folder: str, n: int) -> None:
+        with contextlib.suppress(OSError):
+            dev = os.stat(_near(os.path.join(files._root(), folder))).st_dev
+            self.open[dev] = self.open.get(dev, 0) + n
+
+    def needed(self, full: str) -> int:
+        """What those that are on their way still need on the disk of this folder."""
+        return self.open.get(os.stat(_near(full)).st_dev, 0)
 
     def take(self, full: str, need: int, counted: int = 0) -> None:
         """`counted`: as much of it is among what's open already."""

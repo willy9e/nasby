@@ -4,6 +4,7 @@ import os
 import random
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -13,7 +14,7 @@ import uuid
 import pytest
 
 from test_accounts_files import ALL, nas  # noqa: F401
-from test_immich_import import INTO, KEY, ME, clip, count, ended, face, found, get, item, lib, lock, names_laid, on, picture, read_by_the_worker, rows, server, start, states, tree, who_is, whole  # noqa: F401
+from test_immich_import import INTO, KEY, ME, clip, count, crash, ended, face, found, get, item, lib, lock, names_laid, on, picture, read_by_the_worker, restart, rows, server, start, states, tree, who_is, whole  # noqa: F401
 
 CHILD = """
 import sys, os
@@ -66,13 +67,19 @@ def test_killed_at_random_moments(nas, lib, seed):  # noqa: F811
     for n in range(4):
         want.append(lib.data[lib.add(f"film{n}.mp4", clip(900 + n) * 400, kind="VIDEO")])
     lib.before = lambda p: time.sleep(rnd.random() * 0.01)
+    originals = lambda: [x for _, x in lib.asked if x.endswith("/original")]
     kills, midway, out = 0, 0, ""
     for _ in range(60):
         p = subprocess.Popen([sys.executable, "-c", CHILD, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"),
                               str(nas.root), str(lib.state), lib.url, KEY], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         assert p.stdout.readline() == "go\n", p.stderr.read()
+        wait = rnd.uniform(0.2, 0.7) + kills * 0.03 if kills < 25 else 60
+        if kills % 2 and kills < 25:            # every other time once photos are coming, however slow the computer is
+            had, end, wait = len(originals()), time.time() + 60, rnd.random() * 0.15
+            while len(originals()) < had + 2 and p.poll() is None and time.time() < end:        # (the first is the count's, which looks whether the key may)
+                time.sleep(0.002)
         try:
-            out, err = p.communicate(timeout=rnd.uniform(0.2, 0.7) + kills * 0.03 if kills < 25 else 60)
+            out, err = p.communicate(timeout=wait)
             break
         except subprocess.TimeoutExpired:
             p.send_signal(signal.SIGKILL)
@@ -538,3 +545,305 @@ def test_cancel_and_start_again_and_again(nas, lib):  # noqa: F811
     assert start(nas.api)["state"] == "done"
     assert sorted(tree(nas, INTO).values()) == sorted(lib.data[i] for i in ids)
     whole(nas)
+
+
+# ---------------------------------------------------------------- the second look
+def templ(lib, n, sub="2024/05"):
+    return [lib.add(f"IMG_{k}.jpg", path=f"/data/library/admin/{sub}/IMG_{k}.jpg") for k in range(n)]
+
+
+@pytest.mark.parametrize("seen", [False, True])
+@pytest.mark.parametrize("sub", ["2024/05", "2024/2024-05-01"])
+def test_a_phone_backup_laid_out_like_immichs_template(nas, lib, seen, sub):  # noqa: F811
+    for i in templ(lib, 6, sub):
+        name = lib.assets[i]["originalFileName"]
+        nas.file(f"Photos/{sub}/{name}", lib.data[i])
+        if seen:
+            nas.file(f"docker/immich/library/admin/{sub}/{name}", lib.data[i])
+    n = count(nas.api)["counts"]
+    if seen:                                            # Immich's own files are others than these
+        assert n["here"] == 6 and not n["unsure"] and start(nas.api)["copied"] == 0
+        return
+    # "Photos" could be library/admin under another name (test_immichs_storage_under_another_name): that's told, and copied if nobody says anything
+    size = sum(len(lib.data[i]) for i in lib.assets)
+    assert (n["here"], n["new"], n["need"], n["unsure"]) == (0, 6, size, [{"folder": "Photos", "n": 6, "bytes": size}])
+    st = start(nas.api, mine=["Photos"])
+    assert st["copied"] == 0 and st["found"] == 6 and st["mine"] == ["Photos"] and st["counts"]["unsure"] == n["unsure"]
+    # and it's still said when what's new is brought later: the key is gone by then
+    rows("DELETE FROM immich_assets")
+    assert start(nas.api)["copied"] == 0
+    rows("DELETE FROM immich_assets")
+    assert start(nas.api, mine=[])["copied"] == 6        # taken back
+
+
+def test_immich_set_up_anew_then_imported_again(nas, lib):  # noqa: F811
+    ids = templ(lib, 6)
+    assert start(nas.api)["copied"] == 6
+    for i in ids:
+        new = str(uuid.uuid4())
+        lib.assets[new] = {**lib.assets.pop(i), "id": new}
+        lib.data[new] = lib.data.pop(i)
+    st = start(nas.api)
+    assert st["copied"] == 0
+
+
+def test_a_backup_put_back_then_goes_on(nas, lib):  # noqa: F811
+    """The database of during the import is put back; the files and the key file are as they are now."""
+    from nasby import db, immich_import
+    templ(lib, 6)
+    bad = lib.add("bad.jpg")
+    lib.on = {f"/api/assets/{bad}/original": lambda h: h.no(404)}
+    st = start(nas.api)
+    assert st["state"] == "done" and st["problem_total"] == 1
+    rows("DELETE FROM immich_assets")
+    with db.connect() as c:
+        immich_import._save(c, {**immich_import.status(c), "state": "running", "far": 0})
+    lib.asked.clear()
+    st = restart(nas.api)
+    assert len(tree(nas, INTO)) == 6
+
+
+def test_immich_went_down_before_nasby(nas, lib, monkeypatch):  # noqa: F811
+    """The whole NAS restarts, and Immich is stopped a few seconds before Nasby is."""
+    from nasby import immich_import
+    for n in range(4):
+        lib.add(f"{n}.jpg")
+    seen = []
+
+    def gone(p):
+        if p.endswith("/original"):
+            seen.append(p)
+            if len(seen) > 3:
+                def drop(h):
+                    h.close_connection = True
+                    h.connection.close()
+                lib.on = {x: drop for x in ["/api/users/me", *[f"/api/assets/{i}{s}" for i in lib.assets for s in ("", "/original")]]}
+    lib.before = gone
+    monkeypatch.setattr(threading, "excepthook", lambda a: None)
+    st = start(nas.api)
+    lib.before, lib.on = lambda p: None, {}
+    st = restart(nas.api)
+    assert st["state"] == "done"
+
+
+def test_only_folders_that_were_named_can_be_mine(nas, lib):  # noqa: F811
+    for i in templ(lib, 2):
+        nas.file(f"anns/2024/05/{lib.assets[i]['originalFileName']}", lib.data[i])
+    other = lib.add("o.jpg", path="/data/library/admin/2024/06/o.jpg")
+    nas.file("Secret/2024/06/o.jpg", lib.data[other])
+    lock("Secret")
+    for mine in (["anns"], ["Secret"], "anns", [5]):
+        assert nas.api.post("/api/import/immich/start", json={"url": lib.url, "key": KEY, "mine": mine}).status_code == 400
+    n = count(nas.api)["counts"]
+    assert [u["folder"] for u in n["unsure"]] == ["anns"] and n["new"] == 3
+    for mine in (["Secret"], ["Photos"], ["anns", ""], ["anns/2024"]):
+        assert nas.api.post("/api/import/immich/start", json={"mine": mine}).status_code == 400
+    lock("Secret", "anns")                               # since the count
+    st = get(nas.api)["status"]
+    assert st["counts"]["unsure"] == [] and "anns" not in json.dumps(st)
+    lock()
+    st = start(nas.api, mine=["anns"])
+    assert (st["copied"], st["found"]) == (1, 2)
+
+
+def test_what_is_mine_doesnt_hold_for_a_folder_inside(nas, lib):  # noqa: F811
+    """Photos is the person's, and Immich's storage lies in it as Photos/anns."""
+    a, b = templ(lib, 2)
+    nas.file("Photos/2024/05/IMG_0.jpg", lib.data[a])
+    nas.file("Photos/anns/2024/05/IMG_1.jpg", lib.data[b])
+    assert {u["folder"] for u in count(nas.api)["counts"]["unsure"]} == {"Photos", "Photos/anns"}
+    assert start(nas.api, mine=["Photos"])["copied"] == 1 and lib.data[b] in came_to(nas) and lib.data[a] not in came_to(nas)
+
+
+def test_the_very_file_under_two_names_is_immichs(nas, lib):  # noqa: F811
+    """The same storage is seen as docker/immich/library/admin and as anns."""
+    i, = templ(lib, 1)
+    nas.file("docker/immich/library/admin/2024/05/IMG_0.jpg", lib.data[i])
+    nas.file("anns/2024/05/IMG_0.jpg", b"x" * len(lib.data[i]))
+    os.unlink(nas.root / "anns/2024/05/IMG_0.jpg")
+    os.link(nas.root / "docker/immich/library/admin/2024/05/IMG_0.jpg", nas.root / "anns/2024/05/IMG_0.jpg")
+    t = (nas.root / "anns/2024/05/IMG_0.jpg").stat().st_mtime
+    rows("UPDATE items SET mtime = to_timestamp(%s) WHERE path = 'anns/2024/05/IMG_0.jpg'", t)
+    n = count(nas.api)["counts"]
+    assert n["here"] == 0 and n["unsure"] == []
+    start(nas.api)
+    assert lib.data[i] in came_to(nas)
+
+
+def test_a_folder_the_phone_sent_to_is_the_persons(nas, lib):  # noqa: F811
+    ids = templ(lib, 2)
+    for i in ids:
+        nas.file(f"Phone/2024/05/{lib.assets[i]['originalFileName']}", lib.data[i])
+    rows("INSERT INTO photo_backup_folders (who, folder) VALUES ('owner', 'Phone')")
+    n = count(nas.api)["counts"]
+    assert n["here"] == 2 and n["unsure"] == []
+
+
+def test_another_target_folder_when_the_database_was_put_back(nas, lib):  # noqa: F811
+    templ(lib, 3)
+    lib.on = {f"/api/assets/{lib.add('bad.jpg')}/original": lambda h: h.no(404)}
+    assert start(nas.api, into="Photos/All")["copied"] == 3
+    rows("DELETE FROM immich_assets")
+    rows("DELETE FROM immich_folders")
+    st = on(nas.api)
+    assert st["copied"] == 0 and st["found"] == 3
+
+
+def test_immich_was_gone_long_before_nasby(nas, lib, monkeypatch):  # noqa: F811
+    """Then Immich being away was what was wrong, and the restart has nothing to do with it."""
+    from nasby import immich_import
+    ids = [lib.add(f"{n}.jpg") for n in range(3)]
+    lib.on = {f"/api/assets/{i}": lambda h: h.connection.shutdown(socket.SHUT_RDWR) for i in ids}
+    monkeypatch.setattr(immich_import, "PATIENCE", 0.1)
+    assert start(nas.api)["reason"] == "away"
+    time.sleep(1)
+    lib.on = {}
+    st = restart(nas.api)
+    assert (st["state"], st["reason"]) == ("stopped", "away") and "stays" not in st
+
+
+@pytest.mark.parametrize("what", ["cancel", "forget", "nothing"])
+def test_the_second_one_waits_its_turn(nas, lib, monkeypatch, what):  # noqa: F811
+    from nasby import db, immich_import, importer
+    dan = nas.account("Dan", ALL, level="admin")
+    t = nas.signin("Dan")
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, t=nas.api, n=1)
+    with db.connect() as c:
+        immich_import.settle(c)
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, by=f"user:{dan}", t=t, n=1)
+    go = threading.Event()
+    lib.before = lambda p: p == "/api/users/me" and go.wait(20)
+    immich_import.at_start()
+    try:
+        end = time.time() + 20
+        while len(immich_import._queue) != 1:
+            assert time.time() < end
+            time.sleep(0.01)
+        waiting, other = (nas.api, t) if immich_import._queue == ["owner"] else (t, nas.api)
+        st = get(waiting)["status"]
+        assert st["state"] == "running" and st["message"] == "Goes on after the one that's running" and not st["can_go_on"]
+        if what != "nothing":
+            assert waiting.post(f"/api/import/immich/{what}").status_code == 200
+            st = get(waiting)["status"]
+            if waiting is nas.api and what == "forget":
+                assert st["who"] == f"user:{dan}"            # the owner sees the Admin's now
+            elif waiting is t:
+                assert st is None if what == "forget" else (st["state"], st["reason"], st["can_go_on"]) == ("stopped", "you", True)
+        assert get(other)["status"]["state"] == "running"
+    finally:
+        go.set()
+    while any(x.name == "immich-import" for x in threading.enumerate()):
+        time.sleep(0.01)
+    assert get(other)["status"]["state"] == "done"
+    st = get(waiting)["status"]
+    assert st is None if what == "forget" else st["state"] == ("stopped" if what == "cancel" else "done")
+
+
+def test_room_for_a_phone_and_an_import(nas, lib):  # noqa: F811
+    """What a phone still sends is left free by the import, and of the import's own file only what hasn't come counts for a phone."""
+    from nasby import accounts, db, photo_backup
+    (nas.root / "Photos").mkdir(exist_ok=True)
+    (nas.root / "Photos/.nasby-upload-0123abcd").write_bytes(b"x" * 300)
+    for i, device, size, tmp in (("a", photo_backup.IMPORT, 1000, ".nasby-upload-0123abcd"), ("b", "Phone", 5000, None)):
+        rows("INSERT INTO photo_sends (id, who, device, photo, root, folder, name) VALUES (%s, 'owner', %s, 'p', 'Photos', 'Photos', 'a')", i, device)
+        rows("INSERT INTO photo_send_parts (send, kind, ending, size, hash, sha256, tmp) VALUES (%s, 'photo', '.jpg', %s, '', '', %s)", i, size, tmp)
+    with db.connect() as c:
+        tok = accounts.CURRENT.set(accounts.OWNER)
+        try:
+            full = str(nas.root / "Photos")
+            assert photo_backup.Room(c, phones=True).needed(full) == 5000
+            assert photo_backup.Room(c).needed(full) == 5000 + 700
+        finally:
+            accounts.CURRENT.reset(tok)
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_stop_while_it_gets_its_names(nas, lib, monkeypatch, when):  # noqa: F811
+    from nasby import photo_backup
+    a, v = lib.live("IMG_1.HEIC", n=5)
+    lib.add("z.jpg")
+    real = photo_backup._place
+
+    def place(*x, **k):
+        if when == "before":
+            assert nas.api.post("/api/import/immich/cancel").status_code == 200
+            time.sleep(0.5)
+        out = real(*x, **k)
+        if when == "after":
+            assert nas.api.post("/api/import/immich/cancel").status_code == 200
+            time.sleep(0.5)
+        return out
+    monkeypatch.setattr(photo_backup, "_place", place)
+    st = start(nas.api)
+    monkeypatch.setattr(photo_backup, "_place", real)
+    assert st["reason"] == "you" and not rows("SELECT 1 FROM photo_sends")
+    st = on(nas.api)
+    assert st["state"] == "done" and sorted(tree(nas, INTO).values()) == sorted(lib.data.values())
+
+
+def test_last_day_over(nas, lib, monkeypatch):  # noqa: F811
+    dan = nas.account("Dan", ALL, level="admin")
+    t = nas.signin("Dan")
+    for n in range(3):
+        lib.add(f"{n}.jpg")
+    crash(monkeypatch, {"url": lib.url, "key": KEY}, by=f"user:{dan}", t=t, n=1)
+    rows("UPDATE users SET ends_on = current_date - 3 WHERE id = %s", dan)
+    lib.asked.clear()
+    from nasby import immich_import
+    immich_import.at_start()
+    time.sleep(1)
+    assert not lib.asked and not [p for p in lib.state.iterdir() if KEY in p.read_text()]
+
+
+def test_the_clock_is_put_back_meanwhile(nas, lib, monkeypatch):  # noqa: F811
+    from nasby import immich_import
+    lib.add()
+    real = immich_import._weigh
+
+    def weigh(c, *a):
+        out = real(c, *a)
+        c.execute("UPDATE immich_assets SET at = now() + interval '5 seconds'")
+        return out
+    monkeypatch.setattr(immich_import, "_weigh", weigh)
+    st = start(nas.api)
+    assert "new" not in states().values() or st["state"] != "done"
+
+
+def test_cut_works_with_tls(tmp_path):
+    from nasby import immich_import
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(tmp_path / "k"), "-out", str(tmp_path / "c"), "-days", "2", "-subj", "/CN=localhost"], check=True, capture_output=True)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp_path / "c", tmp_path / "k")
+    s = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        one = ctx.wrap_socket(s.accept()[0], server_side=True)
+        one.recv(4000)
+        time.sleep(20)
+    threading.Thread(target=serve, daemon=True).start()
+    stop = threading.Event()
+    threading.Timer(1, stop.set).start()
+    began = time.time()
+    with immich_import.Immich(f"https://127.0.0.1:{s.getsockname()[1]}", KEY, stop.is_set) as im:
+        im._s.verify = False
+        with pytest.raises(immich_import.Halt) as e:
+            im.get("/api/users/me")
+    assert time.time() - began < 3 and e.value.reason == "you"
+
+
+def test_partial_file_when_the_drive_goes(nas, lib, monkeypatch, tmp_path):  # noqa: F811
+    """The drive is pulled while a film comes: what had come of it is still on it, and is it still known of?"""
+    import errno
+    from nasby import immich_import
+    i = lib.add("film.mp4", clip(1) * 2000, kind="VIDEO")
+    away, real = tmp_path / "unplugged", immich_import._sums
+
+    def sums(path):
+        (nas.root / "Photos").rename(away)
+        raise OSError(errno.EIO, "gone")
+    monkeypatch.setattr(immich_import, "_sums", sums)
+    st = start(nas.api)
+    left = [p.name for p in away.rglob(".nasby-upload*")]
+    assert not left or rows("SELECT tmp FROM photo_send_parts")

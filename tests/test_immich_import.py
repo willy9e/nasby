@@ -1059,7 +1059,9 @@ def test_the_drive_goes_away(nas, lib, monkeypatch):  # noqa: F811
     n = []
     lib.before = lambda p: p.endswith("/original") and (n.append(1) or len(n) == 3 and gone.append(1))
     st = start(nas.api)
-    assert st["state"] == "stopped" and st["reason"] == "drive" and len(came(nas)) == 1, st
+    assert st["state"] == "stopped" and st["reason"] == "drive", st
+    hidden = [os.path.basename(p) for p in came(nas) if "/.nasby-" in p]
+    assert len(came(nas)) - len(hidden) == 1 and hidden == [r["tmp"] for r in rows("SELECT tmp FROM photo_send_parts")]       # what's left on the drive is known
     before = states()
     assert "failed" not in before.values()
     gone.clear()

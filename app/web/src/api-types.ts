@@ -1117,6 +1117,12 @@ export interface ImmichAccount {
   into: string;
 }
 
+export interface ImmichUnsure {
+  folder: string;
+  n: number;
+  bytes: number;
+}
+
 export interface ImmichCounts {
   photos: number;
   videos: number;
@@ -1139,6 +1145,7 @@ export interface ImmichCounts {
   in_immich: number;
   need: number;
   free: number;
+  unsure: ImmichUnsure[];
 }
 
 export interface ImmichLeft {
@@ -1180,6 +1187,7 @@ export interface ImmichStatus {
   laid: ImmichLaid;
   waiting_details: number;
   waiting_faces: number;
+  mine: string[];
   people_here: number;
   faces_off: boolean;
   counts: ImmichCounts | null;

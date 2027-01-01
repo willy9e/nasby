@@ -568,6 +568,8 @@ a Live Photo with its moving half and an edit made in Immich beside its photo. F
 archive, albums, dates, places, stars, tags, descriptions and the names of people come along. You can
 stop it and go on later (after a restart it goes on by itself), and run it again for what's new: what you deleted or changed in Nasby since
 stays so. Photos that lie in Immich's own storage are copied out of it, as they go when Immich does.
+Where Nasby can't tell whether a folder is yours or that storage under another name, the count says so, and
+its photos are copied unless you say that the folder is yours.
 Immich is only read: nothing there is changed or deleted.
 
 The key needs these permissions: `user.read`, `asset.read` and `asset.download`, and for the rest
