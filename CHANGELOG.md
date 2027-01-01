@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.53.1 - 2027-01-01
+
 ### Repaired
 - Privacy: a link made from the Photos page to an edited photo opens the edit. It opened the original, with everything that had been cropped away. The iPhone, iPad and Mac apps get the same with a coming version.
 - Approving a photo's move in Review, or by an automation, takes all of its files along: its RAW, its Live Photo clip and its edit. They stayed behind, and one photo became several. Undo brings them all back.
