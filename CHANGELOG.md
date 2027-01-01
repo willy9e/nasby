@@ -5,6 +5,18 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Repaired
+- Privacy: a link made from the Photos page to an edited photo opens the edit. It opened the original, with everything that had been cropped away. The same in the iPhone, iPad and Mac apps, with their next version.
+- Approving a photo's move in Review, or by an automation, takes all of its files along: its RAW, its Live Photo clip and its edit. They stayed behind, and one photo became several. Undo brings them all back.
+- A photo that's put back from the Trash keeps its RAW when another file has taken the RAW's name meanwhile.
+- Big files that one account only announced, and never sent, no longer stop everybody else's photo backup.
+- A RAW, a clip or an edit that arrives beside a photo marked sensitive is hidden at once, and not up to a minute later.
+- Undo in the photo viewer finds a photo that got another name when it was moved.
+- Choosing another filter while Photos is still updating no longer shows the numbers of the one before.
+
+### Changed
+- Changing or removing a photo's place says that the file itself keeps the camera's: that's what whoever you share it with gets.
+
 ### New
 - The iPhone, iPad and Mac apps have the same stars, date and place, for one photo or many, with Undo, the same filter, and show people's ages and birthdays.
 
