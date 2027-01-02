@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.58.0 - 2027-01-01
+
 ### New
 - Analytics shows what Nasby itself sends and receives, on the web and in the iPhone, iPad and Mac apps: the speed just now, and totals over a day, week, month or year by reason (streaming, downloads, uploads, shared links and more), at home or outside. Only totals are kept, never which file or who, and counting starts with this version.
 
