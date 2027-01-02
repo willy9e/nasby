@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.56.4 - 2027-01-01
+
 ### Fixed
 - Subtitles kept inside a movie: the first time you pick one, Nasby reads all of the movie's subtitle tracks in one go, so the next language is there at once. Asking twice no longer starts two reads that got in each other's way.
 - The player says what's happening with subtitles, on the web and in the apps: that it's reading them out of the video (a long one takes a few minutes the first time), that a track has no lines, and “No subtitles” when a video has none, where the menu used to be missing.
