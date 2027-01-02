@@ -2,6 +2,7 @@
 downloads. Only a browser runs them, so what they do is pinned here by reading the source and the built file (as
 test_fixes_x7.py does for the Business page). When the fixes were made, the built files were also run for real, with
 the clock set and with answers from the NAS that came late."""
+import pathlib
 import os
 import re
 
@@ -18,8 +19,15 @@ def _page(xid, name):
 
 
 def _pages(xid):
-    """All of an add-on's own files: {name: text}"""
-    return {n[:-3]: _page(xid, n[:-3]) for n in sorted(os.listdir(os.path.join(ADDONS, xid, "web"))) if n.endswith(".ts")}
+    """All of an add-on's own files, also in folders below web/: {name: text}. A .ts file goes by its name without the ending, a
+    component by all of it. Every add-on has an index.ts and a page: fewer, and the sweep would find nothing wrong."""
+    web = pathlib.Path(ADDONS, xid, "web")
+    found = {}
+    for p in sorted([*web.rglob("*.ts"), *web.rglob("*.svelte")]):
+        rel = p.relative_to(web).as_posix()
+        found[rel[:-3] if rel.endswith(".ts") and not rel.endswith(".svelte.ts") else rel] = p.read_text(encoding="utf-8")
+    assert "index" in found and len(found) >= 2, f"{xid}/web holds {sorted(found)}"
+    return found
 
 
 def _built(xid):

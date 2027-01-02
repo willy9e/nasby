@@ -1,4 +1,5 @@
-# The browser code is TypeScript (app/web); it's compiled here, so the NAS needs no Node.
+# The browser code is TypeScript and Svelte (app/web); it's compiled here, so the NAS needs no Node.
+# Only plain tsc checks it here: CI has run svelte-check (app/web/check), which takes more memory and isn't downloaded.
 FROM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./

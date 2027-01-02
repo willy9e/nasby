@@ -29,7 +29,9 @@ def test_each_way_to_sign_in_is_set_in_one_place_and_old_addresses_lead_there():
     for act in ("mePw", "me2fa", "me2faCodes", "me2faOff", "meKeys", "meSignins"):
         assert f'data-act="{act}"' in card and f"  {act}: " in card
     assert 'href="#/settings/reset"' in card and '"accounts", "reset", "homes"' in menu
-    assert not re.search(r"\b(pwChange|tfStart|tfOff|tfRecovery)\b", s + _src("security.ts"))
+    security = _src("security.ts")
+    assert 'data-act="' in security             # its buttons are still drawn there: without them the next line says nothing
+    assert not re.search(r"\b(pwChange|tfStart|tfOff|tfRecovery)\b", s + security)
 
 
 def test_what_only_the_owner_may_open_stays_the_owners():

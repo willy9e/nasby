@@ -20,6 +20,20 @@ def _read(*path):
         return f.read()
 
 
+def _code(at, least):
+    """Every .ts and .svelte file under a folder, also in folders below it. Fewer than `least`, and a sweep is looking in the
+    wrong place and would find nothing wrong."""
+    files = sorted(p for x in ("*.ts", "*.svelte") for p in glob.glob(os.path.join(at, "**", x), recursive=True))
+    assert len(files) >= least, f"only {len(files)} files under {at}"
+    return files
+
+
+def _addons_code():
+    files = [p for xid in IDS for p in _code(os.path.join(ADDONS, xid, "web"), 2)]
+    assert len(files) >= 40, f"only {len(files)} files of add-ons"
+    return files
+
+
 def _page(xid, name):
     return _read(ADDONS, xid, "web", name + ".ts")
 
@@ -53,13 +67,13 @@ def test_every_button_has_a_name_of_its_own():
     forms was given the name that Save in Family & pets had, so that one did nothing any more: no person or pet could be
     added or changed, and no message said why."""
     said_by = {}
-    for path in sorted(glob.glob(os.path.join(WEB, "*.ts"))):
+    for path in _code(WEB, 75):
         for name in _names(_read(path)):
             said_by.setdefault(name, []).append(os.path.basename(path))
-    for xid in IDS:
-        for path in sorted(glob.glob(os.path.join(ADDONS, xid, "web", "*.ts"))):
-            for name in _names(_read(path)):
-                said_by.setdefault(name, []).append(f"{xid}/{os.path.basename(path)}")
+    for path in _addons_code():
+        xid = os.path.relpath(path, ADDONS).split(os.sep)[0]
+        for name in _names(_read(path)):
+            said_by.setdefault(name, []).append(f"{xid}/{os.path.basename(path)}")
     assert len(said_by) > 400 and {"closePv", "fmSave", "vhFind", "formSave"} <= set(said_by)
     assert {n: where for n, where in said_by.items() if len(where) > 1} == {}
     # the app's own is the one that was renamed: an add-on that couldn't be brought up to date yet works too
@@ -183,10 +197,10 @@ def test_days_are_counted_from_the_start_of_today():
     soon = _part(_page("vehicles", "vehicles"), "const soon = ", "\n};\n")
     assert day in soon and '"yesterday"' in soon and '"today"' in soon and '"tomorrow"' in soon
     assert day in _part(_page("household", "upkeep"), "  const days = ", "\n")
-    for xid in IDS:
-        for path in glob.glob(os.path.join(ADDONS, xid, "web", "*.ts")):
-            # (the one that's left has an hour of its own: when a phone's key to the home network ends)
-            assert xid == "remote" or not re.search(r"Date\.now\(\)\) ?/ ?864e5", _read(path)), path
+    for path in _addons_code():
+        xid = os.path.relpath(path, ADDONS).split(os.sep)[0]
+        # (the one that's left has an hour of its own: when a phone's key to the home network ends)
+        assert xid == "remote" or not re.search(r"Date\.now\(\)\) ?/ ?864e5", _read(path)), path
 
 
 # ---------------------------------------------------------------- what's found, and what's being typed
@@ -245,7 +259,7 @@ def test_back_goes_back_with_something_typed_in_a_search_box():
     # heard before anything else hears of it: as the first of the change listeners, and on the way down
     assert events.index(guard) < events.index('  if (act === "rvSrc")') and events.count('document.addEventListener("change"') == 2
     # every box that leads to another address when it's left is one of those
-    boxes = {(os.path.relpath(p, ROOT), n) for p in glob.glob(os.path.join(WEB, "*.ts")) + glob.glob(os.path.join(ADDONS, "*", "web", "*.ts"))
+    boxes = {(os.path.relpath(p, ROOT), n) for p in _code(WEB, 75) + _addons_code()
              for n in re.findall(r'<input type="search"[^>`]*?(?:id|data-act)="(\w+)"', _read(p))}
     assert {n for _, n in boxes} >= {"rvSrc", "actQ"}
     # a page's own search is in the box at the top, which asks on Enter or when it's emptied, never because it's left
@@ -319,13 +333,13 @@ def test_what_comes_up_over_the_page_comes_also_while_the_next_page_loads():
     """Play, Read or "Add to an album", pressed on the page before, did nothing and said nothing then: by that page's address, it
     had been left. But they lead nowhere, and were asked for last: what comes up over whichever page is open is dropped only when
     another one was opened since it was pressed. (Tried in a browser.)"""
-    texts = {os.path.basename(p): _read(p) for p in glob.glob(os.path.join(WEB, "*.ts")) if os.path.basename(p) != "state.ts"}
+    texts = {os.path.relpath(p, WEB): _read(p) for p in _code(WEB, 75) if os.path.relpath(p, WEB) != "state.ts"}
     over = {name: text.count('sameAddress("over")') for name, text in texts.items() if 'sameAddress("over")' in text}
     assert over == {"albums.ts": 2, "browse.ts": 1, "connections.ts": 1, "library.ts": 2, "music.ts": 1, "player.ts": 1, "reader.ts": 2, "accounts-page.ts": 1}
     # every box that waits for the NAS before it opens is one of those (test_fixes_x9.py), and nothing that leads to another page
     for name, text in texts.items():
         assert not re.search(r'sameAddress\("over"\)[^\n]*\n?[^\n]*if \(here\(\)\) (?:go\(|location\.hash = )', text), name
-    assert not any('sameAddress("over")' in _read(p) for p in glob.glob(os.path.join(ADDONS, "*", "web", "*.ts")))
+    assert not any('sameAddress("over")' in _read(p) for p in _addons_code())
 
 
 def test_a_deleted_album_goes_from_the_list_thats_open_by_then():
