@@ -350,7 +350,7 @@ def test_apply_says_why_a_rule_files_nothing(cl):
     assert cl.post("/api/locked", json={"path": "Vault"}).status_code == 200            # locked since
     assert apply(cl, rid) == {**none, "why": "That's in a locked folder"}
     admin = _account(cl, "sam", "admin")
-    assert admin.get("/api/rules").json() == [] and apply(admin, rid) == {"detail": "Not Found"}      # as for no rule at all
+    assert admin.get("/api/rules").json() == [] and apply(admin, rid) == {"detail": "not found"}      # as for no rule at all
     # one that an older Nasby saved with a folder in the Trash: that's no secret, and whoever runs Nasby is told
     old = _rows("INSERT INTO rules (name, field, match_type, pattern, target_folder) VALUES ('Old flyers', 'name', 'contains', 'flyer', '_to_delete/flyers') RETURNING id")[0]["id"]
     rules.invalidate()
