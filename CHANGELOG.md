@@ -11,6 +11,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
 - In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
 
+## 0.66.2 - 2027-01-02
+
+### Changed
+- The video player's Quality menu names a film by the screen it's made for: a wide 4K film is "2160p", not "1608p" after its own height without the black bars, and a wide 1080p one is "1080p", not "800p". The same in the iPhone, iPad and Mac apps. Nothing about the picture changes.
+
 ## 0.66.1 - 2027-01-02
 
 ### Fixed

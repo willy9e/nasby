@@ -4,6 +4,7 @@ import type { PlayInfo, PlaySession } from "./types";
 import { $, $maybe, api, errText, esc, guard, icon, ls, toast } from "./dom";
 import { pref } from "./prefs";
 import { sameAddress } from "./state";
+import { qualities } from "./player-size";
 import { clock, dropStrip, loadStrip, paintStrip, type Strip } from "./player-strip";
 
 interface HlsLib { new(o?: Record<string, unknown>): HlsPlayer; isSupported(): boolean }
@@ -134,11 +135,9 @@ export async function openPlayer(what: PlayWhat, stay?: boolean) {
   if (pref("library.subs") && info.subs.length) P.subs = s.value = (info.subs.find(x => x.lang.startsWith(lang)) ?? info.subs[0]).id;
   const a = $<HTMLSelectElement>("#vpa"); a.hidden = info.audio.length < 2;
   a.innerHTML = info.audio.map((x, i) => `<option value="${x.id}">${esc(trackName(x.label, x.lang, i + 1))}</option>`).join("");
-  // converted, it can't be sharper than the NAS manages (info.most: 4K only with a graphics chip)
-  const tall = info.video.height ?? 0, asIs = info.copyable || playsHere(info), top = asIs ? tall : Math.min(tall, info.most);
-  const q = $<HTMLSelectElement>("#vpq"), hs = [2160, 1080, 720, 480].filter(h => h < top && h <= info.most);
+  const q = $<HTMLSelectElement>("#vpq"), { top, smaller: hs } = qualities(info.video, info.most, info.copyable || playsHere(info));
   if (P.height && !hs.includes(P.height)) P.height = 0;
-  q.innerHTML = `<option value="0">${asIs ? "Original" : "Best"}${top ? ` (${top}p)` : ""}</option>${hs.map(h => `<option value="${h}">${h}p, less data</option>`).join("")}`; q.value = String(P.height);
+  q.innerHTML = `<option value="0">${top}</option>${hs.map(h => `<option value="${h}">${h}p, less data</option>`).join("")}`; q.value = String(P.height);
   await from(what.at > 10 ? what.at - 3 : 0);
 }
 

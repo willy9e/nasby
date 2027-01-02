@@ -73,17 +73,27 @@ extension Watching {
         var id: Int { height }
     }
 
+    /// The size a picture goes by: as tall as a 16:9 screen that it fills, and a usual size when
+    /// it's nearly one. A film is named by the screen it's made for, not by its own height: a wide
+    /// one for a 4K screen is 3840 across and only 1608 tall, and it's 2160p all the same.
+    static func sizeName(width: Int?, height: Int?) -> Int {
+        let tall = max(height ?? 0, Int((Double(width ?? 0) * 9 / 16).rounded()))
+        return [480, 720, 1080, 1440, 2160, 4320].first { abs(tall - $0) * 100 <= $0 * 7 } ?? tall
+    }
+
     /// The sizes the Quality menu offers, worked out as the web's player does: what the film
     /// arrives as when nothing smaller is asked for ("Original" when its picture comes untouched,
     /// "Best" when the NAS has to convert it, which it does no taller than `most`), then each
     /// smaller size the NAS makes. `asIs` is whether this iPhone plays the file without help.
     static func qualities(_ info: PlayInfo, most: Int, asIs: Bool) -> [Quality] {
         let tall = info.video?.height ?? 0
+        let named = sizeName(width: info.video?.width, height: tall)
         let untouched = info.copyable || asIs
-        let top = untouched ? tall : min(tall, most)
+        let made = untouched ? tall : min(tall, most)
+        let says = untouched ? named : min(named, most)
         let name = untouched ? "Original" : "Best"
-        let first = Quality(height: 0, words: name + (top > 0 ? " (\(top)p)" : ""), short: name)
-        return [first] + [2160, 1080, 720, 480].filter { $0 < top && $0 <= most }.map {
+        let first = Quality(height: 0, words: name + (says > 0 ? " (\(says)p)" : ""), short: name)
+        return [first] + [2160, 1080, 720, 480].filter { $0 < made && $0 < says && $0 <= most }.map {
             Quality(height: $0, words: "\($0)p, less data", short: "\($0)p")
         }
     }

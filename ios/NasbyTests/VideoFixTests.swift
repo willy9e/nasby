@@ -275,3 +275,30 @@ final class VideoFixTests: XCTestCase {
         XCTAssertFalse(try plays("h264", deep: ", \"deep\": false", ext: ".mkv"))
     }
 }
+
+/// What the Quality menu calls a video's size.
+final class VideoSizeTests: XCTestCase {
+    /// A 4K film in a wide picture is 3840 by 1608, and the menu said "1608p": it read as if the
+    /// film had been made smaller. A film is named by the screen it's made for.
+    func testAWideFilmIsNamedByTheScreenItsMadeFor() throws {
+        let sizes: [(Int?, Int?, Int)] = [(3840, 1608, 2160), (3840, 2160, 2160), (4096, 1716, 2160), (2560, 1072, 1440), (1920, 800, 1080),
+                                          (1920, 1088, 1080), (1280, 534, 720), (854, 480, 480), (1440, 1080, 1080), (720, 576, 576),
+                                          (1080, 1920, 1920), (nil, 1608, 1608), (nil, nil, 0)]
+        for (width, height, named) in sizes {
+            XCTAssertEqual(Watching.sizeName(width: width, height: height), named, "\(width ?? 0) by \(height ?? 0)")
+        }
+        func menu(_ width: Int, _ height: Int, most: Int, asIs: Bool) throws -> [String] {
+            let info = try JSONDecoder().decode(PlayInfo.self, from: Data("""
+            {"id": 1, "name": "film.mkv", "ext": ".mkv", "kind": "video", "duration": 60,
+             "video": {"codec": "hevc", "width": \(width), "height": \(height)}, "audio": [], "subs": [], "copyable": false, "chapters": []}
+            """.utf8))
+            return Watching.qualities(info, most: most, asIs: asIs).map(\.words)
+        }
+        XCTAssertEqual(try menu(3840, 1608, most: 2160, asIs: true), ["Original (2160p)", "1080p, less data", "720p, less data", "480p, less data"])
+        XCTAssertEqual(try menu(3840, 1608, most: 2160, asIs: false), ["Best (2160p)", "1080p, less data", "720p, less data", "480p, less data"])
+        XCTAssertEqual(try menu(3840, 1608, most: 1080, asIs: false), ["Best (1080p)", "720p, less data", "480p, less data"])
+        XCTAssertEqual(try menu(1920, 800, most: 2160, asIs: true), ["Original (1080p)", "720p, less data", "480p, less data"])
+        // never "1080p, less data" under a film that's called 1080p
+        XCTAssertEqual(try menu(1920, 1100, most: 2160, asIs: true), ["Original (1080p)", "720p, less data", "480p, less data"])
+    }
+}
