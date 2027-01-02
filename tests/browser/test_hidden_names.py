@@ -8,10 +8,8 @@ from .test_pages import _parts
 
 # An account's own, or whoever runs Nasby
 MAY = {"admin": HIDDEN["private"]}
-# Where one is today all the same: {(who, name): the only pages that have it}. It isn't the web page's to repair, as the NAS sends it: the list
-# of what went on, in Settings → Security, says "Marked <the photo> as sensitive" to an Admin who hides such photos.
-# One that's repaired is taken off here: the test says so
-KNOWN = {("admin", "ochrewhale"): {"settings/security"}}
+# Where one is today all the same: {(who, name): the only pages that have it}. One that's repaired is taken off here: the test says so
+KNOWN = {}
 # Besides the pages themselves: the folders that the three are in, and a search that all of them answer to
 MORE = ["browse/Documents", "browse/Documents/Home", "browse/Photos/2026", "browse/Users", "browse/Users/alex", "search?q=keepsake", "photos?q=keepsake"]
 
