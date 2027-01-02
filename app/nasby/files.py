@@ -28,7 +28,7 @@ from typing import Any, AsyncIterator, Callable, Iterable, Iterator
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
 
-from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks
+from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks, visits
 from .routes.common import _id, _ids, _Parts, part_name, photo_name
 
 router = APIRouter()
@@ -1604,6 +1604,7 @@ def start(every=3600):
                     empty_old(c)
                     photo_backup.clear(c)
                     clear_unfinished(c)
+                    visits.forget(c)                # what's known of each visit to a shared link, once it's old
             except Exception:
                 pass
             time.sleep(every)

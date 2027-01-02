@@ -1,6 +1,7 @@
 """Fixes to the web app's menu, settings, home, options and add-on pages. The web app has no tests of its own, so
 what only a browser runs is pinned here by reading its source (as test_fixes_w2.py does), and whatever it leans on
 at the NAS is run for real."""
+import pathlib
 import json
 import os
 import re
@@ -15,6 +16,15 @@ OTHER = "Another-Strong-Pass-88"
 def _src(name):
     with open(os.path.join(ROOT, "app", "web", "src", name)) as f:
         return f.read()
+
+
+def _pages():
+    """Every .ts and .svelte file of the app's page, also in folders below src, by the name _src() takes. A sweep that finds
+    few of them is looking in the wrong place, and would find nothing wrong."""
+    web = pathlib.Path(ROOT, "app", "web", "src")
+    names = sorted(p.relative_to(web).as_posix() for x in ("*.ts", "*.svelte") for p in web.rglob(x))
+    assert len(names) >= 75, f"only {len(names)} files under {web}"
+    return names
 
 
 def _part(src, start, end):
@@ -146,9 +156,9 @@ def test_an_option_that_couldnt_be_saved_isnt_left_on_the_page(cl):
 def _views():
     """Every function that draws a page, or a part of one, once the NAS has answered: its file and its lines."""
     found = {}
-    for name in sorted(os.listdir(os.path.join(ROOT, "app", "web", "src"))):
+    for name in _pages():
         for m in re.finditer(r"^(?:export )?async function (view\w+|load(?:Results|Facets|PhotoStrip|PictureStrip))\(.*?^}",
-                             _src(name) if name.endswith(".ts") else "", re.S | re.M):
+                             _src(name), re.S | re.M):
             found[m[1]] = (name, m[0].splitlines())
     return found
 
@@ -159,7 +169,9 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     on it then went), an earlier search's files under the words of the next. Hardly any page asked whether it was still the one open."""
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
     asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return|parseHash\(\)\.route !== "tasks"\) return')
-    for name, (file, lines) in _views().items():
+    views = _views()
+    assert len(views) >= 40, len(views)     # 48 today: a page that moves to Svelte leaves this and gets its own test in a browser
+    for name, (file, lines) in views.items():
         asked = True
         for line in lines:
             if draws.search(line) and not asks.search(line) and (not asked or "await " in line):
@@ -241,7 +253,7 @@ def test_a_button_doesnt_take_you_off_the_page_opened_since():
     """A new album or playlist opens once it's made, and the list once one is deleted, or two people are put together. With another page
     opened before the NAS had done it, that one was left again for Albums, Music or People. (Tried in a browser.)"""
     goes, found = re.compile(r"location\.hash = |(?<![\w.])go\("), []
-    for name in sorted(n for n in os.listdir(os.path.join(ROOT, "app", "web", "src")) if n.endswith(".ts")):
+    for name in _pages():
         acts = _src(name).partition("export const actions")[2]
         parts = re.findall(r"^  \w+: .*?(?=^  \w+: |^})", acts, re.S | re.M)
         for act in parts + ([_part(_src(name), "export async function saveSmart(", "\n}\n")] if name == "albums.ts" else []):
@@ -562,8 +574,7 @@ def test_the_trash_is_called_the_trash(cl, tmp_path, monkeypatch):
     keep, extra = _file("Docs/deed.pdf", b"deed", hash="d" * 64), _file("Downloads/deed (1).pdf", b"deed", hash="d" * 64)
     assert cl.post("/api/duplicates/resolve", json={"keep_id": keep, "remove_ids": [extra]}).json() == {"moved": ["_to_delete/Downloads/deed (1).pdf"], "failed": []}
     assert cl.get("/api/activity").json()["rows"][0]["detail"] == "Moved 1 duplicate copy to the Trash"
-    pages = os.path.join(ROOT, "app", "web", "src")
-    assert [n for n in sorted(os.listdir(pages)) if n.endswith(".ts") and "_to_delete" in _src(n)] == ["trash.ts"]
+    assert [n for n in _pages() if "_to_delete" in _src(n)] == ["trash.ts"]
     # where a file came from or went to is a path on the disk: the two pages that list those say it as the Trash's own page does
     assert cl.get("/api/moves").json()[0]["to_path"] == "_to_delete/Downloads/deed (1).pdf"
     assert 'export const pathText = (p: string) => p.replace(/^_to_delete(?=\\/|$)/, "Trash");' in _src("trash.ts")
@@ -628,6 +639,7 @@ def test_passkeys_are_said_to_be_missing_only_where_they_are(cl):
     assert https.get("/api/passkeys").json()["usable"] is True
     keys = _part(_src("security.ts"), "export function passkeysHTML", "\n}\n")
     assert keys.index("p.usable ?") < keys.index("Add a passkey on this device") < keys.index("Passkeys need Nasby on an <b>https</b>")
+    assert '<section class="wsec"' in _src("settings.ts")          # Settings is still drawn there: without it the next line says nothing
     assert "Passkeys need" not in _src("settings.ts") and 'api<PasskeyState>("/api/passkeys")' in _part(_src("accounts-page.ts"), "export async function loadMine", "\n}\n")
 
 
@@ -657,8 +669,8 @@ def test_only_the_owner_is_sent_to_settings(cl):
               "safety.ts", "settings.ts", "settings-search.ts", "status.ts", "storage.ts", "updates.ts"}
     asks = re.compile(r'runsIt\(\)|isOwner\(\)|accounts_owner\(\)|\.owner\b|ownerHelp: |OWNER_TIPS|The owner')
     said = []
-    for name in sorted(os.listdir(os.path.join(ROOT, "app", "web", "src"))):
-        if not name.endswith(".ts") or name in owners:
+    for name in _pages():
+        if name in owners:
             continue
         for n, line in enumerate(_src(name).splitlines(), 1):
             if line.strip().startswith(("//", "/*", "*")):
@@ -761,8 +773,7 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
     # Every place that looks at what a fetch of its own brought: turned away, it goes to the sign-in page and stops there.
     # (login.ts is that page. /api/health answers everybody. The players only write down how far you are, and don't look.)
     asks = {}
-    web = os.path.join(ROOT, "app", "web", "src")
-    for name in sorted(n for n in os.listdir(web) if n.endswith(".ts") and n != "login.ts"):
+    for name in (n for n in _pages() if n != "login.ts"):
         for m in re.finditer(r"const (\w+) = await (?:fetch|get)\(.*\n(.*\n)", _src(name)):
             asks.setdefault(name, []).append(m[2].strip())
     assert set(asks) == {"archive.ts", "ask.ts", "browse.ts", "dom.ts", "offline.ts", "player-strip.ts", "scan.ts", "security.ts"}, asks
@@ -770,7 +781,7 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
         assert lines[0].startswith("if (r.status === 401) { ") and "toSignIn(r)" in lines[0], (name, lines[0])
     # The backup file of a move is sent the older way, which can say how far it is
     assert out.put("/api/move/upload", content=b"x").status_code == 401
-    assert [n for n in sorted(os.listdir(web)) if n.endswith(".ts") and "new XMLHttpRequest" in _src(n)] == ["movein.ts"]
+    assert [n for n in _pages() if "new XMLHttpRequest" in _src(n)] == ["movein.ts"]
     send = _part(_src("movein.ts"), "function send(f: File) {", "\n}")
     assert send.index("if (x.status === 401) { void toSignIn(new Response(x.responseText)); return; }") < send.index("if (x.status >= 300)")
 
@@ -796,8 +807,7 @@ def test_a_part_of_settings_is_drawn_again_only_where_it_is():
         assert "redraw();" in _part(up, start, end), start
     assert "sel.onchange = " in _part(up, "export function watchSystem()", "\n}")
     # and nothing goes round it
-    web = os.path.join(ROOT, "app", "web", "src")
-    for name in sorted(n for n in os.listdir(web) if n.endswith(".ts")):
+    for name in _pages():
         assert "wzPart" not in _src(name) and not re.search(r'(?<!\$)\$\("#wz"\)', _src(name)), name
     assert 'loadMove().then(() => { if (here()) $maybe("#wz")?.insertAdjacentHTML(' in _part(st, "export async function viewSettings(", "\n}")
 

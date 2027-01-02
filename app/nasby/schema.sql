@@ -376,6 +376,36 @@ CREATE TABLE IF NOT EXISTS shares (
     views       INT NOT NULL DEFAULT 0,
     last_used   TIMESTAMPTZ
 );
+-- Who used a link (visits.py). downloads is empty for a link from before they were counted: then it isn't known
+ALTER TABLE shares ADD COLUMN IF NOT EXISTS downloads INT;
+ALTER TABLE shares ADD COLUMN IF NOT EXISTS visitors INT NOT NULL DEFAULT 0;
+-- One visit: forgotten after share_visit_days. addr is the front of the address only; visitor tells one from another
+CREATE TABLE IF NOT EXISTS share_visits (
+    id          BIGSERIAL PRIMARY KEY,
+    share_id    BIGINT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind        TEXT NOT NULL,                       -- open | download (a preview is only counted: share_days)
+    item_id     BIGINT,
+    visitor     TEXT NOT NULL DEFAULT '',
+    addr        TEXT NOT NULL DEFAULT '',
+    country     TEXT NOT NULL DEFAULT '',            -- two letters, '-' your own network, '' not known
+    place       TEXT NOT NULL DEFAULT '',            -- the city, when it's looked up (share_place)
+    came        TEXT NOT NULL DEFAULT '',
+    device      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS share_visits_share ON share_visits (share_id, at);
+CREATE INDEX IF NOT EXISTS share_visits_at ON share_visits (at);
+CREATE INDEX IF NOT EXISTS share_visits_who ON share_visits (share_id, visitor, kind, at);
+-- What a link adds up to, by the day: this stays
+CREATE TABLE IF NOT EXISTS share_days (
+    share_id    BIGINT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    day         DATE NOT NULL,
+    opens       INT NOT NULL DEFAULT 0,
+    downloads   INT NOT NULL DEFAULT 0,
+    previews    INT NOT NULL DEFAULT 0,
+    sent        BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (share_id, day)
+);
 
 -- People other than the owner (whose password is in settings) who can sign in
 CREATE TABLE IF NOT EXISTS users (

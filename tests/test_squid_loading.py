@@ -44,7 +44,9 @@ def test_a_nas_that_did_not_answer_is_told_apart_and_asked_again():
 
 
 def test_no_page_waits_in_words_only():
-    every = "".join(open(f, encoding="utf-8").read() for f in glob.glob(os.path.join(ROOT, "app", "web", "src", "*.ts")))
+    files = [f for x in ("*.ts", "*.svelte") for f in glob.glob(os.path.join(ROOT, "app", "web", "src", "**", x), recursive=True)]
+    assert len(files) >= 75, f"only {len(files)} files of the page: the sweep looks in the wrong place"
+    every = "".join(open(f, encoding="utf-8").read() for f in files)
     assert not re.search(r"Crunching numbers|Loading map…|>Searching…<|Asking for the log…", every)
     assert '<div class="vpspin" role="status"><nas-squid class="onfilm">' in _src("player.ts")
 
