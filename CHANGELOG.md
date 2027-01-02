@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.59.0 - 2027-01-01
+
 ### New
 
 - **Looking for a place in a movie shows you what's there.** Point at the player's time bar, or drag it, and a row of
