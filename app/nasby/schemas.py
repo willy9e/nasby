@@ -2358,6 +2358,17 @@ class PlayInfo(TypedDict):
     copyable: bool
     most: int                      # the tallest a converted video comes out
     chapters: list[PlayChapter]
+    strip: bool                    # whether the NAS can make this video's film strip (strips.py)
+
+
+class PlayStrip(TypedDict):
+    """The film strip of a video: one picture of small frames, laid out in rows."""
+    state: str                     # "ready", "making" or "none"
+    step: float                    # seconds between frames (0 unless ready)
+    count: int                     # frames in the picture
+    cols: int                      # frames in a row
+    w: int                         # one frame, in px
+    h: int
 
 
 class PlaySession(TypedDict):
