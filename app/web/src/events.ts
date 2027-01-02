@@ -33,7 +33,7 @@ import { actions as scanActions } from "./scan";
 import { actions as musicActions } from "./music";
 import { actions as deadlinesActions } from "./deadlines";
 import { actions as settingsActions, drawPart, settle } from "./settings";
-import { actions as connectionsActions } from "./connections";
+import { actions as connectionsActions, alertKind } from "./connections";
 import { actions as updatesActions } from "./updates";
 import { actions as appearanceActions } from "./appearance";
 import { actions as renameActions } from "./rename";
@@ -110,6 +110,7 @@ document.addEventListener("change", e => {
   if (act === "sort") setParams({ sort: el.value === usualSort(S.params) ? "" : el.value });
   if (act === "mode") setParams({ mode: el.value === usualMode(S.params) ? "" : el.value });
   if (act === "fin" && el.dataset.k) setParams({ [el.dataset.k]: el.dataset.k.startsWith("size_") ? megabytes(el.value.trim()) : el.value.trim() });
+  if (act === "alertKind") alertKind(el.value);
   if (act === "ddays") go("deadlines", { days: el.value });
   if (act === "rvBy") { S.rv = { ...S.rv, by: el.value, key: null }; guard(viewReview); }
   if (act === "accentPick" && HEX.test(el.value)) pickAccent(el.value);
