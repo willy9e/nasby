@@ -1,6 +1,6 @@
 {
   "id": "assistants",
-  "version": "0.63.0",
+  "version": "0.65.0",
   "name": "Assistants",
   "icon": "bot",
   "summary": "Let Claude, Ollama or another AI app search and read your files, and suggest where they belong.",

@@ -97,20 +97,46 @@ def test_the_charts_and_their_tables():
              "largest": [{"id": 7, "path": "Made-up/<x>.bin", "name": "<x>.bin", "kind": None, "size": GB}, {"id": 8, "path": "top.bin", "name": "top.bin", "kind": None, "size": None}],
              "history": [{"day": "2026-03-01", "used": GB, "total": 2 * GB}, {"day": "2026-03-02", "used": 2 * GB, "total": 2 * GB}]}
     html = page(answer(index))
-    for title in ("By file type", "Biggest folders", "By file extension", "By age", "Used space over time", "Cameras", "Largest files"):
+    # One card for what takes the space and one for how it came to be: each shows the first of its charts, and offers the others
+    for title in ("By file type", "Used space over time", "Largest files"):
         assert f"<b>{title}</b>" in html, title
-    assert "In your Nasby folder" in html and "Across the whole NAS" in page(answer(volume=volume()))
+    picks = lambda drawn: re.findall(r'<button(?: class="(on)?")? aria-pressed="(?:true|false)">(\w+)</button>', drawn)
+    assert picks(html) == [("on", "Type"), ("", "Folder"), ("", "Extension"), ("", "Camera"), ("on", "Used"), ("", "Age")]
     assert '<a href="#/search?kind=video">Videos</a>' in html and "data-tip=\"Videos: 1.9 GB in 2,000 files\"" in html
-    assert "&lt;i>" in html and ".&lt;b>" in html and "Made-up/a&amp;b" in html and "<i>" not in html.replace("<i></i>", "")
-    assert 'data-tip="Madeup Cam: 1,000 photos (5 RAW), 953.7 MB"' in html
-    assert html.count('<button class="sm ghost">Table</button>') == 6 and html.count("viz-table hidden") == 6
+    assert "&lt;i>" in html and "<i>" not in html.replace("<i></i>", "")
+    assert html.count('<button class="sm ghost">Table</button>') == 2 and html.count("viz-table hidden") == 2
     assert "<th>Type</th><th>Size</th>" in html and '<tr><td>Videos</td><td class="num">1.9 GB</td></tr>' in html
     assert '<a href="javascript:void 0" data-act="open" data-id="7" class="lf-r">' in html
     assert '<span class="muted small"> · Made-up</span>' in html and '<span class="muted small"> · /</span>' in html
     assert '<svg class="line" viewBox="0 0 600 180"' in html and "3/1/2026 to today" in html
+    # a chart that has nothing isn't offered, and the next one is shown
+    only = lambda *keep: page(answer({k: index[k] for k in keep}))
+    folders = only("subfolders", "exts", "cameras")
+    assert "<b>Biggest folders</b>" in folders and "In your Nasby folder" in folders and "Made-up/a&amp;b" in folders and picks(folders)[0] == ("on", "Folder")
+    assert "Across the whole NAS" in page(answer(volume=volume(folders=[{"path": "Made-up", "bytes": GB, "files": 1}])))
+    exts = only("exts", "cameras")
+    assert "<b>By file extension</b>" in exts and ".&lt;b>" in exts and "<th>Extension</th><th>Size</th>" in exts
+    cameras = only("cameras", "years")
+    assert "<b>Cameras</b>" in cameras and 'data-tip="Madeup Cam: 1,000 photos (5 RAW), 953.7 MB"' in cameras and picks(cameras) == [("", "Used"), ("on", "Age")]
+    assert "<b>By age</b>" in cameras and 'data-tip="2026: 1.9 GB in 2,000 files"' in cameras
+    # without a line to draw yet, the years come first; with neither, the card says when the line starts
+    young = page(answer(index | {"history": index["history"][:1]}))
+    assert "<b>By age</b>" in young and picks(young)[-2:] == [("", "Used"), ("on", "Age")]
     one = page(answer({"history": index["history"][:1]}))
     assert "Builds up as Nasby measures once a day" in one and "Check back tomorrow" in one and "<svg class=\"line\"" not in one
-    assert "By age" not in one and "<b>Cameras</b>" not in one
+    assert "By age" not in one and "<b>Cameras</b>" not in one and picks(one) == [] and "hbars" not in one
+
+
+def test_each_row_is_a_wide_card_and_a_narrow_one_and_a_card_alone_takes_the_row():
+    part = lambda bytes_, files, **more: {"bytes": bytes_, "files": files, **more}
+    index = {"cleanup": {k: part(GB, 1) for k in ("duplicates", "installers", "big_videos", "old")}, "kinds": [part(GB, 1, kind="video")]}
+    cells = lambda drawn: re.findall(r'<div class="vcell (\w+)">', drawn)
+    assert cells(page(answer(index, volume()))) == ["wide", "slim"] * 3
+    # nothing to free and nothing counted, and no backups before the NAS is measured
+    assert cells(page(answer())) == ["full"] * 3
+    # the numbers stand in the card of the space used, also while it's measured for the first time
+    for drawn in (page(answer(index, volume())), page(answer())):
+        assert drawn.count('<div class="stats two inhero"><div class="stat">') == 1 and "card stat" not in drawn
 
 
 def test_the_network_card_waits_and_says_why_it_has_nothing():
