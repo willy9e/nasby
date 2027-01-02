@@ -82,6 +82,7 @@ from . import (
     storage,
     tasks,
     traffic,
+    tv,
     updates,
     uploads,
     versions,
@@ -199,6 +200,7 @@ app.include_router(marks.router)
 app.include_router(photo_details.router)
 app.include_router(photo_backup.router)
 app.include_router(tasks.router)
+app.include_router(tv.router)
 for _m in (selfcheck, diagnostics, compact, pictures, places, meaning, uploads, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
     app.include_router(_m.router)
 addons.attach(app)          # add-ons' routes join as they're loaded
@@ -207,6 +209,7 @@ addons.attach(app)          # add-ons' routes join as they're loaded
 # Reachable without signing in. The calendar feed and Home Assistant check their own token.
 OPEN_EXACT = {"/login", "/sw.js", "/api/login", "/api/health", "/api/auth/state", "/api/passkeys/login/start",
               "/api/passkeys/login/finish", "/api/signin/go", "/api/signin/back", "/api/signin/code", "/api/signin/app", "/api/signin/confirm", "/api/reset/request", "/api/reset/finish", "/api/send",    # /api/send: a phone's own key (phone.py)
+              "/api/tv/hello", "/api/tv/wait",          # an Apple TV that has nothing yet: a code, and the token it got with it (tv.py)
               "/mcp"}                                                       # an assistant's own key (the Assistants add-on)
 # /docedit/: the Document editor's server fetching and saving a file; each link carries a signature
 # only Nasby can make (addons/docedit), checked there
@@ -281,7 +284,7 @@ def _mind_reader() -> None:
 
 
 # What a page sends by itself while you watch or listen: no reason for the background loops to look again
-NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push")
+NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push", "/api/tv/")
 # What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
 # photo search has got, or place names (the last four) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",

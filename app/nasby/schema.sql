@@ -1264,3 +1264,42 @@ CREATE TABLE IF NOT EXISTS immich_sums (
     sha1      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS items_size_idx ON items (size);
+
+-- 0.61: Apple TVs (tv.py). Tables of their own, which an older Nasby doesn't know: after going back, no TV gets in.
+-- Codes, waiting tokens, keys and sign-ins are kept only as hashes
+CREATE TABLE IF NOT EXISTS tvs (
+    id          BIGSERIAL PRIMARY KEY,
+    name        TEXT NOT NULL,
+    key_hash    TEXT UNIQUE,                    -- empty from the approval until the TV comes for its key
+    approved_by BIGINT,                         -- the account; empty: the owner
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen   TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS tv_codes (
+    code_hash  TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL CHECK (kind IN ('tv', 'account')),
+    tv_id      BIGINT REFERENCES tvs(id) ON DELETE CASCADE,     -- 'account': the TV that asks; 'tv': what approving made
+    wait_hash  TEXT,                            -- 'tv': the token the TV asks with until it's approved
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ,
+    ip         TEXT
+);
+-- One account approved onto one TV
+CREATE TABLE IF NOT EXISTS tv_accounts (
+    id        BIGSERIAL PRIMARY KEY,
+    tv_id     BIGINT NOT NULL REFERENCES tvs(id) ON DELETE CASCADE,
+    user_id   BIGINT,                           -- empty: the owner
+    pin_hash  TEXT,
+    pin_fails INT NOT NULL DEFAULT 0,
+    shut      BOOLEAN NOT NULL DEFAULT false,   -- too many wrong PINs, until it's approved again
+    pw_mark   TEXT NOT NULL,                    -- of the password it was approved with: a changed one ends this
+    added_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tv_accounts_once_idx ON tv_accounts (tv_id, (COALESCE(user_id, 0)));
+CREATE TABLE IF NOT EXISTS tv_sessions (
+    token_hash TEXT PRIMARY KEY,
+    ta_id      BIGINT NOT NULL REFERENCES tv_accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL
+);

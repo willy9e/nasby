@@ -2498,3 +2498,21 @@ export interface ComicBook {
   title: string;
   pages: number;
 }
+
+/** A TV that nobody approved yet (POST /api/tv/hello). */
+export interface TvHello {
+  code: string;
+  wait: string;
+  expires_in: number;
+}
+
+/** Approved: the TV's own key, handed out once (GET /api/tv/wait). */
+export interface TvKey {
+  key: string;
+  name: string;
+}
+
+export interface TvApproved {
+  id: number;
+  name: string;
+}

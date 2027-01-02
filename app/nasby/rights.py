@@ -160,9 +160,10 @@ TABLE: list[tuple[str, str, Need]] = [
     ("DELETE", r"/api/signin/service", _OWNER),
     ("POST", r"/api/signin/service/test", _OWNER),
     ("POST", r"/api/shares/address/check", _ADMIN),
+    ("POST", r"/api/tvs/approve", _ADMIN),               # letting an Apple TV in (tv.py)
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
-    ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm))", _ALL),
-    ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish))", _ALL),
+    ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm)|tv/wait)", _ALL),
+    ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish)|tv/hello)", _ALL),
 ]
 _TABLE = [(m, re.compile(p), need) for m, p, need in TABLE]
 _ADDONS: dict[str, tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]] = {}

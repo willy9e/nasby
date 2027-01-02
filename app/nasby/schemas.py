@@ -2455,7 +2455,29 @@ class ComicBook(TypedDict):
     pages: int
 
 
+# ---------------------------------------------------------------- Apple TV (tv.py)
+class TvHello(TypedDict):
+    """A TV that nobody approved yet (POST /api/tv/hello)."""
+    code: str                       # shown on the TV, typed into Nasby
+    wait: str                       # what the TV asks with until then
+    expires_in: int                 # seconds
+
+
+class TvKey(TypedDict):
+    """Approved: the TV's own key, handed out once (GET /api/tv/wait)."""
+    key: str
+    name: str
+
+
+class TvApproved(TypedDict):
+    id: int
+    name: str
+
+
 ROUTES: dict[tuple[str, str], Any] = {
+    ("POST", "/api/tv/hello"): TvHello,
+    ("GET", "/api/tv/wait"): TvKey,
+    ("POST", "/api/tvs/approve"): TvApproved,
     ("GET", "/api/pictures"): PictureState,
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,
