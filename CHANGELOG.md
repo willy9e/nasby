@@ -5,7 +5,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.59.0 - 2027-01-01
+## 0.59.0 - 2027-01-02
 
 ### New
 
