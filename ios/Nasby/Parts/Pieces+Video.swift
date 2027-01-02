@@ -91,6 +91,13 @@ extension Watching {
     /// What a track is called in a menu. The NAS gives a track its own name, or failing that its
     /// language as the file has it, a code: "eng" is said as English. "und" is how a file says it
     /// doesn't know, and that's no name at all.
+    /// What the subtitles' menu offers: "off" and each track, or only the news that there are none.
+    /// The id is "" for the line that shows no subtitles.
+    static func subtitleChoices(_ subs: [PlaySub]) -> [(id: String, words: String)] {
+        guard !subs.isEmpty else { return [("", "No subtitles for this video")] }
+        return [("", "Subtitles off")] + subs.enumerated().map { i, sub in (sub.id, trackName(sub.label, lang: sub.lang, number: i + 1)) }
+    }
+
     static func trackName(_ label: String, lang: String, number: Int) -> String {
         guard !label.isEmpty else { return "Track \(number)" }
         guard label == lang else { return label }
@@ -549,12 +556,12 @@ extension Watching {
             HStack(spacing: 2) {
                 if let film = deck.film {
                     let info = film.info
-                    if !info.subs.isEmpty {
+                    if info.video != nil {
+                        // With none, the menu says so: a missing button looks like one that won't open
                         Choice(name: "Subtitles", id: "videoSubtitles", icon: deck.subs.isEmpty ? "captions.bubble" : "captions.bubble.fill",
-                               options: [.init("", "Subtitles off")] + info.subs.enumerated().map { i, sub in
-                                   .init(sub.id, trackName(sub.label, lang: sub.lang, number: i + 1))
-                               },
+                               options: subtitleChoices(info.subs).map { .init($0.id, $0.words) },
                                chosen: deck.subs) { deck.choose(subtitles: $0) }
+                            .opacity(info.subs.isEmpty ? 0.45 : 1)
                     }
                     if let first = info.audio.first, info.audio.count > 1 {
                         Choice(name: "Language", id: "videoLanguage", icon: "waveform",
