@@ -55,12 +55,22 @@ async function appear(id: number) {
   }
 }
 
-async function add(f: HTMLFormElement) {
+const OF_AN_ACCOUNT = "That code adds an account to an Apple TV", OF_A_NEW_TV = "That code is for a new Apple TV";
+
+/** What the code is for, where there's a menu for it */
+function choose(f: HTMLFormElement, who: "new" | "me") {
+  const menu = $maybe<HTMLSelectElement>("[name=who]", f), name = $maybe("#tvnamebox", f);
+  if (menu) menu.value = who;
+  if (name) name.hidden = who !== "new";
+}
+
+/** `as`: what the code turned out to be for, when it was typed under the other choice */
+async function add(f: HTMLFormElement, as?: "me"): Promise<void> {
   const button = $<HTMLButtonElement>("button.primary", f), err = $(".tverr", f);
   if (button.disabled) return;
   button.disabled = true; err.textContent = "";
   const code = $<HTMLInputElement>("[name=code]", f).value.trim();
-  const who = $maybe<HTMLSelectElement>("[name=who]", f)?.value ?? (runsIt() ? "new" : "me");
+  const who = as ?? $maybe<HTMLSelectElement>("[name=who]", f)?.value ?? (runsIt() ? "new" : "me");
   let approved: number | undefined;
   try {
     if (who === "new") {
@@ -73,8 +83,13 @@ async function add(f: HTMLFormElement) {
     }
   } catch (e) {
     const why = errText(e);
-    err.textContent = why === "No such code" ? "No such code. Codes work for 10 minutes." : why;
     button.disabled = false;
+    if (why === OF_AN_ACCOUNT) { choose(f, "me"); return add(f, "me"); }
+    if (why === OF_A_NEW_TV && runsIt()) {          // a new TV gets a name first
+      choose(f, "new"); err.textContent = `${why}. Give it a name, then press Add.`; $<HTMLInputElement>("[name=name]", f).select();
+      return;
+    }
+    err.textContent = why === "No such code" ? "No such code. Codes work for 10 minutes." : why;
     return;
   }
   await again();

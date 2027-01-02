@@ -178,11 +178,49 @@ def test_a_wrong_code_is_counted(owner):
     assert _approve(owner, code).status_code == 429
 
 
-def test_the_two_kinds_of_code_dont_mix(owner):
+OF_AN_ACCOUNT = {"detail": "That code adds an account to an Apple TV", "kind": "account"}
+OF_A_NEW_TV = {"detail": "That code is for a new Apple TV", "kind": "tv"}
+
+
+def test_an_account_code_typed_for_a_new_tv_is_said_to_be_one_and_stays_good(owner):
     _, key = _tv(owner)
-    assert owner.post("/api/tvs/approve", json={"code": _code(key)}).status_code == 404
+    code = _code(key)
+    for _ in range(6):          # more than the tries there are: none of these is one
+        r = owner.post("/api/tvs/approve", json={"code": code})
+        assert (r.status_code, r.json()) == (409, OF_AN_ACCOUNT)
+    assert len(_tvs(owner)) == 1
+    assert _approve(owner, code).status_code == 200
+
+
+def test_a_new_tvs_code_typed_for_an_account_is_said_to_be_one_and_stays_good(owner):
     tv_code = _anyone().post("/api/tv/hello", json={}).json()["code"]
-    assert _approve(owner, tv_code).status_code == 404
+    for who in (owner, _signed_in("Eddie")):
+        for _ in range(6):
+            r = _approve(who, tv_code)
+            assert (r.status_code, r.json()) == (409, OF_A_NEW_TV)
+    assert not _run("SELECT 1 FROM tv_accounts")
+    assert owner.post("/api/tvs/approve", json={"code": tv_code}).status_code == 200
+
+
+@pytest.mark.parametrize("gone", ["used_at = now()", "expires_at = now() - interval '1 second'"])
+def test_a_used_or_ended_code_of_the_other_kind_is_no_code_and_counts(owner, gone):
+    _, key = _tv(owner)
+    code = _code(key)
+    _run(f"UPDATE tv_codes SET {gone}")
+    for _ in range(5):
+        r = owner.post("/api/tvs/approve", json={"code": code})
+        assert (r.status_code, r.json()["detail"]) == (404, "No such code")
+    assert owner.post("/api/tvs/approve", json={"code": code}).status_code == 429
+
+
+@pytest.mark.parametrize("address", ["/api/tvs/approve", "/api/tvs/accounts/approve"])
+def test_a_wrong_code_still_counts_after_one_of_the_other_kind(owner, address):
+    _, key = _tv(owner)
+    codes = {"/api/tvs/approve": _code(key), "/api/tvs/accounts/approve": _anyone().post("/api/tv/hello", json={}).json()["code"]}
+    for n in range(5):
+        assert owner.post(address, json={"code": codes[address]}).status_code == 409, n
+        assert owner.post(address, json={"code": "222222"}).status_code == 404, n
+    assert owner.post(address, json={"code": "222222"}).status_code == 429
 
 
 def test_an_account_code_works_once(owner):

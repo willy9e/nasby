@@ -65,6 +65,19 @@ def use_code(conn, code: str, kind: str) -> dict[str, Any] | None:
                         (_code_hash(code), kind)).fetchone()
 
 
+# A code typed where the other kind goes
+OTHER_KIND = {"account": "That code adds an account to an Apple TV", "tv": "That code is for a new Apple TV"}
+
+
+def _other_kind(conn, code: str, kind: str) -> Response | None:
+    """The answer for a code that's good, only for the other thing than it was typed for: it isn't used up, and it's no
+    wrong try. None for any other code."""
+    if not conn.execute("SELECT 1 FROM tv_codes WHERE code_hash = %s AND kind = %s AND used_at IS NULL AND expires_at > now()",
+                        (_code_hash(code), kind)).fetchone():
+        return None
+    return JSONResponse({"detail": OTHER_KIND[kind], "kind": kind}, status_code=409)
+
+
 def tv_by_key(conn, key: str) -> dict[str, Any] | None:
     """The TV a key belongs to, or None."""
     if not key or len(key) > 200:
@@ -234,7 +247,11 @@ def approve(request: Request, body: dict = Body(...)):
             tid = c.execute("INSERT INTO tvs (name, approved_by) VALUES (%s, %s) RETURNING id", (name, u["id"])).fetchone()["id"]
             # The TV gets the whole time again to come for its key, also when the code was typed in the last second
             c.execute("UPDATE tv_codes SET tv_id = %s, expires_at = now() + %s * interval '1 second' WHERE code_hash = %s", (tid, CODE_SECONDS, row["code_hash"]))
+        else:
+            other = _other_kind(c, str(body.get("code") or ""), "account")
     if not row:
+        if other:
+            return other
         # Counted like a wrong password. A right one doesn't wipe the count: whoever may approve could otherwise
         # clear their own tries at a password with a code they made themselves
         auth.failed(_address(request) or "?")
@@ -291,7 +308,10 @@ def approve_account(request: Request, body: dict = Body(...)):
         if tv and row:
             add_account(c, tv["id"], uid)
             display = _display(c, uid)
+        other = None if asked else _other_kind(c, code, "tv")
     if not tv or not row:
+        if other:
+            return other
         auth.failed(_address(request) or "?")
         raise HTTPException(404, "No such code")
     activity.log("security", f'{_whose(uid)} was added to Apple TV "{tv["name"]}"', request)
