@@ -9,6 +9,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 - A film that's playing stops at once for anyone who may no longer see it: its folder was locked, it was marked
   sensitive, or it left the folders their account is kept to.
+- An account that hides sensitive files no longer finds a marked song named or counted in Music, or a marked PDF
+  among those waiting for a password.
 
 ## 0.64.0 - 2027-01-02
 
