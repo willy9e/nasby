@@ -63,12 +63,20 @@ export class Refused extends Error {}
  *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
 export const noAnswer = (): never => { throw new NoAnswer("The NAS didn't answer. Check the connection and try again."); };
 
+/** Why an answer was a no, when it doesn't say so in Nasby's words: it came from what's between the browser and the NAS (a tunnel,
+ *  a proxy), or Nasby broke. Over HTTPS the browser has no words for the number either: the line ended in ": ". */
+export function wordless(r: Response): string {
+  if (r.status === 413) return `That's too big for what's between this browser and the NAS: a tunnel or proxy that limits what can be sent (Cloudflare's stops at 100 MB). At home, on the NAS's own address, there's no such limit (error ${r.status})`;
+  if ([502, 503, 504, 520, 521, 522, 523, 524].includes(r.status)) return `Nasby didn't answer the tunnel or proxy between this browser and the NAS. It may be restarting, or the connection broke: try again in a minute (error ${r.status})`;
+  return `${r.statusText || "Something went wrong"} (error ${r.status})`;
+}
+
 /** Calls Nasby's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
 export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const body = opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
-  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
+  if (!r.ok) { let m = wordless(r); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
   return (await r.json()) as T;
 }
 

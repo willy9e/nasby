@@ -30,6 +30,19 @@ const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari/.te
 const loadHls = () => window.Hls ? Promise.resolve() : new Promise<void>((ok, bad) => { const s = document.createElement("script"); s.src = "/static/vendor/hls/hls.light.min.js"; s.onload = () => ok(); s.onerror = () => bad(new Error("Couldn't load the player")); document.head.appendChild(s); });
 
 const vid = () => $<IVideo>("#vpv");
+/** What a track is called in a menu, as the apps say it: the NAS gives its own name, or failing that its language as the file has it, a code.
+ *  "eng" is said as English; "und" is how a file says it doesn't know. */
+function trackName(label: string, lang: string, n: number): string {
+  if (!label) return `Track ${n}`;
+  if (label !== lang) return label;
+  const code = lang.toLowerCase();
+  if (["und", "mis", "mul", "zxx"].includes(code)) return `Track ${n}`;
+  try {
+    const name = new Intl.DisplayNames([navigator.language || "en"], { type: "language" }).of(code);
+    if (name && name.toLowerCase() !== code) return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch { /* a code this browser doesn't know stays as it is */ }
+  return label;
+}
 const now = () => P ? P.off + (vid()?.currentTime || 0) : 0;
 const total = () => P?.info.duration || (P ? P.off + (vid()?.duration || 0) : 0);
 
@@ -115,10 +128,12 @@ export async function openPlayer(what: PlayWhat, stay?: boolean) {
   $("#vpt").textContent = $("#vpbt").textContent = what.title || info.name;
   $("#vpnext").hidden = !nextOf(); $("#vpup").hidden = true;
   const s = $<HTMLSelectElement>("#vps"), lang = (navigator.language || "en").slice(0, 2);
-  s.innerHTML = `<option value="">Subtitles off</option>${info.subs.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}`; s.hidden = !info.subs.length;
+  // With none, it says so: a missing menu looks like one that won't open
+  s.innerHTML = info.subs.length ? `<option value="">Subtitles off</option>${info.subs.map((x, i) => `<option value="${x.id}">${esc(trackName(x.label, x.lang, i + 1))}</option>`).join("")}` : `<option value="">No subtitles</option>`;
+  s.disabled = !info.subs.length; s.title = info.subs.length ? "" : "This video has no subtitles, in its file or in a file beside it";
   if (pref("library.subs") && info.subs.length) P.subs = s.value = (info.subs.find(x => x.lang.startsWith(lang)) ?? info.subs[0]).id;
   const a = $<HTMLSelectElement>("#vpa"); a.hidden = info.audio.length < 2;
-  a.innerHTML = info.audio.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("");
+  a.innerHTML = info.audio.map((x, i) => `<option value="${x.id}">${esc(trackName(x.label, x.lang, i + 1))}</option>`).join("");
   // converted, it can't be sharper than the NAS manages (info.most: 4K only with a graphics chip)
   const tall = info.video.height ?? 0, asIs = info.copyable || playsHere(info), top = asIs ? tall : Math.min(tall, info.most);
   const q = $<HTMLSelectElement>("#vpq"), hs = [2160, 1080, 720, 480].filter(h => h < top && h <= info.most);
@@ -162,13 +177,17 @@ async function from(at: number) {
 
 const stopSession = (sid: string) => { fetch(`/api/play/s/${sid}`, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: '{"stop":true}' }).catch(() => {}); };
 
+let subsWait = 0;
 function subs() {
   const p = P, v = vid(); if (!p) return;
-  v.querySelectorAll("track").forEach(t => t.remove());
+  v.querySelectorAll("track").forEach(t => t.remove()); clearTimeout(subsWait);
   if (!p.subs) return;
   const t = document.createElement("track"); t.kind = "subtitles"; t.label = "Subtitles"; t.default = true;
   t.src = `/api/play/${p.info.id}/subs/${p.subs}${p.off ? `?by=${p.off.toFixed(3)}` : ""}`;
-  t.onerror = () => toast("Those subtitles couldn't be read");
+  // The NAS reads a track out of the file the first time it's asked for. Until then nothing shows, so it says why
+  subsWait = window.setTimeout(() => { if (t.isConnected) toast("Reading the subtitles out of the video. A long one takes a few minutes the first time.", 8000); }, 2500);
+  t.onerror = () => { clearTimeout(subsWait); if (t.isConnected) toast("Those subtitles couldn't be read"); };
+  t.onload = () => { clearTimeout(subsWait); if (t.isConnected && !t.track.cues?.length) toast(p.off ? "These subtitles have no more lines from here on" : "These subtitles have no lines in them"); };
   v.appendChild(t); t.track.mode = "showing";
 }
 

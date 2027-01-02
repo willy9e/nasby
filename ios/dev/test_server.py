@@ -156,7 +156,14 @@ def make_files():
                "-metadata", f"track={t}", "-metadata", "date=2024", f"{d}/{t:02d} {title}.m4a")
     vf = ["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=40", "-f", "lavfi", "-i", "sine=frequency=330:duration=40", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"]
     ff(*vf, "-movflags", "+faststart", f"{NAS}/Movies/Harbor Story (2021).mp4")
-    ff(*vf, f"{NAS}/Movies/The Long Road (2019).mkv")               # needs the NAS to repackage it
+    # Subtitles both ways: a file beside the one film, a track inside the other
+    srt = "".join(f"{i + 1}\n00:00:{i * 4:02d},500 --> 00:00:{i * 4 + 3:02d},500\nLine {i + 1} of the subtitles\n\n" for i in range(10))
+    with open(f"{NAS}/Movies/Harbor Story (2021).en.srt", "w") as f:
+        f.write(srt)
+    with open(f"{WORK}/lines.srt", "w") as f:
+        f.write(srt)
+    ff(*vf[:8], "-i", f"{WORK}/lines.srt", *vf[8:], "-c:s", "srt", "-metadata:s:s:0", "language=eng",
+       f"{NAS}/Movies/The Long Road (2019).mkv")                    # needs the NAS to repackage it
     make_library()
 
 
