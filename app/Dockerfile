@@ -54,6 +54,10 @@ RUN if [ "$PHOTO_CHIP" = openvino ] && [ "$(dpkg --print-architecture)" = amd64 
 # Checked against their known checksums; the build stops if either ever differs.
 COPY get_models.py .
 RUN python get_models.py /app/models && rm get_models.py
+# The list of countries that says where a shared link's visitors are (sapics/ip-location-db's user-country, public
+# domain): made here, so that nothing is asked of anyone when a link is opened. Checked like the models above.
+COPY get_countries.py nasby/countries.py ./
+RUN python get_countries.py /app/models && rm get_countries.py countries.py
 COPY nasby ./nasby
 COPY --from=web /src/nasby/static/app.js /src/nasby/static/login.js /src/nasby/static/theme.js ./nasby/static/
 # Compiled ahead of time: otherwise every start compiles it all again, and the memory that takes isn't given back
