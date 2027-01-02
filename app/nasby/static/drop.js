@@ -15,7 +15,7 @@
       x.open("PUT", `/u/${box.dataset.token}/file?name=${encodeURIComponent(f.name)}&who=${encodeURIComponent(who ? who.value.trim() : "")}`);
       x.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total; };
       const end = (ok, text) => { st.textContent = text; st.className = ok ? "ok" : "bad"; done(); };
-      x.onload = () => { let d = ""; try { d = JSON.parse(x.responseText).detail || ""; } catch { /* plain */ } end(x.status < 300, x.status < 300 ? "Sent" : d || "Didn't go through"); };
+      x.onload = () => { let d = ""; try { d = JSON.parse(x.responseText).detail || ""; } catch { /* plain */ } end(x.status < 300, x.status < 300 ? "Sent" : d || (x.status === 413 ? "Too big to send over this link's connection. Ask whoever sent you the link" : `Didn't go through (error ${x.status})`)); };
       // the browser says no more than that it failed, also when it's the file that couldn't be read: a folder was dropped, or it was moved away
       x.onerror = () => (f.size ? f.slice(0, 1) : f).arrayBuffer().then(() => end(false, "Didn't go through; check your connection"),
         () => end(false, "Couldn't be read here. If it's a folder, open it and choose the files in it"));
