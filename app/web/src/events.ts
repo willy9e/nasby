@@ -4,7 +4,6 @@ import { actions as archiveActions } from "./archive";
 import { actions as safetyActions } from "./safety";
 import { actions as addonsPageActions } from "./addons-page";
 import { actions as cleanupActions } from "./cleanup";
-import { actions as driveActions } from "./drive";
 import { actions as offfilesActions } from "./offfiles";
 import { actions as storageActions } from "./storage";
 import { actions as prefsActions } from "./prefs";
@@ -163,7 +162,7 @@ document.addEventListener("keydown", e => {
 // imports every page, and some pages import it back), so at load time some pages' actions aren't
 // defined yet. By the first click, every module has finished loading.
 const build = () => ({
-  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...tipActions, ...pushActions,
+  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...tipActions, ...pushActions,
   closePv: () => closePreview(),
   // data-v carries the text itself; data-t names the element that holds it (a box or a <pre>)
   copyText: el => {

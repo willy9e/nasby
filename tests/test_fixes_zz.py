@@ -102,5 +102,5 @@ def test_travel_says_that_it_knows_the_papers_this_account_can_open():
 def test_the_page_of_one_drive_without_a_drive_goes_to_the_list_of_them():
     """Its address without a drive in it read the list as if it were one, and showed the program's own error."""
     js = _source("app", "web", "src", "drive.ts")
-    page = js[js.index("export async function viewDrive("):]
-    assert page.index('if (!key) return go("status");') < page.index("await api<DriveDetail>")
+    page = js[js.index("export function loadDrive("):]
+    assert page.index('if (!key) { go("status");') < page.index("api<DriveDetail>")

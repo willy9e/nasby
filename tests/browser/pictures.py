@@ -12,6 +12,11 @@ from urllib.parse import quote
 
 import pytest
 
+try:
+    from . import made_up_drive
+except ImportError:                              # run by itself to take pictures, it's a module of no package
+    import made_up_drive
+
 WIDE, PHONE = {"viewport": {"width": 1440, "height": 900}}, {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}
 SIZES = {"wide": WIDE, "phone": PHONE}
 NOW = "2026-03-14T15:09:00Z"
@@ -162,6 +167,48 @@ def _inside(listing):
     return press
 
 
+# One drive in full: one with something to look at, and one that's fine and says little
+MADE_UP = made_up_drive.KEY
+
+
+def _drive_day(day, temp, reallocated, pending=0, wear=None):
+    return {"day": day, "temp": temp, "hours": 8000, "reallocated": reallocated, "pending": pending, "uncorrectable": 3, "wear": wear, "written": None}
+
+
+def _attr(i, name, raw, **more):
+    return {"id": i, "name": name, "value": 100, "worst": 98, "thresh": 50, "raw": raw, "failing": False, "watch": False, **more}
+
+
+_READ = {"temp": 35, "hours": 8736, "reallocated": 64, "pending": 2, "uncorrectable": 3, "crc": 0, "wear": None, "media_errors": None, "written": 1_024_000_000_000}
+DRIVE = {"name": "Made-up <Disk> 1000", "device": "/dev/sda", "type": "ATA", "key": MADE_UP, "serial": "UP-1", "size": 1000204886016, "temp": 35, "hours": 8736, "status": "warn",
+         "notes": ["64 reallocated sectors", "2 sectors waiting to be reallocated"], "usb": False, "advice": "Make sure what's on this drive is backed up. Watch whether the numbers below grow.",
+         "facts": [{"label": k, "value": v} for k, v in (("Model", "Made-up <Disk> 1000"), ("Serial number", MADE_UP), ("Kind", "Hard drive (5,400 rpm)"), ("Where", "Inside the NAS"), ("Device", "/dev/sda"))],
+         "readings": _READ, "previous": None, "temp_min": 15, "temp_max": 52, "power_cycles": 1210, "unsafe_shutdowns": None, "errors_logged": 2,
+         "issues": [{"name": "Reallocated sectors", "value": "64", "what": "Spots on the disk that went bad and were swapped for spare ones.", "was": "60"},
+                    {"name": "Sectors waiting to be reallocated", "value": "2", "what": "Often the first sign of trouble.", "was": None},
+                    {"name": "Cable errors (CRC)", "value": "7", "what": "Almost always the cable or the connector, not the disk.", "was": None}],
+         "attributes": [_attr(1, "Raw Read Error Rate", "0"), _attr(5, "Reallocated Sector Ct", "64", watch=True), _attr(197, "Current Pending Sector", "2", failing=True),
+                        _attr(None, "Unnamed", "1", value=None, worst=None, thresh=None)],
+         "nvme": [], "tests": [{"kind": "Short offline", "result": "Completed without error", "passed": True, "hours": 8700},
+                               {"kind": "Extended offline", "result": "Completed: read failure", "passed": False, "hours": 100},
+                               {"kind": "Short offline", "result": "Aborted by host", "passed": None, "hours": None}],
+         "can_test": True, "history": [_drive_day("2026-02-01", 31, 40), _drive_day("2026-02-10", 33, 40), _drive_day("2026-02-20", 38, 52, 2, 1), _drive_day("2026-03-01", 36, 60, 2, 2), _drive_day("2026-03-14", 35, 64, 2, 3)],
+         "checked": "2026-03-14T15:00:00Z", "test_running": False}
+QUIET_DRIVE = {**DRIVE, "name": "Made-up SSD 128", "device": "/dev/nvme0", "type": "NVMe", "serial": "", "size": None, "status": "ok", "notes": [], "advice": "Nothing to do.",
+               "readings": {**_READ, "temp": None, "hours": 72, "written": None, "wear": 0}, "temp_min": None, "temp_max": None, "power_cycles": None, "unsafe_shutdowns": 2, "errors_logged": None,
+               "issues": [], "attributes": [], "nvme": [{"name": "Data units written", "raw": "2000"}, {"name": "Available spare", "raw": "100"}], "tests": [], "can_test": False,
+               "history": [], "checked": None}
+
+
+@pytest.fixture(autouse=True)
+def _a_drive_to_ask_about(nas):
+    made_up_drive.put(nas)
+
+
+def _every_reading(page):
+    page.locator("#view summary").click()
+
+
 # Everywhere: the parts of the frame that move by themselves
 FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_000_000_000_000, "total": 8_000_000_000_000, "free": 5_000_000_000_000},
                           "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00"}},
@@ -272,6 +319,9 @@ SHOTS = {
     "scan-pages": ("scan", {}, _photos),
     "scan-turned": ("scan", {}, _turned),
     "scan-menu": ("scan", {}, lambda page: page.locator("#view .pdots").click()),
+    "drives": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, None),
+    "drives-readings": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, _every_reading),
+    "drives-quiet": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": QUIET_DRIVE}, _every_reading),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 

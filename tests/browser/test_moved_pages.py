@@ -4,15 +4,23 @@ import re
 
 import pytest
 
+from . import made_up_drive
 from .conftest import ROOT
 
 with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8") as f:
     MOVED = re.findall(r'\b(\w+): sveltePage\("(\w+)", ', f.read())
-PAGES = [route for route, _ in MOVED]
+# a page that says nothing without a word more in its address
+ADDRESS = {"drives": f"drives/{made_up_drive.KEY}"}
+PAGES = [ADDRESS.get(route, route) for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
 ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "analytics": "/api/analytics",
-        "recycle": "/api/analytics/recycle", "check": "/api/selfcheck",
+        "recycle": "/api/analytics/recycle", "check": "/api/selfcheck", f"drives/{made_up_drive.KEY}": f"/api/drives/{made_up_drive.KEY}",
         "scan": None}      # (Scan asks for nothing: what it saves late is in test_scan.py)
+
+
+@pytest.fixture(autouse=True)
+def _a_drive_to_ask_about(nas):
+    made_up_drive.put(nas)
 
 
 def test_the_moved_pages_are_known_here():
@@ -58,7 +66,7 @@ def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route)
     assert tab.page.locator("#view > *").count() == 1 and "This page didn't open" in tab.page.locator(".sqfail").inner_text()
     tab.page.unroute(tab.base + ASKS[route])
     tab.page.get_by_role("button", name="Try again").click()
-    tab.page.locator("#view > .toolbar").wait_for()
+    tab.page.locator("#view > .toolbar").first.wait_for()          # a page may have two such lines
     tab.quiet()
     assert tab.page.locator(".sqfail, .sqpage").count() == 0
 
