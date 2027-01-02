@@ -283,8 +283,11 @@ class Tab:
 
     def _failed(self, r):
         self.open.discard(r)
-        # a picture or a film that the page took away while it was still coming isn't a fault
-        if not (r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
+        # a picture or a film that the page took away while it was still coming isn't a fault. Nor is a film's file that Firefox or
+        # WebKit stop fetching by themselves once they have what they need (WebKit calls such a request "other", not "media")
+        film = (r.resource_type in ("media", "other") and r.url.startswith(self.base + "/api/file/")
+                and r.failure in ("NS_ERROR_PARSED_DATA_CACHED", "Load request cancelled"))
+        if not (film or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
             self.wrong.append(f"failed: {r.method} {r.url.removeprefix(self.base)} {r.failure}")
 
     def _answered(self, r):

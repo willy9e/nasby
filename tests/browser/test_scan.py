@@ -158,6 +158,11 @@ def test_the_scan_stays_while_other_pages_are_open_and_the_look_follows_the_opti
     tab.go("rules")
     tab.go("scan")
     assert look.input_value() == "bw" and _thumbs(page).count() == 2
+    # kept as it's typed, before any `change`: Firefox and WebKit send none when the page is left with the box still in use
+    name.evaluate("el => { el.value = 'Typed only'; el.dispatchEvent(new Event('input', { bubbles: true })); }")
+    tab.go("rules")
+    tab.go("scan")
+    assert name.input_value() == "Typed only"
 
 
 def test_a_name_with_the_date_has_the_day_its_box_is_drawn(sign_in, options):

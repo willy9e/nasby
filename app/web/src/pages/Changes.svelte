@@ -16,6 +16,9 @@
   let { params, data: d, again }: PageProps<Changes> = $props();
   const admin = $derived(now("cfg") && runsIt());
   const q = $derived(asked(params));
+  // What's chosen is said on the box, not on its options: `selected` on an option is only its default, which Firefox doesn't show
+  // once the box has been used. An address with something the box doesn't have shows its first
+  const DAYS = [1, 7, 30, 90];
 
   // `params` is what was last loaded. A choice starts from the address as it is now, or one made while another loads would undo it
   let address = $state.raw(parseHash().params);
@@ -35,8 +38,8 @@
 {/snippet}
 
 <div class="toolbar phead"><h2>What changed</h2>
-  <select aria-label="Period" onchange={e => choose({ days: e.currentTarget.value })}>{#each [1, 7, 30, 90] as v}<option value={String(v)} selected={v === q.days}>{v === 1 ? "Today" : `Last ${v} days`}</option>{/each}</select>
-  <select aria-label="Kind" onchange={e => choose({ kind: e.currentTarget.value })}>{#each KINDS as [v, l]}<option value={v} selected={v === q.kind}>{l}</option>{/each}</select>
+  <select aria-label="Period" value={String(DAYS.includes(q.days) ? q.days : DAYS[0])} onchange={e => choose({ days: e.currentTarget.value })}>{#each DAYS as v}<option value={String(v)}>{v === 1 ? "Today" : `Last ${v} days`}</option>{/each}</select>
+  <select aria-label="Kind" value={KINDS.some(([v]) => v === q.kind) ? q.kind : ""} onchange={e => choose({ kind: e.currentTarget.value })}>{#each KINDS as [v, l]}<option value={v}>{l}</option>{/each}</select>
   {#if q.folder}<span class="chip"><Icon name="folder" /> {pathText(q.folder)} <a href={folderAddress(address, "")} onclick={e => into(e, "")}>✕</a></span>{/if}
   <span class="right row"><Dots route="changes" {rows} />{#if !d.hold && admin}<button class="sm" title="Stop the off-site copy and clean-ups until you say" onclick={stop}><Icon name="pause" /> <span class="lword">Put on hold</span></button>{/if}</span></div>
 {#if d.hold}<HoldNotice hold={d.hold} {fine} />{/if}
