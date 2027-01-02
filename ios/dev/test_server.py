@@ -149,6 +149,14 @@ def make_files():
     vf = ["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=40", "-f", "lavfi", "-i", "sine=frequency=330:duration=40", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"]
     ff(*vf, "-movflags", "+faststart", f"{NAS}/Movies/Harbor Story (2021).mp4")
     ff(*vf, f"{NAS}/Movies/The Long Road (2019).mkv")               # needs the NAS to repackage it
+    # long enough for the player's film strip, with chapters, and a key frame every two seconds for its pictures
+    with open(f"{WORK}/chapters-film.txt", "w") as f:
+        f.write(";FFMETADATA1\n")
+        for i, name in enumerate(("Leaving", "Open water", "The far shore")):
+            f.write(f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={i * 60000}\nEND={(i + 1) * 60000}\ntitle={name}\n")
+    ff("-f", "lavfi", "-i", "testsrc=s=640x360:r=24:d=180", "-f", "lavfi", "-i", "sine=frequency=220:duration=180", "-i", f"{WORK}/chapters-film.txt",
+       "-map", "0:v", "-map", "1:a", "-map_metadata", "2", "-map_chapters", "2", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p",
+       "-c:a", "aac", "-movflags", "+faststart", f"{NAS}/Movies/Night Ferry (2020).mp4")
     make_library()
 
 
