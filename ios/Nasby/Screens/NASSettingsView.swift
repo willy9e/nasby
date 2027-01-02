@@ -1235,6 +1235,8 @@ struct SettingsForm: View {
     /// Looking for Immich on the NAS, and what came of it.
     @State private var finding = false
     @State private var found: String?
+    /// The NAS can bring an Immich library here.
+    @State private var offersImport = false
     /// The connection that's being tried, and how each one went that was.
     @State private var trying: SettingBlock.Extra?
     @State private var tries: [SettingBlock.Extra: Tried] = [:]
@@ -1650,7 +1652,15 @@ struct SettingsForm: View {
             }
             .disabled(finding)
             .accessibilityIdentifier("findImmich")
+            .task { offersImport = (try? await session.client?.immichImport()) != nil }
             tester(what)
+            // Not on a NAS that's too old for it
+            if offersImport {
+                NavigationLink(value: Route.page(.importing)) {
+                    SettingsLabel(title: "Import from Immich", icon: Page.importing.icon, detail: "Copy your library to this NAS")
+                }
+                .accessibilityIdentifier("immichImportRow")
+            }
         case .versionsRoom:
             if let words = versionsRoom?.words(in: ".nasby-versions") {
                 Text(words).font(.footnote).foregroundStyle(Theme.muted)

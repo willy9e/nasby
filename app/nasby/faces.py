@@ -437,6 +437,7 @@ def _join(c, a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         c.execute("UPDATE people SET birthday = coalesce(people.birthday, was.birthday) FROM people was WHERE people.id = %s AND was.id = %s",
                   (b["id"], a["id"]))
         _named_by_number(c, a["id"], b["id"])
+        c.execute("UPDATE immich_people SET person_id = %s, made = false WHERE person_id = %s", (b["id"], a["id"]))         # who they are in Immich (immich_import.py)
         _confirmed(c, b["id"])
         c.execute("DELETE FROM people WHERE id = %s", (a["id"],))
     return {"ok": True, "id": b["id"]}

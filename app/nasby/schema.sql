@@ -1152,3 +1152,61 @@ CREATE TABLE IF NOT EXISTS photo_places (
     keys     TEXT[] NOT NULL DEFAULT '{}'      -- what search finds it by (places.keys)
 );
 CREATE INDEX IF NOT EXISTS photo_places_keys_idx ON photo_places USING gin (keys);
+
+-- ---- a library that comes over from Immich (immich_import.py) ----
+-- One row for each photo or video there, by Immich's number for it. It stays once the photo is here: what was deleted in Nasby since
+-- isn't brought again. No row here points to a file's: that one goes when the file does, and this is to outlive it.
+CREATE TABLE IF NOT EXISTS immich_assets (
+    who       TEXT NOT NULL,                    -- owner | user:<id>, whose it becomes
+    asset     TEXT NOT NULL,
+    round     TEXT NOT NULL,                    -- the last time that Immich listed it
+    kind      TEXT NOT NULL,                    -- photo, video, clip (the moving half of a Live Photo)
+    state     TEXT NOT NULL DEFAULT 'new',      -- new, out (it stays there: why), failed (why), came (it's here, and was cut off before the rest was seen to), part (not all of it came: why), done, there (it was on the NAS)
+    why       TEXT,
+    name      TEXT,                             -- these only until it's here
+    size      BIGINT,
+    sha1      TEXT,
+    library   BOOLEAN NOT NULL DEFAULT false,   -- in a folder that Immich only looks at: its checksum can be one of the path
+    clip      TEXT,                             -- a Live Photo: the number of its moving half
+    edited    BOOLEAN NOT NULL DEFAULT false,
+    lies      TEXT[] NOT NULL DEFAULT '{}',     -- what the path of its file ends with, in Immich's own storage
+    brought   BOOLEAN NOT NULL DEFAULT false,   -- this import put it on the NAS
+    item_id   BIGINT,
+    known     JSONB,                            -- what Immich knows of it and isn't laid yet: {"taken", "place", "rating", "text", "tags"}
+    faces     JSONB,                            -- who is where in it, until Nasby has looked for faces itself: [{"person", "name", "born", "hidden", "box"}]
+    albums    TEXT[] NOT NULL DEFAULT '{}',     -- Immich's numbers of the albums it was put into: taken out of one here, it stays out
+    at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (who, asset)
+);
+CREATE INDEX IF NOT EXISTS immich_assets_state_idx ON immich_assets (who, state, asset);
+CREATE INDEX IF NOT EXISTS immich_assets_known_idx ON immich_assets (item_id) WHERE known IS NOT NULL;
+CREATE INDEX IF NOT EXISTS immich_assets_faces_idx ON immich_assets (item_id) WHERE faces IS NOT NULL;
+-- Which album and which person here came of which there. They stay when that one is deleted here: an album isn't made a second time
+CREATE TABLE IF NOT EXISTS immich_albums (
+    who       TEXT NOT NULL,
+    album     TEXT NOT NULL,
+    album_id  BIGINT NOT NULL,
+    covered   BOOLEAN NOT NULL DEFAULT false,   -- it was given Immich's cover
+    PRIMARY KEY (who, album)
+);
+CREATE TABLE IF NOT EXISTS immich_folders (
+    who       TEXT NOT NULL,
+    folder    TEXT NOT NULL,
+    what      TEXT NOT NULL,                    -- brought (photos came into it), unsure (the last count couldn't tell whose it is), mine (the person said that it's theirs)
+    PRIMARY KEY (who, folder, what)
+);
+CREATE TABLE IF NOT EXISTS immich_people (
+    who       TEXT NOT NULL,
+    person    TEXT NOT NULL,
+    person_id BIGINT NOT NULL,
+    made      BOOLEAN NOT NULL,                 -- the import gave them their name. Otherwise somebody here did
+    PRIMARY KEY (who, person)
+);
+-- The SHA-1 of files that were compared with Immich's, as long as they have this size and date. '' for one that couldn't be read
+CREATE TABLE IF NOT EXISTS immich_sums (
+    item_id   BIGINT PRIMARY KEY,
+    size      BIGINT NOT NULL,
+    mtime     TIMESTAMPTZ NOT NULL,
+    sha1      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS items_size_idx ON items (size);

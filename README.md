@@ -547,7 +547,8 @@ the storage is laid out (for Drives & folders); for that it shares the NAS's pro
 
 ## Import from Google or iCloud
 
-**Browse → Import** (or the command palette) unpacks a Google Takeout or an iCloud export that's on
+**Browse → Import** (or the command palette) opens the Import page, for the owner and Admins, with
+two choices: Immich and Google or iCloud. The second unpacks a Google Takeout or an iCloud export that's on
 the NAS: the `.zip` or `.tgz` files, or a folder you unpacked them into. Photos and videos go to
 `Photos/Imported/Google` or `Photos/Imported/iCloud`, in a folder per year and month, dated when
 they were taken (from Google's `.json` beside each photo or iCloud's `Photo Details.csv`, then the
@@ -555,6 +556,26 @@ photo or video itself). Google Drive and iCloud Drive keep their folders under `
 Google products go to `Imports/Google <product>`. Anything already on the NAS is skipped, so a
 second export or an album that repeats a photo adds nothing twice. The exports themselves stay
 where they are.
+
+## Import from Immich
+
+**Import → Immich** (also a button under Settings → Photos & media → Immich) brings a person's library over
+from Immich. Give it Immich's address and an API key of that person's (for their own photos the owner can
+use the one in Settings), and Nasby first counts: what's there,
+how much of it is on the NAS already, what won't come and why, and whether there's room. The import then copies each original to
+`Photos/Imported/Immich` (for another account, in its own folder), checked against Immich's checksum,
+a Live Photo with its moving half and an edit made in Immich beside its photo. Favorites, the
+archive, albums, dates, places, stars, tags, descriptions and the names of people come along. You can
+stop it and go on later (after a restart it goes on by itself), and run it again for what's new: what you deleted or changed in Nasby since
+stays so. Photos that lie in Immich's own storage are copied out of it, as they go when Immich does.
+Where Nasby can't tell whether a folder is yours or that storage under another name, the count says so, and
+its photos are copied unless you say that the folder is yours.
+Immich is only read: nothing there is changed or deleted.
+
+The key needs these permissions: `user.read`, `asset.read` and `asset.download`, and for the rest
+`album.read`, `person.read`, `face.read` and `tag.read`. Nasby keeps it only until everything has come.
+Photos in Immich's locked folder can't be seen with a key, and its trash, stacks, comments and shared
+links don't come.
 
 ## Apps
 

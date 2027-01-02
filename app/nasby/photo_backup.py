@@ -46,6 +46,7 @@ DEEP, LONG = 6, 200             # how many folders a pattern may make in each ot
 WAIT = 20                       # seconds the last piece waits for the photo to get its name; the phone asks again after that
 TRIES = 3                       # as often as this a photo may arrive as something else than the phone said
 KEEP_DAYS = 7
+IMPORT = "Import from Immich"   # the "phone" of what immich_import.py brings
 GONE = (404, "Nobody is waiting for that. Ask again what's missing")
 MOVED = (409, "The photo it belongs to was moved or changed meanwhile. Ask again what's missing")
 WRONG = "What arrives of it isn't what the phone said it would be. It may have changed on the phone"
@@ -409,19 +410,33 @@ def _near(full: str) -> str:
 class Room:
     """What's free on each disk, less what photos that are on their way still need. This account's own count for as long
     as they're open. Another's counts while it's really being sent, a piece of it in the last hour: any account could
-    stop everybody's backup by announcing huge files and sending nothing."""
+    stop everybody's backup by announcing huge files and sending nothing. `phones`: only those, for the import from Immich."""
 
-    def __init__(self, c) -> None:
+    def __init__(self, c, phones: bool = False) -> None:
         self.free: dict[int, int] = {}
         self.open: dict[int, int] = {}
         for r in c.execute("""SELECT s.folder, sum(greatest(p.size - cardinality(p.got)::bigint * %s, 0))::bigint AS n
-                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open'
+                              FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id WHERE s.state = 'open' AND s.device <> %s
                               AND (s.who = %s OR s.at > now() - interval '1 hour'
                                    AND EXISTS (SELECT 1 FROM photo_send_parts q WHERE q.send = s.id AND cardinality(q.got) > 0))
-                              GROUP BY s.folder""", (PIECE, me())):
+                              GROUP BY s.folder""", (PIECE, IMPORT, me())):
+            self._add(r["folder"], r["n"])
+        # The import has no pieces: what has come of its one photo is what's in its files
+        for r in [] if phones else c.execute("""SELECT s.folder, p.tmp, p.size FROM photo_sends s JOIN photo_send_parts p ON p.send = s.id
+                                                WHERE s.state = 'open' AND s.device = %s AND s.at > now() - interval '1 day'""", (IMPORT,)):
+            there = 0
             with contextlib.suppress(OSError):
-                dev = os.stat(_near(os.path.join(files._root(), r["folder"]))).st_dev
-                self.open[dev] = self.open.get(dev, 0) + r["n"]
+                there = os.stat(os.path.join(files._root(), r["folder"], r["tmp"] or "")).st_size if r["tmp"] else 0
+            self._add(r["folder"], max(r["size"] - there, 0))
+
+    def _add(self, folder: str, n: int) -> None:
+        with contextlib.suppress(OSError):
+            dev = os.stat(_near(os.path.join(files._root(), folder))).st_dev
+            self.open[dev] = self.open.get(dev, 0) + n
+
+    def needed(self, full: str) -> int:
+        """What those that are on their way still need on the disk of this folder."""
+        return self.open.get(os.stat(_near(full)).st_dev, 0)
 
     def take(self, full: str, need: int, counted: int = 0) -> None:
         """`counted`: as much of it is among what's open already."""
@@ -866,9 +881,10 @@ def _said(c, s: dict[str, Any]) -> dict[str, Any]:
     return {"left": 0, "done": True, "items": items, "path": rows.get(s["items"][0], "") if s["items"] else s["path"] or ""}
 
 
-def _place(c, send: str, request: Request | None) -> dict[str, Any]:
+def _place(c, send: str, request: Request | None, imported: bool = False) -> dict[str, Any]:
     """The parts get their names. First it's written down which, so that what a power cut stops in the middle is carried on
-    (settle), and scans pass by those names until all of it is there (scanner.ADDED)."""
+    (settle), and scans pass by those names until all of it is there (scanner.ADDED). `imported`: it's from immich_import.py, which has
+    looked for it here itself, by other rules, and tells of all of them in one line. And never over an edit that's there."""
     s, parts = _load(c, send)
     if s["state"] == "done":
         return _said(c, s)
@@ -881,9 +897,11 @@ def _place(c, send: str, request: Request | None) -> dict[str, Any]:
             raise
     else:
         rel, full = _may_go(c, s["folder"])
-        if came := _came_already(c, s, parts, full):
+        if not imported and (came := _came_already(c, s, parts, full)):
             return came
         names = _choose(c, s, parts, rel, full)
+        if imported and any(old for _, old in names.values()):
+            raise HTTPException(*MOVED)
         with c.transaction():
             if not c.execute("""UPDATE photo_sends SET state = 'placing' WHERE id = %s AND state = 'open'
                                 AND NOT EXISTS (SELECT 1 FROM photo_send_parts WHERE send = %s AND NOT checked) RETURNING 1 AS ok""", (send, send)).fetchone():
@@ -903,7 +921,8 @@ def _place(c, send: str, request: Request | None) -> dict[str, Any]:
     except BaseException:
         _take_back(c, s, parts)
         raise
-    activity.log("move", f"Uploaded {out['path'] or s['folder']}", request, dedupe=60)
+    if not imported:
+        activity.log("move", f"Uploaded {out['path'] or s['folder']}", request, dedupe=60)
     return out
 
 
@@ -1067,7 +1086,8 @@ def clear(conn) -> int:
         except (HTTPException, OSError) as e:
             log.info("a phone's unfinished photo stays for now: %s", getattr(e, "detail", e))
     conn.execute("""DELETE FROM photo_sends s WHERE state = 'done' AND at < %s
-                    AND NOT EXISTS (SELECT 1 FROM photo_send_parts p WHERE p.send = s.id AND p.path IS NOT NULL AND p.item_id IS NULL)""", (old,))
+                    AND NOT EXISTS (SELECT 1 FROM photo_send_parts p WHERE p.send = s.id AND p.path IS NOT NULL AND p.item_id IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM immich_assets a WHERE a.who = s.who AND a.asset = s.photo AND a.item_id IS NULL)""", (old,))
     conn.execute("DELETE FROM photo_sums s WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = s.item_id)")
     return n
 
