@@ -245,6 +245,18 @@ OPEN = r"""async ([hash, quiet, limit]) => {
 TILE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4CwAA3wDeKXlwtgAAAABJRU5ErkJggg==")       # one grey point
 
 
+# Console warnings that are the page's own, and not what these tests are about. Each is one whole sentence of one browser about one address
+# ({base} is the trial NAS), so that no other warning gets by, and nothing about another file.
+KNOWN_WARNINGS = [
+    # Firefox and WebKit: index.html preloads /api/config, and they say that the page didn't take that answer. It isn't only late (main.ts
+    # asks for it at once). Whether they also say so outside these tests isn't known. Chrome says nothing
+    r'\[JavaScript Warning: "The resource at “{base}/api/config” preloaded with link preload was not used within a few seconds\. '
+    r'Make sure all attributes of the preload tag are set correctly\." \{{file: "[^"]*" line: 0\}}\]',
+    r"The resource {base}/api/config was preloaded using link preload but not used within a few seconds from the window's load event\. "
+    r"Please make sure it wasn't preloaded for nothing\.",
+]
+
+
 class Tab:
     """A signed-in page, and what went wrong on it: every error and warning in the console, and every request that failed"""
 
@@ -263,6 +275,8 @@ class Tab:
 
     def _told(self, m):
         if m.text == "Service Worker registration blocked by Playwright":          # our own doing (workers="block")
+            return
+        if m.type == "warning" and any(re.fullmatch(x.format(base=re.escape(self.base)), m.text) for x in KNOWN_WARNINGS):
             return
         if m.type in ("error", "warning") and not ("404" in m.text and self._no_picture(m.location.get("url", ""))):
             self.wrong.append(f"console {m.type}: {m.text}")
