@@ -176,6 +176,8 @@ extension NasbyClient {
         return try await ask("/api/shares", .o(body))
     }
     func endShare(_ id: Int) async throws { try await act("/api/shares/\(id)/end") }
+    /// Who used a link. A NAS whose links come without `visitors` is too old to be asked.
+    func shareStats(id: Int) async throws -> ShareStats { try await get("/api/shares/\(id)/stats") }
     func uploadLinks() async throws -> [UploadLink] { try await get("/api/upload-links") }
     func makeUploadLink(folder: String, title: String, days: Int) async throws -> MadeLink {
         try await ask("/api/upload-links", ["folder": .s(folder), "title": .s(title), "days": .i(days)])
@@ -314,6 +316,44 @@ struct SharedLink: Decodable, Sendable, Identifiable {
     var url: String?
     /// It hasn't ended, but nobody can use it: why, in the NAS's words.
     var stopped: String?
+    /// The numbers beside `views`, which is how often it was opened. A NAS that doesn't count them sends no `visitors`.
+    /// `downloads` is nil too for a link from before they were counted.
+    var downloads: Int?
+    var visitors: Int?
+    var opens30: Int?
+    var downloads30: Int?
+}
+
+/// Who used a link: the last 14 days, oldest first, and the most of each kind.
+struct ShareStats: Decodable, Sendable {
+    struct Day: Decodable, Sendable, Equatable {
+        /// "2026-12-19", as the NAS writes it.
+        var day: String
+        var opens: Int
+        var downloads: Int
+    }
+    struct Row: Decodable, Sendable, Equatable {
+        var name: String
+        var n: Int
+        /// Where visitors are: a country's two letters, "-" for your own network, "" when it isn't known.
+        var code: String?
+        /// The row that sums up all the others.
+        var rest: Bool?
+    }
+    struct Last: Decodable, Sendable, Equatable {
+        var at: Date
+        var code: String?
+        var name: String?
+    }
+    var days: [Day]
+    var sent: Int64
+    var `where`: [Row]
+    var came: [Row]
+    var device: [Row]
+    var files: [Row]
+    var previews: Int
+    var last: Last?
+    var keptDays: Int?
 }
 
 struct UploadLink: Decodable, Sendable, Identifiable {

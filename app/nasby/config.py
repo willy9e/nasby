@@ -272,6 +272,8 @@ BACKUP_WARN_DAYS = int(env("BACKUP_WARN_DAYS", "3"))             # a backup olde
 # ---- connections
 NASBY_URL = env("NASBY_URL", "").rstrip("/")                               # the address you open Nasby at (for links in alerts)
 SHARE_URL = env("SHARE_URL", "")                # a public address for shared links only (public.py)
+SHARE_PLACE = "online" if env("SHARE_PLACE", "list") == "online" else "list"   # where a link's visitors are: the country, from the list in Nasby, or the city, asked of a service on the internet (visits.py)
+SHARE_VISIT_DAYS = int(env("SHARE_VISIT_DAYS", "90") or 90)   # what is known of each visit to a link is kept this long; the totals stay
 PUSH_RELAY = env("PUSH_RELAY", "https://push.nasby.app")      # passes the iPhone app's notifications to Apple; "" = none
 # Notifications: off | ntfy | pushover | telegram | webhook
 NOTIFY_PROVIDER = env("NOTIFY_PROVIDER", "off")
@@ -504,6 +506,8 @@ SETTINGS = {
     "backup_warn_days": ("BACKUP_WARN_DAYS", lambda v: max(1, min(90, int(v))), False),
     "nasby_url": ("NASBY_URL", _url, False),
     "share_url": ("SHARE_URL", _url, False),
+    "share_place": ("SHARE_PLACE", lambda v: "online" if v == "online" else "list", False),
+    "share_visit_days": ("SHARE_VISIT_DAYS", lambda v: min(3650, max(1, int(v if v not in (None, "") else 90))), False),
     "push_relay": ("PUSH_RELAY", _url, False),
     "notify_provider": ("NOTIFY_PROVIDER", lambda v: v if v in ("off", "ntfy", "pushover", "telegram", "webhook") else "off", False),
     "notify_url": ("NOTIFY_URL", _whole, False),

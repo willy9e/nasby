@@ -48,6 +48,8 @@ const native = window.confirm.bind(window);          // as the browser has it, b
 /** A question with an option of its own ("Approving many at once: Ask first"). The one below asks only before something is deleted
     as it comes, and would answer it yes without showing it. This one is shown unless Nasby is to ask nothing at all. */
 export const askAnyway = (msg: string) => pref("ui.confirm") === "never" || native(msg);
+/** A question that's shown whatever is set: before something of other people's leaves the network (where a link's visitors are) */
+export const askAlways = (msg: string) => native(msg);
 export function applyUi() {
   const d = document.documentElement;
   d.dataset.density = pref("ui.density"); d.dataset.text = pref("ui.text");
