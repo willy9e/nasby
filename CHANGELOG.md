@@ -8,6 +8,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### New
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
+- In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
+- In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
 
 ## 0.66.1 - 2027-01-02
 
