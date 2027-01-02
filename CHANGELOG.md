@@ -15,6 +15,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Changed
 - A link's opens are visits: looking around in a shared folder is one open, not one per page, and the little preview a chat app makes of a pasted link isn't an open at all. A link made before this version keeps the count it had and says "opened N times" until it's downloaded from.
 
+## 0.56.3 - 2027-01-01
+
+### Fixed
+- A Live Photo whose moving half is named like `IMG_0001_HEVC.MOV`, as a library copied out of iCloud has it, is one photo: the clip was listed as a video of its own, in Photos and everywhere else that shows photos.
+- Search's count of videos, and its filter for them, leave out the few seconds that belong to a Live Photo. Asked for by its name or its ending, such a clip is still found.
+
 ## 0.56.2 - 2027-01-01
 
 ### Fixed

@@ -89,6 +89,15 @@ def test_a_photo_of_five_files_is_one(cl):
     (["IMG_E0003.JPG"], ["IMG_E0003.JPG"]),
     (["IMG_0003.DNG", "IMG_E0003.JPG"], ["IMG_0003.DNG"]),
     (["IMG_0004.MOV", "IMG_E0004.MOV"], ["IMG_0004.MOV"]),
+    # A photo library copied out of iCloud calls a Live Photo's clip X_HEVC.MOV, and puts a taken name's number behind that
+    (["IMG_0005.HEIC", "IMG_0005_HEVC.MOV"], ["IMG_0005.HEIC"]),
+    (["IMG_0005-2.HEIC", "IMG_0005_HEVC-2.MOV", "IMG_0005.JPG", "IMG_0005_HEVC.MOV"], ["IMG_0005-2.HEIC", "IMG_0005.JPG"]),
+    (["lp_image-7.HEIC", "lp_image_HEVC-7.MOV"], ["lp_image-7.HEIC"]),
+    (["IMG_0005 (2).HEIC", "IMG_0005_HEVC (2).MOV"], ["IMG_0005 (2).HEIC"]),
+    (["IMG_0005.HEIC", "IMG_E0005.HEIC", "IMG_E0005_HEVC.MOV", "IMG_0005_HEVC.MOV"], ["IMG_0005.HEIC"]),
+    (["IMG_0005.HEIC", "IMG_0006_HEVC.MOV"], ["IMG_0005.HEIC", "IMG_0006_HEVC.MOV"]),
+    (["IMG_0005.HEIC", "IMG_0005_hevc.MOV", "IMG_0005_HEVC_2.MOV"], ["IMG_0005.HEIC", "IMG_0005_hevc.MOV", "IMG_0005_HEVC_2.MOV"]),
+    (["IMG_0005_HEVC.HEIC", "IMG_0005.MOV", "IMG_0005_HEVC.DNG"], ["IMG_0005_HEVC.HEIC", "IMG_0005.MOV"]),
 ])
 def test_which_files_are_one_photo(cl, names, photos):
     for n in names:
@@ -115,11 +124,33 @@ def test_the_database_and_python_read_the_names_alike(cl):
     from nasby.routes.common import edit_name, photo_name
     names = [f"A/{n}" for n in ("IMG_0001.HEIC", "IMG_E0001.HEIC", "IMG_E0001 (2).MOV", "IMG_E12.JPG", "IMG_E.JPG", "IMG_EDIT.JPG", "img_e0001.jpg", "XIMG_E0001.JPG", "b-edited.jpg",
                                 "b-edited (3).jpg", "b-edited (x).jpg", "-edited.jpg", "IMG_0001-edited.JPG", "IMG_E0001-edited.JPG", "no ending", ".hidden", "a.b.c.jpg", "IMG_E0001 (2) (3).jpg",
-                                "line\nIMG_E0001.jpg", "IMG_E٣٣٣٣.jpg", "x (2)-edited.jpg")] + ["IMG_E0001.HEIC", "x.y/IMG_E0001"]
+                                "line\nIMG_E0001.jpg", "IMG_E٣٣٣٣.jpg", "x (2)-edited.jpg", "IMG_0001_HEVC.MOV", "IMG_0001_HEVC-2.mov",
+                                "IMG_0001_HEVC (2).mp4", "IMG_0001_HEVC-2 (3).MoV", "IMG_E0001_HEVC.MOV", "IMG_0001_HEVC.HEIC", "IMG_0001_HEVC", "IMG_0001_hevc.MOV", "_HEVC.MOV",
+                                "IMG_0001_HEVC-x.MOV", "IMG_0001_HEVC_HEVC.MOV", "b-edited_HEVC.mov", "IMG_0001_HEVC.MOV.jpg")] + ["IMG_E0001.HEIC", "x.y/IMG_E0001", "IMG_1_HEVC.MOV"]
     for n in names:
         assert _rows("SELECT photo_name(%s) AS p", n)[0]["p"] == photo_name(n)[0], n
     for n in ("A/IMG_0001", "A/IMG_0001 (2)", "A/Beach", "A/Beach (2)"):
         assert photo_name(edit_name(n) + ".jpg") == (n, True), n
+    # The clip's own mark makes no edit of it
+    assert photo_name("A/IMG_0001_HEVC.MOV") == ("A/IMG_0001", False) and photo_name("A/IMG_0001_HEVC-2.mov") == ("A/IMG_0001-2", False)
+    assert photo_name("A/IMG_E0001_HEVC.MOV") == ("A/IMG_0001", True) and photo_name("A/IMG_0001_HEVC.HEIC") == ("A/IMG_0001_HEVC", False)
+
+
+def test_search_counts_and_lists_videos_without_a_photos_clip(cl):
+    got = _photo(names=("IMG_0001.HEIC", "IMG_0001.MOV", "IMG_0002.HEIC", "IMG_0002_HEVC.MOV", "IMG_E0002.HEIC", "IMG_E0002_HEVC.MOV"))
+    film, lone = _put("Pics/Holiday.MOV", meta={"Length": "1:34:00"}), _put("Pics/IMG_0009_HEVC.MOV")
+
+    def counted(**p):
+        return {k["v"]: k["n"] for k in cl.get("/api/facets", params=p).json()["kind"]}
+
+    def found(**p):
+        return sorted(r["id"] for r in cl.get("/api/search", params={"limit": 100, **p}).json()["results"])
+    assert counted() == {"image": 3, "video": 2}
+    assert found(kind="video") == sorted([film, lone]) and found(kind="video,image") == sorted([film, lone, *(i for n, i in got.items() if n.endswith("HEIC"))])
+    assert counted(q="IMG")["video"] == 1 and found(q="IMG", kind="video", mode="keyword") == [lone]
+    # Asked for by its ending or its name, a clip is a file like any other
+    assert found(q=".mov") == sorted([film, lone, *(i for n, i in got.items() if n.endswith("MOV"))])
+    assert got["IMG_0002_HEVC.MOV"] in found(q="IMG_0002_HEVC", mode="keyword")
 
 
 def test_what_a_move_and_a_rename_take_along(cl):
