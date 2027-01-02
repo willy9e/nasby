@@ -1458,6 +1458,39 @@ class FolderShare(TypedDict):
     shared_by: NotRequired[str]
 
 
+class ShareDay(TypedDict):
+    day: ISODate
+    opens: int
+    downloads: int
+
+
+class ShareCount(TypedDict):
+    name: str                           # a city, a site, a device or a file's name; '' where `code` or `rest` says it
+    n: int
+    code: NotRequired[str]              # where visitors are: the country's two letters, '-' your own network, '' not known
+    rest: NotRequired[bool]             # all that the rows before it leave out, in one
+
+
+class ShareLast(TypedDict):
+    at: ISOTime
+    code: str
+    name: str
+
+
+class ShareStats(TypedDict):
+    """Who used a link (GET /api/shares/{sid}/stats). The days are the last 14, oldest first; the lists are of the
+    visits still kept (share_visit_days), the most first, four rows at most."""
+    days: list[ShareDay]
+    sent: int                           # bytes, in those days
+    where: list[ShareCount]
+    came: list[ShareCount]
+    device: list[ShareCount]
+    files: list[ShareCount]             # downloaded most
+    previews: int                       # made by chat apps for a pasted link: no visit
+    last: ShareLast | None
+    kept_days: int
+
+
 class SharedPage(TypedDict):
     folders: list[FolderShare]          # shared with me (each has shared_by)
     mine: list[FolderShare]             # what I've shared, one row per account
@@ -2456,6 +2489,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/albums"): list[AlbumCard],
     ("GET", "/api/albums/{aid}"): AlbumPage,
     ("GET", "/api/shared"): SharedPage,
+    ("GET", "/api/shares/{sid}/stats"): ShareStats,
     ("GET", "/api/storage/forecast"): Forecast,
     ("GET", "/api/duplicates/folders"): FolderPairs,
     ("GET", "/api/search"): SearchResult,

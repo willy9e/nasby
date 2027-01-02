@@ -80,7 +80,7 @@ def test_a_wrong_setting_is_refused_by_the_name_on_the_page(cl):
     saves = saves[:saves.index("\n}\n")]
     assert "/^bad value for (\\w+)$/" in saves and "bringUp(field)" in saves and "Nothing was saved." in saves
     # every way to save goes by it, the address for shared links too
-    assert _src("security.ts").count("saveSettings(") == 3 and '"/api/settings", {' not in _src("security.ts")
+    assert _src("security.ts").count("saveSettings(") == 4 and '"/api/settings", {' not in _src("security.ts")
 
 
 # a stand-in for rclone: four films on their way, of which one is through before it's told to end, beside a file that's whole

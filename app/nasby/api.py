@@ -34,6 +34,7 @@ from . import (
     config,
     configbackup,
     connections,
+    countries,
     db,
     deadlines,
     delivery,
@@ -84,6 +85,7 @@ from . import (
     updates,
     uploads,
     versions,
+    visits,
 )
 from .routes import duplicates, filing_rules, items, photos, review, search, status
 
@@ -125,6 +127,7 @@ async def lifespan(app):
         tasks.RESTS.append(addons.catch_up)      # an add-on that couldn't be fetched at start: again, until it's here
         tasks.RESTS.append(pictures.chip_model)  # the graphics chip's model, when the chip is on and it isn't here
         tasks.RESTS.append(places.rest)          # the list of towns, once nobody's looking one up
+        tasks.RESTS.append(countries.rest)       # the list of countries, once nobody's opening a link
         files.start()                        # empty the Trash of old things
         accounts.ensure_homes()              # a private folder for each account
         storage.start()                      # empty folders where a removed drive was mounted
@@ -412,10 +415,18 @@ class Guard:
                         except Exception:
                             pass
             await send(msg)
+            if shared and msg["type"] == "http.response.body":
+                went[0] += len(msg.get("body") or b"")          # what was handed over, and not what was asked for
 
+        # What a share link's file sends is added up for the link (visits.py), also when whoever fetches it breaks off
+        shared, went = no is None and scope["method"] == "GET" and bool(SHARE_FILE.match(path)), [0]
         if user is not None:
             accounts.CURRENT.set(user)
-        await (no or self.app)(scope, receive, out)
+        try:
+            await (no or self.app)(scope, receive, out)
+        finally:
+            if shared and went[0]:
+                asyncio.get_running_loop().run_in_executor(None, visits.sent, path.split("/")[2], went[0])
 
     async def check(self, request, path):
         """(the reply that says no, or None; the signed-in account, or None)"""
