@@ -8,6 +8,22 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Changed
 - Analytics is laid out in even rows: a wide card with a narrow one beside it, both the same height, instead of boxes of every size. The numbers stand in the card of the space used. File types, folders, extensions and cameras share one card, and so do used space over time and files by age: you choose the chart above it. A chart with nothing to show isn't offered.
 
+## 0.64.0 - 2027-01-02
+
+### New
+
+- **Looking for a place in a movie shows you what's there.** Point at the player's time bar, or drag it, and a row of
+  small frames appears above it: the place you'd land on in the middle, with its time and chapter, and what comes just
+  before and after beside it. Nasby makes the frames once per video, in the background or when you first play it; until
+  they're there you see the time alone. Videos under a minute, and DVDs kept as folders, have none.
+- **A video keeps playing while you browse.** The new button at the player's top left, or your browser's Back, shrinks the
+  video into a bar at the bottom, where Music's bar sits: picture, title, time bar, play and pause, and a button back to
+  full size. Starting music ends the video and remembers where you were.
+
+### Fixed
+
+- The player's time bar no longer has a thin frame around it.
+
 ## 0.63.0 - 2027-01-02
 
 ### Fixed
