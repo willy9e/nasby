@@ -228,3 +228,65 @@ def test_asked_twice_it_is_made_once(nas, monkeypatch):
             break
         time.sleep(0.1)
     assert strips.ask(it)["state"] == "ready" and calls == [it["id"]]
+
+
+# ---------------------------------------------------------------- ahead of time
+def _thumbs_done(conn):
+    from nasby import db
+    db.set_state(conn, "thumbs_ahead_top", str(conn.execute("SELECT max(id) AS m FROM items").fetchone()["m"]))
+    db.set_state(conn, "thumbs_ahead_low", "0")
+
+
+def test_ahead_newest_first_one_a_turn(nas):
+    from nasby import background, db, strips
+    old, new = nas.video("V/old.mp4"), nas.video("V/new.mp4")
+    with db.connect() as c:
+        _thumbs_done(c)
+        assert background.strips_ahead(c) == 1
+        assert strips.state(new)["state"] == "ready" and strips.state(old)["state"] == "none"
+        assert db.get_state(c, "strips_ahead_low") == str(new["id"])
+        assert background.strips_ahead(c) == 1
+        assert strips.state(old)["state"] == "ready"
+        assert background.strips_ahead(c) == 0 and background.strips_ahead(c) == 0
+    later = nas.video("V/later.mp4")
+    with db.connect() as c:
+        _thumbs_done(c)
+        assert background.strips_ahead(c) == 1
+        assert strips.state(later)["state"] == "ready" and db.get_state(c, "strips_ahead_top") == str(later["id"])
+
+
+def test_ahead_waits_while_a_video_is_converted(nas, monkeypatch, tmp_path):
+    from nasby import background, db, player, strips
+    it = nas.video("V/a.mp4")
+    monkeypatch.setattr(player, "DIR", str(tmp_path / "hls"))
+    os.makedirs(tmp_path / "hls" / "session")
+    with db.connect() as c:
+        _thumbs_done(c)
+        assert background.strips_ahead(c) == 0
+        assert strips.state(it)["state"] == "none" and db.get_state(c, "strips_ahead_top") is None
+        os.rmdir(tmp_path / "hls" / "session")
+        assert background.strips_ahead(c) == 1
+
+
+def test_ahead_waits_for_thumbnails(nas):
+    from nasby import background, db, strips
+    it = nas.video("V/a.mp4")
+    with db.connect() as c:
+        assert background.strips_ahead(c) == 0                 # no thumbnails yet
+        db.set_state(c, "thumbs_ahead_top", str(it["id"]))
+        db.set_state(c, "thumbs_ahead_low", str(it["id"] + 1))
+        assert background.strips_ahead(c) == 0
+        assert strips.state(it)["state"] == "none"
+
+
+def test_ahead_sweeps_once_a_day(nas, monkeypatch):
+    from nasby import background, db, strips
+    calls = []
+    monkeypatch.setattr(strips, "sweep", lambda conn: calls.append(1) or 0)
+    with db.connect() as c:
+        background.strips_ahead(c)
+        background.strips_ahead(c)
+        assert calls == [1]
+        db.set_state(c, "strips_swept", str(int(time.time()) - 90000))
+        background.strips_ahead(c)
+    assert calls == [1, 1]
