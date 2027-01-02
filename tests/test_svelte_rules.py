@@ -186,7 +186,6 @@ LINES = {
     "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
     "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
     "app/web/src/safety.ts": {"markup": 2, "javascript:": 1},
-    "app/web/src/scan.ts": {"markup": 3},
     "app/web/src/search.ts": {"markup": 13, "javascript:": 1},
     "app/web/src/security.ts": {"markup": 13, "inline handler": 1, "javascript:": 2},
     "app/web/src/settings-search.ts": {"markup": 3},

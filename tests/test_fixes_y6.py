@@ -57,7 +57,7 @@ def test_an_upload_that_gets_no_answer_says_so_and_goes_on():
     assert "couldn't upload ${failed.length} (${failed[0]})" in end and "if (here()) render();" in end
     # Scan reads several photos the same way. What was read before the connection broke is drawn too: unseen, the photos were
     # picked again, and in the PDF twice
-    assert "export const scanUpload = (files: File[]) => scanRead(files).catch((e: unknown) => { scanRender(); throw e; });" in _page("scan.ts")
+    assert "try { if (!await readPhotos(s, files)) return; } finally { draw(); }" in _page("pages/Scan.svelte")
 
 
 # ---------------------------------------------------------------- Review: two filters set one after the other

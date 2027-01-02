@@ -25,7 +25,6 @@ import { actions as homeActions } from "./home";
 import { actions as securityActions } from "./security";
 import { actions as accountsPageActions } from "./accounts-page";
 import { actions as profileActions } from "./profile";
-import { actions as scanActions } from "./scan";
 import { actions as musicActions } from "./music";
 import { actions as deadlinesActions } from "./deadlines";
 import { actions as settingsActions, drawPart, settle } from "./settings";
@@ -57,7 +56,6 @@ import { closePreview } from "./preview";
 import { rvhBar, viewReview } from "./review";
 import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
-import { scanUpload } from "./scan";
 import { closeFacets, closeSuggest, megabytes, usualMode, usualSort } from "./search";
 import { actReload, cfgPreview, keepVisits, offsiteHTML, rsChoose } from "./security";
 import { S } from "./state";
@@ -112,9 +110,6 @@ document.addEventListener("change", e => {
   if (act === "rvhStatus" && S.rvh) { S.rvh.status = el.value; guard(viewReview); }
   if (act === "rvhPick" && S.rvh) { const sel = S.rvh.sel ??= new Set(), id = Number(el.dataset.id); el.checked ? sel.add(id) : sel.delete(id); rvhBar(); }
   if (act === "rvhAll" && S.rvh) { const sel = S.rvh.sel ??= new Set(); S.rvh.rows.filter(r => r.can_undo).forEach(r => el.checked ? sel.add(r.id) : sel.delete(r.id)); $$<HTMLInputElement>(".rvck[data-id]").forEach(ck => { ck.checked = el.checked; }); rvhBar(); }
-  if ((el.id === "scanCam" || el.id === "scanPick") && el.files?.length) { const fs = [...el.files]; el.value = ""; guard(() => scanUpload(fs)); }
-  if (el.id === "scanName" && S.scan) S.scan.name = el.value;
-  if (el.id === "scanColor" && S.scan) S.scan.look = el.value;
   // Another place for the backups has its own boxes. The passphrase and the rest that's typed stays; the key for the one place isn't the other's password
   if (act === "offKind" && S.st) { S.st.values.offsite_kind = el.value; settle('[data-k="offsite_secret"]'); drawPart("offsite", offsiteHTML); }
   if (act === "rsVia" && S.st) rsChoose(el.value);
@@ -169,7 +164,7 @@ document.addEventListener("keydown", e => {
 // imports every page, and some pages import it back), so at load time some pages' actions aren't
 // defined yet. By the first click, every module has finished loading.
 const build = () => ({
-  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions, ...pushActions,
+  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions, ...pushActions,
   closePv: () => closePreview(),
   // data-v carries the text itself; data-t names the element that holds it (a box or a <pre>)
   copyText: el => {

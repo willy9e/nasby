@@ -12,8 +12,6 @@ export interface ReviewState {
 }
 export interface ReviewHistory { status: string; q: string; rows: HistoryRow[]; offset: number; total?: number; sel?: Set<number> }
 export interface PlayerState { queue: Item[]; i: number; cur?: Item; shuffle?: boolean; orig?: Item[]; saved?: number; kept?: number; long?: boolean; resumeAt?: number | null; book?: boolean; sleep?: ReturnType<typeof setTimeout> }
-export interface ScanPage { id: string; w: number; h: number; corners: [number, number][]; found: boolean; rotate: number }
-export interface ScanState { pages: ScanPage[]; cur: number; color: boolean; look?: string; name?: string }
 export interface PaletteState { i: number; items: PaletteEntry[]; files: Item[]; q: string; t?: ReturnType<typeof setTimeout> }
 export interface PaletteEntry { label: string; sub?: string; hint: string; ic: string; run: () => unknown }
 export interface ActivityState { kind: string; q: string; offset: number; d?: { rows: ActivityRow[]; total: number; failed_7d: number } }
@@ -109,7 +107,6 @@ export interface State {
   shTarget?: ShareTarget;
   off?: OffsiteState;
   cfgFile?: ConfigFileState | null;
-  scan?: ScanState | null;
   cal?: { y: number; m: number };
   calEvents: Due[];
   anPoll?: ReturnType<typeof setTimeout>;
