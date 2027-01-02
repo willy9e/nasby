@@ -224,6 +224,7 @@ def test_a_client_that_hangs_up_halfway(tmp_path):
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
+    sock.listen()                           # now, so that a connection made before the server is up waits for it
     server = uvicorn.Server(uvicorn.Config(api.Count(app), lifespan="off", access_log=False))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
