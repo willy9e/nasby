@@ -10,7 +10,7 @@ with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8"
     MOVED = re.findall(r'\b(\w+): sveltePage\("(\w+)", ', f.read())
 PAGES = [route for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
-ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks"}
+ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "check": "/api/selfcheck"}
 
 
 def test_the_moved_pages_are_known_here():

@@ -1,5 +1,6 @@
 <script module lang="ts">
-  export interface Row { icon: string; label: string; press: () => unknown; danger?: boolean; disabled?: boolean }
+  /** A button, or with `href` a link */
+  export interface Row { icon: string; label: string; press?: () => unknown; danger?: boolean; disabled?: boolean; href?: string; download?: boolean; title?: string }
 </script>
 
 <script lang="ts">
@@ -10,7 +11,11 @@
 </script>
 
 {#each rows as r}
-  <button type="button" role="menuitem" class={r.danger ? "danger" : undefined} disabled={r.disabled} onclick={r.press}><Icon name={r.icon} /><span>{r.label}</span></button>
+  {#if r.href}
+    <a role="menuitem" href={r.href} download={r.download ? "" : undefined} title={r.title}><Icon name={r.icon} /><span>{r.label}</span></a>
+  {:else}
+    <button type="button" role="menuitem" class={r.danger ? "danger" : undefined} disabled={r.disabled} onclick={r.press}><Icon name={r.icon} /><span>{r.label}</span></button>
+  {/if}
 {/each}
 {#if PAGE_SECTION[route]}
   <button type="button" role="menuitem" data-act="pageOpts" data-route={route}><Icon name="gear" /><span>Options</span></button>

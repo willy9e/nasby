@@ -30,7 +30,8 @@ import { viewLibrary } from "./library";
 import { asksProfile, viewProfile } from "./profile";
 import { viewPdf } from "./pdf";
 import { viewForm } from "./form";
-import { viewCheck } from "./check";
+import { loadCheck } from "./check";
+import Check from "./pages/Check.svelte";
 import { showTip } from "./tips";
 import { loadPage, pageFailed } from "./pageload";
 import { turnedAway } from "./signed-out";
@@ -390,7 +391,7 @@ export async function render() {
   if (!(theirs && ["notifications", "pushme", "alerts"].includes(rest ?? ""))) {
     if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   }
-  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: sveltePage("trash", Trash, loadTrash), similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: sveltePage("tasks", Tasks, loadTasks), automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: sveltePage("apps", Apps, loadApps), import: viewImport, settings: viewSettings, setup: viewSettings };
+  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: sveltePage("trash", Trash, loadTrash), similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: sveltePage("tasks", Tasks, loadTasks), automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: sveltePage("check", Check, loadCheck), analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: sveltePage("apps", Apps, loadApps), import: viewImport, settings: viewSettings, setup: viewSettings };
   const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);
