@@ -1,6 +1,7 @@
 """Faults found by reading and using the web app's pages: Analytics, Review, Duplicates, moving in,
 importing, automations, a file's details, Music, the Map and the PDF tools. Where the fault is in the
 page itself (app/web/src, which has no tests of its own) the test reads the page's source."""
+import html
 import pathlib
 import json
 import os
@@ -8,10 +9,12 @@ import posixpath
 import re
 import shutil
 import time
+import urllib.parse
 
 import pytest
 
 from conftest import ROOT, client, reset_db
+from web_render import render
 
 
 @pytest.fixture()
@@ -96,14 +99,12 @@ def _file(rel, **cols):
                          list(cols.values())).fetchone()["id"]
 
 
-def _show_them(title):
-    """The search a "Show them" link on Analytics opens, read from the page: its parameters."""
-    js = _page("analytics.ts")
-    link = re.search(re.escape(f'"{title}"') + r'.*"#/search\?(.*), "Show them"\]', js)[1]
-    link = re.sub(r'" \+ encodeURIComponent\((\w+)\)$', lambda m: re.search(rf'const {m[1]} = "([^"]*)"', js)[1] + '"', link)   # a list with a name
-    link = re.sub(r'" \+ encodeURIComponent\("([^"]*)"\)$', r'\1"', link)
-    assert link.endswith('"') and "${" not in link, link
-    return dict(p.split("=", 1) for p in link[:-1].split("&"))
+def _show_them(cl, title):
+    """The search a "Show them" link on Analytics opens, as the page draws it from the NAS's answer: its parameters."""
+    drawn = render("app/web/src/pages/Analytics.svelte", {"params": {}, "rest": "", "data": {"a": cl.get("/api/analytics").json(), "network": None}})
+    link = re.search(f"<b>{re.escape(title)}</b>" + r'(?:(?!class="bk").)*?<a href="([^"]*)">Show them</a>', drawn, re.S)[1]
+    assert link.startswith("#/search?"), link
+    return dict(urllib.parse.parse_qsl(html.unescape(link).split("?", 1)[1]))
 
 
 def test_search_takes_several_endings(cl):
@@ -123,7 +124,7 @@ def test_show_them_lists_the_installers_the_card_counts(cl):
     _file("W3/notes.pdf", size=50 * MB)
     card = cl.get("/api/analytics").json()["index"]["cleanup"]["installers"]
     assert card["files"] == len(analytics.INSTALLER_EXT) == 8
-    link = _show_them("Installers and disk images")
+    link = _show_them(cl, "Installers and disk images")
     r = cl.get("/api/search", params=link).json()
     assert r["total"] == card["files"], f"the card counts {card['files']}, its link shows {r['total']}: {link}"
     assert {"." + e.strip().lstrip(".") for e in link["ext"].split(",")} == set(analytics.INSTALLER_EXT)
@@ -142,7 +143,7 @@ def test_show_them_lists_only_the_large_videos_largest_first(cl):
         _file(f"W3/{name}", size=size)
     card = cl.get("/api/analytics").json()["index"]["cleanup"]["big_videos"]
     assert card["files"] == 2
-    link = _show_them("Large videos (over 1 GB)")
+    link = _show_them(cl, "Large videos (over 1 GB)")
     r = cl.get("/api/search", params=link).json()
     assert [x["name"] for x in r["results"]] == ["long.mp4", "film.mkv"], f"its link shows other files than the card counts: {link}"
     assert r["total"] == card["files"]

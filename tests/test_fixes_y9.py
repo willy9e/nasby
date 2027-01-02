@@ -12,6 +12,8 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from conftest import ROOT, TEST_PASSWORD, add_addons, client, reset_db
+from test_analytics_page import answer
+from test_analytics_page import page as analytics_page
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -256,9 +258,10 @@ def test_one_set_of_identical_files_is_called_one_set():
     js = _between(_page("review.ts"), "export async function viewDupes()", "\n}\n")
     assert '<span id="dtop">${dupTop()}</span>' in js and "sets: d.total_groups" in js
     assert '<b>${dupNow.sets.toLocaleString()}</b> set${dupNow.sets === 1 ? "" : "s"} of identical files' in _page("review.ts")
-    js = _between(_page("analytics.ts"), "export async function viewAnalytics()", "\n}\n")
-    assert 'copies = `${extra.toLocaleString()} extra cop${extra === 1 ? "y" : "ies"}`;' in js and "extra copies" not in js
-    assert '["Duplicates", fmtBytes(c.duplicates.bytes), copies, "#/dupes"]' in js and '`${copies} of ${extra === 1 ? "a file" : "files"} you already have`' in js
+    for extra, copies, of in ((1, "1 extra copy", "a file"), (2, "2 extra copies", "files")):
+        drawn = analytics_page(answer({"cleanup": {k: {"bytes": 1024, "files": extra} for k in ("duplicates", "installers", "big_videos", "old")}}))
+        assert f'<a href="#/dupes">{copies}</a>' in drawn and f"{copies} of {of} you already have" in drawn, extra
+        assert extra > 1 or "extra copies" not in drawn
 
 
 # ---------------------------------------------------------------- Review's History: Undo all

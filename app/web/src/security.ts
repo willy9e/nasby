@@ -11,7 +11,7 @@ import { mailSteps } from "./mail-guide";
 import { followOffsite } from "./offfiles";
 import { V, WZ, drawPart, settle, saveSettings, typedSince, viewSettings, wzCollect } from "./settings";
 import { signedOut, toSignIn } from "./signed-out";
-import { S, sameAddress } from "./state";
+import { S, sameAddress, setCfg } from "./state";
 import { saveDrivesIfChanged } from "./storage";
 
 export const ACT_KINDS: [kinds: string, label: string][] = [["", "Everything"], ["signin,signin_failed,signout", "Sign-ins"], ["signin_failed", "Failed sign-ins"], ["security", "Security changes"],
@@ -425,13 +425,13 @@ export const actions = {
     const here = sameAddress(), vals = wzCollect(), since = typedSince();      // what's typed from here on isn't sent, and stays in its box
     await saveSettings(vals);
     await saveDrivesIfChanged();
-    S.cfg = await api("/api/config"); renderNav(parseHash().route);
+    setCfg(await api("/api/config")); renderNav(parseHash().route);
     toast("Saved");
     // The setup goes on to its next step, but not from a page that was opened while this was being saved
     if (!el.dataset.next) viewSettings({}, S.step, since); else if (here()) go(parseHash().route, {}, el.dataset.next);
   }),
-  wzLater: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); S.cfg = await api("/api/config"); if (here()) go("home"); }),
-  wzFinish: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); S.cfg = await api("/api/config"); toast("Scanning started"); if (here()) go("status"); }),
+  wzLater: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); setCfg(await api("/api/config")); if (here()) go("home"); }),
+  wzFinish: () => guard(async () => { const here = sameAddress(); await api("/api/setup/complete", { method: "POST" }); setCfg(await api("/api/config")); toast("Scanning started"); if (here()) go("status"); }),
   signOut: () => guard(async () => {
     await api("/api/logout", { method: "POST" });
     // The page this was pressed on isn't for whoever signs in next. Anything this page still asks the NAS is turned away

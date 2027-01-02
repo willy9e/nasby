@@ -123,6 +123,10 @@ jobs:
     # The page in real browsers (tests/browser), against a trial NAS with made-up files that the tests start themselves
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]      # one job each: all three in one took longer than the half hour
     services:
       db:
         image: pgvector/pgvector:pg16
@@ -158,11 +162,12 @@ jobs:
       - name: Python packages and the browsers
         run: |
           pip install -r app/requirements.txt -c app/constraints.txt pytest httpx2 reportlab playwright
-          playwright install --with-deps chromium firefox webkit
+          playwright install --with-deps ${{ matrix.engine }}
       - name: Browser tests
         env:
           DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby_test
           NASBY_TESTS: "1"            # yes, this database may be wiped
+          BROWSERS: ${{ matrix.engine }}
         run: pytest -q tests/browser
 
   docker:

@@ -9,13 +9,13 @@ import { openPreview } from "./preview";
 import { openRename } from "./rename";
 import { addonRole, can, go, mayOpen, navItems, runsIt, SETUP_PAGES } from "./router";
 import { STEP_LABEL, groups } from "./settings";
-import { S } from "./state";
+import { S, setCfg } from "./state";
 import { refreshUpdatePill } from "./updates";
 
 /** label, icon, what it does, and when it shows: not to an account the NAS would refuse it to, or whose page it isn't */
 export const ACTIONS: [label: string, icon: string, run: () => unknown, when?: () => boolean][] = [
   ["Back up Nasby now", "bolt", () => A.backupNow(), () => runsIt()],
-  ["Check for updates", "bolt", () => guard(async () => { const u = await api<UpdateState>("/api/updates/check", { method: "POST" }); S.cfg = await api<Config>("/api/config"); refreshUpdatePill();
+  ["Check for updates", "bolt", () => guard(async () => { const u = await api<UpdateState>("/api/updates/check", { method: "POST" }); setCfg(await api<Config>("/api/config")); refreshUpdatePill();
     toast(u.available ? `Nasby ${u.latest} is available: Settings → Updates` : u.check && !u.check.ok ? u.check.message ?? "Couldn't check for updates" : "Nasby is up to date", 4000); }), () => runsIt()],
   ["Look for new files now", "bolt", () => A.scan(), () => runsIt()],
   ["Switch to dark mode", "bolt", () => { ls("mode", "dark"); refreshAppearance(); }, () => document.documentElement.dataset.mode !== "dark"],

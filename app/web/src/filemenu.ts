@@ -7,7 +7,6 @@ import { updateBulk } from "./items";
 import { keptButton } from "./offline";
 import { can, isOwner, mayOpen, parseHash } from "./router";
 import { S } from "./state";
-import { trButtons } from "./trash";
 
 export type MenuAct = "select" | "slides" | "share" | "people" | "download" | "album" | "offline" | "fav" | "cover" | "archive" | "immich"
   | "rename" | "move" | "lock" | "unlock" | "ask" | "details" | "folder" | "sensitive" | "vision" | "searchable" | "trash";
@@ -114,11 +113,14 @@ export function menuKeys(menu: HTMLElement, close: () => void) {
 
 let shut: (() => void) | null = null;
 
-/** The menu over the page: under what opened it, or where the pointer is */
-export function popMenu(html: string, label: string, at: { x: number; y: number } | Element, opener: HTMLElement | null, own: Own = {}) {
+/** The menu over the page: under what opened it, or where the pointer is. Its rows are markup, or what a component puts there, which says
+ *  how it ends (ui/PageHead.svelte). What comes back closes it */
+export function popMenu(rows: string | ((into: HTMLElement) => () => void), label: string, at: { x: number; y: number } | Element, opener: HTMLElement | null, own: Own = {}): (() => void) | undefined {
   shut?.(); document.querySelector(".popmenu")?.remove();
-  if (!html) return;
-  const m = document.createElement("div"); m.className = "popmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label); m.innerHTML = html;
+  if (!rows) return undefined;
+  const m = document.createElement("div"); m.className = "popmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label);
+  let gone = () => {};
+  if (typeof rows === "string") m.innerHTML = rows; else gone = rows(m);
   m.style.cssText = "position:fixed;left:0;top:0;z-index:60";
   document.body.appendChild(m);
   // A phone's tabs lie along the foot: the menu stays above them
@@ -130,9 +132,10 @@ export function popMenu(html: string, label: string, at: { x: number; y: number 
   m.style.top = `${below + h > floor - 8 ? (above >= 8 ? above : Math.max(8, floor - 8 - h)) : below}px`;
   const end = new AbortController();
   const close = (back: boolean) => {
+    if (end.signal.aborted) return;
     // Not taken from a box that has opened meanwhile
     const mine = !document.activeElement || document.activeElement === document.body || m.contains(document.activeElement);
-    end.abort(); m.remove(); if (shut === mine_) shut = null;
+    end.abort(); m.remove(); gone(); if (shut === mine_) shut = null;
     if (back && mine) opener?.focus({ preventScroll: true });
   };
   const mine_ = () => close(false);
@@ -152,6 +155,7 @@ export function popMenu(html: string, label: string, at: { x: number; y: number 
   const offline = m.querySelector<HTMLElement>('[data-act="keepOffline"]');
   if (offline) void keptButton(offline);
   m.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+  return mine_;
 }
 
 /** The menu of a file in Browse, Search or Home's recent ones */
@@ -189,6 +193,5 @@ export const actions = {
   pageMenu: el => {
     popMenu(el.nextElementSibling?.innerHTML ?? "", "More", el, el);
     const select = $maybe(".popmenu [data-act=selecting] span"); if (select) select.textContent = S.selecting ? "Done" : "Select";
-    if ($maybe(".popmenu [data-act=trDelSel]")) trButtons();
   },
 } satisfies Actions;

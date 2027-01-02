@@ -4,7 +4,7 @@ import type { PrefKey, PrefValues } from "./prefs-types";
 import { PREF_DEFAULTS, PREF_RANGES } from "./prefs-types";
 import type { Actions } from "./types";
 import { $$, $maybe, KIND_LABEL, api, esc, guard, icon, localDay, setUiFormat, toast, pageDots, pageRow } from "./dom";
-import { S } from "./state";
+import { S, setOptions } from "./state";
 
 export type { PrefKey, PrefValues };
 interface PrefsReply { prefs: PrefValues; defaults: PrefValues; locked: Record<string, unknown>; name?: string }
@@ -28,7 +28,7 @@ export async function setPrefs(patch: Partial<PrefValues>, t: typeof S.prefTarge
     return;
   }
   const r = await api<PrefsReply>("/api/prefs", { method: "PUT", body: patch });
-  S.cfg.ui = r.prefs; S.cfg.ui_locked = r.locked;
+  setOptions(r.prefs, r.locked);
   applyUi();
   const { renderNav, renderSaved, renderSideFoot, parseHash } = await import("./router");
   renderNav(parseHash().route); renderSaved(); renderSideFoot();
