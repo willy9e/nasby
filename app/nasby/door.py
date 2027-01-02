@@ -18,10 +18,12 @@ LINKS_PORT = 8090
 router = APIRouter()
 
 # Whole addresses, one for each page behind a link, never "starts with": that would let through what's added under it later
-_ID, _TOKEN = r"[0-9]{1,18}", r"[A-Za-z0-9_-]{16,80}"
+_ID, _TOKEN, _SEND = r"[0-9]{1,18}", r"[A-Za-z0-9_-]{16,80}", r"[A-Za-z0-9_-]{24}"       # _SEND: a file in pieces
 OPENS = {
     "GET": re.compile(rf"/s/{_TOKEN}(?:/[ft]/{_ID})?|/s/check/{_TOKEN}|/u/{_TOKEN}|/static/drop\.js"),       # drop.js: the upload page's own
-    "PUT": re.compile(rf"/u/{_TOKEN}/file"),
+    "PUT": re.compile(rf"/u/{_TOKEN}/file|/u/{_TOKEN}/pieces/{_SEND}/{_ID}"),
+    "POST": re.compile(rf"/u/{_TOKEN}/pieces"),
+    "DELETE": re.compile(rf"/u/{_TOKEN}/pieces/{_SEND}"),
 }
 SHUT = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Nothing here</title></head><body style="font:16px/1.5 system-ui,sans-serif;margin:15vh auto;max-width:420px;padding:0 20px">
