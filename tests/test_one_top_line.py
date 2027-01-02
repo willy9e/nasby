@@ -113,7 +113,7 @@ def test_on_a_phone_the_three_dots_stand_on_the_titles_line():
     assert css.index(line + ">h2{order:-4;") < css.index(line + '::after{content:"";order:-1;flex-basis:100%')
     # the button beside them is its picture alone there, as Upload is in Browse, and keeps its word for a screen reader
     assert ".lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}" in css
-    for page in ("albums.ts", "status.ts", "changes.ts"):
+    for page in ("albums.ts", "status.ts", "pages/Changes.svelte"):
         assert 'class="lword"' in _read(WEB, page), page
     assert re.search(r'</svg>\s*<span class="lword">Check everything</span></button>', _check())
     assert re.search(r'</svg>\s*<span class="lword">Put back</span></button>', _trash())

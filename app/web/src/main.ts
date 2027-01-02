@@ -6,7 +6,6 @@ import "./connections";
 import "./deadlines";
 import "./addons-page";
 import "./cleanup";
-import "./changes";
 import "./events";
 import "./home";
 import "./items";
