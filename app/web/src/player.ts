@@ -104,7 +104,7 @@ export async function openPlayer(what: PlayWhat, stay?: boolean) {
   const was = P, here = sameAddress("over"), info = await api<PlayInfo>(`/api/play/${what.id}`);
   // a disk that was asleep can take ten seconds. A new video isn't started on a page that was opened meanwhile; the next
   // episode goes on wherever the page has got to, unless its player was closed or given another video
-  if (stay ? P !== was : !here()) return;
+  if (stay) { if (P !== was) return; } else if (!here()) return;
   if (!info.video) throw new Error("There's no video in that file, or it couldn't be read");
   hush();                      // music may have been started while the NAS was asked
   if (!$("#vp")) draw(); else if (!stay) growPlayer();

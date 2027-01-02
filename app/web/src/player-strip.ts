@@ -2,6 +2,7 @@
 // one picture the NAS made ahead (strips.py), so that looking costs no request per frame.
 import type { PlayStrip } from "./types";
 import { api, esc } from "./dom";
+import { toSignIn } from "./signed-out";
 
 export type Strip = PlayStrip & { url: string };
 
@@ -16,6 +17,7 @@ export async function loadStrip(id: number, alive: () => boolean): Promise<Strip
       const s = await api<PlayStrip>(`/api/play/${id}/strip`);
       if (s.state === "ready") {
         const r = await fetch(`/api/play/${id}/strip.webp`);
+        if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
         if (!r.ok) return null;
         const b = await r.blob();
         return alive() ? { ...s, url: URL.createObjectURL(b) } : null;
