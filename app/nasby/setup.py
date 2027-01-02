@@ -225,7 +225,8 @@ def _reload(conn):
 
 # Through these accounts go the owner's password reset codes, and what is sent there is everybody's: they're the owner's to set.
 # So is the relay, through which everybody's app notifications go. And who else sees Immich's photos, which no lock holds back
-OWNER_KEYS = frozenset(k for k in config.SETTINGS if k in ("push_relay", "immich_others") or k.startswith(("mail_", "smtp_", "offsite_")))
+# So is where Immich is: Nasby sends its key there, and with the key go the photos
+OWNER_KEYS = frozenset(k for k in config.SETTINGS if k == "push_relay" or k.startswith(("mail_", "smtp_", "offsite_", "immich_")))
 
 
 def effective():
@@ -454,6 +455,7 @@ def put_settings(request: Request, body: dict = Body(...)):
             if secret or new != config.current(key):
                 raise HTTPException(403, "Only the owner can change the relay for app notifications" if key == "push_relay"
                                     else "Only the owner can say who sees Immich's photos" if key == "immich_others"
+                                    else "Only the owner can change where Immich is and its key" if key.startswith("immich_")
                                     else "Only the owner can change the email accounts Nasby uses, and where off-site copies go")
             continue                      # a page sends all of its fields
         changes.append((key, value))

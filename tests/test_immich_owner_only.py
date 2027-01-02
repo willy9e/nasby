@@ -203,3 +203,15 @@ def test_a_video_thats_playing_stops_when_its_closed(owner, monkeypatch):
     _open(owner, True)
     monkeypatch.setattr(immich, "video_stream", lambda *a: Playing())
     assert vera.get(f"/api/immich/video/{VID}").content == b"first "
+
+
+def test_an_admin_cant_send_immichs_key_somewhere_else(owner):
+    """Nasby sends the saved key to whatever address Immich has: an Admin who could change the address would hold the key, and the photos."""
+    from nasby import config
+    ada = _as(owner, "Ada")
+    was = config.IMMICH_URL
+    r = ada.put("/api/settings", json={"immich_url": "http://elsewhere.test:2283"})
+    assert r.status_code == 403 and r.json()["detail"] == "Only the owner can change where Immich is and its key"
+    assert ada.put("/api/settings", json={"immich_api_key": "another"}).status_code == 403
+    assert config.IMMICH_URL == was
+    assert ada.put("/api/settings", json={"immich_url": was}).status_code == 200              # as it is: a page sends all its fields
