@@ -3,8 +3,9 @@
   // and a page whose top line says more than PageHead's can puts them in its own
   import { mount, unmount } from "svelte";
   import { popMenu } from "../filemenu";
-  import Menu, { type Row } from "./Menu.svelte";
-  let { route, rows = [] }: { route: string; rows?: Row[] } = $props();
+  import type { MenuRow } from "../types";
+  import Menu from "./Menu.svelte";
+  let { route, rows = [] }: { route: string; rows?: MenuRow[] } = $props();
 
   let shut: (() => void) | undefined;
   const open = (by: HTMLElement) => {
