@@ -135,10 +135,12 @@ export const setMe = (me: Config["me"]) => { S.cfg.me = me; changed("cfg"); };
 export const setOptions = (ui: Config["ui"], locked: Config["ui_locked"]) => { S.cfg.ui = ui; S.cfg.ui_locked = locked; changed("cfg"); };
 
 /** What a list of files shows, and the bar for what's ticked in it: parts (ui/ItemList.svelte) follow these, so they too are written through here.
- *  A file is listed once, also when the NAS sends it on two pages of results, and what's listed is found by its number in S.byId */
-export const setResults = (list: Item[]) => {
+ *  A file is listed once, also when the NAS sends it on two pages of results, and what's listed is found by its number in S.byId. Not `found`:
+ *  something of a file changed (patchItem). A page that draws its own objects (an album) has put them in S.byId after the list was made, and filled
+ *  from the list again, it was told nothing of the next change */
+export const setResults = (list: Item[], found = true) => {
   const once = new Map(list.map(it => [it.id, it]));
-  for (const [id, it] of once) S.byId.set(id, it);
+  if (found) for (const [id, it] of once) S.byId.set(id, it);
   S.results = [...once.values()]; changed("results");
 };
 export const setLayout = (layout: string) => { S.layout = layout; changed("layout"); };

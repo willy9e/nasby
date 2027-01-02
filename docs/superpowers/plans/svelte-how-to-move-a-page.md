@@ -33,7 +33,10 @@ The Trash is the example: `app/web/src/pages/Trash.svelte`, `trash.ts`, `tests/t
   what the string function of `dom.ts` draws, and `test_web_parts.py` holds the two together. A new part only for what two pages use.
   A top line with more in it than `PageHead` takes (boxes beside the title, another kind of note) is the page's own, with `Dots` for the three
   dots. A row behind them can be a link (`href`, `download`, `title`).
-- `OldHtml.svelte` isn't there yet, as nothing needed it. The first page that shows a string of old code makes it: `{@html html}` and nothing else, each use in the ledger.
+- `ui/OldHtml.svelte` shows a string that a module which hasn't moved yet puts together (Search's photo tiles): `{@html html}` and nothing else, each use in the ledger.
+- A page that keeps its component across addresses (another folder, another search) keeps everything drawn with it. What must start anew with new data goes in
+  `{#key data}`: what's typed or opened in a box, and a `select` whose chosen value may not change with the data.
+- The three dots: `PageHead` has them. A page whose top line says more than PageHead's can puts `ui/Dots` (`route`, `rows`) in its own.
 - Everything in `app.css` stays. Same classes, ids and nesting. `data-act` only for an action that still lives in old code, never with a handler on the same element.
 
 ## A page with a file list
@@ -53,7 +56,7 @@ The Trash is the example: `app/web/src/pages/Trash.svelte`, `trash.ts`, `tests/t
   `thumbHTML`, `itemsHTML`, `growingHTML`, `layoutButtons` and `fileRowsHTML` go with the last page that calls them, and their test in `test_file_list_parts.py` too.
 - **Files and `data`**: in `load` the page is told of `setResults` a moment before it gets its new `data`, so `now("results")` alone draws the next folder's files twice. Browse keeps
   the files in its `data` and takes `S.results` only while they're the same list's (`filesOf` in `browse.ts`), with `{#key d}`: another order begins at its top too.
-- **Tests**: `tests/browser/test_file_lists.py` tries all of this on Browse. Parts that no page uses yet can be tried with `trial.py`.
+- **Tests**: `tests/browser/test_file_lists.py` tries all of this on Browse.
 - **Traps**: a handler and `data-act` on one element count twice, so a row has none of its own. The mark at a list's end carries `data-w`, or `items.ts` watches it too.
 
 ## Tests

@@ -2,7 +2,7 @@
 // the Trash, locked, and the box to pick a folder in
 import type { Actions, BrowseResult, FsResult, LockedList, Params, Uploaded } from "./types";
 import { $, $$, $maybe, api, dirOf, esc, guard, icon, ls, refusal, toast, wordless } from "./dom";
-import { atWork, nFiles, rerenderItems } from "./items";
+import { atWork, nFiles, rerenderItems, untick } from "./items";
 import { closePreview, stillOpen } from "./preview";
 import { canAll, go, mayOpen, parseHash, render } from "./router";
 import { pref, setPrefs } from "./prefs";
@@ -29,6 +29,7 @@ export async function loadBrowse(params: Params, path: string): Promise<Place> {
   const here = onPage("browse");
   const d = await api<BrowseResult>(`/api/browse?path=${encodeURIComponent(path)}&sort=${sortOf(params)}${pref("browse.hidden") ? "&hidden=1" : ""}`);
   if (!here()) return d;
+  untick();                                  // ticked in the folder before, while this one came: unseen here, and Move to Trash took it
   if (d.locked) return { ...d, inside: await insideOf(path) };
   setResults(d.files); S.browsePath = path;
   return listed = { ...d, files: S.results };

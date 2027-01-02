@@ -358,3 +358,18 @@ def test_a_search_within_one_persons_photos_names_them(sign_in):
     assert asked[-1]["person"] == "7" and lists[-1]["person"] == "7"
     page.locator("#activef .chip").get_by_role("button", name="Remove").click()
     _wait(tab, q="keep")
+
+
+def test_what_was_ticked_while_a_search_ran_isnt_carried_into_it(sign_in):
+    """A file ticked and unseen among what's found would go along to the Trash."""
+    tab = sign_in("owner", "browse/Documents/Home")
+    page = tab.page
+    number = int(page.locator("#results .it").first.get_attribute("data-id"))
+    with tab.hold("/api/search?*"):
+        page.evaluate("() => { location.hash = '#/search?q=insurance'; }")
+        page.wait_for_timeout(200)
+        page.evaluate("id => window.Nasby.mods.items.pickItem(id)", number)
+        assert page.evaluate("() => window.Nasby.mods.state.S.sel.size") == 1
+    page.locator("#total", has_text="file").wait_for()
+    tab.quiet()
+    assert page.evaluate("() => window.Nasby.mods.state.S.sel.size") == 0 and page.locator("body > .bulkbar").count() == 0

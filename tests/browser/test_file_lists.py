@@ -335,3 +335,54 @@ def test_the_bar_in_photos(sign_in, nas):
     page.locator("[data-tl=select]").first.click()
     bar.get_by_role("button", name="Done").click()
     bar.wait_for(state="detached")
+
+
+def test_select_in_a_files_menu_keeps_what_was_ticked(sign_in, folder):
+    at, ids = folder(3)
+    tab = sign_in("owner", at)
+    page = tab.page
+    _select(page)
+    page.locator(f"{ROW} .ck").nth(0).click()
+    page.locator(f"{ROW} .name").nth(2).click(button="right")
+    page.locator("body > .popmenu").get_by_role("menuitem", name="Select").click()
+    assert _ticked(page) == [ids[0], ids[2]] and page.locator(".bulkbar [role=status]").inner_text() == "2 selected"
+
+
+def test_a_long_lists_end_is_watched_no_longer_once_the_page_is_left(sign_in, folder):
+    at, _ = folder(400)
+    tab = sign_in("owner")
+    tab.page.evaluate("""() => {
+      window.watching = new Set();
+      const Was = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Was {
+        observe(el) { if (el.classList.contains("growmark")) window.watching.add(this); super.observe(el); }
+        disconnect() { window.watching.delete(this); super.disconnect(); }
+      };
+    }""")
+    tab.go(at)
+    assert tab.page.evaluate("() => window.watching.size") == 1
+    tab.go("rules")
+    assert tab.page.evaluate("() => window.watching.size") == 0
+
+
+def test_a_photo_can_be_marked_again_in_an_album_after_browse(sign_in, nas):
+    """Browse's list was still kept, and what was changed of the photo filled S.byId from it again: the album's own copy was told nothing."""
+    owner = nas.cookies["owner"]
+    number = next(x["id"] for x in nas.call("GET", "/api/browse?path=Photos%2F2026", cookie=owner)[0]["files"] if "IMG_1001" in x["name"])
+    album = nas.call("POST", "/api/albums", {"name": "Made-up marked"}, owner)[0]["id"]
+    nas.call("PUT", f"/api/albums/{album}", {"add": [number]}, owner)
+    try:
+        tab = sign_in("owner", "browse/Photos/2026")
+        page = tab.page
+        page.evaluate("() => { const s = window.Nasby.mods.state; s.setOptions({ ...s.S.cfg.ui, 'photos.sensitive': 'blur' }, s.S.cfg.ui_locked); }")
+        tab.go(f"albums/{album}")
+        tile = page.locator(f".pgrid a[data-id='{number}']")
+        for on in (True, False, True):
+            tile.click(button="right")
+            with page.expect_response("**/sensitive") as sent:
+                page.locator("body > .popmenu [data-act=markSensitive]").click()
+            tab.quiet()
+            assert sent.value.request.post_data_json == {"on": on} and ("sens" in (tile.get_attribute("class") or "").split()) is on
+    finally:
+        nas.call("POST", f"/api/items/{number}/sensitive", {"on": False}, owner)
+        nas.call("DELETE", f"/api/albums/{album}", cookie=owner)

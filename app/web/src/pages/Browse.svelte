@@ -19,7 +19,7 @@
 
   let { params, rest: path, data: d, again }: PageProps<Place> = $props();
   const SORTS = ["name", "newest", "oldest", "largest"];
-  const sort = $derived(sortOf(params)), sizes = $derived((now("cfg"), pref("browse.sizes"))), add = $derived(now("cfg") && can("add", path));
+  const order = $derived(SORTS.includes(sortOf(params)) ? sortOf(params) : "name"), sizes = $derived((now("cfg"), pref("browse.sizes"))), add = $derived(now("cfg") && can("add", path));
   const files = $derived((now("results"), filesOf(d)));
   const parts = $derived(path ? path.split("/") : []);
   const pathOf = (f: { name: string }) => (path ? path + "/" : "") + f.name;
@@ -29,6 +29,9 @@
   // Dropped files go into the folder that's on the screen. A locked one takes them too, and the NAS says no to that: they don't go anywhere else
   $effect(() => showing(() => path));
   $effect(() => { if (add) dropUpload(view()); });
+
+  // Set anew with each folder's answer: "Newest", chosen while another folder was on its way, stayed in the box over a list by name
+  const ordered = (box: HTMLSelectElement) => { void d; box.value = order; };
 
   let picker = $state<HTMLInputElement>();
   const picked = (i: HTMLInputElement) => { const fs = [...(i.files ?? [])]; i.value = ""; if (fs.length) void uploadFiles(fs, path); };
@@ -83,7 +86,7 @@
 {:else}
   <div class="crumbs">{@render crumbs()}</div>
   <div class="toolbar"><span class="muted pcount">{#if sizes}<span>{d.folders.length} folders</span><span class="sep">{" · "}</span><span>{d.files.length}{d.more ? "+" : ""} files</span>{/if}</span>
-    <select aria-label="Sort" value={SORTS.includes(sort) ? sort : "name"} onchange={e => go("browse", { sort: e.currentTarget.value }, parseHash().rest)}>{#each SORTS as k}<option value={k}>{SORT_LABEL[k]}</option>{/each}</select>
+    <select aria-label="Sort" value={order} {@attach ordered} onchange={e => go("browse", { sort: e.currentTarget.value }, parseHash().rest)}>{#each SORTS as k}<option value={k}>{SORT_LABEL[k]}</option>{/each}</select>
     <span class="right row"><ListOrGrid />{@render dots(rows)}{#if add}<button class="sm primary" title="Upload" aria-label="Upload" onclick={() => picker?.click()}><Icon name="upload" /><span class="hide-sm">Upload</span></button>{/if}</span></div>
   {#each groups as [name, list]}
     {#if list.length}<h3 class="sect">{name}</h3><div class="folders">{#each list as f (f.name)}{@render folder(f)}{/each}</div>{/if}

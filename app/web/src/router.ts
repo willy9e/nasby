@@ -418,7 +418,7 @@ export async function render() {
   if (!here()) return;
   arrived();
   load.done();
-  if (failed) { leavePage(); pageFailed(failed.why, nasBack, renderAgain); return; }
+  if (failed) { leavePage(); setSel([]); setSelecting(false); updateBulk(); pageFailed(failed.why, nasBack, renderAgain); return; }
   load.drawn();
   $maybe("#view > .sqfail")?.remove();                                           // tried again, and the page drew nothing
   if (!isComponent()) { addOptsButton(route); optsFor = route; }

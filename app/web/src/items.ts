@@ -240,6 +240,8 @@ export function pickItem(id: number, on = !S.sel.has(id)) {
   row?.classList.toggle("sel", on); if (ck) ck.checked = on;
   updateBulk();
 }
+/** Nothing is ticked: before another list takes the place of the one on the screen, which could still be ticked while that one came */
+export function untick() { setSel([]); updateBulk(); }
 /** Files can be ticked, beginning with this one: Select in its menu */
 export function startPicking(id: number) { setSelecting(true); setSel([...S.sel, id]); rerenderItems(); updateBulk(); }
 
@@ -247,8 +249,8 @@ export function startPicking(id: number) { setSelecting(true); setSel([...S.sel,
 export function patchItem(id: number, patch: Partial<Item>) {
   const it = S.byId.get(id); if (!it) return;
   Object.assign(it, patch);                                  // for whoever else holds on to it: an album, Home
-  if (S.results.some(r => r.id === id)) setResults(S.results.map(r => r.id === id ? { ...r, ...patch } : r));
-  const row = oldRow(id); if (row) row.outerHTML = itemHTML(S.byId.get(id) ?? it);
+  if (S.results.some(r => r.id === id)) setResults(S.results.map(r => r.id === id ? { ...r, ...patch } : r), false);
+  const row = oldRow(id); if (row) row.outerHTML = itemHTML(it);
 }
 
 /** "1 file", "3,000 files" */

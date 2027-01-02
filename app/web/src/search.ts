@@ -3,7 +3,7 @@
 import type { Actions, FacetRow, Facets, Params, PersonPage, PhotoSearch, PictureHits, SearchResult, Suggestions } from "./types";
 import { $, KIND_LABEL, api, errText, esc, guard, icon, ls, qs, typeName } from "./dom";
 import { pref } from "./prefs";
-import { thumbHTML } from "./items";
+import { thumbHTML, untick } from "./items";
 import { nasTile, photoTile } from "./photos";
 import { go, limited, setParams } from "./router";
 import { S, onPage, setLayout, setResults } from "./state";
@@ -150,6 +150,7 @@ export async function loadResults(next = false) {
   const here = onPage("search"), listed = next ? S.results.length : 0, twice = next ? S.offset ?? 0 : 0;
   const data = await api<SearchResult>("/api/search?" + qs({ ...withDefaults(S.params), limit: pref("search.limit"), offset: listed + twice }));
   if (!here()) return undefined;
+  if (!next) untick();                       // ticked on what was there while this search ran: unseen in it, and Move to Trash took it
   setResults(next ? S.results.concat(data.results) : data.results);
   S.total = data.total;
   S.offset = twice + listed + data.results.length - S.results.length;

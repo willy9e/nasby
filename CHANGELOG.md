@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Fixed
+- In Browse and Search, ticking files or switching between list and grid keeps the keyboard where it was in the selection bar, and a long list stays as long as you had scrolled it.
+- A file you ticked just as you opened another folder is no longer carried along unseen, where Move to Trash would have taken it too.
+
 ## 0.61.0 - 2027-01-02
 
 ### Fixed

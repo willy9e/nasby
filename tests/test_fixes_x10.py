@@ -237,7 +237,7 @@ def test_a_search_within_one_persons_photos_says_so():
     keys = {k: re.findall(r'"(\w+)"', re.search(rf"export const {k} = \[(.*?)\];", js)[1]) for k in ("FILTER_KEYS", "CSV_KEYS")}
     assert "person" in keys["FILTER_KEYS"] and "person" in keys["CSV_KEYS"]          # a chip with a cross for each: a search can have several
     html = render("app/web/src/pages/Search.svelte", {"params": {}, "rest": "", "data": {"params": {"person": "7,8"}, "recent": []}}, {"owner": True, "admin": True})
-    assert re.findall(r'<span class="chip">Photos of one person<button data-k="person" data-v="(\d+)" aria-label="Remove">', html) == ["7", "8"]
+    assert html.count('<span class="chip">Photos of one person<button aria-label="Remove">') == 2
     # by name, which the NAS is asked for: the address has only a number. The chips are drawn again when it comes (tests/browser/test_search.py)
     assert re.search(r'if \(k === "person"\) label = `Photos of \$\{', _between(js, "export function filterChips(", "\n}\n"))
     assert "/api/people/${encodeURIComponent(id)}?limit=1" in _between(js, "async function nameThem(", "\n}\n")

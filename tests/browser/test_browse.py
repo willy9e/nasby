@@ -3,6 +3,7 @@ The list of files and its menus are in test_file_lists.py."""
 import itertools
 import os
 import re
+import urllib.error
 from urllib.parse import quote
 
 import pytest
@@ -362,3 +363,89 @@ def test_the_address_of_a_folder_is_written_as_it_was(sign_in, nas):
     page.locator("#view .folder", has_text="Inside").wait_for()
     tab.quiet()
     assert re.sub(r"\?.*", "", tab.at()) == "browse/Documents/Browsed/" + quote(name)
+
+
+# ---------------------------------------------------------------- while the next folder is on its way
+def _newest(path):
+    return f"/api/browse?path={quote(path, safe='')}&sort=newest"
+
+
+def _by_name(path):
+    return f"/api/browse?path={quote(path, safe='')}&sort=name"
+
+
+def _tick_while_on_its_way(page, path):
+    """The folder that's seen can still be ticked"""
+    page.evaluate("h => { location.hash = h; }", "#/browse/" + path)
+    page.wait_for_timeout(150)
+    _menu(page).filter(has_text="Select").click()
+    page.locator(f"{ROW} .ck").first.click()
+    assert page.locator(".bulkbar [role=status]").inner_text() == "1 selected"
+
+
+def test_what_was_ticked_while_the_next_folder_came_isnt_carried_into_it(sign_in, place):
+    path, next_one = place("a.txt"), place("b.txt")
+    tab = sign_in("owner", "browse/" + path)
+    page = tab.page
+    with tab.hold(_by_name(next_one)):
+        _tick_while_on_its_way(page, next_one)
+    page.locator(f"{ROW} .name", has_text="b.txt").wait_for()
+    tab.quiet()
+    assert page.evaluate("() => window.Nasby.mods.state.S.sel.size") == 0 and page.locator(f"{ROW} .ck:checked").count() == 0
+    assert page.locator(".bulkbar [role=status]", has_text="1 selected").count() == 0
+
+
+def test_nor_to_the_page_that_says_the_next_folder_didnt_open(nas, sign_in, place):
+    path, next_one = place("a.txt"), place("b.txt")
+    tab = sign_in("owner", "browse/" + path)
+    page, held = tab.page, []
+    page.route(nas.base + _by_name(next_one), held.append)
+    _tick_while_on_its_way(page, next_one)
+    held[0].fulfill(status=500, json={"detail": "made up"})
+    page.locator("#view > .sqfail").wait_for()
+    assert page.locator(".bulkbar").count() == 0 and page.evaluate("() => window.Nasby.mods.state.S.sel.size") == 0
+    tab.open.clear()
+    tab.wrong.clear()
+
+
+def test_the_sort_box_says_how_the_folder_on_the_screen_is_sorted(sign_in, place):
+    path, next_one = place("a.txt"), place("b.txt")
+    tab = sign_in("owner", "browse/" + path)
+    page = tab.page
+    box = page.get_by_role("combobox", name="Sort")
+    with tab.hold(_newest(path)):
+        box.select_option("newest")
+        page.wait_for_timeout(150)
+        page.evaluate("h => { location.hash = h; }", "#/browse/" + next_one)
+        page.locator(f"{ROW} .name", has_text="b.txt").wait_for()
+    tab.quiet()
+    assert box.input_value() == "name"
+
+
+def test_the_upload_button_sends_to_the_folder_on_the_screen(nas, sign_in, place):
+    path, next_one = place("a.txt"), place("b.txt")
+    tab = sign_in("owner", "browse/" + path)
+    page = tab.page
+    with tab.hold(_by_name(next_one)):
+        page.evaluate("h => { location.hash = h; }", "#/browse/" + next_one)
+        page.wait_for_timeout(150)
+        page.locator("#fsFiles").set_input_files([{"name": "Picked.txt", "mimeType": "text/plain", "buffer": b"Made-up picked"}])
+        _toast(page, "Uploaded 1 file.")
+    tab.quiet()
+    assert _in(nas, path) == ["Picked.txt", "a.txt"] and _in(nas, next_one) == ["b.txt"]
+
+
+def test_move_to_trash_isnt_offered_to_who_may_not_delete(nas, sign_in):
+    """Mira may add files and ask about them, and nothing is taken away by her. The NAS says no as well."""
+    tab = sign_in("contributor", "browse/Photos/2026")
+    page = tab.page
+    _menu(page).filter(has_text="Select").click()
+    page.locator(f"{ROW} .ck").first.click()
+    bar = page.locator("body > .bulkbar")
+    assert bar.locator("[role=status]").inner_text() == "1 selected"
+    assert bar.get_by_role("button", name="Move to Trash").count() == 0 and "Move to Trash" not in bar.text_content()
+    number = int(page.locator(ROW).first.get_attribute("data-id"))
+    with pytest.raises(urllib.error.HTTPError) as no:
+        nas.call("POST", "/api/fs/trash", {"item_ids": [number]}, nas.cookies["contributor"])
+    assert no.value.code == 403, no.value.read()
+    assert number in [x["id"] for x in nas.call("GET", "/api/browse?path=Photos%2F2026", cookie=nas.cookies["owner"])[0]["files"]]
