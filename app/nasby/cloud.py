@@ -29,7 +29,7 @@ import requests
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from . import activity, config, db, organize, storage
+from . import activity, config, db, organize, storage, traffic
 
 log = logging.getLogger("nasby.cloud")
 
@@ -370,6 +370,20 @@ def _arrived(said):
     return len(re.findall(rf": {CAME}", said))
 
 
+# The totals rclone writes with --stats-one-line: how much has come so far, of how much ("Transferred:" stands before it only
+# without that). Every minute (STATS_EVERY) and once at the end
+STATS = re.compile(r"^\d{4}/\d\d/\d\d [\d:.]+ INFO  : +([\d.]+) ([KMGTPE]i)?B / [\d.]+ (?:[KMGTPE]i)?B, (?:\d+%|-), .*$\n?", re.M)
+STATS_EVERY = "1m"
+
+
+def _received(said):
+    """The bytes rclone says it has fetched: its last totals, which add up all along. 0 when it says none."""
+    if not (found := STATS.findall(said)):
+        return 0
+    number, unit = found[-1]
+    return round(float(number) * 1024 ** (" KMGTPE".index(unit[0]) if unit else 0))
+
+
 def sync_all(conn):
     """Copy every connected drive onto the NAS. Records a status per drive."""
     names = [r["name"] for r in remotes(conn)]
@@ -386,7 +400,7 @@ def sync_all(conn):
                 conf = os.path.join(td, "rclone.conf")
                 write_conf([r], conf)
                 dest = os.path.join(config.DATA_ROOT, r["dest"])
-                t0, at = time.time(), []
+                t0, at, out = time.time(), [], ""
                 try:
                     if why := storage.not_there(conn, r["dest"]):
                         raise OSError(errno.ENODEV, why)
@@ -395,14 +409,14 @@ def sync_all(conn):
                     _into(conn, r)
                     try:
                         res = _rclone(["copy", f"{_rid(r['name'])}:{r['folder']}", dest, "--transfers", "4", "--checkers", "8",
-                                       "--stats-one-line", "--stats", "0", "-v", "--drive-acknowledge-abuse"], conf, _while_its_there(conn, r))
+                                       "--stats-one-line", "--stats", STATS_EVERY, "-v", "--drive-acknowledge-abuse"], conf, _while_its_there(conn, r))
                     finally:
                         organize.hand_over(dest, was)       # what it brought is whose the folder is, however the copy ended
                         _into(conn, None)
                     out = res.stderr
                     st = {"at": datetime.now(timezone.utc).isoformat(), "ok": res.returncode == 0, "copied": _arrived(out),
                           "seconds": round(time.time() - t0),
-                          "error": None if res.returncode == 0 else (out.strip().splitlines() or ["rclone failed"])[-1][-240:]}
+                          "error": None if res.returncode == 0 else (STATS.sub("", out).strip().splitlines() or ["rclone failed"])[-1][-240:]}
                 except subprocess.TimeoutExpired as e:
                     # The next drive's turn, and nothing went wrong: what came is there, and the next copy goes on with the
                     # rest ("more"). Unless nothing came at all: a file that takes longer than that never gets through
@@ -415,6 +429,8 @@ def sync_all(conn):
                 except OSError as e:                  # one drive's folder says nothing about the next one's
                     st = _failed(f"the folder {r['dest']} couldn't be made on the NAS ({e.strerror})")
                 _keep_refreshed(conn, conf, r)
+            traffic.add("cloud", "outside", received=_received(out))        # also of a copy that failed or was cut short
+            traffic.flush(conn)
             if _on_the_list(conn, r):
                 _note(conn, name, st)
                 log.info("cloud %s: %s", name, st)

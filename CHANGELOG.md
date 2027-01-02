@@ -5,7 +5,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.57.0 - 2027-01-01
+## 0.60.0 - 2027-01-02
 
 ### New
 - Shared links show who used them, on the web and in the iPhone, iPad and Mac apps: each link says how often it was opened and downloaded from and by how many visitors. Press a link for the last 14 days, how much was sent, where the visitors were, where they came from, what they opened it on and the files downloaded most. Only whoever can see the link in the list can see its numbers.
@@ -14,6 +14,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### Changed
 - A link's opens are visits: looking around in a shared folder is one open, not one per page, and the little preview a chat app makes of a pasted link isn't an open at all. A link made before this version keeps the count it had and says "opened N times" until it's downloaded from.
+
+## 0.58.0 - 2027-01-01
+
+### New
+- Analytics shows what Nasby itself sends and receives, on the web and in the iPhone, iPad and Mac apps: the speed just now, and totals over a day, week, month or year by reason (streaming, downloads, uploads, shared links and more), at home or outside. Only totals are kept, never which file or who, and counting starts with this version.
 
 ## 0.56.3 - 2027-01-01
 

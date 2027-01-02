@@ -1,7 +1,7 @@
 """Status, Analytics, the sidebar's card, the app's config, a scan now, and the weekly email."""
 import json
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -22,6 +22,7 @@ from .. import (
     scanner,
     sensitive,
     thumbs,
+    traffic,
     updates,
     changes,
     movein,
@@ -53,6 +54,19 @@ def weekly_send(request: Request):
 # ---------------------------------------------------------------- analytics
 def _measuring(c):
     return db.get_state(c, "analytics_running") == "1" or db.get_state(c, "analytics_requested") == "1"
+
+
+@router.get("/api/analytics/network")
+def network(range: Literal["day", "week", "month", "year"] = "day"):
+    """What Nasby sent and received (schemas.Network). Totals only, so there's nothing to hide of any folder."""
+    traffic.flush()             # what hasn't been written yet belongs in it
+    with conn() as c:
+        return traffic.report(c, range)
+
+
+@router.get("/api/analytics/network/now")
+def network_now():
+    return traffic.now()
 
 
 @router.get("/api/analytics")

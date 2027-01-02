@@ -212,6 +212,25 @@ CREATE TABLE IF NOT EXISTS storage_history (
     files  BIGINT
 );
 
+-- What Nasby itself sent and received (traffic.py): numbers for each reason and place ('home' or 'outside'), by the hour,
+-- and by the day once they're old. Nothing of a file, folder, account or address.
+CREATE TABLE IF NOT EXISTS traffic_hours (
+    hour     TIMESTAMPTZ NOT NULL,
+    reason   TEXT NOT NULL,
+    place    TEXT NOT NULL,
+    sent     BIGINT NOT NULL DEFAULT 0,
+    received BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (hour, reason, place)
+);
+CREATE TABLE IF NOT EXISTS traffic_days (
+    day      DATE NOT NULL,
+    reason   TEXT NOT NULL,
+    place    TEXT NOT NULL,
+    sent     BIGINT NOT NULL DEFAULT 0,
+    received BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, reason, place)
+);
+
 -- ---- read files of newly supported types again, once (3D, video, audio, calendar, …) ----
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM state WHERE key = 'migrated_formats_v09') THEN
