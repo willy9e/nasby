@@ -40,7 +40,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   mail archives.
 - **Analytics**: what's using the space, duplicates, the recycle bin, old files, used space over
   time, and backups it finds on its own (Mac Time Machine, Windows File History, iPhone backups)
-  with an overdue warning.
+  with an overdue warning. It also shows what Nasby itself sends and receives, now and over a day to a
+  year, by reason and at home or outside.
 - **Connections**: Home Assistant sensors, Google Drive / Dropbox / OneDrive copied onto the NAS, and
   speech-to-text.
 - **Notifications** (Settings → Notifications): alerts in your browser and on your iPhone or iPad, and to
@@ -487,8 +488,9 @@ few match well), with matching folders, categories and senders; Enter searches e
 
 **Sensitive photos**: the vision model looks at each photo once (and a frame of each video, and
 Immich's previews) for nudity or sexual content. Each account shows them, blurs them until tapped,
-or hides them everywhere; hidden ones are also refused by the API (thumbnails and files), so a lock
-on a child's account holds. Mark any photo yourself from its details; that always wins. It's a
+or hides them everywhere; hidden ones aren't named in the lists of what went on either (activity,
+History, Trash, shared links), and are also refused by the API (thumbnails and files), so a lock on a
+child's account holds. Mark any photo yourself from its details; that always wins. It's a
 filter, not a guarantee. `SENSITIVE_CHECK=false` (Settings → AI → Smart features) turns it off. It needs the AI add-on.
 
 **Pictures and thumbnails**: AVIF, JPEG XL, JFIF, JPEG 2000, APNG, QOI, TGA and ICO are pictures

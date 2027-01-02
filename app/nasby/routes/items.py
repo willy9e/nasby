@@ -200,7 +200,7 @@ def intake_status():
         # Why the ones that couldn't be made searchable couldn't. A locked PDF you've since typed the password of
         # has its words in the index, so it's no longer something that went wrong.
         failed = c.execute(f"""{own}SELECT id, name, path, pdf_lock AS lock, coalesce(ocr_error, '') AS why FROM items
-                               WHERE ocr_state = 'failed' AND pdf_lock IS DISTINCT FROM 'open'
+                               WHERE ocr_state = 'failed' AND pdf_lock IS DISTINCT FROM 'open'{sensitive.sql()}
                                ORDER BY pdf_lock IS NULL, name, id LIMIT 200""", op).fetchall()
         inbox = intake.inbox_rel()
         waiting = c.execute(f"{own}SELECT count(*) AS n FROM items WHERE path LIKE %s",

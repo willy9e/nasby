@@ -1481,6 +1481,42 @@ class Forecast(TypedDict):
     points: list[ForecastPoint]
 
 
+# ---------------------------------------------------------------- what Nasby sends and receives (traffic.py)
+class NetworkReason(TypedDict):
+    key: str                        # stream, download, upload, share, picture, page, cloud: all of them, in this order
+    label: str
+    sent: int                       # bytes
+    received: int
+
+
+class NetworkPlaces(TypedDict):
+    home: int                       # sent and received together
+    outside: int
+
+
+class NetworkPoint(TypedDict):
+    t: ISOTime                      # the start of the hour, day or month, in the NAS's time zone
+    by: dict[str, int]              # bytes, sent and received together, for each reason
+
+
+class Network(TypedDict):
+    """GET /api/analytics/network?range=day|week|month|year"""
+    range: Literal["day", "week", "month", "year"]
+    since: ISODate | None           # the first day there's a reading of
+    sent: int
+    received: int
+    reasons: list[NetworkReason]
+    places: NetworkPlaces
+    points: list[NetworkPoint]      # 24 hours, 7 or 30 days, or 12 months, the quiet ones too
+
+
+class NetworkNow(TypedDict):
+    """GET /api/analytics/network/now: the speed over the last few seconds."""
+    sent_per_s: int
+    received_per_s: int
+    reasons: list[str]              # keys, the largest first; none when it's quiet
+
+
 # ---------------------------------------------------------------- folders that are copies of each other
 class FolderPair(TypedDict):
     a: str
@@ -2502,6 +2538,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("DELETE", "/api/push/{did}"): PushRemoved,
     ("POST", "/api/push/test"): TestResult,
     ("GET", "/api/analytics"): Analytics,
+    ("GET", "/api/analytics/network"): Network,
+    ("GET", "/api/analytics/network/now"): NetworkNow,
     ("GET", "/api/analytics/recycle"): RecyclePage,
     ("GET", "/api/recycle/list"): BinListing,
     ("GET", "/api/music/playlists"): list[Playlist],

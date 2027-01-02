@@ -182,3 +182,61 @@ if 'copy' in args:
     assert cl.delete("/api/cloud/GDrive").json() == {"ok": True} and cloud.remotes(nas) == []
     assert os.path.exists("/tmp/nas2/Cloud/GDrive/from-cloud.txt")              # removing a drive keeps the copies
     shutil.rmtree("/tmp/nas2/Cloud", ignore_errors=True)
+
+
+# What rclone 1.60 (the one in the image) writes with --stats-one-line, every minute of a copy and once at its end
+STATS = "2027/01/01 03:0%d:00 INFO  :   %11s / 1.500 MiB, %s, 25.600 KiB/s, ETA %s%s\n"
+SAID = ("2027/01/01 03:00:01 INFO  : Trip/a.jpg: Copied (new)\n"
+        + STATS % (1, "512 KiB", "33%", "40s", " (xfr#0/2)")
+        + "2027/01/01 03:01:01 INFO  : Trip/b.jpg: Copied (new)\n"
+        + STATS % (2, "1.500 MiB", "100%", "0s", " (xfr#2/2)"))
+
+
+def _copy_that_says(monkeypatch, nas, said, code=0, cut=False):
+    """A copy of one cloud drive, with rclone's words put in its place: what was counted, and how the drive's copy went."""
+    from nasby import cloud, db, traffic
+
+    def rclone(args, conf, timeout):
+        assert args[args.index("--stats") + 1] != "0"           # with none, a copy that goes well says no totals at all
+        if cut:
+            raise cloud.CutShort(args, 1, said.encode(), [])
+        return subprocess.CompletedProcess(args, code, "", said)
+
+    monkeypatch.setattr(cloud, "_rclone", rclone)
+    cloud.save_remotes(nas, [{"name": "GDrive", "type": "drive", "token": {"access_token": "a"}, "folder": "", "dest": "Cloud/GDrive", "id": "x"}])
+    traffic.clear()
+    nas.execute("DELETE FROM traffic_hours")
+    cloud.sync_all(nas)
+    rows = nas.execute("SELECT reason, place, sum(sent) AS sent, sum(received) AS received FROM traffic_hours GROUP BY 1, 2").fetchall()
+    return [(r["reason"], r["place"], r["sent"], r["received"]) for r in rows], json.loads(db.get_state(nas, "cloud_status"))["GDrive"]
+
+
+def test_cloud_run_is_counted(nas, monkeypatch):
+    counted, st = _copy_that_says(monkeypatch, nas, SAID)
+    assert counted == [("cloud", "outside", 0, 1572864)]         # the last line's: they add up as the copy goes
+    assert st["ok"] and st["copied"] == 2
+
+
+def test_a_cut_off_cloud_run_counts_what_came(nas, monkeypatch):
+    counted, st = _copy_that_says(monkeypatch, nas, SAID, cut=True)
+    assert counted == [("cloud", "outside", 0, 1572864)] and st["more"]
+
+
+def test_no_stats_line_counts_nothing(nas, monkeypatch):
+    counted, st = _copy_that_says(monkeypatch, nas, "2027/01/01 03:00:01 INFO  : Trip/a.jpg: Copied (new)\n")
+    assert counted == [] and st["ok"]
+
+
+def test_a_failed_copy_says_what_went_wrong_and_not_the_totals(nas, monkeypatch):
+    said = "2027/01/01 03:00:01 ERROR : Failed to copy: no space left\n" + STATS % (1, "0 B", "0%", "-", "")
+    counted, st = _copy_that_says(monkeypatch, nas, said, code=1)
+    assert counted == [] and st["error"].endswith("no space left")
+
+
+@pytest.mark.parametrize("line, want", [
+    (STATS % (1, "0 B", "-", "-", ""), 0), (STATS % (1, "999 B", "100%", "0s", " (chk#3/3)"), 999), (STATS % (1, "2 GiB", "-", "-", " (xfr#1/1, chk#1/1)"), 2 << 30),
+    ("2027/01/01 03:00:01 INFO  : a file 5 MiB, 100%.txt: Copied (new)\n", 0), ("", 0),
+])
+def test_the_totals_line_of_rclone(line, want):
+    from nasby import cloud
+    assert cloud._received(line) == want

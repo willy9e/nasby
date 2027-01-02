@@ -1509,6 +1509,41 @@ export interface Forecast {
   points: ForecastPoint[];
 }
 
+export interface NetworkReason {
+  key: string;
+  label: string;
+  sent: number;
+  received: number;
+}
+
+export interface NetworkPlaces {
+  home: number;
+  outside: number;
+}
+
+export interface NetworkPoint {
+  t: string;
+  by: Record<string, number>;
+}
+
+/** GET /api/analytics/network?range=day|week|month|year */
+export interface Network {
+  range: "day" | "week" | "month" | "year";
+  since: string | null;
+  sent: number;
+  received: number;
+  reasons: NetworkReason[];
+  places: NetworkPlaces;
+  points: NetworkPoint[];
+}
+
+/** GET /api/analytics/network/now: the speed over the last few seconds. */
+export interface NetworkNow {
+  sent_per_s: number;
+  received_per_s: number;
+  reasons: string[];
+}
+
 export interface FolderPair {
   a: string;
   b: string;

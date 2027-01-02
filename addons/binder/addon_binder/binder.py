@@ -31,7 +31,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from nasby import activity, config, db, locked, organize, versions
+from nasby import activity, config, db, locked, organize, sensitive, versions
 from nasby.addon_kit import number, text
 
 router = APIRouter()
@@ -81,6 +81,10 @@ def _clean(body: dict, new: bool) -> dict[str, Any]:
 def gather(c) -> dict[str, Any]:
     rows = c.execute("""SELECT b.*, i.path, i.name AS file_name, i.title AS file_title FROM binder_entries b LEFT JOIN items i ON i.id = b.item_id
                         ORDER BY b.sort, b.id""").fetchall()
+    marked = sensitive.places(c)
+    for r in rows:
+        if r["path"] in marked:
+            r.update(path=sensitive.A_MARKED_ONE, file_name=sensitive.A_MARKED_ONE, file_title=None)
     sections = [{"key": k, "label": lbl, "hint": hint, "entries": [r for r in rows if r["section"] == k]} for k, lbl, hint in SECTIONS]
     family: list[dict[str, Any]] = []
     if _has(c, "family_people"):
@@ -101,7 +105,7 @@ def gather(c) -> dict[str, Any]:
     sc, sp = accounts.scope_sql()
     sugg = c.execute(f"""SELECT id, path, name, title, doc_type FROM items
                          WHERE (coalesce(title, '') || ' ' || name || ' ' || coalesce(doc_type, '')) ~* %s
-                         AND path NOT LIKE '\\_to\\_delete/%%' AND path NOT LIKE %s{sc}
+                         AND path NOT LIKE '\\_to\\_delete/%%' AND path NOT LIKE %s{sc}{sensitive.sql()}
                          ORDER BY coalesce(doc_date, mtime::date) DESC NULLS LAST LIMIT 60""", (KEY_DOCS, FOLDER + "/%", *sp)).fetchall()
     return {"sections": sections, "family": family, "home": home, "suggested": [s for s in sugg if s["id"] not in linked][:30],
             "updated": max((r["updated_at"] for r in rows), default=None), "saved": _saved()}
