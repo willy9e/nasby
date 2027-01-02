@@ -4,7 +4,7 @@ import type { Actions, FormBox, FormField, Params, PdfForm } from "./types";
 import type { PrefKey } from "./prefs";
 import { $, $$, $maybe, api, dirOf, errText, esc, guard, icon, toast } from "./dom";
 import { signature } from "./pdf";
-import { optsButton, pref } from "./prefs";
+import { actions as prefsActions, optsButton, pref } from "./prefs";
 import { openPreview } from "./preview";
 import { onPage, sameAddress, view } from "./state";
 
@@ -185,10 +185,16 @@ function askSave(): Promise<{ name: string; replace: boolean; lock: boolean } | 
   });
 }
 
+/** The form's Options, which hold one's details, where they always open: under the page's three dots */
+function openDetails(e: Event) {
+  const dots = $maybe<HTMLInputElement>("#view .pdots"); if (!dots) return;
+  dots.dataset.route = "form"; prefsActions.pageOpts?.(dots, e);
+}
+
 export const actions = {
   fmView: el => { list = !!el.dataset.v; draw(); },
-  fmMine: () => {
-    if (!ME.some(([k]) => me(k))) { toast("Fill in your details first, in the box that just opened. They're kept for next time.", 6000); setTimeout(() => $maybe(".optbtn")?.click(), 0); return; }
+  fmMine: (_el, e) => {
+    if (!ME.some(([k]) => me(k))) { toast("Fill in your details first, in the box that just opened. They're kept for next time.", 6000); setTimeout(() => openDetails(e), 0); return; }    // after this click, which would close it
     const fs = open(), city = fs.some(f => /\bcity\b|\btown\b/i.test(f.label + " " + f.name)); let n = 0;
     for (const f of fs) { if (val(f)) continue; const v = fit(f, guess(f, city)); if (v) { put(f.name, v); n++; } }
     toast(n ? `Filled in ${n} box${n === 1 ? "" : "es"}. Check they're right.` : "None of the empty boxes match your details. Tap a box, then one of your details above.", 5000);

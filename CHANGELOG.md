@@ -10,6 +10,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Fixed
 - A shared movie's page shows the player at its full size with the movie's picture, also while the movie loads or when the browser can't play it: its buttons were piled up in a small box. For a kind of movie that not every browser plays, such as .mkv, the page says so.
 
+## 0.56.1 - 2027-01-01
+
+### Fixed
+- Settings → Alerts: picking another service for alerts now shows how to set it up.
+- On a PDF form, “Use my details” now opens the box for your details when you haven't filled them in yet.
+
 ## 0.56.0 - 2027-01-01
 
 ### New
