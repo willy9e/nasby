@@ -29,12 +29,13 @@ def test_a_tv_just_approved_is_looked_for_until_it_is_listed():
     assert "await appear(approved)" in _src("devices.ts")
 
 
-def test_a_code_typed_under_the_wrong_choice_is_passed_on():
+def test_a_code_typed_under_the_wrong_choice_switches_the_choice_and_waits():
     page = _src("devices.ts")
     server = (SRC.parents[1] / "nasby/tv.py").read_text(encoding="utf-8")
     for said in ("That code adds an account to an Apple TV", "That code is for a new Apple TV"):
         assert f'"{said}"' in page and f'"{said}"' in server, said
-    assert 'return add(f, "me");' in page and "Give it a name, then press Add." in page
+    assert "Choose whose, then press Add." in page and "Give it a name, then press Add." in page
+    assert page.count("add(f") == 2          # the function itself and the press of Add: a wrong choice sends nothing again
 
 
 def test_an_answer_with_nothing_in_it_isnt_read_as_a_failure():

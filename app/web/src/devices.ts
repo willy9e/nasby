@@ -34,7 +34,7 @@ function formHTML(): string {
   const runs = runsIt(), title = runs ? "Add an Apple TV" : "Add my account to an Apple TV";
   const others = people.filter(u => !u.disabled && !u.ended);
   return `<form id="tvform" class="acrow"><div class="field grow"><label for="tvcode">${title}</label><input id="tvcode" name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter the code shown on the TV"></div>
-    ${runs && tvs?.length ? `<div class="field"><label for="tvwho">It's for</label><select id="tvwho" name="who"><option value="new">A new Apple TV</option><option value="me">Add me to this TV</option>${others.map(u => `<option value="${u.id}">Add ${esc(u.display || u.name)} to this TV</option>`).join("")}</select></div>` : ""}
+    ${runs ? `<div class="field" id="tvwhobox" ${tvs?.length ? "" : "hidden"}><label for="tvwho">It's for</label><select id="tvwho" name="who"><option value="new">A new Apple TV</option><option value="me">Add me to this TV</option>${others.map(u => `<option value="${u.id}">Add ${esc(u.display || u.name)} to this TV</option>`).join("")}</select></div>` : ""}
     ${runs ? `<div class="field" id="tvnamebox"><label for="tvname">Name</label><input id="tvname" name="name" maxlength="60" autocomplete="off" value="Apple TV"></div>` : ""}
     <button class="primary sm">Add</button><div class="err small tverr" role="alert"></div></form>`;
 }
@@ -57,20 +57,21 @@ async function appear(id: number) {
 
 const OF_AN_ACCOUNT = "That code adds an account to an Apple TV", OF_A_NEW_TV = "That code is for a new Apple TV";
 
-/** What the code is for, where there's a menu for it */
+/** Puts the menu on what a code turned out to be for, when it was typed under the other choice, and shows it. Nothing is
+ *  sent: whose account goes onto a TV is said by whoever presses Add */
 function choose(f: HTMLFormElement, who: "new" | "me") {
-  const menu = $maybe<HTMLSelectElement>("[name=who]", f), name = $maybe("#tvnamebox", f);
-  if (menu) menu.value = who;
-  if (name) name.hidden = who !== "new";
+  const menu = $<HTMLSelectElement>("[name=who]", f);
+  menu.value = who;
+  $("#tvwhobox", f).hidden = false;          // also when no TV was listed yet when the page was drawn
+  $("#tvnamebox", f).hidden = who !== "new";
 }
 
-/** `as`: what the code turned out to be for, when it was typed under the other choice */
-async function add(f: HTMLFormElement, as?: "me"): Promise<void> {
+async function add(f: HTMLFormElement) {
   const button = $<HTMLButtonElement>("button.primary", f), err = $(".tverr", f);
   if (button.disabled) return;
   button.disabled = true; err.textContent = "";
   const code = $<HTMLInputElement>("[name=code]", f).value.trim();
-  const who = as ?? $maybe<HTMLSelectElement>("[name=who]", f)?.value ?? (runsIt() ? "new" : "me");
+  const who = $maybe<HTMLSelectElement>("[name=who]", f)?.value ?? (runsIt() ? "new" : "me");
   let approved: number | undefined;
   try {
     if (who === "new") {
@@ -84,7 +85,10 @@ async function add(f: HTMLFormElement, as?: "me"): Promise<void> {
   } catch (e) {
     const why = errText(e);
     button.disabled = false;
-    if (why === OF_AN_ACCOUNT) { choose(f, "me"); return add(f, "me"); }
+    if (why === OF_AN_ACCOUNT && runsIt()) {
+      choose(f, "me"); err.textContent = `${why}. Choose whose, then press Add.`; $("[name=who]", f).focus();
+      return;
+    }
     if (why === OF_A_NEW_TV && runsIt()) {          // a new TV gets a name first
       choose(f, "new"); err.textContent = `${why}. Give it a name, then press Add.`; $<HTMLInputElement>("[name=name]", f).select();
       return;
