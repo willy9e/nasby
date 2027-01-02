@@ -360,13 +360,82 @@ def check_details(conn, item_id: int) -> None:
         raise HTTPException(404, "not found")
 
 
-def moves_sql(conn) -> str:
-    """For the rows of "moves" that an account is told of, or may undo: " AND ..." that leaves out the moves of a file that's
-    marked sensitive, when the owner made the account hide them. For it that file isn't there, and so neither is what was done
-    with it. "" for every other account. A move's file is the one of its number, wherever that is by now, also in the Trash
+# ---------------------------------------------------------------- naming them
+# "Hide them everywhere" is about names too. A list of what went on (`listed`) leaves a marked file out, or doesn't say which it
+# is, for every account that hides them, also by its own choice. What's done with one (undo, put back) is refused only to an
+# account the owner made hide them: one that chose to has the file's page open when it marks or moves it.
+A_MARKED_ONE = "a sensitive photo or video"
+_MARKED = """SELECT id, path FROM items WHERE sensitive
+             UNION ALL SELECT item_id, item->>'path' FROM trash_kept WHERE (item->>'sensitive')::boolean
+             UNION ALL SELECT item_id, path FROM gone_files g WHERE sensitive AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = g.item_id)"""
+
+
+def _left_out(conn, listed: bool) -> bool:
+    return hiding() if listed else made_to_hide(conn)
+
+
+def places(conn) -> set[str]:
+    """Every place where a marked file is, or was before it was renamed, moved or went: what no line may name to an account that
+    hides them. Empty for one that doesn't."""
+    if not hiding():
+        return set()
+    cur = conn.cursor(row_factory=dict_row)
+    found = {r["path"] for r in cur.execute(f"""WITH marked AS ({_MARKED})
+        SELECT path FROM marked
+        UNION SELECT path FROM trash_kept WHERE (item->>'sensitive')::boolean
+        UNION SELECT unnest(ARRAY[from_path, to_path]) FROM moves WHERE item_id IN (SELECT id FROM marked)""")} - {None}
+    if found:       # a folder that was renamed or moved is one move, whatever was in it. The latest first, back from where things are
+        for m in cur.execute("SELECT from_path, to_path FROM moves WHERE item_id IS NULL ORDER BY id DESC").fetchall():
+            to = m["to_path"]
+            found |= {m["from_path"] + p[len(to):] for p in found if p == to or p.startswith(to + "/")}
+    return found
+
+
+def unnamed(text: str, marked: set[str]) -> str:
+    """`text` without the names of what's in `marked` (places): each is replaced where it stands as a whole."""
+    if not text or not marked:
+        return text
+    exts = {os.path.splitext(p)[1] for p in marked} - {""}
+    if not exts:
+        return text
+    starts = [0, *(m.end() for m in re.finditer(r"[ (\"'=:“]", text))]
+    out, done = [], 0
+    for m in re.finditer("(?:" + "|".join(map(re.escape, sorted(exts, key=len, reverse=True))) + r")(?![^\W_])", text):
+        at = next((s for s in starts if done <= s < m.start() and text[s:m.end()] in marked), None)
+        if at is not None:
+            out += [text[done:at], A_MARKED_ONE]
+            done = m.end()
+    return "".join(out) + text[done:]
+
+
+def lines(conn) -> list[int]:
+    """The numbers of the lines of the activity log that name a marked file, for an account that hides them."""
+    if not hiding():
+        return []
+    marked = {re.sub(r"[\x00-\x1f]", " ", p) for p in places(conn)}           # as a line has it (activity.log)
+    exts = {os.path.splitext(p)[1] for p in marked} - {""}
+    like = ["%" + e.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for e in exts]
+    rows = conn.cursor(row_factory=dict_row).execute(
+        """SELECT id, detail FROM activity WHERE detail LIKE ANY(%s::text[]) OR detail ~ '^Marked .+ as sensitive$' OR length(detail) >= 400""",
+        (like,)).fetchall()
+    # "Marked ... as sensitive" is about one whatever it's called now, also when it was renamed outside Nasby. And a line that
+    # was cut off can have lost the end of a name, by which it would be known
+    return [r["id"] for r in rows if re.match(r"Marked .+ as sensitive$", r["detail"]) or (marked and len(r["detail"]) >= 400)
+            or unnamed(r["detail"], marked) != r["detail"]]
+
+
+def ids_sql(conn, col: str) -> str:
+    """ " AND ..." that leaves out the rows about a marked file (`col` is its number), for an account the owner made hide them."""
+    return f" AND NOT EXISTS (SELECT 1 FROM ({_MARKED}) marked WHERE marked.id = {col})" if made_to_hide(conn) else ""
+
+
+def moves_sql(conn, listed: bool = False) -> str:
+    """For the rows of "moves" that an account is told of (`listed`), or may undo: " AND ..." that leaves out the moves of a file
+    that's marked sensitive. For an account the owner made hide them that file isn't there, and so neither is what was done
+    with it. A move's file is the one of its number, wherever that is by now, also in the Trash
     (what's known about it waits there with it: organize.keep) or gone for good (gone_files), and the one that lies at either
     of its two places. The move that put a file back from the Trash names no number: the one that had taken it there does."""
-    if not made_to_hide(conn):
+    if not _left_out(conn, listed):
         return ""
     return """ AND NOT EXISTS (SELECT 1 FROM (SELECT coalesce(moves.item_id, (SELECT p.item_id FROM moves p WHERE p.to_path = moves.from_path AND p.id < moves.id
                                                                               ORDER BY p.id DESC LIMIT 1)) AS id) f
@@ -376,10 +445,10 @@ def moves_sql(conn) -> str:
                                   OR EXISTS (SELECT 1 FROM gone_files g WHERE g.item_id = f.id AND g.sensitive AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = g.item_id)))"""
 
 
-def events_sql(conn) -> str:
+def events_sql(conn, listed: bool = False) -> str:
     """The same for the rows of "file_events" (What changed), which know a file by its place alone: not those of a place where a
     marked file is, or was before it was moved or went."""
-    if not made_to_hide(conn):
+    if not _left_out(conn, listed):
         return ""
     return """ AND path NOT IN (WITH marked AS (SELECT id, path FROM items WHERE sensitive
                                              UNION ALL SELECT item_id, item->>'path' FROM trash_kept WHERE (item->>'sensitive')::boolean
@@ -388,12 +457,13 @@ def events_sql(conn) -> str:
                              UNION ALL SELECT unnest(ARRAY[m.from_path, m.to_path]) FROM moves m WHERE m.item_id IN (SELECT id FROM marked))"""
 
 
-def in_trash(conn, only: str | None = None) -> set[str]:
-    """Where in the Trash the files lie that are marked sensitive, when the owner made this account hide them: to it they
+def in_trash(conn, only: str | None = None, listed: bool = False) -> set[str]:
+    """Where in the Trash the files lie that are marked sensitive, when the owner made this account hide them (`listed`: or it
+    chose to, for the Trash's page and "Empty Trash", which mustn't delete what it didn't show): to it they
     aren't in there, as they weren't where they came from. All of them, or `only` the one at this place if it's one. Empty for
     every other account. (What's known about a file waits in the Trash with it: organize.keep.) A folder that went in whole
     is one thing in there, and is listed and put back as that, as it's moved as one in Browse."""
-    if not made_to_hide(conn):
+    if not _left_out(conn, listed):
         return set()
     return {r["path"] for r in conn.execute("""SELECT path FROM trash_kept WHERE starts_with(path, '_to_delete/') AND (item->>'sensitive')::boolean
                                                AND (%s::text IS NULL OR path = %s)""", (only, only))}

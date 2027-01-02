@@ -381,7 +381,7 @@ def list_automations():
                             FROM automations a ORDER BY a.id""").fetchall()
         for a in rows:
             a["recent"] = c.execute("""SELECT r.at, r.said, i.id, i.name FROM automation_runs r JOIN items i ON i.id = r.item_id
-                                       WHERE r.automation_id = %s AND r.matched ORDER BY r.at DESC LIMIT 5""", (a["id"],)).fetchall()
+                                       WHERE r.automation_id = %s AND r.matched""" + sensitive.sql("i.") + " ORDER BY r.at DESC LIMIT 5", (a["id"],)).fetchall()
             if not accounts.is_owner():
                 a["recent"] = [{**r, "said": (r["said"] or "").replace(LOCKED, UNUSABLE)} for r in a["recent"]]
         # An Admin isn't told of a locked folder: without the whole automation that names one. With the folder left empty it

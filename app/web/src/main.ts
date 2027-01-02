@@ -81,7 +81,7 @@ window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; clo
   applyUi();      // density, text size, date style… (prefs.ts)
   await loadAddons(S.cfg.addons);
   loadSaved(); refreshPending(); renderSideFoot().then(refreshTasks);   // the version is in the sidebar's footer
-  if (S.cfg.setup_done === false && !location.hash.startsWith("#/setup")) location.hash = "#/setup"; else render();
+  if (S.cfg.setup_done === false && router.isOwner() && !location.hash.startsWith("#/setup")) location.hash = "#/setup"; else render();
   hearTaps(); void askOnce();   // notifications in this browser (push.ts)
   const seen = (f: () => unknown) => () => { if (!document.hidden) f(); };      // a tab in the background asks nothing
   setInterval(seen(refreshPending), 60000);

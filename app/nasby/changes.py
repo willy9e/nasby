@@ -137,7 +137,7 @@ def get_changes(request: Request, days: int = Query(7, ge=1, le=KEEP_DAYS), kind
     with db.connect() as c:
         es, eargs = locked.view_sql(c, request, "path")
         ms, margs = locked.view_sql(c, request, "from_path", "to_path")
-        es, ms = es + sensitive.events_sql(c), ms + sensitive.moves_sql(c)         # nor a picture that this account is made to hide
+        es, ms = es + sensitive.events_sql(c, listed=True), ms + sensitive.moves_sql(c, listed=True)         # nor a picture that this account hides
         rows = c.execute(f"""SELECT at, kind, path, NULL::text AS to_path, size FROM file_events WHERE at >= %s{es}
                              UNION ALL
                              SELECT moved_at AS at, CASE WHEN to_path LIKE '\\_to\\_delete/%%' THEN 'deleted' ELSE 'moved' END,

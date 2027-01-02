@@ -61,15 +61,18 @@ def _view_filter(f):
 
 def _seen(c):
     """SQL and parameters that keep a list of suggestions (s, with their files i) to those this account may see:
-    where the file was when it was suggested, where it would go, and where it is now."""
-    return accounts.view_sql(c, "s.from_path", "s.to_path", "i.path")
+    where the file was when it was suggested, where it would go, and where it is now. Nor, for an account the owner made
+    hide them, what's about a sensitive picture. One that hides them by its own choice files those too, without a picture."""
+    sql, params = accounts.view_sql(c, "s.from_path", "s.to_path", "i.path")
+    return sql + sensitive.ids_sql(c, "i.id"), params
 
 
 def _number(c, sid):
     """The number of a suggestion, or 0, which none ever has, when this account may not see it: whatever is
     asked of it then gets the answer it would get if there were no such suggestion."""
     s = c.execute("SELECT s.from_path, s.to_path, i.path AS now FROM suggestions s JOIN items i ON i.id = s.item_id WHERE s.id=%s", (sid,)).fetchone()
-    if not s or not accounts.in_view(c, s["from_path"], s["to_path"], s["now"]):
+    if not s or not accounts.in_view(c, s["from_path"], s["to_path"], s["now"]) or (
+            sensitive.made_to_hide(c) and c.execute("SELECT 1 FROM suggestions s JOIN items i ON i.id = s.item_id WHERE s.id = %s AND i.sensitive", (sid,)).fetchone()):
         return 0
     accounts.need("organize", s["from_path"], s["to_path"], s["now"])
     return sid
@@ -523,7 +526,7 @@ def _history_where(c, request, status, q):
         where.append("(s.from_path ILIKE %s OR s.to_path ILIKE %s)")
         params += [like, like]
     sc, sp = locked.view_sql(c, request, "s.from_path", "s.to_path")
-    return " AND ".join(where) + sc, [*params, *sp]
+    return " AND ".join(where) + sc + sensitive.ids_sql(c, "s.item_id"), [*params, *sp]
 
 
 @router.get("/api/suggestions/history")
@@ -541,6 +544,7 @@ def suggestion_history(request: Request, status: str = "", q: str = Query("", ma
                 WHERE {where} ORDER BY s.decided_at DESC NULLS LAST, s.id DESC LIMIT %s OFFSET %s""",
             (*params, limit, offset)).fetchall()
         sc, sp = locked.view_sql(c, request, "from_path", "to_path")
+        sc += sensitive.ids_sql(c, "suggestions.item_id")
         counts = {r["status"]: r["n"] for r in c.execute(
             f"SELECT status, count(*) AS n FROM suggestions WHERE status <> 'pending'{sc} GROUP BY status", sp)}
         total = c.execute(f"SELECT count(*) AS n FROM suggestions s WHERE {where}", params).fetchone()["n"]
@@ -625,7 +629,7 @@ def moves(request: Request, limit: int = Query(300, ge=1, le=2000), days: int = 
     of the list, and every move before it was out of reach. What was deleted and put back from the Trash since is undone."""
     with conn() as c:
         sc, sp = locked.view_sql(c, request, "from_path", "to_path")
-        sc += sensitive.moves_sql(c)            # nor what was done with a picture that this account is made to hide
+        sc += sensitive.moves_sql(c, listed=True)            # nor what was done with a picture that this account hides
         since, older, op = "moved_at > now() - make_interval(days => %s)", "", []
         if before is not None:
             at = c.execute("SELECT moved_at FROM moves WHERE id = %s", (before,)).fetchone()

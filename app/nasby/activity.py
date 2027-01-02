@@ -13,6 +13,7 @@ router = APIRouter()
 KINDS = ("signin", "signin_failed", "signout", "security", "download", "edit", "move", "delete", "settings", "system")
 KEEP_DAYS = 365
 IN_LOCKED = "Something in a locked folder (open the folder to see what)"
+IN_SENSITIVE = "Something about a sensitive photo or video, which your account hides"
 _recent: dict[tuple, float] = {}                       # (kind, detail, ip, who) -> time, so a song played twice isn't two rows
 
 
@@ -64,7 +65,7 @@ def log(kind, detail="", request=None, conn=None, dedupe=0, who=None):
 @router.get("/api/activity")
 def list_activity(request: Request, kind: str = Query("", max_length=40), q: str = Query("", max_length=200),
                   limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=1_000_000)):
-    from . import accounts, locked
+    from . import accounts, locked, sensitive
     where: list[str] = ["true"]
     params: list[Any] = []
     if kind:
@@ -79,6 +80,8 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
         # Much of this is about files, by name, also those in a folder that's locked by now. While that's closed the lines
         # stay, as this is where one looks after a break-in, but not what they say, nor can it be found out by a search.
         shut = ["% " + locked._like(f) for f in locked.closed(c, request)]
+        # Nor the name of a sensitive photo to an account that hides those: its line stays, without it
+        marked = sensitive.lines(c)
         if not accounts.is_owner():
             # An Admin isn't told that there are any: without the lines about them, by whatever name one had
             names = [r"(?<!\w)" + re.escape(f) + r"(?!\w)" for f in locked.folders(c)]
@@ -89,9 +92,9 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             # nor whether the owner has an account at the other service one can sign in with (oidc.py), also not by what a new password ended
             w += " AND NOT (who = '' AND detail ~ '^(Connected|Disconnected) .* (for|from) signing in$')"
         said = "detail" if accounts.is_owner() else "CASE WHEN who = '' THEN regexp_replace(detail, '[,;] [^,;]+ disconnected$', '') ELSE detail END"
-        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s ELSE " + said + " END AS detail, ip, agent, who FROM activity) AS lines"
+        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s WHEN id = ANY(%s::bigint[]) THEN %s ELSE " + said + " END AS detail, ip, agent, who FROM activity) AS lines"
         rows = c.execute(f"SELECT * FROM {lines} WHERE {w} ORDER BY at DESC, id DESC LIMIT %s OFFSET %s",
-                         (shut, IN_LOCKED, *params, limit, offset)).fetchall()
-        total = c.execute(f"SELECT count(*) AS n FROM {lines} WHERE {w}", (shut, IN_LOCKED, *params)).fetchone()["n"]
+                         (shut, IN_LOCKED, marked, IN_SENSITIVE, *params, limit, offset)).fetchall()
+        total = c.execute(f"SELECT count(*) AS n FROM {lines} WHERE {w}", (shut, IN_LOCKED, marked, IN_SENSITIVE, *params)).fetchone()["n"]
         fails = c.execute("SELECT count(*) AS n FROM activity WHERE kind='signin_failed' AND at > now() - interval '7 days'").fetchone()["n"]
     return {"rows": rows, "total": total, "failed_7d": fails}

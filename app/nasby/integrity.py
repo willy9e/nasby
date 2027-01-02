@@ -21,7 +21,7 @@ from typing import Any, NamedTuple
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import activity, config, db, extract
+from . import activity, config, db, extract, sensitive
 
 log = logging.getLogger("nasby.integrity")
 router = APIRouter()
@@ -380,9 +380,12 @@ def status():
                               FROM integrity_issues g WHERE g.resolved IS NULL
                                 AND (g.item_id IS NOT NULL OR g.path = '' OR EXISTS (SELECT 1 FROM items i WHERE starts_with(i.path, g.path || '/')))
                               ORDER BY g.found_at DESC LIMIT 500""", (UNREAD,)).fetchall()
+        marked = sensitive.places(c)            # a damaged one is still told of, without its name to an account that hides it
         for g in issues:
             if g["drive"]:
                 g["path"] = f"Everything on {_named(g['path'])}"
+            elif g["path"] in marked:
+                g["path"] = sensitive.A_MARKED_ONE.capitalize()
         last = db.get_state(c, "integrity_last")
         fixed = c.execute("SELECT count(*) AS n FROM integrity_issues WHERE resolved IS NOT NULL").fetchone()["n"]
     return {"on": config.INTEGRITY_DAYS > 0, "days": config.INTEGRITY_DAYS, "files": s["files"], "checked": s["checked"],

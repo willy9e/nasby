@@ -623,7 +623,7 @@ def _size(n):
 def weekly_text(conn):
     """The week in Nasby, as plain text: new files, what got filed, what's waiting, coming up,
     backups and drives."""
-    from . import backups, expiry, offsite, offsite_files
+    from . import backups, expiry, offsite, offsite_files, sensitive
     L = []
     new = conn.execute("SELECT count(*) AS n, coalesce(sum(size), 0) AS b FROM items WHERE added_at > now() - interval '7 days'").fetchone()
     tops = conn.execute("""SELECT split_part(path, '/', 1) AS f, count(*) AS n FROM items WHERE added_at > now() - interval '7 days'
@@ -636,7 +636,8 @@ def weekly_text(conn):
     soon = [x for x in expiry.upcoming(conn, days=14, past=0)]
     if soon:
         L += ["", "Coming up in the next two weeks:"]
-        L += [f"  {x['expires']:%a %b %-d}  {x['label']}: {x['title'] or x['name']}" + (f" (${float(x['amount']):,.2f})" if x.get("amount") else "") for x in soon[:10]]
+        marked = sensitive.places(conn)             # coming up all the same, without the name for whoever hides such photos
+        L += [f"  {x['expires']:%a %b %-d}  {x['label']}: {sensitive.A_MARKED_ONE if x.get('path') in marked else x['title'] or x['name']}" + (f" (${float(x['amount']):,.2f})" if x.get("amount") else "") for x in soon[:10]]
         if len(soon) > 10:
             L.append(f"  …and {len(soon) - 10} more")
     L.append("")
