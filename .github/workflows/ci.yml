@@ -123,6 +123,8 @@ jobs:
         run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/label_check.py:/label_check.py:ro" nasby:ci python /label_check.py
       - name: The image unpacks a RAR with a password, and nothing outside the folder it's for
         run: docker run --rm -e DATABASE_URL=postgresql://x -v "$PWD/tests/rar_check.py:/rar_check.py:ro" nasby:ci python /rar_check.py
+      - name: The image knows which country an address is in, from its own list
+        run: docker run --rm -e DATABASE_URL=postgresql://x nasby:ci python -c "from nasby import countries as c; assert (c.find('8.8.8.8'), c.find('2001:4860:4860::8888'), c.find('192.168.1.4')) == ('US', 'US', '-'), 'no list of countries in the image'"
       - name: The image can convert video on a graphics chip, and starts on a NAS without one
         run: |
           docker run --rm nasby:ci sh -c 'ls -l /usr/lib/*/dri/ && test -e /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so && test -e /usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so'

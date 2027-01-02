@@ -7,6 +7,7 @@ and its address never leaves through a Referer header (Referrer-Policy: same-ori
 import html
 import os
 import posixpath
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
@@ -14,7 +15,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import accounts, activity, config, db, delivery, files, locked, organize, public, scanner, sensitive, thumbs
+from . import accounts, activity, config, db, delivery, files, locked, organize, public, scanner, sensitive, thumbs, visits
 
 router = APIRouter()
 MAX_DAYS = 365
@@ -89,8 +90,8 @@ def make(request: Request, body: dict = Body(...)):
                 raise HTTPException(400, f"A link lasts 1 to {MAX_DAYS} days")
         exp = datetime.now(timezone.utc) + timedelta(days=days) if days else None
         token = secrets.token_urlsafe(32)
-        r = c.execute("""INSERT INTO shares (token, path, is_dir, note, download, expires_at, created_by)
-                         VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id, path, is_dir, expires_at""",
+        r = c.execute("""INSERT INTO shares (token, path, is_dir, note, download, expires_at, created_by, downloads)
+                         VALUES (%s, %s, %s, %s, %s, %s, %s, 0) RETURNING id, path, is_dir, expires_at""",
                       (token, path, is_dir, str(body.get("note") or "")[:200], body.get("download", True) is not False,
                        exp, accounts.current()["name"])).fetchone()
     activity.log("security", f"Shared {path}" + (f" for {days} day{'s' if days != 1 else ''}" if days else " with no end date"), request)
@@ -105,7 +106,9 @@ def list_shares(request: Request, path: str = Query("", max_length=4000)):
         # Turned off is one that was before its end: with an account go all its links, also those that had ended by themselves
         rows = c.execute("""SELECT id, token, path, is_dir, note, download, created_at, created_by, expires_at,
                                    CASE WHEN expires_at IS NULL OR revoked_at < expires_at THEN revoked_at END AS revoked_at, views, last_used,
-                                   (revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS live
+                                   (revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS live, downloads, visitors,
+                                   (SELECT coalesce(sum(opens), 0)::int FROM share_days d WHERE d.share_id = shares.id AND day > current_date - 30) AS opens30,
+                                   (SELECT coalesce(sum(d.downloads), 0)::int FROM share_days d WHERE d.share_id = shares.id AND day > current_date - 30) AS downloads30
                             FROM shares WHERE (%s OR created_by = %s) AND (%s = '' OR path = %s)
                             ORDER BY live DESC, created_at DESC LIMIT 500""",
                          (accounts.runs_it(u), u["name"], path, path)).fetchall()
@@ -129,6 +132,19 @@ def end(sid: int, request: Request):
     if r:
         activity.log("security", f"Turned off a share link to {r['path']}", request)
     return {"ok": True}
+
+
+@router.get("/api/shares/{sid}/stats")
+def stats(sid: int, request: Request):
+    """Who used a link (schemas.ShareStats): for whoever the list of links shows it to, and nobody else."""
+    u = accounts.current()
+    with db.connect() as c:
+        rows = c.execute("SELECT id, path, is_dir, created_by, last_used FROM shares WHERE id = %s AND (%s OR created_by = %s)",
+                         (sid, accounts.runs_it(u), u["name"])).fetchall()
+        rows = locked.named(c, request, rows)
+        if not rows:
+            raise HTTPException(404, "no such link")
+        return visits.stats(c, request, rows[0], _hide(c, rows[0]))
 
 
 # ---------------------------------------------------------------- what someone with the link sees
@@ -213,7 +229,6 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
         s = _live(c, token)
         if not s:
             return _page("Link ended", GONE, 404)
-        c.execute("UPDATE shares SET views = views + 1, last_used = now() WHERE id = %s", (s["id"],))
         t, hide = quote(token), _hide(c, s)
         if not s["is_dir"] or i is not None:
             if s["is_dir"]:
@@ -227,6 +242,7 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
             note = f'<div class="sub">{html.escape(s["note"])}</div>' if s["note"] else ""
             body = f"""<h1>{html.escape(row['name'])}</h1>{note}<div class="sub">{_size(row['size'] or 0)}</div>
               <div class="card">{_media(t, row, s)}<div class="bar">{back}{dl}<span class="muted">{_ends(s)}</span></div></div>"""
+            visits.seen(c, s, request)                      # (once it's known that there's something to show)
             return _page(row["name"], body)
         folder = _sub(s, p)
         pre = folder + "/"
@@ -243,6 +259,7 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
         total = len(files)
         if page > 1 or total == LIST_MAX:
             total = c.execute(f"SELECT count(*) AS n {here}", (like, start)).fetchone()["n"]
+        visits.seen(c, s, request)
     rel = folder[len(s["path"]):].strip("/")
     crumbs = [f'<a href="/s/{t}">{html.escape(posixpath.basename(s["path"]))}</a>']
     acc = ""
@@ -277,7 +294,7 @@ def _ends(s):
 
 
 @router.get("/s/{token}/f/{item_id:int}")         # (:int, see api.FILE_PATH)
-def share_file(token: str, item_id: int, download: bool = False):
+def share_file(token: str, item_id: int, request: Request, download: bool = False):
     with db.connect() as c:
         s = _live(c, token)
         if not s:
@@ -290,6 +307,12 @@ def share_file(token: str, item_id: int, download: bool = False):
     full = os.path.realpath(os.path.join(root, row["path"]))
     if not full.startswith(root + os.sep) or not os.path.isfile(full):
         raise HTTPException(404)
+    # One download, however many pieces it's fetched in: the piece that begins the file is it. Not the first bytes alone,
+    # which a phone asks for to see what's coming
+    part = re.fullmatch(r"bytes=0-(\d*)", (request.headers.get("range") or "bytes=0-").replace(" ", ""))
+    if download and part and (not part[1] or int(part[1]) >= 1024):
+        with db.connect() as c:
+            visits.seen(c, s, request, "download", row["id"])
     return FileResponse(full, filename=row["name"], content_disposition_type="attachment" if download else delivery.shown(row["name"]),
                         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"})
 

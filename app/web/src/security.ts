@@ -1,9 +1,10 @@
+import type { ShareCount, ShareStats } from "./api-types";
 import type { SettingKey } from "./settings-types";
 import type { ActivityState, OffsiteState, PasskeyState, ResetSetup, SecurityState, ShareTarget } from "./state";
-import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Share, ShareAddress, ShareCheck } from "./types";
+import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Share, SettingsState, ShareAddress, ShareCheck } from "./types";
 import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
-import { $, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, need, noAnswer, toast } from "./dom";
+import { $, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, fmtTime, guard, icon, need, noAnswer, toast } from "./dom";
 import { go, isOwner, parseHash, renderNav, runsIt } from "./router";
 import { mailSteps } from "./mail-guide";
 import { followOffsite } from "./offfiles";
@@ -166,16 +167,128 @@ export function resetHTML() {
 /** Password reset by email, as it stands now. The address and the code have gone to the NAS; what's typed for sending email stays until it's saved. */
 export async function rsReload() { S.rs = await api<ResetSetup>("/api/reset/setup"); settle("#rsEmail, #rsCode"); drawPart("reset", resetHTML); }
 
+/** The links whose details are open, and what the NAS said of each: its numbers, or why they didn't come. Kept here, so a list that's drawn again stays as it was */
+const openLinks = new Set<number>(), linkStats = new Map<number, ShareStats | string>();
+
+const counted = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+
+const regions = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
+const country = (code: string) => { try { return regions?.of(code) || code; } catch { return code; } };
+/** Where somebody was: "-" is the person's own network, and an empty code a place nothing is known of */
+const placeName = (code: string, city: string) => code === "-" ? "Your own network" : !code ? "Not known" : city ? `${city}, ${country(code)}` : country(code);
+
+function daysHTML(days: ShareStats["days"], sent: number) {
+  const most = days.reduce<ShareStats["days"][number] | undefined>((a, d) => d.opens + d.downloads > (a ? a.opens + a.downloads : 0) ? d : a, undefined);
+  const max = most ? most.opens + most.downloads : 1;
+  const bar = (n: number, cls: string) => n > 0 ? `<i class="${cls}" style="height:${(n / max * 100).toFixed(1)}%"></i>` : "";
+  return `<div><div class="lkleg"><span>Last 14 days</span><span><b class="sw o"></b>Opens</span><span><b class="sw d"></b>Downloads</span><span class="lksent">${fmtBytes(sent)} sent</span></div>
+    <div class="lkbars" role="img" aria-label="${esc(most ? `Opens and downloads per day, most on ${fmtDate(most.day)}` : "No opens or downloads in the last 14 days")}">${days.map(d => `<div>${bar(d.opens, "o")}${bar(d.downloads, "d")}</div>`).join("")}</div>
+    <div class="lkends"><span>${esc(fmtDate(days[0]?.day))}</span><span>${esc(fmtDate(days[days.length - 1]?.day))}</span></div></div>`;
+}
+
+function listHTML(title: string, rows: ShareCount[], name: (r: ShareCount) => string) {
+  return rows.length ? `<div><div class="lkt">${title}</div>${rows.map(r => { const n = esc(name(r)); return `<div class="lkr"><span title="${n}">${n}</span><span class="muted">${r.n.toLocaleString()}</span></div>`; }).join("")}</div>` : "";
+}
+
+/** "Last opened today at 09:12 from Germany. 6 previews made by chat apps aren't counted." */
+function lastSays({ last, previews }: ShareStats) {
+  const said: string[] = [];
+  if (last) {
+    const at = new Date(last.at), yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    const day = at.toDateString() === new Date().toDateString() ? "today" : at.toDateString() === yesterday.toDateString() ? "yesterday" : `on ${fmtDate(at)}`;
+    const from = last.code === "-" ? "your own network" : last.code ? placeName(last.code, last.name) : "";
+    said.push(`Last opened ${day} at ${fmtTime(at)}${from ? ` from ${from}` : ""}.`);
+  }
+  if (previews) said.push(previews === 1 ? "1 preview made by a chat app isn't counted." : `${previews.toLocaleString()} previews made by chat apps aren't counted.`);
+  return said.join(" ");
+}
+
+function statsHTML(x: Share) {
+  const s = linkStats.get(x.id);
+  if (s === undefined) return `<div class="small muted">Loading…</div>`;
+  if (typeof s === "string") return `<div class="row wrap"><span class="small err">Couldn't load this link's numbers. ${esc(s)}</span><button class="sm" data-act="linkRetry" data-id="${x.id}">Retry</button></div>`;
+  const days = s.days ?? [];
+  if (!s.last && !x.views && !x.downloads && !days.some(d => d.opens || d.downloads)) return `<div class="small muted">Nobody has opened it yet.</div>`;
+  const other = (r: ShareCount) => r.rest ? "Others" : r.name;
+  const lists = listHTML("Where", s.where ?? [], r => r.rest ? "Elsewhere" : placeName(r.code ?? "", r.name)) + listHTML("Came from", s.came ?? [], other)
+    + listHTML("Opened on", s.device ?? [], other) + listHTML("Most downloaded", s.files ?? [], other);
+  const says = lastSays(s);
+  return daysHTML(days, s.sent) + (lists ? `<div class="lkcols">${lists}</div>` : "") + (says ? `<div class="lksays">${esc(says)}</div>` : "");
+}
+
+function drawStats(id: number) {
+  const box = $maybe(`#lkd-${id}`), x = S.links.find(l => l.id === id);
+  if (box && x) box.innerHTML = statsHTML(x);
+}
+
+async function loadStats(id: number) {
+  try { linkStats.set(id, await api<ShareStats>(`/api/shares/${id}/stats`)); }
+  catch (e) { linkStats.set(id, errText(e)); }
+  drawStats(id);
+}
+
+/** The list has just been asked for anew: so are the numbers of the rows that are open */
+export const freshLinkStats = () => { for (const id of openLinks) void loadStats(id); };
+
+/** The line under a link's name */
+function linkLine(x: Share) {
+  const till = x.live ? (x.expires_at ? `until ${fmtDate(x.expires_at)}` : "no end date") : x.revoked_at ? `turned off ${fmtDate(x.revoked_at)}` : `ended ${fmtDate(x.expires_at)}`;
+  // downloads is null for a link made before they and visitors were counted: it says what it always said, until one is
+  const used = x.visitors === undefined || x.downloads == null ? [`opened ${x.views} time${x.views === 1 ? "" : "s"}`]
+    : [counted(x.views, "open"), x.downloads ? counted(x.downloads, "download") : x.downloads === 0 && x.download ? "never downloaded" : "", counted(x.visitors, "visitor")];
+  return [till, ...used, x.download ? "" : "view only", x.created_by ? `by ${esc(x.created_by)}` : ""].filter(Boolean).join(" · ");
+}
+
+const ONLINE_SENDS = "This sends the internet address of everyone who opens a link to ipwho.is, a lookup service outside your network. Nothing else is sent: no file names, no link, nothing about you.";
+
+/** What's set for all links: only for whoever may change settings */
+function linkSetHTML() {
+  if (!shAddr?.can_set) return "";
+  const online = V("share_place") === "online", keep = Number(V("share_visit_days")) || 90;
+  const days = [...new Set([30, 90, 180, 365, keep])].sort((a, b) => a - b);
+  const place = (v: string, label: string) => { const on = online === (v === "online"); return `<button class="${on ? "on" : ""}" aria-pressed="${on}" data-act="linkPlace" data-v="${v}">${label}</button>`; };
+  return `<div class="lkset"><div class="lkopt"><div><b>Where visitors are</b><div class="small muted">${online ? "The city, from ipwho.is, a lookup service on the internet." : "The country, from a list inside Nasby. Nothing leaves your network."}</div></div>
+      <div class="seg" role="group" aria-label="Where visitors are">${place("list", "Country")}${place("online", "City, looked up online")}</div></div>
+    ${online ? `<div class="warn-note small">${ONLINE_SENDS} Switch back to Country and it stops at once.</div>` : ""}
+    <div class="lkopt lkkeep"><div><b>Keep visitor details</b><div class="small muted">Addresses are stored shortened. The totals stay after the details are gone.</div></div>
+      <select data-act="linkKeep" aria-label="Keep visitor details">${days.map(d => `<option value="${d}" ${d === keep ? "selected" : ""}>${d} days</option>`).join("")}</select></div></div>`;
+}
+
 export function linksHTML(list: Share[], compact: boolean) {
   const live = list.filter(x => x.live), old = list.filter(x => !x.live);
-  const row = (x: Share) => `<div class="it"><div class="tn">${icon(x.is_dir ? "folder" : "link")}</div><div class="grow"><div class="name">${esc(x.path.split("/").pop())}${x.note ? ` <span class="muted small">· ${esc(x.note)}</span>` : ""}</div>
-    <div class="path">${x.live ? (x.expires_at ? `until ${fmtDate(x.expires_at)}` : "no end date") : x.revoked_at ? `turned off ${fmtDate(x.revoked_at)}` : `ended ${fmtDate(x.expires_at)}`}
-      · opened ${x.views} time${x.views === 1 ? "" : "s"}${x.download ? "" : " · view only"}${x.created_by ? ` · by ${esc(x.created_by)}` : ""}${compact ? "" : ` · <code>${esc(x.path)}</code>`}</div>${x.stopped ? `<div class="err small">${esc(x.stopped)}</div>` : ""}</div>
-    ${x.url ? `<button class="sm" data-act="copyText" data-v="${esc(x.url)}">Copy link</button>` : ""}${x.live ? `<button class="sm" data-act="linkEnd" data-id="${x.id}">Turn off</button>` : ""}</div>`;
+  // A row from a NAS that counts only opens has no details to open
+  const row = (x: Share) => {
+    const has = x.visitors !== undefined, open = has && openLinks.has(x.id);
+    const name = `${icon(x.is_dir ? "folder" : "link")}<span class="grow"><span class="lkname">${esc(x.path.split("/").pop())}${x.note ? ` <span class="muted small">· ${esc(x.note)}</span>` : ""}</span>
+      <span class="lkline">${linkLine(x)}${compact ? "" : ` · <code>${esc(x.path)}</code>`}</span>${x.stopped ? `<span class="lkline err">${esc(x.stopped)}</span>` : ""}</span>`;
+    return `<div class="lk"><div class="lkrow">${has ? `<button class="lkhead" data-act="linkOpen" data-id="${x.id}" aria-expanded="${open}" aria-controls="lkd-${x.id}">${name}</button>` : `<div class="lkhead">${name}</div>`}
+      ${x.url ? `<button class="sm" data-act="copyText" data-v="${esc(x.url)}">Copy link</button>` : ""}${x.live ? `<button class="sm" data-act="linkEnd" data-id="${x.id}">Turn off</button>` : ""}</div>
+      ${has ? `<div class="lkd" id="lkd-${x.id}"${open ? "" : " hidden"}>${open ? statsHTML(x) : ""}</div>` : ""}</div>`;
+  };
+  const sum = (k: "opens30" | "downloads30") => list.reduce((n, x) => n + (x[k] ?? 0), 0);
+  const total = !compact && list.some(x => x.opens30 !== undefined) ? `<p class="small muted">${live.length.toLocaleString()} on · ${counted(sum("opens30"), "open")} and ${counted(sum("downloads30"), "download")} in the last 30 days</p>` : "";
+  const shown = old.slice(0, 50);
+  const ended = old.length && !compact ? `<details class="lkold"${shown.some(x => openLinks.has(x.id)) ? " open" : ""}><summary class="small muted">${old.length} ended</summary>${shown.map(row).join("")}</details>` : "";
+  const inside = (live.length || compact ? "" : `<div class="lknone muted small">No links yet.</div>`) + live.map(row).join("") + ended + (compact ? "" : linkSetHTML());
   return `<div id="linkbox">${compact ? "" : `<p class="small muted">Links that open one file or folder without signing in. Make one from a file's details (Share a link…) or from a folder in Browse. Anyone with the link can see what it points to until it ends.</p>`}
-    ${live.length ? `<div class="list">${live.map(row).join("")}</div>` : `<div class="muted small">${compact ? "" : "No links yet."}</div>`}
-    ${old.length && !compact ? `<details style="margin-top:10px"><summary class="small muted">${old.length} ended</summary><div class="list">${old.slice(0, 50).map(row).join("")}</div></details>` : ""}</div>`;
+    ${total}${inside ? `<div class="lkbox">${inside}</div>` : ""}</div>`;
 }
+
+/** The list and what's set under it, drawn again. The ended ones stay open if they were */
+function drawLinks() {
+  const box = $maybe("#linkbox"); if (!box) return;
+  const was = !!$maybe<HTMLDetailsElement>(".lkold", box)?.open;
+  box.outerHTML = linksHTML(S.links, false);
+  const now = $maybe<HTMLDetailsElement>("#linkbox .lkold"); if (now && was) now.open = true;
+}
+
+/** Saves one of the two settings under the list, at once. Not through saveSettings, which takes whatever else is typed on the page for saved */
+async function saveLinkSetting(body: { share_place: "list" | "online" } | { share_visit_days: number }) {
+  try { S.st = await api<SettingsState>("/api/settings", { method: "PUT", body }); toast("Saved"); }
+  finally { drawLinks(); }                          // also when refused: the choice goes back to what's saved
+}
+
+export const keepVisits = (days: string) => guard(() => saveLinkSetting({ share_visit_days: Number(days) }));
 
 /** Who can open a link, and for one that few can, what to do about it */
 export function reachHTML(reach: Reach, canSet: boolean) {
@@ -368,7 +481,21 @@ export const actions = {
     drawPart("links", WZ.links);
   }),
   linkEnd: el => guard(async () => { if (!confirm("Turn off this link? It stops working right away.")) return;
-    await api(`/api/shares/${el.dataset.id}/end`, { method: "POST" }); S.links = await api<Share[]>("/api/shares"); const b = $maybe("#linkbox"); if (b) b.outerHTML = linksHTML(S.links, false); toast("Link turned off"); }),
+    await api(`/api/shares/${el.dataset.id}/end`, { method: "POST" }); S.links = await api<Share[]>("/api/shares"); drawLinks(); toast("Link turned off"); }),
+  linkOpen: el => {
+    const id = Number(el.dataset.id), box = $maybe(`#lkd-${id}`); if (!box) return;
+    const open = !openLinks.has(id);
+    if (open) openLinks.add(id); else openLinks.delete(id);
+    el.setAttribute("aria-expanded", String(open)); box.hidden = !open;
+    if (open) { drawStats(id); void loadStats(id); }
+  },
+  linkRetry: el => { const id = Number(el.dataset.id); linkStats.delete(id); drawStats(id); void loadStats(id); },
+  linkPlace: el => guard(async () => {
+    const to = el.dataset.v === "online" ? "online" : "list";
+    if ((V("share_place") === "online") === (to === "online")) return;
+    if (to === "online" && !confirm(ONLINE_SENDS)) return;
+    await saveLinkSetting({ share_place: to });
+  }),
   pkAdd: () => guard(async () => {
     if (!window.PublicKeyCredential) throw new Error("This browser can't make passkeys");
     const pw = await askPassword("Add a passkey"); if (!pw) return;

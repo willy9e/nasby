@@ -715,6 +715,13 @@ five wrong passwords from anyone lock out everyone who comes in that way.
   see that file or folder (nothing beside it) until it ends (1 day to a year) or you turn it off. The Share box says
   before the link is made who can open it: anyone with the link, or only people on your Tailscale or home network.
   "View only" hides the download button, though people can still save what they can see.
+  Each link says how often it was opened and downloaded from and by how many visitors, and opens to show the last
+  14 days, where the visitors were, where they came from and what they opened it on. The country comes from a list
+  inside Nasby; Settings → Sharing can have the city looked up at ipwho.is instead, which is told each visitor's
+  internet address and warns you of that first. These numbers keep the front part of an address only, and what's
+  known of each visit goes after 90 days (your choice); the totals stay. The Activity log notes the whole address
+  when a file is opened through a link, as it does for sign-ins. Behind a reverse proxy of your own, name it in
+  `NASBY_TRUSTED_PROXIES` (`.env`): without that Nasby sees the proxy's address, and says a visitor's place isn't known.
 - **Sign-in alerts**: the owner is told when someone signs in from a browser Nasby hasn't seen, or after
   several wrong passwords. Every other account is told the same about its own sign-ins and passwords.
 
