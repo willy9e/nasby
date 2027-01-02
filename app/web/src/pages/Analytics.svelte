@@ -7,7 +7,7 @@
   import { keyed } from "../keyed";
   import { askAgain } from "../poll";
   import { hiddenPart } from "../prefs";
-  import { hideTip, tipped } from "../ui/charts/chart";
+  import { hideTip, tipped, type BarRow } from "../ui/charts/chart";
   import Columns from "../ui/charts/Columns.svelte";
   import HBars from "../ui/charts/HBars.svelte";
   import LineChart from "../ui/charts/LineChart.svelte";
@@ -40,7 +40,41 @@
   }
 
   const measure = () => guard(async () => { await measureAgain(); await again(); });
+
+  // One card for what takes the space and one for how it came to be so: each shows one chart, chosen above it. A chart that's hidden
+  // or has nothing isn't offered, and a choice that went away gives way to the first
+  type Bars = { k: string; pick: string; title: string; sub: string; cols: string[]; rows: BarRow[] };
+  const space = $derived(([
+    { k: "types", pick: "Type", title: "By file type", sub: "Space used by each kind of file Nasby has indexed", cols: ["Type", "Size"], rows: charts.kinds },
+    { k: "folders", pick: "Folder", title: "Biggest folders", sub: charts.wholeNas ? "Across the whole NAS" : "In your Nasby folder", cols: ["Folder", "Size"], rows: charts.folders },
+    { k: "exts", pick: "Extension", title: "By file extension", sub: "Top 15 by size", cols: ["Extension", "Size"], rows: charts.exts },
+    { k: "cameras", pick: "Camera", title: "Cameras", sub: "Photos with camera details, by camera", cols: ["Camera", "Photos"], rows: charts.cameras },
+  ] satisfies Bars[]).filter(c => !hidden(c.k) && c.rows.length));
+  let spaceAsked = $state("");
+  const by = $derived(space.find(c => c.k === spaceAsked) ?? space[0]);
+  // The line first once there is one: until then the years say more than "check back tomorrow"
+  const times = $derived([
+    ...(!hidden("history") ? [{ k: "history", pick: "Used" }] : []),
+    ...(charts.years.length && !hidden("age") ? [{ k: "age", pick: "Age" }] : []),
+  ]);
+  let timeAsked = $state("");
+  const time = $derived((times.find(c => c.k === timeAsked) ?? (charts.history.length < 2 ? times.at(-1) : times[0]))?.k);
+
+  // Each row has a wide card and a narrow one of the same height; one that has no neighbour takes the row
+  const has = $derived({
+    network: !hidden("network"), cleanup: !hidden("cleanup") && cleanup.length > 0, space: !!by, time: !!time,
+    largest: !hidden("largest"), backups: !hidden("backups") && !!v,
+  });
+  const cell = (wide: boolean, neighbour: boolean) => `vcell ${neighbour ? (wide ? "wide" : "slim") : "full"}`;
 </script>
+
+{#snippet numbers(alone: boolean)}
+  <div class={["stats two", { inhero: !alone }]}>{#each tiles(a) as t (t.name)}<div class={[{ card: alone }, "stat"]}><div class="muted">{t.name}</div><div class="v">{t.value}</div><div class="muted small">{#if t.href}<a href={t.href}>{t.sub}</a>{:else}{t.sub}{/if}</div></div>{/each}</div>
+{/snippet}
+
+{#snippet choice(among: { k: string; pick: string }[], on: string | undefined, ask: (k: string) => void)}
+  {#if among.length > 1}<div class="seg" role="group" aria-label="Chart">{#each among as c (c.k)}<button class={c.k === on ? "on" : ""} aria-pressed={c.k === on} onclick={() => ask(c.k)}>{c.pick}</button>{/each}</div>{/if}
+{/snippet}
 
 <PageHead title="Analytics" route="analytics" />
 {#if !hidden("forecast") && forecast}
@@ -59,18 +93,40 @@
         {#if used > 80}<div class="small" style="margin-top:6px"><span class="chipst {used > 90 ? 'serious' : 'warning'}"><b>!</b>{used > 90 ? "Almost full" : "Getting full"}</span></div>{/if}
         <h3 style="margin:18px 0 8px">What's using the space</h3><SegBar parts={diskParts(v.groups, disk)} total={disk.total} />
         {#if !v.whole_volume}<div class="small muted" style="margin-top:8px">Only your Nasby folder is measured. Update Nasby (it adds a read-only view of the whole volume) to include Immich, apps and backups stored elsewhere.</div>{/if}
-        {#if v.truncated}<div class="small muted" style="margin-top:8px">The volume is very large, so this measurement stopped early; numbers are a lower bound.</div>{/if}</div>
+        {#if v.truncated}<div class="small muted" style="margin-top:8px">The volume is very large, so this measurement stopped early; numbers are a lower bound.</div>{/if}
+        {#if !hidden("tiles")}{@render numbers(false)}{/if}</div>
   {:else}
     <div class="card viz hero"><b>Measuring your NAS…</b><div class="small muted" style="margin-top:4px">The first full measurement runs in the background and can take a while on a big NAS. Indexed files are shown below in the meantime.</div>
-        <button class="sm" style="margin-top:8px" disabled={a.running} onclick={measure}>{a.running ? "Measuring…" : "Measure now"}</button></div>
+        <button class="sm" style="margin-top:8px" disabled={a.running} onclick={measure}>{a.running ? "Measuring…" : "Measure now"}</button>
+        {#if !hidden("tiles")}{@render numbers(false)}{/if}</div>
   {/if}
 {/if}
-{#if !hidden("tiles")}
-  <div class="stats two">{#each tiles(a) as t (t.name)}<div class="card stat"><div class="muted">{t.name}</div><div class="v">{t.value}</div><div class="muted small">{#if t.href}<a href={t.href}>{t.sub}</a>{:else}{t.sub}{/if}</div></div>{/each}</div>
-{/if}
+{#if !hidden("tiles") && hidden("hero")}{@render numbers(true)}{/if}
 <div class="vgrid">
-  {#if !hidden("network")}<AnalyticsNetwork {shown} {pick} />{/if}
-  {#if !hidden("backups") && v}
+  {#if has.network}<div class={cell(true, has.cleanup)}><AnalyticsNetwork {shown} {pick} /></div>{/if}
+  {#if has.cleanup}<div class={cell(false, has.network)}>
+    <div class="card viz"><div class="viz-head"><div><b>Where you could free space</b><div class="small muted">Nothing is deleted from here; this just points the way.</div></div><a class="btn sm primary" href="#/cleanup">Make a clean-up plan</a></div>
+      {#each cleanup as r (r.title)}<div class="bk"><div class="grow" style="min-width:0"><b>{r.title}</b><div class="small muted">{r.sub}</div></div><div style="text-align:right"><b>{fmtBytes(r.bytes)}</b>{#if r.href}<div class="small"><a href={r.href}>{r.cta}</a></div>{/if}</div></div>{/each}</div></div>
+  {/if}
+  {#if by}<div class={cell(true, has.time)}>
+    {#snippet spaces()}{@render choice(space, by.k, k => { spaceAsked = k; })}{/snippet}
+    {#key by.k}<VizCard title={by.title} sub={by.sub} rows={by.rows.map(r => [r.label, r.text])} cols={by.cols} tools={spaces}><HBars rows={by.rows} two /></VizCard>{/key}</div>
+  {/if}
+  {#if time}<div class={cell(false, has.space)}>
+    {#snippet whens()}{@render choice(times, time, k => { timeAsked = k; })}{/snippet}
+    {#if time === "age"}
+      <VizCard title="By age" sub="Size of files by the year they were last changed" rows={charts.years.map(y => [y.label, fmtBytes(y.value)])} cols={["Year", "Size"]} tools={whens}><Columns rows={charts.years} /></VizCard>
+    {:else}
+      {const h = $derived(charts.history)}
+      <VizCard title="Used space over time" sub={h.length < 2 ? "Builds up as Nasby measures once a day" : `${h[0].x.toLocaleDateString()} to today`} rows={h.length ? h.map(p => [p.x.toLocaleDateString(), fmtBytes(p.y)]) : null} cols={["Day", "Used"]} tools={whens}>
+        {#if h.length >= 2}<LineChart points={h} />{:else}<div class="small muted" style="padding:20px 0">Check back tomorrow: the line starts once there are two days of measurements.</div>{/if}
+      </VizCard>
+    {/if}</div>
+  {/if}
+  {#if has.largest}<div class={cell(true, has.backups)}>
+    <VizCard title="Largest files"><div class="lf">{#each a.index.largest as f (f.id)}<a href={nowhere} data-act="open" data-id={f.id} class="lf-r"><span class="ellip" title={f.path}>{f.name}<span class="muted small">{" · " + (dirOf(f.path) || "/")}</span></span><b>{fmtBytes(f.size)}</b></a>{/each}</div></VizCard></div>
+  {/if}
+  {#if has.backups && v}<div class={cell(false, has.largest)}>
     {#if v.backups.length}
       <div class="card viz"><div class="viz-head"><div><b>Backups</b><div class="small muted">Found on the NAS. Scheduled backups older than {a.backup_warn_days} days are flagged.</div></div></div>
         {#each keyed(v.backups, b => b.path) as { x: b, key } (key)}
@@ -79,24 +135,6 @@
         {/each}</div>
     {:else}
       <div class="card viz"><b>Backups</b><div class="small muted" style="margin-top:4px">No backups found on this NAS. Mac Time Machine, Windows File History, iPhone backups and folders named "Backup" show up here automatically. To back up a Mac: on the NAS, turn on Time Machine for a shared folder; on the Mac, System Settings → General → Time Machine → Add Backup Disk.</div></div>
-    {/if}
-  {/if}
-  {#if !hidden("cleanup") && cleanup.length}
-    <div class="card viz"><div class="viz-head"><div><b>Where you could free space</b><div class="small muted">Nothing is deleted from here; this just points the way.</div></div><a class="btn sm primary" href="#/cleanup">Make a clean-up plan</a></div>
-      {#each cleanup as r (r.title)}<div class="bk"><div class="grow" style="min-width:0"><b>{r.title}</b><div class="small muted">{r.sub}</div></div><div style="text-align:right"><b>{fmtBytes(r.bytes)}</b>{#if r.href}<div class="small"><a href={r.href}>{r.cta}</a></div>{/if}</div></div>{/each}</div>
-  {/if}
-  {#if !hidden("types")}<VizCard title="By file type" sub="Space used by each kind of file Nasby has indexed" rows={charts.kinds.map(k => [k.label, k.text])} cols={["Type", "Size"]}><HBars rows={charts.kinds} /></VizCard>{/if}
-  {#if !hidden("folders")}<VizCard title="Biggest folders" sub={charts.wholeNas ? "Across the whole NAS" : "In your Nasby folder"} rows={charts.folders.map(f => [f.label, f.text])} cols={["Folder", "Size"]}><HBars rows={charts.folders} /></VizCard>{/if}
-  {#if !hidden("exts")}<VizCard title="By file extension" sub="Top 15 by size" rows={charts.exts.map(e => [e.label, e.text])} cols={["Extension", "Size"]}><HBars rows={charts.exts} /></VizCard>{/if}
-  {#if charts.years.length && !hidden("age")}<VizCard title="By age" sub="Size of files by the year they were last changed" rows={charts.years.map(y => [y.label, fmtBytes(y.value)])} cols={["Year", "Size"]}><Columns rows={charts.years} /></VizCard>{/if}
-  {#if !hidden("history")}
-    {const h = $derived(charts.history)}
-    <VizCard title="Used space over time" sub={h.length < 2 ? "Builds up as Nasby measures once a day" : `${h[0].x.toLocaleDateString()} to today`} rows={h.length ? h.map(p => [p.x.toLocaleDateString(), fmtBytes(p.y)]) : null} cols={["Day", "Used"]}>
-      {#if h.length >= 2}<LineChart points={h} />{:else}<div class="small muted" style="padding:20px 0">Check back tomorrow: the line starts once there are two days of measurements.</div>{/if}
-    </VizCard>
-  {/if}
-  {#if charts.cameras.length && !hidden("cameras")}<VizCard title="Cameras" sub="Photos with camera details, by camera" rows={charts.cameras.map(k => [k.label, k.text])} cols={["Camera", "Photos"]}><HBars rows={charts.cameras} /></VizCard>{/if}
-  {#if !hidden("largest")}
-    <VizCard title="Largest files"><div class="lf">{#each a.index.largest as f (f.id)}<a href={nowhere} data-act="open" data-id={f.id} class="lf-r"><span class="ellip" title={f.path}>{f.name}<span class="muted small">{" · " + (dirOf(f.path) || "/")}</span></span><b>{fmtBytes(f.size)}</b></a>{/each}</div></VizCard>
+    {/if}</div>
   {/if}
 </div>

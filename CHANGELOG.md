@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
+- In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
+
 ## 0.66.0 - 2027-01-02
 
 ### New
@@ -13,6 +17,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ### Changed
 - Files that are waiting for the rest of them through a “Get files” link count towards the link's size limit until they're there or given up.
+
+## 0.65.0 - 2027-01-02
+
+### Changed
+- Analytics is laid out in even rows: a wide card with a narrow one beside it, both the same height, instead of boxes of every size. The numbers stand in the card of the space used. File types, folders, extensions and cameras share one card, and so do used space over time and files by age: you choose the chart above it. A chart with nothing to show isn't offered.
 
 ## 0.64.0 - 2027-01-02
 
