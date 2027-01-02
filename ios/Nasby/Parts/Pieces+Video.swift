@@ -459,23 +459,59 @@ extension Watching {
         var deck: Deck
         /// Where the thumb is while it's held.
         @Binding var held: Double?
+        #if os(macOS)
+        /// The place under the pointer.
+        @Binding var pointed: Double?
+        #endif
+        /// Where the line stands between the times at its ends, and how wide the whole bar is.
+        @State private var line = CGRect.zero
+        @State private var width: CGFloat = 0
 
         var body: some View {
             if let length = deck.length, length > 0 {
                 let now = min(held ?? deck.now, length)
                 HStack(spacing: 10) {
                     Text(MusicPlayer.clock(now))
-                    Scrubber(now: deck.now, length: length, held: $held) { place in
-                        held = nil
-                        deck.jump(to: place)
-                    }
+                    scrubber(length)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("timeBar")) } action: { line = $0 }
                     Text("-" + MusicPlayer.clock(length - now))
                 }
                 .font(.footnote.monospacedDigit())
                 .lineLimit(1)
+                .coordinateSpace(.named("timeBar"))
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                // The frames stand right on top of the bar and take no room: nothing under or over them moves
+                .overlay(alignment: .topLeading) {
+                    if let place = sought, width > 0 {
+                        FilmStripRow(strip: deck.strip, time: min(place, length), length: length, chapters: deck.film?.info.chapters ?? [],
+                                     at: (line.minX + line.width * min(1, max(0, place / length))) / width, width: width)
+                            // No height at the bar's top edge, so all of the row rises from there
+                            .frame(height: 0, alignment: .bottom)
+                    }
+                }
                 // A film runs from left to right in every language
                 .environment(\.layoutDirection, .leftToRight)
             }
+        }
+
+        private var sought: Double? {
+            #if os(macOS)
+            held ?? pointed
+            #else
+            held
+            #endif
+        }
+
+        private func scrubber(_ length: Double) -> some View {
+            let bar = Scrubber(now: deck.now, length: length, held: $held) { place in
+                held = nil
+                deck.jump(to: place)
+            }
+            #if os(macOS)
+            return bar.pointedPlace($pointed, length: length)
+            #else
+            return bar
+            #endif
         }
     }
 

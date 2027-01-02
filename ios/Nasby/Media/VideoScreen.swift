@@ -63,6 +63,10 @@ struct VideoScreen: View {
     @State private var fold: ClosedRange<CGFloat>?
     /// Where it runs across it, with the iPhone turned.
     @State private var foldAcross: ClosedRange<CGFloat>?
+    #if os(macOS)
+    /// The place under the pointer on the film's line: a Mac shows the frames there without a press.
+    @State private var pointed: Double?
+    #endif
 
     var body: some View {
         ZStack {
@@ -141,7 +145,16 @@ struct VideoScreen: View {
     /// The controls stay while the film isn't playing by itself on this screen, while its line is
     /// held, and for anyone who finds them by listening or with a switch.
     private var stays: Bool {
-        !deck.going || deck.waits || held != nil || deck.left != nil || elsewhere != nil || voiceOver || switchControl
+        !deck.going || deck.waits || sought != nil || deck.left != nil || elsewhere != nil || voiceOver || switchControl
+    }
+
+    /// The place being looked for on the film's line, while one is.
+    private var sought: Double? {
+        #if os(macOS)
+        held ?? pointed
+        #else
+        held
+        #endif
     }
 
     /// Where the picture is, when it isn't here.
@@ -329,7 +342,11 @@ struct VideoScreen: View {
 
     private var bottom: some View {
         VStack(spacing: 0) {
+            #if os(macOS)
+            Watching.TimeBar(deck: deck, held: $held, pointed: $pointed)
+            #else
             Watching.TimeBar(deck: deck, held: $held)
+            #endif
             HStack(spacing: 2) {
                 Watching.Choices(deck: deck)
                 Spacer(minLength: 0)
@@ -505,6 +522,9 @@ extension Watching {
         @ObservationIgnored private var cues: [Cue] = []
         @ObservationIgnored private var cover: UIImage?
         @ObservationIgnored private var reading: Task<Void, Never>?
+        /// The frames of this film, for looking for a place in it. Nil until the NAS has them.
+        private(set) var strip: Strip?
+        @ObservationIgnored private var stripping: Task<Void, Never>?
         @ObservationIgnored private var counting: Task<Void, Never>?
         @ObservationIgnored private var fading: Task<Void, Never>?
         @ObservationIgnored private var ticking: Any?
@@ -581,6 +601,7 @@ extension Watching {
             failures = 0
             shape = .zero
             quietSubtitles()
+            dropStrip()
             call()
             Task { await findCover(for: what) }
             do {
@@ -651,6 +672,7 @@ extension Watching {
             isOlder = one.isOlder
             // What's in it, only the NAS could say: there's nothing to choose from
             (film, length) = (nil, nil)
+            dropStrip()
             (height, audio) = (0, nil)
             works = (0, nil)
             try? await begin(at: place, mine)
@@ -677,6 +699,23 @@ extension Watching {
             } else if option("library.subs", unset: false) || Spoken.wantsCaptions {
                 show(subtitles: Watching.firstSubtitles(film.info.subs, language: Watching.language)?.id ?? "")
             }
+            findStrip()
+        }
+
+        /// Gets the frames of this film, where the NAS can make them. While it does, the film plays on.
+        private func findStrip() {
+            dropStrip()
+            guard !closed, film?.info.strip == true, let client, case .file(let item) = what else { return }
+            stripping = Task { [weak self] in
+                let found = await Strip.find(of: item.id, from: client)
+                if !Task.isCancelled { self?.strip = found }
+            }
+        }
+
+        private func dropStrip() {
+            stripping?.cancel()
+            stripping = nil
+            strip = nil
         }
 
         /// Starts at a place in the film, as the web's from() does: the file itself, when it's wanted
@@ -1309,6 +1348,7 @@ extension Watching {
             save()
             closed = true
             turn += 1
+            dropStrip()
             [reading, counting, fading].forEach { $0?.cancel() }
             player?.pause()
             if let playing { stop(playing) }
