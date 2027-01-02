@@ -7,7 +7,7 @@ import re
 import psycopg
 from fastapi import APIRouter, Body, HTTPException
 
-from .. import accounts, config, locked, organize, rules
+from .. import accounts, config, locked, organize, rules, sensitive
 from .common import conn
 
 router = APIRouter()
@@ -207,6 +207,7 @@ def test_rule(body: dict = Body(...)):
         # show that sentence in place of what it matches
         r = _rule_body(c, body, tuple(x["target_folder"] for x in c.execute("SELECT DISTINCT target_folder FROM rules WHERE target_folder IS NOT NULL")))
         where, params = rules.sql_where(r)
+        where = f"({where}){sensitive.sql()}"           # nor is a hidden one named as a match, or counted
         try:
             with c.transaction():
                 c.execute("SET LOCAL statement_timeout = '15s'")     # a slow pattern can't tie up the database

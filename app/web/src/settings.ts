@@ -205,6 +205,8 @@ export const isSet = (k: SettingKey): boolean => { const v: unknown = need(S.st,
 
 export async function viewSettings(params: Params, rest?: string, since?: () => Box[]) {
   if (parseHash().route === "settings") return viewSettingsGroup(rest, params, since);
+  // Set up is the owner's: only they can finish it, or move from another NAS. Whoever else gets there is told, and has Settings
+  if (!isOwner()) { toast("Set up is for the owner. What you can change is in Settings."); location.replace("#/settings"); return; }
   const here = onPage("setup");
   S.st = await api<SettingsState>("/api/settings");
   if (!here()) return;
