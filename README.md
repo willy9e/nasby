@@ -491,8 +491,9 @@ few match well), with matching folders, categories and senders; Enter searches e
 
 **Sensitive photos**: the vision model looks at each photo once (and a frame of each video, and
 Immich's previews) for nudity or sexual content. Each account shows them, blurs them until tapped,
-or hides them everywhere; hidden ones are also refused by the API (thumbnails and files), so a lock
-on a child's account holds. Mark any photo yourself from its details; that always wins. It's a
+or hides them everywhere; hidden ones aren't named in the lists of what went on either (activity,
+History, Trash, shared links), and are also refused by the API (thumbnails and files), so a lock on a
+child's account holds. Mark any photo yourself from its details; that always wins. It's a
 filter, not a guarantee. `SENSITIVE_CHECK=false` (Settings → AI → Smart features) turns it off. It needs the AI add-on.
 
 **Pictures and thumbnails**: AVIF, JPEG XL, JFIF, JPEG 2000, APNG, QOI, TGA and ICO are pictures
