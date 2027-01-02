@@ -123,9 +123,10 @@ def _make(rows) -> int:
 
 # ---------------------------------------------------------------- film strips ahead of time
 def _converting(folder: str) -> bool:
-    """A video is being turned into something the browser plays: one folder for each (player.py)."""
+    """A video is being turned into something the browser plays right now: one folder for each (player.py)."""
     try:
-        return bool(os.listdir(folder))
+        # pieces arrive every few seconds while it converts; a folder left by a restart or a paused movie is quiet
+        return any(time.time() - os.path.getmtime(os.path.join(folder, n)) < 120 for n in os.listdir(folder))
     except OSError:
         return False
 

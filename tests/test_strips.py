@@ -264,7 +264,8 @@ def test_ahead_waits_while_a_video_is_converted(nas, monkeypatch, tmp_path):
         _thumbs_done(c)
         assert background.strips_ahead(c) == 0
         assert strips.state(it)["state"] == "none" and db.get_state(c, "strips_ahead_top") is None
-        os.rmdir(tmp_path / "hls" / "session")
+        old = time.time() - 600          # what a restart or a paused movie leaves behind holds nothing up
+        os.utime(tmp_path / "hls" / "session", (old, old))
         assert background.strips_ahead(c) == 1
 
 
