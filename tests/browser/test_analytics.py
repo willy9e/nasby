@@ -105,9 +105,32 @@ def test_a_table_is_opened_and_shut_by_its_button(analytics):
     assert card.locator(".viz-table").is_hidden()
     button.click()
     assert card.locator(".viz-table").is_visible() and "on" in button.get_attribute("class").split()
-    assert _card(tab.page, "Biggest folders").locator(".viz-table").is_hidden()
     button.click()
     assert card.locator(".viz-table").is_hidden() and "on" not in button.get_attribute("class").split()
+
+
+def test_a_card_shows_the_chart_thats_chosen_above_it(analytics):
+    tab, _ = analytics()
+    page = tab.page
+    space = page.locator("#view .vcell", has=page.locator(".hbars"))
+    chosen = lambda card: card.locator(".seg button.on").inner_text()
+    assert [b.inner_text() for b in space.locator(".seg button").all()] == ["Type", "Folder", "Extension", "Camera"] and chosen(space) == "Type"
+    space.get_by_role("button", name="Table").click()
+    space.get_by_role("button", name="Folder").click()
+    folders = _card(page, "Biggest folders")
+    assert chosen(space) == "Folder" and _card(page, "By file type").count() == 0 and page.locator("#view .hbars").count() == 1
+    assert folders.locator(".hb-l").first.inner_text() == "Videos" and folders.locator(".viz-table").is_hidden()      # a table is its chart's
+    space.get_by_role("button", name="Camera").click()
+    assert _card(page, "Cameras").locator(".hb-t span").first.inner_text() == "12,000"
+    time = page.locator("#view .vcell", has=page.locator("svg.line"))
+    assert chosen(time) == "Used"
+    time.get_by_role("button", name="Age").click()
+    assert _card(page, "By age").locator(".col").count() == 16 and page.locator("#view svg.line").count() == 0
+    page.locator("#view .vcell", has=page.locator(".cols:not(.net-cols)")).get_by_role("button", name="Used").click()
+    assert _card(page, "Used space over time").locator("svg.line").count() == 1
+    # every row is as tall as its two cards
+    boxes = [c.bounding_box() for c in page.locator("#view .vgrid > .vcell").all()]
+    assert len(boxes) == 6 and all(round(a["height"]) == round(b["height"]) and a["y"] == b["y"] and a["width"] > b["width"] for a, b in zip(boxes[::2], boxes[1::2]))
 
 
 def test_measure_again_tells_the_nas_and_asks_for_everything_anew(analytics):
