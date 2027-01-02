@@ -145,6 +145,7 @@ that version or later.
 2. Server: TVs, TV accounts, codes, PIN, watch-only sign-ins, Settings › Devices on the web, the "For a TV"
    account shortcut. Tested as the owner, an Admin, an Editor, a Viewer kept to one folder, with a locked
    folder and sensitive photos present, and with attempts to break in (see Testing).
+   Released as 0.62.0: the apps offer Apple TVs only to a NAS on that version or later.
 3. iPhone app: Settings › Devices with Add an Apple TV.
 4. TV app, first part: approve, who's watching, PIN, Home, Movies, player, the "something is wrong" screens.
 5. TV app, second part: Photos, Music, Search.
