@@ -1036,12 +1036,23 @@ extension Watching {
             guard !id.isEmpty, let client, case .file(let item) = what else { return }
             subs = id
             reading = Task { [weak self] in
+                // The NAS reads a track out of the file the first time it's asked for. Until then
+                // nothing shows, so it says why
+                let slow = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2.5))
+                    if !Task.isCancelled { self?.say("Reading the subtitles out of the video. A long one takes a few minutes the first time.") }
+                }
+                defer { slow.cancel() }
                 do {
                     let text = try await client.videoSubtitles(item.id, id)
                     // A long film has a couple of thousand lines: read away from the screen's own thread
                     let read = await Task.detached { Watching.cues(in: text) }.value
                     guard let self, !Task.isCancelled else { return }
-                    guard !read.isEmpty else { throw APIError.notNasby }
+                    slow.cancel()
+                    guard !read.isEmpty else {
+                        subs = ""
+                        return say("These subtitles have no lines in them")
+                    }
                     cues = read
                     tick()
                 } catch {

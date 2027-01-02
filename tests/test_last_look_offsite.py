@@ -88,7 +88,8 @@ def test_sentences_name_the_parts_of_settings_as_they_are_called():
     """With the new menus Settings has other parts. The box to share something with a link sent people to People & sharing, which is
     Accounts and Sharing by now; and the pages about drives told of "Disk" alerts, where the box in Alerts said something else."""
     src = lambda name: open(os.path.join(ROOT, name), encoding="utf-8").read()
-    web = [f"app/web/src/{n}" for n in sorted(os.listdir(os.path.join(ROOT, "app/web/src"))) if n.endswith(".ts")]
+    web = sorted(os.path.relpath(os.path.join(d, n), ROOT) for d, _, names in os.walk(os.path.join(ROOT, "app/web/src")) for n in names if n.endswith((".ts", ".svelte")))
+    assert len(web) >= 75, f"only {len(web)} files of the page: the sweep looks in the wrong place"
     page = src("app/web/src/settings.ts")
     parts = re.findall(r'\["\w+", "([^"]+)", \[', page[page.index("export const SET_GROUPS"):page.index("const OLD_GROUPS")])
     assert len(parts) == 12 and {"Accounts", "Sharing"} <= set(parts)

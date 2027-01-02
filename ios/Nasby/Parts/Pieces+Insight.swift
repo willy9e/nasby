@@ -81,12 +81,13 @@ extension Insight {
 extension Insight {
     /// A part of the Analytics page that can be switched off, under the web app's key and name for it.
     enum AnalyticsPart: String, CaseIterable, Identifiable, Sendable {
-        case forecast, hero, tiles, backups, cleanup, types, folders, exts, age, history, cameras, largest
+        case forecast, hero, tiles, network, backups, cleanup, types, folders, exts, age, history, cameras, largest
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
+            case .network: "Network"
             case .forecast: "When it will be full"
             case .hero: "Space used"
             case .tiles: "Numbers"

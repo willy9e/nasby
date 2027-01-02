@@ -48,6 +48,8 @@ const native = window.confirm.bind(window);          // as the browser has it, b
 /** A question with an option of its own ("Approving many at once: Ask first"). The one below asks only before something is deleted
     as it comes, and would answer it yes without showing it. This one is shown unless Nasby is to ask nothing at all. */
 export const askAnyway = (msg: string) => pref("ui.confirm") === "never" || native(msg);
+/** A question that's shown whatever is set: before something of other people's leaves the network (where a link's visitors are) */
+export const askAlways = (msg: string) => native(msg);
 export function applyUi() {
   const d = document.documentElement;
   d.dataset.density = pref("ui.density"); d.dataset.text = pref("ui.text");
@@ -88,7 +90,7 @@ let formOpens: (page: string) => boolean = () => true;
 export const setFormOpens = (fn: typeof formOpens) => { formOpens = fn; };
 export const STATUS_CARDS: Opt[] = [["stats", "Numbers at the top"], ["connections", "Connections"], ["inbox", "Inbox"], ["integrity", "Bit-rot check"], ["pools", "Storage pools"],
   ["drives", "Drives"], ["backups", "Backups"], ["details", "Key details"], ["kinds", "Storage by type"], ["categories", "Categories"], ["errors", "Recent errors"]];
-export const ANALYTICS_PARTS: Opt[] = [["forecast", "When it will be full"], ["hero", "Space used"], ["tiles", "Numbers"], ["backups", "Backups"], ["cleanup", "Where to free space"], ["types", "By file type"],
+export const ANALYTICS_PARTS: Opt[] = [["network", "Network"], ["forecast", "When it will be full"], ["hero", "Space used"], ["tiles", "Numbers"], ["backups", "Backups"], ["cleanup", "Where to free space"], ["types", "By file type"],
   ["folders", "Biggest folders"], ["exts", "By extension"], ["age", "By age"], ["history", "Over time"], ["cameras", "Cameras"], ["largest", "Largest files"]];
 
 export const SECTIONS: [id: string, label: string, fields: Field[]][] = [

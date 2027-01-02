@@ -1458,6 +1458,39 @@ class FolderShare(TypedDict):
     shared_by: NotRequired[str]
 
 
+class ShareDay(TypedDict):
+    day: ISODate
+    opens: int
+    downloads: int
+
+
+class ShareCount(TypedDict):
+    name: str                           # a city, a site, a device or a file's name; '' where `code` or `rest` says it
+    n: int
+    code: NotRequired[str]              # where visitors are: the country's two letters, '-' your own network, '' not known
+    rest: NotRequired[bool]             # all that the rows before it leave out, in one
+
+
+class ShareLast(TypedDict):
+    at: ISOTime
+    code: str
+    name: str
+
+
+class ShareStats(TypedDict):
+    """Who used a link (GET /api/shares/{sid}/stats). The days are the last 14, oldest first; the lists are of the
+    visits still kept (share_visit_days), the most first, four rows at most."""
+    days: list[ShareDay]
+    sent: int                           # bytes, in those days
+    where: list[ShareCount]
+    came: list[ShareCount]
+    device: list[ShareCount]
+    files: list[ShareCount]             # downloaded most
+    previews: int                       # made by chat apps for a pasted link: no visit
+    last: ShareLast | None
+    kept_days: int
+
+
 class SharedPage(TypedDict):
     folders: list[FolderShare]          # shared with me (each has shared_by)
     mine: list[FolderShare]             # what I've shared, one row per account
@@ -1479,6 +1512,42 @@ class Forecast(TypedDict):
     full_on: str | None
     days: int                           # how many daily readings it's based on
     points: list[ForecastPoint]
+
+
+# ---------------------------------------------------------------- what Nasby sends and receives (traffic.py)
+class NetworkReason(TypedDict):
+    key: str                        # stream, download, upload, share, picture, page, cloud: all of them, in this order
+    label: str
+    sent: int                       # bytes
+    received: int
+
+
+class NetworkPlaces(TypedDict):
+    home: int                       # sent and received together
+    outside: int
+
+
+class NetworkPoint(TypedDict):
+    t: ISOTime                      # the start of the hour, day or month, in the NAS's time zone
+    by: dict[str, int]              # bytes, sent and received together, for each reason
+
+
+class Network(TypedDict):
+    """GET /api/analytics/network?range=day|week|month|year"""
+    range: Literal["day", "week", "month", "year"]
+    since: ISODate | None           # the first day there's a reading of
+    sent: int
+    received: int
+    reasons: list[NetworkReason]
+    places: NetworkPlaces
+    points: list[NetworkPoint]      # 24 hours, 7 or 30 days, or 12 months, the quiet ones too
+
+
+class NetworkNow(TypedDict):
+    """GET /api/analytics/network/now: the speed over the last few seconds."""
+    sent_per_s: int
+    received_per_s: int
+    reasons: list[str]              # keys, the largest first; none when it's quiet
 
 
 # ---------------------------------------------------------------- folders that are copies of each other
@@ -2420,6 +2489,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/albums"): list[AlbumCard],
     ("GET", "/api/albums/{aid}"): AlbumPage,
     ("GET", "/api/shared"): SharedPage,
+    ("GET", "/api/shares/{sid}/stats"): ShareStats,
     ("GET", "/api/storage/forecast"): Forecast,
     ("GET", "/api/duplicates/folders"): FolderPairs,
     ("GET", "/api/search"): SearchResult,
@@ -2502,6 +2572,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("DELETE", "/api/push/{did}"): PushRemoved,
     ("POST", "/api/push/test"): TestResult,
     ("GET", "/api/analytics"): Analytics,
+    ("GET", "/api/analytics/network"): Network,
+    ("GET", "/api/analytics/network/now"): NetworkNow,
     ("GET", "/api/analytics/recycle"): RecyclePage,
     ("GET", "/api/recycle/list"): BinListing,
     ("GET", "/api/music/playlists"): list[Playlist],

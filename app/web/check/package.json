@@ -1,0 +1,8 @@
+{
+  "name": "nasby-web-check",
+  "private": true,
+  "description": "What only CI needs to check the page (svelte-check), apart from ../package.json so that a NAS never downloads it. svelte and typescript are ../node_modules' own (.npmrc).",
+  "devDependencies": {
+    "svelte-check": "4.8.2"
+  }
+}

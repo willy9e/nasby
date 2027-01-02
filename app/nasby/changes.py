@@ -143,6 +143,8 @@ def get_changes(request: Request, days: int = Query(7, ge=1, le=KEEP_DAYS), kind
                              SELECT moved_at AS at, CASE WHEN to_path LIKE '\\_to\\_delete/%%' THEN 'deleted' ELSE 'moved' END,
                                     from_path, to_path, NULL FROM moves WHERE moved_at >= %s AND undone_at IS NULL{ms}
                              ORDER BY at DESC""", (since, *eargs, since, *margs)).fetchall()
+        marked = sensitive.places(c)            # nor one that it hides, also by its own choice, wherever that was before
+        rows = [r for r in rows if r["path"] not in marked and r["to_path"] not in marked]
         alert = db.get_state(c, "changes_alert")
         on_hold = held(c)
         shut = locked.closed(c, request) if accounts.runs_it() else None

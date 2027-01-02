@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
-from . import __version__, accounts, addons, changes, compact, config, db, keeplog, locked, reading, scanner, sizing, storage
+from . import __version__, accounts, addons, changes, compact, config, db, keeplog, locked, reading, scanner, sensitive, sizing, storage
 
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
@@ -237,6 +237,9 @@ def build() -> str:
         for p in ("worker", "intake", "web"):
             section(f"last warnings: {p}", *([scrub(named(x)) for x in logs.get(p, [])] or ["(none)"]))
         lines = [*out[:2], *locked.unsaid(c, "\n".join(out[2:]).split("\n"))]           # the first two are the same everywhere: one that's missing would tell
+        marked = sensitive.places(c)            # a report is passed on: no sensitive file is named for an account that hides them
+        for place in sorted(marked, key=len, reverse=True):
+            lines = [x.replace(place, sensitive.A_MARKED_ONE) for x in lines]
     return "\n".join(lines)[:900000] + "\n"
 
 

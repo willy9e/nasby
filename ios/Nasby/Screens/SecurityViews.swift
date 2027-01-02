@@ -596,30 +596,39 @@ struct LinksView: View {
     @State private var problem: String?
     @State private var showsEnded = false
     @State private var ending: SharedLink?
+    /// The link whose details are shown.
+    @State private var opened: Int?
+    /// The NAS's settings, for whoever may change them.
+    @State private var settings: [String: J]?
 
     var body: some View {
         LoadedView(state: links, retry: load, showsWayOut: false) { shares in
             let live = shares.filter(\.live), ended = shares.filter { !$0.live }
-            CardList {
+            let summary = LinkWords.summary(shares)
+            // With numbers the page is one column: a link's four lists stand beside each other in it
+            CardList(most: Self.counted(shares) ? 1 : 2) {
                 SettingsIntro(text: "Links that open one file or folder without signing in. Anyone with the link can see what it points to until it ends.")
                 if live.isEmpty {
-                    Section { EmptyNote(icon: "link", title: "No links yet", text: "Open a file and \(ThisDevice.tap) •••, then Share a link.") }
+                    Section {
+                        EmptyNote(icon: "link", title: "No links yet", text: "Open a file and \(ThisDevice.tap) •••, then Share a link.")
+                    } header: {
+                        if let summary { LinkSummary(text: summary) }
+                    }
                 } else {
                     Section {
                         ForEach(live) { link in
-                            GlanceRow(icon: link.isDir == true ? "folder.fill" : "link", title: Self.name(link), detail: Self.detail(link), trouble: link.stopped) {
-                                EndsChip(expires: link.expiresAt)
-                            } accessory: {
-                                SendLink(url: link.url)
-                            }
-                            .rowActions { Button("Turn off") { ending = link }.tint(Theme.critical) }
-                            // The web app asks first too: whoever has the link loses it at once.
-                            .confirmationDialog("Turn off this link?", isPresented: $ending.isAbout(link), titleVisibility: .visible) {
-                                Button("Turn off", role: .destructive) { change { try await $0.endShare(link.id) } }
-                            } message: {
-                                Text("The link to \(Self.file(link)) stops working right away.")
-                            }
+                            row(link)
+                                .rowActions { Button("Turn off") { ending = link }.tint(Theme.critical) }
+                                // The web app asks first too: whoever has the link loses it at once.
+                                .confirmationDialog("Turn off this link?", isPresented: $ending.isAbout(link), titleVisibility: .visible) {
+                                    Button("Turn off", role: .destructive) { change { try await $0.endShare(link.id) } }
+                                } message: {
+                                    Text("The link to \(Self.file(link)) stops working right away.")
+                                }
+                            if opened == link.id, link.visitors != nil { LinkDetails(link: link) }
                         }
+                    } header: {
+                        if let summary { LinkSummary(text: summary) }
                     } footer: {
                         Text("To share a file, open it and \(ThisDevice.tap) •••, then Share a link. \(ThisDevice.Swipe) a link to turn it off: it stops working right away.")
                     }
@@ -628,12 +637,16 @@ struct LinksView: View {
                     Section {
                         DisclosureGroup(isExpanded: $showsEnded) {
                             ForEach(ended.prefix(50)) { link in
-                                GlanceRow(icon: link.isDir == true ? "folder.fill" : "link", title: Self.name(link), detail: Self.detail(link), quiet: true)
+                                row(link)
+                                if opened == link.id, link.visitors != nil { LinkDetails(link: link) }
                             }
                         } label: {
                             Text("\(ended.count) ended").foregroundStyle(Theme.muted)
                         }
                     }
+                }
+                if Self.counted(shares), let settings, settings["share_place"] != nil {
+                    LinkSettings(values: settings, save: save)
                 }
             }
             .pulledDown { await load() }
@@ -643,6 +656,46 @@ struct LinksView: View {
         .problem($problem)
         .task { await load() }
     }
+
+    /// A link's row. Where the NAS counts who used it, pressing it shows that under it.
+    @ViewBuilder private func row(_ link: SharedLink) -> some View {
+        if link.visitors == nil {
+            if link.live {
+                GlanceRow(icon: Self.icon(link), title: Self.name(link), detail: Self.detail(link), trouble: link.stopped) {
+                    EndsChip(expires: link.expiresAt)
+                } accessory: {
+                    SendLink(url: link.url)
+                }
+            } else {
+                GlanceRow(icon: Self.icon(link), title: Self.name(link), detail: Self.detail(link), quiet: true)
+            }
+        } else {
+            HStack(spacing: 12) {
+                Button {
+                    opened = opened == link.id ? nil : link.id
+                } label: {
+                    Group {
+                        if link.live {
+                            GlanceRow(icon: Self.icon(link), title: Self.name(link), detail: Self.detail(link), trouble: link.stopped) {
+                                EndsChip(expires: link.expiresAt)
+                            }
+                        } else {
+                            GlanceRow(icon: Self.icon(link), title: Self.name(link), detail: Self.detail(link), quiet: true)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(opened == link.id ? "Details shown" : "Details hidden")
+                if link.live { SendLink(url: link.url).buttonStyle(.borderless) }
+            }
+        }
+    }
+
+    nonisolated private static func icon(_ link: SharedLink) -> String { link.isDir == true ? "folder.fill" : "link" }
+
+    /// Whether the NAS gives links their numbers.
+    nonisolated static func counted(_ links: [SharedLink]) -> Bool { links.contains { $0.visitors != nil } }
 
     /// The file's or folder's own name, without the folders it's in.
     nonisolated static func file(_ link: SharedLink) -> String {
@@ -658,13 +711,25 @@ struct LinksView: View {
     }
 
     /// "opened 3 times · view only · by Ann · Documents/Lease.pdf", with how it ended in front once it has.
+    /// With the NAS's numbers, "3 opens · 1 download · 2 visitors" stands where "opened 3 times" does.
     nonisolated static func detail(_ link: SharedLink) -> String {
         var parts: [String] = []
         if !link.live {
             parts.append(link.revokedAt.map { "turned off " + AccountWords.day($0) } ?? link.expiresAt.map { "ended " + AccountWords.day($0) } ?? "ended")
         }
         let views = link.views ?? 0
-        parts.append("opened " + Upkeep.count(views, "time", "times"))
+        // A link from before downloads and visitors were counted has no number of downloads: it says what it always said, until one is
+        if let visitors = link.visitors, let downloads = link.downloads {
+            parts.append(Upkeep.count(views, "open", "opens"))
+            if downloads > 0 {
+                parts.append(Upkeep.count(downloads, "download", "downloads"))
+            } else if link.download != false {
+                parts.append("never downloaded")
+            }
+            parts.append(Upkeep.count(visitors, "visitor", "visitors"))
+        } else {
+            parts.append("opened " + Upkeep.count(views, "time", "times"))
+        }
         if link.download == false { parts.append("view only") }
         if let by = link.createdBy, !by.isEmpty { parts.append("by \(by)") }
         if !link.path.isEmpty { parts.append(link.path) }
@@ -680,6 +745,15 @@ struct LinksView: View {
 
     private func load() async {
         await session.load($links) { try await $0.shares() }
+        // The two settings are for whoever runs Nasby, and come with the numbers. Without an answer they're left out
+        guard let shares = links.value, Self.counted(shares), session.config?.me.runsIt == true, let client = session.client,
+              let now = try? await client.nasSettings() else { return }
+        settings = now.values
+    }
+
+    /// Saves one setting at once. The page shows what the NAS says it has now.
+    private func save(_ key: String, _ value: J) async {
+        problem = await session.attempt { settings = try await $0.save(settings: [key: value]).values }
     }
 }
 

@@ -28,7 +28,7 @@ from typing import Any, AsyncIterator, Callable, Iterable, Iterator
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from psycopg import OperationalError
 
-from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks
+from . import accounts, activity, appfiles, config, db, livephoto, locked, organize, own, scanner, sensitive, tasks, visits
 from .routes.common import _id, _ids, _Parts, part_name, photo_name
 
 router = APIRouter()
@@ -1161,7 +1161,7 @@ def trash_newest() -> tuple[list[dict[str, Any]], int, int]:
     that the owner made it hide as sensitive."""
     total = size = 0
     with db.connect() as c:
-        seen, hidden = accounts.sight(c), sensitive.in_trash(c)
+        seen, hidden = accounts.sight(c), sensitive.in_trash(c, listed=True)
 
     def counted():
         nonlocal total, size
@@ -1426,7 +1426,9 @@ def delete_forever(request: Request, body: dict = Body(...)):
         raise HTTPException(403, "Only the owner can empty the Trash")
     before = organize.arrivals()
     if body.get("all"):
-        paths = [e["path"] for e in trash_entries()]
+        with db.connect() as c:             # what the page didn't show isn't what was meant
+            kept = sensitive.in_trash(c, listed=True)
+        paths = [e["path"] for e in trash_entries() if e["path"] not in kept]
     else:
         paths = _meant([str(p) for p in (body.get("paths") or [])][:5000])
     n = parts = size = 0
@@ -1602,6 +1604,7 @@ def start(every=3600):
                     empty_old(c)
                     photo_backup.clear(c)
                     clear_unfinished(c)
+                    visits.forget(c)                # what's known of each visit to a shared link, once it's old
             except Exception:
                 pass
             time.sleep(every)

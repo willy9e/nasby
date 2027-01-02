@@ -1487,6 +1487,38 @@ export interface FolderShare {
   shared_by?: string;
 }
 
+export interface ShareDay {
+  day: string;
+  opens: number;
+  downloads: number;
+}
+
+export interface ShareCount {
+  name: string;
+  n: number;
+  code?: string;
+  rest?: boolean;
+}
+
+export interface ShareLast {
+  at: string;
+  code: string;
+  name: string;
+}
+
+/** Who used a link (GET /api/shares/{sid}/stats). The days are the last 14, oldest first; the lists are of the visits still kept (share_visit_days), the most first, four rows at most. */
+export interface ShareStats {
+  days: ShareDay[];
+  sent: number;
+  where: ShareCount[];
+  came: ShareCount[];
+  device: ShareCount[];
+  files: ShareCount[];
+  previews: number;
+  last: ShareLast | null;
+  kept_days: number;
+}
+
 export interface SharedPage {
   folders: FolderShare[];
   mine: FolderShare[];
@@ -1507,6 +1539,41 @@ export interface Forecast {
   full_on: string | null;
   days: number;
   points: ForecastPoint[];
+}
+
+export interface NetworkReason {
+  key: string;
+  label: string;
+  sent: number;
+  received: number;
+}
+
+export interface NetworkPlaces {
+  home: number;
+  outside: number;
+}
+
+export interface NetworkPoint {
+  t: string;
+  by: Record<string, number>;
+}
+
+/** GET /api/analytics/network?range=day|week|month|year */
+export interface Network {
+  range: "day" | "week" | "month" | "year";
+  since: string | null;
+  sent: number;
+  received: number;
+  reasons: NetworkReason[];
+  places: NetworkPlaces;
+  points: NetworkPoint[];
+}
+
+/** GET /api/analytics/network/now: the speed over the last few seconds. */
+export interface NetworkNow {
+  sent_per_s: number;
+  received_per_s: number;
+  reasons: string[];
 }
 
 export interface FolderPair {

@@ -14,10 +14,14 @@ updates:
     cooldown: { default-days: 7 }
     groups: { python: { patterns: ["*"] } }
   - package-ecosystem: npm
-    directory: /app/web
+    directories: [/app/web, /app/web/check]
     schedule: { interval: weekly, day: monday, time: "06:20", timezone: America/New_York }
     cooldown: { default-days: 7 }
-    groups: { web: { patterns: ["*"] } }
+    groups:
+      # On their own: once an add-on is written in Svelte, a Svelte bump changes the committed web.js files, which
+      # Dependabot doesn't rebuild. Such a pull request is rebuilt by hand (build.mjs, then scripts/build_addons.py).
+      svelte: { patterns: [svelte, svelte-check] }
+      web: { patterns: ["*"], exclude-patterns: [svelte, svelte-check] }
     ignore:
       - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
   - package-ecosystem: docker

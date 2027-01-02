@@ -40,7 +40,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   mail archives.
 - **Analytics**: what's using the space, duplicates, the recycle bin, old files, used space over
   time, and backups it finds on its own (Mac Time Machine, Windows File History, iPhone backups)
-  with an overdue warning.
+  with an overdue warning. It also shows what Nasby itself sends and receives, now and over a day to a
+  year, by reason and at home or outside.
 - **Connections**: Home Assistant sensors, Google Drive / Dropbox / OneDrive copied onto the NAS, and
   speech-to-text.
 - **Notifications** (Settings → Notifications): alerts in your browser and on your iPhone or iPad, and to
@@ -487,8 +488,9 @@ few match well), with matching folders, categories and senders; Enter searches e
 
 **Sensitive photos**: the vision model looks at each photo once (and a frame of each video, and
 Immich's previews) for nudity or sexual content. Each account shows them, blurs them until tapped,
-or hides them everywhere; hidden ones are also refused by the API (thumbnails and files), so a lock
-on a child's account holds. Mark any photo yourself from its details; that always wins. It's a
+or hides them everywhere; hidden ones aren't named in the lists of what went on either (activity,
+History, Trash, shared links), and are also refused by the API (thumbnails and files), so a lock on a
+child's account holds. Mark any photo yourself from its details; that always wins. It's a
 filter, not a guarantee. `SENSITIVE_CHECK=false` (Settings → AI → Smart features) turns it off. It needs the AI add-on.
 
 **Pictures and thumbnails**: AVIF, JPEG XL, JFIF, JPEG 2000, APNG, QOI, TGA and ICO are pictures
@@ -715,6 +717,13 @@ five wrong passwords from anyone lock out everyone who comes in that way.
   see that file or folder (nothing beside it) until it ends (1 day to a year) or you turn it off. The Share box says
   before the link is made who can open it: anyone with the link, or only people on your Tailscale or home network.
   "View only" hides the download button, though people can still save what they can see.
+  Each link says how often it was opened and downloaded from and by how many visitors, and opens to show the last
+  14 days, where the visitors were, where they came from and what they opened it on. The country comes from a list
+  inside Nasby; Settings → Sharing can have the city looked up at ipwho.is instead, which is told each visitor's
+  internet address and warns you of that first. These numbers keep the front part of an address only, and what's
+  known of each visit goes after 90 days (your choice); the totals stay. The Activity log notes the whole address
+  when a file is opened through a link, as it does for sign-ins. Behind a reverse proxy of your own, name it in
+  `NASBY_TRUSTED_PROXIES` (`.env`): without that Nasby sees the proxy's address, and says a visitor's place isn't known.
 - **Sign-in alerts**: the owner is told when someone signs in from a browser Nasby hasn't seen, or after
   several wrong passwords. Every other account is told the same about its own sign-ins and passwords.
 

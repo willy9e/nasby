@@ -7,6 +7,10 @@ import SwiftUI
 struct AnalyticsView: View {
     @Environment(Session.self) private var session
     @State private var analytics: Loaded<Insight.Analytics> = .waiting
+    /// Here with nil: a NAS that doesn't count what goes over the network, and has no card about it.
+    @State private var network: Loaded<Insight.Network?> = .waiting
+    @State private var networkRound = Round()
+    @State private var range = Insight.NetworkRange.week
     @State private var problem: String?
     /// What was just asked for, in the web app's words, until the measuring it started is over.
     @State private var said: String?
@@ -25,6 +29,8 @@ struct AnalyticsView: View {
                 FoldedCards {
                     if shows(.hero) { hero(a).spansColumns(2) }
                     if shows(.tiles) { tiles(a).spansColumns(Space.shared.isTight ? 1 : .max) }
+                    // After the numbers, as on the web, and as wide as the page: its chart is over time
+                    if shows(.network), hasNetwork { networkCard.spansColumns() }
                     // Only a volume that has been walked says what backups are on it
                     if shows(.backups), let found = a.volume?.backups { backups(found, warnDays: a.backupWarnDays ?? 3) }
                     if shows(.cleanup) { cleanup(a) }
@@ -36,7 +42,7 @@ struct AnalyticsView: View {
                     if shows(.cameras), !a.index.cameras.isEmpty { cameras(a.index) }
                     if shows(.largest) { largest(a.index.largest) }
                 }
-                if Insight.AnalyticsPart.allCases.allSatisfy({ !shows($0) }) {
+                if parts.allSatisfy({ !shows($0) }) {
                     CardEmpty(icon: "slider.horizontal.3", text: "Every part of this page is switched off. Choose what it shows from the menu at the top.").card()
                 }
             }
@@ -55,11 +61,30 @@ struct AnalyticsView: View {
 
     private func shows(_ part: Insight.AnalyticsPart) -> Bool { !hidden.contains(part.rawValue) }
 
+    /// Nothing until the NAS has answered, so that a card doesn't come and go on an older one.
+    private var hasNetwork: Bool {
+        switch network {
+        case .waiting, .here(nil): false
+        case .here, .failed: true
+        }
+    }
+
+    /// The parts this NAS has.
+    private var parts: [Insight.AnalyticsPart] { Insight.AnalyticsPart.allCases.filter { $0 != .network || hasNetwork } }
+
+    @ViewBuilder private var networkCard: some View {
+        switch network {
+        case .here(let found?): Insight.NetworkCard(network: found, range: picked)
+        case .failed(let words): TitledCard(title: "Network") { Insight.Note(words) }
+        default: EmptyView()
+        }
+    }
+
     /// The web app's "Parts to hide", said the other way round: a tick is a card that shows.
     private var partsMenu: some View {
         Menu {
             Section("Show") {
-                ForEach(Insight.AnalyticsPart.allCases) { part in
+                ForEach(parts) { part in
                     Toggle(part.title, isOn: Binding(get: { shows(part) }, set: { on in hidden = hidden.filter { $0 != part.rawValue } + (on ? [] : [part.rawValue]) }))
                 }
             }
@@ -596,8 +621,25 @@ struct AnalyticsView: View {
         }
     }
 
+    /// Picking a range asks for it.
+    private var picked: Binding<Insight.NetworkRange> {
+        Binding(get: { range }, set: { new in
+            range = new
+            Task { await loadNetwork() }
+        })
+    }
+
+    private func loadNetwork() async {
+        let asked = range
+        await session.load($network, round: $networkRound) { try await $0.network(range: asked) }
+        // Not to be had: the numbers that stay are another range's, and the choice says which
+        if asked == range, !Task.isCancelled, case .here(let found?) = network, let had = Insight.NetworkRange(rawValue: found.range) { range = had }
+    }
+
     private func load() async {
+        async let counted: Void = loadNetwork()
         await session.load($analytics) { try await $0.analytics() }
+        await counted
         if analytics.value?.running != true { said = nil }
     }
 }

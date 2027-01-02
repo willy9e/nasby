@@ -19,6 +19,7 @@ def test_the_greeting_is_in_the_top_bar_and_only_on_home():
     hello = router[router.index("function renderHello("):]
     hello = hello[:hello.index("\n}\n")]
     assert 'route === "home" && pref("home.greeting")' in hello       # and nowhere for somebody who hid it (Options, Greeting)
+    assert "export async function viewHome()" in home              # Home is still drawn there: "Good" missing says something
     assert "Good morning" in hello and "Good evening" in hello and "Good" not in re.sub(r"“Good morning”", "", home)
     assert "renderHello(route);" in router[router.index("export function renderNav("):router.index("function renderHello(")]
     # the squid beside it on a phone is a second drawing: the first one's colors can't be had while the side menu isn't shown

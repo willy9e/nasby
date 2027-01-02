@@ -1,4 +1,5 @@
 """Web UI + JSON API. Started by serve.py."""
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -33,6 +34,7 @@ from . import (
     config,
     configbackup,
     connections,
+    countries,
     db,
     deadlines,
     delivery,
@@ -79,13 +81,27 @@ from . import (
     similar,
     storage,
     tasks,
+    traffic,
     updates,
     uploads,
     versions,
+    visits,
 )
 from .routes import duplicates, filing_rules, items, photos, review, search, status
 
 log = logging.getLogger("nasby.api")
+
+WRITE_EVERY = 30        # seconds between writing what went over the network (traffic.py); a crash loses that much of it at most
+
+
+async def _keep_counting() -> None:
+    while True:
+        await asyncio.sleep(WRITE_EVERY)
+        try:
+            await run_in_threadpool(traffic.flush)
+        except Exception as e:
+            log.warning("writing what went over the network: %s", e)
+
 
 @asynccontextmanager
 async def lifespan(app):
@@ -99,7 +115,9 @@ async def lifespan(app):
         log.warning("starting on a restored backup that couldn't be brought up to this version: %s", e)
     with db.connect() as c:
         await run_in_threadpool(addons.start, c)    # the add-ons added here, fetched if needed and turned on
+    writer = None
     if not config.env("NASBY_TESTS"):
+        writer = asyncio.create_task(_keep_counting())
         configbackup.start_snapshots()       # a settings file for each database backup
         offsite.start()                      # copy each new backup off-site, if set up
         keeplog.start("web")
@@ -109,6 +127,7 @@ async def lifespan(app):
         tasks.RESTS.append(addons.catch_up)      # an add-on that couldn't be fetched at start: again, until it's here
         tasks.RESTS.append(pictures.chip_model)  # the graphics chip's model, when the chip is on and it isn't here
         tasks.RESTS.append(places.rest)          # the list of towns, once nobody's looking one up
+        tasks.RESTS.append(countries.rest)       # the list of countries, once nobody's opening a link
         files.start()                        # empty the Trash of old things
         accounts.ensure_homes()              # a private folder for each account
         storage.start()                      # empty folders where a removed drive was mounted
@@ -116,7 +135,12 @@ async def lifespan(app):
         immich_import.at_start()
         versions.start()                     # keep earlier versions of documents
         movein.start()                       # finish a restore: bring its database up to date
-    yield
+    try:
+        yield
+    finally:
+        if writer:
+            writer.cancel()
+        await run_in_threadpool(traffic.flush)      # what was counted since the last time
 
 
 db.want_pool()                         # reuse database connections across requests (db.py)
@@ -261,12 +285,12 @@ NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "
 # What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
 # photo search has got, or place names (the last four) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",
-         "/api/meaning", "/api/pictures", "/api/pictures/chip", "/api/places/setup")
+         "/api/meaning", "/api/pictures", "/api/pictures/chip", "/api/places/setup", "/api/analytics/network/now")
 # The same for the pages that ask again by themselves for as long as they're open: Status as often as you've set it (the
 # iPhone app's asks for the checks and for updates too), Remote access, and while something is under way Import, Move in,
 # Analytics, off-site copies, Apps, Updates, AI, System check (it compacts the database) and a document whose editor is
 # still starting. Only the asking (GET): pressing a button on one of them is using Nasby.
-WATCHED = ("/api/ai", "/api/ai/pull", "/api/analytics", "/api/apps", "/api/backups", "/api/database", "/api/docedit/status",
+WATCHED = ("/api/ai", "/api/ai/pull", "/api/analytics", "/api/analytics/network", "/api/apps", "/api/backups", "/api/database", "/api/docedit/status",
            "/api/drives", "/api/import", "/api/intake", "/api/integrity", "/api/move", "/api/offsite", "/api/offsite/files",
            "/api/remote", "/api/selfcheck", "/api/storage", "/api/updates")
 # Some of what a page asks again is also what somebody asks who opens another one: the iPhone app's Cloud drives reads the
@@ -391,10 +415,18 @@ class Guard:
                         except Exception:
                             pass
             await send(msg)
+            if shared and msg["type"] == "http.response.body":
+                went[0] += len(msg.get("body") or b"")          # what was handed over, and not what was asked for
 
+        # What a share link's file sends is added up for the link (visits.py), also when whoever fetches it breaks off
+        shared, went = no is None and scope["method"] == "GET" and bool(SHARE_FILE.match(path)), [0]
         if user is not None:
             accounts.CURRENT.set(user)
-        await (no or self.app)(scope, receive, out)
+        try:
+            await (no or self.app)(scope, receive, out)
+        finally:
+            if shared and went[0]:
+                asyncio.get_running_loop().run_in_executor(None, visits.sent, path.split("/")[2], went[0])
 
     async def check(self, request, path):
         """(the reply that says no, or None; the signed-in account, or None)"""
@@ -419,6 +451,73 @@ class Guard:
         if user["role"] != "owner" and path.startswith("/api/items/") and not await run_in_threadpool(accounts.item_open, user, path):
             return JSONResponse({"detail": "not found"}, status_code=404), None
         return None, user
+
+
+class Count:
+    """Adds up the size of every request's and reply's body as it passes (traffic.py), and changes nothing. Outermost, so a
+    reply is counted as it leaves, compressed. Plain ASGI as Guard is, and for the same reason. Piece by piece, not at the
+    end: a film shows while it plays, and of a download that's cut off only what went is counted. (The server sends files
+    in pieces like any reply; it has no way of sending one that would pass by here.)"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        # /docedit/: the Document editor's own server, beside this one on the NAS, fetching and saving. Nothing of that
+        # goes over the network
+        if scope["type"] != "http" or scope["path"].startswith("/docedit/"):
+            await self.app(scope, receive, send)
+            return
+        method, path = scope["method"], scope["path"]
+        try:
+            why, where = traffic.reason(method, path), await self.whose(scope)
+        except Exception as e:                          # no counting is ever worth a request
+            log.warning("not counted: %s", e)
+            await self.app(scope, receive, send)
+            return
+        live = path not in QUIET                        # what a page asks by itself: counted, but no part of "now"
+        gone = False
+
+        def count(**size):
+            try:
+                traffic.add(why, where, live=live, **size)
+            except Exception as e:
+                log.warning("not counted: %s", e)
+
+        async def came():
+            nonlocal gone
+            msg = await receive()
+            if msg["type"] == "http.request":
+                count(received=len(msg.get("body", b"")))
+            elif msg["type"] == "http.disconnect":
+                gone = True                             # what's "sent" after this the server throws away
+            return msg
+
+        async def out(msg):
+            nonlocal why
+            await send(msg)
+            if msg["type"] == "http.response.start":
+                # The players ask for the file itself, as somebody who saves it does: what's sent says that it's played
+                if (why == "download" and b"download=true" not in scope.get("query_string", b"")
+                        and Headers(raw=msg.get("headers", [])).get("content-type", "").startswith(("audio/", "video/"))):
+                    why = "stream"
+            elif msg["type"] == "http.response.body" and not gone and method != "HEAD":
+                count(sent=len(msg.get("body", b"")))
+
+        await self.app(scope, came, out)
+
+    async def whose(self, scope):
+        """"home" or "outside": by the address of whoever asked, behind a proxy Nasby knows too."""
+        known = scope
+        if via := clients.forwarded(scope):
+            if clients.stale():
+                await run_in_threadpool(clients.refresh)
+            known = clients.real(scope, via)
+        # The door for shared links is there for a tunnel: what comes by it is from outside, also when the tunnel isn't
+        # one Nasby knows and so looks like a neighbour
+        if known is scope and door.links_only(scope):
+            return "outside"
+        return traffic.place((known.get("client") or (None,))[0])
 
 
 app.add_middleware(Guard)
@@ -469,3 +568,5 @@ def index():
 app.add_middleware(delivery.Compress)
 # In front of that too: what came in by the door for shared links gets those, and nothing else (door.py)
 app.add_middleware(door.Door)
+# And outermost of all, what counts the bytes that come and go
+app.add_middleware(Count)
