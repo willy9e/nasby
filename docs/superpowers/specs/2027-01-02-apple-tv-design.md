@@ -51,8 +51,19 @@ TV. A *TV sign-in* is what the app holds while somebody is watching.
    iPhone app, Settings › Devices › Add an Apple TV lists the TVs it hears and sends the chosen one the NAS's
    address (the one the phone itself uses; Nasby keeps one address) straight over the home network. Nothing goes through a service outside. If the
    phone can't hear the TV, the TV offers "Type the NAS's address" (Apple TV lets the iPhone's keyboard do it).
-   *Not tested yet: the plan starts with a short trial of this handover. If it doesn't hold, typing the address
-   is the only way and the first screen says so.*
+   *Tried on 2 January 2027 between an iPhone and an Apple TV simulator: the phone hears the TV within a
+   tenth of a second and the address arrives. Not yet tried on a real iPhone and Apple TV, where the phone
+   asks for leave to use the local network and a router may keep the two apart: the first build for real
+   devices tries that, and typing the address stays as the other way.* What the trial settled:
+   - The TV announces itself with Bonjour, with a short code in its name that it also shows, so that two
+     TVs can be told apart. It announces only while "Approve this Apple TV" is in front, and stops when
+     the app leaves the screen: a TV in the background was still heard, and took an address minutes later.
+   - The phone counts an address as sent only when the TV has answered, within a time limit. A connection
+     alone says nothing.
+   - The TV shows the address it received and uses it after one press, and the phone says which address
+     the TV should be showing. Anything on the home network could otherwise send a TV a false address.
+     A key typed from the TV's screen would close that too, but the design has nothing typed here.
+   - A phone that was refused the local network says so, and doesn't say that no TV was found.
 2. **Approving the TV.** The TV asks the NAS for a code: six characters, good for 10 minutes, one use. The NAS
    answers any device here, so it answers with a code and nothing else. The owner or an Admin enters the code
    in the app or on the web page (Settings › Devices) and gives the TV a name. The TV, which has been asking
@@ -141,7 +152,7 @@ and any upload to Apple need their yes each time.
 Each is its own pull request. The server piece is a release with a new middle number; the app works only with
 that version or later.
 
-1. Trial: can the iPhone hand the NAS's address to the TV over the home network? A throwaway, half a day.
+1. Trial: can the iPhone hand the NAS's address to the TV over the home network? Done, see Finding the NAS.
 2. Server: TVs, TV accounts, codes, PIN, watch-only sign-ins, Settings › Devices on the web, the "For a TV"
    account shortcut. Tested as the owner, an Admin, an Editor, a Viewer kept to one folder, with a locked
    folder and sensitive photos present, and with attempts to break in (see Testing).
@@ -199,5 +210,4 @@ sees Movies, and under Photos its albums, people and places; Music and the timel
 
 - The exact addresses and table shapes, following `auth.py` and `phone.py` (keys kept only as hashes).
 - How `rights.TABLE` marks an address as open to TVs.
-- How the TV announces itself and receives the address, after the trial.
 - Which of the existing Library, Photos and Music replies the TV reuses as they are.
