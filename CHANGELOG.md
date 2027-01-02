@@ -15,6 +15,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Changed
 - A link's opens are visits: looking around in a shared folder is one open, not one per page, and the little preview a chat app makes of a pasted link isn't an open at all. A link made before this version keeps the count it had and says "opened N times" until it's downloaded from.
 
+## 0.56.2 - 2027-01-01
+
+### Fixed
+- A shared movie's page shows the player at its full size with the movie's picture, also while the movie loads or when the browser can't play it: its buttons were piled up in a small box. For a kind of movie that not every browser plays, such as .mkv, the page says so.
+
 ## 0.56.1 - 2027-01-01
 
 ### Fixed
