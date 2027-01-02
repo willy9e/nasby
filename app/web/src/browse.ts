@@ -10,6 +10,7 @@ import type { PrefValues } from "./prefs-types";
 import { askPassword } from "./security";
 import { toSignIn } from "./signed-out";
 import { S, onPage, sameAddress, setLayout, setResults } from "./state";
+import { Upload } from "./upload";
 
 /** What's at #/browse/<path>, as its page (pages/Browse.svelte) gets it */
 export interface Place extends BrowseResult {
@@ -82,21 +83,24 @@ const unsent = (f: File) => (f.size ? f.slice(0, 1) : f).arrayBuffer().then(() =
 
 export async function uploadFiles(fs: File[], path: string) {
   let done = 0; const failed: string[] = [], unlisted: string[] = [], here = sameAddress();
-  const t = document.createElement("div"); t.className = "toast"; document.body.appendChild(t);
+  const up = new Upload(fs, path);          // draws how far it is: a card on Browse, a line in the sidebar elsewhere
   try {
     for (const [i, f] of fs.entries()) {
-      t.textContent = `Uploading ${i + 1} of ${fs.length}: ${f.name}`;        // its place among them, also after one that wasn't taken
+      if (up.stopped) break;
       // A request that gets no answer (the Wi-Fi dropped, the NAS is restarting) is a file that wasn't uploaded, like one the
       // NAS refuses: the next one is tried, and the end says how many went and why the first of the others didn't
-      const r = await fetch(`/api/fs/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } }).catch(() => Response.error());
+      const r = await up.send(f, i);
       if (r.status === 401) { await toSignIn(r); return; }           // the next one would be turned away too
+      if (up.stopped && !r.ok) break;             // stopped, not refused: nothing to say why about
       if (r.ok) done++; else { let m = r.status ? wordless(r) : await unsent(f); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { } failed.push(`${f.name}: ${m}`); }
       if (r.ok && ((await r.json().catch(() => null)) as Uploaded | null)?.id === null) unlisted.push(f.name);
     }
-  } finally { t.remove(); }            // however it ends: the line doesn't stay as if the upload were still going
+  } finally { up.end(); }            // however it ends: the card doesn't stay as if the upload were still going
   // One that scans leave out isn't in the folder's list, which is drawn next: it would look lost
   const aside = unlisted.length ? ` ${unlisted.length === 1 ? `${unlisted[0]} is` : `${unlisted.length} of them are`} on the NAS, but not in the list here: Nasby leaves out programs' own files, and what's left out in Settings.` : "";
-  toast((failed.length ? `Uploaded ${done}; couldn't upload ${failed.length} (${failed[0]})${aside && "."}` : `Uploaded ${done} file${done === 1 ? "" : "s"}.`) + aside, 5000);
+  const half = up.half ? ` What had arrived of ${up.half} couldn't be taken away just now; the NAS clears it within a week.` : "";
+  if (up.stopped) toast(`Upload stopped: ${done} of ${fs.length} file${fs.length === 1 ? "" : "s"} uploaded.` + (failed.length ? ` Couldn't upload ${failed.length} (${failed[0]}).` : "") + aside + half, 5000);
+  else toast((failed.length ? `Uploaded ${done}; couldn't upload ${failed.length} (${failed[0]})${aside && "."}` : `Uploaded ${done} file${done === 1 ? "" : "s"}.`) + aside, 5000);
   if (here()) render();        // not another page, opened during a long upload: drawn again, it would lose what's half done there
 }
 

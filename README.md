@@ -674,7 +674,7 @@ there only while it's turned on, and nothing is opened on your router.
 | | Who can open Nasby | Good for | Keep in mind |
 |---|---|---|---|
 | **Tailscale** (recommended) | Only your own devices, with the Tailscale app | You and your family | Its free plan is for personal use |
-| **Cloudflare Tunnel** | Anyone can open shared links | Share links for everyone, on a domain you have at Cloudflare | No uploads over 100 MB on its Free and Pro plans, limits on streaming video, and Cloudflare can see what passes through |
+| **Cloudflare Tunnel** | Anyone can open shared links | Share links for everyone, on a domain you have at Cloudflare | Takes 100 MB a request on its Free and Pro plans (Nasby sends bigger files in pieces, so they get through), limits on streaming video, and Cloudflare can see what passes through |
 | **Pangolin** | Anyone can open shared links | The same, through a server you rent or their cloud | |
 
 - **Tailscale**: press Connect, sign in to Tailscale once, and Nasby gets an address like
