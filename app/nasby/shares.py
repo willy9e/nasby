@@ -111,6 +111,12 @@ def list_shares(request: Request, path: str = Query("", max_length=4000)):
                          (accounts.runs_it(u), u["name"], path, path)).fetchall()
         rows = locked.named(c, request, rows)
         say_stopped(c, rows, "path", "/api/shares")
+        # The link stays in the list, to be turned off. Which sensitive file it's of isn't said to an account that hides
+        # those, unless it asks for that very file's links
+        marked = sensitive.places(c) if not path or sensitive.made_to_hide(c) else set()
+    for r in rows:
+        if not r["is_dir"] and r["path"] in marked:
+            r["path"] = sensitive.A_MARKED_ONE.capitalize()
     base = public.base(request)
     reach = public.reach(base)
     for r in rows:

@@ -445,6 +445,11 @@ def _jobs(conn, procs: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     up = _file("update-status.json")
     if up.get("state") == "running":
         out["update"] = {"key": "update", "detail": str(up.get("message") or ""), "active": True}
+    if any(j["detail"] for j in out.values()):          # the file a job is at, which may be one this account isn't told of
+        from . import sensitive
+        marked = sensitive.places(conn)
+        for j in out.values():
+            j["detail"] = sensitive.unnamed(j["detail"], marked)
     order = list(TASKS)
     return sorted(out.values(), key=lambda j: (not j["active"], order.index(j["key"])))
 

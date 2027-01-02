@@ -5,12 +5,19 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.58.1 - 2027-01-02
+## 0.58.2 - 2027-01-02
 
 ### Fixed
 - Subtitles kept inside a movie: the first time you pick one, Nasby reads all of the movie's subtitle tracks in one go, so the next language is there at once. Asking twice no longer starts two reads that got in each other's way.
 - The player says what's happening with subtitles, on the web and in the apps: that it's reading them out of the video (a long one takes a few minutes the first time), that a track has no lines, and “No subtitles” when a video has none, where the menu used to be missing.
 - On the web, subtitle and sound tracks are named by their language (“English”, not “eng”), as in the apps.
+
+## 0.58.1 - 2027-01-02
+
+### Fixed
+- A photo marked as sensitive is no longer named to somebody who hides such photos: not in Settings → Security's activity list, and not in What changed, History, the Trash, shared links, damaged files, the Diagnostics report or the weekly email's preview, nor in reminders, alerts, the calendar feed, rule tests, family records or the binder. “Empty Trash” leaves what it didn't show.
+- An account the owner made hide sensitive photos no longer sees their names in Review.
+- An Admin who opens Set up is now taken to Settings with a note, since only the owner can finish Set up.
 
 ## 0.58.0 - 2027-01-01
 
