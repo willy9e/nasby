@@ -2421,6 +2421,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/library/epub/{item_id}"): EpubBook,
     ("GET", "/api/library/comic/{item_id}"): ComicBook,
     ("GET", "/api/play/{item_id}"): PlayInfo,
+    ("GET", "/api/play/{item_id}/strip"): PlayStrip,
     ("POST", "/api/play/{item_id}/start"): PlaySession,
     ("GET", "/api/tasks"): Tasks,
     ("GET", "/api/tasks/now"): TasksNow,
