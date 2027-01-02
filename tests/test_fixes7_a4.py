@@ -138,6 +138,7 @@ def test_nor_for_the_video_of_a_live_photo(cl):
 
 def test_nor_for_one_of_immichs_photos(cl):
     from conftest import PIC
+    assert cl.put("/api/settings", json={"immich_others": True}).status_code == 200     # the others have Immich's photos here
     kid = _account(cl, "Kid")
     _hides(cl, "Kid")
     say = lambda who, on=False: who.post(f"/api/immich/asset/{PIC}/sensitive", json={"on": on})

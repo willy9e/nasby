@@ -535,7 +535,7 @@ def mark(item_id: int, request: Request, body: dict = Body(...)):
 @router.post("/api/immich/asset/{asset_id}/sensitive")
 def mark_asset(asset_id: str, body: dict = Body(...)):
     from .connectors import immich
-    if not immich.valid_id(asset_id):
+    if not immich.allowed() or not immich.valid_id(asset_id):
         raise HTTPException(404)
     with db.connect() as c:
         if not body.get("on"):
@@ -555,6 +555,7 @@ def status():
     with db.connect() as c:
         r = c.execute(f"""SELECT count(*) FILTER (WHERE NOT {TODO}) AS checked, count(*) AS total, count(*) FILTER (WHERE sensitive) AS flagged
                           FROM items WHERE kind IN ('image', 'video')""").fetchone()
-        im = c.execute("SELECT count(*) AS checked, count(*) FILTER (WHERE sensitive) AS flagged FROM immich_sensitive").fetchone()
+        from .connectors import immich
+        im = c.execute("SELECT count(*) AS checked, count(*) FILTER (WHERE sensitive) AS flagged FROM immich_sensitive WHERE %s", (immich.allowed(),)).fetchone()
     return {"on": config.SENSITIVE_CHECK, "nas_checked": r["checked"], "nas_total": r["total"], "nas_flagged": r["flagged"],
             "immich_checked": im["checked"], "immich_flagged": im["flagged"]}

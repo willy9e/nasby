@@ -11,6 +11,15 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
 - In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
 
+## 0.68.0 - 2027-01-02
+
+### Changed
+- Photos from a connected Immich are the owner's alone now. After this update Admins and other accounts no longer see
+  them, in Photos, its search or on the Map, until the owner turns on “Other accounts see Immich's photos” under
+  Settings → Photos & media → Immich. Immich doesn't know which folders you've locked in Nasby, so leave it off if a
+  locked folder's photos are in Immich. Accounts kept to some folders and Apple TVs don't get them either way.
+- Only the owner can change where Immich is and its key. An Admin who could change the address would be sent the key.
+
 ## 0.66.1 - 2027-01-02
 
 ### Fixed

@@ -16,6 +16,7 @@ export interface SettingValues {
   immich_url: string;
   immich_public_url: string;
   immich_api_key: SecretSetting;
+  immich_others: boolean;
   categories: string[];
   suggest_min_confidence: number;
   exclude_patterns: string[];

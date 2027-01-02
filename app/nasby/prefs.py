@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException
 
 from . import accounts, db, organize
+from .connectors import immich
 
 router = APIRouter()
 
@@ -287,6 +288,10 @@ def effective(c, u: dict[str, Any] | None = None) -> dict[str, Any]:
             out["menu.hidden"] = sorted(set(out["menu.hidden"]) | set(locks["menu.hidden"]))
         if locks.get("photos.sensitive"):
             out["photos.sensitive"] = locks["photos.sensitive"]
+    # Where Immich is closed to an account, its choice of "Immich" would leave Photos empty: it's shown as on a NAS without
+    # Immich. The choice itself is kept, for when it's open again
+    if out["photos.source"] == "immich" and immich.enabled() and not immich.allowed(u):
+        out["photos.source"] = "both"
     if accounts.on_tv(u):           # a folder that's locked isn't named there, and sensitive photos are never shown
         out["photos.exclude"] = [f for f in out["photos.exclude"] if accounts.in_scope(f, u)]
         out["photos.sensitive"] = "hide"

@@ -17,6 +17,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 
 from . import __version__, cloud, config, db, media_text, notify, sensitive, targets, updates
+from .connectors import immich
 
 router = APIRouter()
 
@@ -133,7 +134,8 @@ def overview(request: Request):
         cal, ha = _token(c, "calendar_token"), _token(c, "ha_token")
         tr = {r["transcript_state"] or "waiting": r["n"] for r in c.execute(
             "SELECT transcript_state, count(*) AS n FROM items WHERE kind IN ('audio','video') AND status <> 'new' GROUP BY 1")}
-        caps = c.execute("SELECT count(*) AS n FROM photo_captions").fetchone()["n"]
+        # how many of Immich's photos there are is only for who may see them
+        caps = c.execute("SELECT count(*) AS n FROM photo_captions").fetchone()["n"] if immich.allowed() else None
         st = json.loads(db.get_state(c, "cloud_status") or "{}")
         drives = [cloud.public(r, st) for r in cloud.remotes(c)]
         notify_err = db.get_state(c, "notify_error") or ""

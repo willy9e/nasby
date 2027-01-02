@@ -86,6 +86,7 @@ SCAN_INTERVAL_MIN = int(env("SCAN_INTERVAL_MIN", "60"))
 IMMICH_URL = (env("IMMICH_URL") or "").rstrip("/")
 IMMICH_API_KEY = env("IMMICH_API_KEY")
 IMMICH_PUBLIC_URL = (env("IMMICH_PUBLIC_URL") or IMMICH_URL).rstrip("/")
+IMMICH_OTHERS = False           # accounts other than the owner see Immich's photos too (connectors/immich.py, allowed)
 
 # Extensions handled by Immich / not worth sending to the LLM
 # Camera RAW formats, by brand (see raw.py). Always treated as photos, never sent to the AI.
@@ -426,6 +427,7 @@ SETTINGS = {
     "immich_url": ("IMMICH_URL", _url, False),
     "immich_public_url": ("IMMICH_PUBLIC_URL", _url, False),
     "immich_api_key": ("IMMICH_API_KEY", str, True),
+    "immich_others": ("IMMICH_OTHERS", _bool, False),
     "categories": ("CATEGORIES", _as_list, False),
     "suggest_min_confidence": ("SUGGEST_MIN_CONFIDENCE", lambda v: min(1.0, max(0.0, float(v))), False),
     "exclude_patterns": ("EXCLUDE", _as_list, False),

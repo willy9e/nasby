@@ -115,7 +115,7 @@ def test_a_page_may_send_them_along_as_they_are(nas):
 
 def test_every_setting_about_mail_and_off_site_is_the_owners():
     from nasby import config, setup
-    assert {k for k in config.SETTINGS if k == "push_relay" or k.startswith(("mail_", "smtp_", "offsite_"))} == setup.OWNER_KEYS
+    assert {k for k in config.SETTINGS if k == "push_relay" or k.startswith(("mail_", "smtp_", "offsite_", "immich_"))} == setup.OWNER_KEYS
 
 
 def test_no_trying_out_of_mail_and_no_passwords_in_a_file(nas):

@@ -17,6 +17,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from . import __version__, accounts, addons, changes, compact, config, db, keeplog, locked, reading, scanner, sensitive, sizing, storage
+from .connectors import immich
+
+# The tables whose rows are Immich's photos: their counts are only for who may see those
+OF_IMMICHS_PHOTOS = ("photo_captions", "photo_captions_aside", "immich_sensitive", "immich_sensitive_aside")
 
 router = APIRouter()
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
@@ -226,7 +230,7 @@ def build() -> str:
             lines = [f"size: {size}", f"empty room that compacting would give back: about {room['free'] / 1e6:,.0f} MB ({', '.join(str(x['name']) + ' ' + format(x['free'] / 1e6, ',.0f') for x in room['tables'])}); last compacted: {room['last'] or 'never'}", f"connections: {c.execute('SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database()').fetchone()['n']}"]
             for r in c.execute("""SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS size, n_live_tup, n_dead_tup, last_autovacuum
                                   FROM pg_stat_user_tables WHERE relname <> ALL(%s)
-                                  ORDER BY pg_total_relation_size(relid) DESC LIMIT 8""", (list(compact.TV_TABLES),)):
+                                  ORDER BY pg_total_relation_size(relid) DESC LIMIT 8""", ([*compact.TV_TABLES, *(() if immich.allowed() else OF_IMMICHS_PHOTOS)],)):
                 lines.append(f"{r['relname']}: {r['size']}, {r['n_live_tup']:,} rows, {r['n_dead_tup']:,} to tidy, tidied {r['last_autovacuum'].isoformat(timespec='minutes') if r['last_autovacuum'] else 'never'}")
             return lines
         part("database", database)

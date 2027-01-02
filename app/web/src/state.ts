@@ -37,7 +37,7 @@ export interface CloudDrive {
 }
 /** /api/connections */
 export interface ConnectionsState {
-  calendar_url: string; ha_url: string; ha_yaml: string; transcripts: Record<string, number>; captions: number;
+  calendar_url: string; ha_url: string; ha_yaml: string; transcripts: Record<string, number>; captions: number | null;
   cloud: CloudDrive[]; cloud_running: boolean; notify_error: string; notify_enabled: boolean; has_rclone: boolean; has_ffmpeg: boolean;
 }
 export interface ShareTarget { item_id?: number; path?: string; label: string }
