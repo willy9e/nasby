@@ -22,10 +22,10 @@ import threading
 import time
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 
-from . import config, db, dvd, formats, library
+from . import accounts, config, db, delivery, dvd, formats, library, strips
 
 log = logging.getLogger("nasby.player")
 router = APIRouter()
@@ -84,9 +84,9 @@ def info(item_id: int):
     subs = [{"id": f"f{i}", "label": x["label"], "lang": x["label"][:2].lower()} for i, x in enumerate(_side_subs(it["path"]))]
     subs += [{"id": f"s{s['index']}", "label": (s.get("tags") or {}).get("title") or _lang(s) or f"Track {s['index']}", "lang": _lang(s)}
              for s in st if s.get("codec_type") == "subtitle" and s.get("codec_name") in TEXT_SUBS]
-    fmt = d.get("format") or {}
+    duration = _duration(it, d)
     return {
-        "id": item_id, "name": it["name"], "ext": it["ext"], "kind": it["kind"], "duration": dvd.length(it["path"]) or float(fmt.get("duration") or 0) or None,
+        "id": item_id, "name": it["name"], "ext": it["ext"], "kind": it["kind"], "duration": duration, "strip": strips.can(it, duration),
         "video": {"codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"), "deep": "10" in str(v.get("pix_fmt") or ""),
                   "profile": v.get("profile")} if v else None,
         "audio": [{"id": s["index"], "codec": s.get("codec_name"), "channels": s.get("channels"), "lang": _lang(s),
@@ -96,12 +96,46 @@ def info(item_id: int):
                      for i, x in enumerate((d.get("chapters") or [])[:500])]}
 
 
+def _duration(it: dict[str, Any], d: dict[str, Any]) -> float | None:
+    return dvd.length(it["path"]) or float((d.get("format") or {}).get("duration") or 0) or None
+
+
+# ---------------------------------------------------------------- film strip (strips.py)
+@router.get("/api/play/{item_id}/strip")
+def strip(item_id: int):
+    """The note on a video's film strip. One that has none is made now; the page asks again."""
+    with db.connect() as c:
+        it = library._file(c, item_id)
+    now = strips.state(it)
+    if now["state"] == "ready":
+        return now
+    if it["kind"] == "video" and strips.can(it, _duration(it, probe(os.path.join(config.DATA_ROOT, it["path"])))):
+        return strips.ask(it)
+    return now
+
+
+@router.get("/api/play/{item_id}/strip.webp")
+def strip_picture(item_id: int, request: Request):
+    with db.connect() as c:
+        it = library._file(c, item_id)
+    if strips.state(it)["state"] != "ready":
+        raise HTTPException(404, "There's no film strip for that")
+    r = delivery.file_reply(request, strips.paths(it)[0], media_type="image/webp")
+    r.headers["cache-control"] = "private, no-store"          # gone from the browser with the page
+    return r
+
+
 def _copyable(v: dict[str, Any] | None) -> bool:
     """A video track every browser plays, so it only needs a new wrapper."""
     return bool(v and v.get("codec_name") == "h264" and str(v.get("pix_fmt") or "") in ("yuv420p", "yuvj420p"))
 
 
 # ---------------------------------------------------------------- sessions
+def _who() -> str:
+    """Whose viewing it is. An account on an Apple TV has its own there: the same film on two TVs, or on a phone, is two viewings."""
+    return f"{library.me()} tv:{accounts.current()['ta']}" if accounts.on_tv() else library.me()
+
+
 DRI = "/dev/dri"
 _hw: dict[str, Any] = {}
 _hw_lock = threading.Lock()
@@ -262,7 +296,7 @@ def start(item_id: int, body: dict = Body(default={})):
         raise HTTPException(400, "bad start")
     if height not in (0, 480, 720, 1080, 2160):
         raise HTTPException(400, "Pick 480, 720, 1080 or 2160")
-    who = library.me()
+    who = _who()
     with db.connect() as c:
         it = library._file(c, item_id)
     if it["kind"] != "video":
@@ -353,7 +387,7 @@ def speed_test() -> dict[str, float | None]:
 
 def _mine(sid: str) -> dict[str, Any]:
     s = _sessions.get(sid)
-    if not s or s["who"] != library.me():
+    if not s or s["who"] != _who():
         raise HTTPException(404, "That viewing has ended")
     s["seen"] = time.time()
     return s
@@ -362,6 +396,9 @@ def _mine(sid: str) -> dict[str, Any]:
 @router.get("/api/play/s/{sid}/{name}")
 def piece(sid: str, name: str):
     s = _mine(sid)
+    if accounts.on_tv():            # locked or marked sensitive since it began: not a piece more
+        with db.connect() as c:
+            library._file(c, s["item"])
     if not re.fullmatch(r"list\.m3u8|\d{5}\.ts", name):
         raise HTTPException(404)
     p = os.path.join(s["dir"], name)

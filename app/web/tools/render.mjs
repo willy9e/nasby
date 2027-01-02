@@ -1,4 +1,4 @@
-// Draws a component to HTML without a browser, for the tests (tests/web_render.py): node tools/render.mjs <file.svelte> < {"some": "props"}
+// Draws a component to HTML without a browser, for the tests (tests/web_render.py): node tools/render.mjs <file.svelte> [who is signed in] < {"some": "props"}
 // The compiler is the page's, told to write for a server. So nothing runs that needs a screen: no clicks, no effects, no timers.
 import * as esbuild from "esbuild";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, compileModule } from "svelte/compiler";
 
 const web = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const file = path.resolve(process.argv[2]), props = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+const file = path.resolve(process.argv[2]), props = JSON.parse(fs.readFileSync(0, "utf8") || "{}"), me = process.argv[3];
 const read = p => fs.promises.readFile(p, "utf8");
 const forServer = {
   name: "for-server",
@@ -23,7 +23,7 @@ const forServer = {
   },
 };
 const { outputFiles: [made] } = await esbuild.build({
-  stdin: { contents: `export { default as what } from ${JSON.stringify(file)}; export { render } from "svelte/server";`, resolveDir: web },
+  stdin: { contents: `export { default as what } from ${JSON.stringify(file)}; export { render } from "svelte/server";${me ? ' export { setMe } from "./src/state";' : ""}`, resolveDir: web },
   bundle: true, write: false, format: "esm", platform: "node", conditions: ["svelte", "production"], plugins: [forServer], logLevel: "error",
 });
 
@@ -36,6 +36,7 @@ globalThis.fetch = async what => { throw new Error(`${what} was asked for while 
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "nasby-render-")), page = path.join(folder, "page.mjs");      // a file, so that an error names a line
 fs.writeFileSync(page, made.text);
-const { what, render } = await import(pathToFileURL(page)).finally(() => fs.rmSync(folder, { recursive: true }));
+const { what, render, setMe } = await import(pathToFileURL(page)).finally(() => fs.rmSync(folder, { recursive: true }));
+if (me) setMe(JSON.parse(me));
 fs.writeSync(1, (await render(what, { props })).body);
 process.exit(0);          // a module may have started a timer

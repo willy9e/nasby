@@ -2427,6 +2427,17 @@ class PlayInfo(TypedDict):
     copyable: bool
     most: int                      # the tallest a converted video comes out
     chapters: list[PlayChapter]
+    strip: bool                    # whether the NAS can make this video's film strip (strips.py)
+
+
+class PlayStrip(TypedDict):
+    """The film strip of a video: one picture of small frames, laid out in rows."""
+    state: str                     # "ready", "making" or "none"
+    step: float                    # seconds between frames (0 unless ready)
+    count: int                     # frames in the picture
+    cols: int                      # frames in a row
+    w: int                         # one frame, in px
+    h: int
 
 
 class PlaySession(TypedDict):
@@ -2455,7 +2466,71 @@ class ComicBook(TypedDict):
     pages: int
 
 
+# ---------------------------------------------------------------- Apple TV (tv.py)
+class TvHello(TypedDict):
+    """A TV that nobody approved yet (POST /api/tv/hello)."""
+    code: str                       # shown on the TV, typed into Nasby
+    wait: str                       # what the TV asks with until then
+    expires_in: int                 # seconds
+
+
+class TvKey(TypedDict):
+    """Approved: the TV's own key, handed out once (GET /api/tv/wait)."""
+    key: str
+    name: str
+
+
+class TvApproved(TypedDict):
+    id: int
+    name: str
+
+
+class TvCode(TypedDict):
+    """For adding an account (POST /api/tv/accounts/code)."""
+    code: str
+    expires_in: int                 # seconds
+
+
+class TvAccountName(TypedDict):
+    display: str
+
+
+class TvAccountApproved(TypedDict):
+    tv: TvApproved
+    account: TvAccountName
+
+
+class TvWatcher(TypedDict):
+    """One account on "who's watching" (GET /api/tv/accounts)."""
+    id: int                         # the account on this TV, not the account's own number
+    display: str
+    color: str
+    pin: bool
+    shut: bool                      # too many wrong PINs: it has to be approved again
+
+
+class TvListedAccount(TypedDict):
+    id: int
+    display: str
+    mine: bool
+
+
+class TvListed(TypedDict):
+    id: int
+    name: str
+    last_seen: str | None
+    accounts: list[TvListedAccount]
+
+
 ROUTES: dict[tuple[str, str], Any] = {
+    ("POST", "/api/tv/hello"): TvHello,
+    ("GET", "/api/tv/wait"): TvKey,
+    ("POST", "/api/tvs/approve"): TvApproved,
+    ("POST", "/api/tv/accounts/code"): TvCode,
+    ("GET", "/api/tv/accounts"): list[TvWatcher],
+    ("POST", "/api/tvs/accounts/approve"): TvAccountApproved,
+    ("GET", "/api/tvs"): list[TvListed],
+    ("POST", "/api/tv/open"): Done,
     ("GET", "/api/pictures"): PictureState,
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,
@@ -2479,6 +2554,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/library/epub/{item_id}"): EpubBook,
     ("GET", "/api/library/comic/{item_id}"): ComicBook,
     ("GET", "/api/play/{item_id}"): PlayInfo,
+    ("GET", "/api/play/{item_id}/strip"): PlayStrip,
     ("POST", "/api/play/{item_id}/start"): PlaySession,
     ("GET", "/api/tasks"): Tasks,
     ("GET", "/api/tasks/now"): TasksNow,

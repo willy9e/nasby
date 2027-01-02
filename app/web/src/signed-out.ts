@@ -60,9 +60,13 @@ if (location.pathname !== "/login") {
 // same over plain http, and shows it again just as it was: with the pictures of whoever signed out, also to who has signed
 // in since. So a page that's over is put away empty, and loads anew when somebody comes back to it: this one once it has
 // forgotten, one that was left before another page did, and the sign-in page, with what was typed in it.
+const endings: (() => void)[] = [], ending = () => endings.forEach(end => end());
+/** What ends before the page is put away: the component that's on it (host.svelte.ts), and what lies over it */
+export const endsWith = (fn: () => void) => { endings.push(fn); };
 const over = () => forgotten || lastOut() !== opened || location.pathname === "/login";
 const leaveNothing = (e: PageTransitionEvent) => {
   if (!e.persisted || !over()) return;
+  ending();
   document.body.replaceChildren();
   if (e.type === "pageshow") location.reload();
 };
@@ -78,7 +82,7 @@ document.addEventListener("visibilitychange", lookedAt); window.addEventListener
 // away itself is on its way to the sign-in page, and takes its address along: toSignIn.)
 window.addEventListener("storage", e => {
   if (e.key !== "nasby-signed-out" || turnedAway || location.pathname === "/login") return;
-  document.body.replaceChildren(); history.replaceState(null, "", "/"); lookedAt();
+  ending(); document.body.replaceChildren(); history.replaceState(null, "", "/"); lookedAt();
 });
 
 /** A request was turned away (401): on to the sign-in page, taking along the page this happened on, so that

@@ -6,8 +6,49 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ## Unreleased
 
 ### New
-- In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS with the film strip; on an older one the time bar works as before.
+- In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
+
+## 0.64.0 - 2027-01-02
+
+### New
+
+- **Looking for a place in a movie shows you what's there.** Point at the player's time bar, or drag it, and a row of
+  small frames appears above it: the place you'd land on in the middle, with its time and chapter, and what comes just
+  before and after beside it. Nasby makes the frames once per video, in the background or when you first play it; until
+  they're there you see the time alone. Videos under a minute, and DVDs kept as folders, have none.
+- **A video keeps playing while you browse.** The new button at the player's top left, or your browser's Back, shrinks the
+  video into a bar at the bottom, where Music's bar sits: picture, title, time bar, play and pause, and a button back to
+  full size. Starting music ends the video and remembers where you were.
+
+### Fixed
+
+- The player's time bar no longer has a thin frame around it.
+
+## 0.63.0 - 2027-01-02
+
+### Fixed
+- In Browse and Search, ticking files or switching between list and grid keeps the keyboard where it was in the selection bar, and a long list stays as long as you had scrolled it.
+- A file you ticked just as you opened another folder is no longer carried along unseen, where Move to Trash would have taken it too.
+- In Safari, pressing Enter in Search's Folder box searches that folder.
+
+## 0.62.0 - 2027-01-02
+
+### Added
+- Settings has Devices: approve an Apple TV with a code, choose which accounts may be used on it, and remove it again. (The Apple TV app itself follows.)
+
+## 0.61.0 - 2027-01-02
+
+### Fixed
+- The Tasks row at the foot of the sidebar keeps the keyboard's focus while its numbers update.
+- A Trash with thousands of files in it opens faster.
+- On Analytics, Recycle bin and the other pages that refresh by themselves, a table you opened stays open and the keyboard stays where it was when new numbers come.
+- What changed no longer jumps to the top after you press “Put on hold” or “carry on”.
+
+## 0.60.2 - 2027-01-02
+
+### Fixed
+- An upload that a tunnel or proxy turns away says why: “couldn't upload 1 (film.mkv: )” ended without a reason. A file too big for what's between the browser and the NAS is now said to be that (Cloudflare's tunnel stops at 100 MB), and so is a NAS that didn't answer the tunnel, each with the error's number. The same holds wherever else the page got a no without words, and on the page behind a link for getting files.
 
 ## 0.60.1 - 2027-01-02
 

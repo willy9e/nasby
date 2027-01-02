@@ -1,7 +1,7 @@
 import type { Actions, AskApplied, AskChunk, AskPlan, AskTotals, AskUndone, ChatMsg, Params } from "./types";
 import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
-import { $, api, errText, esc, emptyHTML, fmtDate, guard, icon, isPhone, need, noAnswer, toast } from "./dom";
+import { $, api, errText, esc, emptyHTML, fmtDate, guard, icon, isPhone, need, noAnswer, toast, wordless } from "./dom";
 import { money } from "./items";
 import { nasTile } from "./photos";
 import { can, go, mayOpen, parseHash, runsIt } from "./router";
@@ -159,7 +159,7 @@ export async function sendAsk(text: string) {
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history, folder: S.askFolder || undefined, length: pref("ask.length") }) }).catch(noAnswer);
     if (r.status === 401) { await toSignIn(r); return; }
-    if (!r.ok) a.error = ((await r.json().catch(() => ({}))) as { detail?: string }).detail || r.statusText;
+    if (!r.ok) a.error = ((await r.json().catch(() => ({}))) as { detail?: string }).detail || wordless(r);
     else {
       const rd = need(r.body, "The answer").getReader(), dec = new TextDecoder(); let buf = "";
       for (;;) {

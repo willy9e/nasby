@@ -245,7 +245,7 @@ OPEN = r"""async ([hash, quiet, limit]) => {
 TILE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4CwAA3wDeKXlwtgAAAABJRU5ErkJggg==")       # one grey point
 
 
-# Console warnings that are the page's own, and not what these tests are about. Each is one whole sentence of one browser about one address
+# Console warnings that aren't what these tests are about. Each is one whole sentence of one browser about one address or one file
 # ({base} is the trial NAS), so that no other warning gets by, and nothing about another file.
 KNOWN_WARNINGS = [
     # Firefox and WebKit: index.html preloads /api/config, and they say that the page didn't take that answer. It isn't only late (main.ts
@@ -254,6 +254,10 @@ KNOWN_WARNINGS = [
     r'Make sure all attributes of the preload tag are set correctly\." \{{file: "[^"]*" line: 0\}}\]',
     r"The resource {base}/api/config was preloaded using link preload but not used within a few seconds from the window's load event\. "
     r"Please make sure it wasn't preloaded for nothing\.",
+    # Firefox, about the script that Playwright puts into it to drive it (juggler), which measures the page while it's still loading.
+    # The page's own files aren't named, so the same said of one of them still fails
+    r'\[JavaScript Warning: "Layout was forced before the page was fully loaded\. If stylesheets are not yet loaded this may cause a flash of '
+    r'unstyled content\." \{{file: "chrome://juggler/content/content/main\.js" line: \d+\}}\]',
 ]
 
 
@@ -283,8 +287,11 @@ class Tab:
 
     def _failed(self, r):
         self.open.discard(r)
-        # a picture or a film that the page took away while it was still coming isn't a fault
-        if not (r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
+        # a picture or a film that the page took away while it was still coming isn't a fault. Nor is a film's file that Firefox or
+        # WebKit stop fetching by themselves once they have what they need (WebKit calls such a request "other", not "media")
+        film = (r.resource_type in ("media", "other") and r.url.startswith(self.base + "/api/file/")
+                and r.failure in ("NS_ERROR_PARSED_DATA_CACHED", "Load request cancelled"))
+        if not (film or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
             self.wrong.append(f"failed: {r.method} {r.url.removeprefix(self.base)} {r.failure}")
 
     def _answered(self, r):

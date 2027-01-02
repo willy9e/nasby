@@ -114,8 +114,9 @@ def test_every_test_that_reads_the_web_is_in_the_ledger():
 
 def test_no_line_of_the_ledger_names_a_test_that_is_gone():
     rows = _rows()
-    gone = sorted({r["test"] for r in rows} - _all_tests())
-    assert not gone, f"renamed or removed: move its line in tests/web_ledger.json with it, or mark what replaced it: {gone}"
+    # a test that went stays written down, its state saying why and what took its place
+    gone = sorted({r["test"] for r in rows if not str(r.get("state")).startswith("gone: ")} - _all_tests())
+    assert not gone, f"renamed or removed: move its line in tests/web_ledger.json with it, or give it a state saying gone, with why: {gone}"
     names = [r["test"] for r in rows]
     assert len(names) == len(set(names)), sorted({n for n in names if names.count(n) > 1})
 

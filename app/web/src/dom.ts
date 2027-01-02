@@ -5,6 +5,8 @@ import { toSignIn } from "./signed-out";
 export const $ = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector(s) as E;
 export const $maybe = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E | null => r.querySelector<E>(s);
 export const $$ = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E[] => [...r.querySelectorAll<E>(s)];
+// The same for components: Svelte keeps names that begin with $ for itself
+export { $ as one, $maybe as maybe, $$ as all };
 // Form fields by selector, for the many places that read .value / .checked
 export const field = (s: string, r: ParentNode = document) => $<HTMLInputElement>(s, r);
 
@@ -24,11 +26,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const numDate = (x: Date) => UI.date === "iso" ? localDay(x)
   : UI.date === "us" ? `${pad(x.getMonth() + 1)}/${pad(x.getDate())}/${x.getFullYear()}` : `${pad(x.getDate())}/${pad(x.getMonth() + 1)}/${x.getFullYear()}`;
+/** The browser's way to write a day. Asked of a date itself (toLocaleDateString) it's worked out anew for each, and 10,000 of them, on a full Trash, took
+ *  a quarter of a second. Kept for as long as one drawing takes: the computer may be taken to another time zone */
+let days: Intl.DateTimeFormat | null = null;
+const dayHere = (x: Date) => {
+  if (!days) { days = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }); setTimeout(() => { days = null; }); }
+  return isNaN(x.getTime()) ? String(x) : days.format(x);
+};
 export const fmtDate = (d: string | number | Date | null | undefined): string => {
   if (!d) return "";
   // a plain day ("2027-01-15") is that day here, not midnight in London (the evening before, in the US)
   const x = new Date(typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d + "T00:00:00" : d);
-  return UI.date === "auto" ? x.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : numDate(x);
+  return UI.date === "auto" ? dayHere(x) : numDate(x);
 };
 export const fmtTime = (d: string | number | Date): string => {
   const x = new Date(d);
@@ -63,12 +72,21 @@ export class Refused extends Error {}
  *  the Wi-Fi dropped) fails in Nasby's words: the browser's own were shown, "Failed to fetch" in Chrome and "Load failed" in Safari. */
 export const noAnswer = (): never => { throw new NoAnswer("The NAS didn't answer. Check the connection and try again."); };
 
+/** Why an answer was a no, when it doesn't say so in Nasby's words: it came from what's between the browser and the NAS (a tunnel,
+ *  a proxy), or Nasby broke. Over HTTPS the browser has no words for the number either: the line ended in ": ". */
+export function wordless(r: Response): string {
+  if (r.status === 413) return `That's too big for what's between this browser and the NAS: a tunnel or proxy that limits what can be sent (Cloudflare's stops at 100 MB). At home, on the NAS's own address, there's no such limit (error ${r.status})`;
+  if ([502, 503, 504, 520, 521, 522, 523, 524].includes(r.status)) return `Nasby didn't answer the tunnel or proxy between this browser and the NAS. It may be restarting, or the connection broke: try again in a minute (error ${r.status})`;
+  return `${r.statusText || "Something went wrong"} (error ${r.status})`;
+}
+
 /** Calls Nasby's API. T is what the server sends back (see types.ts); it isn't checked at run time. */
 export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const body = opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
-  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
+  if (!r.ok) { let m = wordless(r); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
+  if (r.status === 204) return undefined as T;
   return (await r.json()) as T;
 }
 
@@ -182,7 +200,7 @@ export const ICONS: Record<string, string> = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
-  chevl: '<path d="m15 5-7 7 7 7"/>', chevr: '<path d="m9 5 7 7-7 7"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',
+  chevl: '<path d="m15 5-7 7 7 7"/>', chevd: '<path d="m5 9 7 7 7-7"/>', chevr: '<path d="m9 5 7 7-7 7"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',
   live: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="10" stroke-dasharray="1.5 2.6"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   bulb: '<path d="M9 18h6M10 21h4M8.5 15c-1.6-1.2-2.5-3-2.5-5a6 6 0 0 1 12 0c0 2-.9 3.8-2.5 5z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',

@@ -287,6 +287,9 @@ def effective(c, u: dict[str, Any] | None = None) -> dict[str, Any]:
             out["menu.hidden"] = sorted(set(out["menu.hidden"]) | set(locks["menu.hidden"]))
         if locks.get("photos.sensitive"):
             out["photos.sensitive"] = locks["photos.sensitive"]
+    if accounts.on_tv(u):           # a folder that's locked isn't named there, and sensitive photos are never shown
+        out["photos.exclude"] = [f for f in out["photos.exclude"] if accounts.in_scope(f, u)]
+        out["photos.sensitive"] = "hide"
     return out
 
 
@@ -314,10 +317,16 @@ def owner_prefs(c) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- API
+ON_TV = ("photos.", "music.", "library.", "ui.")         # the options an Apple TV is told: not one's address, nor where things are kept
+
+
 @router.get("/api/prefs")
 def get_prefs():
     u = accounts.current()
     with db.connect() as c:
+        if accounts.on_tv(u):
+            return {"prefs": {k: v for k, v in effective(c, u).items() if k.startswith(ON_TV)},
+                    "defaults": {k: v for k, v in defaults().items() if k.startswith(ON_TV)}, "locked": {}}
         return {"prefs": effective(c, u), "defaults": defaults(), "locked": locks_for(c, u)}
 
 

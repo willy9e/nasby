@@ -571,17 +571,18 @@ KIND = {"movies": "movie", "shows": "episode", "books": "book", "audiobooks": "a
 def front():
     """The first page: what you're in the middle of, what's new, and how many of each."""
     sc, sp = _scope()
+    runs = accounts.runs_it() and not accounts.on_tv()         # what there is to do is no business of a TV's
     with db.connect() as c:
         counts = {r["kind"]: r["n"] for r in c.execute(f"""SELECT l.kind, count(DISTINCT l.grp) AS n FROM library l JOIN items i ON i.id = l.item_id
                                                           WHERE l.grp <> '' {sc} GROUP BY l.kind""", sp)}
         going = _continue(c)
         new = {k: _cards(c, v, sort="added", limit=14) for k, v in KIND.items() if counts.get(v)}
-        waiting_ = left(c) if accounts.runs_it() else 0
+        waiting_ = left(c) if runs else 0
         lying = 0
-        if accounts.runs_it():
+        if runs:
             from . import films
             lying = sum(f["n"] for f in films.found(c, accounts.view_sql(c, "s.from_path", "s.to_path", "i.path")))
-        why = said(c) if accounts.runs_it() else None      # the key is the owner's to put right
+        why = said(c) if runs else None      # the key is the owner's to put right
     return {"counts": {k: int(counts.get(v, 0)) for k, v in KIND.items()}, "going": going, "recent": new, "waiting": waiting_, "found": lying, "tmdb": bool(config.TMDB_KEY),
             **({"tmdb_said": why} if why else {})}
 

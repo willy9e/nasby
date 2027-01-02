@@ -12,6 +12,8 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from conftest import ROOT, TEST_PASSWORD, add_addons, client, reset_db
+from test_analytics_page import answer
+from test_analytics_page import page as analytics_page
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -256,9 +258,10 @@ def test_one_set_of_identical_files_is_called_one_set():
     js = _between(_page("review.ts"), "export async function viewDupes()", "\n}\n")
     assert '<span id="dtop">${dupTop()}</span>' in js and "sets: d.total_groups" in js
     assert '<b>${dupNow.sets.toLocaleString()}</b> set${dupNow.sets === 1 ? "" : "s"} of identical files' in _page("review.ts")
-    js = _between(_page("analytics.ts"), "export async function viewAnalytics()", "\n}\n")
-    assert 'copies = `${extra.toLocaleString()} extra cop${extra === 1 ? "y" : "ies"}`;' in js and "extra copies" not in js
-    assert '["Duplicates", fmtBytes(c.duplicates.bytes), copies, "#/dupes"]' in js and '`${copies} of ${extra === 1 ? "a file" : "files"} you already have`' in js
+    for extra, copies, of in ((1, "1 extra copy", "a file"), (2, "2 extra copies", "files")):
+        drawn = analytics_page(answer({"cleanup": {k: {"bytes": 1024, "files": extra} for k in ("duplicates", "installers", "big_videos", "old")}}))
+        assert f'<a href="#/dupes">{copies}</a>' in drawn and f"{copies} of {of} you already have" in drawn, extra
+        assert extra > 1 or "extra copies" not in drawn
 
 
 # ---------------------------------------------------------------- Review's History: Undo all
@@ -501,7 +504,8 @@ def test_a_size_typed_with_a_comma_is_searched_for(cl):
     # were typed, and the NAS goes on saying that it can't read them
     for unsure in ("1,024", "12,345", "100,000", "1.024,5", "1,024.5", "1,024,000", "5,", "1 024,5"):
         assert megabytes(unsure) == unsure and found("size_min=" + unsure).status_code == 400, unsure
-    assert 'if (act === "fin" && el.dataset.k) setParams({ [el.dataset.k]: el.dataset.k.startsWith("size_") ? megabytes(el.value.trim()) : el.value.trim() });' in _page("events.ts")
+    assert 'export const setFilter = (k: string, typed: string) => setParams({ [k]: k.startsWith("size_") ? megabytes(typed.trim()) : typed.trim() });' in js
+    assert all(f'onchange={{e => setFilter("{k}", e.currentTarget.value)}}' in _page("pages/Search.svelte") for k in ("size_min", "size_max"))
     # and what the page sends then finds what it should
     for typed, names in (("0,5", ["large.bin"]), ("1,5", []), (",5", ["large.bin"])):
         r = found("size_min=" + megabytes(typed))
