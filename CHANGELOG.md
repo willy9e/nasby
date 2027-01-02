@@ -10,6 +10,7 @@ to setup or data, MINOR for new features, PATCH for fixes.
   them, in Photos, its search or on the Map, until the owner turns on “Other accounts see Immich's photos” under
   Settings → Photos & media → Immich. Immich doesn't know which folders you've locked in Nasby, so leave it off if a
   locked folder's photos are in Immich. Accounts kept to some folders and Apple TVs don't get them either way.
+- Only the owner can change where Immich is and its key. An Admin who could change the address would be sent the key.
 
 ### New
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
