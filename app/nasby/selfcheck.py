@@ -84,7 +84,7 @@ def files() -> Result:
 def database() -> Result:
     at = time.time()
     with db.connect() as c:
-        r = c.execute("SELECT pg_database_size(current_database()) AS b, (SELECT count(*) FROM items) AS n").fetchone()
+        r = {"b": compact.size(c), **c.execute("SELECT count(*) AS n FROM items").fetchone()}
     ms = (time.time() - at) * 1000
     text = f"{r['n']:,} file{'s' if r['n'] != 1 else ''} in the index, {r['b'] / 1e6:,.0f} MB. Answered in {ms:,.0f} ms."
     with db.connect() as c:

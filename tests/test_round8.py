@@ -133,7 +133,8 @@ def test_every_route_is_listed_for_other_accounts():
                 assert not accounts.allowed(viewer, m, p), (m, p)
             own = ("/api/logout", "/api/me", "/api/shares/1/end", "/api/capture/page", "/api/passkeys", "/api/prefs", "/api/phone", "/api/albums", "/api/shared/folders", "/api/library/progress",
                    "/api/library/seen", "/api/play/", "/api/unpack/", "/api/push",
-                   "/api/photos/backup/")    # their own sign-in, options, albums, devices, place in a film, unpacking, and a photo their phone began to send
+                   "/api/tvs/accounts/approve", "/api/tvs/{tid}/accounts/", "/api/tv/",
+                   "/api/photos/backup/")    # their own sign-in, options, albums, devices, TVs, place in a film, unpacking, and a photo their phone began to send
             need = rights.need_for(m, p)
             if need and need.kind == "file":
                 continue                # asked again for the files it's about, where they're known: tests/test_accounts_files.py

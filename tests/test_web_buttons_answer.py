@@ -17,7 +17,9 @@ def test_no_handler_written_into_the_page_asks_for_what_the_page_cant_see():
     """The page is built into one closed bundle: a handler written into its HTML sees the browser's names and `this`, and none of the
     code's own. One that names a constant of the code ends in an error when it runs."""
     found = []
-    for path in glob.glob(os.path.join(WEB, "*.ts")) + glob.glob(os.path.join(ROOT, "addons", "*", "web", "*.ts")):
+    paths = [p for top in (WEB, os.path.join(ROOT, "addons", "*", "web")) for x in ("*.ts", "*.svelte") for p in glob.glob(os.path.join(top, "**", x), recursive=True)]
+    assert len(paths) >= 130, f"only {len(paths)} files: the sweep looks in the wrong place"
+    for path in paths:
         with open(path, encoding="utf-8") as f:
             text = f.read()
         found += [(os.path.basename(path), h) for h in re.findall(r' on[a-z]+="([^"]*)"', text) if re.search(r"\b[A-Z][A-Z_]{2,}\b", h)]

@@ -2,7 +2,7 @@
 // Once, after signing in, before any other page. It changes nothing about how they sign in today.
 import type { Me } from "./api-types";
 import { $, api, errText, esc } from "./dom";
-import { S, view } from "./state";
+import { S, setMe, view } from "./state";
 import type { Actions } from "./types";
 import { suggestName } from "./signin-name";
 
@@ -36,7 +36,7 @@ export function viewProfile(next: () => unknown) {
     const save = $<HTMLButtonElement>("#prSave"); save.disabled = true; $("#prErr").textContent = "";
     try {
       const saved = await api<Me>("/api/me", { method: "PUT", body: { name: name.value, login: $<HTMLInputElement>("#prLogin").value, email: $<HTMLInputElement>("#prEmail").value } });
-      if (S.cfg.me) S.cfg.me = saved;
+      if (S.cfg.me) setMe(saved);
       done();
     } catch (err) { $("#prErr").textContent = errText(err); $("#prLater").hidden = false; save.disabled = false; }
   };

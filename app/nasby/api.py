@@ -6,11 +6,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException as AnyHTTPException
 
 from . import (
     __version__,
@@ -74,6 +76,7 @@ from . import (
     rename,
     reset,
     responses,
+    rights,
     selfcheck,
     sensitive,
     setup,
@@ -82,6 +85,7 @@ from . import (
     storage,
     tasks,
     traffic,
+    tv,
     updates,
     uploads,
     upload_pieces,
@@ -200,6 +204,7 @@ app.include_router(marks.router)
 app.include_router(photo_details.router)
 app.include_router(photo_backup.router)
 app.include_router(tasks.router)
+app.include_router(tv.router)
 for _m in (selfcheck, diagnostics, compact, pictures, places, meaning, uploads, upload_pieces, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
     app.include_router(_m.router)
 addons.attach(app)          # add-ons' routes join as they're loaded
@@ -208,6 +213,8 @@ addons.attach(app)          # add-ons' routes join as they're loaded
 # Reachable without signing in. The calendar feed and Home Assistant check their own token.
 OPEN_EXACT = {"/login", "/sw.js", "/api/login", "/api/health", "/api/auth/state", "/api/passkeys/login/start",
               "/api/passkeys/login/finish", "/api/signin/go", "/api/signin/back", "/api/signin/code", "/api/signin/app", "/api/signin/confirm", "/api/reset/request", "/api/reset/finish", "/api/send",    # /api/send: a phone's own key (phone.py)
+              "/api/tv/hello", "/api/tv/wait",          # an Apple TV that has nothing yet: a code, and the token it got with it (tv.py)
+              "/api/tv/accounts", "/api/tv/accounts/code", "/api/tv/open",          # an approved one, with its own key (tv.py)
               "/mcp"}                                                       # an assistant's own key (the Assistants add-on)
 # /docedit/: the Document editor's server fetching and saving a file; each link carries a signature
 # only Nasby can make (addons/docedit), checked there
@@ -282,7 +289,7 @@ def _mind_reader() -> None:
 
 
 # What a page sends by itself while you watch or listen: no reason for the background loops to look again
-NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push")
+NO_WAKE = ("/api/login", "/api/logout", "/api/play/", "/api/library/progress", "/api/library/seen", "/api/music/position", "/api/prefs", "/api/ask", "/api/selfcheck", "/api/push", "/api/tv/")
 # What an open tab asks on its own. Not somebody using Nasby: Settings watching how far search by meaning or
 # photo search has got, or place names (the last four) would hold off the very work it's watching.
 QUIET = ("/api/tasks", "/api/tasks/now", "/api/stats", "/api/health", "/api/sidebar", "/api/updates/status",
@@ -443,13 +450,16 @@ class Guard:
                 return None, None
         user = await run_in_threadpool(setup.who, request)
         if user is None:
-            if path.startswith("/api/"):
+            if path.startswith("/api/") or auth.TV_COOKIE in request.cookies:          # a TV has no page to be sent to
                 msg = "Please sign in" if auth.has_password() else "Create a password first"
                 return JSONResponse({"detail": msg, "needs_password": not auth.has_password()}, status_code=401), None
             return RedirectResponse("/login"), None
+        on_tv = accounts.on_tv(user)
+        if on_tv and not rights.open_to_tvs(request.method, path):         # any address: the pages and the Document editor's too
+            return JSONResponse({"detail": accounts.TV_ONLY}, status_code=403), None
         if path.startswith("/api/") and not accounts.allowed(user, request.method, path):
             return JSONResponse({"detail": "Your account can't do that. Ask the owner."}, status_code=403), None
-        if user["role"] != "owner" and path.startswith("/api/items/") and not await run_in_threadpool(accounts.item_open, user, path):
+        if (user["role"] != "owner" or on_tv) and path.startswith("/api/items/") and not await run_in_threadpool(accounts.item_open, user, path):
             return JSONResponse({"detail": "not found"}, status_code=404), None
         return None, user
 
@@ -535,6 +545,15 @@ async def zero_byte(request: Request, e: psycopg.DataError) -> JSONResponse:
     # should it ever have come from somewhere else (a file, a model's answer), this is what's left to find that by
     log.warning("%s %s: %s", request.method, getattr(request.scope.get("route"), "path", ""), str(e).split("\n")[0])
     return JSONResponse({"detail": "There's a character in it that no text can hold (NUL)"}, status_code=400)
+
+
+@app.exception_handler(AnyHTTPException)
+async def refused(request: Request, e: AnyHTTPException) -> Response:
+    """As ever, but that on an Apple TV "not found" is always the same, to the letter. Some routes write it another way for a file
+    that there is than for a number that's nobody's, and that alone would say that something is hidden."""
+    if e.status_code == 404 and accounts.on_tv() and str(e.detail).lower() == "not found":
+        e = HTTPException(404, "not found")
+    return await http_exception_handler(request, e)
 
 
 @app.get("/api/health")

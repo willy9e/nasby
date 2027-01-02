@@ -7,6 +7,7 @@ import re
 import pytest
 
 from conftest import ROOT, client, reset_db
+from web_render import render
 
 OTHER = "Another-Strong-Pass-88"
 T7 = "/mnt/@usb/sdc1"
@@ -178,10 +179,15 @@ def test_a_toolbars_buttons_go_on_to_a_second_line_when_they_dont_fit():
     assert "\n.toolbar>.right.row{flex-wrap:wrap;justify-content:flex-end}\n" in css
     assert css.index("\n.toolbar{display:flex;") < css.index("\n.toolbar>.right.row{")
     # that's where Browse has them, and the other pages with buttons on the right of their toolbar
-    bar = _part(_src("browse.ts"), '<div class="toolbar">', "\n    ${dfold.length")
-    assert '\n      <span class="right row">${layoutButtons()}' in bar and bar.count("<div") == 1
-    for name in ("albums.ts", "search.ts", "trash.ts", "pdf.ts", "status.ts", "people.ts"):
+    page = render("app/web/src/pages/Browse.svelte", {"params": {}, "rest": "", "data": {"path": "", "folders": [], "files": []}}, {"owner": True, "admin": True})
+    bar = _part(page, '<div class="toolbar">', "</div>")
+    assert re.search(r'</select>\s*<span class="right row">.*Upload</span></button></span>$', bar, re.S), bar
+    for name in ("albums.ts", "pdf.ts", "status.ts", "people.ts"):
         assert '<span class="right row">' in _src(name), name
+    top = render("app/web/src/ui/PageHead.svelte", {"title": "Trash", "note": "", "route": "trash"})        # and every page that has moved
+    assert re.match(r'<div class="toolbar">.*<span class="right row">.*</span>\s*</div>$', top.strip(), re.S), top
+    search = render("app/web/src/pages/Search.svelte", {"params": {}, "rest": "", "data": {"params": {}, "recent": []}}, {"owner": True, "admin": True})
+    assert re.search(r'<div class="toolbar shead">.*<span class="right row">.*class="pdots".*</span></div>', search, re.S), search
 
 
 # ---------------------------------------------------------------- Home
@@ -589,7 +595,8 @@ def test_after_a_save_the_boxes_show_the_lists_as_they_are_saved(cl):
 
     web = _src("prefs.ts")
     keep = _part(web, "export async function setPrefs(", "\n}\n")
-    assert "t.prefs = r.prefs;" in keep and "S.cfg.ui = r.prefs;" in keep
+    assert "t.prefs = r.prefs;" in keep and "setOptions(r.prefs, r.locked);" in keep
+    assert "export const setOptions = (ui: Config[\"ui\"], locked: Config[\"ui_locked\"]) => { S.cfg.ui = ui; S.cfg.ui_locked = locked;" in _src("state.ts")
     show = _part(web, "const showTicks = (t: typeof S.prefTarget) => ", "\n});\n")
     assert '$$<HTMLInputElement>("input[data-pref][data-listv]").forEach(c => {' in show
     assert 'c.checked = ((t ? t.prefs[k] ?? PREF_DEFAULTS[k] : pref(k)) as string[]).includes(c.dataset.listv ?? "");' in show

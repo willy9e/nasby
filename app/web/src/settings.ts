@@ -14,6 +14,7 @@ import { S, onPage, view } from "./state";
 import { addonsHTML, loadAddonsList } from "./addons-page";
 import { followMove, loadMove, moveHTML } from "./movein";
 import { loadPhones, loadUploads, phonesHTML, uploadsHTML } from "./phone";
+import { devicesHTML, loadDevices } from "./devices";
 import { followOffsite, offFilesHTML } from "./offfiles";
 import { backupCard, drivesCard } from "./status";
 import { pollUpdate, updatesHTML, watchSystem } from "./updates";
@@ -53,6 +54,7 @@ export const SET_GROUPS: [group: string, label: string, steps: string[], heading
   ["drives", "Drives & folders", ["drives", "scanning", "trashdays"], "Files"], ["filing", "Filing", ["welcome", "organize", "myrules"], "Files"],
   ["photos", "Photos & media", ["immich", "photoset", "music", "library"], "Files"], ["ai", "AI", ["ai", "aipage", "assistantspage"], "Files"],
   ["accounts", "Accounts", ["accounts", "reset", "homes"], "Security"], ["sharing", "Sharing", ["links", "uploads", "phones"], "Security"],
+  ["devices", "Devices", ["devices"], "Security"],
   ["security", "Activity", ["sessions", "activity"], "Security"],        // the address it had as Security: alerts and the iPhone app lead there
   ["connections", "Connections", ["inbox", "connect", "cloud", "remotepage"], "System"],
   ["backups", "Backups", ["backups", "offsite", "offfiles", "safety", "move", "cfgfile"], "System"], ["updates", "Updates", ["updates"], "System"]];
@@ -72,12 +74,14 @@ export const GROUP_SUB: Record<string, string> = { personalize: "How Nasby looks
   backups: "Nasby's own backups, off-site copies, the bit-rot check and earlier versions of documents.",
   security: "Who signed in and from where, and what happened in Nasby.",
   accounts: "How you sign in, and everyone else who can use this Nasby.",
-  sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone." };
+  sharing: "Links that share a file or folder with anyone, links for getting files from someone, and sending from your phone.",
+  devices: "Apple TVs, and who can watch on each." };
 
 /** The policy has a page of its own that needs no sign-in: whoever was sent the address can read it too */
 export const PRIVACY = `<a class="ppol" href="/static/privacy.html" target="_blank" rel="noopener">Privacy policy</a>`;
-export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["pushme", "On this device"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
+export const STEP_LABEL: Record<string, string> = Object.fromEntries([...STEPS, ["welcome", "About you"], ["music", "Music & audio"], ["myrules", "Filing rules"], ["library", "Movies & books"], ["pushme", "On this device"], ["uploads", "Upload links"], ["phones", "Send from your phone"], ["devices", "Devices"], ["move", "Move to a new NAS"], ["sessions", "Signed-in browsers"], ["activity", "What happened"], ["backups", "Backups"], ["cfgfile", "Settings file"], ["safety", "Bit-rot check and versions"], ["reset", "Password reset by email"], ["accounts", "You and other people"], ["links", "Share links"], ["offsite", "Off-site copy"], ["offfiles", "Your files off-site"], ["homes", "Private folders"], ["menu", "Menu"], ["pages", "Pages"], ["uiopts", "Everywhere"], ["drives", "Volumes and folders"], ["scanning", "Scanning"], ["trashdays", "Trash"], ["photoset", "Photos and videos"], ["connect", "Calendars and other apps"], ["aipage", "AI add-on"], ["remotepage", "Remote access"], ["assistantspage", "Assistants"]]);
 
+SET_SUB["devices"] = "Apple TVs, and who can watch on each.";
 SET_SUB["drives"] = "Which volumes and folders Nasby indexes, and how the NAS's drives and RAID pools are doing.";
 SET_SUB["scanning"] = "How often Nasby looks for new files, how many it reads at once, and names to skip.";
 SET_SUB["trashdays"] = "When things in the Trash are deleted for good.";
@@ -293,6 +297,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
   if (parts.includes("links")) loads.push(api<Share[]>("/api/shares").then(v => { S.links = v; freshLinkStats(); }), loadShareAddress());
   if (parts.includes("uploads")) loads.push(loadUploads());
   if (parts.includes("phones")) loads.push(loadPhones());
+  if (parts.includes("devices")) loads.push(loadDevices());
   if (parts.includes("move")) loads.push(loadMove());
   if (parts.includes("offfiles")) loads.push(api<FilesOffsite>("/api/offsite/files").then(v => { S.offf = v; }).catch(() => { S.offf = null; }));
   if (parts.includes("offsite")) loads.push(api<OffsiteState>("/api/offsite").then(v => { S.off = v; }));
@@ -310,7 +315,7 @@ export async function viewSettingsGroup(rest?: string, params: Params = {}, sinc
     view().innerHTML = `<div class="setwrap">${setNavHTML(gk)}<div class="setmain">${personHTML()}</div></div>`;
     wirePerson(); tabInView(); return;
   }
-  const multi = parts.length > 1, saves = !["personalize", "backups", "security", "accounts", "sharing"].includes(gk);
+  const multi = parts.length > 1, saves = !["personalize", "backups", "security", "accounts", "sharing", "devices"].includes(gk);
   const own = $$<Box>(OWN).filter(typedIn);        // the same page again, after Save: what that didn't send stays typed
   // And so does what was typed after Save was pressed: that wasn't sent either. Whoever is typing still goes on where they were
   const typed = since?.() ?? [], twin = sameBox(), typing = since ? typingAt(twin) : null;
@@ -418,6 +423,7 @@ export const WZ: Record<string, () => string> = {
   },
   uploads: () => uploadsHTML(),
   phones: () => phonesHTML(),
+  devices: () => `<div class="card">${devicesHTML()}</div>`,
   move: () => moveHTML(),
   reset: () => resetHTML(),
   accounts: () => accountsHTML(),
@@ -428,7 +434,7 @@ export const WZ: Record<string, () => string> = {
     return `<div class="list">${ss.map(x => `<div class="it"><div class="grow"><div class="name">${esc(x.agent || "Unknown browser")}${x.current ? ' <span class="chip">this browser</span>' : ""}</div>
         <div class="path">${ss.some(y => y.who) ? `${esc(x.who || "You")} · ` : ""}${esc(x.ip || "")} · signed in ${fmtDate(x.created)} · last used ${fmtDateTime(x.last_seen)}</div></div>
         ${x.current ? "" : `<button class="sm" data-act="sesEnd" data-id="${x.id}">Sign out</button>`}</div>`).join("")}</div>
-      ${ss.filter(x => !x.current).length ? `<button class="sm" data-act="sesOthers" style="margin-top:10px">Sign out everywhere else</button>` : ""}`;
+      ${ss.filter(x => !x.current).length ? `<button class="sm" data-act="sesOthers" style="margin-top:10px">Sign out everywhere else</button><p class="small muted">This also takes every account off every Apple TV.</p>` : ""}`;
   },
   activity: () => actHTML(),
   myrules: () => {
