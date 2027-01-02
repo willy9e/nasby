@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### New
+- Analytics shows what Nasby itself sends and receives: the speed just now, and totals over a day, week, month or year by reason (streaming, downloads, uploads, shared links and more), at home or outside. Only totals are kept, never which file or who, and counting starts with this version.
+
 ## 0.56.0 - 2027-01-01
 
 ### New
