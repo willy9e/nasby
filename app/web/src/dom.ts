@@ -5,6 +5,8 @@ import { toSignIn } from "./signed-out";
 export const $ = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E => r.querySelector(s) as E;
 export const $maybe = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E | null => r.querySelector<E>(s);
 export const $$ = <E extends Element = HTMLElement>(s: string, r: ParentNode = document): E[] => [...r.querySelectorAll<E>(s)];
+// The same for components: Svelte keeps names that begin with $ for itself
+export { $ as one, $maybe as maybe, $$ as all };
 // Form fields by selector, for the many places that read .value / .checked
 export const field = (s: string, r: ParentNode = document) => $<HTMLInputElement>(s, r);
 
@@ -24,11 +26,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const numDate = (x: Date) => UI.date === "iso" ? localDay(x)
   : UI.date === "us" ? `${pad(x.getMonth() + 1)}/${pad(x.getDate())}/${x.getFullYear()}` : `${pad(x.getDate())}/${pad(x.getMonth() + 1)}/${x.getFullYear()}`;
+/** The browser's way to write a day. Asked of a date itself (toLocaleDateString) it's worked out anew for each, and 10,000 of them, on a full Trash, took
+ *  a quarter of a second. Kept for as long as one drawing takes: the computer may be taken to another time zone */
+let days: Intl.DateTimeFormat | null = null;
+const dayHere = (x: Date) => {
+  if (!days) { days = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }); setTimeout(() => { days = null; }); }
+  return isNaN(x.getTime()) ? String(x) : days.format(x);
+};
 export const fmtDate = (d: string | number | Date | null | undefined): string => {
   if (!d) return "";
   // a plain day ("2027-01-15") is that day here, not midnight in London (the evening before, in the US)
   const x = new Date(typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d + "T00:00:00" : d);
-  return UI.date === "auto" ? x.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : numDate(x);
+  return UI.date === "auto" ? dayHere(x) : numDate(x);
 };
 export const fmtTime = (d: string | number | Date): string => {
   const x = new Date(d);
@@ -77,6 +86,7 @@ export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
   if (!r.ok) { let m = wordless(r); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
+  if (r.status === 204) return undefined as T;
   return (await r.json()) as T;
 }
 

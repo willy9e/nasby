@@ -2,7 +2,7 @@ import type { UpdateState } from "./state";
 import type { Actions } from "./types";
 import { $, $maybe, api, esc, fmtDateTime, guard, toast } from "./dom";
 import { V, drawPart } from "./settings";
-import { S } from "./state";
+import { S, setCfg } from "./state";
 import { mayOpen } from "./router";
 
 /** "Update 1.2" in the top bar. It leads to Settings, which only the owner can open: anyone else it took back to Home */
@@ -143,7 +143,7 @@ const redraw = () => { drawPart("updates", updatesHTML); watchSystem(); };
 
 // What this page's buttons and links do (see events.ts)
 export const actions = {
-  updCheck: () => guard(async () => { const upd = S.upd = await api<UpdateState>("/api/updates/check", { method: "POST" }); if (upd.check && !upd.check.ok) toast(upd.check.message ?? "Couldn't check for updates", 4000); redraw(); S.cfg = await api("/api/config"); refreshUpdatePill(); }),
+  updCheck: () => guard(async () => { const upd = S.upd = await api<UpdateState>("/api/updates/check", { method: "POST" }); if (upd.check && !upd.check.ok) toast(upd.check.message ?? "Couldn't check for updates", 4000); redraw(); setCfg(await api("/api/config")); refreshUpdatePill(); }),
   updRestart: btn => guard(async () => {
     if (!confirm("Restart Nasby now? It's back in about half a minute.")) return;
     await api("/api/updates/restart", { method: "POST" });

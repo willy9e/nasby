@@ -32,7 +32,7 @@ function comes(over: HTMLElement) {
 }
 
 /** The same button on a page that was drawn again meanwhile: a page is, behind its options, with every change that's made in them */
-const twin = (b: HTMLElement) => b.dataset.act ? $$(`[data-act="${b.dataset.act}"]`).find(x => Object.entries(b.dataset).every(([k, v]) => x.dataset[k] === v)) : undefined;
+const twin = (b: HTMLElement) => b.dataset.act ? $$(`[data-act="${b.dataset.act}"]`).find(x => Object.entries(b.dataset).every(([k, v]) => x.dataset[k] === v)) : b.matches(".pdots") ? $$("#view .pdots")[0] : undefined;
 
 /** It's closed: the focus goes back to what had it, unless something else has it by now or another page is being opened */
 function goes(over: HTMLElement) {

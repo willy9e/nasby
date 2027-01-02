@@ -3,6 +3,8 @@ three kinds, one on the other, and pushed the rest of Home down. They are rows o
 import os
 import re
 
+from web_render import render
+
 ROOT = os.path.join(os.path.dirname(__file__), "..", "app")
 
 
@@ -35,13 +37,15 @@ def test_the_hold_is_never_folded_away_and_says_what_it_said():
     row = _part(changes, "export const holdRowHTML", ";\n")
     assert "<details" not in row and "<summary" not in row and 'class="hneed-r hold"' in row
     assert "Off-site copies and clean-ups are on hold." in row and "esc(h.text)" in row
-    # one set of words and buttons for the row and for the banner on "What changed"
+    # one set of words for the row and for the banner on "What changed" (the buttons: tests/test_changes_page.py)
     assert row.count("holdWhy(h)") == 1 and row.count("holdBtns(h)") == 1
-    banner = _part(changes, "export const holdHTML", ";\n")
-    assert "holdWhy(h)" in banner and "holdBtns(h)" in banner
+    for by in ("changes", "owner", "main", "move"):
+        banner = render("app/web/src/ui/HoldNotice.svelte", {"hold": {"at": "2026-03-09T12:00:00Z", "by": by, "text": "Made-up <why>."}})
+        assert "<details" not in banner and "<summary" not in banner and "Off-site copies and clean-ups are on hold.</b> Made-up &lt;why>." in banner
+        assert ('href="#/settings/move">Finish the move' in banner) is (by == "move") and ("carry on</button>" in banner) is (by != "move")
     btns = _part(changes, "const holdBtns", ";\n")
     assert 'data-act="chFine"' in btns and 'href="#/changes?days=1"' in btns and 'href="#/settings/move"' in btns
-    assert "${holdHTML(d.hold)}" in changes                                    # that page keeps its banner
+    assert "{#if d.hold}<HoldNotice hold={d.hold}" in _read("web/src/pages/Changes.svelte")      # that page keeps its banner
 
 
 def test_the_rows_that_open_keep_their_buttons_and_their_words_for_one():

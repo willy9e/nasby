@@ -472,6 +472,8 @@ Settings in `.env` (folders, ports, extra drives) belong to each NAS and don't c
 Each account has its own interface options; the owner can set another account's too (Settings →
 Accounts → Menu & options) and lock menu items off, or the sensitive-photo setting, for it.
 
+- **Settings → Devices**: approve an Apple TV with the code it shows, choose which accounts may be used on it,
+  and remove it again. Without Settings, the same is on **Your account** for your own account. The Apple TV app follows.
 - **Settings → Personalize → Menu**: show, hide and reorder the menu (drag, or the arrows); put it under headings
   (Files, Media, Add-ons) that fold away; let related pages share one menu item,
   as tabs (Photos + Map, Duplicates + Similar photos + Clean up + Trash + Recycle bin,

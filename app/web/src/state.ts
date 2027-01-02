@@ -1,8 +1,9 @@
 import type { Due } from "./api-types";
 import { $, ls } from "./dom";
 import type { PrefValues } from "./prefs-types";
-import type { Apps, Addons, FilesOffsite, ImportState, Storage } from "./api-types";
-import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow, TrashEntry } from "./types";
+import { changed } from "./shared.svelte";
+import type { Addons, FilesOffsite, ImportState, Storage } from "./api-types";
+import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow } from "./types";
 
 // Everything the page remembers between clicks. Fields the app fills in as it goes are optional.
 
@@ -11,8 +12,6 @@ export interface ReviewState {
 }
 export interface ReviewHistory { status: string; q: string; rows: HistoryRow[]; offset: number; total?: number; sel?: Set<number> }
 export interface PlayerState { queue: Item[]; i: number; cur?: Item; shuffle?: boolean; orig?: Item[]; saved?: number; kept?: number; long?: boolean; resumeAt?: number | null; book?: boolean; sleep?: ReturnType<typeof setTimeout> }
-export interface ScanPage { id: string; w: number; h: number; corners: [number, number][]; found: boolean; rotate: number }
-export interface ScanState { pages: ScanPage[]; cur: number; color: boolean; look?: string; name?: string }
 export interface PaletteState { i: number; items: PaletteEntry[]; files: Item[]; q: string; t?: ReturnType<typeof setTimeout> }
 export interface PaletteEntry { label: string; sub?: string; hint: string; ic: string; run: () => unknown }
 export interface ActivityState { kind: string; q: string; offset: number; d?: { rows: ActivityRow[]; total: number; failed_7d: number } }
@@ -87,7 +86,6 @@ export interface State {
   stor?: Storage | null;
   /** Settings → Personalize when the owner is editing another account's */
   prefTarget?: { id: number; name: string; prefs: PrefValues; locked: Record<string, unknown> } | null;
-  apps?: Apps | null;
   imp?: ImportState | null;
   photoList: Photo[];
   chat: ChatMsg[];
@@ -109,24 +107,25 @@ export interface State {
   shTarget?: ShareTarget;
   off?: OffsiteState;
   cfgFile?: ConfigFileState | null;
-  scan?: ScanState | null;
   cal?: { y: number; m: number };
   calEvents: Due[];
-  anPoll?: ReturnType<typeof setTimeout>;
   sim: SimilarGroup[];
-  trash: TrashEntry[];
-  trashSel: Set<number>;
   [k: `_${string}`]: unknown;
 }
 
 export const S: State = {
   cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list",
   saved: [], pending: 0, folders: null, byId: new Map(), photoList: [],
-  chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [], trash: [], trashSel: new Set(),
+  chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [],
   rulesList: [], dupes: {}, rules: {},
   act: { kind: "", q: "", offset: 0 },
   rv: { by: "to", min: 0, max: 1, kind: "", src: "", q: "", key: null, tab: "queue" },
 };
+
+/** Who is signed in, and the options: written through these alone, as components are told of it (shared.svelte.ts) */
+export const setCfg = (cfg: Config) => { S.cfg = cfg; changed("cfg"); };
+export const setMe = (me: Config["me"]) => { S.cfg.me = me; changed("cfg"); };
+export const setOptions = (ui: Config["ui"], locked: Config["ui_locked"]) => { S.cfg.ui = ui; S.cfg.ui_locked = locked; changed("cfg"); };
 
 export const view = () => $("#view");
 

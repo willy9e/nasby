@@ -47,9 +47,15 @@ def _walk(tab, engine):
                     # Firefox now and then can't hand over an answer's body again. Only there, and only for these two reasons
                     if engine != "firefox" or not any(x in str(e) for x in ("NS_ERROR_INVALID_CONTENT_ENCODING", "navigated away from")):
                         raise
-                    unread.append(r.url.removeprefix(tab.base))
+                    at = r.url.removeprefix(tab.base)
                     if r.request.method == "GET":       # so that the names are still looked for in what the NAS says at that address
                         sent.append(tab.page.request.get(r.url).body())
+                        # The service worker hands this one on (sw.js keeps it for offline), and Firefox can't give such a gzipped
+                        # answer's body again. It's asked for at every first visit of a page with a tip, so it isn't counted as
+                        # unread: its words were just looked through, and KEPT reads the copy that the service worker keeps
+                        if at == "/api/prefs":
+                            continue
+                    unread.append(at)
                 else:
                     looked += 1
                     if r.url.startswith(tab.base + "/api/"):

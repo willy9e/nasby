@@ -37,6 +37,8 @@ RESTORED = "_restored"          # where folders are put back to from off-site (o
 def allowed(user, method, path):
     """Whether an account may call this address (rights.TABLE). For one that's about files, whether it may at all: which
     files, and with which switch, is asked where they're known (need)."""
+    if on_tv(user) and not rights.open_to_tvs(method, path):          # before all else: this holds for the owner too
+        return False
     if user["role"] == "owner":
         return True
     need = rights.need_for(method, path)
@@ -92,8 +94,26 @@ def reconcile(conn) -> None:
                 conn.execute(f"UPDATE users SET {', '.join(f'{k} = %s' for k in now)} WHERE id = %s", (*now.values(), r["id"]))
 
 
+TV_ONLY = "An Apple TV can only watch"
+
+
+def on_tv(u: dict[str, Any] | None = None) -> bool:
+    """Whether the account is signed in on an Apple TV (tv.py). It can only watch there, and what's locked or marked sensitive
+    isn't there, for the owner either."""
+    return bool((u or CURRENT.get()).get("tv"))
+
+
+def put_on_tv(conn, u: dict[str, Any], tv: int, ta: int) -> dict[str, Any]:
+    """The account as it's signed in on a TV: `tv` is the TV's number, `ta` the account's there. A copy, as the owner's is
+    everybody's who asks as the owner. Every locked folder is shut to it (shut_to), also where something in one is still listed."""
+    from . import locked, scanner
+    return {**u, "tv": tv, "ta": ta, "shut": sorted({*locked.folders(conn), *scanner.locked_roads(conn)})}
+
+
 def is_owner():
-    return CURRENT.get()["role"] == "owner"
+    """The owner, and not on a TV: nothing that's the owner's alone is there."""
+    u = CURRENT.get()
+    return u["role"] == "owner" and not on_tv(u)
 
 
 def runs_it(u: dict[str, Any] | None = None) -> bool:
@@ -429,9 +449,10 @@ def by_key(conn, who: str) -> dict[str, Any] | None:
 @contextlib.contextmanager
 def by_now(conn) -> Iterator[None]:
     """Whoever is signed in, as that account is by now: it can have got another name since it asked for this, and what's its own
-    goes by that."""
+    goes by that. On an Apple TV it stays on that TV."""
     u = CURRENT.get()
-    tok = CURRENT.set(u if u["id"] is None else by_key(conn, f"user:{u['id']}") or u)
+    now = u if u["id"] is None else by_key(conn, f"user:{u['id']}") or u
+    tok = CURRENT.set(put_on_tv(conn, now, u["tv"], u["ta"]) if on_tv(u) else now)
     try:
         yield
     finally:
@@ -488,16 +509,16 @@ def link_stands(conn, made_by: str, path: str, making: str) -> bool:
 
 def shut_to(u) -> list[str]:
     """The other roads to a drive that's locked, where files may still be listed (scanner.locked_roads; loaded with the
-    session). What's locked is the owner's alone, also what was shared with this account, or its own folder, before."""
+    session). On an Apple TV the locked folders too (put_on_tv). What's locked is the owner's alone, also what was shared with this account, or its own folder, before."""
     return u.get("shut") or []
 
 
 def scope_sql(col="path", u=None):
     """SQL (and parameters) that keeps an account to what it may see: its folders if it's limited to
     some, and never another account's home folder, what was put back from off-site, nor a locked drive.
-    Empty for the owner; an Admin sees all but the locked drive."""
+    Empty for the owner; an Admin sees all but the locked drive, as the owner does on an Apple TV."""
     u = u or CURRENT.get()
-    if u["role"] == "owner":
+    if u["role"] == "owner" and not on_tv(u):
         return "", []
     sql, args = "", []
     f = my_folders(u)
@@ -550,6 +571,8 @@ def why_not(right: str, *paths: str, u: dict[str, Any] | None = None) -> str:
     needs no switch, but a link in there may lead out of it (_really). What somebody shared with it from theirs is for looking
     at, whatever its switches."""
     u = u or CURRENT.get()
+    if on_tv(u):
+        return TV_ONLY
     if runs_it(u):
         return ""
     home = home_of(u) or ""
@@ -600,7 +623,7 @@ ITEM = re.compile(r"/api/items/(\d{1,18})(?:/.*)?")
 def item_open(user, path: str) -> bool:
     """Every /api/items/<number>… is checked before it runs (api.py), so none can forget to."""
     m = ITEM.fullmatch(path)
-    if not m or user["role"] == "owner":
+    if not m or user["role"] == "owner" and not on_tv(user):
         return True
     CURRENT.set(user)                       # in this call's own copy of the context (run_in_threadpool)
     with db.connect() as c:
@@ -610,7 +633,7 @@ def item_open(user, path: str) -> bool:
 
 def visible(rows, key="path"):
     """Rows whose file this account may see."""
-    if CURRENT.get()["role"] == "owner":
+    if is_owner():
         return rows
     return [r for r in rows if in_scope(r[key] or "")]
 
@@ -1143,6 +1166,9 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         not_an_admin(old and old["level"])               # it can have become one since
         what, v = [k for k in v if not old or v[k] != old[k]], {**v, **_in_step({**(old or had), **v})}
         r: dict[str, Any] = {}
+        from . import tv
+        could = bool(old) and tv.usable(c, uid)
+        off_tvs = 0
         ended = was = now = ""
         if old and "name" in v and home_name(old["name"]) != home_name(v["name"]):
             # Its home folder will have another name: in its turn, and before anything is changed. What's being put back
@@ -1174,6 +1200,7 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                     c.execute("DELETE FROM sessions WHERE user_id = %s", (uid,))
 
         def save():
+            nonlocal off_tvs
             with c.transaction():
                 try:
                     it = c.execute(f"UPDATE users SET {sets} WHERE id = %s RETURNING {COLS}", (*v.values(), uid)).fetchone()
@@ -1186,6 +1213,9 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                 if old and it["name"] != old["name"]:          # the links it made are known by its name
                     for t in ("shares", "upload_links"):
                         links[t] = [x["id"] for x in c.execute(f"UPDATE {t} SET created_by = %s WHERE created_by = %s RETURNING id", (it["name"], old["name"]))]
+                # Apple TVs: off them with a new password, and when it may not be used now or couldn't until now
+                if "pw_hash" in v or not could or not tv.usable(c, uid):
+                    off_tvs = tv.end_account(c, uid, say="pw_hash" in v, request=request)
             r.update(it)
         if was:                                                # the home folder follows the name
             a, b, *others = (os.path.join(config.DATA_ROOT, config.HOMES_FOLDER, home_name(n))
@@ -1211,7 +1241,8 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                             c.execute(f"UPDATE users SET {sets} WHERE id = %s", (*(old[k] for k in v), uid))
                             for t, ids in links.items():
                                 c.execute(f"UPDATE {t} SET created_by = %s WHERE id = ANY(%s)", (old["name"], ids))
-                        raise HTTPException(409, f"The folder {was} couldn't be renamed on the NAS ({why}), so nothing was changed.") from None
+                        kept = "so nothing was changed." if not off_tvs else "so the account wasn't changed. It was taken off its Apple TVs, though: approve it there again."
+                        raise HTTPException(409, f"The folder {was} couldn't be renamed on the NAS ({why}), {kept}") from None
                     left = f"The account is {v['name']} now, but its folder {was} couldn't be renamed on the NAS yet ({why}). Nasby goes on trying."
         if not r:
             with c.transaction():
@@ -1241,7 +1272,10 @@ def delete_account(uid: int, request: Request):
     _owner_only()
     with db.connect() as c:
         not_an_admin((c.execute("SELECT level FROM users WHERE id = %s", (uid,)).fetchone() or {}).get("level"))
-        r = c.execute("DELETE FROM users WHERE id = %s RETURNING name", (uid,)).fetchone()
+        from . import tv
+        with c.transaction():
+            r = c.execute("DELETE FROM users WHERE id = %s RETURNING name", (uid,)).fetchone()
+            tv.end_account(c, uid)
         for t in ("photo_marks", "immich_assets", "immich_albums", "immich_people", "immich_folders"):
             c.execute(f"DELETE FROM {t} WHERE who = %s", (f"user:{uid}",))
         for t in ("shares", "upload_links") if r else ():      # they end with it
@@ -1263,6 +1297,12 @@ def me():
     u = CURRENT.get()
     out = {"id": u["id"] or 0, "role": "editor" if u["role"] == "admin" else u["role"], "folders": u["folders"], "owner": is_owner(), "home": home_of(u),
            "admin": runs_it(), "level": u["level"], "rights": rights.ordered(u["rights"])}
+    if on_tv(u):            # who's watching, and nothing to sign in with
+        with db.connect() as c:
+            name = (owner_profile(c)["name"] or "Owner") if u["role"] == "owner" else u["display"] or u["name"]
+        # Kept to a folder that's locked since, the account has it in its list still (shut_to)
+        return {**out, "admin": False, "rights": [], "home": None, "folders": [f for f in u["folders"] if in_scope(f, u)], "name": name,
+                "login": "", "email": "", "needs_profile": False, "twofa": False}
     if not is_owner():
         with db.connect() as c:
             on = c.execute("SELECT totp_secret <> '' AS y FROM users WHERE id = %s", (u["id"],)).fetchone()
@@ -1307,11 +1347,12 @@ def end_my_session(sid: str, request: Request):
     """Sign out one of one's own browsers, or with "others" all but this one."""
     if sid != "others" and not re.fullmatch("[0-9a-f]{16}", sid):
         raise HTTPException(400, "bad session")
-    from . import oidc
+    from . import oidc, tv
     with db.connect() as c:
         with c.transaction():
             if sid == "others":
                 oidc.end_waiting(c, CURRENT.get()["id"])
+                tv.end_account(c, CURRENT.get()["id"], say=True, request=request)
             n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
                                                     RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
         if n:
@@ -1338,12 +1379,13 @@ def account_sessions(uid: int, request: Request):
 @router.post("/api/accounts/{uid}/signout")
 def sign_out(uid: int, request: Request):
     """Sign an account out of every browser. It can sign in again."""
-    from . import oidc
+    from . import oidc, tv
     _owner_only()
     with db.connect() as c:
         who = _theirs(c, uid)["name"]
         with c.transaction():
             oidc.end_waiting(c, uid)
+            tv.end_account(c, uid, say=True, request=request)
             n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
         activity.log("security", f"Signed {who} out everywhere", request, conn=c)
     return {"ended": n}
@@ -1351,7 +1393,7 @@ def sign_out(uid: int, request: Request):
 
 @router.post("/api/me/password", dependencies=[Depends(auth.one_try)])
 def my_password(request: Request, body: dict = Body(...)):
-    from . import oidc
+    from . import oidc, tv
     u = CURRENT.get()
     if u["role"] == "owner":
         raise HTTPException(400, "Change the owner's password in Settings → Accounts")
@@ -1370,6 +1412,7 @@ def my_password(request: Request, body: dict = Body(...)):
         with c.transaction():
             c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password(body["password"]), u["id"]))
             was = oidc.end_connection(c, u["id"])
+            tv.end_account(c, u["id"], say=True, request=request)
             c.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (u["id"], auth._digest(auth.token(request))))
     activity.log("security", "Changed their password" + (f"; {was} disconnected" if was else ""), request)
     return {"ok": True, "disconnected": was}

@@ -25,7 +25,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 
-from . import config, db, delivery, dvd, formats, library, strips
+from . import accounts, config, db, delivery, dvd, formats, library, strips
 
 log = logging.getLogger("nasby.player")
 router = APIRouter()
@@ -131,6 +131,11 @@ def _copyable(v: dict[str, Any] | None) -> bool:
 
 
 # ---------------------------------------------------------------- sessions
+def _who() -> str:
+    """Whose viewing it is. An account on an Apple TV has its own there: the same film on two TVs, or on a phone, is two viewings."""
+    return f"{library.me()} tv:{accounts.current()['ta']}" if accounts.on_tv() else library.me()
+
+
 DRI = "/dev/dri"
 _hw: dict[str, Any] = {}
 _hw_lock = threading.Lock()
@@ -291,7 +296,7 @@ def start(item_id: int, body: dict = Body(default={})):
         raise HTTPException(400, "bad start")
     if height not in (0, 480, 720, 1080, 2160):
         raise HTTPException(400, "Pick 480, 720, 1080 or 2160")
-    who = library.me()
+    who = _who()
     with db.connect() as c:
         it = library._file(c, item_id)
     if it["kind"] != "video":
@@ -382,7 +387,7 @@ def speed_test() -> dict[str, float | None]:
 
 def _mine(sid: str) -> dict[str, Any]:
     s = _sessions.get(sid)
-    if not s or s["who"] != library.me():
+    if not s or s["who"] != _who():
         raise HTTPException(404, "That viewing has ended")
     s["seen"] = time.time()
     return s
@@ -391,6 +396,9 @@ def _mine(sid: str) -> dict[str, Any]:
 @router.get("/api/play/s/{sid}/{name}")
 def piece(sid: str, name: str):
     s = _mine(sid)
+    if accounts.on_tv():            # locked or marked sensitive since it began: not a piece more
+        with db.connect() as c:
+            library._file(c, s["item"])
     if not re.fullmatch(r"list\.m3u8|\d{5}\.ts", name):
         raise HTTPException(404)
     p = os.path.join(s["dir"], name)

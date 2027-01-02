@@ -20,6 +20,7 @@ from starlette.requests import HTTPConnection
 from . import config
 
 COOKIE = "nasby_session"
+TV_COOKIE = "nasby_tv"            # an Apple TV's sign-in (tv.py): where it is, it alone says who is asking
 SESSION_DAYS = 30
 MIN_LEN = 12
 MAX_LEN = 128                     # scrypt cost grows with input; nobody needs more than this
@@ -173,14 +174,16 @@ def owners_hash(conn) -> str | None:
     return stored
 
 
-def end_all_sessions(conn) -> str:
-    """For the owner's password that's new or reset: whatever got in before it is out, and the owner's account at the other
-    service disconnected. Returns that service's name when there was one, for saying so. In one transaction with the password."""
-    from . import db, oidc
+def end_all_sessions(conn, request: Request | None = None) -> str:
+    """For the owner's password that's new or reset: whatever got in before it is out, every account off every Apple TV, and the
+    owner's account at the other service disconnected. Returns that service's name when there was one, for saying so. In one
+    transaction with the password."""
+    from . import db, oidc, tv
     hold_everybody(conn)
     was = oidc.end_connection(conn, None)
     oidc.end_waiting(conn, everybody=True)
     conn.execute("DELETE FROM sessions")
+    tv.end_everybody(conn, request)     # a sign-in on an Apple TV is one too; the TVs themselves stay approved
     # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
     # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
     db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])
@@ -188,7 +191,10 @@ def end_all_sessions(conn) -> str:
 
 
 def token(request: HTTPConnection) -> str:
-    """The session token a request came with."""
+    """The session token a request came with. None beside an Apple TV's sign-in: then nothing reads, unlocks or ends a
+    session by it."""
+    if TV_COOKIE in request.cookies:
+        return ""
     return request.cookies.get(COOKIE, "")
 
 
