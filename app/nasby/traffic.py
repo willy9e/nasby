@@ -26,7 +26,7 @@ _FILES = re.compile(r"^/api/(file/\d+|albums/\d+/file/\d+|items/\d+/(versions/\d
 _BY_ADDRESS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("share", re.compile(r"^/[su]/")),                                          # whatever goes through a link, also its pictures
     ("stream", re.compile(r"^/api/(play/|immich/video/)")),
-    ("upload", re.compile(r"^/api/(fs/(upload|replace)|move/upload|send|photos/backup(/.*)?|capture/page|config-backup/(preview|restore))$")),
+    ("upload", re.compile(r"^/api/(fs/(upload(/pieces(/[^/]+){0,2})?|replace)|move/upload|send|photos/backup(/.*)?|capture/page|config-backup/(preview|restore))$")),
     ("picture", re.compile(r"^/api/(.*/)?(thumb|cover)(/|$)|^/api/pdf/\d+/page/\d+$|^/api/capture/page/")),
     ("download", _FILES),
     ("download", re.compile(r"^/api/.*(/zip$|\.zip$|\.csv$|/export)")),

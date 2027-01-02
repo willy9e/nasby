@@ -818,6 +818,35 @@ def _sent_before(c, who: str, key: str) -> dict[str, Any] | None:
     return {"path": rel, "bytes": was["bytes"], "id": row["id"], "already": True} if os.path.isfile(full) else None
 
 
+def _to_upload(path: str, name: str) -> tuple[str, str, str]:
+    """Where a file that an account sends is to go, as (folder, its path on the disk, name), with all that refuses it there.
+    Also asked with every piece of one that comes in pieces (upload_pieces.py)."""
+    rel, full = _abs(path)
+    fname = _name(name.translate(organize.UNSEEN))
+    _not_ours(posixpath.join(rel, fname))
+    def not_one() -> None:
+        accounts.need("add", posixpath.join(rel, fname))
+        if config.INBOX_FOLDER or rel != accounts.phone_folder():       # that one would be made (_upload_folder)
+            raise HTTPException(400, "Upload into an existing folder")
+    with db.connect() as c:
+        _guard(c, posixpath.join(rel, fname), missing=not_one)
+        _not_the_nas(c, posixpath.join(rel, fname))
+        accounts.need("add", posixpath.join(rel, fname))
+        _its_there(c, full)
+    return rel, full, fname
+
+
+def _upload_folder(rel: str, full: str, fname: str) -> None:
+    """The folder is there for it, and the disk takes its name."""
+    # With the inbox off, an app is told of this folder in its place (/api/config), and can't make it itself
+    if not config.INBOX_FOLDER and rel == accounts.phone_folder():
+        with _disk():
+            organize.make_dirs(full)
+    if not os.path.isdir(full):
+        raise HTTPException(400, "Upload into an existing folder")
+    _fits(full, fname)          # said now, not after all of the file has been sent
+
+
 @router.post("/api/fs/upload")
 async def upload(request: Request, path: str = Query("", max_length=4000), name: str = Query(...), key: str = Query("")):
     """The file is the request body. Never overwrites: a name that's taken gets (2), (3)…
@@ -835,27 +864,12 @@ async def upload(request: Request, path: str = Query("", max_length=4000), name:
     who = "owner" if u["id"] is None else f"user:{u['id']}"
 
     def begin():
-        rel, full = _abs(path)
-        fname = _name(name.translate(organize.UNSEEN))
-        _not_ours(posixpath.join(rel, fname))
-        def not_one() -> None:
-            accounts.need("add", posixpath.join(rel, fname))
-            if config.INBOX_FOLDER or rel != accounts.phone_folder():       # that one would be made, further down
-                raise HTTPException(400, "Upload into an existing folder")
-        with db.connect() as c:
-            _guard(c, posixpath.join(rel, fname), missing=not_one)
-            _not_the_nas(c, posixpath.join(rel, fname))
-            accounts.need("add", posixpath.join(rel, fname))
-            _its_there(c, full)
-            if key and (was := _sent_before(c, who, key)):
-                return full, fname, was
-        # With the inbox off, an app is told of this folder in its place (/api/config), and can't make it itself
-        if not config.INBOX_FOLDER and rel == accounts.phone_folder():
-            with _disk():
-                organize.make_dirs(full)
-        if not os.path.isdir(full):
-            raise HTTPException(400, "Upload into an existing folder")
-        _fits(full, fname)          # said now, not after all of the file has been sent
+        rel, full, fname = _to_upload(path, name)
+        if key:
+            with db.connect() as c:
+                if was := _sent_before(c, who, key):
+                    return full, fname, was
+        _upload_folder(rel, full, fname)
         return full, fname, None
     full, fname, was = await pool(begin)
     if was:
@@ -1547,11 +1561,12 @@ def clear_unfinished(conn) -> int:
     written under. No list has it, and it would take up room for good. So it goes into the Trash, by a name that says what it
     is: somebody may want to see what's there of it, and it's deleted in its time like anything else in there. Not a copy that
     a note speaks of: that's cleared once its move is settled (organize.recover)."""
-    from . import changes, photo_backup
+    from . import changes, photo_backup, upload_pieces
     if changes.held(conn):
         return 0
-    # (a phone's photo waits for the rest of it for longer: photo_backup.clear)
-    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)} | photo_backup.waiting(conn)
+    # (a phone's photo waits for the rest of it for longer, and so does a file that's sent in pieces: their own clear)
+    n, noted, copies = 0, organize.noted(conn), {f"{organize.TMP}{m['id']}" for m in organize._notes(conn)}
+    copies |= photo_backup.waiting(conn) | upload_pieces.waiting(conn)
     for rel in organize._text(scanner.unfinished(conn)):
         full = os.path.join(_root(), rel)
         try:
@@ -1590,7 +1605,7 @@ def _settle_moves() -> None:
 
 
 def start(every=3600):
-    from . import photo_backup
+    from . import photo_backup, upload_pieces
 
     def loop():
         time.sleep(5)
@@ -1603,6 +1618,7 @@ def start(every=3600):
                     config.refresh(c)
                     empty_old(c)
                     photo_backup.clear(c)
+                    upload_pieces.clear(c)
                     clear_unfinished(c)
             except Exception:
                 pass

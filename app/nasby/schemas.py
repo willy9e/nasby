@@ -267,6 +267,22 @@ class Uploaded(TypedDict):
     id: int | None                  # None: a file Nasby doesn't index (.DS_Store, a program's own, a folder that's left out)
 
 
+class UploadStart(TypedDict):
+    """A file that's to come in pieces (POST /api/fs/upload/pieces, upload_pieces.py)."""
+    id: str                         # where its pieces go, the same as long as it isn't all there
+    piece: int                      # bytes: each piece of the file but its last has this many
+    left: list[int]                 # the pieces to send, from 0. Never none: the last to come is what puts the file in its place
+
+
+class UploadPiece(TypedDict):
+    """A piece that came (PUT /api/fs/upload/pieces/{send}/{n}). With the last one: what Uploaded says."""
+    done: bool
+    left: NotRequired[int]          # not done: pieces that are still missing
+    path: NotRequired[str]
+    bytes: NotRequired[int]
+    id: NotRequired[int | None]
+
+
 class BackupPart(TypedDict):
     kind: Literal["photo", "video", "motion", "raw", "edit", "edit_motion"]
     missing: list[int]              # which pieces, from 0
@@ -2462,6 +2478,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/facets"): Facets,
     ("GET", "/api/browse"): BrowseResult,
     ("POST", "/api/fs/upload"): Uploaded,
+    ("POST", "/api/fs/upload/pieces"): UploadStart,
+    ("PUT", "/api/fs/upload/pieces/{send}/{n}"): UploadPiece,
+    ("DELETE", "/api/fs/upload/pieces/{send}"): Done,
     ("POST", "/api/fs/replace"): Saved,
     ("POST", "/api/items/{item_id}/archive"): ArchiveInside,
     ("POST", "/api/items/{item_id}/unpack"): UnpackJob,

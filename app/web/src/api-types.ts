@@ -302,6 +302,22 @@ export interface Uploaded {
   id: number | null;
 }
 
+/** A file that's to come in pieces (POST /api/fs/upload/pieces, upload_pieces.py). */
+export interface UploadStart {
+  id: string;
+  piece: number;
+  left: number[];
+}
+
+/** A piece that came (PUT /api/fs/upload/pieces/{send}/{n}). With the last one: what Uploaded says. */
+export interface UploadPiece {
+  done: boolean;
+  left?: number;
+  path?: string;
+  bytes?: number;
+  id?: number | null;
+}
+
 export interface BackupPart {
   kind: "photo" | "video" | "motion" | "raw" | "edit" | "edit_motion";
   missing: number[];
