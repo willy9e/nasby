@@ -34,6 +34,12 @@ def _trash():
     return render("app/web/src/pages/Trash.svelte", {"params": {}, "rest": "", "data": {"items": [gone], "bytes": 1, "days": 30, "total": 1, "more": 0}})
 
 
+def _check():
+    """The System check's page, before any check has run"""
+    row = {"key": "files", "name": "Your files", "icon": "folder", "state": None, "said": "", "fix": "", "link": "", "at": None, "seconds": None}
+    return render("app/web/src/pages/Check.svelte", {"params": {}, "rest": "", "data": {"version": "0.0.0", "checks": [row]}})
+
+
 def test_no_page_has_a_search_box_of_its_own():
     """What's left is no page's search: the folder filter of Review, the activity log's filter in Settings, Settings' own finder,
     the filter inside an archive's preview, and the two boxes that lie over a page (a town, a file to add to a PDF)."""
@@ -63,18 +69,20 @@ def test_a_pages_options_are_one_three_dots_button_and_one_menu():
     # the bar for what's ticked has a More of its own; no page has another button for its options
     assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/ui/SelBar.svelte"]
     assert sorted(p for p, text in pages.items() if 'data-act="pageOpts"' in text) == ["app/web/src/home.ts", "app/web/src/ui/Menu.svelte"]
-    # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu. Two pages have no title
-    # of their own, and the dots in their own line
-    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == [
-        "app/web/src/dom.ts", "app/web/src/pages/Browse.svelte", "app/web/src/pages/Search.svelte", "app/web/src/ui/PageHead.svelte"]
-    head = pages["app/web/src/ui/PageHead.svelte"]
-    assert head.count("<button") == 1 and head.count("popMenu(into =>") == 1 and '"More", by, by);' in head
+    # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu
+    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == ["app/web/src/dom.ts", "app/web/src/ui/Dots.svelte"]
+    dots = pages["app/web/src/ui/Dots.svelte"]
+    assert dots.count("<button") == 1 and dots.count("popMenu(into =>") == 1 and "mount(Menu," in dots and '"More", by, by);' in dots
+    # PageHead has them, and the pages whose top line says more than its can: none of them has a button or a menu of its own
+    for name in ("ui/PageHead", "pages/Browse", "pages/Search", "pages/Scan", "pages/Recycle", "pages/Changes"):
+        text = pages[f"app/web/src/{name}.svelte"]
+        assert text.count("<Dots ") == 1 and "popMenu(" not in text, name
 
 
 def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():
     pages = _pages()
     for page, rows in (("app/web/src/albums.ts", ("albumNewSmart", "albumRename", "albumSelect", "albumDelete")),
-                       ("app/web/src/music.ts", ("muOrganize",)), ("app/web/src/check.ts", ("ckCopy",)),
+                       ("app/web/src/music.ts", ("muOrganize",)),
                        ("addons/binder/web/binder.ts", ()), ("addons/business/web/business.ts", ("bizSet",)), ("addons/family/web/family.ts", ("fmNewPet", "fmPrint")),
                        ("addons/recipes/web/recipes.ts", ("rcNew", "rcScan", "rcDel")), ("addons/rentals/web/bank.ts", ("bkReread",)), ("addons/resumes/web/resumes.ts", ("rsCompare",))):
         for act in rows:
@@ -84,6 +92,9 @@ def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():
     # the Trash's: no buttons on the page. That they're in its menu is seen in tests/browser/test_trash.py, and Browse's in test_browse.py
     html = _trash()
     assert html.count("<button") == 3 and 'class="pdots"' in html and not re.search("Delete|Empty Trash", html)
+    # the System check's too: tests/browser/test_check.py opens its menu and presses Copy report
+    html = _check()
+    assert 'class="pdots"' in html and "Copy report" not in html
 
 
 def test_a_page_is_called_what_the_side_menu_calls_it():
@@ -103,6 +114,7 @@ def test_on_a_phone_the_three_dots_stand_on_the_titles_line():
     assert css.index(line + ">h2{order:-4;") < css.index(line + '::after{content:"";order:-1;flex-basis:100%')
     # the button beside them is its picture alone there, as Upload is in Browse, and keeps its word for a screen reader
     assert ".lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}" in css
-    for page in ("albums.ts", "status.ts", "check.ts", "changes.ts"):
+    for page in ("albums.ts", "status.ts", "pages/Changes.svelte"):
         assert 'class="lword"' in _read(WEB, page), page
+    assert re.search(r'</svg>\s*<span class="lword">Check everything</span></button>', _check())
     assert re.search(r'</svg>\s*<span class="lword">Put back</span></button>', _trash())

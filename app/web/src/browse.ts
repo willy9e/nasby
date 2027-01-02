@@ -1,7 +1,7 @@
 // Browse: what its page (pages/Browse.svelte) asks of the NAS. And what's done to files and folders wherever they're met: uploaded, renamed, moved, put in
 // the Trash, locked, and the box to pick a folder in
 import type { Actions, BrowseResult, FsResult, LockedList, Params, Uploaded } from "./types";
-import { $, $$, $maybe, api, dirOf, esc, guard, icon, ls, refusal, toast } from "./dom";
+import { $, $$, $maybe, api, dirOf, esc, guard, icon, ls, refusal, toast, wordless } from "./dom";
 import { atWork, nFiles, rerenderItems } from "./items";
 import { closePreview, stillOpen } from "./preview";
 import { canAll, go, mayOpen, parseHash, render } from "./router";
@@ -89,7 +89,7 @@ export async function uploadFiles(fs: File[], path: string) {
       // NAS refuses: the next one is tried, and the end says how many went and why the first of the others didn't
       const r = await fetch(`/api/fs/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } }).catch(() => Response.error());
       if (r.status === 401) { await toSignIn(r); return; }           // the next one would be turned away too
-      if (r.ok) done++; else { let m = r.status ? r.statusText : await unsent(f); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { } failed.push(`${f.name}: ${m}`); }
+      if (r.ok) done++; else { let m = r.status ? wordless(r) : await unsent(f); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { } failed.push(`${f.name}: ${m}`); }
       if (r.ok && ((await r.json().catch(() => null)) as Uploaded | null)?.id === null) unlisted.push(f.name);
     }
   } finally { t.remove(); }            // however it ends: the line doesn't stay as if the upload were still going

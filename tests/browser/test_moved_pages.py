@@ -4,15 +4,29 @@ import re
 
 import pytest
 
+from . import made_up_drive
 from .conftest import ROOT
 
 with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8") as f:
     MOVED = re.findall(r'\b(\w+): sveltePage\("(\w+)", ', f.read())
-PAGES = [route for route, _ in MOVED]
+# a page that says nothing without a word more in its address
+ADDRESS = {"drives": f"drives/{made_up_drive.KEY}"}
+PAGES = [ADDRESS.get(route, route) for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
-ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "browse": "/api/browse?path=&sort=name", "search": "/api/search?*"}
+ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "browse": "/api/browse?path=&sort=name", "search": "/api/search?*", "analytics": "/api/analytics",
+        "recycle": "/api/analytics/recycle", "check": "/api/selfcheck", f"drives/{made_up_drive.KEY}": f"/api/drives/{made_up_drive.KEY}",
+        "changes": "/api/changes?days=7&kind=&folder=",
+        "scan": None, "offline": None}      # (Scan and Offline ask for nothing: see test_scan.py and test_offline.py)
 # A page that's there before its answer has come says where the answer would be that it can't be shown (tests/browser/test_search.py)
 SAYS_INSIDE = {"search"}
+ASKED = [p for p in PAGES if ASKS.get(p, p)]
+# An answer that no page can be made of is {}. A page that draws that as "nothing there" gets one that it can't
+UNDRAWABLE = {"changes": {"total": 1}}
+
+
+@pytest.fixture(autouse=True)
+def _a_drive_to_ask_about(nas):
+    made_up_drive.put(nas)
 
 
 def test_the_moved_pages_are_known_here():
@@ -48,17 +62,17 @@ def test_only_the_component_writes_into_a_moved_page(sign_in, route):
     assert tab.page.evaluate("() => window.writes") == []
 
 
-@pytest.mark.parametrize("route", [r for r in PAGES if r not in SAYS_INSIDE])
+@pytest.mark.parametrize("route", [r for r in ASKED if r not in SAYS_INSIDE])
 def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route):
     """An answer that the page can't be made of: nothing half drawn stays, and Try again opens it."""
     tab = sign_in("owner")
-    tab.page.route(tab.base + ASKS[route], lambda r: r.fulfill(json={}))
+    tab.page.route(tab.base + ASKS[route], lambda r: r.fulfill(json=UNDRAWABLE.get(route, {})))
     tab.page.evaluate("hash => { location.hash = hash; }", f"#/{route}")
     tab.page.locator("#view > .sqfail").wait_for()
     assert tab.page.locator("#view > *").count() == 1 and "This page didn't open" in tab.page.locator(".sqfail").inner_text()
     tab.page.unroute(tab.base + ASKS[route])
     tab.page.get_by_role("button", name="Try again").click()
-    tab.page.locator("#view > .toolbar").wait_for()
+    tab.page.locator("#view > .toolbar").first.wait_for()          # a page may have two such lines
     tab.quiet()
     assert tab.page.locator(".sqfail, .sqpage").count() == 0
 
@@ -80,7 +94,7 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
     tab.quiet()
 
 
-@pytest.mark.parametrize("route", PAGES)
+@pytest.mark.parametrize("route", [p for p in PAGES if p != "offline"])     # an empty Offline page has no button: test_offline.py has one
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)
@@ -98,4 +112,5 @@ def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     tab.page.evaluate("() => window.was.querySelectorAll('button:not([data-act])').forEach(b => b.click())")
     assert tab.page.evaluate("() => document.body.childNodes.length") == 0, "a button of it still opens a menu, or says something"
     tab.page.wait_for_timeout(4500)                                              # Tasks asks every four seconds
-    assert [r.url for r in tab.answers if ASKS[route].rstrip("*") in r.url or r.request.method != "GET"] == []
+    asks = ASKS[route]                                   # (one that ends in * stands for whatever follows)
+    assert [r.url for r in tab.answers if (asks and (asks[:-1] in r.url if asks.endswith("*") else r.url.endswith(asks))) or r.request.method != "GET"] == []

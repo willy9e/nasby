@@ -598,6 +598,42 @@ def test_subtitles_convert_and_shift():
 
 
 @pytest.mark.skipif(not FF, reason="no ffmpeg here")
+def test_one_read_of_a_movie_gets_every_subtitle_track(cl, monkeypatch):
+    """Reading subtitles out of a movie reads the whole file: the second language is there already, and two
+    people asking at once start one read, not two that write over each other."""
+    import threading
+    from nasby import player
+    os.makedirs(f"{NAS}/Movies", exist_ok=True)
+    for n, word in (("a", "Hello"), ("b", "Bonjour")):
+        with open(f"{NAS}/Movies/{n}.srt", "w") as f:
+            f.write(f"1\n00:00:01,000 --> 00:00:03,000\n{word}\n")
+    full = f"{NAS}/Movies/Two Tongues (2020).mkv"
+    subprocess.run([FF, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:d=5:r=24", "-i", f"{NAS}/Movies/a.srt", "-i", f"{NAS}/Movies/b.srt", "-map", "0", "-map", "1", "-map", "2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "srt", "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=fre", full], check=True, timeout=60)
+    with open(full, "rb") as f:
+        i = _put("Movies/Two Tongues (2020).mkv", f.read())
+    shutil.rmtree(player.SUBS, ignore_errors=True)
+    eng, fre = [x["id"] for x in cl.get(f"/api/play/{i}").json()["subs"] if x["id"].startswith("s")]
+    runs, real = [], subprocess.run
+    def counted(cmd, *a, **k):
+        if cmd[0] == "ffmpeg":
+            runs.append(cmd)
+        return real(cmd, *a, **k)
+    monkeypatch.setattr(player.subprocess, "run", counted)
+    got: dict[str, str] = {}
+    both = [threading.Thread(target=lambda k=k: got.update({k: cl.get(f"/api/play/{i}/subs/{k}").text})) for k in (eng, eng)]
+    for t in both:
+        t.start()
+    for t in both:
+        t.join(60)
+    assert "Hello" in got[eng] and len(runs) == 1
+    assert "Bonjour" in cl.get(f"/api/play/{i}/subs/{fre}").text and len(runs) == 1           # no second read of the movie
+    assert not [n for n in os.listdir(player.SUBS) if n.endswith(".tmp")]
+    assert cl.get(f"/api/play/{i}/subs/s0").status_code == 500 and "Hello" in cl.get(f"/api/play/{i}/subs/{eng}").text       # the picture isn't subtitles
+    shutil.rmtree(player.SUBS, ignore_errors=True)          # kept by file number and time: the next test's first file has both
+
+
+@pytest.mark.skipif(not FF, reason="no ffmpeg here")
 def test_player_makes_pieces_from_where_you_are(cl):
     os.makedirs(f"{NAS}/Movies", exist_ok=True)
     full = f"{NAS}/Movies/Clip (2020).mkv"

@@ -158,21 +158,18 @@ LINES = {
     "app/web/src/accounts-page.ts": {"markup": 8},
     "app/web/src/addons-page.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/albums.ts": {"markup": 6, "inline handler": 2, "javascript:": 1},
-    "app/web/src/analytics.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/appearance.ts": {"markup": 4},
     "app/web/src/archive.ts": {"markup": 8},
     "app/web/src/ask.ts": {"markup": 4, "javascript:": 5},
     "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
     "app/web/src/browse.ts": {"markup": 2, "javascript:": 2},
-    "app/web/src/changes.ts": {"markup": 1, "javascript:": 2},
-    "app/web/src/check.ts": {"markup": 3},
     "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
     "app/web/src/deadlines.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/details.ts": {"markup": 4, "divIcon": 1},
     "app/web/src/dom.ts": {"markup": 1},
-    "app/web/src/drive.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/events.ts": {"markup": 1, "javascript:": 2},
+    "app/web/src/pages/Drives.svelte": {"javascript:": 1},
     "app/web/src/filemenu.ts": {"markup": 2},
     "app/web/src/filters.ts": {"markup": 2},
     "app/web/src/form.ts": {"markup": 3},
@@ -184,8 +181,8 @@ LINES = {
     "app/web/src/movein.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/music.ts": {"markup": 11, "javascript:": 4},
     "app/web/src/offfiles.ts": {"markup": 3},
-    "app/web/src/offline.ts": {"markup": 1},
     "app/web/src/pageload.ts": {"markup": 3},
+    "app/web/src/pages/Analytics.svelte": {"javascript:": 1},
     "app/web/src/palette.ts": {"markup": 2},
     "app/web/src/pdf.ts": {"markup": 9, "javascript:": 2},
     "app/web/src/people.ts": {"markup": 3, "javascript:": 1},
@@ -197,11 +194,9 @@ LINES = {
     "app/web/src/profile.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/push.ts": {"markup": 1},
     "app/web/src/reader.ts": {"markup": 1},
-    "app/web/src/recycle.ts": {"markup": 2},
     "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
     "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
     "app/web/src/safety.ts": {"markup": 2, "javascript:": 1},
-    "app/web/src/scan.ts": {"markup": 3},
     "app/web/src/search.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/security.ts": {"markup": 13, "inline handler": 1, "javascript:": 2},
     "app/web/src/settings-search.ts": {"markup": 3},
@@ -243,8 +238,8 @@ def test_markup_written_by_hand_only_gets_less():
 # A name that markup gives a button itself, or through one of the small functions that write one
 NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"', r'\bact: "(\w+)"']
 # And where the name comes from a variable: what fills it is read above, or in the test
-BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/check.ts": 1, "app/web/src/dom.ts": 1, "app/web/src/immich-import.ts": 1}
-NAMES = 500        # a little under today's 530; it goes down as pages move
+BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
+NAMES = 485        # a little under today's 492; it goes down as pages move
 
 
 def _handled(text):

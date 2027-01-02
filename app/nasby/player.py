@@ -411,6 +411,39 @@ def _shift(vtt: str, by: float) -> str:
     return "\n\n".join(out)
 
 
+_reading: dict[str, threading.Lock] = {}
+
+
+def _read_tracks(full: str, stem: str, want: int) -> bool:
+    """Every text track in the file as WebVTT, in one pass. It reads the whole file, which takes minutes on a long
+    movie, so a second language shouldn't take them again. If one track spoils that, the one asked for is read alone.
+    False when that one couldn't be had."""
+    texts = [int(x["index"]) for x in probe(full).get("streams") or [] if x.get("codec_type") == "subtitle" and x.get("codec_name") in TEXT_SUBS]
+    todo = [i for i in texts if i == want or not os.path.exists(f"{stem}-s{i}.vtt")]
+    for group in ([todo] if want in todo and len(todo) > 1 else []) + [[want]]:
+        tag = secrets.token_hex(4)      # its own files: another process may be reading the same movie
+        tmp = {i: f"{stem}-s{i}.{tag}.tmp" for i in group}
+        outs = [a for i in group for a in ("-map", f"0:{i}", "-f", "webvtt", tmp[i])]
+        try:
+            ok = not subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *formats.MEDIA_ONLY, "-i", full, *outs], capture_output=True, timeout=900).returncode
+            late = False
+        except (OSError, subprocess.TimeoutExpired) as e:
+            ok, late = False, isinstance(e, subprocess.TimeoutExpired)
+        for i in group:
+            try:
+                if ok:
+                    os.replace(tmp[i], f"{stem}-s{i}.vtt")
+                else:
+                    os.remove(tmp[i])
+            except OSError:
+                pass
+        if os.path.exists(f"{stem}-s{want}.vtt"):
+            return True
+        if late:                        # the file is too slow to read today: a second try would take as long
+            return False
+    return False
+
+
 @router.get("/api/play/{item_id}/subs/{sub}")
 def subs(item_id: int, sub: str, by: float = Query(0, ge=0)):
     with db.connect() as c:
@@ -429,13 +462,14 @@ def subs(item_id: int, sub: str, by: float = Query(0, ge=0)):
         text = _vtt(text)
     elif re.fullmatch(r"s\d{1,3}", sub):
         os.makedirs(SUBS, exist_ok=True)
-        p = os.path.join(SUBS, f"{item_id}-{int(it['mtime'].timestamp())}-{sub}.vtt")
+        stem = os.path.join(SUBS, f"{item_id}-{int(it['mtime'].timestamp())}")
+        p = f"{stem}-{sub}.vtt"
         if not os.path.exists(p):
-            tmp = p + ".tmp"            # reads the whole file once, so a long movie takes a little
-            r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *formats.MEDIA_ONLY, "-i", full, "-map", f"0:{int(sub[1:])}", "-f", "webvtt", tmp], capture_output=True, timeout=900)
-            if r.returncode or not os.path.exists(tmp):
-                raise HTTPException(500, "Those subtitles couldn't be read")
-            os.replace(tmp, p)
+            with _lock:
+                one = _reading.setdefault(stem, threading.Lock())
+            with one:                   # a second asker waits for the first one's read, and finds it done
+                if not os.path.exists(p) and not _read_tracks(full, stem, int(sub[1:])):
+                    raise HTTPException(500, "Those subtitles couldn't be read")
         with open(p, encoding="utf-8", errors="replace") as f:
             text = _vtt(f.read())
     else:

@@ -581,7 +581,7 @@ def test_an_admin_cannot_switch_what_names_a_locked_folder(nas):
 # ---------------------------------------------------------------- a button's answer draws the page it was pressed on, no other
 def test_a_page_opened_meanwhile_is_left_as_it_is():
     library, changes, albums = _src("library.ts"), _src("changes.ts"), _src("albums.ts")
-    for js, start in ((library, "const seen = "), (library, "libForget: "), (changes, "chFine: "), (changes, "chHold: ")):
+    for js, start in ((library, "const seen = "), (library, "libForget: "), (changes, "chFine: ")):
         line = js[js.index(start):].split("\n")[0]
         assert "here = sameAddress()" in line and "if (here()) render()" in line, start
     take = albums[albums.index("albumRemove: el"):albums.index("albumMore: el")]

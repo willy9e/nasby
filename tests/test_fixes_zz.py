@@ -1,10 +1,13 @@
 """Small faults that came to light while the repairs were put together."""
 import os
+import re
 
 import pytest
 
 from conftest import ROOT, client, reset_db
 from nasby import config
+from test_analytics_page import GB, answer, volume
+from test_analytics_page import page as analytics_page
 
 
 @pytest.fixture()
@@ -43,13 +46,13 @@ def test_an_upload_link_that_was_turned_off_says_when(cl):
 def test_analytics_calls_only_that_free_which_the_disk_does():
     """With just Nasby's own folder measured, everything else on the disk was listed as "Free": 926 GB of it right
     under "46 GB free". What's in use without having been measured has a name of its own now."""
-    with open(os.path.join(ROOT, "app", "web", "src", "analytics.ts")) as f:
-        js = f.read()
-    bar = js[js.index("export function segbar("):js.index("export function columns(")]
-    assert "const rest = disk.used - " in bar
-    assert '{ name: "Not measured", bytes: rest, look: "rest" }' in bar
-    assert '{ name: "Free", bytes: disk.free, look: "free" }' in bar
-    assert "segbar(v.groups, disk)" in js
+    # 850 GB are in use: with 300 GB of them measured, the rest has its own name, and "Free" is what the disk says
+    def bar(measured):
+        disk = volume(groups=[{"name": "Your files", "bytes": measured * GB}])
+        return re.findall(r'data-tip="([^:"]+): ([^"(]+) \(', analytics_page(answer(volume=disk)))
+    assert bar(300) == [("Your files", "279.4 GB"), ("Not measured", "512.2 GB"), ("Free", "93.1 GB")]
+    assert bar(850) == [("Your files", "791.6 GB"), ("Free", "93.1 GB")]
+    assert 'class="rest"' in analytics_page(answer(volume=volume(groups=[])))
     with open(os.path.join(ROOT, "app", "nasby", "static", "app.css")) as f:
         assert ".segbar i.rest,.sw.rest{" in f.read()
 
@@ -88,5 +91,5 @@ def test_travel_says_that_it_knows_the_papers_this_account_can_open():
 def test_the_page_of_one_drive_without_a_drive_goes_to_the_list_of_them():
     """Its address without a drive in it read the list as if it were one, and showed the program's own error."""
     js = _source("app", "web", "src", "drive.ts")
-    page = js[js.index("export async function viewDrive("):]
-    assert page.index('if (!key) return go("status");') < page.index("await api<DriveDetail>")
+    page = js[js.index("export function loadDrive("):]
+    assert page.index('if (!key) { go("status");') < page.index("api<DriveDetail>")

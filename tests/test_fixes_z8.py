@@ -241,8 +241,7 @@ def test_a_button_that_waits_can_be_pressed_again_when_no_answer_came():
         part = _part(text, f"  {act}: ", ends)
         _in_turn(part, "el.disabled = true;", "try {", "await api<", "} finally { el.disabled = false;")
         assert part.count("disabled") == 2, act
-    compact = _part(_read(WEB, "check.ts"), "  dbCompact: ", "\n  }),")
-    _in_turn(compact, "const label = el.textContent; el.disabled = true;", 'try { await api("/api/database/compact"', "catch (e) { el.disabled = false; el.textContent = label; throw e; }")
+    # (the System check's Compact is pressed with no answer coming in tests/browser/test_check.py)
     add = _part(_read(WEB, "addons-page.ts"), "  xAdd: ", "\n  }),")
     _in_turn(add, "const add = el.innerHTML; el.disabled = true;", "try { S.xs = await api<Addons>(", "catch (e) { el.innerHTML = add; throw e; }", "finally { el.disabled = false; }")
 

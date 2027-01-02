@@ -4,15 +4,13 @@ import { actions as archiveActions } from "./archive";
 import { actions as safetyActions } from "./safety";
 import { actions as addonsPageActions } from "./addons-page";
 import { actions as cleanupActions } from "./cleanup";
-import { actions as recycleActions } from "./recycle";
-import { actions as driveActions } from "./drive";
 import { actions as offfilesActions } from "./offfiles";
 import { actions as storageActions } from "./storage";
 import { actions as prefsActions } from "./prefs";
 import { actions as menuActions } from "./menu-settings";
 import { actions as importActions } from "./import";
 import { actions as immichImportActions } from "./immich-import";
-import { actions as changesActions, change as changesChange } from "./changes";
+import { actions as changesActions } from "./changes";
 import { actions as searchActions } from "./search";
 import { actions as browseActions } from "./browse";
 import { actions as fileMenuActions } from "./filemenu";
@@ -21,13 +19,11 @@ import { actions as photosActions } from "./photos";
 import { actions as previewActions } from "./preview";
 import { actions as reviewActions } from "./review";
 import { actions as statusActions } from "./status";
-import { actions as analyticsActions } from "./analytics";
 import { actions as askActions } from "./ask";
 import { actions as homeActions } from "./home";
 import { actions as securityActions } from "./security";
 import { actions as accountsPageActions } from "./accounts-page";
 import { actions as profileActions } from "./profile";
-import { actions as scanActions } from "./scan";
 import { actions as musicActions } from "./music";
 import { actions as deadlinesActions } from "./deadlines";
 import { actions as settingsActions, drawPart, settle } from "./settings";
@@ -45,7 +41,6 @@ import { actions as moveActions } from "./movein";
 import { actions as pdfActions } from "./pdf";
 import { actions as phoneActions } from "./phone";
 import { actions as formActions } from "./form";
-import { actions as checkActions } from "./check";
 import { actions as tipActions } from "./tips";
 import { actions as pushActions } from "./push";
 import { HEX, pickAccent, themeMenu } from "./appearance";
@@ -59,7 +54,6 @@ import { closePreview } from "./preview";
 import { rvhBar, viewReview } from "./review";
 import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
-import { scanUpload } from "./scan";
 import { closeFacets, closeSuggest } from "./search";
 import { actReload, cfgPreview, keepVisits, offsiteHTML, rsChoose } from "./security";
 import { S } from "./state";
@@ -104,9 +98,6 @@ document.addEventListener("change", e => {
   if (act === "rvhStatus" && S.rvh) { S.rvh.status = el.value; guard(viewReview); }
   if (act === "rvhPick" && S.rvh) { const sel = S.rvh.sel ??= new Set(), id = Number(el.dataset.id); el.checked ? sel.add(id) : sel.delete(id); rvhBar(); }
   if (act === "rvhAll" && S.rvh) { const sel = S.rvh.sel ??= new Set(); S.rvh.rows.filter(r => r.can_undo).forEach(r => el.checked ? sel.add(r.id) : sel.delete(r.id)); $$<HTMLInputElement>(".rvck[data-id]").forEach(ck => { ck.checked = el.checked; }); rvhBar(); }
-  if ((el.id === "scanCam" || el.id === "scanPick") && el.files?.length) { const fs = [...el.files]; el.value = ""; guard(() => scanUpload(fs)); }
-  if (el.id === "scanName" && S.scan) S.scan.name = el.value;
-  if (el.id === "scanColor" && S.scan) S.scan.look = el.value;
   // Another place for the backups has its own boxes. The passphrase and the rest that's typed stays; the key for the one place isn't the other's password
   if (act === "offKind" && S.st) { S.st.values.offsite_kind = el.value; settle('[data-k="offsite_secret"]'); drawPart("offsite", offsiteHTML); }
   if (act === "rsVia" && S.st) rsChoose(el.value);
@@ -123,7 +114,6 @@ document.addEventListener("change", e => {
   if (act === "rvSure") { const [a, b] = el.value.split("-").map(Number); S.rv.min = a; S.rv.max = b; S.rv.key = null; guard(viewReview); }
   if (act === "rvKind") { S.rv.kind = el.value; S.rv.key = null; guard(viewReview); }
   if (act === "rvSrc") { S.rv.src = el.value.trim(); S.rv.key = null; guard(viewReview); }
-  if (act === "chDays" || act === "chKind") changesChange[act](el);
   if (act) addonChange(act, el);
 });
 
@@ -160,7 +150,7 @@ document.addEventListener("keydown", e => {
 // imports every page, and some pages import it back), so at load time some pages' actions aren't
 // defined yet. By the first click, every module has finished loading.
 const build = () => ({
-  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...recycleActions, ...driveActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...analyticsActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...scanActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...checkActions, ...tipActions, ...pushActions,
+  ...itemsActions, ...archiveActions, ...safetyActions, ...addonsPageActions, ...cleanupActions, ...changesActions, ...offfilesActions, ...storageActions, ...prefsActions, ...menuActions, ...importActions, ...immichImportActions, ...searchActions, ...browseActions, ...fileMenuActions, ...similarActions, ...photosActions, ...previewActions, ...reviewActions, ...statusActions, ...askActions, ...homeActions, ...securityActions, ...accountsPageActions, ...profileActions, ...musicActions, ...deadlinesActions, ...settingsActions, ...connectionsActions, ...updatesActions, ...appearanceActions, ...renameActions, ...mainActions, ...peopleActions, ...albumsActions, ...offlineActions, ...automationsActions, ...libraryActions, ...moveActions, ...pdfActions, ...phoneActions, ...formActions, ...tipActions, ...pushActions,
   closePv: () => closePreview(),
   // data-v carries the text itself; data-t names the element that holds it (a box or a <pre>)
   copyText: el => {

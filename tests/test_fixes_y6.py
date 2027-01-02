@@ -39,7 +39,7 @@ def test_an_upload_that_gets_no_answer_says_so_and_goes_on():
     sent = re.search(r"const r = await fetch\(`/api/fs/upload\?[^\n]*\)\.catch\(\(\) => Response\.error\(\)\);\n", up)
     assert sent, "a request that gets no answer ends the upload without a word"
     # that file wasn't uploaded, for a reason in words, and the next one is tried
-    none = re.search(r'if \(r\.ok\) done\+\+; else \{ let m = r\.status \? r\.statusText : await unsent\(f\); try \{[^\n]*\} catch \{ \} failed\.push\(`\$\{f\.name\}: \$\{m\}`\); \}', up)
+    none = re.search(r'if \(r\.ok\) done\+\+; else \{ let m = r\.status \? wordless\(r\) : await unsent\(f\); try \{[^\n]*\} catch \{ \} failed\.push\(`\$\{f\.name\}: \$\{m\}`\); \}', up)
     assert none
     # which is the connection's, or the file's own: a folder dropped on the page, or a file moved away since it was picked, can't
     # be read by the browser, which says no more about it than that sending it failed
@@ -57,7 +57,25 @@ def test_an_upload_that_gets_no_answer_says_so_and_goes_on():
     assert "couldn't upload ${failed.length} (${failed[0]})" in end and "if (here()) render();" in end
     # Scan reads several photos the same way. What was read before the connection broke is drawn too: unseen, the photos were
     # picked again, and in the PDF twice
-    assert "export const scanUpload = (files: File[]) => scanRead(files).catch((e: unknown) => { scanRender(); throw e; });" in _page("scan.ts")
+    assert "try { if (!await readPhotos(s, files)) return; } finally { draw(); }" in _page("pages/Scan.svelte")
+
+
+def test_a_no_without_words_still_says_why():
+    """A 14 GB film sent over a tunnel ended in "couldn't upload 1 (film.mkv: )". The no came from the tunnel, not from
+    Nasby, so it wasn't in Nasby's words, and over HTTPS an answer has a number and no words of its own either."""
+    dom = _page("dom.ts")
+    said = _between(dom, "export function wordless(r: Response): string {", "\n}\n")
+    # too big for what's in between, what's in between got no answer, and anything else: each is a sentence with the number
+    assert "r.status === 413" in said and "[502, 503, 504, 520, 521, 522, 523, 524].includes(r.status)" in said
+    assert said.count("(error ${r.status})") == 3 and 'r.statusText || "Something went wrong"' in said
+    # wherever the page asks the NAS by itself, the words are those, never the browser's, which may be none
+    for page in ("dom.ts", "archive.ts", "ask.ts", "browse.ts"):
+        assert "wordless(r)" in _page(page).replace("export function wordless(r", ""), page
+        assert not re.search(r"(=|\|\||\?) r\.statusText", _page(page).replace(said, "")), page
+    # the page behind a link for getting files goes through the tunnel every time: it names the number too
+    with open(os.path.join(ROOT, "app", "nasby", "static", "drop.js"), encoding="utf-8") as f:
+        drop = f.read()
+    assert "d || (x.status === 413 ? \"Too big to send over this link's connection." in drop and "`Didn't go through (error ${x.status})`" in drop
 
 
 # ---------------------------------------------------------------- Review: two filters set one after the other
@@ -318,7 +336,7 @@ def test_history_offers_what_changed_only_to_who_can_open_it():
     assert '${mayOpen("changes") ? `<span class="right">' + button + '</span>` : ""}' in hist, "the button is there for everybody"
     assert re.search(r'^import \{ [^}]*\bmayOpen\b[^}]* \} from "\./router";$', _page("status.ts"), re.M)
     # the page that's opened from there has its own way back, for whoever got there
-    assert 'pageLink("#/history", "history", "Moves and approvals")' in _page("changes.ts")
+    assert '{ icon: "history", label: "Moves and approvals", href: "#/history" }' in _page("pages/Changes.svelte")
 
 
 def test_an_editor_isnt_led_to_the_rules_page_or_to_the_updates():

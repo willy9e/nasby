@@ -454,7 +454,7 @@ def test_a_scan_named_by_date_gets_todays_date_where_you_are():
     # The day the box is drawn, not the day the scan was started: the next one is started as soon as one is saved, so in
     # an app that stays open it had the day of the scan before
     scan = _src("scan.ts")
-    start = next(line for line in scan.splitlines() if line.startswith("export const scanState"))
+    start = next(line for line in scan.splitlines() if line.startswith("export const noScan"))
     assert "name" not in start.lower()
-    assert '<input id="scanName" value="${esc(sc.name ?? scanName())}"' in scan        # what somebody typed, or emptied, stays
+    assert '<input id="scanName" value={sc.name ?? scanName()}' in _src("pages/Scan.svelte")   # what somebody typed, or emptied, stays
     assert '("#scanName")?.value ?? sc.name ?? scanName()).trim()' in scan

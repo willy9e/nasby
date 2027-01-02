@@ -15,8 +15,9 @@ def page(params, recent=(), me=OWNER):
 def test_its_drawn_at_once_with_what_the_address_keeps_to():
     html = page({"q": "a <b>", "kind": "pdf,image", "folder": "Documents", "size_min": "0.5"})
     assert '<div class="muted small">Loading filters…</div>' in html and "nas-squid" in html and 'class="empty"' not in html
-    chips = re.findall(r'<span class="chip">([^<]*)<button data-k="(\w+)" data-v="([^"]*)" aria-label="Remove">', html)
-    assert chips == [("PDFs", "kind", "pdf"), ("Images", "kind", "image"), ("In Documents", "folder", "Documents"), ("≥ 0.5 MB", "size_min", "0.5")]
+    # what each Remove takes away is in the component, not on the button (test_lighter.py): tests/browser/test_search.py presses them
+    chips = re.findall(r'<span class="chip">([^<]*)<button aria-label="Remove">', html)
+    assert chips == ["PDFs", "Images", "In Documents", "≥ 0.5 MB"]
     assert "Clear all</button>" in html and "<b>" not in html
     assert '<select aria-label="Search mode">' in html and '<option value="relevance" selected' in html
 
@@ -30,7 +31,7 @@ def test_without_words_there_is_no_mode_and_the_newest_come_first_with_the_recen
 
 
 def test_a_search_within_one_persons_photos_says_so_before_the_name_has_come():
-    assert re.findall(r'<span class="chip">([^<]*)<button data-k="person" data-v="(\d+)"', page({"person": "7,8"})) == [("Photos of one person", "7"), ("Photos of one person", "8")]
+    assert re.findall(r'<span class="chip">([^<]*)<button aria-label="Remove">', page({"person": "7,8"})) == ["Photos of one person"] * 2
 
 
 def test_the_tiles_of_photos_are_as_photos_ts_writes_them():

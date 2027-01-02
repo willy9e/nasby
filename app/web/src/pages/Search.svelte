@@ -1,9 +1,7 @@
 <script lang="ts">
   // Search: the results with their filters, counts and sorting, and the saved and recent searches. What it asks of the NAS, and the box in the top
   // line with its suggestions, are in search.ts
-  import { mount, unmount } from "svelte";
   import { SORT_LABEL, guard } from "../dom";
-  import { popMenu } from "../filemenu";
   import type { PageProps } from "../host.svelte";
   import { pref } from "../prefs";
   import { canAll, setParams } from "../router";
@@ -12,10 +10,11 @@
     setFilter, toggleCsv, usualMode, usualSort, yearChosen, type Filters, type Found, type SearchData,
   } from "../search";
   import { now } from "../shared.svelte";
+  import Dots from "../ui/Dots.svelte";
   import Icon from "../ui/Icon.svelte";
   import ItemList from "../ui/ItemList.svelte";
   import ListOrGrid from "../ui/ListOrGrid.svelte";
-  import Menu, { type Row } from "../ui/Menu.svelte";
+  import type { Row } from "../ui/Menu.svelte";
   import OldHtml from "../ui/OldHtml.svelte";
   import Wait from "../ui/Wait.svelte";
 
@@ -46,12 +45,6 @@
     ...(now("cfg") && canAll("organize") ? [{ icon: "star", label: "Save", act: "saveSearch" }] : []),
     { icon: "album", label: "Smart album", title: "Save as a smart album: an album that keeps itself up to date", act: "saveSmart" },
   ]);
-  let shut: (() => void) | undefined;
-  const open = (by: HTMLElement) => {
-    shut = popMenu(into => { const menu = mount(Menu, { target: into, props: { get rows() { return rows; }, route: "search" } }); return () => void unmount(menu); }, "More", by, by);
-  };
-  $effect(() => () => shut?.());
-
   /** The filters, where they lie over the results (a narrow window): closed until asked for */
   let drawn = $state(false);
   let filters = $state<HTMLElement>();
@@ -117,9 +110,9 @@
       <select aria-label="Sort" onchange={e => chooseSort(e.currentTarget.value)}>
         {#each Object.entries(SORT_LABEL).filter(([k]) => p.q || k !== "relevance") as [k, l]}<option value={k} selected={(now("cfg"), p.sort || usualSort(p)) === k}>{l}</option>{/each}
       </select>
-      <span class="right row"><ListOrGrid /><button type="button" class="pdots" aria-haspopup="menu" title="More" aria-label="More" onclick={e => open(e.currentTarget)}>⋯</button></span>
+      <span class="right row"><ListOrGrid /><Dots route="search" {rows} /></span>
     </div>
-    <div class="chips active-filters" id="activef" style="margin-bottom:10px">{#each chips as c}<span class="chip">{c.label}<button data-k={c.k} data-v={c.v} aria-label="Remove" onclick={() => removeFilter(c.k, c.v)}><Icon name="x" /></button></span>{/each}{#if chips.length > 1}<button class="sm ghost" onclick={clearFilters}>Clear all</button>{/if}</div>
+    <div class="chips active-filters" id="activef" style="margin-bottom:10px">{#each chips as c}<span class="chip">{c.label}<button aria-label="Remove" onclick={() => removeFilter(c.k, c.v)}><Icon name="x" /></button></span>{/each}{#if chips.length > 1}<button class="sm ghost" onclick={clearFilters}>Clear all</button>{/if}</div>
     <div id="note">
       {#if got.result?.corrected}
         <!-- svelte-ignore a11y_invalid_attribute -->
