@@ -152,6 +152,7 @@ LINES = {
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
     "app/web/src/deadlines.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/details.ts": {"markup": 4, "divIcon": 1},
+    "app/web/src/devices.ts": {"markup": 2},
     "app/web/src/dom.ts": {"markup": 1},
     "app/web/src/events.ts": {"markup": 3, "javascript:": 2},
     "app/web/src/pages/Drives.svelte": {"javascript:": 1},
