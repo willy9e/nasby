@@ -490,7 +490,7 @@ def change_password(request: Request, response: Response, body: dict = Body(...)
     with db.connect() as c:
         with c.transaction():
             _save(c, "password_hash", auth.hash_password(pw))
-            was = auth.end_all_sessions(c)
+            was = auth.end_all_sessions(c, request)
             ip, ag = activity.client(request)
             token = auth.new_session(c, ip, ag)
         _reload(c)                               # not before the database has it: it may yet refuse
@@ -533,7 +533,7 @@ def end_others(request: Request):
     with db.connect() as c:
         with c.transaction():
             oidc.end_waiting(c, everybody=True)
-            tv.end_everybody(c)
+            tv.end_everybody(c, request)
             gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
                              (auth._digest(auth.token(request)),)).fetchall()
         n = sum(r["live"] for r in gone)       # one that had run out wasn't signed in any more, nor on the list

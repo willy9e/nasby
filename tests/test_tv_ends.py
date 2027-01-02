@@ -173,21 +173,96 @@ def test_sign_out_every_other_browser_of_everybody(owner):
     assert len(_tvs(owner)) == 2          # the TVs themselves stay
 
 
-def test_the_owners_new_password_takes_the_owner_off_every_tv(owner):
-    (_, key, _, cl), (b, bkey, _, second) = _on(owner, None), _on(owner, None, "Bedroom")
-    _add(owner, bkey, account=IDS["Vera"])
+def _change_owners_password(owner, was, now):
+    r = owner.post("/api/settings/password", json={"current_password": was, "password": now})
+    assert r.status_code == 200, r.text
 
-    def change(was, now):
-        r = owner.post("/api/settings/password", json={"current_password": was, "password": now})
-        assert r.status_code == 200, r.text
 
-    change(TEST_PASSWORD, NEW_PW)
+def test_the_owners_new_password_takes_everybody_off_every_tv(owner):
+    tid, key, _, cl = _on(owner, None)
+    _add(owner, key, account=IDS["Eddie"])
+    eddie = _watching(key, _rows_of(IDS["Eddie"]))
+    assert eddie.get("/api/library").status_code == 200
+    _change_owners_password(owner, TEST_PASSWORD, NEW_PW)
     try:
-        assert _rows(None) == [] and _rows(IDS["Vera"]) == [{"tv_id": b}]
-        assert cl.get("/api/library").status_code == second.get("/api/library").status_code == 401
-        assert _listed(key).json() == [] and [a["display"] for a in _listed(bkey).json()] == ["Vera"]
+        assert _run("SELECT 1 FROM tv_accounts") == []
+        assert cl.get("/api/library").status_code == eddie.get("/api/library").status_code == 401
+        assert _listed(key).json() == []
+        assert [(t["id"], t["accounts"]) for t in _tvs(owner)] == [(tid, [])]          # the TV itself stays approved
     finally:
-        change(NEW_PW, TEST_PASSWORD)
+        _change_owners_password(owner, NEW_PW, TEST_PASSWORD)
+
+
+def _rows_of(uid):
+    """An account's number on the one TV it's on."""
+    return _run("SELECT id FROM tv_accounts WHERE user_id = %s", uid)[0]["id"]
+
+
+# ---------------------------------------------------------------- the log, after a sign-out or a new password
+def _two_tvs(owner, temp):
+    """The owner on both, Vera and this test's own account on the first, Vera on the second too; nothing written down yet."""
+    _, key, _, _ = _on(owner, None)
+    _, other, _, _ = _on(owner, None, "Bedroom")
+    for k, uid in ((key, IDS["Vera"]), (key, temp), (other, IDS["Vera"])):
+        _add(owner, k, account=uid)
+    _run("DELETE FROM activity")
+
+
+def _tv_lines(who):
+    return sorted(r["detail"] for r in _history(who)["rows"] if "Apple TV" in r["detail"])
+
+
+OWNERS = sorted(f'The owner\'s account was removed from Apple TV "{name}"' for name in ("Living room", "Bedroom"))
+EVERYBODY = ["2 accounts left 2 Apple TVs"]
+
+
+@pytest.mark.parametrize("how, others, owners", [
+    ("sign out every browser", EVERYBODY, OWNERS),
+    ("owner's new password", EVERYBODY, OWNERS),
+    ("owner's own others", [], OWNERS),
+    ("sign an account out", ["1 account left 2 Apple TVs"], []),
+    ("account's new password", ["1 account left 2 Apple TVs"], []),
+    ("its own new password", ["1 account left 2 Apple TVs"], []),
+    ("its own others", ["1 account left 2 Apple TVs"], []),
+])
+def test_the_log_says_who_left_by_a_sign_out_or_a_new_password(owner, temp, how, others, owners):
+    """With no other browser open: the TVs lose the accounts, and that's written all the same. An Admin reads nothing of the owner."""
+    _two_tvs(owner, temp[0])
+    vera, ada = IDS["Vera"], _signed_in("Ada")
+    _run("DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s", vera)
+    phone = _signed_in("Vera") if how.startswith("its own") else None
+    if how == "sign out every browser":
+        assert owner.post("/api/security/sessions/others/end").status_code == 200
+        ada = _signed_in("Ada")          # everybody was signed out
+    elif how == "owner's new password":
+        _change_owners_password(owner, TEST_PASSWORD, NEW_PW)
+        ada = _signed_in("Ada")          # everybody was signed out
+    elif how == "owner's own others":
+        assert owner.post("/api/me/sessions/others/end").status_code == 200
+    elif how == "sign an account out":
+        assert owner.post(f"/api/accounts/{vera}/signout").status_code == 200
+    elif how == "account's new password":
+        assert owner.put(f"/api/accounts/{vera}", json={"password": NEW_PW}).status_code == 200
+    elif how == "its own new password":
+        assert phone.post("/api/me/password", json={"current_password": PW, "password": NEW_PW}).status_code == 200
+    else:
+        assert phone.post("/api/me/sessions/others/end").status_code == 200
+    try:
+        assert _tv_lines(owner) == sorted(others + owners)
+        assert _tv_lines(ada) == others
+        assert _history(ada, "Apple TV")["total"] == len(others) and _history(ada, "owner's")["total"] == 0
+    finally:
+        if how == "owner's new password":
+            _change_owners_password(owner, NEW_PW, TEST_PASSWORD)
+        _run("UPDATE users SET pw_hash = (SELECT pw_hash FROM users WHERE id = %s) WHERE id = %s", IDS["Eddie"], vera)          # PW again
+
+
+def test_no_line_when_nobody_was_on_a_tv(owner, temp):
+    _tv(owner)
+    _run("DELETE FROM activity")
+    assert owner.post("/api/security/sessions/others/end").status_code == 200
+    assert owner.post(f"/api/accounts/{temp[0]}/signout").status_code == 200
+    assert _log() == []
 
 
 def test_approving_again_ends_the_sign_ins_from_before(owner, temp):

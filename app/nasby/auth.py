@@ -174,15 +174,16 @@ def owners_hash(conn) -> str | None:
     return stored
 
 
-def end_all_sessions(conn) -> str:
-    """For the owner's password that's new or reset: whatever got in before it is out, and the owner's account at the other
-    service disconnected. Returns that service's name when there was one, for saying so. In one transaction with the password."""
+def end_all_sessions(conn, request: Request | None = None) -> str:
+    """For the owner's password that's new or reset: whatever got in before it is out, every account off every Apple TV, and the
+    owner's account at the other service disconnected. Returns that service's name when there was one, for saying so. In one
+    transaction with the password."""
     from . import db, oidc, tv
     hold_everybody(conn)
     was = oidc.end_connection(conn, None)
     oidc.end_waiting(conn, everybody=True)
     conn.execute("DELETE FROM sessions")
-    tv.end_account(conn, None)          # the owner's own place on Apple TVs; the others have passwords of their own
+    tv.end_everybody(conn, request)     # a sign-in on an Apple TV is one too; the TVs themselves stay approved
     # The assistants' keys end with them. Written down as a moment rather than done here: this also runs where no add-on
     # is loaded (reset_password.py), and the Assistants add-on turns off whatever is older (assistants.end_old)
     db.set_state(conn, "access_ended_at", conn.execute("SELECT clock_timestamp()::text AS t").fetchone()["t"])

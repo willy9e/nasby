@@ -109,23 +109,39 @@ def add_account(conn, tv_id: int, user_id: int | None) -> int:
     return ta
 
 
-def _end(conn, which: str, *args) -> int:
+def _end(conn, say: bool, request: Request | None, which: str, *args) -> int:
     with conn.transaction():
         # Every TV is held before anybody on it is touched (_hold): an account being added to one right now is waited
         # for, and goes with the rest. Always in one order, and not those still waiting for their key, which nobody is on
         conn.execute("SELECT 1 FROM tvs WHERE key_hash IS NOT NULL ORDER BY id FOR UPDATE")
-        return conn.execute(f"DELETE FROM tv_accounts WHERE {which}", args).rowcount
+        gone = conn.execute(f"DELETE FROM tv_accounts a USING tvs t WHERE t.id = a.tv_id AND {which} RETURNING a.tv_id, a.user_id, t.name", args).fetchall()
+        if say:
+            _say_left(conn, gone, request)
+    return len(gone)
 
 
-def end_account(conn, user_id: int | None) -> int:
-    """An account (None: the owner) off every TV, with its sign-ins there: whether it was on any. Inside the transaction
-    that ends what else it has, after that has taken the account's row (auth.hold)."""
-    return _end(conn, "user_id IS NOT DISTINCT FROM %s", user_id)
+def _say_left(conn, gone: list[dict[str, Any]], request: Request | None) -> None:
+    """For the activity log, who left which TVs by a sign-out or a new password. The owner's place has lines of its own, which
+    an Admin isn't shown, and isn't counted in the line about the others: that would tell an Admin of it."""
+    others = [g for g in gone if g["user_id"] is not None]
+    if others:
+        n, m = len({g["user_id"] for g in others}), len({g["tv_id"] for g in others})
+        activity.log("security", f"{n} account{'s' if n != 1 else ''} left {m} Apple TV{'s' if m != 1 else ''}", request, conn=conn)
+    for g in sorted(gone, key=lambda g: g["tv_id"]):
+        if g["user_id"] is None:
+            activity.log("security", f'{_whose(None)} was removed from Apple TV "{g["name"]}"', request, conn=conn)
 
 
-def end_everybody(conn) -> None:
-    """The same for every account: the TVs stay, with nobody on them."""
-    _end(conn, "TRUE")
+def end_account(conn, user_id: int | None, say: bool = False, request: Request | None = None) -> int:
+    """An account (None: the owner) off every TV, with its sign-ins there. Returns the number of places it was taken off.
+    `say`: it's by a sign-out or a new password, which the activity log notes. Inside the transaction that ends what else
+    it has, after that has taken the account's row (auth.hold)."""
+    return _end(conn, say, request, "a.user_id IS NOT DISTINCT FROM %s", user_id)
+
+
+def end_everybody(conn, request: Request | None = None) -> None:
+    """The same for every account, noted in the activity log: the TVs stay, with nobody on them."""
+    _end(conn, True, request, "TRUE")
 
 
 def live(conn, ta: dict[str, Any]) -> bool:

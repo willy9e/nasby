@@ -1215,7 +1215,7 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                         links[t] = [x["id"] for x in c.execute(f"UPDATE {t} SET created_by = %s WHERE created_by = %s RETURNING id", (it["name"], old["name"]))]
                 # Apple TVs: off them with a new password, and when it may not be used now or couldn't until now
                 if "pw_hash" in v or not could or not tv.usable(c, uid):
-                    off_tvs = tv.end_account(c, uid)
+                    off_tvs = tv.end_account(c, uid, say="pw_hash" in v, request=request)
             r.update(it)
         if was:                                                # the home folder follows the name
             a, b, *others = (os.path.join(config.DATA_ROOT, config.HOMES_FOLDER, home_name(n))
@@ -1352,7 +1352,7 @@ def end_my_session(sid: str, request: Request):
         with c.transaction():
             if sid == "others":
                 oidc.end_waiting(c, CURRENT.get()["id"])
-                tv.end_account(c, CURRENT.get()["id"])
+                tv.end_account(c, CURRENT.get()["id"], say=True, request=request)
             n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
                                                     RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
         if n:
@@ -1385,7 +1385,7 @@ def sign_out(uid: int, request: Request):
         who = _theirs(c, uid)["name"]
         with c.transaction():
             oidc.end_waiting(c, uid)
-            tv.end_account(c, uid)
+            tv.end_account(c, uid, say=True, request=request)
             n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
         activity.log("security", f"Signed {who} out everywhere", request, conn=c)
     return {"ended": n}
@@ -1412,7 +1412,7 @@ def my_password(request: Request, body: dict = Body(...)):
         with c.transaction():
             c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password(body["password"]), u["id"]))
             was = oidc.end_connection(c, u["id"])
-            tv.end_account(c, u["id"])
+            tv.end_account(c, u["id"], say=True, request=request)
             c.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (u["id"], auth._digest(auth.token(request))))
     activity.log("security", "Changed their password" + (f"; {was} disconnected" if was else ""), request)
     return {"ok": True, "disconnected": was}
