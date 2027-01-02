@@ -421,7 +421,7 @@ def lines(conn) -> list[int]:
     exts = {os.path.splitext(p)[1] for p in marked} - {""}
     like = ["%" + e.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for e in exts]
     rows = conn.cursor(row_factory=dict_row).execute(
-        """SELECT id, detail FROM activity WHERE detail LIKE ANY(%s::text[]) OR detail ~ '^Marked .+ as sensitive$' OR length(detail) >= 400""",
+        """SELECT id, detail FROM (SELECT id, detail FROM activity UNION ALL SELECT id, detail FROM tv_activity) AS kept WHERE detail LIKE ANY(%s::text[]) OR detail ~ '^Marked .+ as sensitive$' OR length(detail) >= 400""",
         (like,)).fetchall()
     # "Marked ... as sensitive" is about one whatever it's called now, also when it was renamed outside Nasby. And a line that
     # was cut off can have lost the end of a name, by which it would be known

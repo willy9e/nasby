@@ -34,6 +34,7 @@ def afresh(owner):
     _run("DELETE FROM tv_codes")
     _run("DELETE FROM tvs")
     _run("DELETE FROM activity")
+    _run("DELETE FROM tv_activity")
 
 
 @pytest.fixture()
@@ -206,6 +207,7 @@ def _two_tvs(owner, temp):
     for k, uid in ((key, IDS["Vera"]), (key, temp), (other, IDS["Vera"])):
         _add(owner, k, account=uid)
     _run("DELETE FROM activity")
+    _run("DELETE FROM tv_activity")
 
 
 def _tv_lines(who):
@@ -260,6 +262,7 @@ def test_the_log_says_who_left_by_a_sign_out_or_a_new_password(owner, temp, how,
 def test_no_line_when_nobody_was_on_a_tv(owner, temp):
     _tv(owner)
     _run("DELETE FROM activity")
+    _run("DELETE FROM tv_activity")
     assert owner.post("/api/security/sessions/others/end").status_code == 200
     assert owner.post(f"/api/accounts/{temp[0]}/signout").status_code == 200
     assert _log() == []
@@ -395,7 +398,8 @@ def test_a_shut_line_is_about_the_account_it_shut(owner, name):
     assert cl.put("/api/tv/pin", json={"pin": "4071"}).status_code == 204
     for _ in range(5):
         _open(key, ta, "0000")
-    assert _run("SELECT who FROM activity WHERE detail LIKE '%%wrong PINs'") == [{"who": "" if name == "Owner" else name}]
+    kept = "tv_activity" if name == "Owner" else "activity"
+    assert _run(f"SELECT who FROM {kept} WHERE detail LIKE '%%wrong PINs'") == [{"who": "" if name == "Owner" else name}]
 
 
 def test_an_admin_reads_nothing_of_the_owner_on_a_tv(owner):

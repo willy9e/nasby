@@ -1265,7 +1265,7 @@ CREATE TABLE IF NOT EXISTS immich_sums (
 );
 CREATE INDEX IF NOT EXISTS items_size_idx ON items (size);
 
--- 0.61: Apple TVs (tv.py). Tables of their own, which an older Nasby doesn't know: after going back, no TV gets in.
+-- Apple TVs (tv.py). Tables of their own, which an older Nasby doesn't know: after going back, no TV gets in.
 -- Codes, waiting tokens, keys and sign-ins are kept only as hashes
 CREATE TABLE IF NOT EXISTS tvs (
     id          BIGSERIAL PRIMARY KEY,
@@ -1302,4 +1302,15 @@ CREATE TABLE IF NOT EXISTS tv_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL
+);
+-- What's in the activity log about the owner's account and Apple TVs: only the owner may read it, and an older Nasby shows an
+-- Admin every line of "activity" it has no filter for. Numbered along with those, so that a number means one line
+CREATE TABLE IF NOT EXISTS tv_activity (
+    id      BIGINT PRIMARY KEY DEFAULT nextval('activity_id_seq'),
+    at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind    TEXT NOT NULL,
+    detail  TEXT NOT NULL DEFAULT '',
+    ip      TEXT,
+    agent   TEXT,
+    who     TEXT NOT NULL DEFAULT ''
 );

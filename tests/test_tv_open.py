@@ -29,6 +29,7 @@ def afresh(owner):
     _run("DELETE FROM tv_codes")
     _run("DELETE FROM tvs")
     _run("DELETE FROM activity")
+    _run("DELETE FROM tv_activity")
     _run("UPDATE users SET turned_off = false, disabled = false, ends_on = NULL, display = name")
 
 

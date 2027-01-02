@@ -142,7 +142,7 @@ def _say_left(conn, gone: list[dict[str, Any]], request: Request | None) -> None
         activity.log("security", f"{n} account{'s' if n != 1 else ''} left {m} Apple TV{'s' if m != 1 else ''}", request, conn=conn)
     for g in sorted(gone, key=lambda g: g["tv_id"]):
         if g["user_id"] is None:
-            activity.log("security", f'{_whose(None)} was removed from Apple TV "{g["name"]}"', request, conn=conn)
+            activity.log("security", f'{_whose(None)} was removed from Apple TV "{g["name"]}"', request, conn=conn, owners_tv=True)
 
 
 def end_account(conn, user_id: int | None, say: bool = False, request: Request | None = None) -> int:
@@ -221,7 +221,8 @@ def hello(request: Request):
 @router.get("/api/tv/wait")
 def wait_for_approval(request: Request):
     """Asked every few seconds by the TV that shows the code. Its key is made now, when it's fetched, so it's
-    never kept readable, and it's handed out once."""
+    never kept readable. Until the TV has been seen with a key it may fetch another, which ends the one before:
+    the reply with the first one may never have arrived."""
     token = request.headers.get("x-nasby-tv-wait", "")
     if token and len(token) <= 200:
         with db.connect() as c:
@@ -230,7 +231,7 @@ def wait_for_approval(request: Request):
                 return JSONResponse({"waiting": True}, status_code=202)
             if row:
                 key = secrets.token_urlsafe(32)
-                got = c.execute("UPDATE tvs SET key_hash = %s WHERE id = %s AND key_hash IS NULL RETURNING name", (auth._digest(key), row["tv_id"])).fetchone()
+                got = c.execute("UPDATE tvs SET key_hash = %s WHERE id = %s AND last_seen IS NULL RETURNING name", (auth._digest(key), row["tv_id"])).fetchone()
                 if got:
                     return {"key": key, "name": got["name"]}
     raise HTTPException(410, "This code has ended")
@@ -273,7 +274,7 @@ def account_code(request: Request):
 
 
 def _whose(user_id: int | None) -> str:
-    """How a line of the activity log begins. One about the owner's starts in a way an Admin isn't shown (activity.py)."""
+    """How a line of the activity log begins. One about the owner's is logged as the owner's alone (`owners_tv`)."""
     return "The owner's account" if user_id is None else "An account"
 
 
@@ -314,7 +315,7 @@ def approve_account(request: Request, body: dict = Body(...)):
             return other
         auth.failed(_address(request) or "?")
         raise HTTPException(404, "No such code")
-    activity.log("security", f'{_whose(uid)} was added to Apple TV "{tv["name"]}"', request)
+    activity.log("security", f'{_whose(uid)} was added to Apple TV "{tv["name"]}"', request, owners_tv=uid is None)
     return {"tv": tv, "account": {"display": display}}
 
 
@@ -379,7 +380,7 @@ def remove_account(tid: int, ta: int, request: Request):
                                 (ta, tid, u["role"] != "admin")).fetchone()
     if not gone:
         raise HTTPException(404, "No such account on this Apple TV" if tv else "No such Apple TV")
-    activity.log("security", f'{_whose(gone["user_id"])} was removed from Apple TV "{tv["name"]}"', request)
+    activity.log("security", f'{_whose(gone["user_id"])} was removed from Apple TV "{tv["name"]}"', request, owners_tv=gone["user_id"] is None)
 
 
 def _open(conn, tv_id: int, number: Any, pin: Any, secure: bool) -> tuple[Response, tuple[str, str] | None]:
@@ -429,7 +430,7 @@ def open_account(request: Request, body: dict = Body(...)):
         # Never waiting for one that somebody else is ending at this moment
         c.execute("DELETE FROM tv_sessions WHERE token_hash IN (SELECT token_hash FROM tv_sessions WHERE expires_at < now() FOR UPDATE SKIP LOCKED)")
     if shut:
-        activity.log("security", shut[0].format(held["name"]), request, who=shut[1])
+        activity.log("security", shut[0].format(held["name"]), request, who=shut[1], owners_tv=not shut[1])          # no name: the owner's
     return reply
 
 

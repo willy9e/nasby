@@ -592,3 +592,91 @@ def test_no_switch_is_on_there(owner, name):
         assert locked.unsaid(c, ["Vault/x", "Movies"]) == ["Movies"]
         assert accounts.seen(c, [ID[k] for k in ("film", "marked", "locked_film", "road_film")]) == [ID["film"]]
         assert not accounts.item_open(u, f"/api/items/{ID['locked_film']}") and accounts.item_open(u, f"/api/items/{ID['film']}")
+
+
+# ---------------------------------------------------------------- the log: what the owner did on a TV is the owner's to read
+# The list an Admin gets from the release before this one, v0.61.0 (app/nasby/activity.py, list_activity): the same
+# database is its own after going back, and it knows no table of this release
+V061_ADMIN = ("SELECT detail FROM activity WHERE true AND NOT detail ~* ANY(%s::text[]) "
+              "AND NOT (who = '' AND detail ~ '^(Connected|Disconnected) .* (for|from) signing in$')")
+V061_HIDES = ["^Locked .* [(]forgot", "^Stopped locking ", "locked folder", "that folder is locked", "[(]locked[)]$",
+              "^(Connected|Turned off|Changed what) the assistant "]
+
+
+def _log_of(who, q=""):
+    r = who.get("/api/activity", params={"q": q, "limit": 500})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _fresh_log():
+    from nasby import activity
+    _run("DELETE FROM activity")
+    _run("DELETE FROM tv_activity")
+    activity._recent.clear()
+
+
+def test_an_admin_doesnt_find_what_the_owner_opened_on_a_tv(owner):
+    _fresh_log()
+    mine, theirs, ada = _watch(owner), _watch(owner, "Streaming", "Bedroom"), _signed_in("Ada")
+    assert mine.get(f"/api/file/{ID['beach']}").status_code == 200
+    assert theirs.get(f"/api/file/{ID['kids_photo']}").status_code == 200
+    rows = {r["detail"]: r for r in _log_of(owner)["rows"]}
+    assert rows["Opened Photos/beach.jpg"]["agent"] == rows["Opened Stream/swing.jpg"]["agent"] == "Apple TV"
+    seen = _log_of(ada)
+    said = [r["detail"] for r in seen["rows"]]
+    assert "Opened Photos/beach.jpg" not in said and "Opened Stream/swing.jpg" in said
+    assert seen["total"] == len(said)
+    assert _log_of(ada, "beach") == {**seen, "rows": [], "total": 0}
+    assert [r["detail"] for r in _log_of(ada, "Apple TV")["rows"] if r["detail"].startswith("Opened")] == ["Opened Stream/swing.jpg"]
+    assert _log_of(ada, "Apple TV")["total"] == len(_log_of(ada, "Apple TV")["rows"])
+    assert _log_of(owner, "beach")["total"] == 1
+
+
+def test_the_release_before_shows_an_admin_nothing_of_the_owner_on_a_tv(owner):
+    _fresh_log()
+    _, key = _tv(owner)
+    _add(owner, key, account="owner")          # added
+    ta = _run("SELECT max(id) AS id FROM tv_accounts")[0]["id"]
+    assert owner.delete(f"/api/tvs/{_run('SELECT tv_id FROM tv_accounts')[0]['tv_id']}/accounts/{ta}").status_code == 204          # removed
+    _add(owner, key, account="owner")
+    ta = _run("SELECT max(id) AS id FROM tv_accounts")[0]["id"]
+    cl = _anyone()
+    assert cl.post("/api/tv/open", json={"id": ta}, headers={"X-Nasby-TV-Key": key}).status_code == 200
+    assert cl.get(f"/api/file/{ID['beach']}").status_code == 200          # opened a file
+    assert cl.put("/api/tv/pin", json={"pin": "4071"}).status_code == 204
+    for _ in range(5):          # shut
+        _anyone().post("/api/tv/open", json={"id": ta, "pin": "0000"}, headers={"X-Nasby-TV-Key": key})
+    old = [r["detail"] for r in _run(V061_ADMIN, ["(?<!\\w)Vault(?!\\w)", *V061_HIDES])]
+    assert 'Apple TV "Living room" approved' in old          # it's the list, not an empty one
+    assert not [d for d in old if d.startswith("The owner") or "beach" in d], old
+    mine = [r["detail"] for r in _log_of(owner)["rows"]]
+    for line in ('The owner\'s account was added to Apple TV "Living room"', 'The owner\'s account was removed from Apple TV "Living room"',
+                 'The owner\'s account on Apple TV "Living room" was shut after five wrong PINs', "Opened Photos/beach.jpg"):
+        assert line in mine, line
+    assert _log_of(owner)["total"] == len(mine)
+    ada = [r["detail"] for r in _log_of(_signed_in("Ada"))["rows"]]
+    assert not [d for d in ada if d.startswith("The owner") or "beach" in d], ada
+
+
+def test_the_owners_lines_from_a_tv_are_filtered_and_aged_like_any(owner, monkeypatch):
+    from nasby import activity
+    _fresh_log()
+    assert _watch(owner).get(f"/api/file/{ID['beach']}").status_code == 200
+    line = lambda: [r["detail"] for r in _log_of(owner)["rows"] if r["agent"] == "Apple TV"]
+    assert line() == ["Opened Photos/beach.jpg"]
+    assert owner.put("/api/prefs", json={"photos.sensitive": "hide"}).status_code == 200
+    try:
+        _run("UPDATE items SET sensitive = true WHERE id = %s", ID["beach"])
+        assert line() == [activity.IN_SENSITIVE]
+    finally:
+        assert owner.put("/api/prefs", json={"photos.sensitive": "show"}).status_code == 200
+    _run("UPDATE state SET value = '[\"Vault\", \"Photos\"]' WHERE key = 'locked_folders'")
+    try:
+        assert line() == [activity.IN_LOCKED] and _log_of(owner, "beach")["total"] == 0
+    finally:
+        _run("UPDATE state SET value = '[\"Vault\"]' WHERE key = 'locked_folders'")
+    _run("UPDATE tv_activity SET at = now() - make_interval(days => %s)", activity.KEEP_DAYS + 1)
+    monkeypatch.setattr(activity.random, "random", lambda: 0.0)
+    activity.log("security", "Something else", None, who="")
+    assert line() == []

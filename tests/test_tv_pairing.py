@@ -76,12 +76,30 @@ def test_wait_is_202_until_approved_then_gives_the_key_once(owner):
     assert a.json()["name"] == "Living room" and set(a.json()) == {"id", "name"}
     r = _wait(got["wait"])
     assert r.status_code == 200 and set(r.json()) == {"key", "name"} and r.json()["name"] == "Living room"
-    r2 = _wait(got["wait"])
-    assert (r2.status_code, r2.json()) == (410, ENDED)
     from nasby import db, tv
     with db.connect() as c:
-        assert tv.tv_by_key(c, r.json()["key"])["id"] == a.json()["id"]
+        assert tv.tv_by_key(c, r.json()["key"])["id"] == a.json()["id"]          # seen with it
         assert tv.tv_by_key(c, got["wait"]) is None and tv.tv_by_key(c, "") is None
+    r2 = _wait(got["wait"])
+    assert (r2.status_code, r2.json()) == (410, ENDED)
+
+
+def _listed(key):
+    return _anyone().get("/api/tv/accounts", headers={"X-Nasby-TV-Key": key})
+
+
+def test_a_tv_that_never_got_its_key_fetches_another(owner):
+    got = _hello()
+    assert _approve(owner, got["code"]).status_code == 200
+    first = _wait(got["wait"]).json()["key"]          # the reply the TV never got
+    r = _wait(got["wait"])
+    assert r.status_code == 200 and set(r.json()) == {"key", "name"} and r.json()["key"] != first
+    old = _listed(first)
+    assert (old.status_code, old.json()) == (401, {"detail": "This Apple TV isn't approved"})
+    assert _listed(r.json()["key"]).status_code == 200          # the TV has been seen now
+    again = _wait(got["wait"])
+    assert (again.status_code, again.json()) == (410, ENDED)
+    assert _listed(r.json()["key"]).status_code == 200 and len(_run("SELECT 1 FROM tvs")) == 1
 
 
 def test_a_wait_nobody_gave_out_has_ended():
@@ -222,7 +240,7 @@ def test_last_seen_is_written_at_most_every_five_minutes(owner):
     assert _run("SELECT last_seen FROM tvs")[0]["last_seen"]
 
 
-def test_two_fetches_at_once_hand_out_the_key_once(owner):
+def test_of_two_fetches_at_once_one_key_is_good(owner):
     for _ in range(5):                                   # the two don't meet every time
         _run("DELETE FROM tv_codes")
         got, said = _hello(), []
@@ -239,7 +257,8 @@ def test_two_fetches_at_once_hand_out_the_key_once(owner):
             t.start()
         for t in threads:
             t.join()
-        assert sorted(s for s, _ in said) == [200, 410]
+        assert [s for s, _ in said] == [200, 200]
+        assert sorted(_listed(k).status_code for _, k in said) == [200, 401]
 
 
 def test_a_tv_nobody_came_for_is_cleared_away(owner):
