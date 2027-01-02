@@ -13,7 +13,7 @@ from contextlib import suppress
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import accounts, config, db, formats, library, organize
+from . import accounts, config, db, formats, library, organize, sensitive
 
 router = APIRouter()
 LIBRARY_HINTS = ("/itunes/", "/itunes media/", "/music/media.localized/", "/music library/", "/apple music/")
@@ -113,8 +113,9 @@ def suggest(conn, item, meta):
                         (item["id"], item["path"], to, reason, conf)).fetchone()["id"]
 
 
-# Every list here ends with the account's own limits (accounts.scope_sql): an account never gets the
-# audio in somebody else's home folder, not its name, its tags, its cover or a count that includes it.
+# Every list here ends with the account's own limits (accounts.scope_sql and sensitive.sql): an account never gets the
+# audio in somebody else's home folder, nor what's marked sensitive when it hides that: not its name, its tags, its
+# cover or a count that includes it.
 AUDIO = "ext = ANY(%s)"
 ART = "coalesce(nullif(meta->>'Album artist', ''), nullif(meta->>'Artist', ''), 'Unknown artist')"
 ALB = "coalesce(nullif(meta->>'Album', ''), CASE WHEN coalesce(meta->>'Artist', '') = '' THEN 'Recordings' ELSE 'Singles' END)"
@@ -125,7 +126,7 @@ def _q(q):
     # Music's options: recordings and voice memos (no artist or album tags) are left out unless counted
     tags = "" if prefs.mine("music.recordings") else " AND (coalesce(meta->>'Artist', '') <> '' OR coalesce(meta->>'Album', '') <> '')"
     w, p = _q0(q)
-    return tags + w, p
+    return sensitive.sql() + tags + w, p
 
 
 def _q0(q):
@@ -236,6 +237,7 @@ def _ids(v, n=20000):
 def playlists():
     """Playlists are everybody's. Each account's count and cover are of the songs it may see, like the list it opens."""
     sc, sp = accounts.scope_sql("i.path")
+    sc += sensitive.sql("i.")
     with db.connect() as c:
         return c.execute(f"""SELECT p.id, p.name, count(pi.item_id) AS n, (array_agg(pi.item_id ORDER BY pi.pos))[1] AS cover
                              FROM playlists p LEFT JOIN (playlist_items pi JOIN items i ON i.id = pi.item_id{sc}) ON pi.playlist_id = p.id
@@ -255,6 +257,7 @@ def new_playlist(body: dict = Body(...)):
 
 def _add(c, pid, ids):
     sc, sp = accounts.scope_sql()                     # a song is put on a playlist by somebody who can see it
+    sc += sensitive.sql()
     top = c.execute("SELECT coalesce(max(pos), 0) AS m FROM playlist_items WHERE playlist_id=%s", (pid,)).fetchone()["m"]
     real = {r["id"] for r in c.execute(f"SELECT id FROM items WHERE id = ANY(%s) AND {AUDIO}{sc}", (ids, sorted(formats.AUDIO_EXT), *sp))}
     n = 0
@@ -277,6 +280,7 @@ def playlist(pid: int):
     with db.connect() as c:
         p = _pl(c, pid)
         sc, sp = accounts.scope_sql("i.path")
+        sc += sensitive.sql("i.")
         p["tracks"] = c.execute(f"""SELECT {TRACK_COLS} FROM playlist_items pi JOIN items i ON i.id = pi.item_id
                                     WHERE pi.playlist_id = %s{sc} ORDER BY pi.pos""", (pid, *sp)).fetchall()
     return p
@@ -296,6 +300,7 @@ def edit_playlist(pid: int, body: dict = Body(...)):
             # people's home folders. Those are not "left out" by it: they stay on the playlist, each
             # where it was, and the account's own songs take the other places in the order it asked for.
             sc, sp = accounts.scope_sql("i.path")
+            sc += sensitive.sql("i.")
             have = c.execute(f"""SELECT pi.item_id AS id, i.id IS NOT NULL AS mine FROM playlist_items pi LEFT JOIN items i ON i.id = pi.item_id{sc}
                                  WHERE pi.playlist_id = %s ORDER BY pi.pos, pi.item_id""", (*sp, pid)).fetchall()
             # A page sends the list it drew, which may be minutes old, and says so with `shown`. A song that is in neither list was
@@ -334,6 +339,7 @@ def delete_playlist(pid: int):
 def save_position(item_id: int, body: dict = Body(...)):
     pos, dur = library.how_far(body)
     sc, sp = accounts.scope_sql()                     # a file the account can't see is, here too, as if it weren't there
+    sc += sensitive.sql()
     with db.connect() as c:
         if dur and pos >= dur - 30:                   # finished: start from the top next time
             c.execute("DELETE FROM listen_progress WHERE who=%s AND item_id=%s", (library.me(), item_id))
@@ -347,6 +353,7 @@ def save_position(item_id: int, body: dict = Body(...)):
 @router.get("/api/music/position/{item_id}")
 def get_position(item_id: int):
     sc, sp = accounts.scope_sql("i.path")
+    sc += sensitive.sql("i.")
     with db.connect() as c:
         r = c.execute(f"""SELECT pp.position, pp.duration FROM listen_progress pp JOIN items i ON i.id = pp.item_id
                           WHERE pp.who=%s AND pp.item_id=%s{sc}""", (library.me(), item_id, *sp)).fetchone()
@@ -356,6 +363,7 @@ def get_position(item_id: int):
 @router.get("/api/music/continue")
 def continue_listening():
     sc, sp = accounts.scope_sql("i.path")
+    sc += sensitive.sql("i.")
     with db.connect() as c:
         return c.execute(f"""SELECT {TRACK_COLS}, pp.position, pp.duration FROM listen_progress pp JOIN items i ON i.id = pp.item_id
                              WHERE pp.who=%s AND pp.position > 30{sc} ORDER BY pp.updated_at DESC LIMIT 12""", (library.me(), *sp)).fetchall()

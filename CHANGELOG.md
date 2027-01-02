@@ -8,6 +8,28 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### New
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
+- In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
+- In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
+
+## 0.66.1 - 2027-01-02
+
+### Fixed
+
+- A film that's playing stops at once for anyone who may no longer see it: its folder was locked, it was marked
+  sensitive, or it left the folders their account is kept to.
+- An account that hides sensitive files no longer finds a marked song named or counted in Music, or a marked PDF
+  among those waiting for a password.
+- Asking for a file by its number no longer tells whether one you may not see is there: a hidden file is answered
+  exactly like one that doesn't exist.
+
+## 0.66.0 - 2027-01-02
+
+### New
+- A big file uploads in pieces. A file over 64 MB goes up in pieces of 64 MB, in Browse and on the page behind a “Get files” link, so it gets through a tunnel that takes 100 MB a request (Cloudflare's), up to 20 GB as before. A piece that didn't arrive is sent again by itself, and a file dropped into the same folder again within a week goes on where it stopped instead of starting over.
+- An upload shows how far it is: how much has gone, the speed and the time left, with a button to stop it. On Browse it's a card at the bottom, on other pages a line in the sidebar where “Nothing running” stands, and on a phone the card stays. With no connection it says “Waiting for the connection…” and goes on when it's back, and closing the tab in the middle asks first.
+
+### Changed
+- Files that are waiting for the rest of them through a “Get files” link count towards the link's size limit until they're there or given up.
 
 ### Changed
 - On Home, the cards in a row are the same height, and each keeps its place whether it has something to show or not. “Needs you” is a card like the others, with your color on its count and on the one button that leads, instead of a block of color.

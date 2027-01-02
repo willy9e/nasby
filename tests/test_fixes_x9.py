@@ -241,7 +241,7 @@ def test_what_a_button_brings_late_isnt_put_over_the_page_opened_since():
     # (the component lets the scan go once it's saved, and draws the Scan page that's open then, if one is: tests/browser/test_scan.py)
     in_turn(_part(_src("pages/Scan.svelte"), "async function save(", "\n  }\n"), "await savePdf(s);", "kept = null; draw();")
     browse = _src("browse.ts")
-    in_turn(_part(browse, "export async function uploadFiles(", "\n}\n"), "here = sameAddress();", "await fetch(", "if (here()) render();")
+    in_turn(_part(browse, "export async function uploadFiles(", "\n}\n"), "here = sameAddress();", "await up.send(", "if (here()) render();")
     # (a locked folder's page that's left while its password is looked at: tests/browser/test_browse.py)
     in_turn(_part(_src("player.ts"), "export async function openPlayer(", "\n}\n"), 'here = sameAddress("over"), info = await api', "if (!here()) return;", "draw();")
     reader = _src("reader.ts")
@@ -793,12 +793,16 @@ def test_a_sign_in_that_ran_out_isnt_an_error_for_every_file(cl):
     for name in (n for n in _pages() if n != "login.ts"):
         for m in re.finditer(r"const (\w+) = await (?:fetch|get)\(.*\n(.*\n)", _src(name)):
             asks.setdefault(name, []).append(m[2].strip())
-    assert set(asks) == {"archive.ts", "ask.ts", "browse.ts", "dom.ts", "offline.ts", "player-strip.ts", "scan.ts", "security.ts"}, asks
+    assert set(asks) == {"archive.ts", "ask.ts", "dom.ts", "offline.ts", "player-strip.ts", "scan.ts", "security.ts"}, asks
     for name, lines in asks.items():
         assert lines[0].startswith("if (r.status === 401) { ") and "toSignIn(r)" in lines[0], (name, lines[0])
-    # The backup file of a move is sent the older way, which can say how far it is
+    # An upload in Browse and the backup file of a move are sent the older way, which can say how far it is
     assert out.put("/api/move/upload", content=b"x").status_code == 401
-    assert [n for n in _pages() if "new XMLHttpRequest" in _src(n)] == ["movein.ts"]
+    assert out.post("/api/fs/upload/pieces", json={}).status_code == 401
+    assert [n for n in _pages() if "new XMLHttpRequest" in _src(n)] == ["movein.ts", "upload.ts"]
+    # what an upload is answered with is handed to uploadFiles as fetch's answer would be, and it looks at that first
+    up = _part(_src("browse.ts"), "export async function uploadFiles(", "\n}\n")
+    assert up.index("const r = await up.send(f, i);") < up.index("if (r.status === 401) { await toSignIn(r); return; }") < up.index("done++")
     send = _part(_src("movein.ts"), "function send(f: File) {", "\n}")
     assert send.index("if (x.status === 401) { void toSignIn(new Response(x.responseText)); return; }") < send.index("if (x.status >= 300)")
 

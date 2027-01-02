@@ -154,6 +154,28 @@ def _reaches(maker, rel: str) -> bool:
     return all(accounts.link_reaches(maker, at, "/api/upload-links") for at in (rel, files._leads(rel, who=maker)))
 
 
+def _way_in(conn, token: str, who: str) -> tuple[dict[str, Any], str, str, str]:
+    """All that a link is asked before anything comes through it: the link, the folder this sender's files go into (its path
+    in Nasby and on the disk), and the link's own folder on the disk. Also asked with every piece (upload_pieces.py)."""
+    link = _live(conn, token)
+    if not link:
+        raise HTTPException(404, "This link has ended")
+    if link["files"] >= MAX_FILES:
+        raise HTTPException(413, "This link has taken as many files as it can")
+    rel = _theirs(link["folder"], who) if link["ask_name"] and who.strip() else link["folder"]
+    there = os.path.join(config.DATA_ROOT, link["folder"])
+    if not os.path.isdir(there):
+        files._its_there(conn, os.path.realpath(there))        # gone with its drive, it's back once that is
+    gone = HTTPException(409, "The folder this link points to isn't there any more")
+    if not os.path.isdir(there) or not _reaches(link["maker"], rel):
+        raise gone
+    try:
+        full = files._comes_into(conn, rel)
+    except files.Locked:        # whoever has the link isn't the owner, whatever the request counts as
+        raise gone from None
+    return link, rel, full, there
+
+
 @router.put("/u/{token}/file")
 async def receive(token: str, request: Request, name: str = Query(...), who: str = Query("", max_length=60)):
     from starlette.concurrency import run_in_threadpool as pool
@@ -162,22 +184,7 @@ async def receive(token: str, request: Request, name: str = Query(...), who: str
     try:
         def begin():
             with db.connect() as c:
-                link = _live(c, token)
-                if not link:
-                    raise HTTPException(404, "This link has ended")
-                if link["files"] >= MAX_FILES:
-                    raise HTTPException(413, "This link has taken as many files as it can")
-                rel = _theirs(link["folder"], who) if link["ask_name"] and who.strip() else link["folder"]
-                there = os.path.join(config.DATA_ROOT, link["folder"])
-                if not os.path.isdir(there):
-                    files._its_there(c, os.path.realpath(there))        # gone with its drive, it's back once that is
-                gone = HTTPException(409, "The folder this link points to isn't there any more")
-                if not os.path.isdir(there) or not _reaches(link["maker"], rel):
-                    raise gone
-                try:
-                    full = files._comes_into(c, rel)
-                except files.Locked:        # whoever has the link isn't the owner, whatever the request counts as
-                    raise gone from None
+                link, _, full, there = _way_in(c, token, who)
             fname = files._name(name.translate(organize.UNSEEN))
             files._fits(there, fname)           # said now, not after all of the file has been sent
             with files._disk():
