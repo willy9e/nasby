@@ -105,6 +105,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/(logout|me/password|library/seen|albums|shared/folders|phone)", _ALL),
     ("POST", r"/api/passkeys/register/(start|finish)", _ALL),
     ("POST", r"/api/play/(\d+/start|s/[^/]+)", _ALL),
+    ("GET", r"/api/shares/\d+/stats", _ALL),                 # of one's own links, as the list is
     ("POST", r"/api/(shares|upload-links)/\d+/end", _ALL),
     ("PUT", r"/api/(prefs|albums/\d+(/share)?|library/progress/\d+)", _ALL),
     ("PUT", r"/api/music/position/\d+", _FULL),
