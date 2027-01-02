@@ -57,6 +57,73 @@ APPS = {"online": True, "apps": [_app("nasby-web", "nasby", service="web", healt
                                  _app("madeup-notes", "notes", "exited", exit_code=1, up_seconds=None, cpu=None, mem=None), _app("madeup-sync", "", "restarting", mem="1.5GiB")],
         "checked": "2026-03-14T15:08:00Z", "updates_checked": "2026-03-14T04:00:00Z", "problems": ["madeup-player", "madeup-sync"], "updates": ["madeup-player"]}
 
+def _of(bytes_, files, **more):
+    return {"files": files, "bytes": bytes_, **more}
+
+
+def _day(n):
+    return f"2026-{'02' if n < 15 else '03'}-{(n + 14) if n < 15 else (n - 14):02}"
+
+
+GB = 1_000_000_000
+ANALYTICS = {
+    "index": {
+        "totals": _of(3100 * GB, 48210),
+        "kinds": [_of(1900 * GB, 812, kind="video"), _of(800 * GB, 30111, kind="image"), _of(40 * GB, 9000, kind="document"), _of(22 * GB, 1, kind="audio"), _of(GB, 12, kind=""), _of(0, 3, kind="archive")],
+        "exts": [_of(900 * GB, 500, ext=".mkv"), _of(400 * GB, 300, ext=".mp4"), _of(300 * GB, 20000, ext=".jpg"), _of(9 * GB, 70, ext=".<b>&")],
+        "folders": [_of(1200 * GB, 900, path="Videos")],
+        "subfolders": [_of(1200 * GB, 900, path="Videos/Made-up holiday"), _of(600 * GB, 12000, path="Photos/2025")],
+        "years": [_of((n % 5 + 1) * GB, 10 * n + 1, year=2011 + n) for n in range(16)],
+        "largest": [{"id": 1, "path": "Videos/Made-up holiday/Clip 01.mkv", "name": "Clip 01.mkv", "kind": "video", "size": 42 * GB},
+                    {"id": 2, "path": "Documents/Made-up <b>letters</b> & \"notes\"/A name that goes on and on so that it has to stay in its row however narrow the window is.iso", "name": "A name that goes on and on so that it has to stay in its row however narrow the window is.iso", "kind": "other", "size": 9 * GB},
+                    {"id": 3, "path": "big.bin", "name": "big.bin", "kind": "other", "size": 3 * GB}],
+        "categories": [],
+        "cameras": [_of(500 * GB, 12000, camera="Madeup Cam 5", raw=3000), _of(90 * GB, 800, camera="Madeup Phone", raw=0)],
+        "cleanup": {"duplicates": _of(31 * GB, 1), "installers": _of(12 * GB, 41), "big_videos": _of(700 * GB, 220), "old": _of(90 * GB, 5100)},
+        "history": [{"day": _day(n), "used": (6000 + 60 * n) * GB, "total": 8000 * GB} for n in range(1, 25)],
+    },
+    "volume": {"at": "2026-03-14T12:09:00Z", "seconds": 250, "whole_volume": False, "truncated": True, "disk": {"total": 8000 * GB, "free": 800 * GB, "used": 7440 * GB},
+               "groups": [{"name": n, "bytes": b * GB} for n, b in (("Your files", 3100), ("Photo library", 900), ("Backups", 1500), ("Apps (Docker)", 300), ("Recycle bin", 20), ("System & other", 0))],
+               "folders": [_of(1900 * GB, 812, path="Videos"), _of(800 * GB, 30111, path="Photos/Made-up <year>"), _of(40 * GB, 1, path="Documents")],
+               "backups": [{"kind": k, "name": n, "path": f"/volume1/Made-up/{n}", "bytes": b * GB, "files": 10, "last": last, "status": st, **more} for k, n, b, last, st, more in
+                           (("Time Machine", "Made-up laptop", 700, 1773490000.0, "good", {"snapshots": 31}), ("iPhone / iPad", "Made-up phone", 500, 1772600000.0, "warning", {}),
+                            ("Windows File History", "Made-up PC", 200, 1769000000.0, "serious", {}), ("Folder backup", "Old <b>backup</b>", 100, None, None, {}))],
+               "recycle": 20 * GB, "thumb_cache": 3 * GB, "files": 60000},
+    "running": False, "backup_warn_days": 7, "groups": ["Your files", "Photo library", "Backups", "Apps (Docker)", "Recycle bin", "System & other"],
+    "forecast": {"used": 7440 * GB, "total": 8000 * GB, "per_day": 3 * GB, "days_left": 41, "full_on": "2026-04-24", "days": 24, "points": []},
+}
+# Nothing measured yet, and nothing counted
+NO_ANALYTICS = {
+    "index": {"totals": _of(0, 0), "kinds": [], "exts": [], "folders": [], "subfolders": [], "years": [], "largest": [], "categories": [], "cameras": [],
+              "cleanup": {k: _of(0, 0) for k in ("duplicates", "installers", "big_videos", "old")}, "history": []},
+    "volume": None, "running": False, "backup_warn_days": 7, "groups": [],
+    "forecast": {"used": 5 * GB, "total": 8000 * GB, "per_day": None, "days_left": None, "full_on": None, "days": 1, "points": []},
+}
+_REASONS = (("stream", "Videos and music"), ("download", "Downloads"), ("upload", "Uploads"), ("share", "Shared links"), ("picture", "Pictures"), ("page", "The page"), ("cloud", "Cloud copies"))
+NETWORK = {
+    "range": "week", "since": "2026-01-02", "sent": 91 * GB, "received": 12 * GB,
+    "reasons": [{"key": k, "label": label, "sent": (7 - n) * 3 * GB if n != 6 else 0, "received": 5 * GB if k == "upload" else 0} for n, (k, label) in enumerate(_REASONS)],
+    "places": {"home": 80 * GB, "outside": 23 * GB},
+    "points": [{"t": f"2026-03-{8 + d:02}T00:00:00-05:00", "by": {k: (d + 1) * (6 - n) * GB // 4 for n, (k, _) in enumerate(_REASONS[:6])} if d != 2 else {}} for d in range(7)],
+}
+NO_NETWORK = {"range": "week", "since": None, "sent": 0, "received": 0, "reasons": [], "places": {"home": 0, "outside": 0}, "points": []}
+SPEED = {"sent_per_s": 2_500_000, "received_per_s": 12_000, "reasons": ["stream"]}
+
+
+def _analytics(more=None, network=None, speed=None):
+    return {"/api/analytics": more or ANALYTICS, "/api/analytics/network?range=week": network or NETWORK, "/api/analytics/network/now": speed or SPEED}
+
+
+def _tables(page):
+    for button in page.locator("#view button", has_text="Table").all():
+        button.click()
+
+
+def _tip(page):
+    page.locator("#netcard .col").nth(4).focus()
+    page.locator(".vtip:not(.hidden)").wait_for()
+
+
 # Everywhere: the parts of the frame that move by themselves
 FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_000_000_000_000, "total": 8_000_000_000_000, "free": 5_000_000_000_000},
                           "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00"}},
@@ -83,6 +150,10 @@ SHOTS = {
     "tasks": ("tasks", {"/api/tasks": TASKS}, None),
     "apps": ("apps", {"/api/apps": APPS}, None),
     "apps-log": ("apps", {"/api/apps": APPS, "/api/apps/nasby-web/logs": {"ready": True, "text": "\n".join(f"Made-up line {n}" for n in range(30)), "at": None}}, _log),
+    "analytics": ("analytics", _analytics(), None),
+    "analytics-tables": ("analytics", _analytics(), _tables),
+    "analytics-tip": ("analytics", _analytics(), _tip),
+    "analytics-bare": ("analytics", _analytics(NO_ANALYTICS, NO_NETWORK, {"sent_per_s": 0, "received_per_s": 0, "reasons": []}), None),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 

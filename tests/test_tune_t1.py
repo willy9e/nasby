@@ -20,8 +20,7 @@ def _part(src, start, end="\n}\n"):
 AI, REMOTE = ("addons", "ai", "web", "ai.ts"), ("addons", "remote", "web", "remote.ts")
 
 # the file, what asks again, what draws, and the one timer it asks with
-PAGES = [(("analytics.ts",), "const again = ", "viewAnalytics()", "S.anPoll"),
-         (("recycle.ts",), "const again = ", "viewRecycle()", "S.anPoll"),
+PAGES = [(("recycle.ts",), "const again = ", "viewRecycle()", "S.anPoll"),
          (("import.ts",), "const again = ", "viewImport()", "timer"),
          (AI, "function again()", "draw(true)", "timer"),
          (REMOTE, "function again()", "draw(true)", "timer")]
@@ -42,11 +41,10 @@ def test_a_page_goes_on_asking_after_a_missed_answer_and_a_hidden_tab(page, star
 
 def test_analytics_stays_on_the_screen_while_the_nas_is_measured():
     """Every 15 seconds the page went blank for the squid and came back at the top."""
-    js = _part(_src("analytics.ts"), "export async function viewAnalytics()")
-    assert 'if (!open) view().innerHTML = squidWait();' in js and js.count("squidWait()") == 1
-    assert "if (poll && open && text === drawn) return;" in js                       # the same answer: left as it is
-    assert js.index("if (a.running) later(") < js.index("text === drawn")            # and asked again all the same
-    assert '<div class="toolbar" id="anpage">' in js
+    # New numbers go into the page that's there, and no squid of the page's own comes over it. tests/browser/test_analytics.py has it
+    # ask, and holds on to what's on the screen
+    page = _src("app", "web", "src", "pages", "Analytics.svelte")
+    assert page.count("byItself(again)") == 1 and "<Wait" not in page and "squid" not in page
 
 
 def test_status_goes_on_after_its_tab_was_hidden():
