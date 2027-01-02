@@ -5,11 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
-## 0.66.2 - 2027-01-02
-
 ### New
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
+
+## 0.66.2 - 2027-01-02
 
 ### Changed
 - The video player's Quality menu names a film by the screen it's made for: a wide 4K film is "2160p", not "1608p" after its own height without the black bars, and a wide 1080p one is "1080p", not "800p". The same in the iPhone, iPad and Mac apps. Nothing about the picture changes.
