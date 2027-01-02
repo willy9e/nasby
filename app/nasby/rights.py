@@ -161,9 +161,14 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/signin/service/test", _OWNER),
     ("POST", r"/api/shares/address/check", _ADMIN),
     ("POST", r"/api/tvs/approve", _ADMIN),               # letting an Apple TV in (tv.py)
+    ("DELETE", r"/api/tvs/\d+", _ADMIN),
+    # Apple TVs: adding one's own account, seeing the TVs one is on and taking oneself off (what else, tv.py decides)
+    ("GET", r"/api/tvs", _ALL),
+    ("POST", r"/api/tvs/accounts/approve", _ALL),
+    ("DELETE", r"/api/tvs/\d+/accounts/\d+", _ALL),
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
-    ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm)|tv/wait)", _ALL),
-    ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish)|tv/hello)", _ALL),
+    ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm)|tv/(wait|accounts))", _ALL),
+    ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish)|tv/(hello|accounts/code))", _ALL),
 ]
 _TABLE = [(m, re.compile(p), need) for m, p, need in TABLE]
 _ADDONS: dict[str, tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]] = {}

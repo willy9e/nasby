@@ -2516,3 +2516,40 @@ export interface TvApproved {
   id: number;
   name: string;
 }
+
+/** For adding an account (POST /api/tv/accounts/code). */
+export interface TvCode {
+  code: string;
+  expires_in: number;
+}
+
+export interface TvAccountName {
+  display: string;
+}
+
+export interface TvAccountApproved {
+  tv: TvApproved;
+  account: TvAccountName;
+}
+
+/** One account on "who's watching" (GET /api/tv/accounts). */
+export interface TvWatcher {
+  id: number;
+  display: string;
+  color: string;
+  pin: boolean;
+  shut: boolean;
+}
+
+export interface TvListedAccount {
+  id: number;
+  display: string;
+  mine: boolean;
+}
+
+export interface TvListed {
+  id: number;
+  name: string;
+  last_seen: string | null;
+  accounts: TvListedAccount[];
+}

@@ -19,6 +19,9 @@ LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"          # none that reads as anothe
 CODE_LENGTH = 6
 CODE_SECONDS = 600
 MAX_OPEN_CODES = 5          # waiting at once from one address: anybody here can ask for one
+MAX_CODES = 50              # ...and in all: there are more addresses than one
+COLORS = ("#4f7cff", "#1fa971", "#d9822b", "#c2508f", "#7a63d2", "#1c9bb0")          # of an account on "who's watching"
+NOT_APPROVED = "This Apple TV isn't approved"
 
 
 def new_code(conn, kind: str, ip: str | None, tv_id: int | None = None) -> tuple[str, str | None]:
@@ -29,7 +32,8 @@ def new_code(conn, kind: str, ip: str | None, tv_id: int | None = None) -> tuple
         conn.execute("DELETE FROM tv_codes WHERE expires_at < now()")
         # Approved, and the TV never came for its key: nothing could ever use it
         conn.execute("DELETE FROM tvs WHERE key_hash IS NULL AND created_at < now() - %s * interval '1 second'", (CODE_SECONDS,))
-        if conn.execute("SELECT count(*) AS n FROM tv_codes WHERE ip IS NOT DISTINCT FROM %s AND used_at IS NULL", (ip,)).fetchone()["n"] >= MAX_OPEN_CODES:
+        open_now = conn.execute("SELECT count(*) AS n, count(*) FILTER (WHERE ip IS NOT DISTINCT FROM %s) AS here FROM tv_codes WHERE used_at IS NULL", (ip,)).fetchone()
+        if open_now["here"] >= MAX_OPEN_CODES or open_now["n"] >= MAX_CODES:
             raise HTTPException(429, "Too many codes are waiting. Try again in a few minutes.")
         while True:
             code = "".join(secrets.choice(LETTERS) for _ in range(CODE_LENGTH))
@@ -56,6 +60,57 @@ def tv_by_key(conn, key: str) -> dict[str, Any] | None:
     if row.pop("stale"):      # a write at most every 5 minutes, not on every request
         conn.execute("UPDATE tvs SET last_seen = now() WHERE id = %s", (row["id"],))
     return row
+
+
+def pw_mark(conn, user_id: int | None) -> str:
+    """A print of an account's password as it is now (None: the owner's), by which nobody finds the password. Every
+    new password has another one, also the same one set again."""
+    if user_id is None:
+        stored = auth.owners_hash(conn)
+    else:
+        stored = (conn.execute("SELECT pw_hash FROM users WHERE id = %s", (user_id,)).fetchone() or {}).get("pw_hash")
+    return auth._digest(stored or "")
+
+
+def _usable(conn, user_id: int) -> bool:
+    return bool(conn.execute(f"SELECT 1 FROM users WHERE id = %s AND {accounts.live_sql()}", (user_id,)).fetchone())
+
+
+def add_account(conn, tv_id: int, user_id: int | None) -> int:
+    """An account approved onto a TV: its number there. One that's on it already starts over, without its PIN."""
+    return conn.execute("INSERT INTO tv_accounts (tv_id, user_id, pw_mark) VALUES (%s, %s, %s) ON CONFLICT (tv_id, (COALESCE(user_id, 0))) "
+                        "DO UPDATE SET pin_hash = NULL, pin_fails = 0, shut = false, pw_mark = excluded.pw_mark RETURNING id",
+                        (tv_id, user_id, pw_mark(conn, user_id))).fetchone()["id"]
+
+
+def live(conn, ta: dict[str, Any]) -> bool:
+    """Whether an account on a TV may still be used: it's there, not turned off or past its last day, and has the
+    password it was approved with, also when an older Nasby changed that. One that may not is taken off the TV."""
+    uid = ta["user_id"]
+    if (uid is None or _usable(conn, uid)) and pw_mark(conn, uid) == ta["pw_mark"]:
+        return True
+    conn.execute("DELETE FROM tv_accounts WHERE id = %s AND pw_mark = %s", (ta["id"], ta["pw_mark"]))       # not one approved again meanwhile
+    return False
+
+
+def accounts_on(conn, tv_id: int) -> list[dict[str, Any]]:
+    """The accounts on a TV that may be used now."""
+    return [ta for ta in conn.execute("SELECT * FROM tv_accounts WHERE tv_id = %s ORDER BY id", (tv_id,)).fetchall() if live(conn, ta)]
+
+
+def _display(conn, user_id: int | None) -> str:
+    if user_id is None:
+        return accounts.owner_profile(conn)["name"] or "Owner"
+    r = conn.execute("SELECT name, display FROM users WHERE id = %s", (user_id,)).fetchone()
+    return (r["display"] or r["name"]) if r else ""
+
+
+def _tv_asking(conn, request: Request) -> dict[str, Any]:
+    """The TV whose key came with the request: nobody is signed in on these."""
+    tv = tv_by_key(conn, request.headers.get("x-nasby-tv-key", ""))
+    if not tv:
+        raise HTTPException(401, NOT_APPROVED)
+    return tv
 
 
 def _address(request: Request) -> str | None:
@@ -106,3 +161,110 @@ def approve(request: Request, body: dict = Body(...)):
         raise HTTPException(404, "No such code")
     activity.log("security", f'Apple TV "{name}" approved', request)
     return {"id": tid, "name": name}
+
+
+@router.post("/api/tv/accounts/code")
+def account_code(request: Request):
+    """The TV shows this code for somebody to add an account with."""
+    with db.connect() as c:
+        tv = _tv_asking(c, request)
+        code, _ = new_code(c, "account", _address(request), tv["id"])
+    return {"code": code, "expires_in": CODE_SECONDS}
+
+
+def _account_to_add(conn, u: dict[str, Any], body: dict[str, Any]) -> int | None:
+    """Whose account an approval adds: one's own, and for who runs Nasby another's too (never the owner's for an Admin)."""
+    wanted = body.get("account")
+    if wanted is None:
+        return u["id"]
+    if not accounts.runs_it(u) or wanted == "owner" and not accounts.is_owner():
+        raise HTTPException(403, "You can't add that account to an Apple TV")
+    if wanted == "owner":
+        return None
+    if type(wanted) is not int:
+        raise HTTPException(422, "Which account?")
+    if not 0 < wanted < 2 ** 63 or not _usable(conn, wanted):
+        raise HTTPException(404, "No such account")
+    return wanted
+
+
+@router.post("/api/tvs/accounts/approve", dependencies=[Depends(auth.one_try)])
+def approve_account(request: Request, body: dict = Body(...)):
+    """Somebody signed in types in the code a TV shows, and the account is on that TV."""
+    u = accounts.current()
+    with db.connect() as c, c.transaction():
+        uid = _account_to_add(c, u, body)          # before the code is used up
+        row = use_code(c, str(body.get("code") or ""), "account")
+        if row:
+            add_account(c, row["tv_id"], uid)
+            name = c.execute("SELECT name FROM tvs WHERE id = %s", (row["tv_id"],)).fetchone()["name"]
+            display = _display(c, uid)
+    if not row:
+        auth.failed(_address(request) or "?")
+        raise HTTPException(404, "No such code")
+    activity.log("security", f'An account was added to Apple TV "{name}"', request)
+    return {"tv": {"id": row["tv_id"], "name": name}, "account": {"display": display}}
+
+
+@router.get("/api/tv/accounts")
+def who_is_watching(request: Request):
+    """For "who's watching": the accounts on this TV, and nothing about any other."""
+    with db.connect() as c:
+        tv = _tv_asking(c, request)
+        return [{"id": ta["id"], "display": _display(c, ta["user_id"]), "color": COLORS[ta["id"] % len(COLORS)],
+                 "pin": ta["pin_hash"] is not None, "shut": ta["shut"]} for ta in accounts_on(c, tv["id"])]
+
+
+@router.get("/api/tvs")
+def list_tvs():
+    """The TVs as whoever asks may see them: the owner all of it, an Admin not whether the owner is on one, anyone else
+    the TVs their own account is on and only themselves there."""
+    u = accounts.current()
+    join, who, args = "LEFT JOIN", "ta.user_id IS NOT NULL", []
+    if u["role"] == "owner":
+        who = "TRUE"
+    elif u["role"] != "admin":
+        join, who, args = "JOIN", "ta.user_id = %s", [u["id"]]
+    out: dict[int, dict[str, Any]] = {}
+    with db.connect() as c:
+        for t in c.execute("SELECT DISTINCT tv_id FROM tv_accounts").fetchall():
+            accounts_on(c, t["tv_id"])          # whatever ended is gone before it's listed
+        owner = accounts.owner_profile(c)["name"] or "Owner"
+        for r in c.execute(f"SELECT t.id AS tv, t.name, t.last_seen, ta.id, ta.user_id, COALESCE(NULLIF(u.display, ''), u.name) AS display "
+                           f"FROM tvs t {join} tv_accounts ta ON ta.tv_id = t.id AND {who} LEFT JOIN users u ON u.id = ta.user_id "
+                           "WHERE t.key_hash IS NOT NULL ORDER BY lower(t.name), t.id, ta.id", args).fetchall():
+            tv = out.setdefault(r["tv"], {"id": r["tv"], "name": r["name"], "last_seen": r["last_seen"], "accounts": []})
+            if r["id"] is not None:
+                tv["accounts"].append({"id": r["id"], "display": owner if r["user_id"] is None else r["display"], "mine": r["user_id"] == u["id"]})
+    return list(out.values())
+
+
+@router.delete("/api/tvs/{tid:int}", status_code=204)
+def remove_tv(tid: int, request: Request):
+    """The TV's key and everybody on it go with it (the owner or an Admin: rights.TABLE)."""
+    with db.connect() as c:
+        tv = c.execute("DELETE FROM tvs WHERE id = %s AND key_hash IS NOT NULL RETURNING name", (tid,)).fetchone()
+    if not tv:
+        raise HTTPException(404, "No such Apple TV")
+    activity.log("security", f'Apple TV "{tv["name"]}" removed', request)
+
+
+@router.delete("/api/tvs/{tid:int}/accounts/{ta:int}", status_code=204)
+def remove_account(tid: int, ta: int, request: Request):
+    """One account off one TV: by who runs Nasby, or by the account itself. Nobody else learns which TVs or numbers there are:
+    a TV one isn't on is like one that doesn't exist, and on one's own every other number is refused alike."""
+    u = accounts.current()
+    with db.connect() as c:
+        tv = c.execute("SELECT name FROM tvs WHERE id = %s AND key_hash IS NOT NULL", (tid,)).fetchone()
+        if not accounts.runs_it(u):
+            mine = c.execute("SELECT id FROM tv_accounts WHERE tv_id = %s AND user_id = %s", (tid, u["id"])).fetchone()
+            if not tv or not mine:
+                raise HTTPException(404, "No such Apple TV")
+            if ta != mine["id"]:
+                raise HTTPException(403, "You can only remove your own account")
+        # To an Admin the owner's isn't there, as in the list
+        gone = tv and c.execute("DELETE FROM tv_accounts WHERE id = %s AND tv_id = %s AND (user_id IS NOT NULL OR %s) RETURNING id",
+                                (ta, tid, u["role"] != "admin")).fetchone()
+    if not gone:
+        raise HTTPException(404, "No such account on this Apple TV" if tv else "No such Apple TV")
+    activity.log("security", f'An account was removed from Apple TV "{tv["name"]}"', request)

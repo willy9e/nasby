@@ -191,6 +191,57 @@ def test_at_most_five_open_codes_from_one_address():
     assert len(_run("SELECT 1 FROM tv_codes")) == 1
 
 
+def test_at_most_fifty_open_codes_in_all():
+    from nasby import db, tv
+    with db.connect() as c:
+        for i in range(50):
+            tv.new_code(c, "tv", f"192.0.2.{i}")
+    assert _anyone().post("/api/tv/hello", json={}).status_code == 429
+    assert len(_run("SELECT 1 FROM tv_codes")) == 50
+    _run("UPDATE tv_codes SET used_at = now() WHERE ip = '192.0.2.0'")      # a used one isn't waiting any more
+    _hello()
+
+
+def test_last_seen_is_written_at_most_every_five_minutes(owner):
+    from nasby import db, tv
+    got = _hello()
+    assert _approve(owner, got["code"]).status_code == 200
+    key = _wait(got["wait"]).json()["key"]
+
+    def seen_after(ago):
+        _run("UPDATE tvs SET last_seen = now() - %s * interval '1 minute'", ago)
+        before = _run("SELECT last_seen FROM tvs")[0]["last_seen"]
+        with db.connect() as c:
+            assert tv.tv_by_key(c, key)
+        return _run("SELECT last_seen FROM tvs")[0]["last_seen"] != before
+
+    assert not seen_after(4) and seen_after(6)
+    _run("UPDATE tvs SET last_seen = NULL")
+    with db.connect() as c:
+        tv.tv_by_key(c, key)
+    assert _run("SELECT last_seen FROM tvs")[0]["last_seen"]
+
+
+def test_two_fetches_at_once_hand_out_the_key_once(owner):
+    for _ in range(5):                                   # the two don't meet every time
+        _run("DELETE FROM tv_codes")
+        got, said = _hello(), []
+        assert _approve(owner, got["code"]).status_code == 200
+        together, tvs = threading.Barrier(2), [_anyone(), _anyone()]
+
+        def go(cl):
+            together.wait()
+            r = _wait(got["wait"], cl)
+            said.append((r.status_code, r.json().get("key")))
+
+        threads = [threading.Thread(target=go, args=(cl,)) for cl in tvs]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert sorted(s for s, _ in said) == [200, 410]
+
+
 def test_a_tv_nobody_came_for_is_cleared_away(owner):
     assert _approve(owner, _hello()["code"]).status_code == 200
     _run("UPDATE tv_codes SET expires_at = now() - interval '1 second'")

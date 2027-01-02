@@ -2474,10 +2474,51 @@ class TvApproved(TypedDict):
     name: str
 
 
+class TvCode(TypedDict):
+    """For adding an account (POST /api/tv/accounts/code)."""
+    code: str
+    expires_in: int                 # seconds
+
+
+class TvAccountName(TypedDict):
+    display: str
+
+
+class TvAccountApproved(TypedDict):
+    tv: TvApproved
+    account: TvAccountName
+
+
+class TvWatcher(TypedDict):
+    """One account on "who's watching" (GET /api/tv/accounts)."""
+    id: int                         # the account on this TV, not the account's own number
+    display: str
+    color: str
+    pin: bool
+    shut: bool                      # too many wrong PINs: it has to be approved again
+
+
+class TvListedAccount(TypedDict):
+    id: int
+    display: str
+    mine: bool
+
+
+class TvListed(TypedDict):
+    id: int
+    name: str
+    last_seen: str | None
+    accounts: list[TvListedAccount]
+
+
 ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/tv/hello"): TvHello,
     ("GET", "/api/tv/wait"): TvKey,
     ("POST", "/api/tvs/approve"): TvApproved,
+    ("POST", "/api/tv/accounts/code"): TvCode,
+    ("GET", "/api/tv/accounts"): list[TvWatcher],
+    ("POST", "/api/tvs/accounts/approve"): TvAccountApproved,
+    ("GET", "/api/tvs"): list[TvListed],
     ("GET", "/api/pictures"): PictureState,
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,
