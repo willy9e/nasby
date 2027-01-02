@@ -437,18 +437,19 @@ kbd{font:500 var(--t-s) Inter,system-ui,sans-serif;padding:1px 6px;border-radius
 /* Home */
 .hfoot{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:20px;text-align:center}
 .hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
-/* "Needs you": what waits for the person, a row each, in their color. The hold is a panel of its own in it, in the warning's color. */
-.hneed{background:var(--fill);color:var(--accent-ink);border-radius:var(--r-l);padding:16px 22px 6px;margin-bottom:14px}
+/* "Needs you": what waits for the person, a row each, on a card like the others with their color at its edge, on its count and on the one
+   button that leads. The hold is a panel of its own in it, in the warning's color, and then its button is the one that leads. */
+.hneed{background:var(--card);color:var(--ink);border:1px solid color-mix(in srgb,var(--fill) 45%,var(--line));border-radius:var(--r-l);padding:16px 22px 6px;margin-bottom:14px}
 .hneed h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--t);font-weight:640;color:inherit}
-.hneed h3 span{background:var(--accent-ink);color:var(--fill);border-radius:var(--r-pill);padding:0 8px;font-size:var(--t-m);font-variant-numeric:tabular-nums}
+.hneed h3 span{background:var(--fill);color:var(--accent-ink);border-radius:var(--r-pill);padding:0 8px;font-size:var(--t-m);font-variant-numeric:tabular-nums}
 .hneed svg.i{width:18px;height:18px;flex:none}
-.hneed-r{border-top:1px solid color-mix(in srgb,var(--accent-ink) 22%,transparent)}
+.hneed-r{border-top:1px solid var(--line)}
 .hneed-r summary{display:flex;align-items:center;gap:12px;padding:11px 0;min-width:0;cursor:pointer;list-style:none}.hneed-r summary::-webkit-details-marker{display:none}
 .hneed-r summary>.grow{font-size:var(--t-l);font-weight:620;letter-spacing:-.01em}
-.hneed-r summary .btn,.hneed-r summary button{background:var(--accent-ink);color:var(--fill);border-color:transparent}
+.hneed h3+details.hneed-r summary .btn,.hneed h3+details.hneed-r summary button{background:var(--fill);color:var(--accent-ink);border-color:transparent}
 .hneed-r summary>svg.i:last-child{transform:rotate(-90deg);transition:transform .15s;opacity:.7}.hneed-r[open] summary>svg.i:last-child{transform:rotate(90deg)}
-.hneed-d{padding:0 30px 10px}.hneed-d p{margin:0 0 6px;font-size:var(--t-m);opacity:.85}
-.hneed-d a{display:flex;gap:12px;padding:8px 0;color:inherit;border-top:1px solid color-mix(in srgb,var(--accent-ink) 14%,transparent);min-width:0}
+.hneed-d{padding:0 30px 10px}.hneed-d p{margin:0 0 6px;font-size:var(--t-m);color:var(--muted)}
+.hneed-d a{display:flex;gap:12px;padding:8px 0;color:inherit;border-top:1px solid var(--line);min-width:0}
 .hneed-d a .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hneed-d a b{font-variant-numeric:tabular-nums}
 .hneed-r.hold{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--card);color:var(--ink);border:1px solid color-mix(in srgb,var(--warn) 60%,var(--card));border-radius:var(--r-l);padding:12px 16px;margin-bottom:8px}
 .hneed-r.hold>svg.i,.hneed-r.hold b{color:var(--warn)}.hneed-r.hold>svg.i{align-self:flex-start;margin-top:2px}.hneed-r.hold>.grow{flex:1 1 380px}.hneed-r.hold .small{margin-top:3px;color:var(--muted)}.hneed-r.hold .small:empty{display:none}
@@ -1216,12 +1217,11 @@ body.alone .side,body.alone .top,body.alone .tabbar,body.alone .mergetabs,body.a
   .offer{flex-wrap:wrap}.offer>.grow{flex-basis:calc(100% - 104px)}.offer>.x{order:1}.offer>.primary{order:2;margin-left:32px}
   .phead.library>.count{font-size:var(--t-s)}.phead.library select{max-width:104px}
 }
-/* Home, Status, Tasks and Analytics: the state chip, How to fix, cards as tall as what's in them, two tiles across on a phone */
+/* Home, Status, Tasks and Analytics: the state chip, How to fix, Home's cards as tall as the tallest in their row, two tiles across on a phone */
 .state{display:inline-block;font-size:var(--t-m);font-weight:500;line-height:1.5;padding:1px 10px;border-radius:var(--r-pill);border:1px solid transparent;vertical-align:1px}
 .state.good{background:#d9efde;color:#1c5a2c}.state.warn{background:#f5d2c4;color:#7a2e12}.state.off{background:var(--field);color:var(--muted);border-color:var(--line)}
 html[data-mode="dark"] .state.good{background:#17331f;color:#a3dcb0}html[data-mode="dark"] .state.warn{background:#4a2516;color:#f2b49a}
 .howfix{font-size:var(--t-m);margin-top:4px}.howfix summary{cursor:pointer;color:var(--accent);width:fit-content}.howfix>div{margin-top:4px;color:var(--muted)}
-.hgrid{align-items:start}
 @media (max-width:520px){.stats.two{grid-template-columns:1fr 1fr;gap:8px}.stats.two>.card{margin:0;padding:12px 14px;min-width:0;overflow-wrap:anywhere}
   .taskctl .row.wrap>.grow{flex-basis:100%}}
 /* Review and Set up */

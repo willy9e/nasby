@@ -9,6 +9,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
 
+### Changed
+- On Home, the cards in a row are the same height, and each keeps its place whether it has something to show or not. “Needs you” is a card like the others, with your color on its count and on the one button that leads, instead of a block of color.
+
 ## 0.65.0 - 2027-01-02
 
 ### Changed

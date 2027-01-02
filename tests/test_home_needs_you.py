@@ -59,9 +59,13 @@ def test_the_rows_that_open_keep_their_buttons_and_their_words_for_one():
     assert "slice(0, 5)" in locked and "and ${n - 5} more" in locked and 'data-act="open"' in locked
 
 
-def test_the_card_has_the_heros_color_and_the_hero_is_gone():
+def test_the_card_is_one_like_the_others_with_one_button_that_leads_and_the_hero_is_gone():
     css = _read("nasby/static/app.css")
-    assert re.search(r"\.hneed\{[^}]*background:var\(--fill\);color:var\(--accent-ink\)", css)
+    # It was a block in the person's color with every button alike, and outweighed all else on Home
+    assert re.search(r"\.hneed\{background:var\(--card\);color:var\(--ink\);border:1px solid color-mix\(in srgb,var\(--fill\) 45%,var\(--line\)\)", css)
+    assert ".hneed h3+details.hneed-r summary .btn,.hneed h3+details.hneed-r summary button{background:var(--fill);color:var(--accent-ink);" in css
+    assert ".hneed-r summary .btn,.hneed-r summary button{background" not in css.replace(".hneed h3+details.hneed-r summary .btn,.hneed h3+details.hneed-r summary button{background", "")
+    assert ".hgrid{align-items:start}" not in css                     # Home's cards are as tall as the tallest in their row
     assert re.search(r"\.hneed-r\.hold\{[^}]*background:var\(--card\);color:var\(--ink\)", css)       # the warning on a panel of its own
     assert re.search(r"\.hneed-r\.hold>svg\.i,\.hneed-r\.hold b\{color:var\(--warn\)\}", css)
     home = _read("web/src/home.ts")
