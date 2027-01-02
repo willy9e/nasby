@@ -1,6 +1,7 @@
 // People: the faces Nasby found in the NAS's photos, grouped by person (faces.py)
 import type { Actions, FaceInPhoto, People, PersonPage } from "./types";
 import { $$, $maybe, api, esc, emptyHTML, guard, icon, localDay, toast, pageDots, pageLink } from "./dom";
+import { detailsChanged } from "./preview";
 import { nasTile } from "./photos";
 import { askAnyway } from "./prefs";
 import { nasShot } from "./shots";
@@ -96,13 +97,15 @@ async function redated(id: number) {
 const again = (id: number) => { if (parseHash().rest === String(id)) viewPerson(id); };
 
 /** "In this photo: Anna, Ben" in a photo's details, with a way to name or correct each face */
-export async function facesInPhoto(itemId: number): Promise<string> {
-  const f = await api<FaceInPhoto[]>(`/api/items/${itemId}/faces`).catch((): FaceInPhoto[] => []);
-  if (!f.length) return "";
+export const facesIn = (itemId: number) => api<FaceInPhoto[]>(`/api/items/${itemId}/faces`).catch((): FaceInPhoto[] => []);
+export function facesHTML(f: FaceInPhoto[]) {
   const edit = canAll("organize");
   return `<div class="pvfaces"><b class="small">In this photo</b><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${f.map(x =>
     `<span class="facechip">${face(x.id, "sm")}${x.person_id && x.name ? `<a href="#/people/${x.person_id}">${esc(x.name)}</a>` : edit ? `<a href="javascript:void 0" data-act="faceName" data-id="${x.id}">Name?</a>` : `<span class="muted">Someone</span>`}${edit ? `<a href="javascript:void 0" class="muted" title="Not this person" data-act="faceWrong" data-id="${x.id}">×</a>` : ""}</span>`).join("")}</div></div>`;
 }
+
+/** The photo whose details this is pressed in (ui/drawer/Drawer.svelte) */
+const photoOf = (el: HTMLElement) => Number(el.closest<HTMLElement>("[data-item]")?.dataset.item);
 
 export const actions = {
   personOpen: el => show(Number(el.dataset.id)),
@@ -127,12 +130,12 @@ export const actions = {
   personHide: el => guard(async () => { await api(`/api/people/${el.dataset.id}`, { method: "PUT", body: { hidden: !!el.dataset.on } }); again(Number(el.dataset.id)); }),
   personMore: el => guard(() => viewPerson(Number(el.dataset.id), true)),
   faceName: el => guard(async () => {
-    const name = prompt("Who is this?"); if (!name?.trim()) return;
+    const id = photoOf(el), name = prompt("Who is this?"); if (!name?.trim()) return;
     await api(`/api/faces/${el.dataset.id}`, { method: "POST", body: { name: name.trim() } }); toast(`Named ${name.trim()}`);
-    const wrap = el.closest(".pvfaces"), id = Number(document.querySelector<HTMLElement>("#pv [data-item]")?.dataset.item || 0);
-    if (wrap && id) wrap.outerHTML = await facesInPhoto(id);
+    detailsChanged(id, { faces: "again" });
   }),
   faceWrong: el => guard(async () => {
-    await api(`/api/faces/${el.dataset.id}`, { method: "POST", body: { person: null } }); el.closest(".facechip")?.remove(); toast("Taken out of that person");
+    const id = photoOf(el), face = Number(el.dataset.id);
+    await api(`/api/faces/${face}`, { method: "POST", body: { person: null } }); detailsChanged(id, { faces: { without: face } }); toast("Taken out of that person");
   }),
 } satisfies Actions;

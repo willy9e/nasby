@@ -2,11 +2,12 @@
   // Search: the results with their filters, counts and sorting, and the saved and recent searches. What it asks of the NAS, and the box in the top
   // line with its suggestions, are in search.ts
   import { SORT_LABEL, guard } from "../dom";
+  import type { PictureHits } from "../api-types";
   import type { PageProps } from "../host.svelte";
   import { pref } from "../prefs";
   import { canAll, setParams } from "../router";
   import {
-    chooseMode, chooseSort, chooseYear, clearFilters, csvValues, facetWord, filterChips, forgetSearches, holdDrawer, loadResults, removeFilter,
+    chooseMode, chooseSort, chooseYear, clearFilters, csvValues, facetWord, filterChips, forgetSearches, holdDrawer, loadResults, pictureTile, removeFilter,
     setFilter, toggleCsv, usualMode, usualSort, yearChosen, type Filters, type Found, type SearchData,
   } from "../search";
   import { now } from "../shared.svelte";
@@ -20,7 +21,7 @@
 
   let { data: d }: PageProps<SearchData> = $props();
 
-  interface Got { result?: Found; failed?: string; filters?: Filters; photos?: string; pictures?: string; named?: boolean; recent: string[] }
+  interface Got { result?: Found; failed?: string; filters?: Filters; photos?: string; pictures?: PictureHits["items"]; named?: boolean; recent: string[] }
   /** The NAS's answers to this search, as they come: another search starts without any */
   const got = $derived.by(() => {
     const g = $state<Got>({ recent: d.recent });
@@ -121,7 +122,7 @@
       {#if got.result?.note}<div class="note">{got.result.note}</div>{/if}
     </div>
     <div id="photostrip">{#if got.photos}<h3>Photos in Immich</h3><div class="pgrid" style="margin-bottom:14px"><OldHtml html={got.photos} /></div><h3>Files</h3>{/if}</div>
-    <div id="picstrip">{#if got.pictures}<a class="hhead" href="#/photos?q={encodeURIComponent(p.q ?? "")}"><h3>Photos that look like this</h3><Icon name="arrow" /></a><div class="pgrid" style="margin-bottom:14px"><OldHtml html={got.pictures} /></div>{/if}</div>
+    <div id="picstrip">{#if got.pictures}<a class="hhead" href="#/photos?q={encodeURIComponent(p.q ?? "")}"><h3>Photos that look like this</h3><Icon name="arrow" /></a><div class="pgrid" style="margin-bottom:14px">{#each got.pictures as p}<OldHtml html={pictureTile(p, now("marked").get(p.id))} />{/each}</div>{/if}</div>
     {#if got.recent.length}
       <div class="chips recent" style="margin-bottom:10px"><span class="small muted">Recent:</span>{#each got.recent as q}<a class="chip" href="#/search?q={encodeURIComponent(q)}">{q}</a>{/each}<button class="sm ghost" onclick={() => { forgetSearches(); got.recent = []; }}>Clear</button></div>
     {/if}

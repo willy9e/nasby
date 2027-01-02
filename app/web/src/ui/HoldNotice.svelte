@@ -1,6 +1,6 @@
 <script lang="ts">
   // Off-site copies and clean-ups are on hold: why, and the way on. As the card on "What changed", or with `row` as the row of Home's
-  // "Needs you" card: holdRowHTML (changes.ts), which Home draws until it moves
+  // "Needs you" card, which leads it and is never folded away: it is the one row where waiting can cost files
   import { holdWhy, type Held } from "../changes";
   import Icon from "./Icon.svelte";
   let { hold: h, row = false, fine }: { hold: Held; row?: boolean; fine: () => unknown } = $props();

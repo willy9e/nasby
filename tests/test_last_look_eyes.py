@@ -463,7 +463,7 @@ UNSEEN = {
     ("prefs.ts", "Put this section's options back to the defaults?"): "options, no file",
     ("review.ts", "msg"): "Undo in History, for many at once: the files go back where they were, and can be approved again",
     ("review.ts", "Move this file back where it was"): "the same for one file",
-    ("safety.ts", "Put this version back?"): "the file as it is now is kept as a version first",
+    ("preview.ts", "Put this version back?"): "the file as it is now is kept as a version first",
     ("safety.ts", "Put back the good copy Nasby kept?"): "what it replaces is what the check found damaged",
     ("safety.ts", "Mark this file as changed on purpose?"): "the file and its kept versions stay as they are",
     ("security.ts", "Turn off this link?"): "a new one is made as quickly",

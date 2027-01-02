@@ -35,7 +35,7 @@ def _js(code):
 
 
 def test_home_asks_everything_at_once_and_nothing_for_a_hidden_card():
-    view = _part(_read("web", "src", "home.ts"), "export async function viewHome()", "\n}\n")
+    view = _part(_read("web", "src", "home.ts"), "export async function loadHome()", "\n}\n")
     asked = _part(view, "await Promise.all([", "]);\n")
     for url in ("/api/suggestions/groups", "/api/deadlines", "/api/search", "/api/drives", "/api/integrity", "/api/locked-pdfs", "/api/changes"):
         assert url in asked, url
@@ -53,9 +53,10 @@ def test_home_asks_everything_at_once_and_nothing_for_a_hidden_card():
 
 def test_homes_bars_come_from_the_quick_counts():
     home = _read("web", "src", "home.ts")
-    bars = _part(home, "async function spaceBars()", "\n}\n")
-    assert "export async function viewHome()" in home           # Home is still drawn there: the address missing says something
-    assert 'api<Stats>("/api/stats")' in bars and "/api/analytics" not in home
+    bars = _part(home, "export async function spaceByKind()", "\n}\n")
+    page = _read("web", "src", "pages", "Home.svelte")
+    assert "export async function loadHome()" in home and "spaceByKind()" in page           # Home's bars come from there: the address missing says something
+    assert 'api<Stats>("/api/stats")' in bars and "/api/analytics" not in home + page
 
 
 def test_a_bare_percent_in_an_address_is_taken_as_it_stands():

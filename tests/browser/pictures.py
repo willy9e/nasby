@@ -7,6 +7,7 @@ Only when it's asked for, as the bench. What's on them is made up here and is th
 numbers that move, no two pictures would be alike otherwise. The rest (the menu, the bar at the top) comes from the trial NAS."""
 import json
 import os
+import re
 import sys
 from urllib.parse import quote
 
@@ -438,8 +439,178 @@ def _offline(kept, secure=True):
     return press
 
 
+def _facts(name, **more):
+    """What the NAS says of one of FILES when its details are opened"""
+    f = next(x for x in FILES if x["name"] == name)
+    return {**f, "meta": None, "error": None, "mime": None, "ocr_state": None, "ocr_error": None, "pdf_lock": None, "text_preview": None, "text_len": 0, "state": "made-up", "copies": [], "conversion": None,
+            "suggestion": None, "parts": [], "versions": 1, "shipping": None, "damaged": False, "has_thumb": True, **more}
+
+
+def _drawer(it, also=(), *then, me=None):
+    """A file of BROWSE pressed: its details beside the list, in a window so high that all of them are seen. `also` is what else the NAS says for
+    them, `me` who looks"""
+    told = {f"/api/items/{it['id']}": it, f"/api/items/{it['id']}/reminders": [], f"/api/items/{it['id']}/faces": [], f"/api/pdf/{it['id']}/form": {"fields": []}, **dict(also)}
+
+    def say(made):
+        how = {"content_type": "text/html" if made.startswith(b"<") else "image/png", "body": made} if isinstance(made, bytes) else {"json": made}
+        return lambda r: r.fulfill(**how)
+
+    def press(page):
+        for path, made in told.items():
+            page.route(re.compile(re.escape(path) + r"(\?[^/]*)?$"), say(made))
+        page.set_viewport_size({"width": page.viewport_size["width"], "height": 2000})
+        if me:
+            page.evaluate("""async me => { const { state: s, router } = window.Nasby.mods; s.setMe({ ...s.S.cfg.me, ...me }); await router.render(); }""", me)
+        page.locator(f'#results [data-act="open"][data-id="{it["id"]}"]').first.click()
+        page.locator("#pv.open .pvtitle").wait_for()
+        page.wait_for_timeout(400)               # it slides in
+        for do in then:
+            do(page)
+    return press
+
+
+def _tab(name):
+    return lambda page: page.locator("#pv [role=tab]", has_text=name).click()
+
+
+def _button(name):
+    return lambda page: page.locator("#pv button", has_text=name).first.click()
+
+
+def _end(page):
+    """Its lower part: beside a tall document it doesn't all fit"""
+    page.evaluate("() => { document.querySelector('#pv .body').scrollTop = 1e6; }")
+
+
+PAPER = b"<!doctype html><body style='margin:0;background:#dde'><h1>Made-up paper</h1>"
+_A = {"name": "Made-up Shop", "company": None, "street": "1 Example Street", "city": "Sampletown", "state": "NC", "zip": "00000", "country": "US"}
+BILL = _facts("Bill 03.pdf", text_preview="Made-up <b>words</b> in it\nand a second line", text_len=9000, error="Made-up <i>fault</i>", suggestion={"id": 1, "to_path": "Documents/Bills/Bill & 03.pdf"}, damaged=True,
+              copies=[{"id": 900_001, "path": "Documents/Home/Copy <1>.pdf"}, {"id": 900_004, "path": "Documents/Home/Copy 2.pdf"}], conversion={"id": 1, "original": "made-up/Bill 03.pdf", "at": "2026-03-01T12:00:00Z"},
+              shipping={"carrier": "made", "carrier_name": "Made-up Post", "number": "MADE123", "url": "https://example.com/MADE123", "direct": True, "label": True, "direction": "sent", "service": "Slow", "weight": "2 lb", "from": _A, "to": {**_A, "name": "Sam <Sample>"}})
+SCAN = _facts("Boiler manual.pdf", pdf_lock="ask", ocr_state="failed", ocr_error="Made-up reason", ocr_source="vision")
+PHOTO = _facts("Garden.jpg", live_id=900_009, parts=[{"kind": "raw", "id": 900_020, "name": "Garden.dng", "size": 23_456_789}, {"kind": "motion", "id": 900_009, "name": "Garden.mov", "size": None}],
+               meta={"Make": "Made-up", "Model": "Camera One", "Lens": "50 mm <f/1.8>", "FNumber": "f/1.8", "ExposureTime": "1/250", "ISO": "100", "FocalLength": "50 mm", "DateTimeOriginal": "2026-03-02T10:11:12", "geo:lat": "35.1234", "geo:long": "-80.5678",
+                     "Rating": 4, "Keywords": "garden & tree"})
+FACES = [{"id": n, "box": [0, 0, 1, 1], "person_id": who, "name": name, "birthday": None, "by_hand": False} for n, who, name in ((900_101, 900_201, "Made-up <Anna>"), (900_102, None, None))]
+_ZIP_FILES = [{"path": p, "size": s, "modified": None, "locked": lk} for p, s, lk in [("Letters/A & b.txt", 1234, False), ("Letters/<c>.pdf", 123_456, True), ("d.jpg", None, False), *((f"Made-up {n:02}.txt", n * 100, False) for n in range(12))]]
+INSIDE = {"format": "zip", "files": _ZIP_FILES, "count": 2345, "size": 9_876_543, "locked": True, "needs_password": False, "cut": True}
+UNPACKED = {"id": "made-up", "item_id": 900_012, "name": "Pieces.zip", "state": "done", "written": 9_876_543, "total": 9_876_543, "files": 3, "path": "Documents/Home/Pieces & <more>", "is_folder": True, "left_out": 2, "error": None, "password": False}
+VERSIONS = [{"id": n, "size": 54_321 * n, "mtime": "2026-03-01T12:00:00Z" if n != 2 else None, "saved_at": f"2026-03-0{n}T12:00:00Z", "current": n == 3} for n in (3, 2, 1)]
+REMINDERS = [{"id": 1, "text": "Renew <it>", "on_date": "2026-04-01", "before_days": None, "sent_at": None, "due": "2026-04-01"}, {"id": 2, "text": "", "on_date": None, "before_days": 30, "sent_at": "2026-03-01T12:00:00Z", "due": "2026-12-01"}]
+_BY_THE_LIST = ("browse/Documents/Home", {_FOLDER: BROWSE, **THUMBS})
+DRAWERS = {
+    "drawer-document": _drawer(BILL, {"/api/file/900003": PAPER, "/api/pdf/900003/form": {"fields": [{"readonly": False}]}, "/api/items/900003/reminders": REMINDERS}),
+    "drawer-document-file": _drawer(BILL, {"/api/file/900003": PAPER}, _tab("File info"), _end),
+    "drawer-document-end": _drawer(BILL, {"/api/file/900003": PAPER, "/api/items/900003/reminders": REMINDERS}, _end),
+    "drawer-document-text": _drawer(BILL, {"/api/file/900003": PAPER}, _tab("Text in it"), _end),
+    "drawer-more": _drawer(BILL, {"/api/file/900003": PAPER}, lambda page: page.locator("#pv .pvmore summary").click()),
+    "drawer-scan": _drawer(SCAN, {"/api/file/900001": PAPER}, _end),
+    "drawer-photo": _drawer(PHOTO, {"/api/file/900002": THUMBS["/api/thumb/900002"], "/api/items/900002/faces": FACES, **{f"/api/faces/{f['id']}/thumb": THUMBS["/api/thumb/900007"] for f in FACES}}, _tab("File info")),
+    "drawer-video": _drawer(_facts("Short film.mp4"), {"/api/file/900010": b"no film"}, lambda page: page.locator("#pv .pvsay button").wait_for()),
+    "drawer-archive": _drawer(_facts("Pieces.zip"), {"/api/items/900012/archive": INSIDE}, _button("Look inside"), lambda page: page.locator("#arclist .arctick input").nth(1).check()),
+    "drawer-archive-unpacked": _drawer(_facts("Pieces.zip"), {"/api/items/900012/archive": INSIDE, "/api/items/900012/archive/file": THUMBS["/api/thumb/900002"], "/api/items/900012/unpack": UNPACKED}, _button("Look inside"), _button("d.jpg"),
+                                       lambda page: page.locator("#arcview img").wait_for(), _button("Unpack all"), lambda page: page.locator("#arcjobdo button").wait_for(), lambda page: page.locator(".toast").first.wait_for(state="detached")),
+    "drawer-archive-password": _drawer(_facts("Pieces.zip"), {"/api/items/900012/archive": {**INSIDE, "files": [], "needs_password": True}}, _button("Look inside"), lambda page: page.locator("#arcpwbox").wait_for()),
+    "drawer-versions": _drawer(_facts("Lease.docx", versions=3), {"/api/items/900004/versions": VERSIONS}, _tab("File info"), _button("Show them"), lambda page: page.locator("#pvver .verlist").wait_for()),
+    "drawer-reminders": _drawer(_facts(FILES[4]["name"], text_preview="Made-up <b>words</b>", text_len=20), {"/api/items/900005/reminders": REMINDERS}),
+    "drawer-plain": _drawer(_facts("Nothing known")),
+    "drawer-looking": _drawer(BILL, {"/api/file/900003": PAPER}, me={"owner": False, "admin": False, "level": "viewer", "rights": [], "folders": [], "home": None}),
+    "drawer-looking-end": _drawer(BILL, {"/api/file/900003": PAPER}, _end, me={"owner": False, "admin": False, "level": "viewer", "rights": [], "folders": [], "home": None}),
+}
+
+
+# Home. Every answer it asks for, with something in each card; `_home` puts them there and draws the page anew, and takes them away after
+def _group(key, n, conf, renames=0):
+    return {"key": key, "n": n, "folders": 0, "avg_conf": conf, "renames": renames, "examples": []}
+
+
+def _due(n, name, expires, **more):
+    return {**_file(n, name, "pdf"), "expires": expires, "source": "document", "what": "ends", "label": "Made-up", "warn_days": 30, "days_left": 3, **more}
+
+
+_GROUPS = "/api/suggestions/groups?by=to"
+_DUE, _RECENT = "/api/deadlines?days=60&past=0", "/api/search?sort=newest&limit=12"
+_HELD = {"at": "2026-03-14T14:00:00Z", "by": "changes", "text": "61 files changed or disappeared in the last hour (7 gone) <b>made up</b>."}
+_KINDS = [{"kind": k, "n": 10, "bytes": b * GB} for k, b in (("image", 900), ("video", 1900), ("audio", 120), ("pdf", 30), ("document", 10), ("archive", 200))]
+HOME = {
+    _GROUPS: {"total": 1207, "matching": 1207, "newest": 1, "found": [], "groups": [_group("Documents/Bills & <receipts>", 1200, 0.93), _group("", 3, None), _group("Documents/Made-up " + "long " * 30, 2, 0.5),
+                                                                              _group("Photos/2026", 1, 1.0), _group("Never shown", 1, 1.0)]},
+    _DUE: [_due(3, "Bill 03.pdf", "2026-03-20", title="Water bill & <notes>"), _due(4, "Lease.docx", "2026-03-01"), _due(12, "Pieces.zip", "2026-03-14"),
+           {**_due(13, "Made-up warranty", "2026-04-30"), "id": None, "link": "#/household", "source": "inventory", "ext": None, "kind": None}, _due(14, "Never shown.pdf", "2026-05-01")],
+    _RECENT: {"results": FILES, "total": 73, "note": None},
+    "/api/drives": {"online": True, "drives": [{"status": "warn"}, {"status": "ok"}, {"status": "ok"}], "checked": None, "note": None},
+    "/api/integrity": {"on": True, "days": 30, "files": 100, "checked": 90, "due": 10, "last": None, "resolved": 0,
+                       "issues": [{"id": 1, "item_id": None, "path": "Made-up.bin", "size": 1, "found_at": "2026-03-01T12:00:00Z", "unreadable": False, "drive": False, "has_good_copy": False}]},
+    "/api/locked-pdfs": {"files": [{"id": 900_000 + n, "name": f"Made-up statement {n} <b>.pdf", "path": f"Documents/Made-up statement {n}.pdf"} for n in range(1, 8)]},
+    "/api/changes?days=1&limit=1": {"days": [], "folders": [], "events": [], "total": 0, "alert": None, "hold": _HELD},
+    "/api/sidebar": {**FRAME["/api/sidebar"], "disk": {"used": 7_400_000_000_000, "total": 8_000_000_000_000, "free": 600_000_000_000},
+                     "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00", "verified": {"ok": False, "at": "2026-03-10T03:00:00Z"}}},
+    "/api/stats": {"pending": 1207, "due_30": 3, "due_counts": {}, "kinds": _KINDS},
+    "/api/vehicles": [{"id": 1, "name": "Made-up <van>", "overdue": 2, "next": None, "miles_now": 1000}, {"id": 2, "name": "Made-up bike", "overdue": 0, "next": {"what": "Service", "due_on": "2026-04-01"}, "miles_now": None}],
+    "/api/subscriptions": {"per_month": 12.5, "per_year": 150, "subscriptions": [{"active": True}], "trials": [{}, {}]},
+    "/api/shipping": {"packages": [], "year": 2026, "sent": 0, "received": 0},
+    "/api/business": {"invoices": [], "unpaid": [], "settings": {"name": ""}, "owed": 0, "overdue": 0, "income": 0, "year": 2026},
+    "/api/properties": [],
+    **THUMBS,
+}
+# A NAS that has only just been set up
+HOME_NEW = {**HOME, _GROUPS: {**HOME[_GROUPS], "total": 0, "matching": 0, "newest": None, "groups": []}, _DUE: [], _RECENT: {"results": [], "total": 0, "note": None},
+            "/api/drives": {"online": False, "drives": [], "checked": None, "note": "The NAS hasn't been asked about its drives yet."}, "/api/integrity": {**HOME["/api/integrity"], "issues": []},
+            "/api/locked-pdfs": {"files": []}, "/api/changes?days=1&limit=1": {**HOME["/api/changes?days=1&limit=1"], "hold": None},
+            "/api/sidebar": {**FRAME["/api/sidebar"], "disk": None, "backup": {"state": "off", "label": "No off-site backup"}}, "/api/stats": {"pending": 0, "due_30": 0, "due_counts": {}, "kinds": []},
+            "/api/vehicles": [], "/api/subscriptions": {"per_month": 0, "per_year": 0, "subscriptions": [], "trials": []}}
+
+
+def _says(how):
+    """A route's answer. (Not a default argument of a lambda: Playwright would hand it the request)"""
+    return lambda r: r.fulfill(**how)
+
+
+def _home(answers, me=None, hold=False, failing=False, then=None):
+    def press(page):
+        base = page.url.split("/#")[0]
+        routes = []
+        for path, made in answers.items():
+            url = re.compile(re.escape(base + path) + "$")
+            routes.append(url)
+            picture = isinstance(made, bytes)
+            page.route(url, _says({"content_type": "image/png", "body": made} if picture else {"status": 500, "json": {"detail": "Made-up <reason>"}} if failing else {"json": made}))
+        page.evaluate("""async ([me, hold]) => { const { state: s, router } = window.Nasby.mods; if (me) s.setMe({ ...s.S.cfg.me, ...me }); if (hold) s.S.cfg.hold = true; await router.render(); }""", [me, hold])
+        page.wait_for_timeout(600)
+        if then:
+            then(page)
+        for url in routes:
+            page.unroute(url)
+    return press
+
+
+def _open_rows(page):
+    for row in page.locator("#view .hneed-r summary").all():
+        row.locator(".grow").click()
+
+
+def _looking(folders):
+    return {"owner": False, "admin": False, "level": "viewer", "rights": [], "folders": folders, "home": None}
+
+
+HOMES = {
+    "home-trial": ("home", {}, None),                                            # with what the trial NAS really has
+    "home": ("home", {}, _home(HOME, hold=True)),
+    "home-open": ("home", {}, _home(HOME, hold=True, then=_open_rows)),
+    "home-new": ("home", {}, _home(HOME_NEW)),
+    "home-lost": ("home", {}, _home(HOME, failing=True)),
+    "home-viewer": ("home", {}, _home(HOME, me=_looking([]))),
+    "home-viewer-kept": ("home", {}, None),                                       # signed in as the Viewer who's kept to one folder (WHO)
+    "home-editor": ("home", {}, None),
+}
+# who a picture is taken as, where it isn't the owner
+WHO = {"home-viewer-kept": "viewer", "home-editor": "editor"}
+
+
 # name: the page's address, what the NAS says there, and what's pressed before the picture is taken
 SHOTS = {
+    **HOMES,
+    **{name: (*_BY_THE_LIST, press) for name, press in DRAWERS.items()},
     "trash": ("trash", {"/api/trash": TRASH}, None),
     "trash-empty": ("trash", {"/api/trash": NO_TRASH}, None),
     "trash-menu": ("trash", {"/api/trash": TRASH}, _menu),
@@ -510,8 +681,7 @@ WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(
 @pytest.mark.parametrize("size", SIZES)
 def test_pictures(nas, sign_in, size, light):
     out = os.environ["PICTURES"]
-    tab = sign_in("owner", color_scheme=light, **SIZES[size])
-    page = tab.page
+    tabs = {who: sign_in(who, color_scheme=light, **SIZES[size]) for who in dict.fromkeys(WHO.get(name, "owner") for name in WANTED)}
 
     def answer(path, made):
         if isinstance(made, bytes):
@@ -523,14 +693,20 @@ def test_pictures(nas, sign_in, size, light):
         assert made.keys() <= real.keys() and (made is NO_TRASH or real.keys() - made.keys() <= {"verified"}), f"the NAS answers {path} otherwise by now: {sorted(real)}"
         page.route(nas.base + path, lambda r: r.fulfill(content_type="application/json", body=json.dumps(made)))
 
-    page.clock.set_fixed_time(NOW)
-    for path, made in FRAME.items():
-        answer(path, made)
+    for tab in tabs.values():
+        page = tab.page
+        page.clock.set_fixed_time(NOW)
+        if tab is tabs.get("owner"):
+            for path, made in FRAME.items():
+                answer(path, made)
     for name in WANTED:
         route, answers, press = SHOTS[name]
+        tab = tabs[WHO.get(name, "owner")]
+        page = tab.page
         for path, made in answers.items():
             answer(path, made)
         page.goto("about:blank")                     # Nasby anew, and nothing of the page before
+        page.set_viewport_size(SIZES[size]["viewport"])
         tab.start(route)
         if press:
             press(page)
@@ -540,6 +716,8 @@ def test_pictures(nas, sign_in, size, light):
         page.screenshot(path=os.path.join(out, f"{name}-{size}-{light}.png"), full_page=True, animations="disabled", caret="hide")
         for path in answers:
             page.unroute(nas.base + path)
+        if name.startswith("home"):
+            tab.wrong.clear()                        # home-lost: every answer is a no
         if name.startswith("browse-locked"):
             tab.wrong.clear()                        # that a folder is locked, the NAS says with an error
 

@@ -74,7 +74,7 @@ def test_every_button_has_a_name_of_its_own():
         xid = os.path.relpath(path, ADDONS).split(os.sep)[0]
         for name in _names(_read(path)):
             said_by.setdefault(name, []).append(f"{xid}/{os.path.basename(path)}")
-    assert len(said_by) > 400 and {"closePv", "fmSave", "vhFind", "formSave"} <= set(said_by)
+    assert len(said_by) > 400 and {"markSensitive", "fmSave", "vhFind", "formSave"} <= set(said_by)
     assert {n: where for n, where in said_by.items() if len(where) > 1} == {}
     # the app's own is the one that was renamed: an add-on that couldn't be brought up to date yet works too
     assert said_by["fmSave"] == ["family/family.ts"] and said_by["formSave"] == ["form.ts"]

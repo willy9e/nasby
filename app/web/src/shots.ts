@@ -53,9 +53,11 @@ export const asShown = <T extends { id: number; live_id?: number | null }>(p: T 
 
 const PART: Record<PhotoPart["kind"], string> = { edit: "Edit", raw: "RAW", motion: "Motion", edit_motion: "Edit's motion" };
 /** The files a photo consists of, for its details: each opens, or downloads where the browser can't show it. Nothing for a photo of one file */
-export const partsHTML = (it: Item) => it.parts?.length ? [{ id: it.id, name: it.name, size: it.size, label: "Original" },
+export const partsOf = (it: Item) => it.parts?.length ? [{ id: it.id, name: it.name, size: it.size, label: "Original" },
   ...(["edit", "raw", "motion", "edit_motion"] as const).flatMap(k => (it.parts ?? []).filter(p => p.kind === k).map(p => ({ ...p, label: PART[k] })))]
-  .map(p => `<a href="/api/file/${p.id}" target="_blank" rel="noopener" title="${esc(p.name)}${p.size != null ? ` · ${fmtBytes(p.size)}` : ""}">${p.label}</a>`).join(", ") : "";
+  .map(p => ({ id: p.id, label: p.label, title: `${p.name}${p.size != null ? ` · ${fmtBytes(p.size)}` : ""}` })) : [];
+/** The same as text, for the photo viewer. ui/drawer/Facts.svelte draws them in a file's details */
+export const partsHTML = (it: Item) => partsOf(it).map(p => `<a href="/api/file/${p.id}" target="_blank" rel="noopener" title="${esc(p.title)}">${p.label}</a>`).join(", ");
 
 const shotOf = (p: OnNas & { pic: number }): Shot => ({
   key: `n${p.id}`, home: "nas", id: String(p.id), name: p.name, taken: p.taken ?? p.mtime ?? null, video: p.kind === "video", length: p.length ?? null, ratio: p.ratio ?? null,

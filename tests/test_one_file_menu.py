@@ -53,17 +53,18 @@ def test_every_place_builds_its_menu_from_the_one_list():
     assert 'data-act="fileMenu"' in _src("items.ts") and _src("items.ts").count("${dots(it)}") == 2       # rows, and tiles and cards
     for name in ("ui/ItemRow.svelte", "ui/ItemCard.svelte"):
         assert 'data-act="fileMenu" data-id={it.id}' in _src(name), name
-    assert 'data-act="fileMenu"' in _src("home.ts")
+    assert 'data-act="fileMenu"' in _src("pages/Home.svelte")
     assert "const groups = fileMenu(it, {" in _part(menu, "function listedMenu(", "\n}\n")
     assert "folderMenu(pathOf(f), !!f.locked).length" in _src("pages/Browse.svelte") and "...fileMenuActions, " in _src("events.ts")
     # a file's details, the photo viewer, and the tiles of Photos and of an album
-    assert "const groups = fileMenu(it, {" in _src("preview.ts") and "${fileRowsHTML(groups, it, own)}</div></details>" in _src("preview.ts")
-    assert "popMenu(fileRows(groups, it, own), " in menu and "return fileRows(groups, f, own).map(" in menu        # as text it's the same lines
+    drawer = _src("ui/drawer/Drawer.svelte")
+    assert "fileRows(fileMenu(it, { ...here, " in drawer and "<Menu {rows} /></div></details>" in drawer and "const here = untrack(() => hereOf(it));" in drawer
+    assert "popMenu(fileRows(groups, it, own), " in menu
     assert "const groups = fileMenu({ path, kind:" in _part(_src("viewer.ts"), "function openMenu()", "\n  }\n")
     for name, part in (("timeline.ts", "  function tileMenu("), ("albums.ts", "function tileMenu(")):
         assert "fileMenu(" in _part(_src(name), part, "\n  }\n" if name == "timeline.ts" else "\n}\n"), name
     # nobody writes the lines out again
-    for name in ("preview.ts", "viewer.ts", "security.ts", "albums.ts", "timeline.ts"):
+    for name in ("ui/drawer/Drawer.svelte", "viewer.ts", "security.ts", "albums.ts", "timeline.ts"):
         assert "<button" in _src(name), f"{name} draws no buttons any more: point this at where they went"
         assert 'data-act="fsRenameItem"' not in _src(name) and '"Use as cover"' not in _src(name), name
 

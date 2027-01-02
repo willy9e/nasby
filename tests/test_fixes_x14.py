@@ -209,7 +209,7 @@ def test_home_has_a_card_only_for_whoever_can_open_its_page(cl):
     assert "deadlines" in full and "status" not in full and "review" not in full and "status" not in _part(router, "const PAGES = [", "];")
     assert 'review: ["organize"]' in _part(router, "const SWITCHED: ", "};") and "status" not in _part(router, "const SWITCHED: ", "};")
 
-    home = _part(_src("home.ts"), "export async function viewHome()", "\n}\n")
+    home = _part(_src("home.ts"), "export async function loadHome()", "\n}\n")
     assert "const mine = (c: string) => !HOME_LEADS[c] || mayOpen(HOME_LEADS[c]);" in home
     # nothing is asked for a card that isn't drawn
     for card, asked in (("review", 'api<SuggestionGroups>("/api/suggestions/groups?by=to")'), ("due", "api<Due[]>(`/api/deadlines?days=${dueDays}&past=0`)"),
@@ -237,7 +237,7 @@ def test_an_addons_card_isnt_asked_for_by_an_account_that_cant_use_the_addon():
         index = f.read()
     assert "home: subscriptionsHome," in index and "roles:" not in index       # a card, and no page for anyone but the owner
     # the cards go by the rule the add-ons' buttons in a file's details go by: for whoever can open the add-on's pages
-    assert "addonHome(pref(\"addons.home_hidden\"), addonRole())" in _part(_src("home.ts"), "export async function viewHome()", "\n}\n")
+    assert "addonHome(pref(\"addons.home_hidden\"), addonRole())" in _part(_src("home.ts"), "export async function loadHome()", "\n}\n")
     cards = _part(_src("addons.ts"), "export async function addonHome(", "\n}\n")
     assert "ADDONS.filter(x => !hidden.includes(x.id) && (role === \"owner\" || (role && x.roles?.[role]?.length)))" in cards
 

@@ -287,7 +287,9 @@ class Tab:
         # WebKit stop fetching by themselves once they have what they need (WebKit calls such a request "other", not "media")
         film = (r.resource_type in ("media", "other") and r.url.startswith(self.base + "/api/file/")
                 and r.failure in ("NS_ERROR_PARSED_DATA_CACHED", "Load request cancelled"))
-        if not (film or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
+        # nor are the parts of Chrome's own PDF viewer, when a document is closed while that's still coming
+        viewer = r.url.startswith("chrome-extension://")
+        if not (film or viewer or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
             self.wrong.append(f"failed: {r.method} {r.url.removeprefix(self.base)} {r.failure}")
 
     def _answered(self, r):

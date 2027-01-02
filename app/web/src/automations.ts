@@ -1,9 +1,9 @@
 // Automations: when a file arrives that matches, do these things (automations.py). And reminders in a
 // file's details.
 import type { Actions, Automation, Reminder } from "./types";
-import { $, $maybe, api, debounce, errText, esc, field, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
+import { $, api, debounce, errText, esc, field, fmtDate, fmtDateTime, guard, icon, need, toast } from "./dom";
 import { ensureFolderList } from "./search";
-import { stillOpen } from "./preview";
+import { detailsChanged } from "./preview";
 import { S, onPage, view } from "./state";
 
 let list: Automation[] = [];
@@ -81,10 +81,9 @@ function form(a: Draft) {
 // ---------------------------------------------------------------- reminders, in a file's details
 export async function remindersHTML(id: number, ends: string | null | undefined): Promise<string> {
   const r = await api<Reminder[]>(`/api/items/${id}/reminders`).catch((): Reminder[] => []);
-  return `${r.map(x => `<div class="row small">${icon("bell")}<span class="grow">${esc(x.text || "Reminder")} <span class="muted">${x.due ? fmtDate(x.due) : "once it has an end date"}${x.before_days != null ? ` (${x.before_days} days before it ends)` : ""}${x.sent_at ? " · sent" : ""}</span></span><button class="x" data-act="rmDrop" data-id="${x.id}" data-item="${id}" data-ends="${esc(ends ?? "")}" aria-label="Remove">${icon("x")}</button></div>`).join("")}
+  return `${r.map(x => `<div class="row small">${icon("bell")}<span class="grow">${esc(x.text || "Reminder")} <span class="muted">${x.due ? fmtDate(x.due) : "once it has an end date"}${x.before_days != null ? ` (${x.before_days} days before it ends)` : ""}${x.sent_at ? " · sent" : ""}</span></span><button class="x" data-act="rmDrop" data-id="${x.id}" data-item="${id}" aria-label="Remove">${icon("x")}</button></div>`).join("")}
     <button class="sm" data-act="rmAdd" data-item="${id}" data-ends="${esc(ends ?? "")}">${icon("bell")} Remind me…</button>`;
 }
-const showReminders = async (id: number, ends: string) => { const b = stillOpen(id) ? $maybe("#pvrem") : null; if (b) b.innerHTML = await remindersHTML(id, ends); };
 
 export const actions = {
   auNew: () => form({ name: "", match: { ...M }, actions: {} }),
@@ -103,6 +102,6 @@ export const actions = {
       <div class="row" style="justify-content:flex-end"><button type="button" data-act="closeModal">Cancel</button><button class="primary">Save</button></div></form>`;
     document.body.appendChild(bg); field("[name=text]", bg).focus();
     need(bg.querySelector("form"), "The form").onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target as HTMLFormElement)) as Record<string, string>;
-      guard(async () => { await api(`/api/items/${id}/reminders`, { method: "POST", body: { text: d.text, on_date: d.on || null, before_days: d.on ? null : d.before || null } }); bg.remove(); toast("You'll be reminded"); showReminders(id, ends); }); }; },
-  rmDrop: el => guard(async () => { await api(`/api/reminders/${el.dataset.id}`, { method: "DELETE" }); showReminders(Number(el.dataset.item), el.dataset.ends ?? ""); }),
+      guard(async () => { await api(`/api/items/${id}/reminders`, { method: "POST", body: { text: d.text, on_date: d.on || null, before_days: d.on ? null : d.before || null } }); bg.remove(); toast("You'll be reminded"); detailsChanged(id, { reminders: true }); }); }; },
+  rmDrop: el => guard(async () => { await api(`/api/reminders/${el.dataset.id}`, { method: "DELETE" }); detailsChanged(Number(el.dataset.item), { reminders: true }); }),
 } satisfies Actions;

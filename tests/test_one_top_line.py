@@ -68,7 +68,7 @@ def test_a_pages_options_are_one_three_dots_button_and_one_menu():
     assert "pageDots(rows + " in pages["app/web/src/prefs.ts"]
     # the bar for what's ticked has a More of its own; no page has another button for its options
     assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/ui/SelBar.svelte"]
-    assert sorted(p for p, text in pages.items() if 'data-act="pageOpts"' in text) == ["app/web/src/home.ts", "app/web/src/ui/Menu.svelte"]
+    assert sorted(p for p, text in pages.items() if 'data-act="pageOpts"' in text) == ["app/web/src/pages/Home.svelte", "app/web/src/ui/Menu.svelte"]
     # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu
     assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == ["app/web/src/dom.ts", "app/web/src/ui/Dots.svelte"]
     dots = pages["app/web/src/ui/Dots.svelte"]

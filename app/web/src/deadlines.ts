@@ -12,7 +12,8 @@ export type DueRow = Pick<Item, "title" | "name" | "correspondent" | "amount" | 
 };
 
 /** Where a Coming up entry goes when clicked: its file, or (an add-on's entry, like a warranty or a lease) its link */
-export const dueAct = (r: DueRow) => r.id ? `data-act="open" data-id="${r.id}"` : `data-act="goto" data-to="${esc(r.link || "#/deadlines")}"`;
+export const dueData = (r: DueRow): Record<string, string | number> => r.id ? { "data-act": "open", "data-id": r.id } : { "data-act": "goto", "data-to": r.link || "#/deadlines" };
+export const dueAct = (r: DueRow) => Object.entries(dueData(r)).map(([name, value]) => `${name}="${esc(value)}"`).join(" ");
 
 export const dlRow = (r: DueRow) => {
   const act = dueAct(r);

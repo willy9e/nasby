@@ -112,7 +112,7 @@ def test_who_is_signed_in_and_the_options_are_written_where_components_are_told(
     assert [p for p, text in WEB.items() if p.endswith(".ts") and '/shared.svelte"' in text] == [state]
 
 
-LISTS = r"\bS\.(?:results|layout|sel|selecting|openItem|bar|atWork) = |\bS\.sel\.(?:add|delete|clear)\("
+LISTS = r"\bS\.(?:results|layout|sel|selecting|openItem|bar|atWork|marked) = |\bS\.sel\.(?:add|delete|clear)\("
 # An album and the photos tick their own pictures, which no component follows yet: with the stage that moves them they go through setSel and setSelecting
 LISTS_OLD = {"app/web/src/albums.ts": 10, "app/web/src/timeline.ts": 10}
 
@@ -122,7 +122,7 @@ def test_a_list_is_told_of_whats_ticked_open_and_found():
     of state.ts isn't shown."""
     state = "app/web/src/state.ts"
     assert {p: n for p, text in WEB.items() if p != state and (n := len(re.findall(LISTS, text)))} == LISTS_OLD
-    for name in ("results", "layout", "sel", "selecting", "openItem", "bar", "atWork"):
+    for name in ("results", "layout", "sel", "selecting", "openItem", "bar", "atWork", "marked"):
         setter = re.search(rf"^export const set\w+ = [^\n]*(?:\n  [^\n]*)*\bS\.{name} = [^\n]*(?:\n  [^\n]*)*", WEB[state], re.M)
         assert len(re.findall(rf"\bS\.{name} = ", WEB[state])) == 1 and setter and f'changed("{name}")' in setter[0], name
 
@@ -159,9 +159,8 @@ LINES = {
     "app/web/src/addons-page.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/albums.ts": {"markup": 6, "inline handler": 2, "javascript:": 1},
     "app/web/src/appearance.ts": {"markup": 4},
-    "app/web/src/archive.ts": {"markup": 8},
     "app/web/src/ask.ts": {"markup": 4, "javascript:": 5},
-    "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
+    "app/web/src/automations.ts": {"markup": 5, "javascript:": 1},
     "app/web/src/browse.ts": {"markup": 2, "javascript:": 2},
     "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
@@ -170,10 +169,10 @@ LINES = {
     "app/web/src/dom.ts": {"markup": 1},
     "app/web/src/events.ts": {"markup": 1, "javascript:": 2},
     "app/web/src/pages/Drives.svelte": {"javascript:": 1},
+    "app/web/src/pages/Home.svelte": {"javascript:": 3},
     "app/web/src/filemenu.ts": {"markup": 2},
     "app/web/src/filters.ts": {"markup": 2},
     "app/web/src/form.ts": {"markup": 3},
-    "app/web/src/home.ts": {"markup": 2, "javascript:": 3},
     "app/web/src/immich-import.ts": {"markup": 2},
     "app/web/src/import.ts": {"markup": 1},
     "app/web/src/items.ts": {"markup": 6},
@@ -185,18 +184,17 @@ LINES = {
     "app/web/src/pages/Analytics.svelte": {"javascript:": 1},
     "app/web/src/palette.ts": {"markup": 2},
     "app/web/src/pdf.ts": {"markup": 9, "javascript:": 2},
-    "app/web/src/people.ts": {"markup": 3, "javascript:": 1},
+    "app/web/src/people.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/phone.ts": {"markup": 6},
     "app/web/src/photos.ts": {"markup": 7, "inline handler": 5, "javascript:": 2, "bindPopup": 3, "divIcon": 2},
     "app/web/src/player.ts": {"markup": 6},
     "app/web/src/prefs.ts": {"markup": 2},
-    "app/web/src/preview.ts": {"markup": 8, "inline handler": 1, "javascript:": 1},
     "app/web/src/profile.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/push.ts": {"markup": 1},
     "app/web/src/reader.ts": {"markup": 1},
     "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
     "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
-    "app/web/src/safety.ts": {"markup": 2, "javascript:": 1},
+    "app/web/src/safety.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/search.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/security.ts": {"markup": 13, "inline handler": 1, "javascript:": 2},
     "app/web/src/settings-search.ts": {"markup": 3},
@@ -209,6 +207,7 @@ LINES = {
     "app/web/src/timeline.ts": {"markup": 16, "inline handler": 1, "javascript:": 1},
     "app/web/src/tips.ts": {"markup": 2},
     "app/web/src/ui/RenameBox.svelte": {"javascript:": 1},
+    "app/web/src/ui/drawer/Drawer.svelte": {"javascript:": 1},
     "app/web/src/updates.ts": {"markup": 4},
     "app/web/src/viewer.ts": {"markup": 13, "inline handler": 1},
 }
@@ -239,7 +238,7 @@ def test_markup_written_by_hand_only_gets_less():
 NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"', r'\bact: "(\w+)"']
 # And where the name comes from a variable: what fills it is read above, or in the test
 BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
-NAMES = 485        # a little under today's 492; it goes down as pages move
+NAMES = 472        # a little under today's 478; it goes down as pages move
 
 
 def _handled(text):

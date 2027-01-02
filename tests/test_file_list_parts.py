@@ -109,11 +109,11 @@ HERE = {"select": True, "slides": False, "fav": False, "archived": True, "cover"
 
 
 @pytest.mark.parametrize("name", ["Scan.pdf", ODD])
-def test_a_files_menu_is_the_same_in_the_parts_and_as_text(name):
+def test_a_files_menu(name):
     one = [{**_file(9, name, "image"), "path": f"Documents/{ODD}/{name}"}]
     for here in ({}, HERE):
-        now, was = drawn("menu", files=one, here=here, me=OWNER), drawn("menu", files=one, here=here, me=OWNER, text=True)
-        assert pieces(now) == pieces(was) and now.count('role="menuitem"') == (17 if here else 9)
+        now = drawn("menu", files=one, here=here, me=OWNER)
+        assert now.count('role="menuitem"') == (17 if here else 9) and "<img src=x" not in re.sub(r'"[^"]*"', "", now)
     acts = re.findall(r'data-act="(\w+)"', now)
     assert acts == ["shareItem", "albumAddOne", "keepOffline", "fsRenameItem", "fsMoveSel", "open", "cd", "markSensitive", "vision", "searchable", "fsTrashItem"]
     assert now.index("Move to Trash") > now.index("Make searchable") and now.count('class="danger"') == 1 and now.count('class="msep"') == 3

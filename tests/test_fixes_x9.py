@@ -116,7 +116,7 @@ def test_an_account_kept_to_folders_only_reads_in_the_document_editor(tmp_path, 
     # The web: an add-on's buttons are for whoever can open its pages, which nobody kept to folders can (mayOpen)
     drawer = _part(_src("addons.ts"), "export const addonDrawer = ", ".join(\"\");")
     assert 'role === "owner" || (role && x.roles?.[role]?.length)' in drawer
-    assert "${addonDrawer(it, addonRole())}" in _src("preview.ts")
+    assert "<OldHtml html={addonDrawer(it, addonRole())} />" in _src("ui/drawer/Drawer.svelte")      # for each account: test_drawer.py
 
 
 # ---------------------------------------------------------------- Settings → Menu and Settings → Pages
@@ -171,7 +171,7 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
     asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return')
     views = _views()
-    assert len(views) >= 34, len(views)     # 34 today: a page that moves to Svelte leaves this and gets its own test in a browser
+    assert len(views) >= 33, len(views)     # 33 today: a page that moves to Svelte leaves this and gets its own test in a browser
     for name, (file, lines) in views.items():
         asked = True
         for line in lines:
@@ -288,30 +288,38 @@ def test_whats_typed_in_a_files_details_is_saved_to_that_file():
     """With one file's category still being saved, another file was opened. The late answer to the save made the first one the
     open file again, under the details of the second, and the summary typed there went to the first. (Tried in a browser.)"""
     web = _src("preview.ts")
-    save = _part(web, "export async function saveItem(", "\n}\n")
+    save = _part(web, "export const saveItem = ", "\n});\n")
     assert "if (S.current?.id === it.id) S.current = it;" in save and "if (reopen && stillOpen(it.id)) {" in save
     # a file's details don't open over a page, or another file, that was opened while they were on their way
     opened = _part(web, "export async function openPreview(", "\n}\n")
     assert "const n = ++asked, it = await api" in opened and opened.index("if (n !== asked) return;") < opened.index("S.current = it;")
     assert web.count("S.current = ") == 2
-    assert "export function closePreview() { asked++;" in web                 # they're closed when a page is left (main.ts)
+    assert "export function closePreview() {\n  asked++;" in web                 # they're closed when a page is left (main.ts)
     # nor do they open again by themselves, once something was done to the file, when they were closed meanwhile
     assert 'export const stillOpen = (id: number) => $("#pv").classList.contains("open") && S.current?.id === id && (coming ?? id) === id;' in web
-    for part in (_part(web, "async function openLocked(", "\n}\n"), _part(web, "  pdfSkip:", "\n"), _part(web, "  searchable:", "\n"),
-                 _part(web, "  restoreOrig:", "  markSensitive:"), _part(_src("safety.ts"), "  verRestore:", "  intgRestore:")):
-        assert "if (stillOpen(id)) await openPreview(id);" in part and part.count("openPreview(") == 1
+    assert "const drawAgain = async (id: number) => { if (stillOpen(id)) await openPreview(id); };" in web
+    for part in (_part(web, "export const openLocked = ", "\n});\n"), _part(web, "export const skipLocked = ", "\n"), _part(web, "  searchable: () =>", "\n"),
+                 _part(web, "export const restoreOriginal = ", "\n});\n"), _part(web, "export const putBack = ", "\n});\n")):
+        assert part.count("await drawAgain(id);") == 1 and "openPreview(" not in part
+    # the boxes save to the file they're drawn for, whichever is open by then
+    fields = _src("ui/drawer/Fields.svelte")
+    assert len(re.findall(r"saveItem\(it\.id, ", fields)) == 3 and len(re.findall(r"\bsaveItem\(", fields)) == 3
 
 
 def test_what_comes_late_for_one_file_isnt_shown_in_another_ones_details():
     """A file's earlier versions, and a reminder just added or taken off, came into the details of the file opened since. Put back,
     there, put back the first file's version. (Tried in a browser.)"""
-    show = _part(_src("safety.ts"), "  verShow:", "\n  }),")
-    at = [show.index(x) for x in ("await api<FileVersion[]>", "if (!stillOpen(id)) return;", '$("#pvver").innerHTML = ')]
-    assert at == sorted(at)
-    assert 'const b = stillOpen(id) ? $maybe("#pvrem") : null; if (b) b.innerHTML = await remindersHTML(id, ends);' in _src("automations.ts")
-    # what the details ask for by themselves goes in the place that was drawn for it, if that's still on the page
-    opened = _part(_src("preview.ts"), "export async function openPreview(", "\n}\n")
-    assert all(f"{place}.isConnected" in opened for place in ("rem", "pf", "fw"))
+    # the details are made anew for each file, so what one asked for comes to that one alone
+    web, drawer = _src("preview.ts"), _src("ui/drawer/Drawer.svelte")
+    opened = _part(web, "export async function openPreview(", "\n}\n")
+    assert opened.index("empty();") < opened.index("drawer = draw(it, ") and "if (drawer) void unmount(drawer);" in web
+    assert "kept = await versionsOf(it.id);" in _src("ui/drawer/Versions.svelte")
+    for asks in ("faces = f.length ? f : null;", "reminders = await remindersHTML(it.id, it.expires);", "form = has;"):
+        assert asks in drawer
+    # and whoever changes something from outside says of which file, and is heard only by that one's
+    assert "export const detailsChanged = (id: number, what: Told) => { if (stillOpen(id)) drawer?.changed(what); };" in web
+    for name, times in (("automations.ts", 2), ("people.ts", 2), ("offline.ts", 1)):
+        assert len(re.findall(r"\bdetailsChanged\((?:id|Number\(el\.dataset\.item\)), ", _src(name))) == times and not re.search(r"#pv\b|#pvrem|#pvfaces", _src(name)), name
     # one that's renamed or put in the Trash closes its own details, not those of the file opened meanwhile
     for button, after in (("fsRenameItem", "fsRenameFolder"), ("fsTrashItem", "fsTrashSel")):
         part = _part(_src("browse.ts"), f"  {button}:", f"  {after}:")
@@ -617,24 +625,19 @@ def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path
         assert (t.post(f"/api/items/{fid}/versions/1/restore").status_code == 403) == (name != "Ed")
         for path in (f"items/{fid}/vision", f"items/{fid}/searchable", "conversions/1/restore"):
             assert t.post("/api/" + path).status_code == 403
-    pv = _part(_src("preview.ts"), "export async function openPreview(", "\n}\n")
-    assert 'const edit = can("organize", it.path);' in pv
-    boxes = _part(pv, '${edit ? `<div class="details">', '` : it.summary ? `<p class="small">${esc(it.summary)}</p>` : ""}')
+    # the web, drawn for each kind of account: tests/test_drawer.py. Here, that one thing decides, and that the boxes are in the part for it alone
+    pv, fields = _src("ui/drawer/Drawer.svelte"), _src("ui/drawer/Fields.svelte")
+    assert 'edit = $derived(can("organize", it.path))' in pv and "{#if edit}<Fields {it} {typed} {reminders} />" in pv and pv.count("<Fields ") == 1
     for box in ('data-d="title"', 'data-d="doc_type"', 'data-d="correspondent"', 'data-d="amount"', 'data-d="doc_date"', 'data-d="expires"',
-                'id="pvrem"', 'id="pvsum"', 'id="pvcat"', 'id="pvtag"', 'data-act="rmTag"'):
-        assert box in boxes and pv.count(box) == 1, box
-    assert '<div class="kv">\n        ${edit ? "" : knownRows(it)}' in pv      # everyone else reads the same things
-    assert pv.index("if (!edit) return;") < min(pv.index(x) for x in ('$("#pvcat").onchange', '$("#pvsum")', '$("#pvtag").onkeydown'))
-    known = _part(_src("preview.ts"), "const knownRows = ", '.join("");')
-    assert all(f"it.{k}" in known for k in ("title", "doc_type", "correspondent", "amount", "doc_date", "expires", "category", "tags"))
+                'id="pvrem"', 'id="pvsum"', 'id="pvcat"', 'id="pvtag"', 'aria-label="Remove tag"'):
+        assert fields.count(box) == 1 and not [n for n in _pages() if n.startswith("ui/drawer/") and n != "ui/drawer/Fields.svelte" and box in _src(n)], box
     # the two in the file's menu are lines of it only where they run
-    assert "vision: runsIt() && " in pv and "const searchable = runsIt() && " in pv
-    line = next(x for x in pv.splitlines() if 'data-act="restoreOrig"' in x)
-    assert "${runsIt() " in line[:line.index('data-act="restoreOrig"')]
+    here = _part(_src("preview.ts"), "export function hereOf(", "\n}\n")
+    assert "vision: runsIt() && " in here and "searchable: runsIt() && " in here
     # and the bar over files that were ticked, and an earlier version's Put back
     bar = _part(_src("items.ts"), "export function updateBulk() {", "\n}\n")
     assert bar.index("...(edit ? [") < min(bar.index(f'act: "{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
-    assert '${can("organize", S.current?.path) ? `<button class="sm" data-act="verRestore"' in _src("safety.ts")
+    assert '{#if can("organize", it.path)}<button class="sm" onclick={() => putBack(it.id, v.id)}>' in _src("ui/drawer/Versions.svelte")
     # what is read there now can be a long title: it goes on at a word, and only what has no spaces is cut where the line ends
     css = open(os.path.join(ROOT, "app", "nasby", "static", "app.css")).read()
     assert "\n.kv div{overflow-wrap:anywhere}\n" in css and ".kv div{word-break" not in css
@@ -695,7 +698,7 @@ def test_only_the_owner_is_sent_to_settings(cl):
             said += [f"{name}:{n}" for m in re.finditer("Settings → ", line) if not (asks.search(line[:m.start()]) or (admin and kept.search(line[:m.start()])))]
     assert said == []
     # a damaged file's "See Status" is a link for whoever can open Status, and a tip is about what the account can do
-    assert """${mayOpen("status") ? ' <a href="#/status">See Status</a>.' : ""}""" in _src("safety.ts")
+    assert '{#if mayOpen("status")}<a href="#/status">See Status</a>.{/if}' in _src("ui/drawer/Notes.svelte")
     assert '!can("organize") && ["ask", "browse", "people"].includes(route)' in _src("tips.ts")
     # links there, too: in the pop-up with the colors, which every account can open, and in the words about passkeys on "Your account"
     assert """${runsIt() ? '<a href="#/settings/appearance">More in Settings</a>' : '<a href="#/me">More in your account</a>'}""" in _src("appearance.ts")

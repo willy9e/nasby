@@ -39,7 +39,9 @@ def test_a_picture_marked_as_sensitive_is_covered_where_it_stands():
     assert marks.index("/sensitive`, { method: \"POST\"") < marks.index("showMarked(id, on);")            # once the NAS has said yes
     shows = pv[pv.index("function showMarked("):]
     shows = shows[:shows.index("\n}\n")]
-    assert shows.index("markInChat(id, on);") < shows.index('if (how === "show") return;')                # kept for when the option is changed
+    assert shows.index("markInChat(id, on);") < shows.index('if (how === "show" || isComponent()) return;')      # kept for when the option is changed
+    # a page that's a component follows what was marked, and the details are told (pressed in a browser: tests/browser/test_drawer.py)
+    assert "setMarked(id, on);" in shows and "patchItem(id, { sensitive: on });" in shows and "detailsChanged(id, { sensitive: on });" in shows
     assert 'a.classList.toggle("sens", on && how === "blur")' in shows and 'if (on && how === "hide") a.remove();' in shows
     keeps = ask[ask.index("export function markInChat("):]
     keeps = keeps[:keeps.index("\n}\n")]
@@ -281,7 +283,7 @@ def test_small_faults_of_the_web_apps_pages():
     # the arrow of a folded heading, whose pages are shown all the same while one of them is open
     assert 'class="navgroup ${away ? "shut" : ""}"' in router and "const away = collapsed.has(id) && !its.some(i => i[0] === cur);" in router
     # Live Photos as stills, in a file's details too
-    assert 'it.live_id && pref("photos.live")) media = ' in _src("preview.ts")
+    assert '...(it.live_id && pref("photos.live") ? { live: ' in _src("preview.ts")
     # thirty days back from the day it is here, and not from London's
     assert "const back = localDay(new Date(Date.now() - 30 * 864e5));" in _src("drive.ts")
     # Clean-up's bar comes with the first tick
