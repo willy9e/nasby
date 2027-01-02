@@ -8,6 +8,7 @@ numbers that move, no two pictures would be alike otherwise. The rest (the menu,
 import json
 import os
 import sys
+from urllib.parse import quote
 
 import pytest
 
@@ -124,6 +125,43 @@ def _tip(page):
     page.locator(".vtip:not(.hidden)").wait_for()
 
 
+def _binned(path, n, **more):
+    return {"path": path, "bytes": 2_345_678 * n, "changed": 1_700_000_000 + 86400 * n, **more}
+
+
+BIN_TOP = "/volume1/@home/made-up/#recycle"
+_BIG = [_binned("Films/Made-up film.mkv", 900), _binned("Photos/2019/Garden/IMG_0001.JPG", 40), _binned("at-the-top.zip", 7),
+        _binned("A folder with a name that goes on and on/and a file in it with a name that goes on so that it is cut off however wide the window is.iso", 5),
+        _binned("Scans/caf\ufffd <b> & \"notes\".pdf", 2, changed=0)]
+RECYCLE = {"bin": {"at": "2026-03-14T12:09:00Z", "root": "/volume1", "truncated": True, "bytes": 5_000_000_000, "files": 12345, "count": 27, "locked": 7_000_000,
+                   "folders": [{"path": BIN_TOP, "bytes": 4_000_000_000, "files": 12000, "largest": _BIG, "oldest": _BIG[::-1], "opens": True},
+                               {"path": "/volume1/Made-up share with a name that goes on so that it takes a second line on a phone/#recycle", "bytes": 900_000_000, "files": 344,
+                                "largest": _BIG[:2], "oldest": [], "opens": False},
+                               {"path": "/volume2/Films/#recycle", "bytes": 100_000_000, "files": 1, "largest": _BIG[:1], "oldest": _BIG[:1], "opens": True}]},
+           "running": False}
+BIN_LIST = {"folder": BIN_TOP, "path": "Photos/2019", "folders": [{"name": "Garden", "path": "Photos/2019/Garden", "bytes": 0, "changed": 0, "opens": True},
+                                                                  {"name": "caf\ufffd", "path": "Photos/2019/caf\ufffd", "bytes": 0, "changed": 0, "opens": False}],
+            "files": [{"name": f.split("/")[-1], "path": f"Photos/2019/{f.split('/')[-1]}", "bytes": 3_456_789 * n, "changed": 1_700_000_000 + 86400 * n, "opens": True}
+                      for f, n in (("Made-up photo <i>.JPG", 5), ("Made-up scan.pdf", 3), ("caf\ufffd.txt", 1))], "more": 1234}
+
+
+def _second_bin(page):
+    page.locator("#view .bin summary").nth(1).click()
+
+
+def _bin_dots(page):
+    page.locator("#view .pdots").click()
+
+
+def _inside(listing):
+    def press(page):
+        page.route("**/api/recycle/list**", lambda r: r.fulfill(content_type="application/json", body=json.dumps(listing)))
+        page.evaluate("hash => { location.hash = hash; }", "#/recycle?folder=" + quote(BIN_TOP, safe="") + "&path=" + quote(listing["path"], safe=""))
+        page.locator("#view p.binp").wait_for()
+        page.mouse.move(0, 0)
+    return press
+
+
 # Everywhere: the parts of the frame that move by themselves
 FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_000_000_000_000, "total": 8_000_000_000_000, "free": 5_000_000_000_000},
                           "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00"}},
@@ -154,6 +192,15 @@ SHOTS = {
     "analytics-tables": ("analytics", _analytics(), _tables),
     "analytics-tip": ("analytics", _analytics(), _tip),
     "analytics-bare": ("analytics", _analytics(NO_ANALYTICS, NO_NETWORK, {"sent_per_s": 0, "received_per_s": 0, "reasons": []}), None),
+    "recycle": ("recycle", {"/api/analytics/recycle": RECYCLE}, None),
+    "recycle-shut": ("recycle", {"/api/analytics/recycle": RECYCLE}, _second_bin),
+    "recycle-menu": ("recycle", {"/api/analytics/recycle": RECYCLE}, _bin_dots),
+    "recycle-again": ("recycle", {"/api/analytics/recycle": {**RECYCLE, "running": True}}, None),
+    "recycle-none": ("recycle", {"/api/analytics/recycle": {"bin": {**RECYCLE["bin"], "folders": [], "count": 0, "locked": 0, "truncated": False, "root": ""}, "running": False}}, None),
+    "recycle-never": ("recycle", {"/api/analytics/recycle": {"bin": None, "running": False}}, None),
+    "recycle-measuring": ("recycle", {"/api/analytics/recycle": {"bin": None, "running": True}}, None),
+    "recycle-inside": ("recycle", {"/api/analytics/recycle": RECYCLE}, _inside(BIN_LIST)),
+    "recycle-inside-empty": ("recycle", {"/api/analytics/recycle": RECYCLE}, _inside({**BIN_LIST, "path": "", "folders": [], "files": [], "more": 0})),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 

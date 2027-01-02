@@ -20,8 +20,7 @@ def _part(src, start, end="\n}\n"):
 AI, REMOTE = ("addons", "ai", "web", "ai.ts"), ("addons", "remote", "web", "remote.ts")
 
 # the file, what asks again, what draws, and the one timer it asks with
-PAGES = [(("recycle.ts",), "const again = ", "viewRecycle()", "S.anPoll"),
-         (("import.ts",), "const again = ", "viewImport()", "timer"),
+PAGES = [(("import.ts",), "const again = ", "viewImport()", "timer"),
          (AI, "function again()", "draw(true)", "timer"),
          (REMOTE, "function again()", "draw(true)", "timer")]
 

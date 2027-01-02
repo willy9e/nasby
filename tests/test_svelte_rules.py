@@ -182,7 +182,6 @@ LINES = {
     "app/web/src/profile.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/push.ts": {"markup": 1},
     "app/web/src/reader.ts": {"markup": 1},
-    "app/web/src/recycle.ts": {"markup": 2},
     "app/web/src/rename.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
     "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
