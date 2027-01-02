@@ -1,4 +1,6 @@
 """Accounts on an Apple TV: each is approved by a code of its own, and each person sees only what's theirs to see."""
+import threading
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -284,3 +286,77 @@ def test_removing(owner):
     assert _listed(bkey).status_code == 401 and _listed(akey).status_code == 200
     assert not _run("SELECT 1 FROM tv_accounts") and not _run("SELECT 1 FROM tv_sessions")
     assert ada.delete(f"/api/tvs/{b}").status_code == 404
+
+
+def test_a_new_code_takes_the_place_of_the_one_before(owner):
+    (_, akey), (_, bkey) = _tv(owner, "Living room"), _tv(owner, "Bedroom")
+    other = _code(bkey)
+    codes = [_code(akey) for _ in range(6)]                  # _code asserts 200: never "too many" for a TV's own
+    assert len(_run("SELECT 1 FROM tv_codes")) == 2          # one each, and another TV's is left alone
+    r = _approve(owner, codes[0])
+    assert (r.status_code, r.json()["detail"]) == (404, "No such code")
+    assert _approve(owner, codes[-1]).status_code == 200
+    assert _approve(owner, other).status_code == 200
+
+
+def test_account_codes_and_codes_for_new_tvs_dont_count_against_each_other(owner):
+    from nasby import db, tv
+    _, key = _tv(owner)
+    _code(key)
+    for _ in range(5):                                       # all from the address the TV asked from too
+        assert _anyone().post("/api/tv/hello", json={}).status_code == 200
+    assert _anyone().post("/api/tv/hello", json={}).status_code == 429
+    _run("DELETE FROM tv_codes")
+    with db.connect() as c:
+        for i in range(50):
+            tv.new_code(c, "tv", f"192.0.2.{i}")
+    assert _approve(owner, _code(key)).status_code == 200    # a flood of the anonymous ones doesn't reach an approved TV
+
+
+def _while_being_removed(tid, ask):
+    """What `ask` answers when it arrives while the TV is being removed: the removal has the TV's row, the call has to
+    wait for it, and then the removal goes on to what hangs on the TV. Taken in another order, the two lock each other."""
+    import psycopg
+
+    from nasby import db
+    said, errors = [], []
+
+    def go():
+        try:
+            said.append(ask())
+        except Exception as e:                               # the test client passes on what the server raised
+            errors.append(e)
+
+    with db.connect() as removal:
+        thread = threading.Thread(target=go)
+        with removal.transaction():
+            removal.execute("SELECT 1 FROM tvs WHERE id = %s FOR UPDATE", (tid,))
+            thread.start()
+            until = time.monotonic() + 10
+            while not _run("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"):
+                assert time.monotonic() < until and thread.is_alive(), "the call never waited for the removal"
+                time.sleep(0.02)
+            try:
+                removal.execute("DELETE FROM tvs WHERE id = %s", (tid,))
+            except psycopg.errors.DeadlockDetected as e:
+                errors.append(e)
+                raise
+        thread.join(10)
+    assert not errors, errors
+    return said[0]
+
+
+def test_adding_an_account_while_the_tv_is_removed(owner):
+    tid, key = _tv(owner)
+    code = _code(key)
+    r = _while_being_removed(tid, lambda: _approve(owner, code))
+    assert (r.status_code, r.json()["detail"]) == (404, "No such code")
+    assert not _run("SELECT 1 FROM tv_accounts") and not _run("SELECT 1 FROM tvs")
+
+
+def test_asking_for_a_code_while_the_tv_is_removed(owner):
+    tid, key = _tv(owner)
+    _code(key)
+    r = _while_being_removed(tid, lambda: _anyone().post("/api/tv/accounts/code", json={}, headers={"X-Nasby-TV-Key": key}))
+    assert (r.status_code, r.json()) == (401, NOT_APPROVED)
+    assert not _run("SELECT 1 FROM tv_codes")

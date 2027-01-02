@@ -18,23 +18,28 @@ router = APIRouter()
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"          # none that reads as another from across a room
 CODE_LENGTH = 6
 CODE_SECONDS = 600
-MAX_OPEN_CODES = 5          # waiting at once from one address: anybody here can ask for one
+MAX_OPEN_CODES = 5          # waiting at once for new TVs from one address: anybody here can ask for one
 MAX_CODES = 50              # ...and in all: there are more addresses than one
 COLORS = ("#4f7cff", "#1fa971", "#d9822b", "#c2508f", "#7a63d2", "#1c9bb0")          # of an account on "who's watching"
 NOT_APPROVED = "This Apple TV isn't approved"
 
 
 def new_code(conn, kind: str, ip: str | None, tv_id: int | None = None) -> tuple[str, str | None]:
-    """A code for a person to type in, good once. For a TV ('tv') also the token it waits with."""
+    """A code for a person to type in, good once. For a TV ('tv') also the token it waits with. A TV has one open code
+    for adding an account ('account'): a new one takes its place."""
     wait = secrets.token_urlsafe(32) if kind == "tv" else None
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('tv_codes'))")        # or two at once would both be the fifth
         conn.execute("DELETE FROM tv_codes WHERE expires_at < now()")
         # Approved, and the TV never came for its key: nothing could ever use it
         conn.execute("DELETE FROM tvs WHERE key_hash IS NULL AND created_at < now() - %s * interval '1 second'", (CODE_SECONDS,))
-        open_now = conn.execute("SELECT count(*) AS n, count(*) FILTER (WHERE ip IS NOT DISTINCT FROM %s) AS here FROM tv_codes WHERE used_at IS NULL", (ip,)).fetchone()
-        if open_now["here"] >= MAX_OPEN_CODES or open_now["n"] >= MAX_CODES:
-            raise HTTPException(429, "Too many codes are waiting. Try again in a few minutes.")
+        if kind == "account":          # asked with the TV's key: no limit to run into, and none for anybody's flood to fill
+            conn.execute("DELETE FROM tv_codes WHERE kind = 'account' AND tv_id = %s AND used_at IS NULL", (tv_id,))
+        else:
+            open_now = conn.execute("SELECT count(*) AS n, count(*) FILTER (WHERE ip IS NOT DISTINCT FROM %s) AS here FROM tv_codes "
+                                    "WHERE kind = 'tv' AND used_at IS NULL", (ip,)).fetchone()
+            if open_now["here"] >= MAX_OPEN_CODES or open_now["n"] >= MAX_CODES:
+                raise HTTPException(429, "Too many codes are waiting. Try again in a few minutes.")
         while True:
             code = "".join(secrets.choice(LETTERS) for _ in range(CODE_LENGTH))
             if conn.execute("INSERT INTO tv_codes (code_hash, kind, tv_id, wait_hash, expires_at, ip) VALUES (%s, %s, %s, %s, now() + %s * interval '1 second', %s) "
@@ -43,10 +48,15 @@ def new_code(conn, kind: str, ip: str | None, tv_id: int | None = None) -> tuple
                 return code, wait
 
 
+def _code_hash(code: str) -> str:
+    """Of a code as a person typed it."""
+    return auth._digest(code.strip().upper())
+
+
 def use_code(conn, code: str, kind: str) -> dict[str, Any] | None:
     """The code's row, now used up, or None. Found and marked in one statement: of two at once, one gets it."""
     return conn.execute("UPDATE tv_codes SET used_at = now() WHERE code_hash = %s AND kind = %s AND used_at IS NULL AND expires_at > now() RETURNING *",
-                        (auth._digest(code.strip().upper()), kind)).fetchone()
+                        (_code_hash(code), kind)).fetchone()
 
 
 def tv_by_key(conn, key: str) -> dict[str, Any] | None:
@@ -74,6 +84,12 @@ def pw_mark(conn, user_id: int | None) -> str:
 
 def _usable(conn, user_id: int) -> bool:
     return bool(conn.execute(f"SELECT 1 FROM users WHERE id = %s AND {accounts.live_sql()}", (user_id,)).fetchone())
+
+
+def _hold(conn, tv_id: int) -> dict[str, Any] | None:
+    """The TV, held until the transaction ends, or None when it's gone. Taken before anything that hangs on the TV is
+    touched, as removing it takes the TV's row first too: the other way round, the two could lock each other."""
+    return conn.execute("SELECT id, name FROM tvs WHERE id = %s FOR UPDATE", (tv_id,)).fetchone()
 
 
 def add_account(conn, tv_id: int, user_id: int | None) -> int:
@@ -168,7 +184,10 @@ def account_code(request: Request):
     """The TV shows this code for somebody to add an account with."""
     with db.connect() as c:
         tv = _tv_asking(c, request)
-        code, _ = new_code(c, "account", _address(request), tv["id"])
+        with c.transaction():
+            if not _hold(c, tv["id"]):          # removed since its key was looked at
+                raise HTTPException(401, NOT_APPROVED)
+            code, _ = new_code(c, "account", _address(request), tv["id"])
     return {"code": code, "expires_in": CODE_SECONDS}
 
 
@@ -194,16 +213,18 @@ def approve_account(request: Request, body: dict = Body(...)):
     u = accounts.current()
     with db.connect() as c, c.transaction():
         uid = _account_to_add(c, u, body)          # before the code is used up
-        row = use_code(c, str(body.get("code") or ""), "account")
-        if row:
-            add_account(c, row["tv_id"], uid)
-            name = c.execute("SELECT name FROM tvs WHERE id = %s", (row["tv_id"],)).fetchone()["name"]
+        code = str(body.get("code") or "")
+        asked = c.execute("SELECT tv_id FROM tv_codes WHERE code_hash = %s AND kind = 'account'", (_code_hash(code),)).fetchone()
+        tv = _hold(c, asked["tv_id"]) if asked else None
+        row = use_code(c, code, "account") if tv else None          # None also when a newer one took its place meanwhile
+        if tv and row:
+            add_account(c, tv["id"], uid)
             display = _display(c, uid)
-    if not row:
+    if not tv or not row:
         auth.failed(_address(request) or "?")
         raise HTTPException(404, "No such code")
-    activity.log("security", f'An account was added to Apple TV "{name}"', request)
-    return {"tv": {"id": row["tv_id"], "name": name}, "account": {"display": display}}
+    activity.log("security", f'An account was added to Apple TV "{tv["name"]}"', request)
+    return {"tv": tv, "account": {"display": display}}
 
 
 @router.get("/api/tv/accounts")
