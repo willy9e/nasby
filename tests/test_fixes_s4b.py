@@ -219,11 +219,11 @@ def test_marking_a_file_the_account_may_not_see_changes_nothing(cl, nas):
         c.execute("UPDATE items SET sensitive = true, sensitive_by = 'ai' WHERE id = %s", (hers,))
     assert ed.post(f"/api/items/{hers}/sensitive", json={"on": False}).status_code == 404
     assert _mark_of(hers) == (True, "ai")
-    # what the account may see is marked as before, and a number that is no file says so
+    # what the account may see is marked as before, and a number that is no file is answered as a hidden one is
     assert ed.post(f"/api/items/{shot}/sensitive", json={"on": True}).json() == {"ok": True, "sensitive": True}
     assert _mark_of(shot) == (True, "you")
     r = ed.post("/api/items/987654321/sensitive", json={"on": True})
-    assert r.status_code == 404 and r.json()["detail"] == "No such file"
+    assert r.status_code == 404 and r.json()["detail"] == "not found"
     assert cl.post(f"/api/items/{hers}/sensitive", json={"on": False}).json() == {"ok": True, "sensitive": False}     # the owner sees everything
     assert _mark_of(hers) == (False, "you")
 

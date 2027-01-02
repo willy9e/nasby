@@ -626,9 +626,11 @@ def item_open(user, path: str) -> bool:
     if not m or user["role"] == "owner" and not on_tv(user):
         return True
     CURRENT.set(user)                       # in this call's own copy of the context (run_in_threadpool)
+    from . import sensitive
     with db.connect() as c:
-        row = c.execute("SELECT path FROM items WHERE id = %s", (int(m[1]),)).fetchone()
-    return not row or in_scope(row["path"])
+        row = c.execute("SELECT path, sensitive FROM items WHERE id = %s", (int(m[1]),)).fetchone()
+        # A number that's nobody's is answered as a hidden one is, before a route can say anything of either
+        return row is not None and in_scope(row["path"]) and not (row["sensitive"] and sensitive.made_to_hide(c, user))
 
 
 def visible(rows, key="path"):

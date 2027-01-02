@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from . import accounts, config, db, thumbs
+from . import accounts, config, db, sensitive, thumbs
 
 log = logging.getLogger("nasby.pdf_password")
 router = APIRouter()
@@ -100,6 +100,7 @@ def _item(c, item_id: int) -> dict[str, Any]:
 def waiting():
     """The PDFs waiting for a password."""
     sc, sp = accounts.scope_sql()
+    sc += sensitive.sql()
     with db.connect() as c:
         rows = c.execute(f"SELECT id, name, path FROM items WHERE pdf_lock = 'ask' {sc} ORDER BY mtime DESC NULLS LAST, id LIMIT 200", sp).fetchall()
     return {"files": rows}
@@ -109,6 +110,7 @@ def waiting():
 def skip_all():
     """Don't ask about any of the ones waiting now."""
     sc, sp = accounts.scope_sql()
+    sc += sensitive.sql()                   # only what was listed
     with db.connect() as c:
         return {"skipped": c.execute(f"UPDATE items SET pdf_lock = 'skip' WHERE pdf_lock = 'ask' {sc}", sp).rowcount}
 

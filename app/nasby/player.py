@@ -396,9 +396,8 @@ def _mine(sid: str) -> dict[str, Any]:
 @router.get("/api/play/s/{sid}/{name}")
 def piece(sid: str, name: str):
     s = _mine(sid)
-    if accounts.on_tv():            # locked or marked sensitive since it began: not a piece more
-        with db.connect() as c:
-            library._file(c, s["item"])
+    with db.connect() as c:          # locked, marked sensitive or taken out of reach since it began: not a piece more
+        library._file(c, s["item"])
     if not re.fullmatch(r"list\.m3u8|\d{5}\.ts", name):
         raise HTTPException(404)
     p = os.path.join(s["dir"], name)

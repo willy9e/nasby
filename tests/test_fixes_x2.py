@@ -766,7 +766,7 @@ def test_a_saved_search_names_no_folder_that_isnt_there_for_the_account(cl):
     never = bob.put("/api/saved/987654/watch", json={"on": True})
     for n in ("Ann's", "typed", "Vault"):
         r = bob.put(f"/api/saved/{made[n]}/watch", json={"on": True})
-        assert (r.status_code, r.text) == (never.status_code, never.text) == (404, '{"detail":"Not Found"}'), n
+        assert (r.status_code, r.text) == (never.status_code, never.text) == (404, '{"detail":"not found"}'), n
         assert bob.delete(f"/api/saved/{made[n]}").json() == {"ok": True}
     assert told(cl) == set(made) and not any(r["watch"] for r in _rows("SELECT watch FROM saved_searches"))
     # the others are the household's as before
