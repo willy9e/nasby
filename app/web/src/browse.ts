@@ -1,63 +1,53 @@
-import type { Actions, BrowseResult, FsResult, LockedFile, LockedList, Params, Uploaded } from "./types";
-import { $, $$, $maybe, SORT_LABEL, api, dirOf, esc, emptyHTML, fmtBytes, fmtDate, guard, icon, ls, refusal, toast, pageRow } from "./dom";
-import { rerenderItems } from "./events";
-import { folderMenu } from "./filemenu";
-import { atWork, itemsHTML, layoutButtons, nFiles } from "./items";
+// Browse: what its page (pages/Browse.svelte) asks of the NAS. And what's done to files and folders wherever they're met: uploaded, renamed, moved, put in
+// the Trash, locked, and the box to pick a folder in
+import type { Actions, BrowseResult, FsResult, LockedList, Params, Uploaded } from "./types";
+import { $, $$, $maybe, api, dirOf, esc, guard, icon, ls, refusal, toast } from "./dom";
+import { atWork, nFiles, rerenderItems } from "./items";
 import { closePreview, stillOpen } from "./preview";
-import { can, canAll, go, mayOpen, parseHash, render, runsIt } from "./router";
-import { optsButton, pref, setPrefs } from "./prefs";
+import { canAll, go, mayOpen, parseHash, render } from "./router";
+import { pref, setPrefs } from "./prefs";
 import type { PrefValues } from "./prefs-types";
 import { askPassword } from "./security";
 import { toSignIn } from "./signed-out";
-import { S, onPage, sameAddress, view } from "./state";
+import { S, onPage, sameAddress, setLayout, setResults } from "./state";
 
-export async function viewBrowse(params: Params, rest?: string) {
-  const path = rest || "";
-  const sort = params.sort || pref("browse.sort");
-  S.layout = pref("browse.layout");
+/** What's at #/browse/<path>, as its page (pages/Browse.svelte) gets it */
+export interface Place extends BrowseResult {
+  /** A locked folder: what's in it while it's open, "gone" when it isn't there, and "asks" when its password is needed */
+  inside?: LockedList | "gone" | "asks";
+}
+
+/** The folder whose files are in S.results */
+let listed: Place | null = null;
+/** A folder's files, with what was changed of them since they came (patchItem). S has the next folder's a moment before its page is given them */
+export const filesOf = (d: Place) => listed === d ? S.results : d.files;
+
+export const sortOf = (params: Params) => params.sort || pref("browse.sort");
+
+export async function loadBrowse(params: Params, path: string): Promise<Place> {
+  setLayout(pref("browse.layout"));
   const here = onPage("browse");
-  const d = await api<BrowseResult>(`/api/browse?path=${encodeURIComponent(path)}&sort=${sort}${pref("browse.hidden") ? "&hidden=1" : ""}`);
-  if (!here()) return;
-  if (d.locked) return viewLocked(path);
-  S.results = d.files; S.browsePath = path;
-  const sizes = pref("browse.sizes"), drives = new Set(!path && pref("browse.drives") === "group" ? S.cfg.drives ?? [] : []);
-  const folderHTML = (f: BrowseResult["folders"][number]) => {
-    const fp = (path ? path + "/" : "") + f.name;
-    return `<div class="folder ${f.locked ? "locked" : ""}" data-act="cd" data-path="${esc(fp)}">${icon(f.locked ? "lock" : drives.has(f.name) ? "drive" : "folder")}<div class="grow"><div>${esc(f.name)}</div>${sizes || f.locked ? `<div class="meta">${f.locked ? "Locked" : `${f.files.toLocaleString()} files · ${fmtBytes(f.bytes)}`}</div>` : ""}</div>
-      ${folderMenu(fp, !!f.locked).length ? `<button class="x fmenu" data-act="folderMenu" data-path="${esc(fp)}" data-locked="${f.locked ? 1 : ""}" aria-haspopup="menu" aria-label="More for ${esc(f.name)}">⋯</button>` : ""}</div>`;
-  };
-  const dfold = d.folders.filter(f => drives.has(f.name)), rest2 = d.folders.filter(f => !drives.has(f.name));
-  const parts = path ? path.split("/") : [];
-  const crumbs = [`<a href="#/browse">Browse</a>`].concat(parts.map((p, i) =>
-    `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
-  view().innerHTML = `
-    <div class="crumbs">${crumbs}</div>
-    <div class="toolbar"><span class="muted pcount">${sizes ? `<span>${d.folders.length} folders</span><span class="sep"> · </span><span>${d.files.length}${d.more ? "+" : ""} files</span>` : ""}</span>
-      <select data-act="bsort" aria-label="Sort">${["name", "newest", "oldest", "largest"].map(k => `<option value="${k}" ${sort === k ? "selected" : ""}>${SORT_LABEL[k]}</option>`).join("")}</select>
-      <span class="right row">${layoutButtons()}${moreMenu(path)}${can("add", path) ? `<button class="sm primary" data-act="fsUpload" title="Upload" aria-label="Upload">${icon("upload")}<span class="hide-sm">Upload</span></button>` : ""}</span></div>
-    ${dfold.length ? `<h3 class="sect">Drives</h3><div class="folders">${dfold.map(folderHTML).join("")}</div>` : ""}
-    ${rest2.length ? `<h3 class="sect">Folders</h3><div class="folders">${rest2.map(folderHTML).join("")}</div>` : ""}
-    ${d.more ? `<div class="note small">This folder has more files than the ${d.files.length.toLocaleString()} shown here. Search to find the others.</div>` : ""}
-    ${d.files.length && d.folders.length ? `<h3 class="sect">Files</h3>` : ""}
-    <div id="results">${d.files.length ? itemsHTML(d.files) : d.folders.length ? "" : d.missing ? `<div class="empty">${GONE}</div>` : can("add", path) ? emptyHTML("folder", "Nothing here yet", "Drop files on this page to upload them.") : emptyHTML("folder", "Nothing indexed here yet")}</div>
-    <input type="file" id="fsFiles" multiple hidden>`;
-  if (can("add", path)) dropUpload(view(), () => S.browsePath || "");
+  const d = await api<BrowseResult>(`/api/browse?path=${encodeURIComponent(path)}&sort=${sortOf(params)}${pref("browse.hidden") ? "&hidden=1" : ""}`);
+  if (!here()) return d;
+  if (d.locked) return { ...d, inside: await insideOf(path) };
+  setResults(d.files); S.browsePath = path;
+  return listed = { ...d, files: S.results };
 }
 
-/** What Browse can do with a folder beyond Upload, and the page's options */
-function moreMenu(path: string) {
-  const item = (act: string, ic: string, label: string, more = "") => pageRow(act, ic, label, ` data-path="${esc(path)}"${more}`);
-  const share = !!path && can("share", path);
-  return optsButton("browse", `
-    ${can("add", path) ? item("fsNewFolder", "plus", "New folder") : ""}
-    ${item("selecting", "check", "Select")}
-    ${path ? item("searchHere", "search", "Search here") : ""}
-    ${share ? item("shareFolderHere", "users", "Share with people…", ' title="Share this folder with other accounts on this NAS"') : ""}
-    ${path && mayOpen("ask") ? item("askHere", "ask", "Ask about this folder") : ""}
-    ${share ? item("shareFolder", "link", "Share a link…") : ""}
-    ${share && can("add", path) ? item("ulHere", "download", "Get files", ' title="Get files from someone: a link for adding files to this folder"') : ""}
-    ${!path && runsIt() ? item("goImport", "download", "Import", ' title="Import from Immich, Google or iCloud"') : ""}`);
+async function insideOf(path: string): Promise<Place["inside"]> {
+  try { return await api<LockedList>(`/api/locked/list?path=${encodeURIComponent(path)}`); }
+  // With the lock open it isn't the password that's missing: it was asked for again after each try
+  catch { return await api<{ open: boolean }>("/api/locked").then(l => l.open).catch(() => false) ? "gone" : "asks"; }
 }
+/** Of a folder that isn't there. An Admin reads the same of a locked one: only the owner may learn that it's there, and the NAS tells nobody else */
+export const GONE = "This folder isn't on the NAS. It may have been moved, renamed or deleted.";
+export const openLocked = (password: string) => api("/api/locked/open", { method: "POST", body: { password } });
+export const closeLocked = () => api("/api/locked/close", { method: "POST" });
+
+export const newFolder = (path: string) => guard(async () => {
+  const n = prompt("Name the new folder"); if (!n || !n.trim()) return;
+  const here = sameAddress(); await api("/api/fs/folder", { method: "POST", body: { path, name: n.trim(), there: true } }); if (here()) render();
+});
 
 // The More menu closes once something in it is chosen, and on a click elsewhere (Escape: events.ts)
 document.addEventListener("click", e => {
@@ -65,19 +55,21 @@ document.addEventListener("click", e => {
   for (const m of $$<HTMLDetailsElement>(".bmore[open]")) if (m !== pressed) m.open = false;
 });
 
-// Upload: the Upload button, or files dropped anywhere on the Browse page. The place that pages are drawn in stays when another one is
-// opened, and this with it: a file dropped on Photos went into the folder that was seen last
-export function dropUpload(el: HTMLElement, where: () => string) {
-  // Its address is Browse's as soon as it's pressed: the page before is on the screen until the folder has come, or for good when it couldn't be read
-  const browsing = () => onPage("browse")() && !!$maybe(".crumbs, .lockgate", el);
-  el.ondragover = e => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); if (browsing()) el.classList.add("dropping"); } };
+/** The folder on the screen, while Browse shows one: from when it's drawn until another page is opened. Before its folder has come, the page before is still there */
+let shown: (() => string) | null = null;
+export const showing = (path: () => string) => { shown = path; return () => { shown = null; }; };
+
+// Files dropped anywhere on the Browse page. The place that pages are drawn in stays when another one is opened, and this with it, so that the browser
+// doesn't open what's dropped there: a file dropped on Photos went into the folder that was seen last
+export function dropUpload(el: HTMLElement) {
+  el.ondragover = e => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); if (shown) el.classList.add("dropping"); } };
   el.ondragleave = e => { if (e.target === el) el.classList.remove("dropping"); };
   el.ondrop = e => {
     el.classList.remove("dropping");
     const files = [...(e.dataTransfer?.files ?? [])];
     if (!files.length) return;           // words dragged into a box are the box's
     e.preventDefault();
-    if (browsing()) uploadFiles(files, where());
+    if (shown) uploadFiles(files, shown());
     else toast("Files are uploaded in Browse: open the folder they should go into and drop them there.", 5000);
   };
 }
@@ -143,48 +135,14 @@ export async function pickFolder(title: string, start = "", scanned = false): Pr
   });
 }
 
-const GONE = "This folder isn't on the NAS. It may have been moved, renamed or deleted.";
-
-export async function viewLocked(path: string) {
-  const here = onPage("browse");
-  dropUpload(view(), () => path);        // the NAS says no to that. It used to go into the folder seen before this one, for all to find
-  const parts = path.split("/");
-  const crumbs = [`<a href="#/browse">Browse</a>`].concat(parts.map((p, i) => `<span class="muted">/</span><a href="#/browse/${parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)).join("");
-  let d: LockedList;
-  try { d = await api<LockedList>(`/api/locked/list?path=${encodeURIComponent(path)}`); }
-  catch (e) {
-    const open = await api<{ open: boolean }>("/api/locked").then(l => l.open).catch(() => false);
-    if (!here()) return;
-    // With the lock open it isn't the password that's missing: it was asked for again after each try
-    if (open) { view().innerHTML = `<div class="crumbs">${icon("lock")}${crumbs}</div><div class="empty">${GONE}</div>`; return; }
-    view().innerHTML = `<div class="lockgate">${icon("lock")}<h2>${esc(path.split("/").pop())} is locked</h2>
-      <p class="muted">Enter your password to open locked folders in this browser for 10 minutes. What's inside isn't indexed, searched or shared.</p>
-      <form id="lkf" class="row" style="justify-content:center"><input type="password" id="lkpw" autocomplete="current-password" placeholder="Password" style="max-width:260px"><button class="primary">Open</button></form></div>`;
-    $("#lkpw").focus();
-    $("#lkf").onsubmit = ev => { ev.preventDefault(); guard(async () => { await api("/api/locked/open", { method: "POST", body: { password: $<HTMLInputElement>("#lkpw").value } }); if (here()) viewLocked(path); }); };
-    return;
-  }
-  if (!here()) return;
-  const url = (f: LockedFile) => `/api/locked/file?path=${encodeURIComponent(f.path)}`;
-  view().innerHTML = `<div class="crumbs">${icon("lock")}${crumbs}</div>
-    <div class="toolbar"><span class="muted">${d.folders.length} folders · ${d.files.length} files · open for 10 minutes</span><span class="right"><button class="sm" data-act="lockClose">Lock now</button></span></div>
-    ${d.folders.length ? `<div class="folders">${d.folders.map(f => `<div class="folder" data-act="cd" data-path="${esc(path + "/" + f.name)}">${icon("folder")}<div class="grow">${esc(f.name)}</div></div>`).join("")}</div>` : ""}
-    <div class="list">${d.files.map(f => `<div class="it"><div class="grow"><a class="name" href="${url(f)}" target="_blank" rel="noopener">${esc(f.name)}</a><div class="path">${fmtBytes(f.size)} · ${fmtDate(f.mtime * 1000)}</div></div>
-      <a class="small" href="${url(f)}&download=true">Download</a></div>`).join("") || `<div class="empty">Nothing here.</div>`}</div>`;
-}
-
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   layout: el => {
-    S.layout = el.dataset.v === "grid" ? "grid" : "list"; ls("layout", S.layout); rerenderItems();
+    setLayout(el.dataset.v === "grid" ? "grid" : "list"); ls("layout", S.layout); rerenderItems();
     const r = parseHash().route;
     if (r === "search" || r === "browse") guard(() => setPrefs({ [`${r}.layout`]: S.layout } as Partial<PrefValues>));
   },
   cd: el => { closePreview(); go("browse", {}, el.dataset.path); },
-  searchHere: el => go("search", { folder: el.dataset.path }),
-  fsNewFolder: () => guard(async () => { const n = prompt("Name the new folder"); if (!n || !n.trim()) return;
-    const here = sameAddress(); await api("/api/fs/folder", { method: "POST", body: { path: S.browsePath || "", name: n.trim(), there: true } }); if (here()) render(); }),
-  fsUpload: () => { const i = $<HTMLInputElement>("#fsFiles"); i.onchange = () => { const fs = [...(i.files ?? [])]; i.value = ""; if (fs.length) uploadFiles(fs, S.browsePath || ""); }; i.click(); },
   // Pressing OK without changing the name asks for nothing, also when it ends in a space (what's typed is sent without it)
   fsRenameItem: el => guard(async () => { const id = Number(el.dataset.id), old = el.dataset.name, n = prompt("Rename to", old); if (!n || n === old || n.trim() === old) return;
     const here = sameAddress(); await api("/api/fs/rename", { method: "POST", body: { item_id: id, name: n.trim() } }); toast(`Renamed. ${mayOpen("history") ? "Undo it from History." : "Whoever runs Nasby can undo it in History."}`); if (stillOpen(id)) closePreview(); if (here() && S.photosMoved) { S.photosMoved([id]); return; } if (here()) render(); }),
@@ -216,5 +174,4 @@ export const actions = {
     toast(n === undefined ? "It was locked already" : `Locked. Nasby forgot ${n} indexed file${n === 1 ? "" : "s"} inside.`, 4500); if (here()) render(); }),
   unlockFolder: el => guard(async () => { const here = sameAddress(), pw = await askPassword(`Stop locking ${el.dataset.path}? Nasby will index it again, as new files.`); if (!pw) return;
     await api("/api/locked/remove", { method: "POST", body: { path: el.dataset.path, password: pw } }); if (here()) render(); }),
-  lockClose: () => guard(async () => { const here = sameAddress(); await api("/api/locked/close", { method: "POST" }); if (here()) render(); }),
 } satisfies Actions;

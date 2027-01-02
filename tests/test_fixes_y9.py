@@ -501,7 +501,8 @@ def test_a_size_typed_with_a_comma_is_searched_for(cl):
     # were typed, and the NAS goes on saying that it can't read them
     for unsure in ("1,024", "12,345", "100,000", "1.024,5", "1,024.5", "1,024,000", "5,", "1 024,5"):
         assert megabytes(unsure) == unsure and found("size_min=" + unsure).status_code == 400, unsure
-    assert 'if (act === "fin" && el.dataset.k) setParams({ [el.dataset.k]: el.dataset.k.startsWith("size_") ? megabytes(el.value.trim()) : el.value.trim() });' in _page("events.ts")
+    assert 'export const setFilter = (k: string, typed: string) => setParams({ [k]: k.startsWith("size_") ? megabytes(typed.trim()) : typed.trim() });' in js
+    assert all(f'onchange={{e => setFilter("{k}", e.currentTarget.value)}}' in _page("pages/Search.svelte") for k in ("size_min", "size_max"))
     # and what the page sends then finds what it should
     for typed, names in (("0,5", ["large.bin"]), ("1,5", []), (",5", ["large.bin"])):
         r = found("size_min=" + megabytes(typed))

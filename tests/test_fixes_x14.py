@@ -179,12 +179,15 @@ def test_a_toolbars_buttons_go_on_to_a_second_line_when_they_dont_fit():
     assert "\n.toolbar>.right.row{flex-wrap:wrap;justify-content:flex-end}\n" in css
     assert css.index("\n.toolbar{display:flex;") < css.index("\n.toolbar>.right.row{")
     # that's where Browse has them, and the other pages with buttons on the right of their toolbar
-    bar = _part(_src("browse.ts"), '<div class="toolbar">', "\n    ${dfold.length")
-    assert '\n      <span class="right row">${layoutButtons()}' in bar and bar.count("<div") == 1
-    for name in ("albums.ts", "search.ts", "pdf.ts", "status.ts", "people.ts"):
+    page = render("app/web/src/pages/Browse.svelte", {"params": {}, "rest": "", "data": {"path": "", "folders": [], "files": []}}, {"owner": True, "admin": True})
+    bar = _part(page, '<div class="toolbar">', "</div>")
+    assert re.search(r'</select>\s*<span class="right row">.*Upload</span></button></span>$', bar, re.S), bar
+    for name in ("albums.ts", "pdf.ts", "status.ts", "people.ts"):
         assert '<span class="right row">' in _src(name), name
     top = render("app/web/src/ui/PageHead.svelte", {"title": "Trash", "note": "", "route": "trash"})        # and every page that has moved
     assert re.match(r'<div class="toolbar">.*<span class="right row">.*</span>\s*</div>$', top.strip(), re.S), top
+    search = render("app/web/src/pages/Search.svelte", {"params": {}, "rest": "", "data": {"params": {}, "recent": []}}, {"owner": True, "admin": True})
+    assert re.search(r'<div class="toolbar shead">.*<span class="right row">.*class="pdots".*</span></div>', search, re.S), search
 
 
 # ---------------------------------------------------------------- Home

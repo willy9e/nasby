@@ -74,19 +74,20 @@ def test_a_page_opened_while_files_are_moved_isnt_drawn_again_when_they_are_ther
     page was open when it had answered was drawn again, with empty boxes where somebody had been typing meanwhile: only the
     page it was pressed on is, as after an upload. (Tried in a browser, with an answer that took four seconds.)"""
     browse, music = _actions("browse.ts"), _actions("music.ts")
-    late = {f"browse.ts {a}": browse[a] for a in ("fsNewFolder", "fsRenameItem", "fsRenameFolder", "fsMoveFolder", "fsMoveSel", "fsTrashItem",
-                                                  "fsTrashSel", "fsTrashFolder", "lockFolder", "unlockFolder", "lockClose")}
+    late = {f"browse.ts {a}": browse[a] for a in ("fsRenameItem", "fsRenameFolder", "fsMoveFolder", "fsMoveSel", "fsTrashItem",
+                                                  "fsTrashSel", "fsTrashFolder", "lockFolder", "unlockFolder")}
     late |= {f"music.ts {a}": music[a] for a in ("plRename", "plMove", "plRemove")}
+    late["browse.ts newFolder"] = _part(_src("browse.ts"), "export const newFolder =", "\n});")
     late["items.ts"] = _part(_src("items.ts"), "export async function bulkEdit(", "\n}\n")
-    late["rename.ts"] = _part(_src("rename.ts"), '$("#rngo").onclick = ', "\n  });")
+    late["rename.ts"] = _part(_src("rename.ts"), "export async function giveNames(", "\n}\n")
     for name, part in late.items():
         # which page it is, is noted as it's pressed: before the NAS is asked, and before a box that asks where to or who it is
         noted = part.index("here = sameAddress()")
         assert noted < min(part.index(x) for x in ('"/api/', "`/api/", "await pickFolder(", "await askPassword(") if x in part), name
         assert part.count("render()") == part.count("if (here()) render();") == 1, name
         # the ticks that are there by then are the open page's own: drawing a page again unticks its files (router.ts), nothing else does
-        assert "S.sel.clear()" not in part and "updateBulk()" not in part, name
-    assert "S.sel.clear(); S.selecting = false; updateBulk();" in _part(_src("router.ts"), "export async function render() {", "\n}\n")
+        assert "S.sel.clear()" not in part and "setSel(" not in part and "updateBulk()" not in part, name
+    assert "setSel([]); setSelecting(false); updateBulk();" in _part(_src("router.ts"), "export async function render() {", "\n}\n")
     # what's sent, and counted in what is said after, is what was ticked when it was pressed ("Updated 0 files", on another page)
     for name in ("browse.ts fsMoveSel", "browse.ts fsTrashSel", "items.ts"):
         # (from one file's own menu it's that file, whatever is ticked)
@@ -100,13 +101,12 @@ def test_a_line_says_that_the_nas_is_at_work_on_many_files():
     in a browser.)"""
     items, browse = _src("items.ts"), _actions("browse.ts")
     work = _part(items, "export async function atWork<T>(", "\n}\n")
-    at = [work.index(x) for x in ('t.className = "toast"; t.textContent = what; document.body.appendChild(t);', 'busy++; showBar($maybe<HTMLElement>(".bulkbar"));',
-                                  'try { return await run(); } finally { busy--; t.remove(); showBar($maybe<HTMLElement>(".bulkbar")); }')]
+    at = [work.index(x) for x in ('t.className = "toast"; t.textContent = what; document.body.appendChild(t);', "setAtWork(S.atWork + 1);",
+                                  "try { return await run(); } finally { setAtWork(S.atWork - 1); t.remove(); }")]
     assert at == sorted(at)                 # the line goes however it ends, and the bar is back when files are still ticked
-    # The bar isn't made by that, only shown where there is one: the ticks in an album are the album's own, and have no bar
-    assert 'const showBar = (bar: HTMLElement | null) => { if (bar) bar.style.display = busy ? "none" : ""; };' in items
-    bar = _part(items, "export function selBar(", "\n}\n")
-    assert bar.index("bar.innerHTML = ") < bar.index("showBar(bar);")           # one that's made meanwhile, for files ticked on another page, waits too
+    # The bar follows that by itself: one that's made meanwhile, for files ticked on another page, waits too (tests/browser/test_file_lists.py)
+    bar = _src("ui/SelBar.svelte")
+    assert '{#if bar}\n  <div class="bulkbar" ' in bar and 'style:display={now("atWork") ? "none" : undefined}' in bar
     assert "selBar({" in _part(items, "export function updateBulk() {", "\n}\n")
     said = {"fsMoveSel": "atWork(`Moving ${nFiles(ids.length)}…`, () => api<FsResult>(\"/api/fs/move\"",
             "fsTrashSel": "atWork(`Moving ${nFiles(ids.length)} to the Trash…`, () => api<FsResult>(\"/api/fs/trash\"",
@@ -118,12 +118,12 @@ def test_a_line_says_that_the_nas_is_at_work_on_many_files():
     assert "atWork(`Updating ${nFiles(ids.length)}…`, () => api(\"/api/items/bulk\"" in _part(items, "export async function bulkEdit(", "\n}\n")
     assert 'export const nFiles = (n: number) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;' in items
     # Rename's window stays until the files have their names: its button waits, and so does what would change the names meanwhile
-    rename = _src("rename.ts")
-    go = _part(rename, '$("#rngo").onclick = ', "\n  });")
-    at = [go.index(x) for x in ("going = go.disabled = pat.disabled = true;", "atWork(`Renaming ${nFiles(ids.length)}…`, () => api<",
-                                "bg.remove();", "} catch (e) { going = go.disabled = pat.disabled = false; throw e; }")]
-    assert at == sorted(at)                 # when the NAS says no, the window is as it was, to try again
-    assert "if (going) return;" in _part(rename, 'bg.addEventListener("click", e => {', "\n  });")
+    go, box = _part(_src("rename.ts"), "export async function giveNames(", "\n}\n"), _src("ui/RenameBox.svelte")
+    assert go.index("atWork(`Renaming ${nFiles(ids.length)}…`, () => api<") < go.index("done();")
+    # when the NAS says no, the window is as it was, to try again (tests/browser/test_rename_box.py does both)
+    assert "going = true; try { await giveNames(ids, pattern, close); } finally { going = false; }" in box
+    assert "bind:value={pattern} disabled={going}" in box and 'id="rngo" disabled={!ready || going}' in box
+    assert "if (going) return;" in _part(box, "const add = ", "\n  };") and "if (!going) pattern = p;" in box
 
 
 # ---------------------------------------------------------------- pressed twice before the NAS has answered

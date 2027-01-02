@@ -60,18 +60,20 @@ def test_a_pages_options_are_one_three_dots_button_and_one_menu():
     assert 'class="pdots" data-act="pageMenu" aria-haspopup="menu" title="More" aria-label="More">⋯</button>' in dom
     assert 'popMenu(el.nextElementSibling?.innerHTML ?? "", "More", el, el);' in pages["app/web/src/filemenu.ts"]
     assert "pageDots(rows + " in pages["app/web/src/prefs.ts"]
-    # the bar for what's ticked has a More of its own (items.ts); no page has another button for its options
-    assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/items.ts"]
+    # the bar for what's ticked has a More of its own; no page has another button for its options
+    assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/ui/SelBar.svelte"]
     assert sorted(p for p, text in pages.items() if 'data-act="pageOpts"' in text) == ["app/web/src/home.ts", "app/web/src/ui/Menu.svelte"]
-    # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu
-    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == ["app/web/src/dom.ts", "app/web/src/ui/PageHead.svelte"]
+    # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu. Two pages have no title
+    # of their own, and the dots in their own line
+    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == [
+        "app/web/src/dom.ts", "app/web/src/pages/Browse.svelte", "app/web/src/pages/Search.svelte", "app/web/src/ui/PageHead.svelte"]
     head = pages["app/web/src/ui/PageHead.svelte"]
     assert head.count("<button") == 1 and head.count("popMenu(into =>") == 1 and '"More", by, by);' in head
 
 
 def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():
     pages = _pages()
-    for page, rows in (("app/web/src/browse.ts", ("fsNewFolder",)), ("app/web/src/albums.ts", ("albumNewSmart", "albumRename", "albumSelect", "albumDelete")),
+    for page, rows in (("app/web/src/albums.ts", ("albumNewSmart", "albumRename", "albumSelect", "albumDelete")),
                        ("app/web/src/music.ts", ("muOrganize",)), ("app/web/src/check.ts", ("ckCopy",)),
                        ("addons/binder/web/binder.ts", ()), ("addons/business/web/business.ts", ("bizSet",)), ("addons/family/web/family.ts", ("fmNewPet", "fmPrint")),
                        ("addons/recipes/web/recipes.ts", ("rcNew", "rcScan", "rcDel")), ("addons/rentals/web/bank.ts", ("bkReread",)), ("addons/resumes/web/resumes.ts", ("rsCompare",))):
@@ -79,7 +81,7 @@ def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():
             assert re.search(rf'(?:pageRow|item)\("{act}"', pages[page]), (page, act)
             # the one that stays a button: Rename on a smart album that can't be opened
             assert not re.search(rf'<button[^<>]*data-act="{act}"', pages[page]) or act == "albumRename", (page, act)
-    # the Trash's: no buttons on the page. That they're in its menu is seen in tests/browser/test_trash.py
+    # the Trash's: no buttons on the page. That they're in its menu is seen in tests/browser/test_trash.py, and Browse's in test_browse.py
     html = _trash()
     assert html.count("<button") == 3 and 'class="pdots"' in html and not re.search("Delete|Empty Trash", html)
 

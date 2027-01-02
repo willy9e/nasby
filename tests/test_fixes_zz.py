@@ -73,17 +73,6 @@ def test_a_folder_doesnt_get_a_name_that_the_nas_keeps_for_itself(cl):
     assert {"@Mine", "@Work", "Plain"} <= {f["name"] for f in cl.get("/api/browse", params={"path": "ZZn"}).json()["folders"]}
 
 
-def test_a_file_dropped_on_another_page_doesnt_go_into_the_folder_seen_last():
-    """What takes the files stays on the place that pages are drawn in: once Browse had been open, a file dropped on Photos was
-    uploaded into the folder that was seen last."""
-    js = _source("app", "web", "src", "browse.ts")
-    drop = js[js.index("export function dropUpload("):js.index("/** Why sending a file got no answer")]
-    assert 'const browsing = () => onPage("browse")() && ' in drop
-    assert "if (browsing()) uploadFiles(files, where());" in drop and drop.count("uploadFiles(") == 1
-    # words dragged into a box on any page stay the box's own business
-    assert drop.index("if (!files.length) return;") < drop.index("e.preventDefault();\n    if (browsing())")
-
-
 def test_a_mark_without_a_word_of_its_own_has_no_chip():
     """What's marked "not a subscription" had a chip that said "undefined"."""
     js = _source("addons", "subscriptions", "web", "subscriptions.ts")

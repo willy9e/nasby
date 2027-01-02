@@ -4,7 +4,7 @@
 // file: tests run old modules in Node, where it can't be loaded, and stand something else in for state.ts.
 import { S } from "./state";
 
-const times = $state({ cfg: 0 });
+const times = $state({ cfg: 0, results: 0, layout: 0, sel: 0, selecting: 0, openItem: 0, bar: 0, atWork: 0 });
 type Told = keyof typeof times;
 
 export const changed = (what: Told) => { times[what]++; };

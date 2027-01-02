@@ -57,10 +57,12 @@ export async function keep(items: { id: number; name: string; kind?: string | nu
   toast(done.length === items.length ? `Kept ${done.length} offline on this device` : `Kept ${done.length} of ${items.length} offline`);
 }
 
-/** "Keep offline" in a file's details, for one that's kept on this device already: pressed again, it fetches the file as it is on the NAS by now,
+/** "Keep offline" in a file's menu, for one that's kept on this device already: pressed again, it fetches the file as it is on the NAS by now,
  *  and that's what it says */
+export const keptWords = async (id: number) => (await list()).some(k => k.id === id) ? "Update the offline copy" : null;
+/** The same for a button that was written as text */
 export async function keptButton(b: HTMLElement) {
-  if ((await list()).some(k => k.id === Number(b.dataset.id))) $("span", b).textContent = "Update the offline copy";
+  const words = await keptWords(Number(b.dataset.id)); if (words) $("span", b).textContent = words;
 }
 
 async function forget(id: number) {

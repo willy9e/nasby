@@ -135,7 +135,7 @@ def test_signing_out_clears_the_conversation_the_searches_and_the_signature():
     # where the app keeps the three (if one is renamed, signed-out.ts has to follow)
     assert 'sessionStorage.setItem("nasby.chat"' in _src("ask.ts")
     assert 'const RECENT = "recentSearches"' in _src("search.ts") and 'ls("sign", ' in _src("pdf.ts")
-    assert 'ls("renamePattern", pat.value)' in _src("rename.ts")      # and one more thing somebody typed
+    assert 'ls("renamePattern", pattern)' in _src("rename.ts")      # and one more thing somebody typed
     out = _src("signed-out.ts")
     gone = _part(out, "async function forget()", "\n/** Somebody has just signed in")     # forget() and signedOut()
     assert 'sessionStorage.removeItem("nasby.chat")' in gone
@@ -282,15 +282,16 @@ def test_best_match_and_smart_stick_when_the_search_options_say_otherwise(cl):
     assert ids(sort="relevance", mode="hybrid") == [best, new]
     assert ids(sort="newest") == [new, best]                   # what "Sort results by: Newest" asks for unless told otherwise
     # The web writes a choice into the address whenever it isn't what the account's options give anyway
-    ev = _src("events.ts")
-    assert 'el.value === "relevance" ? ""' not in ev and 'el.value === "hybrid" ? ""' not in ev
-    assert 'setParams({ sort: el.value === usualSort(S.params) ? "" : el.value })' in ev
-    assert 'setParams({ mode: el.value === usualMode(S.params) ? "" : el.value })' in ev
-    web = _src("search.ts")
+    web, page = _src("search.ts"), _src("pages/Search.svelte")
+    for x in (web, page):
+        assert 'v === "relevance" ? ""' not in x and 'v === "hybrid" ? ""' not in x
+    assert 'export const chooseSort = (v: string) => setParams({ sort: v === usualSort(S.params) ? "" : v });' in web
+    assert 'export const chooseMode = (v: string) => setParams({ mode: v === usualMode(S.params) ? "" : v });' in web
+    assert "onchange={e => chooseSort(e.currentTarget.value)}" in page and "onchange={e => chooseMode(e.currentTarget.value)}" in page
     assert 'export const usualSort = (p: Params) => withDefaults({ ...p, sort: "" }).sort || (p.q ? "relevance" : "newest");' in web
     assert 'export const usualMode = (p: Params) => withDefaults({ ...p, mode: "" }).mode || "hybrid";' in web
     # and both menus show what is really used (with "The exact words only": Keyword, not Smart + keyword)
-    assert "(params.mode || usualMode(params)) === v" in web and "(params.sort || usualSort(params)) === k" in web
+    assert 'selected={(now("cfg"), p.mode || usualMode(p)) === v}' in page and 'selected={(now("cfg"), p.sort || usualSort(p)) === k}' in page
 
 
 # ---------------------------------------------------------------- "Back to the defaults"

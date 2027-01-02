@@ -10,15 +10,21 @@ const SHUT = ".modal-bg, .vw";
 export const onTop = () => $$(SHUT).pop();
 
 /** Where the focus was before it went into each of them, and the page's address then */
-const from = new WeakMap<Element, { el: EventTarget | null; at: string }>();
+interface Was { el: EventTarget | null; at: string }
+const from = new WeakMap<Element, Was>();
 document.addEventListener("focusin", e => {
   const over = (e.target as Element).closest(OVER); if (!over || from.has(over)) return;
-  // A folder's menu is gone as soon as one of its entries is pressed: from the box that opens, the focus goes back to the menu's own button
-  const menu = e.relatedTarget instanceof Element ? e.relatedTarget.closest(".popmenu") : null;
-  // The same with Browse's and Search's More, which closes over what was pressed in it: back to More itself
-  const more = e.relatedTarget instanceof Element ? e.relatedTarget.closest(".bmore") : null;
-  from.set(over, (menu && from.get(menu)) || { el: more ? more.querySelector("summary") : e.relatedTarget, at: location.hash });
+  from.set(over, whence(e.relatedTarget));
 });
+
+/** Where the focus goes back to, from a box that it goes into from `el` */
+export function whence(el: EventTarget | null): Was {
+  // A folder's menu is gone as soon as one of its entries is pressed: from the box that opens, the focus goes back to the menu's own button
+  const menu = el instanceof Element ? el.closest(".popmenu") : null;
+  // The same with Browse's and Search's More, which closes over what was pressed in it: back to More itself
+  const more = el instanceof Element ? el.closest(".bmore") : null;
+  return (menu && from.get(menu)) || { el: more ? more.querySelector("summary") : el, at: location.hash };
+}
 
 /** It's said to be a box, and by its heading which one, and the focus goes into it. A box to type in puts that into its first field itself. Any other
  *  gets it as a whole: no phone opens its keyboard for that, and nothing is ringed that nobody chose. The next Tab is its first button. */
@@ -34,10 +40,14 @@ function comes(over: HTMLElement) {
 /** The same button on a page that was drawn again meanwhile: a page is, behind its options, with every change that's made in them */
 const twin = (b: HTMLElement) => b.dataset.act ? $$(`[data-act="${b.dataset.act}"]`).find(x => Object.entries(b.dataset).every(([k, v]) => x.dataset[k] === v)) : b.matches(".pdots") ? $$("#view .pdots")[0] : undefined;
 
-/** It's closed: the focus goes back to what had it, unless something else has it by now or another page is being opened */
+/** It's closed */
 function goes(over: HTMLElement) {
   const was = from.get(over); from.delete(over);
-  if (!was || was.at !== location.hash || (document.activeElement && document.activeElement !== document.body)) return;
+  if (was && !over.matches("[data-dialog]")) giveBack(was);          // ui/Dialog.svelte does it itself
+}
+/** The focus goes back to what had it, unless something else has it by now or another page is being opened */
+export function giveBack(was: Was) {
+  if (was.at !== location.hash || (document.activeElement && document.activeElement !== document.body)) return;
   if (was.el instanceof HTMLElement) (was.el.isConnected ? was.el : twin(was.el))?.focus({ preventScroll: true });
 }
 

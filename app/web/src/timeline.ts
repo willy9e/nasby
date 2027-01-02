@@ -10,7 +10,7 @@ import { immichShot, nasShot, takenAt, thumbOf, veiled, type Shot } from "./shot
 import { openViewer, slideshow, type Viewing } from "./viewer";
 import { shareDialog } from "./security";
 import { fileMenu, fileRows, popMenu, type Own } from "./filemenu";
-import { selBar, type BarMore } from "./items";
+import { noBar, selBar, type Bar } from "./items";
 import { keep } from "./offline";
 import { squidWait } from "./squid";
 import { canMark, counted, markable, setMarks, type MarkField, type MarkPage } from "./marks";
@@ -79,7 +79,7 @@ export async function showTimeline(o: TimelineOpts) {
       current = -1; heading(); pickBar();
       return;
     }
-    $maybe(".bulkbar")?.remove();
+    noBar();
     // No funnel when there's nothing to filter by, unless a filter is on
     const funnel = filterable && (filtering(fl) || canFilter(choices)), lit = filtering(fl) ? " lit" : "";
     bar.innerHTML = `${o.archive ? button('data-tl="leave"', "back", "Back to Photos") : ""}<h2 class="grow-phone"></h2>${results ? button('data-tl="clear"', "x", "Clear the search") : ""}${o.archive ? "" : `<div class="segl wide">${filters("")}</div>`}<span class="grow wide"></span>
@@ -95,22 +95,18 @@ export async function showTimeline(o: TimelineOpts) {
   function pickBar() {
     const n = S.sel.size, p = selectedPaths(), picked = chosen(), may = (right: "share" | "organize" | "delete") => can(right, ...p);
     const faved = n > 0 && picked.every(s => s.favorite), away = n > 0 ? picked.every(s => s.archived) : o.archive;
-    const edits: BarMore[] = !!S.cfg.photo_details && (n ? p.every(editable) : can("organize"))
-      ? [['data-sel="date"', "cal", "Date and time…"], ['data-sel="place"', "map", "Place…"], ['data-sel="rating"', "star", "Rating…"]] : [];
-    const more: BarMore[] = [
-      ...(marking ? [['data-sel="fav"', "heart", faved ? "Not a favorite" : "Favorite"] as BarMore] : []),
-      ['data-sel="download"', "download", "Download"],
-      ...(marking ? [['data-sel="arch"', away ? "unarchive" : "archive", away ? "Put back in Photos" : "Archive"] as BarMore] : []),
-      ...edits,
-    ];
+    const edits: Bar["more"] = !!S.cfg.photo_details && (n ? p.every(editable) : can("organize"))
+      ? [{ icon: "cal", label: "Date and time…", press: () => editChosen(dateBox) }, { icon: "map", label: "Place…", press: () => editChosen(placeBox) }, { icon: "star", label: "Rating…", press: () => editChosen(ratingBox) }] : [];
     selBar({
-      n, more, done: 'data-sel="done"', album: 'data-act="albumAddSel"', offline: 'data-sel="offline"',
-      move: may("organize") ? 'data-act="fsMoveSel"' : null, share: may("share") ? 'data-sel="share"' : null, trash: may("delete") ? 'data-act="fsTrashSel"' : null,
-      run: {
-        done: () => setPicking(false), share, download: () => download(chosen()), fav: () => markChosen("favorite"), arch: () => markChosen("archived"),
-        date: () => editChosen(dateBox), place: () => editChosen(placeBox), rating: () => editChosen(ratingBox),
-        offline: () => guard(() => keep(chosen().map(s => ({ id: Number(s.id), name: s.name, kind: s.video ? "video" : "image" })))),
-      },
+      n, done: { press: () => setPicking(false) }, album: { act: "albumAddSel" },
+      offline: { press: () => guard(() => keep(chosen().map(s => ({ id: Number(s.id), name: s.name, kind: s.video ? "video" : "image" })))) },
+      move: may("organize") ? { act: "fsMoveSel" } : null, share: may("share") ? { press: share } : null, trash: may("delete") ? { act: "fsTrashSel" } : null,
+      more: [
+        ...(marking ? [{ icon: "heart", label: faved ? "Not a favorite" : "Favorite", press: () => markChosen("favorite") }] : []),
+        { icon: "download", label: "Download", press: () => download(chosen()) },
+        ...(marking ? [{ icon: away ? "unarchive" : "archive", label: away ? "Put back in Photos" : "Archive", press: () => markChosen("archived") }] : []),
+        ...edits,
+      ],
     });
   }
 
@@ -121,7 +117,7 @@ export async function showTimeline(o: TimelineOpts) {
     if (s.home === "immich") {
       const url = s.photo?.url || (S.cfg.immich_url ? `${S.cfg.immich_url}/photos/${s.id}` : "");
       const own: Own = { immich: () => { window.open(url, "_blank", "noopener"); } };
-      popMenu(fileRows(fileMenu({ path: null, kind: null }, { immich: !!url }), { id: 0, name: s.name, path: null }, own), `More for ${s.name}`, at, tile, own);
+      popMenu(fileRows(fileMenu({ path: null, kind: null }, { immich: !!url }), { id: 0, name: s.name, path: null }, own), `More for ${s.name}`, at, tile);
       return;
     }
     const marks = markable(s), groups = fileMenu({ path: s.path, kind: s.video ? "video" : "image" }, {
@@ -133,7 +129,7 @@ export async function showTimeline(o: TimelineOpts) {
       download: () => download([s]), offline: () => guard(() => keep([{ id, name: s.name, kind: s.video ? "video" : "image" }])),
       fav: () => markChosen("favorite", [s]), archive: () => markChosen("archived", [s]), share: () => linkTo(s),
     };
-    popMenu(fileRows(groups, { id, name: s.name, path: s.path, sensitive: s.sensitive }, own), `More for ${s.name}`, at, tile, own);
+    popMenu(fileRows(groups, { id, name: s.name, path: s.path, sensitive: s.sensitive }, own), `More for ${s.name}`, at, tile);
   }
 
   /** The month under the line above, with its count */
@@ -743,7 +739,7 @@ export async function showTimeline(o: TimelineOpts) {
   addEventListener("resize", () => { if (innerHeight !== seenH && blocks.length) { seenH = innerHeight; draw(); drawRail(); pump(); } }, on);
 
   const me = now = { dispose() {
-    dead = true; panel?.shut(); stop.abort(); if (picking) $maybe(".bulkbar")?.remove(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
+    dead = true; panel?.shut(); stop.abort(); if (picking) noBar(); sizes.disconnect(); clearTimeout(restT); clearTimeout(idleT); clearTimeout(holdT);
     if (S.photosTrashed === trashed) { delete S.photosTrashed; delete S.photosMoved; }
     if (now === me) now = null;
   } };

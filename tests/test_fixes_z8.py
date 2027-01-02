@@ -255,7 +255,7 @@ def test_back_goes_back_with_something_typed_in_a_search_box():
     events = _read(WEB, "events.ts")
     guard = _part(events, 'let typedAt = "";', "}, true);\n\n")
     _in_turn(guard, 'document.addEventListener("input", () => { typedAt = location.hash; }, true);', 'document.addEventListener("change", e => {',
-             '(el.type === "search" || el.dataset.act === "fin") && typedAt !== location.hash', "e.stopImmediatePropagation();")
+             '(el.type === "search" || el.closest(".facets")) && typedAt !== location.hash', "e.stopImmediatePropagation();")
     # heard before anything else hears of it: as the first of the change listeners, and on the way down
     assert events.index(guard) < events.index('  if (act === "rvSrc")') and events.count('document.addEventListener("change"') == 2
     # every box that leads to another address when it's left is one of those

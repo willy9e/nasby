@@ -29,6 +29,26 @@ The Trash is the example: `app/web/src/pages/Trash.svelte`, `trash.ts`, `tests/t
 - `OldHtml.svelte` isn't there yet, as nothing needed it. The first page that shows a string of old code makes it: `{@html html}` and nothing else, each use in the ledger.
 - Everything in `app.css` stays. Same classes, ids and nesting. `data-act` only for an action that still lives in old code, never with a handler on the same element.
 
+## A page with a file list
+- **Loading**: `setLayout(pref("x.layout"))`, then `if (here()) setResults(files)` with `here = onPage("x")`. `setResults` lists a file once and fills `S.byId`, which
+  the file menu, the details and the offline copy read. What changes later comes through `patchItem(id, {...})`, never through the component.
+- **The list**: `{#key whichList}<ItemList items={now("results")} route="browse" />{/key}` in `<div id="results">`. `route` decides the look and what a row says. The key is
+  the folder or the search: another one begins at its top, and new data of the same one leaves the list as long as it has grown. `ListOrGrid` is the control over it.
+- **Another kind of row**: `<GrowingList {items}>{#snippet row(x)}...{/snippet}</GrowingList>`, for anything with a number as its `id`. `Thumb` is the picture with its badge;
+  `FilePicture` also plays. Chips, dates and lines come from `chipsOf`, `dueOf`, `factsOf` in `items.ts`: words there, markup in the part.
+- **Ticking**: `setSelecting`, `setSel(ids)`, `pickItem(id)`. Never `S.sel.add(...)`: nothing is told of it, and `test_svelte_rules.py` counts them. Opening a page unticks all.
+  After a tick call `updateBulk()`, or for other buttons `selBar({...})`, a line being `{ act, data }` (an old action by name) or `{ press }`. `noBar()` takes it away.
+  A page's own Select is a row of `PageHead` with `actions.selecting` from `items.ts`. Long work goes in `atWork("Moving...", run)`: a line says so and the bar is away.
+- **A row's menu** is `data-act="fileMenu" data-id`, and works once the file is in `S.byId`. A menu of your own: `popMenu(fileRows(fileMenu(f, here), f, own), label, at, button)`.
+- **A box over the page**: a component around `<Dialog {title} {close}>`, opened by `openDialog(Box, { ids })` from `dialog.ts`. Focus, Tab, Escape, a press beside it, Back and sign-out
+  are seen to. What's typed first gets its `focus()` in the box's own `onMount`. Put no `autofocus` and no Escape of your own in it.
+- **While pages of both kinds are there**: `rerenderItems`, `patchItem`, `pickItem` write into `#results` only where `isComponent()` says no. An old module that writes into a row asks the same.
+  `thumbHTML`, `itemsHTML`, `growingHTML`, `layoutButtons` and `fileRowsHTML` go with the last page that calls them, and their test in `test_file_list_parts.py` too.
+- **Files and `data`**: in `load` the page is told of `setResults` a moment before it gets its new `data`, so `now("results")` alone draws the next folder's files twice. Browse keeps
+  the files in its `data` and takes `S.results` only while they're the same list's (`filesOf` in `browse.ts`), with `{#key d}`: another order begins at its top too.
+- **Tests**: `tests/browser/test_file_lists.py` tries all of this on Browse. Parts that no page uses yet can be tried with `trial.py`.
+- **Traps**: a handler and `data-act` on one element count twice, so a row has none of its own. The mark at a list's end carries `data-w`, or `items.ts` watches it too.
+
 ## Tests
 - Find the old ones: `grep` the ledger (`tests/web_ledger.json`) for your file. Each keeps guarding the same thing in one of three ways:
   words and who sees what → `render(component, props, me)`; clicks, focus, timers, late answers → `tests/browser`; a sweep over all files → see that it still finds something.

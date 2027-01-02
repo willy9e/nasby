@@ -1,6 +1,7 @@
 import type { Due } from "./api-types";
 import { $, ls } from "./dom";
 import type { PrefValues } from "./prefs-types";
+import type { Bar } from "./items";
 import { changed } from "./shared.svelte";
 import type { Addons, FilesOffsite, ImportState, Storage } from "./api-types";
 import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow } from "./types";
@@ -59,6 +60,12 @@ export interface State {
   folders: string[] | null;
   byId: Map<number, Item>;
   current?: Item;
+  /** The file whose details are open: its row in a list is marked */
+  openItem: number | null;
+  /** The bar for what's ticked, while there is one (items.ts) */
+  bar: Bar | null;
+  /** How many things are being done to the ticked files right now (atWork in items.ts) */
+  atWork: number;
   cleanup?: (() => void) | null;
   /** While Photos is open: it takes its own trashed and moved files off the page, without drawing the page again */
   photosTrashed?: (ids: number[], r: import("./types").FsResult) => unknown;
@@ -118,7 +125,7 @@ export interface State {
 }
 
 export const S: State = {
-  cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list",
+  cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list", openItem: null, bar: null, atWork: 0,
   saved: [], pending: 0, folders: null, byId: new Map(), photoList: [],
   chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [],
   rulesList: [], dupes: {}, rules: {},
@@ -130,6 +137,20 @@ export const S: State = {
 export const setCfg = (cfg: Config) => { S.cfg = cfg; changed("cfg"); };
 export const setMe = (me: Config["me"]) => { S.cfg.me = me; changed("cfg"); };
 export const setOptions = (ui: Config["ui"], locked: Config["ui_locked"]) => { S.cfg.ui = ui; S.cfg.ui_locked = locked; changed("cfg"); };
+
+/** What a list of files shows, and the bar for what's ticked in it: parts (ui/ItemList.svelte) follow these, so they too are written through here.
+ *  A file is listed once, also when the NAS sends it on two pages of results, and what's listed is found by its number in S.byId */
+export const setResults = (list: Item[]) => {
+  const once = new Map(list.map(it => [it.id, it]));
+  for (const [id, it] of once) S.byId.set(id, it);
+  S.results = [...once.values()]; changed("results");
+};
+export const setLayout = (layout: string) => { S.layout = layout; changed("layout"); };
+export const setSel = (ids: Iterable<number>) => { S.sel = new Set(ids); changed("sel"); };
+export const setSelecting = (on: boolean) => { S.selecting = on; changed("selecting"); };
+export const setOpenItem = (id: number | null) => { S.openItem = id; changed("openItem"); };
+export const setBar = (bar: Bar | null) => { S.bar = bar; changed("bar"); };
+export const setAtWork = (n: number) => { S.atWork = n; changed("atWork"); };
 
 export const view = () => $("#view");
 

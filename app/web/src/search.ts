@@ -1,11 +1,12 @@
+// Search: what its page (pages/Search.svelte) asks of the NAS and says of a search, and the box in the top line with its suggestions, which is
+// there on every page and stays old code until the frame moves
 import type { Actions, FacetRow, Facets, Params, PersonPage, PhotoSearch, PictureHits, SearchResult, Suggestions } from "./types";
-import { $, $maybe, KIND_LABEL, SORT_LABEL, api, errText, esc, guard, icon, ls, qs, typeName, pageRow } from "./dom";
-import { optsButton, pref } from "./prefs";
-import { itemsHTML, layoutButtons, thumbHTML } from "./items";
+import { $, KIND_LABEL, api, errText, esc, guard, icon, ls, qs, typeName } from "./dom";
+import { pref } from "./prefs";
+import { thumbHTML } from "./items";
 import { nasTile, photoTile } from "./photos";
-import { canAll, go, limited, setParams } from "./router";
-import { S, onPage, view } from "./state";
-import { squidWait } from "./squid";
+import { go, limited, setParams } from "./router";
+import { S, onPage, setLayout, setResults } from "./state";
 
 export const FILTER_KEYS = ["person", "kind", "doc_type", "correspondent", "category", "tag", "folder", "ext", "date_from", "date_to", "size_min", "size_max"];
 /** A size as it goes to the NAS, which reads megabytes with a point: a phone's number keys have a comma where its language
@@ -16,7 +17,7 @@ export const megabytes = (typed: string) => /^[+-]?\d*,\d+$/.test(typed) && !/^[
 export const CSV_KEYS = ["person", "kind", "category", "tag", "doc_type", "correspondent"];
 /** The values of one of those, which go with commas between them. A sender or tag can have a comma of its own
  *  ("Acme, Inc."): one with a space after it, or nothing, is part of the name, and only a bare comma parts two, as the NAS reads them */
-const csvValues = (v: string | undefined) => (v || "").split(/,(?![ ,]|$)/).filter(x => /[^\s,]/.test(x));
+export const csvValues = (v: string | undefined) => (v || "").split(/,(?![ ,]|$)/).filter(x => /[^\s,]/.test(x));
 
 /** The search's own parameters plus this account's defaults (Search's options) */
 function withDefaults(p: Params): Params {
@@ -36,41 +37,26 @@ function withDefaults(p: Params): Params {
 export const usualSort = (p: Params) => withDefaults({ ...p, sort: "" }).sort || (p.q ? "relevance" : "newest");
 export const usualMode = (p: Params) => withDefaults({ ...p, mode: "" }).mode || "hybrid";
 
-export async function viewSearch(params: Params) {
-  S.params = params; S.results = []; S.offset = 0;
-  S.layout = pref("search.layout");
-  if (params.q) rememberSearch(params.q);
-  $<HTMLInputElement>("#q").value = params.q || "";
-  view().innerHTML = `<div class="split">
-    <div class="facets" id="facets"><div class="muted small">Loading filters…</div></div>
-    <div class="grow">
-      <div class="toolbar shead"><strong id="total" class="muted"></strong>
-        ${params.q ? `<select data-act="mode" aria-label="Search mode">
-          ${[["hybrid", "Smart + keyword"], ["keyword", "Keyword"], ["semantic", "Smart only"]].map(([v, l]) => `<option value="${v}" ${(params.mode || usualMode(params)) === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
-        <select data-act="sort" aria-label="Sort">${Object.entries(SORT_LABEL).filter(([k]) => params.q || k !== "relevance").map(([k, l]) => `<option value="${k}" ${(params.sort || usualSort(params)) === k ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <span class="right row">${layoutButtons()}${moreMenu()}</span>
-      </div>
-      <div class="chips active-filters" id="activef" style="margin-bottom:10px"></div>
-      <div id="note"></div><div id="photostrip"></div><div id="picstrip"></div>
-      ${!params.q ? recentHTML() : ""}
-      <div id="results" class="${pref("search.snippets") ? "" : "nosnip"}">${squidWait()}</div>
-      <div class="more" id="more"></div>
-    </div></div>`;
-  renderActiveFilters();
-  if (params.person) nameThem(csvValues(params.person));
-  loadFacets();
-  // Immich's photos are everybody's: an account that's kept to some folders gets none of them
-  if (params.q && S.cfg.immich && !limited()) loadPhotoStrip(params.q);
-  if (params.q && S.cfg.pictures && !params.kind) loadPictureStrip(params.q);
-  // Refused (a size or a date the NAS can't read): it says why where the results would be, until it's put right
-  const box = $("#results");
-  await loadResults(true).catch((e: unknown) => { box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; });
+/** What the page is drawn from: the search as its address has it, and the NAS's answers as they come. The page is there at once, so none of them is
+ *  waited for, and one that comes after the page was left writes nothing */
+export async function loadSearch(params: Params) {
+  S.params = params; setResults([]); S.offset = 0;
+  setLayout(pref("search.layout"));
+  const q = params.q;
+  if (q) rememberSearch(q);
+  $<HTMLInputElement>("#q").value = q || "";
+  return {
+    params, recent: q ? [] : recentSearches(),
+    named: params.person ? nameThem(csvValues(params.person)) : null,
+    filters: loadFacets(),
+    // Immich's photos are everybody's: an account that's kept to some folders gets none of them
+    photos: q && S.cfg.immich && !limited() ? loadPhotoStrip(q) : null,
+    pictures: q && S.cfg.pictures && !params.kind ? loadPictureStrip(q) : null,
+    // Refused (a size or a date the NAS can't read): it says why where the results would be, until it's put right
+    results: loadResults().then(result => ({ result }), (e: unknown) => ({ failed: errText(e) })),
+  };
 }
-
-/** What a search can do beyond the buttons beside it, and the page's options */
-function moreMenu() {
-  return optsButton("search", `${pageRow("selecting", "check", "Select")}${canAll("organize") ? pageRow("saveSearch", "star", "Save") : ""}${pageRow("saveSmart", "album", "Smart album", ' title="Save as a smart album: an album that keeps itself up to date"')}`);
-}
+export type SearchData = Awaited<ReturnType<typeof loadSearch>>;
 
 // ---------------------------------------------------------------- recent searches (this browser)
 const RECENT = "recentSearches";
@@ -79,7 +65,7 @@ function rememberSearch(q: string) {
   if (!pref("search.history")) return;
   ls(RECENT, JSON.stringify([q, ...recentSearches().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 10)));
 }
-const recentHTML = () => { const r = recentSearches(); return r.length ? `<div class="chips recent" style="margin-bottom:10px"><span class="small muted">Recent:</span>${r.map(q => `<a class="chip" href="#/search?q=${encodeURIComponent(q)}">${esc(q)}</a>`).join("")}<button class="sm ghost" data-act="clearRecent">Clear</button></div>` : ""; };
+export const forgetSearches = () => ls(RECENT, "[]");
 
 // ---------------------------------------------------------------- suggestions while typing
 let sugT: ReturnType<typeof setTimeout> | undefined, sugSeq = 0, sugIdx = -1;
@@ -128,16 +114,17 @@ qEl().addEventListener("keydown", e => {
 });
 document.addEventListener("click", e => { const t = e.target as HTMLElement; if (!t.closest("#qform")) closeSuggest(); else if (t.closest("a.sug")) setTimeout(closeSuggest, 0); });
 
+// ---------------------------------------------------------------- the page: what's asked for and what it says
 /** Whose photos a search keeps to ("Search within", on a person's page), by the numbers the address has. Asked for with
  *  each search: somebody may have been given a name, or another one, since */
 const whose = new Map<string, string>();
 async function nameThem(ids: string[]) {
   await Promise.all(ids.map(async id => { const d = await api<PersonPage>(`/api/people/${encodeURIComponent(id)}?limit=1`).catch(() => null); if (d) whose.set(id, d.person.name ?? ""); }));
-  if ($maybe("#activef")) renderActiveFilters();
 }
 
-export function renderActiveFilters() {
-  const p = S.params, out = [];
+/** What the search keeps to, each to be taken away by itself */
+export function filterChips(p: Params) {
+  const out: { k: string; v: string; label: string }[] = [];
   for (const k of FILTER_KEYS) {
     if (!p[k]) continue;
     const vals = CSV_KEYS.includes(k) ? csvValues(p[k]) : [p[k]];
@@ -150,26 +137,44 @@ export function renderActiveFilters() {
       if (k === "date_from") label = "From " + v; if (k === "date_to") label = "To " + v;
       if (k === "size_min") label = "≥ " + v + " MB"; if (k === "size_max") label = "≤ " + v + " MB";
       if (k === "folder") label = "In " + v; if (k === "tag") label = "#" + v; if (k === "correspondent") label = "From " + v;
-      out.push(`<span class="chip">${esc(label)}<button data-act="rmFilter" data-k="${k}" data-v="${esc(v)}" aria-label="Remove">${icon("x")}</button></span>`);
+      out.push({ k, v, label });
     }
   }
-  if (out.length > 1) out.push(`<button class="sm ghost" data-act="clearFilters">Clear all</button>`);
-  $("#activef").innerHTML = out.join("");
+  return out;
 }
 
-export async function loadResults(reset: boolean) {
-  const here = onPage("search");
-  const p = { ...withDefaults(S.params), limit: pref("search.limit"), offset: reset ? 0 : S.results.length };
-  const data = await api<SearchResult>("/api/search?" + qs(p));
-  if (!here()) return;
-  S.results = reset ? data.results : S.results.concat(data.results);
+/** The files found, listed (S.results) where the search is still the open one: the first of them, or the ones after those that are listed.
+ *  `more`: whether there are others still. Nothing where another page is open by now */
+export async function loadResults(next = false) {
+  // One that came twice is listed once (setResults), and counts all the same for where the next ones begin: S.offset, how many did
+  const here = onPage("search"), listed = next ? S.results.length : 0, twice = next ? S.offset ?? 0 : 0;
+  const data = await api<SearchResult>("/api/search?" + qs({ ...withDefaults(S.params), limit: pref("search.limit"), offset: listed + twice }));
+  if (!here()) return undefined;
+  setResults(next ? S.results.concat(data.results) : data.results);
   S.total = data.total;
-  $("#total").textContent = `${S.total.toLocaleString()} ${S.total === 1 ? "file" : "files"}`;
-  const fixNote = data.corrected ? `<div class="note">Nothing matched <b>${esc(data.original)}</b>, so these are results for <b>${esc(data.corrected)}</b>. <a href="#" data-act="exactSearch">Search for ${esc(data.original)} exactly</a></div>` : "";
-  $("#note").innerHTML = fixNote + (data.note ? `<div class="note">${esc(data.note)}</div>` : "");
-  $("#results").innerHTML = S.results.length ? itemsHTML(S.results) : `<div class="empty">No matches. Try fewer filters or different words.</div>`;
-  $("#more").innerHTML = S.results.length < S.total && data.results.length ? `<button data-act="more">Load more</button>` : "";
+  S.offset = twice + listed + data.results.length - S.results.length;
+  return { ...data, more: S.results.length + S.offset < data.total && data.results.length > 0 };
 }
+export type Found = NonNullable<Awaited<ReturnType<typeof loadResults>>>;
+
+/** A value of the filters, as it's said */
+export const facetWord = (key: string, v: string) => key === "kind" ? (KIND_LABEL[v] || v) : key === "category" && v === "__none__" ? "Uncategorized" : key === "doc_type" ? typeName(v) : v;
+
+/** The lists of the filters: what each box holds, in parts where its values stand under headings of their own */
+function facetLists(f: Facets) {
+  const box = (key: string, rows: FacetRow[], label: string) => rows.length ? [{ key, label, parts: [{ head: "", rows }] }] : [];
+  // Document types stand under their headings, and only the ones some file has
+  const types = (rows: FacetRow[]) => {
+    const groups = S.cfg.doc_type_groups ?? [], had = new Set(groups.flatMap(g => g.types)), rest = rows.filter(r => !had.has(r.v));
+    const parts = groups.map(g => ({ head: g.label, rows: rows.filter(r => g.types.includes(r.v)) })).filter(g => g.rows.length);
+    return rows.length ? [{ key: "doc_type", label: "Document type", parts: [...parts, { head: parts.length && rest.length ? "Not sorted" : "", rows: rest }] }] : [];
+  };
+  return {
+    boxes: [...box("kind", f.kind, "File type"), ...types(f.doc_type || []), ...box("correspondent", f.correspondent || [], "From"), ...box("category", f.category, "Category")],
+    tags: f.tag.length ? f.tag : [], years: f.year.slice(0, 12),
+  };
+}
+export type Filters = ReturnType<typeof facetLists>;
 
 export async function loadFacets() {
   const here = onPage("search");
@@ -179,46 +184,25 @@ export async function loadFacets() {
   // some folders: they are counted over everybody's files, and the NAS doesn't give it them
   const none: Facets = { kind: [], category: [], doc_type: [], correspondent: [], tag: [], year: [] };
   const f = limited() ? none : await api<Facets>("/api/facets?" + qs(p)).catch(() => none);
-  if (!here()) return;
-  const P = S.params, has = (k: string, v: string) => csvValues(P[k]).includes(v);
-  const values = (key: string, rows: FacetRow[]) => rows.map(r =>
-    `<div class="fv ${has(key, String(r.v)) ? "on" : ""}" data-act="facet" data-k="${key}" data-v="${esc(r.v)}">${esc(key === "kind" ? (KIND_LABEL[r.v] || r.v) : key === "category" && r.v === "__none__" ? "Uncategorized" : key === "doc_type" ? typeName(r.v) : r.v)}<span class="n">${r.n.toLocaleString()}</span></div>`).join("");
-  const list = (key: string, rows: FacetRow[], label: string) => rows.length ? `<div class="facet"><h5>${label}</h5>${values(key, rows)}</div>` : "";
-  // Document types stand under their headings, and only the ones some file has
-  const types = (rows: FacetRow[]) => {
-    const groups = S.cfg.doc_type_groups ?? [], had = new Set(groups.flatMap(g => g.types)), rest = rows.filter(r => !had.has(r.v));
-    const parts = groups.map(g => ({ label: g.label, rows: rows.filter(r => g.types.includes(r.v)) })).filter(g => g.rows.length);
-    return rows.length ? `<div class="facet"><h5>Document type</h5>${parts.map(g => `<h6>${esc(g.label)}</h6>${values("doc_type", g.rows)}`).join("")}${parts.length && rest.length ? "<h6>Not sorted</h6>" : ""}${values("doc_type", rest)}</div>` : "";
-  };
-  const years = f.year.length ? `<div class="facet"><h5>Year</h5>${f.year.slice(0, 12).map(r => {
-    const on = P.date_from === `${r.v}-01-01` && P.date_to === `${r.v}-12-31`;
-    return `<div class="fv ${on ? "on" : ""}" data-act="year" data-v="${r.v}">${r.v}<span class="n">${r.n.toLocaleString()}</span></div>`;
-  }).join("")}</div>` : "";
-  $("#facets").innerHTML = `
-    <div class="row mobile-only" style="margin-bottom:10px"><strong class="grow">Filters</strong><button class="ghost" data-act="toggleFacets" aria-label="Close the filters">${icon("x")}</button></div>
-    ${list("kind", f.kind, "File type")}${types(f.doc_type || [])}${list("correspondent", f.correspondent || [], "From")}${list("category", f.category, "Category")}
-    ${f.tag.length ? `<div class="facet"><h5>Tags</h5><div class="chips">${f.tag.map(r => `<span class="chip" style="cursor:pointer;${has("tag", r.v) ? "background:var(--fill);color:var(--accent-ink)" : ""}" data-act="facet" data-k="tag" data-v="${esc(r.v)}">${esc(r.v)} <span${has("tag", r.v) ? "" : ' class="muted"'}>${r.n}</span></span>`).join("")}</div></div>` : ""}
-    ${years}
-    <div class="facet"><h5>Date</h5><div class="two"><input type="date" data-act="fin" data-k="date_from" value="${esc(P.date_from || "")}" aria-label="From"><input type="date" data-act="fin" data-k="date_to" value="${esc(P.date_to || "")}" aria-label="To"></div></div>
-    <div class="facet"><h5>Size (MB)</h5><div class="two"><input inputmode="decimal" placeholder="min" data-act="fin" data-k="size_min" value="${esc(P.size_min || "")}" aria-label="Size in MB, at least"><input inputmode="decimal" placeholder="max" data-act="fin" data-k="size_max" value="${esc(P.size_max || "")}" aria-label="Size in MB, at most"></div></div>
-    <div class="facet"><h5>Folder</h5><input list="folderlist" placeholder="e.g. Documents/Taxes" data-act="fin" data-k="folder" value="${esc(P.folder || "")}" style="width:100%" aria-label="Folder"></div>`;
+  if (!here()) return undefined;
   ensureFolderList();
+  return facetLists(f);
 }
 
+/** Immich's photos that the words find, as their tiles (photos.ts) */
 export async function loadPhotoStrip(q: string) {
   const here = onPage("search"), r = await api<PhotoSearch>("/api/photos?q=" + encodeURIComponent(q)).catch(() => null);
-  if (!here()) return;
-  if (!r || !r.results || !r.results.length) return;
-  $("#photostrip").innerHTML = `<h3>Photos in Immich</h3><div class="pgrid" style="margin-bottom:14px">${r.results.slice(0, 12).map(photoTile).join("")}</div><h3>Files</h3>`;
+  if (!here()) return undefined;
+  if (!r || !r.results || !r.results.length) return undefined;
   S.photoList = r.results;
+  return r.results.slice(0, 12).map(photoTile).join("");
 }
 
-/** Photos on the NAS that look like the words (pictures.py), above the files */
+/** Photos on the NAS that look like the words (pictures.py), shown above the files */
 export async function loadPictureStrip(q: string) {
-  const here = onPage("search"), r = await api<PictureHits>(`/api/pictures/search?limit=12&q=${encodeURIComponent(q)}`).catch(() => null), box = $("#picstrip");
-  if (!here()) return;
-  if (!r?.items.length || !box) return;
-  box.innerHTML = `<a class="hhead" href="#/photos?q=${encodeURIComponent(q)}"><h3>Photos that look like this</h3>${icon("arrow")}</a><div class="pgrid" style="margin-bottom:14px">${r.items.map(nasTile).join("")}</div>`;
+  const here = onPage("search"), r = await api<PictureHits>(`/api/pictures/search?limit=12&q=${encodeURIComponent(q)}`).catch(() => null);
+  if (!here()) return undefined;
+  return r?.items.length ? r.items.map(nasTile).join("") : undefined;
 }
 
 export async function ensureFolderList() {
@@ -229,17 +213,29 @@ export async function ensureFolderList() {
   }
 }
 
+// ---------------------------------------------------------------- what's chosen on the page: each is kept in the address
 export function toggleCsv(key: string, v: string) {
   const set = new Set(csvValues(S.params[key]));
   set.has(v) ? set.delete(v) : set.add(v);
   setParams({ [key]: [...set].join(",") });
 }
+export const removeFilter = (k: string, v: string) => { if (CSV_KEYS.includes(k)) toggleCsv(k, v); else setParams({ [k]: "" }); };
+export const clearFilters = () => go("search", S.params.q ? { q: S.params.q } : {});
+export const yearChosen = (p: Params, y: number) => p.date_from === `${y}-01-01` && p.date_to === `${y}-12-31`;
+export const chooseYear = (y: number) => setParams(yearChosen(S.params, y) ? { date_from: "", date_to: "" } : { date_from: `${y}-01-01`, date_to: `${y}-12-31` });
+/** A choice is kept in the address unless it is what this account's Search options give anyway */
+export const chooseSort = (v: string) => setParams({ sort: v === usualSort(S.params) ? "" : v });
+export const chooseMode = (v: string) => setParams({ mode: v === usualMode(S.params) ? "" : v });
+/** A box of the filters: a date, a size or a folder */
+export const setFilter = (k: string, typed: string) => setParams({ [k]: k.startsWith("size_") ? megabytes(typed.trim()) : typed.trim() });
 
-export function closeFacets() { $("#facets")?.classList.remove("open"); $(".drawer-bg")?.remove(); }
+/** The filters' drawer (a narrow window), as the page that draws it holds it. Its button is in the bar at the top, and the router and Escape close it */
+let drawer: { toggle(): void; close(): void } | null = null;
+export function holdDrawer(d: NonNullable<typeof drawer>) { drawer = d; return () => { if (drawer === d) drawer = null; }; }
+export function closeFacets() { drawer?.close(); }
 
-// What this page's buttons and links do (see events.ts)
+// What the buttons outside the page do (see events.ts): the menu's saved searches, the filter button at the top, and "Find it on this NAS" in Settings
 export const actions = {
-  clearRecent: el => { ls(RECENT, "[]"); el.closest(".recent")?.remove(); },
   detect: el => guard(async () => {
     const msg = $("#detectMsg"); msg.textContent = "Looking…";
     const f = await api<Record<string, { url: string; port: number }>>("/api/setup/detect", { method: "POST" }).catch((e: unknown) => { msg.textContent = ""; throw e; }); const hit = f[el.dataset.svc ?? ""];
@@ -250,16 +246,6 @@ export const actions = {
     const pub = $<HTMLInputElement>(`[data-k="${pre}_public_url"]`); if (!pub.value) pub.value = `${location.protocol}//${location.hostname}:${hit.port}`;
     msg.textContent = `Found on port ${hit.port}.`;
   }),
-  more: () => guard(() => loadResults(false)),
-  exactSearch: (el, e) => { e?.preventDefault?.(); setParams({ exact: "1" }); },
-  facet: el => toggleCsv(el.dataset.k ?? "", el.dataset.v ?? ""),
-  year: el => { const y = el.dataset.v; const on = S.params.date_from === `${y}-01-01` && S.params.date_to === `${y}-12-31`; setParams(on ? { date_from: "", date_to: "" } : { date_from: `${y}-01-01`, date_to: `${y}-12-31` }); },
-  rmFilter: el => { const k = el.dataset.k ?? ""; if (CSV_KEYS.includes(k)) toggleCsv(k, el.dataset.v ?? ""); else setParams({ [k]: "" }); },
-  clearFilters: () => go("search", S.params.q ? { q: S.params.q } : {}),
-  toggleFacets: () => {
-    const f = $("#facets"); if (!f) return;
-    if (f.classList.contains("open")) return closeFacets();
-    f.classList.add("open"); const bg = document.createElement("div"); bg.className = "drawer-bg"; bg.onclick = closeFacets; document.body.appendChild(bg);
-  },
+  toggleFacets: () => drawer?.toggle(),
   runSaved: el => { const s = S.saved.find(x => x.id === Number(el.dataset.id)); if (s) go("search", s.params); $(".modal-bg")?.remove(); },
 } satisfies Actions;

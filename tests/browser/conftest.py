@@ -355,10 +355,10 @@ ROUTES = _routes()
 @pytest.fixture
 def sign_in(nas, browser):
     """sign_in("editor") gives a Tab of that account, one of PEOPLE, on Home (or `at`), in a browser of its own. What goes wrong on it
-    fails the test at the end, unless the test has looked at tab.wrong and emptied it."""
+    fails the test at the end, unless the test has looked at tab.wrong and emptied it. `app`: another app.js than the built one (trial.py)."""
     made = []
 
-    def sign(who, at="home", workers="block", **how):
+    def sign(who, at="home", workers="block", app=None, **how):
         ctx = browser.new_context(**{"base_url": only_here(nas.base), "service_workers": workers, "viewport": {"width": 1440, "height": 900},
                                      "locale": "en-US", "timezone_id": "America/New_York", **how})
         name, _, value = nas.cookies[who].partition("=")
@@ -366,6 +366,8 @@ def sign_in(nas, browser):
         tab = Tab(ctx.new_page(), nas.base)
         made.append((who, ctx, tab))
         ctx.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(content_type="image/png", body=TILE))       # the map's ground
+        if app:
+            ctx.route(re.compile(r"/static/app\.js(\?|$)"), lambda r: r.fulfill(content_type="text/javascript", body=app))
         tab.start(at)
         return tab
     yield sign

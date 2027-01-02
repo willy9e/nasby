@@ -180,11 +180,12 @@ def test_nothing_is_asked_for_that_an_account_kept_to_folders_cant_have():
     kept = {p: rights.need_for("GET", p).limited for p in ("/api/facets", "/api/photos", "/api/saved", "/api/stats", "/api/search", "/api/suggest", "/api/folders")}
     assert [p for p, may in kept.items() if not may] == ["/api/facets", "/api/photos", "/api/saved", "/api/stats"]
     search, main = _src("search.ts"), _src("main.ts")
-    assert search.count('"/api/photos?q="') == 1 == search.count("loadPhotoStrip(params.q)") and "if (params.q && S.cfg.immich && !limited()) loadPhotoStrip(params.q);" in search
+    assert search.count('"/api/photos?q="') == 1 == search.count("loadPhotoStrip(q)") and "photos: q && S.cfg.immich && !limited() ? loadPhotoStrip(q) : null," in search
+    assert "const q = params.q;" in _part(search, "export async function loadSearch(", "\n}\n")
     facets = _part(search, "export async function loadFacets() {", "\n}\n")
     assert 'const f = limited() ? none : await api<Facets>("/api/facets?" + qs(p)).catch(() => none);' in facets and search.count('"/api/facets?"') == 1
-    boxes = facets[facets.index('$("#facets").innerHTML = '):]
-    assert all(f'data-k="{k}"' in boxes for k in ("date_from", "date_to", "size_min", "size_max", "folder")) and "ensureFolderList();" in boxes
+    boxes = _src("pages/Search.svelte")          # drawn whatever lists there are, so also with none
+    assert all(f'data-k="{k}"' in boxes for k in ("date_from", "date_to", "size_min", "size_max", "folder")) and "ensureFolderList();" in facets
     assert 'S.saved = limited() ? [] : await api<SavedSearch[]>("/api/saved")' in main and main.count('("/api/saved")') == 1
     pending = _part(main, "export async function refreshPending() {", "\n")
     assert pending.index("if (limited()) return;") < pending.index('"/api/stats"') and main.count('"/api/stats"') == 1
@@ -246,13 +247,19 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     assert came.index("if (over.contains(document.activeElement)) return;") < came.index("box.tabIndex = -1; box.focus({ preventScroll: true });")
     # what had it is known from the moment it went in, whoever put it there
     into = _part(boxes, 'document.addEventListener("focusin", e => {', "\n});")
-    assert "if (!over || from.has(over)) return;" in into and ": e.relatedTarget, at: location.hash }" in into
+    assert "if (!over || from.has(over)) return;" in into and "from.set(over, whence(e.relatedTarget));" in into
+    whence = _part(boxes, "export function whence(", "\n}\n")
+    assert ": el, at: location.hash }" in whence
     # what was pressed in Browse's or Search's More is hidden once that has closed: back to More itself
-    assert 'e.relatedTarget.closest(".bmore")' in into and 'more ? more.querySelector("summary")' in into
-    assert 'e.relatedTarget.closest(".popmenu")' in into and "(menu && from.get(menu)) ||" in into       # its entry's gone with it: back to the menu's own button
+    assert 'el.closest(".bmore")' in whence and 'more ? more.querySelector("summary")' in whence
+    assert 'el.closest(".popmenu")' in whence and "(menu && from.get(menu)) ||" in whence       # its entry's gone with it: back to the menu's own button
     # a box that opened from a folder's menu came before the menu went: the menu has to give the focus back first, or nobody knows where it was
     assert boxes.index("x.matches(OVER) && !x.isConnected) goes(x);") < boxes.index("for (const x of m.addedNodes) {") < boxes.index("if (x.matches(OVER)) comes(x);")
-    gone = _part(boxes, "function goes(over: HTMLElement) {", "\n}\n")
+    gone = _part(boxes, "export function giveBack(was: Was) {", "\n}\n")
+    # a box that a component draws does both by itself (tests/browser/test_rename_box.py): here it isn't done once more
+    assert 'if (was && !over.matches("[data-dialog]")) giveBack(was);' in _part(boxes, "function goes(over: HTMLElement) {", "\n}\n")
+    dialog = _src("ui/Dialog.svelte")
+    assert "const was = whence(document.activeElement);" in dialog and "return () => giveBack(was);" in dialog and dialog.count("data-dialog onclick") == 1
     assert "was.at !== location.hash || (document.activeElement && document.activeElement !== document.body)" in gone
     # the page behind an options box is drawn again with every change: its button is another one by the time the box closes
     assert "(was.el.isConnected ? was.el : twin(was.el))?.focus({ preventScroll: true });" in gone
@@ -293,7 +300,7 @@ def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
     assert 'c.setAttribute("aria-labelledby", label.id);' in named
     assert "if (x.firstElementChild) nameFields(x);" in boxes                    # whatever is drawn, also a part that's drawn again by itself
     # the ones that stand on their own
-    review, search = _src("review.ts"), _src("search.ts")
+    review, search = _src("review.ts"), _src("pages/Search.svelte")
     with open(os.path.join(ROOT, "app", "nasby", "static", "index.html"), encoding="utf-8") as f:
         page = f.read()
     assert '<input id="q" type="search" aria-label="Search everything" ' in page
@@ -301,8 +308,8 @@ def test_a_box_one_types_in_has_a_name_and_the_window_the_pages():
     assert '<input type="checkbox" class="ck rvck" value="${s.id}" aria-label="Select ${esc(' in review
     assert re.search(r'<input class="grow rvto" aria-label="Where it goes" ', review)
     for at, name in (("size_min", "Size in MB, at least"), ("size_max", "Size in MB, at most"), ("folder", "Folder")):
-        assert re.search(rf'data-act="fin" data-k="{at}" [^>]*aria-label="{name}"', search), at
-    assert 'data-act="toggleFacets" aria-label="Close the filters"' in search
+        assert re.search(rf'<input [^\n]*data-k="{at}" [^\n]*aria-label="{name}"', search), at
+    assert '<button class="ghost" aria-label="Close the filters" ' in search
     assert '<select id="albPick" aria-label="Album" ' in _src("albums.ts") and '<select id="bcat" aria-label="Category" ' in _src("items.ts")
     conn = _src("connections.ts")
     assert 'export function copyBox(id: string, text: string, rotate?: string, name = "Link") {' in conn and 'aria-label="${esc(name)}"' in conn
@@ -417,13 +424,15 @@ def test_a_file_thats_kept_offline_isnt_offered_as_if_it_werent():
     fetches the file as it is on the NAS by now, and that's what it says then: as the details open, and right after it was kept."""
     off, details = _src("offline.ts"), _src("preview.ts")
     kept = _part(off, "export async function keptButton(b: HTMLElement) {", "\n}\n")
-    assert "(await list()).some(k => k.id === Number(b.dataset.id))" in kept and '$("span", b).textContent = "Update the offline copy";' in kept
+    assert 'keptWords = async (id: number) => (await list()).some(k => k.id === id) ? "Update the offline copy" : null;' in off
+    assert "const words = await keptWords(Number(b.dataset.id)); if (words)" in kept and '$("span", b).textContent = words;' in kept
     press = _part(off, "  keepOffline: el =>", "\n")
     assert press.index("await keep([{ id: Number(el.dataset.id)") < press.index("await keptButton(el);")
     # the line is the file menu's, and its words stand in a span of their own
-    assert "offline: `data-act=\"keepOffline\" ${named}`" in _src("filemenu.ts") and "<span>${label}</span></button>`" in _src("filemenu.ts")
+    assert 'offline: { act: "keepOffline", data: named, later: () => keptWords(f.id) }' in _src("filemenu.ts") and "`${icon(r.icon)}<span>${esc(r.label)}</span>`" in _src("filemenu.ts")
     assert details.index("pv.innerHTML = `<header>") < details.index("void keptButton(kept);")
-    assert 'if (offline) void keptButton(offline);' in _src("filemenu.ts")
+    # in the menu over a list it's ui/Menu.svelte that says it, when it's known (tests/browser/test_file_lists.py opens one)
+    assert "r.later?.().then(" in _src("ui/Menu.svelte") and "<span>{words[i] ?? r.label}</span>" in _src("ui/Menu.svelte")
 
 
 def test_a_date_in_a_list_isnt_broken_in_the_middle():

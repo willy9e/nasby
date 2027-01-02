@@ -245,7 +245,7 @@ def test_a_connection_test_that_cant_be_asked_for_says_so_where_its_answer_goes(
     assert "if (at) at.innerHTML = " in says and "else toast(" in says
     assert acts.count("answer(t, \"#") == 4 and ".innerHTML = t.ok" not in acts
     # and "Looking…" on the same page, which finds Immich on the NAS
-    look = _part(_src("search.ts"), "  detect: ", "\n  more: ")
+    look = _part(_src("search.ts"), "  detect: ", "\n  toggleFacets: ")
     assert '.catch((e: unknown) => { msg.textContent = ""; throw e; })' in look and "if (!msg.isConnected) return;" in look
 
 

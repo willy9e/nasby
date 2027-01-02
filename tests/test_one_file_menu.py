@@ -29,7 +29,7 @@ def test_a_files_menu_has_one_order_with_move_to_trash_last():
     # Move to Trash stands by itself, and is red
     for fn in ("fileMenu", "folderMenu"):
         assert '[["trash", "trash", "Move to Trash", may("delete")]],\n  ]);' in _part(_src("filemenu.ts"), f"export function {fn}(", "\n}\n")
-    assert 'act === "trash" ? \' class="danger"\'' in _src("filemenu.ts")
+    assert 'act === "trash" ? \' class="danger"\'' in _src("filemenu.ts") and 'danger: act === "trash"' in _src("filemenu.ts")
 
 
 def test_every_line_of_a_menu_is_asked_for():
@@ -50,12 +50,15 @@ def test_every_line_of_a_menu_is_asked_for():
 def test_every_place_builds_its_menu_from_the_one_list():
     menu = _src("filemenu.ts")
     # Browse and Search (the rows and tiles), Home's recent files, and folders
-    assert 'data-act="fileMenu"' in _src("items.ts") and _src("items.ts").count("${dots(it)}") == 3       # tiles, rows and cards
+    assert 'data-act="fileMenu"' in _src("items.ts") and _src("items.ts").count("${dots(it)}") == 2       # rows, and tiles and cards
+    for name in ("ui/ItemRow.svelte", "ui/ItemCard.svelte"):
+        assert 'data-act="fileMenu" data-id={it.id}' in _src(name), name
     assert 'data-act="fileMenu"' in _src("home.ts")
     assert "const groups = fileMenu(it, {" in _part(menu, "function listedMenu(", "\n}\n")
-    assert "folderMenu(fp, !!f.locked).length" in _src("browse.ts") and "...fileMenuActions, " in _src("events.ts")
+    assert "folderMenu(pathOf(f), !!f.locked).length" in _src("pages/Browse.svelte") and "...fileMenuActions, " in _src("events.ts")
     # a file's details, the photo viewer, and the tiles of Photos and of an album
-    assert "const groups = fileMenu(it, {" in _src("preview.ts") and "${fileRows(groups, it, own)}</div></details>" in _src("preview.ts")
+    assert "const groups = fileMenu(it, {" in _src("preview.ts") and "${fileRowsHTML(groups, it, own)}</div></details>" in _src("preview.ts")
+    assert "popMenu(fileRows(groups, it, own), " in menu and "return fileRows(groups, f, own).map(" in menu        # as text it's the same lines
     assert "const groups = fileMenu({ path, kind:" in _part(_src("viewer.ts"), "function openMenu()", "\n  }\n")
     for name, part in (("timeline.ts", "  function tileMenu("), ("albums.ts", "function tileMenu(")):
         assert "fileMenu(" in _part(_src(name), part, "\n  }\n" if name == "timeline.ts" else "\n}\n"), name
@@ -76,28 +79,29 @@ def test_right_click_and_the_keyboard():
 
 def test_one_bar_for_whats_ticked():
     items = _src("items.ts")
-    bar = _part(items, "export function selBar(", "\n}\n")
-    at = [bar.index(x) for x in ('" selected', 'button(o.move, ', "button(o.album, ", "button(o.offline, ", "button(o.share, ", "button(o.trash, ",
-                                 'aria-label="More"', "button(o.done, ") if x in bar]
-    assert len(at) == 7 and at == sorted(at)
+    bar = _src("ui/SelBar.svelte")
+    at = [bar.index(x) for x in (" selected</strong>", "button(bar.move, ", "button(bar.album, ", "button(bar.offline, ", "button(bar.share, ", "button(bar.trash, ",
+                                 'aria-label="More"', "button(bar.done, ")]
+    assert at == sorted(at)
+    assert [p for p in ("items.ts", "timeline.ts", "albums.ts") if 'class="bulkbar"' in _src(p)] == []
     assert "selBar({" in _part(items, "export function updateBulk() {", "\n}\n")
     for name in ("timeline.ts", "albums.ts"):
         assert "selBar({" in _src(name), name
     # what Browse's bar had beside them is under More
     more = _part(items, "export function updateBulk() {", "\n}\n")
     for act in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename", "pdSel", "selAll", "selClear"):
-        assert f'data-act="{act}"' in more, act
+        assert f'act: "{act}"' in more, act
     photos = _part(_src("timeline.ts"), "  function pickBar() {", "\n  }\n")
-    for act in ("fav", "download", "arch", "date", "place", "rating"):
-        assert f'data-sel="{act}"' in photos, act
+    for does in ('markChosen("favorite")', "download(chosen())", 'markChosen("archived")', "editChosen(dateBox)", "editChosen(placeBox)", "editChosen(ratingBox)"):
+        assert f"press: () => {does} }}" in photos, does
     album = _part(_src("albums.ts"), "function albumBar() {", "\n}\n")
     for act in ("albumRemove", "albumDate", "albumPlace", "albumRating"):
-        assert f'data-act="{act}"' in album, act
+        assert f'act: "{act}"' in album, act
 
 
 def test_keep_offline_doesnt_look_like_download():
-    menu, items = _src("filemenu.ts"), _src("items.ts")
-    assert '["offline", "cloud", "Keep offline",' in menu and 'button(o.offline, "cloud", ' in items
+    menu, bar = _src("filemenu.ts"), _src("ui/SelBar.svelte")
+    assert '["offline", "cloud", "Keep offline",' in menu and 'button(bar.offline, "cloud", ' in bar
     assert '["download", "download", "Download",' in menu
 
 
