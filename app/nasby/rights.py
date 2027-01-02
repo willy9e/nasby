@@ -90,6 +90,7 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/library(/(movies|shows|books|audiobooks)/(list|one)|/cover/\d+)?", tv(_ALL)),
     ("GET", r"/api/library/(epub|comic)/\d+(/.+)?", _ALL),
     ("GET", r"/api/play/(\d+(/subs/\w+)?|s/[^/]+/[^/]+)", tv(_ALL)),
+    ("GET", r"/api/play/\d+/strip(\.webp)?", _ALL),
     ("GET", r"/api/pictures/search", tv(_ALL)),
     ("GET", r"/api/places", tv(_ALL)),
     ("GET", r"/api/places/(towns|at)", _ALL),
