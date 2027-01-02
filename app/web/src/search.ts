@@ -5,7 +5,7 @@ import { $, KIND_LABEL, api, errText, esc, guard, icon, ls, qs, typeName } from 
 import { pref } from "./prefs";
 import { thumbHTML, untick } from "./items";
 import { nasTile, photoTile } from "./photos";
-import { go, limited, setParams } from "./router";
+import { go, limited, parseHash, setParams } from "./router";
 import { S, onPage, setLayout, setResults } from "./state";
 
 export const FILTER_KEYS = ["person", "kind", "doc_type", "correspondent", "category", "tag", "folder", "ext", "date_from", "date_to", "size_min", "size_max"];
@@ -234,6 +234,12 @@ export const chooseSort = (v: string) => setParams({ sort: v === usualSort(S.par
 export const chooseMode = (v: string) => setParams({ mode: v === usualMode(S.params) ? "" : v });
 /** A box of the filters: a date, a size or a folder */
 export const setFilter = (k: string, typed: string) => setParams({ [k]: k.startsWith("size_") ? megabytes(typed.trim()) : typed.trim() });
+
+/** Enter in the folder's box, which has a list of folders to pick from. WebKit (Safari) keeps that Enter for the list and reports no change, so the box
+ *  is read here, a moment later: a folder that was picked from the list is in it by then. Where a change is reported as well, the address says it already */
+export function enterFolder(box: HTMLInputElement) {
+  setTimeout(() => { if (box.value.trim() !== (parseHash().params.folder ?? "")) setFilter("folder", box.value); });
+}
 
 /** The filters' drawer (a narrow window), as the page that draws it holds it. Its button is in the bar at the top, and the router and Escape close it */
 let drawer: { toggle(): void; close(): void } | null = null;

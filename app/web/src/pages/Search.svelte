@@ -7,15 +7,15 @@
   import { pref } from "../prefs";
   import { canAll, setParams } from "../router";
   import {
-    chooseMode, chooseSort, chooseYear, clearFilters, csvValues, facetWord, filterChips, forgetSearches, holdDrawer, loadResults, pictureTile, removeFilter,
+    chooseMode, chooseSort, chooseYear, clearFilters, csvValues, enterFolder, facetWord, filterChips, forgetSearches, holdDrawer, loadResults, pictureTile, removeFilter,
     setFilter, toggleCsv, usualMode, usualSort, yearChosen, type Filters, type Found, type SearchData,
   } from "../search";
   import { now } from "../shared.svelte";
+  import type { MenuRow } from "../types";
   import Dots from "../ui/Dots.svelte";
   import Icon from "../ui/Icon.svelte";
   import ItemList from "../ui/ItemList.svelte";
   import ListOrGrid from "../ui/ListOrGrid.svelte";
-  import type { Row } from "../ui/Menu.svelte";
   import OldHtml from "../ui/OldHtml.svelte";
   import Wait from "../ui/Wait.svelte";
 
@@ -41,7 +41,7 @@
   const more = () => guard(async () => { const result = await loadResults(true); if (result) got.result = result; });
 
   // What a search can do beyond the buttons beside it; the page's options come last (ui/Menu.svelte)
-  const rows = $derived<Row[]>([
+  const rows = $derived<MenuRow[]>([
     { icon: "check", label: now("selecting") ? "Done" : "Select", act: "selecting" },
     ...(now("cfg") && canAll("organize") ? [{ icon: "star", label: "Save", act: "saveSearch" }] : []),
     { icon: "album", label: "Smart album", title: "Save as a smart album: an album that keeps itself up to date", act: "saveSmart" },
@@ -98,7 +98,7 @@
       <div class="facet"><h5>Size (MB)</h5><div class="two">
         <input inputmode="decimal" placeholder="min" data-k="size_min" value={p.size_min || ""} aria-label="Size in MB, at least" onchange={e => setFilter("size_min", e.currentTarget.value)}>
         <input inputmode="decimal" placeholder="max" data-k="size_max" value={p.size_max || ""} aria-label="Size in MB, at most" onchange={e => setFilter("size_max", e.currentTarget.value)}></div></div>
-      <div class="facet"><h5>Folder</h5><input list="folderlist" placeholder="e.g. Documents/Taxes" data-k="folder" value={p.folder || ""} style="width:100%" aria-label="Folder" onchange={e => setFilter("folder", e.currentTarget.value)}></div>
+      <div class="facet"><h5>Folder</h5><input list="folderlist" placeholder="e.g. Documents/Taxes" data-k="folder" value={p.folder || ""} style="width:100%" aria-label="Folder" onchange={e => setFilter("folder", e.currentTarget.value)} onkeydown={e => { if (e.key === "Enter" && !e.isComposing) enterFolder(e.currentTarget); }}></div>
     {/if}
   </div>
   <div class="grow">

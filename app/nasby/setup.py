@@ -26,9 +26,13 @@ def _secure(request: Request):
 
 def who(request: Request):
     """The signed-in account (accounts.OWNER or a user), or None. Needs a password set and a
-    valid, unexpired session cookie."""
+    valid, unexpired session cookie, or an Apple TV's sign-in, which then counts alone, good or not."""
     if not auth.has_password():
         return None
+    if auth.TV_COOKIE in request.cookies:
+        from . import tv
+        with db.connect() as c:
+            return tv.watcher(c, request.cookies[auth.TV_COOKIE])
     token = auth.token(request)
     if not token:
         return None
@@ -486,7 +490,7 @@ def change_password(request: Request, response: Response, body: dict = Body(...)
     with db.connect() as c:
         with c.transaction():
             _save(c, "password_hash", auth.hash_password(pw))
-            was = auth.end_all_sessions(c)
+            was = auth.end_all_sessions(c, request)
             ip, ag = activity.client(request)
             token = auth.new_session(c, ip, ag)
         _reload(c)                               # not before the database has it: it may yet refuse
@@ -525,10 +529,11 @@ def security(request: Request):
 # "others" was read as a session's id and refused as a bad one, so nobody was ever signed out.
 @router.post("/api/security/sessions/others/end")
 def end_others(request: Request):
-    from . import oidc
+    from . import oidc, tv
     with db.connect() as c:
         with c.transaction():
             oidc.end_waiting(c, everybody=True)
+            tv.end_everybody(c, request)
             gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
                              (auth._digest(auth.token(request)),)).fetchall()
         n = sum(r["live"] for r in gone)       # one that had run out wasn't signed in any more, nor on the list

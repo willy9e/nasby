@@ -2,13 +2,12 @@
 // the parts in ui/ (ItemList, ItemRow, ItemCard, Thumb, GrowingList, SelBar). Pages that still put their own together as text, and the
 // add-ons, have the same as strings here (thumbHTML, dueChip, itemsHTML...): tests/test_web_parts.py holds the two together
 import { mount, unmount } from "svelte";
-import type { Actions, Item } from "./types";
+import type { Actions, Item, MenuRow } from "./types";
 import { $, $$, $maybe, UI, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, tgtEl, toast, typeName } from "./dom";
 import { pref } from "./prefs";
 import { can, isComponent, parseHash, render } from "./router";
 import { endsWith } from "./signed-out";
 import { S, sameAddress, setAtWork, setBar, setResults, setSel, setSelecting } from "./state";
-import type { Row } from "./ui/Menu.svelte";
 import SelBar from "./ui/SelBar.svelte";
 
 export type ThumbOf = Pick<Item, "id" | "kind" | "ext"> & { sensitive?: boolean | null };
@@ -189,13 +188,13 @@ export function layoutButtons() {
 const canCombine = () => { const k = S.results.filter(r => S.sel.has(r.id)); return k.length === S.sel.size && k.every(r => r.kind === "pdf" || r.kind === "image"); };
 
 /** What a button of the bar does: an action that's pressed by its name (events.ts), or what the page does itself */
-type Press = Pick<Row, "act" | "data" | "press">;
+type Press = Pick<MenuRow, "act" | "data" | "press">;
 /** The bar for what's ticked. A button is null where this account may not do that, and is left out */
 export interface Bar {
   n: number;
   move: Press | null; album: Press | null; offline: Press | null; share: Press | null; trash: Press | null;
   /** Its More. A line needs something ticked, unless it says `always` */
-  more: (Row & { always?: boolean })[];
+  more: (MenuRow & { always?: boolean })[];
   done: Press;
 }
 

@@ -17,6 +17,9 @@ from . import accounts, activity, db, tasks
 log = logging.getLogger("nasby.compact")
 router = APIRouter()
 TABLES = ("items", "file_events")
+# The Apple TVs' (tv.py). How many rows they have and how big they are would tell an Admin that the owner's account is on a
+# TV, so they're in no list of tables and in no size of the database, for whoever asks: what's measured gets passed on
+TV_TABLES = ("tvs", "tv_codes", "tv_accounts", "tv_sessions", "tv_activity")
 WORTH = 500 * 1024 * 1024         # say so on System check from half a gigabyte of empty room that's also half the table
 SOME = 100 * 1024 * 1024          # from here the button is there, without a warning
 _half: dict[str, Any] = {}        # a run that a table being read held up: the tables still to do, and the size it began with
@@ -75,12 +78,14 @@ def look(conn) -> dict[str, Any]:
     except ValueError:
         last = None
     free = sum(x["free"] for x in tables)
-    return {"size": int(conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]), "tables": tables, "free": free,
+    return {"size": size(conn), "tables": tables, "free": free,
             "worth": free >= WORTH and free >= 0.5 * sum(x["size"] for x in tables), "running": db.get_state(conn, "compact_requested") == "1", "last": last}
 
 
-def _size(conn) -> int:
-    return int(conn.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"])
+def size(conn) -> int:
+    """The database's, without TV_TABLES."""
+    return int(conn.execute("SELECT pg_database_size(current_database()) - (SELECT coalesce(sum(pg_total_relation_size(t::regclass)), 0) "
+                            "FROM unnest(%s::text[]) AS t) AS b", (list(TV_TABLES),)).fetchone()["b"])
 
 
 def _rewrite(conn, table: str) -> bool:
@@ -107,7 +112,7 @@ def run(conn) -> None:
     """In the worker, when asked. What a backup holds up stays asked for, and the worker's next round goes on with it."""
     at, held_up = time.time(), False
     todo = _half.pop("todo", None) or list(TABLES)
-    before = _half.pop("before", None) or _size(conn)
+    before = _half.pop("before", None) or size(conn)
     try:
         while todo:
             tasks.beat()
@@ -116,7 +121,7 @@ def run(conn) -> None:
                 held_up = True
                 return
             todo = todo[1:]
-        after = _size(conn)
+        after = size(conn)
         db.set_state(conn, "compacted", json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "before": before, "after": after,
                                                     "seconds": round(time.time() - at)}))
         log.info("compacted the database: %.0f MB to %.0f MB in %.0f s", before / 1e6, after / 1e6, time.time() - at)

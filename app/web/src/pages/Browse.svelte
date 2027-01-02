@@ -10,12 +10,11 @@
   import { now } from "../shared.svelte";
   import { view } from "../state";
   import type { BrowseFolder } from "../api-types";
-  import type { LockedFile } from "../types";
+  import type { LockedFile, MenuRow } from "../types";
   import Dots from "../ui/Dots.svelte";
   import Icon from "../ui/Icon.svelte";
   import ItemList from "../ui/ItemList.svelte";
   import ListOrGrid from "../ui/ListOrGrid.svelte";
-  import type { Row } from "../ui/Menu.svelte";
 
   let { params, rest: path, data: d, again }: PageProps<Place> = $props();
   const SORTS = ["name", "newest", "oldest", "largest"];
@@ -37,7 +36,7 @@
   const picked = (i: HTMLInputElement) => { const fs = [...(i.files ?? [])]; i.value = ""; if (fs.length) void uploadFiles(fs, path); };
 
   // What can be done with a folder beyond Upload; ui/Menu adds the page's options last
-  const rows = $derived.by((): Row[] => {
+  const rows = $derived.by((): MenuRow[] => {
     const share = !!path && now("cfg") && can("share", path), data = { "data-path": path };
     return [
       ...(add ? [{ icon: "plus", label: "New folder", press: () => newFolder(path) }] : []),
@@ -56,7 +55,7 @@
 
 {#snippet crumbs()}<a href="#/browse">Browse</a>{#each parts as p, i}<span class="muted">/</span><a href="#/browse/{parts.slice(0, i + 1).map(encodeURIComponent).join("/")}">{p}</a>{/each}{/snippet}
 
-{#snippet dots(has: Row[])}<Dots route="browse" rows={has} />{/snippet}
+{#snippet dots(has: MenuRow[])}<Dots route="browse" rows={has} />{/snippet}
 
 {#snippet folder(f: BrowseFolder)}
   <div class="folder {f.locked ? "locked" : ""}" data-act="cd" data-path={pathOf(f)}><Icon name={f.locked ? "lock" : drives.has(f.name) ? "drive" : "folder"} /><div class="grow"><div>{f.name}</div>{#if sizes || f.locked}<div class="meta">{f.locked ? "Locked" : `${f.files.toLocaleString()} files · ${fmtBytes(f.bytes)}`}</div>{/if}</div>

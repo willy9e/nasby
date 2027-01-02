@@ -245,7 +245,7 @@ OPEN = r"""async ([hash, quiet, limit]) => {
 TILE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4CwAA3wDeKXlwtgAAAABJRU5ErkJggg==")       # one grey point
 
 
-# Console warnings that are the page's own, and not what these tests are about. Each is one whole sentence of one browser about one address
+# Console warnings that aren't what these tests are about. Each is one whole sentence of one browser about one address or one file
 # ({base} is the trial NAS), so that no other warning gets by, and nothing about another file.
 KNOWN_WARNINGS = [
     # Firefox and WebKit: index.html preloads /api/config, and they say that the page didn't take that answer. It isn't only late (main.ts
@@ -254,6 +254,10 @@ KNOWN_WARNINGS = [
     r'Make sure all attributes of the preload tag are set correctly\." \{{file: "[^"]*" line: 0\}}\]',
     r"The resource {base}/api/config was preloaded using link preload but not used within a few seconds from the window's load event\. "
     r"Please make sure it wasn't preloaded for nothing\.",
+    # Firefox, about the script that Playwright puts into it to drive it (juggler), which measures the page while it's still loading.
+    # The page's own files aren't named, so the same said of one of them still fails
+    r'\[JavaScript Warning: "Layout was forced before the page was fully loaded\. If stylesheets are not yet loaded this may cause a flash of '
+    r'unstyled content\." \{{file: "chrome://juggler/content/content/main\.js" line: \d+\}}\]',
 ]
 
 

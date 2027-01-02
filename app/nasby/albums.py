@@ -81,7 +81,7 @@ def _parts_in(c, aids: list[int], sc: str, sp: list[Any]) -> tuple[str, list[Any
 def _hidden() -> str:
     """SQL that leaves out what the person looking isn't shown in any album (items is i): sensitive pictures for an account
     that hides them, and to all but the owner what's on a locked drive (accounts.shut_to), whoever added it."""
-    return sensitive.sql("i.") + (scanner.unlocked_sql("i.path") if accounts.shut_to(accounts.current()) else "")
+    return sensitive.sql("i.") + (scanner.unlocked_sql("i.path", folders=accounts.on_tv()) if accounts.shut_to(accounts.current()) else "")
 
 
 def _open_to(c, aids: list[int]) -> tuple[str, list[Any]]:
@@ -168,6 +168,8 @@ def list_albums():
         r.pop("newest", None)
         r["cover_sensitive"] = r["cover"] in marked
         r["shared_with"] = r["shared_with"] or []
+        if accounts.on_tv():            # it's told of no other account
+            r.update(shared_with=[], shared_by=None if r["mine"] else "Someone", owner=r["owner"] if r["mine"] else "")
         out.append(r)
     return out
 
@@ -272,10 +274,13 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
                     it.pop(k, None)
         marks.put(c, [it for it in items if it["path"]])        # what it can't open itself it can't mark either
         names = _owner_names(c)
+        if accounts.on_tv():            # it's told of no other account
+            shared, names = [], {}
         chosen, cp = _cover_sql(sc, sp)
         cover = c.execute(f"SELECT {chosen} AS cover FROM albums a WHERE a.id = %s", (*cp, aid)).fetchone()["cover"]
         smart = a["smart"]
-        if smart and a["owner"] != me() and not search.given(c)(smart):     # shared, it doesn't name a folder that isn't there for this account
+        # (on an Apple TV a locked folder isn't there for whoever made the album either)
+        if smart and (a["owner"] != me() or accounts.on_tv()) and not search.given(c)(smart):     # shared, it doesn't name a folder that isn't there for this account
             smart = {k: v for k, v in smart.items() if k != "folder"}
     return {"album": {"id": a["id"], "name": a["name"], "smart": smart, "mine": a["owner"] == me(), "others_add": a["others_add"],
                       "shared_by": None if a["owner"] == me() else names.get(a["owner"], "Someone"), "cover": cover},

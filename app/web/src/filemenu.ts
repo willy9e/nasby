@@ -1,13 +1,13 @@
 // The one menu of a file, and of a folder, wherever it's met: three dots, right-click, a file's details and the photo viewer. One list in one
 // order: a line that doesn't apply, or that this account may not use, is left out and the rest stay where they are. Drawn by ui/Menu.svelte.
 import { mount, unmount } from "svelte";
-import type { Actions, Item } from "./types";
+import type { Actions, Item, MenuRow } from "./types";
 import { $$, $maybe, dirOf, icon } from "./dom";
 import { startPicking } from "./items";
 import { keptWords } from "./offline";
 import { can, isOwner, mayOpen, parseHash } from "./router";
 import { S } from "./state";
-import Menu, { type Row } from "./ui/Menu.svelte";
+import Menu from "./ui/Menu.svelte";
 
 export type MenuAct = "select" | "slides" | "share" | "people" | "download" | "album" | "offline" | "fav" | "cover" | "archive" | "immich"
   | "rename" | "move" | "lock" | "unlock" | "ask" | "details" | "folder" | "sensitive" | "vision" | "searchable" | "trash";
@@ -80,14 +80,14 @@ export const menuHTML = (groups: Entry[][], one: (e: Entry) => string) => groups
 export const menuRow = ([act, ic, label]: Entry, attrs: string) => `<button type="button" role="menuitem"${act === "trash" ? ' class="danger"' : ""} ${attrs}>${icon(ic)}<span>${label}</span></button>`;
 
 /** The lines as ui/Menu.svelte draws them: a line between the groups, and each with what it does */
-const drawn = (groups: Entry[][], does: (act: MenuAct) => Partial<Row> | undefined): Row[] =>
+const drawn = (groups: Entry[][], does: (act: MenuAct) => Partial<MenuRow> | undefined): MenuRow[] =>
   groups.flatMap((g, n) => g.map(([act, icon, label], i) => ({ icon, label, danger: act === "trash", first: n > 0 && i === 0, ...does(act) })));
 
 interface Named { id: number; name: string; path: string | null | undefined; sensitive?: boolean | null | undefined }
 /** A file's lines, with the actions the pages have already (events.ts) */
-export function fileRows(groups: Entry[][], f: Named, own: Own = {}): Row[] {
+export function fileRows(groups: Entry[][], f: Named, own: Own = {}): MenuRow[] {
   const id = { "data-id": f.id }, named = { ...id, "data-name": f.name };
-  const acts: Partial<Record<MenuAct, Partial<Row>>> = {
+  const acts: Partial<Record<MenuAct, Partial<MenuRow>>> = {
     share: { act: "shareItem", data: named }, album: { act: "albumAddOne", data: id }, offline: { act: "keepOffline", data: named, later: () => keptWords(f.id) },
     rename: { act: "fsRenameItem", data: named }, move: { act: "fsMoveSel", data: named }, details: { act: "open", data: id },
     folder: { act: "cd", data: { "data-path": dirOf(f.path ?? "") } }, sensitive: { act: "markSensitive", data: { ...id, "data-on": f.sensitive ? "" : "1" } },
@@ -116,7 +116,7 @@ let shut: (() => void) | null = null;
 
 /** The menu over the page: under what opened it, or where the pointer is. Its rows are what ui/Menu.svelte draws, markup, or what a component puts
  *  there, which says how it ends (ui/PageHead.svelte). What comes back closes it */
-export function popMenu(rows: Row[] | string | ((into: HTMLElement) => () => void), label: string, at: { x: number; y: number } | Element, opener: HTMLElement | null): (() => void) | undefined {
+export function popMenu(rows: MenuRow[] | string | ((into: HTMLElement) => () => void), label: string, at: { x: number; y: number } | Element, opener: HTMLElement | null): (() => void) | undefined {
   shut?.(); document.querySelector(".popmenu")?.remove();
   if (!rows || Array.isArray(rows) && !rows.length) return undefined;
   const m = document.createElement("div"); m.className = "popmenu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label);

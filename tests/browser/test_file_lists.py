@@ -160,12 +160,17 @@ def test_another_folder_begins_at_its_top(sign_in, folder):
 # ---------------------------------------------------------------- pictures
 def test_a_picture_that_doesnt_come_is_a_badge(sign_in):
     tab = sign_in("owner")
-    tab.page.route("**/api/thumb/*", lambda r: r.fulfill(status=404))
-    tab.go("browse/Photos/2026")
     page = tab.page
+    page.route("**/api/thumb/*", lambda r: r.fulfill(status=404))
+    # Home has shown one of these photos already: loaded anew, the page asks for it again and doesn't take the one it kept
+    page.reload()
+    tab.go("browse/Photos/2026")
     page.locator("#results .tn .badge-ext").first.wait_for()
+    # Firefox and WebKit ask for a lazy picture only when it's near the window (Chrome from much further off): each is brought there
+    page.wait_for_function("() => { const i = document.querySelector('#results img'); i?.scrollIntoView({ block: 'center' }); return !i; }", timeout=15000)
     tab.quiet()
-    assert page.locator("#results img").count() == 0 and set(page.locator("#results .badge-ext").all_inner_texts()) == {"JPG"}
+    # textContent, not innerText: a row far from the window isn't laid out, and Firefox and WebKit then give "" for what's written in it
+    assert page.locator("#results img").count() == 0 and {t.strip().upper() for t in page.locator("#results .badge-ext").all_text_contents()} == {"JPG"}   # capitals are the style sheet's
     page.unroute("**/api/thumb/*")
     tab.go("home")
     tab.go("browse/Photos/2026")
