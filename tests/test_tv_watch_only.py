@@ -680,3 +680,28 @@ def test_the_owners_lines_from_a_tv_are_filtered_and_aged_like_any(owner, monkey
     monkeypatch.setattr(activity.random, "random", lambda: 0.0)
     activity.log("security", "Something else", None, who="")
     assert line() == []
+
+
+def test_the_database_tells_an_admin_nothing_of_the_owners_lines(owner):
+    """What the Admin may call that measures the database: diagnostics (with its biggest tables and their rows), Settings'
+    Database and System check. With enough of the owner's lines to be seen in any of them, none names or counts them."""
+    _fresh_log()
+    ada = _signed_in("Ada")
+
+    def measured():
+        report = ada.get("/api/diagnostics").text
+        size, unit = re.search(r"^size: (\d+) (\w+)$", report, re.M).groups()
+        check = ada.post("/api/selfcheck/database").json()["said"]
+        return report, {"diagnostics": int(size) * {"kB": 1e3, "MB": 1e6}[unit], "database": ada.get("/api/database").json()["size"],
+                        "system check": int(re.search(r"index, ([\d,]+) MB", check)[1].replace(",", "")) * 1e6}
+
+    _, before = measured()
+    _run("INSERT INTO tv_activity (kind, detail) SELECT 'download', 'Opened ' || g || repeat(md5(g::text), 10) FROM generate_series(1, 20000) g")
+    try:
+        _run("ANALYZE tv_activity")
+        report, after = measured()
+        assert "tv_" not in report and "tvs:" not in report, report
+        for what, size in after.items():
+            assert abs(size - before[what]) < 2_000_000, (what, before[what], size)          # they take over 8 MB
+    finally:
+        _run("TRUNCATE tv_activity")
