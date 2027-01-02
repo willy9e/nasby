@@ -151,6 +151,7 @@ def test_the_map_and_a_persons_page_say_which_pictures_are_sensitive(cl, nas, mo
     assert marks == {roof: True, yard: None}
     # another account sees the same marks
     _account(cl, "Vi", role="viewer")
+    assert cl.put("/api/settings", json={"immich_others": True}).status_code == 200     # the others have Immich's photos here
     vi = _signin("Vi")
     im, fs = _points(vi)
     assert im[PIC]["sensitive"] is True and fs[roof]["sensitive"] is True and "sensitive" not in fs[yard]
@@ -231,6 +232,7 @@ def test_marking_a_file_the_account_may_not_see_changes_nothing(cl, nas):
 def test_an_account_made_to_hide_sensitive_pictures_cannot_unmark_them(cl, nas):
     kid_id = _account(cl, "Kid", role="editor")
     assert cl.put(f"/api/accounts/{kid_id}/prefs", json={"locked": {"photos.sensitive": "hide"}}).status_code == 200
+    assert cl.put("/api/settings", json={"immich_others": True}).status_code == 200     # the others have Immich's photos here
     night = _file("S4b/Shots/night.jpg", _jpeg(), sensitive=True, sensitive_by="ai")
     day = _file("S4b/Shots/day.jpg", _jpeg("blue"))
     assert cl.post(f"/api/immich/asset/{PIC}/sensitive", json={"on": True}).status_code == 200

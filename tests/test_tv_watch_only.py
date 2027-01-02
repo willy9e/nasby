@@ -337,7 +337,8 @@ def test_people_who_are_only_there(owner):
 @pytest.mark.parametrize("name", ["Owner", "Ada"])
 def test_immichs_own_photos_arent_there(owner, name):
     """Immich knows nothing of the folders that are locked here, so a photo of one could be among its own. The same account has
-    them in an ordinary session, as ever."""
+    them in an ordinary session, as ever, once the owner has opened Immich to the others."""
+    assert owner.put("/api/settings", json={"immich_others": True}).status_code == 200
     _run("INSERT INTO photo_captions (asset_id, caption, type) VALUES (%s, 'a wombat', 'VIDEO') ON CONFLICT DO NOTHING", VID)
     cl, phone = _watch(owner, name), owner if name == "Owner" else _signed_in(name)
     lists = ("/api/photos/timeline", "/api/photos/timeline/months", "/api/photos?q=wombat")
@@ -356,6 +357,7 @@ def test_immichs_own_photos_arent_there(owner, name):
         assert r.status_code == 200 and not re.search("|".join((PIC, VID, LIVE, "wombat")), r.text.replace('"q":"wombat"', "")), url
     for i in (PIC, VID, LIVE):
         assert cl.get(f"/api/thumb/{i}").status_code == cl.get(f"/api/file/{i}").status_code == 403
+    assert owner.put("/api/settings", json={"immich_others": False}).status_code == 200
 
 
 def test_locked_folders_cant_be_opened_from_a_tv(owner):

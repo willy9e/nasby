@@ -381,6 +381,7 @@ export const WZ: Record<string, () => string> = {
   assistantspage: () => hasAddon("assistants") ? `<p class="small">Connect Claude, Ollama or another AI app. It only looks and suggests.</p><a class="btn sm" href="#/assistants">Open Assistants</a>`
     : `<p class="small">The Assistants add-on lets Claude, Ollama or another AI app search and read your files, and suggest where they belong.</p><a class="btn sm" href="#/addons">Add it</a>`,
   immich: () => svcStep("immich", "immich_url", "immich_public_url", "immich_api_key", "API key", IMMICH_KEY_HELP, 2283)
+    + (isOwner() ? `<label class="row" style="margin-top:14px"><span class="grow">Other accounts see Immich's photos<span class="small muted" style="display:block">Immich doesn't know which folders you've locked in Nasby. Leave this off if a locked folder's photos are in Immich.</span></span><input type="checkbox" class="switch" data-k="immich_others" ${V("immich_others") ? "checked" : ""}></label>` : "")
     + (parseHash().route === "settings" ? `<div class="row wrap" style="margin-top:14px"><span class="grow">Bring your Immich library into Nasby, with albums and favorites.</span><a class="btn sm" href="#/import/immich">Import from Immich</a></div>` : ""),
   organize: () => `<div class="field"><label>Categories (one per line)</label><textarea data-k="categories" data-list="lines" rows="8">${esc((V("categories") || []).join("\n"))}</textarea></div>
     <div class="field"><label>Only suggest moves when it's at least <b id="confv">${Math.round(V("suggest_min_confidence") * 100)}%</b> sure</label>

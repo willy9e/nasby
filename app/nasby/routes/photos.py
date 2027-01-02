@@ -26,7 +26,7 @@ MONTH = r"^([1-9]\d{3}-(0[1-9]|1[0-2])|undated)$"
 @router.get("/api/immich/video/{asset_id}")
 def immich_video(asset_id: str, request: Request):
     """Streams Immich's playable version of a video, with seeking (Range) passed through."""
-    if not immich.enabled() or not immich.valid_id(asset_id):
+    if not immich.shown() or not immich.valid_id(asset_id):
         raise HTTPException(404)
     _hidden(asset_id)
     try:
@@ -40,9 +40,14 @@ def immich_video(asset_id: str, request: Request):
     headers.setdefault("Accept-Ranges", "bytes")
     headers["Cache-Control"] = "private, no-cache"
 
+    who = accounts.current()
+
     def body():
         try:
-            yield from up.iter_content(256 * 1024)
+            for piece in up.iter_content(256 * 1024):
+                if not immich.allowed(who):         # closed to the others while it was playing
+                    return
+                yield piece
         finally:
             up.close()
     return StreamingResponse(body(), status_code=up.status_code, headers=headers,
@@ -79,7 +84,7 @@ def map_points():
     from .. import memo, sensitive
     hide = bool(sensitive.hiding())
     marks, error = "[]", None
-    if immich.enabled():
+    if immich.shown():
         try:
             got = immich.map_markers()
             with conn() as c:
@@ -97,7 +102,7 @@ def map_points():
         # tens of thousands of photos, finding them and writing them out is the slow part of opening the Map.
         # The five minutes are for what the worker files meanwhile. A photo someone has just trashed, moved or
         # marked through the web is not to show where it was (own).
-        files, text = memo.get(c, ("map", hide, immich.enabled(), sensitive.sql()), lambda: _map_files(c), stale=300, own=True)
+        files, text = memo.get(c, ("map", hide, immich.shown(), sensitive.sql()), lambda: _map_files(c), stale=300, own=True)
     if not accounts.is_owner():                     # an account with its own folders sees only what's in them
         text = json.dumps([{k: v for k, v in f.items() if k != "path"} for f in accounts.visible(files)], separators=(",", ":"))
     return Response(f'{{"immich": {marks}, "files": {text}, "immich_error": {json.dumps(error)}}}', media_type="application/json")
@@ -108,7 +113,7 @@ def _map_files(c) -> tuple[list[dict[str, Any]], str]:
     hide = sensitive.hiding()                # they're left out at the end: a picture that's hidden still has its video
     rows = c.execute("SELECT id, name, kind, path, sensitive, meta->>'geo:lat' AS lat, meta->>'geo:long' AS lon, CASE WHEN kind = 'track' THEN meta->'track' END AS track "
                      "FROM items WHERE meta ? 'geo:lat' AND meta ? 'geo:long' LIMIT 50000").fetchall()
-    skip_photos = immich.enabled()
+    skip_photos = immich.shown()
     pins = []
     for r in rows:
         lat, lon = _coord(r["lat"], 90), _coord(r["lon"], 180)
@@ -146,7 +151,7 @@ def _kind(kind):
 
 @router.get("/api/photos")
 def photos(q: str = "", kind: str = ""):
-    if not immich.enabled():
+    if not immich.shown():
         return {"enabled": False, "results": []}
     try:
         with conn() as c:
@@ -166,7 +171,7 @@ def photos(q: str = "", kind: str = ""):
 @router.get("/api/photos/timeline/months")
 def photo_months(kind: str = ""):
     """How many photos and videos Immich's timeline has in each month, newest first."""
-    if not immich.enabled():
+    if not immich.shown():
         return {"enabled": False, "months": []}
     from .. import sensitive
     try:
@@ -184,7 +189,7 @@ def photo_months(kind: str = ""):
 def photo_timeline(page: int = Query(1, ge=1, le=10_000), kind: str = "", month: str = Query("", pattern=f"{MONTH}|^$"),
                    after: str = Query("", pattern=r"^\d{0,5}$")):
     """Immich's timeline, newest first. By month: that month's alone, and `after` is what to send along for the rest of it."""
-    if not immich.enabled():
+    if not immich.shown():
         return {"enabled": False, "items": [], "next": None}
     try:
         res = immich.in_month(month, int(after or 1), kind=_kind(kind)) if month else immich.timeline(page, kind=_kind(kind))
@@ -486,7 +491,7 @@ def nas_filters(kind: str = "", screenshots: int = 1, exclude: str = "", favorit
 
 @router.get("/api/immich/asset/{asset_id}")
 def immich_asset(asset_id: str):
-    if not immich.enabled() or not immich.valid_id(asset_id):
+    if not immich.shown() or not immich.valid_id(asset_id):
         raise HTTPException(404)
     _hidden(asset_id)
     try:
@@ -501,7 +506,7 @@ def immich_asset(asset_id: str):
 
 @router.get("/api/immich/thumb/{asset_id}")
 def immich_thumb(asset_id: str, size: str = "thumbnail", kind: str = ""):
-    if not immich.enabled() or size not in ("thumbnail", "preview") or not immich.valid_id(asset_id):
+    if not immich.shown() or size not in ("thumbnail", "preview") or not immich.valid_id(asset_id):
         raise HTTPException(404)
     _hidden(asset_id)
     try:
@@ -511,5 +516,10 @@ def immich_thumb(asset_id: str, size: str = "thumbnail", kind: str = ""):
         out = thumbs.immich_video_frame(asset_id) if kind == "video" else None
         if not out:
             raise HTTPException(404)
-        return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
-    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
+        return FileResponse(out, media_type="image/jpeg", headers=_kept_by_browser())
+    return Response(content=data, media_type=ctype, headers=_kept_by_browser())
+
+
+def _kept_by_browser() -> dict[str, str]:
+    """The owner's browser keeps a thumbnail for a day. Anybody else's asks each time: they may be closed to it by then."""
+    return {"Cache-Control": "private, max-age=86400" if accounts.is_owner() else "private, no-cache"}

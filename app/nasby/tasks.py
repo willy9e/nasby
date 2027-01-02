@@ -563,8 +563,16 @@ def _left(conn, stale: float) -> dict[str, int]:
 def _photos_left(conn) -> dict[str, int]:
     """Immich's photos aren't among the files counted above: the job that describes them knows how many are left, once it has been through them."""
     from . import media_text
-    n = media_text.captions_left(conn) if _captions_on() else None
+    from .connectors import immich
+    n = media_text.captions_left(conn) if _captions_on() and immich.allowed() else None
     return {} if n is None else {"captions": n}
+
+
+def _untold(job: dict[str, Any]) -> None:
+    """The job that describes Immich's photos says nothing of them to who may not see them: that it runs, and no more."""
+    from .connectors import immich
+    if job["key"] == "captions" and not immich.allowed():
+        job.update({k: v for k, v in {"detail": "", "left": None, "hour": 0, "day": 0, "last": None, "eta": None}.items() if k in job})
 
 
 def _owner() -> None:
@@ -582,6 +590,7 @@ def now():
         left = {**_left(c, stale=30), **_photos_left(c)} if jobs else {}
     for j in jobs:
         j.update(name=TASKS[j["key"]][0], icon=TASKS[j["key"]][1], left=left.get(j["key"]))
+        _untold(j)
     return {"jobs": jobs, **_usage(_containers(procs))}
 
 
@@ -595,10 +604,12 @@ def all_tasks():
         jobs = {j["key"]: j for j in _jobs(c, procs)}
         left = {**_left(c, stale=10), **_photos_left(c)}
         so_far = ""
-        if _captions_on() and "captions" not in left:            # not known, which isn't none: say what is
+        from .connectors import immich
+        told = _captions_on() and immich.allowed()
+        if told and "captions" not in left:            # not known, which isn't none: say what is
             n = c.execute("SELECT count(*) AS n FROM photo_captions").fetchone()["n"]
             so_far = f"{n:,} photo{'' if n == 1 else 's'} described so far; how many are left isn't known yet"
-        elif _captions_on() and (n := media_text.captions_aside(c)):       # those don't wait for their turn: they've had it
+        elif told and (n := media_text.captions_aside(c)):       # those don't wait for their turn: they've had it
             so_far = f"{n:,} couldn't be described yet and {'is' if n == 1 else 'are'} tried again later"
         unsure = ""
         if _sensitive_on() and (n := sensitive.aside(c)):                  # nor do these: the check has gone on past them
@@ -672,6 +683,7 @@ def all_tasks():
             r["state"] = "off"
         # time left at the last hour's pace (only when it's been going a while, or it's a guess)
         r["eta"] = int(n / d["hour"] * 3600) if n and d and d["hour"] >= 20 and not (needs_ai and ai_down) else None
+        _untold(r)
         rows.append(r)
     boxes = _containers(procs)
     return {"tasks": rows, "errors": left.get("errors", 0), "ai_ok": not ai_down, "in_use": in_use,

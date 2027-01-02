@@ -23,6 +23,22 @@ def enabled():
     return bool(config.IMMICH_URL and config.IMMICH_API_KEY)
 
 
+def allowed(who=None):
+    """Whether an account (this request's, or `who`) may be told anything of Immich's photos: every address that does asks
+    here. They're the owner's alone until Settings opens them, as Immich knows nothing of the folders that are locked in
+    Nasby, and its paths can't be matched to them. Never an account kept to folders, nor a sign-in on an Apple TV."""
+    from .. import accounts
+    u = who or accounts.current()
+    if accounts.on_tv(u):
+        return False
+    return u["role"] == "owner" or bool(config.IMMICH_OTHERS and not u["folders"])
+
+
+def shown(who=None):
+    """Whether there's an Immich for this account. The worker, which works for nobody, asks enabled()."""
+    return enabled() and allowed(who)
+
+
 def valid_id(asset_id):
     return bool(ASSET_ID.match(asset_id or ""))
 

@@ -164,7 +164,7 @@ def get_config(request: Request):
             "update_latest": latest,"version": __version__, "setup_done": config.SETUP_DONE, "has_password": bool(config.AUTH["hash"]),
             "doc_types": config.DOC_TYPES, "doc_type_groups": doctypes.grouped(), "vision_mode": config.VISION_MODE,
             "categories": config.CATEGORIES,
-            "immich": immich.enabled(), "immich_url": config.IMMICH_PUBLIC_URL, "media_tabs": config.MEDIA_TABS, "music_menu": config.MUSIC_MENU, "library_menu": config.LIBRARY_MENU, "pictures": config.PICTURE_SEARCH, "places": config.PLACE_NAMES,
+            "immich": immich.shown(), "immich_url": config.IMMICH_PUBLIC_URL if immich.allowed() else "", "media_tabs": config.MEDIA_TABS, "music_menu": config.MUSIC_MENU, "library_menu": config.LIBRARY_MENU, "pictures": config.PICTURE_SEARCH, "places": config.PLACE_NAMES,
             "move_waiting": waiting, "hold": bool(held),
             "thumb_exts": thumbs.thumb_exts(), "archive_exts": archives.ARCHIVE_EXTS, "me": accounts.me(),
             # With the inbox off, where this account's phone adds instead: an app uploads into the folder named here
@@ -246,7 +246,8 @@ def stats(request: Request):
         uncategorized = c.execute(only + "SELECT count(*) AS n FROM items WHERE status='done' AND NOT locked AND doc_type = 'other'", sp).fetchone()["n"]
     return {"due_30": due, "due_counts": {"month": dues["month"], "week": dues["week"], "overdue": dues["overdue"]}, "missing_details": missing, "uncategorized": uncategorized, "status": status, "categories": cats, "kinds": kinds, "totals": totals, "pending": pending,
             "errors": errors, "state": st, "categories_all": config.CATEGORIES,
-            "immich": immich.enabled()}
+            # (to whoever runs Nasby it's a connection that's there, as in Settings; to the others, whether they have its photos)
+            "immich": immich.enabled() if accounts.runs_it() else immich.shown()}
 
 
 @router.post("/api/scan")

@@ -82,7 +82,7 @@ export function connectHTML() {
     <h3>Photo descriptions</h3>
     <p class="muted small">Your vision model writes a sentence about each Immich photo ("water stain on a ceiling near a light fixture"), so you can find photos by what's in them. Descriptions are kept in Nasby; Immich isn't changed. It works newest first, a few at a time, when the AI is free.</p>
     <div class="field"><label>Describe photos</label><select data-k="photo_captions" data-bool="1"><option value="true" ${V("photo_captions") ? "selected" : ""}>On</option><option value="false" ${V("photo_captions") ? "" : "selected"}>Off</option></select>
-      <div class="small muted" style="margin-top:4px">${(c.captions || 0).toLocaleString()} photos described so far.</div></div>`;
+      ${c.captions == null ? "" : `<div class="small muted" style="margin-top:4px">${c.captions.toLocaleString()} photos described so far.</div>`}</div>`;
 }
 
 export function cloudHTML() {

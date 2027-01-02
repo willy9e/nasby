@@ -5,6 +5,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Changed
+- Photos from a connected Immich are the owner's alone now. After this update Admins and other accounts no longer see
+  them, in Photos, its search or on the Map, until the owner turns on “Other accounts see Immich's photos” under
+  Settings → Photos & media → Immich. Immich doesn't know which folders you've locked in Nasby, so leave it off if a
+  locked folder's photos are in Immich. Accounts kept to some folders and Apple TVs don't get them either way.
+
 ### New
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.

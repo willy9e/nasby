@@ -33,7 +33,9 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   Favorites and the archive are each account's own. Put right the date and place of one photo or many, give them stars,
   and filter by stars, place, camera and lens; the files themselves aren't touched. Birthdays show how old someone was.
 - **Photos and videos** through [Immich](https://immich.app): timeline, smart search, video playback, Live Photos that play when you hover or press and hold,
-  AI descriptions, and a map of everything geotagged.
+  AI descriptions, and a map of everything geotagged. Immich's photos are the owner's alone, as Immich doesn't know which
+  folders are locked in Nasby: **Settings → Photos & media → Immich → Other accounts see Immich's photos** opens them to
+  the other accounts, but never to one that's kept to some folders or to an Apple TV.
 - **Understands lots of file types**: documents, spreadsheets, email, camera RAW from every major
   brand, Lightroom ratings and keywords, 3D printing (3MF, G-code, STL, STEP), video and audio
   (with transcripts), calendars, contacts, design files, e-books, GPS tracks, bank exports and
