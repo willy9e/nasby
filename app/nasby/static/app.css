@@ -1066,6 +1066,11 @@ body.playing{overflow:hidden}
 .vpbot input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:var(--r-xs);background:linear-gradient(to right,#fff var(--at,0%),rgba(255,255,255,.3) var(--at,0%))}
 .vpbot input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:#fff;margin-top:-5px}
 .vpbot input[type=range]::-moz-range-track{height:5px;border-radius:var(--r-xs);background:rgba(255,255,255,.3)}.vpbot input[type=range]::-moz-range-progress{height:5px;border-radius:var(--r-xs);background:#fff}
+/* the film strip over the time bar */
+.vpstrip{pointer-events:none;margin-bottom:8px}.vprow{display:flex;width:max-content;align-items:center;gap:4px}
+.vpfr{position:relative;border-radius:var(--r-s);overflow:hidden;background:rgba(0,0,0,.6)}.vpfr i{display:block}.vpfr.mid{box-shadow:0 0 0 2px #fff}
+.vpfr>span{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;padding:10px 6px 3px;text-align:center;font-size:var(--t-m);line-height:1.35;background:linear-gradient(transparent,rgba(0,0,0,.85))}
+.vpfr.bare>span{position:static;padding:4px 12px;background:none}
 .vpspin{position:absolute;inset:0;display:none;place-content:center;justify-items:center;pointer-events:none}.vp.wait .vpspin{display:grid;animation:sqin .2s .3s both}
 .vpup{position:absolute;right:22px;bottom:110px;background:rgba(20,20,24,.94);border-radius:var(--r-m);padding:14px 16px;max-width:320px;display:grid;gap:8px}.vpup[hidden]{display:none}
 .vp video::cue{background:rgba(0,0,0,.65);font-size:1.05em}

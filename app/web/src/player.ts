@@ -1,9 +1,10 @@
 // The video player (player.py). A file this browser plays as it is, plays as it is; otherwise the NAS
 // makes HLS from where you are, and skipping outside what's ready starts again from there.
 import type { PlayInfo, PlaySession } from "./types";
-import { $, api, errText, esc, guard, icon, ls, toast } from "./dom";
+import { $, $maybe, api, errText, esc, guard, icon, ls, toast } from "./dom";
 import { pref } from "./prefs";
 import { sameAddress } from "./state";
+import { clock, dropStrip, loadStrip, paintStrip, type Strip } from "./player-strip";
 
 interface HlsLib { new(o?: Record<string, unknown>): HlsPlayer; isSupported(): boolean }
 interface HlsPlayer { loadSource(u: string): void; attachMedia(v: HTMLVideoElement): void; destroy(): void; on(e: string, f: (e: string, d: { fatal: boolean }) => void): void }
@@ -12,7 +13,7 @@ type IVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
 export interface PlayWhat { id: number; title: string; at: number; queue: { id: number; title: string }[]; onClose?: () => void }
 
-let P: { what: PlayWhat; info: PlayInfo; off: number; ses: PlaySession | null; hls: HlsPlayer | null; height: number; audio: number | null; subs: string; saved: number; direct: boolean; beat: number; drag: boolean; busy: boolean; nextT: number } | null = null;
+let P: { what: PlayWhat; info: PlayInfo; off: number; ses: PlaySession | null; hls: HlsPlayer | null; height: number; audio: number | null; subs: string; saved: number; direct: boolean; beat: number; drag: boolean; busy: boolean; nextT: number; strip: Strip | null } | null = null;
 
 const V = { h264: "avc1.640028", hevc: "hvc1.1.6.L120.90", vp9: "vp09.00.10.08", av1: "av01.0.08M.08", vp8: "vp8" } as Record<string, string>;
 const A = { aac: "mp4a.40.2", mp3: "mp3", opus: "opus", vorbis: "vorbis", flac: "flac", ac3: "ac-3", eac3: "ec-3" } as Record<string, string>;
@@ -28,7 +29,6 @@ export function playsHere(i: PlayInfo): boolean {
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent));
 const loadHls = () => window.Hls ? Promise.resolve() : new Promise<void>((ok, bad) => { const s = document.createElement("script"); s.src = "/static/vendor/hls/hls.light.min.js"; s.onload = () => ok(); s.onerror = () => bad(new Error("Couldn't load the player")); document.head.appendChild(s); });
 
-const clock = (s: number) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(s % 60).padStart(2, "0")}`; };
 const vid = () => $<IVideo>("#vpv");
 const now = () => P ? P.off + (vid()?.currentTime || 0) : 0;
 const total = () => P?.info.duration || (P ? P.off + (vid()?.duration || 0) : 0);
@@ -103,7 +103,10 @@ export async function openPlayer(what: PlayWhat) {
   if (!here()) return;         // a disk that was asleep can take ten seconds, and the page was left meanwhile
   if (!info.video) throw new Error("There's no video in that file, or it couldn't be read");
   if (!$("#vp")) draw();
-  P = { what, info, off: 0, ses: null, hls: null, height: Number(ls("vheight")) || 0, audio: null, subs: "", saved: Date.now(), direct: false, beat: 0, drag: false, busy: false, nextT: 0 };
+  P = { what, info, off: 0, ses: null, hls: null, height: Number(ls("vheight")) || 0, audio: null, subs: "", saved: Date.now(), direct: false, beat: 0, drag: false, busy: false, nextT: 0, strip: null };
+  noStrip();
+  const p = P;
+  if (info.strip) loadStrip(info.id, () => P === p).then(x => { if (P === p) p.strip = x; else dropStrip(x); });
   $("#vpt").textContent = what.title || info.name;
   $("#vpnext").hidden = !nextOf(); $("#vpup").hidden = true;
   const s = $<HTMLSelectElement>("#vps"), lang = (navigator.language || "en").slice(0, 2);
@@ -207,11 +210,22 @@ export function closePlayer() {
   const p = P; if (!p) return;
   if (vid() && !vid().ended) save();
   clearInterval(p.beat); clearInterval(p.nextT); p.hls?.destroy(); if (p.ses) stopSession(p.ses.session);
+  dropStrip(p.strip);
   P = null; const v = vid(); v.pause(); v.removeAttribute("src"); v.load();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   document.removeEventListener("keydown", keys, true); $("#vp").remove(); document.body.classList.remove("playing");
   setTimeout(() => p.what.onClose?.(), 250);          // after the place it stopped at is saved
 }
+
+// ---------------------------------------------------------------- the film strip over the time bar
+let held = false;          // a finger or the mouse button is on the time bar: only then is its input a search for a place, not a key's
+function stripAt(at: number) {
+  const p = P, d = total(); if (!p || !d) return;
+  const el = $("#vpstrip"), t = at * d;
+  el.hidden = false;
+  paintStrip(el, p.strip, t, d, [...p.info.chapters].reverse().find(c => c.at <= t)?.label ?? "", at);
+}
+function noStrip() { const el = $maybe("#vpstrip"); if (el) el.hidden = true; }
 
 function full() {
   const b = $("#vp"), v = vid();
@@ -234,7 +248,7 @@ function draw() {
   const b = document.createElement("div"); b.id = "vp"; b.className = "vp"; b.setAttribute("role", "dialog"); b.setAttribute("aria-label", "Video player");
   b.innerHTML = `<video id="vpv" playsinline></video><div class="vpspin" role="status"><nas-squid class="onfilm"></nas-squid><span class="vh">Loading</span></div>
     <div class="vptop"><button class="iconbtn" id="vpx" aria-label="Close">${icon("back")}</button><b id="vpt" class="ellip"></b></div><div class="vpup" id="vpup" hidden></div>
-    <div class="vpbot"><input type="range" id="vpk" min="0" max="1000" step="1" value="0" aria-label="Where you are">
+    <div class="vpbot"><div class="vpstrip" id="vpstrip" hidden></div><input type="range" id="vpk" min="0" max="1000" step="1" value="0" aria-label="Where you are">
       <div class="row"><button class="iconbtn" id="vpb" aria-label="Back 10 seconds">${icon("back10")}</button><button class="iconbtn" id="vpp" aria-label="Play or pause">${icon("play")}</button><button class="iconbtn" id="vpf" aria-label="Ahead 30 seconds">${icon("fwd30")}</button>
         <button class="iconbtn" id="vpnext" aria-label="Next" title="Next">${icon("next")}</button><span id="vpc" class="small"></span><span class="grow"></span>
         <select id="vps" aria-label="Subtitles"></select><select id="vpa" aria-label="Language"></select><select id="vpq" aria-label="Quality"></select>
@@ -247,8 +261,14 @@ function draw() {
   v.onerror = () => { const p = P; if (!p || p.busy || !v.getAttribute("src")) return;
     // it said it could play this and couldn't: have the NAS convert it
     if (p.direct) { p.audio = p.info.audio[0]?.id ?? null; const at = now() || p.what.at; from(at); } else if (apple()) from(now()); };
-  k.oninput = () => { if (!P) return; P.drag = true; $("#vpc").textContent = `${clock(Number(k.value) / 1000 * total())} / ${clock(total())}`; k.style.setProperty("--at", `${Number(k.value) / 10}%`); };
-  k.onchange = () => { if (!P) return; P.drag = false; seekTo(Number(k.value) / 1000 * total()); };
+  k.oninput = () => { if (!P) return; P.drag = true; $("#vpc").textContent = `${clock(Number(k.value) / 1000 * total())} / ${clock(total())}`; k.style.setProperty("--at", `${Number(k.value) / 10}%`); if (held) { stripAt(Number(k.value) / 1000); show(); } };
+  k.onchange = () => { held = false; noStrip(); if (!P) return; P.drag = false; seekTo(Number(k.value) / 1000 * total()); };
+  const letGo = () => { held = false; noStrip(); };
+  k.onpointerdown = () => { held = true; };
+  k.onpointerup = k.ontouchend = k.ontouchcancel = letGo;
+  // the thumb's middle never reaches the bar's ends: half its width is left out on each side, as a click does
+  k.onpointermove = e => { if (held || e.pointerType !== "mouse") return; const r = k.getBoundingClientRect(); stripAt(Math.max(0, Math.min(1, (e.clientX - r.left - 7.5) / (r.width - 15)))); };
+  k.onpointerleave = () => { if (!held) noStrip(); };
   $("#vpx").onclick = () => closePlayer(); $("#vpp").onclick = toggle; $("#vpb").onclick = () => seekTo(now() - 10); $("#vpf").onclick = () => seekTo(now() + 30); $("#vpfs").onclick = full;
   $("#vpnext").onclick = () => { const n = nextOf(), p = P; if (n && p) { save(); guard(() => openPlayer({ ...p.what, id: n.id, title: n.title, at: 0 })); } };
   $("#vps").onchange = e => { if (P) { P.subs = (e.target as HTMLSelectElement).value; subs(); } };
