@@ -1289,7 +1289,9 @@ def me():
     if on_tv(u):            # who's watching, and nothing to sign in with
         with db.connect() as c:
             name = (owner_profile(c)["name"] or "Owner") if u["role"] == "owner" else u["display"] or u["name"]
-        return {**out, "admin": False, "rights": [], "home": None, "name": name, "login": "", "email": "", "needs_profile": False, "twofa": False}
+        # Kept to a folder that's locked since, the account has it in its list still (shut_to)
+        return {**out, "admin": False, "rights": [], "home": None, "folders": [f for f in u["folders"] if in_scope(f, u)], "name": name,
+                "login": "", "email": "", "needs_profile": False, "twofa": False}
     if not is_owner():
         with db.connect() as c:
             on = c.execute("SELECT totp_secret <> '' AS y FROM users WHERE id = %s", (u["id"],)).fetchone()

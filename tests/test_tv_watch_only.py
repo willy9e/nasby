@@ -23,7 +23,7 @@ OPEN = {
     ("GET", r"/api/faces/\d+/thumb"),
     ("GET", r"/api/albums/\d+(/(thumb|file)/\d+)?"),
     ("GET", r"/api/library(/(movies|shows|books|audiobooks)/(list|one)|/cover/\d+)?"),
-    ("GET", r"/api/play/(\d+(/subs/\w+)?|s/.+)"),
+    ("GET", r"/api/play/(\d+(/subs/\w+)?|s/[^/]+/[^/]+)"),
     ("GET", r"/api/pictures/search"),
     ("GET", r"/api/places"),
     ("GET", r"/api/photos/(nas(/months)?|filters)"),
@@ -174,6 +174,16 @@ def test_exactly_these_are_open_to_a_tv():
     assert {(m, p) for m, p, need in rights.TABLE if need.tv} == OPEN
     for m, p in OPEN:          # and each is the address of something
         assert any(m == method and re.fullmatch(p, url) for method, _, url in _routes()), (m, p)
+
+
+def test_an_address_made_later_isnt_open_by_itself():
+    """One below an address that's open is closed until it's written down, for everybody but the owner."""
+    from nasby import rights
+    for method, url in (("GET", "/api/play/s/x"), ("GET", "/api/play/s/x/list.m3u8/more"), ("GET", "/api/play/1/more"), ("POST", "/api/play/s/x/more"), ("GET", "/api/items/1/more"),
+                        ("GET", "/api/albums/1/more"), ("GET", "/api/library/more"), ("GET", "/api/photos/more"), ("GET", "/api/music/more"), ("GET", "/api/people/1/more")):
+        assert rights.need_for(method, url) is None, url
+    for method, url in (("GET", "/api/play/s/x/list.m3u8"), ("GET", "/api/play/s/x/00001.ts"), ("POST", "/api/play/s/x")):
+        assert rights.need_for(method, url) == rights.tv(rights._ALL), url
 
 
 def _is_open(method, url):
@@ -388,6 +398,89 @@ def test_who_is_watching_and_no_more(owner):
     got = _watch(owner).get("/api/prefs").json()
     assert {k.split(".")[0] for k in (*got["prefs"], *got["defaults"])} == {"photos", "music", "library", "ui"} and got["locked"] == {}
     assert got["prefs"]["photos.exclude"] == ["Old, things"]
+
+
+@pytest.fixture
+def kept(owner):
+    """An account kept to these folders, and one that's open."""
+    made = []
+
+    def make(*folders):
+        r = owner.post("/api/accounts", json={"name": f"Kim{len(made)}", "password": PW, "level": "viewer", "folders": ["Stream"]})
+        assert r.status_code == 200, r.text
+        made.append(r.json()["id"])
+        _run("UPDATE users SET folders = %s WHERE id = %s", list(folders), made[-1])
+        ID[f"Kim{len(made) - 1}"] = made[-1]
+        return f"Kim{len(made) - 1}"
+    yield make
+    for uid in made:
+        assert owner.delete(f"/api/accounts/{uid}").status_code == 200
+
+
+def _said(cl, *ids):
+    """All that a TV is told anywhere: every list, and every file by its number, with what's refused."""
+    out = [cl.get(_at(url)) for url in (*LISTS, "/api/albums/{album}?limit=500")]
+    for i in ids:
+        out += [cl.get(f"/api/{what}/{i}") for what in ("items", "file", "thumb", "play", "library/cover", "music/position")]
+        out += [cl.post(f"/api/play/{i}/start", json={}), cl.put(f"/api/library/progress/{i}", json={"position": 1}), cl.post("/api/library/seen", json={"ids": [i], "done": True})]
+    out += [cl.get("/api/search", params={"folder": "Stream"}), cl.put("/api/tv/pin", json={"pin": "nonsense"}), cl.get("/api/browse")]
+    return "\n".join(f"{r.request.method} {r.request.url.path} {dict(r.headers)} {r.text}" for r in out)
+
+
+def test_an_account_kept_to_a_locked_folder(owner, kept):
+    """Locking a folder leaves it in the list of an account that was kept to it. On a TV it isn't named."""
+    cl = _watch(owner, kept("Vault", "Vault/Quokkas", "Mirror", "Stream"))
+    me = cl.get("/api/me")
+    assert me.status_code == 200 and me.json()["folders"] == ["Stream"]
+    assert not re.search("quokka|vault|mirror", _said(cl, ID["locked_film"], ID["kids_film"]).replace("q=quokka", ""), re.I)
+    only = _watch(owner, kept("Vault"))
+    assert only.get("/api/me").json()["folders"] == [] and only.get("/api/library").json()["counts"]["movies"] == only.get("/api/search").json()["total"] == 0
+
+
+def test_a_folder_inside_one_that_is_locked_later(owner, kept):
+    from conftest import TEST_PASSWORD
+    os.makedirs(_full("Later/Wallabies"))
+    shutil.copy(_full("Movies/Openfilm.mkv"), _full("Later/Wallabies/Hopfilm.mkv"))
+    _index("later", "Later/Wallabies/Hopfilm.mkv")
+    cl = _watch(owner, kept("Later/Wallabies", "Stream"))
+    assert cl.get("/api/me").json()["folders"] == ["Later/Wallabies", "Stream"] and cl.get(f"/api/file/{ID['later']}").status_code == 200
+    r = owner.post("/api/locked", json={"path": "Later"})
+    assert r.status_code == 200, r.text
+    try:
+        assert cl.get("/api/me").json()["folders"] == ["Stream"]
+        assert not re.search("wallab|hopfilm|later", _said(cl, ID["later"]), re.I)
+    finally:
+        assert owner.post("/api/locked/remove", json={"path": "Later", "password": TEST_PASSWORD}).status_code == 200
+        shutil.rmtree(_full("Later"))
+        _run("DELETE FROM items WHERE path LIKE 'Later/%%'")
+    assert cl.get("/api/me").json()["folders"] == ["Later/Wallabies", "Stream"]          # the account's own list was never touched
+
+
+def test_an_album_names_no_other_account(owner):
+    """Who it's shared with, or whose it is, is no business of a TV's. The reply keeps its shape."""
+    for who in ("Ada", "Streaming"):
+        _run("INSERT INTO album_shares (album_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", ID["album"], ID[who])
+    ada = _signed_in("Ada")
+    hers = ada.post("/api/albums", json={"name": "Hers", "items": [ID["beach"]]}).json()["id"]
+    _run("INSERT INTO album_shares (album_id, user_id) VALUES (%s, %s)", hers, ID["Streaming"])
+    _run("INSERT INTO state (key, value) VALUES ('owner_name', 'Olive') ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    people = {"Owner": "Olive", "Ada": "Ada", "Streaming": "Streaming"}
+    try:
+        for who, phone in (("Owner", owner), ("Ada", ada), ("Streaming", _signed_in("Streaming"))):
+            cl, others = _watch(owner, who), "|".join(n for w, n in people.items() if w != who)
+            listed, told = cl.get("/api/albums").json(), phone.get("/api/albums").json()
+            assert [a.keys() for a in listed] == [a.keys() for a in told] and [a["id"] for a in listed] == [a["id"] for a in told]
+            for a, b in zip(listed, told, strict=True):
+                assert a["shared_with"] == [] and a["mine"] == b["mine"] and a["owner"] == (b["owner"] if a["mine"] else "")
+                one, there = cl.get(f"/api/albums/{a['id']}").json(), phone.get(f"/api/albums/{a['id']}").json()
+                assert one["shared_with"] == [] and one.keys() == there.keys() and one["album"].keys() == there["album"].keys()
+                assert a["shared_by"] == one["album"]["shared_by"] == (None if a["mine"] else "Someone")
+            assert any(b["shared_with"] for b in told) and re.search(others, str(told)), who          # elsewhere it's said as ever
+            assert not re.search(others, str(listed)), who
+    finally:
+        _run("DELETE FROM albums WHERE id = %s", hers)
+        _run("DELETE FROM album_shares")
+        _run("DELETE FROM state WHERE key = 'owner_name'")
 
 
 def test_a_viewer_kept_to_one_folder(owner):

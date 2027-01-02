@@ -168,6 +168,8 @@ def list_albums():
         r.pop("newest", None)
         r["cover_sensitive"] = r["cover"] in marked
         r["shared_with"] = r["shared_with"] or []
+        if accounts.on_tv():            # it's told of no other account
+            r.update(shared_with=[], shared_by=None if r["mine"] else "Someone", owner=r["owner"] if r["mine"] else "")
         out.append(r)
     return out
 
@@ -272,6 +274,8 @@ def get_album(aid: int, offset: int = Query(0, ge=0, le=100_000), limit: int = Q
                     it.pop(k, None)
         marks.put(c, [it for it in items if it["path"]])        # what it can't open itself it can't mark either
         names = _owner_names(c)
+        if accounts.on_tv():            # it's told of no other account
+            shared, names = [], {}
         chosen, cp = _cover_sql(sc, sp)
         cover = c.execute(f"SELECT {chosen} AS cover FROM albums a WHERE a.id = %s", (*cp, aid)).fetchone()["cover"]
         smart = a["smart"]
