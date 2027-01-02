@@ -527,4 +527,4 @@ def test_a_new_folder_doesnt_bring_back_the_one_that_was_renamed_meanwhile(cl):
 def test_browse_makes_a_new_folder_only_in_one_that_is_there():
     with open(os.path.join(os.path.dirname(__file__), "..", "app", "web", "src", "browse.ts"), encoding="utf-8") as f:
         js = f.read()
-    assert '{ path: S.browsePath || "", name: n.trim(), there: true }' in js[js.index("\n  fsNewFolder:"):js.index("\n  fsUpload:")]
+    assert '{ path, name: n.trim(), there: true }' in js[js.index("export const newFolder = "):js.index("// The More menu closes")]

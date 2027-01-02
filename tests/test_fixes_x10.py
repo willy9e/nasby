@@ -9,6 +9,7 @@ from collections import Counter
 import pytest
 
 from conftest import ROOT, client, reset_db
+from web_render import render
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -235,12 +236,12 @@ def test_a_search_within_one_persons_photos_says_so():
     js = _page("search.ts")
     keys = {k: re.findall(r'"(\w+)"', re.search(rf"export const {k} = \[(.*?)\];", js)[1]) for k in ("FILTER_KEYS", "CSV_KEYS")}
     assert "person" in keys["FILTER_KEYS"] and "person" in keys["CSV_KEYS"]          # a chip with a cross for each: a search can have several
-    chips = _between(js, "export function renderActiveFilters()", "\n}\n")
-    assert re.search(r'if \(k === "person"\) label = `Photos of \$\{', chips)
-    # by name, which the NAS is asked for: the address has only a number. The chips are drawn again when it comes
-    ask = _between(js, "async function nameThem(", "\n}\n")
-    assert "/api/people/${encodeURIComponent(id)}?limit=1" in ask and "renderActiveFilters()" in ask
-    assert "nameThem(" in _between(js, "export async function viewSearch(", "\n}\n")
+    html = render("app/web/src/pages/Search.svelte", {"params": {}, "rest": "", "data": {"params": {"person": "7,8"}, "recent": []}}, {"owner": True, "admin": True})
+    assert html.count('<span class="chip">Photos of one person<button aria-label="Remove">') == 2
+    # by name, which the NAS is asked for: the address has only a number. The chips are drawn again when it comes (tests/browser/test_search.py)
+    assert re.search(r'if \(k === "person"\) label = `Photos of \$\{', _between(js, "export function filterChips(", "\n}\n"))
+    assert "/api/people/${encodeURIComponent(id)}?limit=1" in _between(js, "async function nameThem(", "\n}\n")
+    assert "nameThem(" in _between(js, "export async function loadSearch(", "\n}\n")
 
 
 # ---------------------------------------------------------------- Photos: to the end of the timeline
@@ -549,8 +550,8 @@ def test_the_count_of_selected_files_in_an_album_goes_along():
     """Ticking files in an album left "0 selected" above them, whichever way they were ticked: by the box or by the picture."""
     js = _page("albums.ts")
     bar = _between(js, "function albumBar() {", "\n}\n")
-    assert "n = S.sel.size" in bar and "selBar({" in bar                   # the bar says how many (items.ts)
-    assert '${o.n.toLocaleString()} selected' in _page("items.ts")
+    assert "n = S.sel.size" in bar and "selBar({" in bar                   # the bar says how many (ui/SelBar.svelte)
+    assert '{bar.n.toLocaleString()} selected' in _page("ui/SelBar.svelte")
     tick = _between(js, "const tick = (", "\n};\n")
     assert "S.sel.add(id)" in tick and "S.sel.delete(id)" in tick and "albumBar();" in tick
     for act in ("albumOpen", "albumPick"):

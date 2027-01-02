@@ -2,7 +2,7 @@
 // the accounts on this NAS (albums.py)
 import type { Actions, AlbumCard, AlbumPage, Item, SharedPage } from "./types";
 import { fileMenu, fileRows, popMenu, type Own } from "./filemenu";
-import { selBar, type BarMore } from "./items";
+import { noBar, selBar, type Bar } from "./items";
 import { canMark, setMarks } from "./marks";
 import { dateBox, editable, placeBox, ratingBox, type Editing, type Target } from "./details";
 import { $maybe, api, errText, esc, emptyHTML, guard, icon, tgtEl, toast, pageDots, pageRow } from "./dom";
@@ -119,15 +119,15 @@ function drawAlbum(id: number, d: AlbumPage) {
 /** The bar for what's ticked in the album that's open */
 function albumBar() {
   const p = A.page; if (!p || p.album.smart) return;
-  if (!S.selecting) { $maybe(".bulkbar")?.remove(); return; }
+  if (!S.selecting) { noBar(); return; }
   const id = p.album.id, n = S.sel.size, picked = p.items.filter(it => S.sel.has(it.id)), paths = picked.map(it => it.path);
   // (a lent one has no path: nothing is offered for it that goes by one)
   const may = (right: "share" | "organize" | "delete") => picked.every(it => it.path) && can(right, ...paths);
-  const edits: BarMore[] = S.cfg.photo_details && can("organize") ? [['data-act="albumDate"', "cal", "Date and time…"], ['data-act="albumPlace"', "map", "Place…"], ['data-act="albumRating"', "star", "Rating…"]] : [];
+  const edits: Bar["more"] = S.cfg.photo_details && can("organize") ? [{ act: "albumDate", icon: "cal", label: "Date and time…" }, { act: "albumPlace", icon: "map", label: "Place…" }, { act: "albumRating", icon: "star", label: "Rating…" }] : [];
   selBar({
-    n, done: `data-act="albumSelect" data-id="${id}"`, album: 'data-act="albumAddSel"', offline: 'data-act="keepOfflineSel"',
-    move: may("organize") ? 'data-act="fsMoveSel"' : null, share: may("share") ? 'data-act="shareSel"' : null, trash: may("delete") ? 'data-act="fsTrashSel"' : null,
-    more: [[`data-act="albumRemove" data-id="${id}"`, "x", "Take out of the album"], ...edits],
+    n, done: { act: "albumSelect", data: { "data-id": id } }, album: { act: "albumAddSel" }, offline: { act: "keepOfflineSel" },
+    move: may("organize") ? { act: "fsMoveSel" } : null, share: may("share") ? { act: "shareSel" } : null, trash: may("delete") ? { act: "fsTrashSel" } : null,
+    more: [{ act: "albumRemove", data: { "data-id": id }, icon: "x", label: "Take out of the album" }, ...edits],
   });
 }
 
@@ -149,7 +149,7 @@ function tileMenu(id: number, at: { x: number; y: number }, tile: HTMLElement) {
     download: () => { const l = document.createElement("a"); l.href = only ? `/api/albums/${a.id}/file/${it.id}?download=true` : `/api/file/${it.edit_id ?? it.id}?download=true`; l.download = ""; document.body.appendChild(l); l.click(); l.remove(); },
   };
   if (choose) own.select = () => { const y = scrollY; S.selecting = true; S.sel.add(it.id); drawAlbum(a.id, p); scrollTo(0, y); };
-  popMenu(fileRows(groups, it, own), `More for ${it.name}`, at, tile, own);
+  popMenu(fileRows(groups, it, own), `More for ${it.name}`, at, tile);
 }
 
 document.addEventListener("contextmenu", e => {

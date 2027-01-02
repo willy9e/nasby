@@ -3,7 +3,8 @@ import { drawMe, viewMe } from "./accounts-page";
 import { loadAnalytics } from "./analytics";
 import Analytics from "./pages/Analytics.svelte";
 import { viewAsk } from "./ask";
-import { viewBrowse } from "./browse";
+import { loadBrowse } from "./browse";
+import Browse from "./pages/Browse.svelte";
 import { viewDeadlines } from "./deadlines";
 import { $, $maybe, api, esc, fmtBytes, guard, icon, pageSearchOff } from "./dom";
 import { addonNav, addonPages, addonRoles, hasAddon } from "./addons";
@@ -44,16 +45,20 @@ import { loadRecycle } from "./recycle";
 import Recycle from "./pages/Recycle.svelte";
 import { loadScan } from "./scan";
 import Scan from "./pages/Scan.svelte";
-import { closeFacets, viewSearch } from "./search";
+import { closeFacets, loadSearch } from "./search";
+import Search from "./pages/Search.svelte";
 import { viewSettings } from "./settings";
 import { viewSimilar } from "./similar";
-import { S, arrived, onPage, opening } from "./state";
+import { S, arrived, onPage, opening, setSel, setSelecting } from "./state";
 import { PAGE_SECTION, onPrefsChange, optsButton, pref } from "./prefs";
 import { viewHistory, viewStatus } from "./status";
 import { loadTrash } from "./trash";
 import Trash from "./pages/Trash.svelte";
 import Offline from "./pages/Offline.svelte";
 import { refreshUpdatePill } from "./updates";
+
+// For old modules, which can't import a *.svelte.ts: whether the page that's open draws itself, and nothing old may write into it
+export { isComponent };
 
 export const NAV = [
   ["home", "Home", "home"], ["search", "Search", "search"], ["ask", "Ask", "ask"], ["deadlines", "Coming up", "cal"], ["review", "Review", "review"], ["rules", "Rules", "rules"], ["automations", "Automations", "wand"],
@@ -388,7 +393,7 @@ export async function render() {
   if (route !== "search") $<HTMLInputElement>("#q").value = "";
   pageSearchOff(); photoBox(false);
   renderNav(route); tabInRow(); showTip(route);
-  S.sel.clear(); S.selecting = false; updateBulk();
+  setSel([]); setSelecting(false); updateBulk();
   window.scrollTo(0, 0);
   // Settings is for whoever runs Nasby, but for one page of it that everybody has: their own browsers and phones. An alert
   // about one's own sign-ins leads to Security there, which for them is on their own account's page.
@@ -397,7 +402,7 @@ export async function render() {
   if (!(theirs && ["notifications", "pushme", "alerts"].includes(rest ?? ""))) {
     if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   }
-  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: sveltePage("scan", Scan, loadScan), trash: sveltePage("trash", Trash, loadTrash), similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: sveltePage("offline", Offline, loadOffline), tasks: sveltePage("tasks", Tasks, loadTasks), automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: sveltePage("check", Check, loadCheck), analytics: sveltePage("analytics", Analytics, loadAnalytics), deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: sveltePage("drives", Drives, loadDrive), addons: viewAddons, cleanup: viewCleanup, recycle: sveltePage("recycle", Recycle, loadRecycle), changes: sveltePage("changes", Changes, loadChanges), apps: sveltePage("apps", Apps, loadApps), import: viewImport, settings: viewSettings, setup: viewSettings };
+  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: sveltePage("scan", Scan, loadScan), trash: sveltePage("trash", Trash, loadTrash), similar: viewSimilar, home: viewHome, music: viewMusic, search: sveltePage("search", Search, loadSearch), ask: viewAsk, browse: sveltePage("browse", Browse, loadBrowse), photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: sveltePage("offline", Offline, loadOffline), tasks: sveltePage("tasks", Tasks, loadTasks), automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: sveltePage("check", Check, loadCheck), analytics: sveltePage("analytics", Analytics, loadAnalytics), deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: sveltePage("drives", Drives, loadDrive), addons: viewAddons, cleanup: viewCleanup, recycle: sveltePage("recycle", Recycle, loadRecycle), changes: sveltePage("changes", Changes, loadChanges), apps: sveltePage("apps", Apps, loadApps), import: viewImport, settings: viewSettings, setup: viewSettings };
   const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);
@@ -413,7 +418,7 @@ export async function render() {
   if (!here()) return;
   arrived();
   load.done();
-  if (failed) { leavePage(); pageFailed(failed.why, nasBack, renderAgain); return; }
+  if (failed) { leavePage(); setSel([]); setSelecting(false); updateBulk(); pageFailed(failed.why, nasBack, renderAgain); return; }
   load.drawn();
   $maybe("#view > .sqfail")?.remove();                                           // tried again, and the page drew nothing
   if (!isComponent()) { addOptsButton(route); optsFor = route; }

@@ -185,13 +185,17 @@ def test_a_files_picture_plays_only_where_the_options_for_photos_and_videos_say_
     from nasby import prefs
     assert prefs.SPEC["photos.autoplay"][:2] == ("bool", False) and prefs.SPEC["photos.live"][:2] == ("bool", True)
     items = _page("items.ts")
-    tn = _between(items, "export const tnHTML = ", ";\n")
-    asks, live, video, plain = [part.strip() for part in re.split(r"\n\s*[?:] ", tn.split("=> ", 1)[1])]
+    moving = _between(items, "export const movingOf = ", ";\n").split("=> ", 1)[1]
+    asks, live, asks_video, video, plain = [part.strip() for part in re.split(r"\s[?:] (?=\{|it\.|null)", moving)]
     # the class is what the mouse and a held finger go by (liveEvents in photos.ts), the address is what's then played
     assert asks == 'it.live_id && pref("photos.live")', "a Live Photo plays whatever the option says"
-    assert live.startswith('`<div class="tn islive" data-live-src="/api/file/${it.live_id}">') and "LIVE" in live
-    assert video.startswith('it.kind === "video" && pref("photos.autoplay") ? `<div class="tn hoverplay" data-live-src="/api/file/${it.id}">'), "a video plays whatever the option says"
-    assert plain == '`<div class="tn">${thumbHTML(it)}</div>`'            # and so does every other file, and these two with the option off
+    assert live == '{ look: "islive", src: `/api/file/${it.live_id}` }' and video == '{ look: "hoverplay", src: `/api/file/${it.id}` }'
+    assert asks_video == 'it.kind === "video" && pref("photos.autoplay")', "a video plays whatever the option says"
+    assert plain == "null"                                                 # and so does every other file, and these two with the option off
+    # both ways of drawing the picture go by that, and by nothing else (test_file_list_parts.py draws them with the options on and off)
+    for name in ("items.ts", "ui/FilePicture.svelte"):
+        assert "movingOf(it)" in _page(name) and _page(name).count("data-live-src=") == 1, name
+    assert [n for n in ("ui/ItemRow.svelte", "ui/ItemCard.svelte") if "<FilePicture {it} />" not in _page(n) or "data-live-src" in _page(n)] == []
     assert re.search(r'^import \{ pref \} from "\./prefs";$', items, re.M)
     # as Photos' own tiles do, for the NAS's files and for Immich's
     photos = _page("photos.ts")
@@ -256,11 +260,9 @@ def test_an_automations_count_and_a_renames_new_names_stay_in_their_own_window()
     ask, count = test.index('await api<{ matched: number;'), test.index("t.innerHTML = `<b>${r.matched.toLocaleString()}</b> file")
     assert test.index(own) < test.index('t.textContent = "Say which files it\'s for."; return;') < ask < test.index("if (late()) return;", ask) < count
     assert 'catch (e) { if (!late()) t.innerHTML = `<span class="err">' in test and test.count("t.innerHTML =") == 2
-    win = _between(_page("rename.ts"), "const refresh = () => {", "}, 200); };")
-    ask = win.index("await api<RenamePreview>(")
-    assert "const p = pat.value, late = () => p !== pat.value || !bg.isConnected; if (late()) return;" in win[:ask]
-    came, failed = win[ask:].split("} catch (e) {")
-    assert came.index("if (late()) return;") < came.index("innerHTML =") and failed.lstrip().startswith("if (late()) return;")
+    win = _between(_page("ui/RenameBox.svelte"), "  $effect(() => {\n", "\n  });")
+    assert "const p = pattern; let late = false; ready = false;" in win and "return () => { late = true; clearTimeout(t); };" in win
+    assert win.index("await newNames(ids, p); if (late) return;") < win.index("names = r;") and "catch (e) { if (!late) err = errText(e); }" in win
 
 
 # ---------------------------------------------------------------- the player: a book whose cover is marked sensitive
@@ -277,7 +279,7 @@ def test_the_players_bar_blurs_a_marked_cover_and_the_lock_screen_gets_none():
     assert veiled, "the bar shows a marked cover sharp"
     # an account that hides them asks for none: a browser that has it from before, when it was shown, would draw that one
     assert 'const cover = sens === "hide" ? `<span class="badge-ext">♪</span>` : `<img src="/api/library/cover/${x.id}" alt="" data-fallback="♪">`;' in play
-    assert 'return sens === "blur" ? `<span class="sens">${img}</span>` : img;' in _page("items.ts") and 'sens !== "hide" &&' in _page("items.ts")      # as in a list
+    assert 'blurred: sens === "blur"' in _page("items.ts") and 'const has = sens !== "hide" &&' in _page("items.ts")      # as in a list
     # blurred until tapped, as a file's picture in a list (.tn .sens in app.css, and the tap in photos.ts): nothing new to style
     bar = re.search(r'part\("\.pcov"\)\.innerHTML = player\.book \? `<span class="mucover tn">\$\{veiled \? `<span class="sens" style="[^"]*">\$\{cover\}</span>` : cover\}</span>` : coverHTML\(x\.id\);', play)
     assert bar and veiled.end() < bar.start()

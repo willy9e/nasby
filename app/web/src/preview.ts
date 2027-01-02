@@ -1,7 +1,7 @@
 import { addonDrawer } from "./addons";
 import { archiveButtons, archiveClosed, archiveDrawn, isArchive } from "./archive";
 import { markInChat } from "./ask";
-import { fileMenu, fileRows, menuKeys, type MenuAct, type Own } from "./filemenu";
+import { fileMenu, fileRowsHTML, menuKeys, type MenuAct, type Own } from "./filemenu";
 import { keptButton } from "./offline";
 import { facesInPhoto } from "./people";
 import { remindersHTML } from "./automations";
@@ -9,13 +9,12 @@ import { inPlace, openPlayer, type InPlace } from "./player";
 import { damagedHTML, versionsHTML } from "./safety";
 import type { Actions, Address, Item, PdfForm } from "./types";
 import { $, $$, $maybe, KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, isPhone, need, tgt, toast, typeName } from "./dom";
-import { dueChip, extBadge, itemHTML, money, updateBulk } from "./items";
-import { rerenderItems } from "./events";
+import { dueChip, extBadge, money, patchItem, startPicking } from "./items";
 import { cameraRows, detailRows } from "./photos";
 import { inTurn, pref } from "./prefs";
-import { addonRole, can, mayOpen, parseHash, runsIt } from "./router";
+import { addonRole, can, isComponent, mayOpen, parseHash, runsIt } from "./router";
 import { partsHTML } from "./shots";
-import { S, view } from "./state";
+import { S, setOpenItem, view } from "./state";
 
 /** How far the NAS is with a file, for a person: the NAS's own words for it (items.status) say little. The iPhone app says the same */
 const STATUS_WORDS: Record<string, string> = { new: "Waiting to be read", extracted: "Read, waiting for its tags", done: "Fully processed", error: "Couldn't be read" };
@@ -88,7 +87,7 @@ export async function openPreview(id: number) {
   });
   const own: Own = {
     details: () => { lastTab = "details"; showTab(); $maybe("#pvp-details input", pv)?.focus(); },
-    ...(inList ? { select: () => { closePreview(); S.selecting = true; S.sel.add(it.id); rerenderItems(); updateBulk(); } } : {}),
+    ...(inList ? { select: () => { closePreview(); startPicking(it.id); } } : {}),
   };
   pv.innerHTML = `<header><div class="t pvwhere" title="${esc(it.path)}">${esc(dirOf(it.path) || it.name)}</div><button class="ghost" data-act="closePv" aria-label="Close">${icon("x")}</button></header>
     <div class="body">
@@ -96,7 +95,7 @@ export async function openPreview(id: number) {
       <h2 class="pvtitle">${esc(it.title || it.name)}</h2>
       <div class="actions">
         ${isArchive(it) ? archiveButtons(it) : `<a class="btn primary" href="${file}" target="_blank" rel="noopener">Open</a>`}${it.kind === "video" && ![".mp4", ".mov", ".m4v", ".webm"].includes(ext) ? `<button data-act="pvPlay" data-id="${it.id}" data-n="${esc(it.title || it.name)}">${icon("play")} Play</button>` : ""}${can("share", it.path) ? `<button data-act="shareItem" data-id="${it.id}" data-name="${esc(it.name)}">${icon("link")} Share a link…</button>` : ""}<a class="btn" href="${file}?download=true">${icon("download")} Download</a>${it.kind === "pdf" && (edit || can("add", it.path)) ? `<button data-act="pdOpen" data-id="${it.id}" title="Reorder, remove or turn pages, sign, type, black out">${icon("pen")} Edit pages</button><span id="pvform" hidden></span>` : ""}${addonDrawer(it, addonRole())}
-        <details class="pvmore"><summary aria-haspopup="menu">More</summary><div role="menu" aria-label="More">${fileRows(groups, it, own)}</div></details>
+        <details class="pvmore"><summary aria-haspopup="menu">More</summary><div role="menu" aria-label="More">${fileRowsHTML(groups, it, own)}</div></details>
       </div>
       ${isArchive(it) ? `<div id="pvarc"></div>` : ""}
       ${it.kind === "image" ? `<div id="pvfaces" data-item="${it.id}"></div>` : ""}
@@ -217,14 +216,13 @@ async function openLocked(id: number) {
 /** A picture was marked as sensitive, or isn't any more: what the page behind its details shows of it is covered, or shown,
  *  at once, as it will be when the page is opened again. */
 export function showMarked(id: number, on: boolean) {
-  const how = pref("photos.sensitive"), kept = S.byId.get(id);
-  if (kept) kept.sensitive = on;
+  const how = pref("photos.sensitive");
+  patchItem(id, { sensitive: on });
   markInChat(id, on);
   if (how === "show") return;
   for (const a of view().querySelectorAll(`.pgrid a[data-id="${id}"]`)) {
     if (on && how === "hide") a.remove(); else { a.classList.remove("unsens"); a.classList.toggle("sens", on && how === "blur"); }
   }
-  const card = $maybe(`#results .it[data-id="${id}"]`); if (card && kept) card.outerHTML = itemHTML(kept);
 }
 
 // Not while another file's details are on their way: those come in their place. Closed, as they are for a file that was deleted or renamed, or
@@ -237,8 +235,7 @@ export async function saveItem(patch: Partial<Record<keyof Item, unknown>>, reop
     const it = await api<Item>("/api/items/" + (id ?? need(S.current).id), { method: "PATCH", body: patch });
     if (S.current?.id === it.id) S.current = it;       // not once another file is open: what's typed there would be saved to this one
     toast("Saved");
-    const old = S.byId.get(it.id); if (old) Object.assign(old, { tags: it.tags, category: it.category, summary: it.summary, title: it.title, doc_type: it.doc_type, correspondent: it.correspondent, amount: it.amount, doc_date: it.doc_date, expires: it.expires, locked: true });
-    const card = $(`#results .it[data-id="${it.id}"]`); if (card && old) card.outerHTML = itemHTML(old);
+    patchItem(it.id, { tags: it.tags, category: it.category, summary: it.summary, title: it.title, doc_type: it.doc_type, correspondent: it.correspondent, amount: it.amount, doc_date: it.doc_date, expires: it.expires, locked: true });
     if (reopen && stillOpen(it.id)) { await openPreview(it.id); $("#pvtag")?.focus(); }
     return true;
   });
@@ -246,8 +243,11 @@ export async function saveItem(patch: Partial<Record<keyof Item, unknown>>, reop
 
 /** Marks the row of the file whose details are open. In a wide window Browse's and Search's lists make room for them (.pvdock in app.css) */
 function markOpen(id: number | null) {
-  $$("#results .it.on").forEach(x => x.classList.remove("on"));
-  if (id !== null) $$(`#results .it[data-id="${id}"]`).forEach(x => x.classList.add("on"));
+  setOpenItem(id);
+  if (!isComponent()) {                                       // one that is follows it by itself
+    $$("#results .it.on").forEach(x => x.classList.remove("on"));
+    if (id !== null) $$(`#results .it[data-id="${id}"]`).forEach(x => x.classList.add("on"));
+  }
   const root = document.documentElement, route = parseHash().route;
   // Search has its filters beside the list too: it docks only where the list keeps 420 px (380 + 12 go to the details)
   const room = () => ($maybe("#results")?.clientWidth ?? 0) - (root.classList.contains("pvdock") ? 0 : 392) >= 420;

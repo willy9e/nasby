@@ -522,10 +522,11 @@ def test_a_locked_folders_page_goes_by_what_the_nas_says_now_and_takes_no_files(
     web = pathlib.Path(__file__).resolve().parent.parent / "app" / "web" / "src"
     src = {f.relative_to(web).as_posix(): f.read_text(encoding="utf-8") for x in ("*.ts", "*.svelte") for f in web.rglob(x)}
     assert len(src) >= 75, f"only {len(src)} files under {web}: the sweep looks in the wrong place"
-    assert [name for name, text in src.items() if "S.locked" in text] == [] and "if (d.locked) return viewLocked(path);" in src["browse.ts"]
-    page = src["browse.ts"].partition("export async function viewLocked(")[2].partition("\n}\n")[0]
-    at = [page.index(x) for x in ("dropUpload(view(), () => path);", '/api/locked/list?path=', '"/api/locked")', "if (open) {", "${GONE}", 'class="lockgate"', '"/api/locked/open"')]
+    assert [name for name, text in src.items() if "S.locked" in text] == [] and "if (d.locked) return { ...d, inside: await insideOf(path) };" in src["browse.ts"]
+    asks = src["browse.ts"].partition("async function insideOf(")[2].partition("\n}\n")[0]
+    at = [asks.index(x) for x in ("/api/locked/list?path=", '"/api/locked")', '? "gone" : "asks"')]
     assert at == sorted(at)
+    # what's drawn of it is in test_browse_page.py, and the password, one that isn't there and a file dropped on it are in tests/browser/test_browse.py
 
 
 def _browser(cl):

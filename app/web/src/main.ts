@@ -1,7 +1,6 @@
 import type { Actions, Config, RuleApplied, SavedSearch } from "./types";
 import { restoreChat } from "./ask";
 import "./boxes";
-import "./browse";
 import "./connections";
 import "./deadlines";
 import "./addons-page";
