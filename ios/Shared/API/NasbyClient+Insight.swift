@@ -667,11 +667,86 @@ extension Insight.ImportState {
     }
 }
 
+// MARK: - Network
+
+extension Insight {
+    /// How far back the Network card looks.
+    enum NetworkRange: String, CaseIterable, Identifiable, Sendable {
+        case day, week, month, year
+
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
+    /// What Nasby sent and received over a range, by why and by where: GET /api/analytics/network.
+    struct Network: Decodable, Sendable, Hashable {
+        struct Reason: Decodable, Sendable, Hashable {
+            var key: String
+            var label: String
+            var sent: Amount
+            var received: Amount
+        }
+
+        struct Places: Decodable, Sendable, Hashable {
+            var home: Amount
+            var outside: Amount
+        }
+
+        /// One hour, day or month: when it began, by the NAS's clock, and the bytes of each reason in it.
+        struct Point: Decodable, Sendable, Hashable {
+            var t: String
+            var by: [String: Amount]
+
+            var total: Int64 { by.values.reduce(0) { $0 + $1.whole } }
+        }
+
+        /// A reason with something in the range.
+        struct Drawn: Identifiable, Hashable, Sendable {
+            var key: String
+            var label: String
+            var total: Int64
+
+            var id: String { key }
+        }
+
+        var range: String
+        /// The first day with a reading, "2027-01-01". Nil when there's none yet.
+        var since: String?
+        var sent: Amount
+        var received: Amount
+        var reasons: [Reason]
+        var places: Places
+        var points: [Point]
+
+        var drawn: [Drawn] {
+            reasons.map { Drawn(key: $0.key, label: $0.label, total: $0.sent.whole + $0.received.whole) }.filter { $0.total > 0 }
+        }
+    }
+
+    /// What's going over the network just now: GET /api/analytics/network/now.
+    struct NetworkNow: Decodable, Sendable, Hashable {
+        var sentPerS: Amount
+        var receivedPerS: Amount
+        /// Why, the most first.
+        var reasons: [String]
+    }
+}
+
 // MARK: - Asking
 
 extension NasbyClient {
     // Analytics
     func analytics() async throws -> Insight.Analytics { try await get("/api/analytics") }
+    /// Nil for a NAS that doesn't count: one from before it did has no such address, and says so to the owner
+    /// with a 404 and to everyone else with a 403.
+    func network(range: Insight.NetworkRange) async throws -> Insight.Network? {
+        do {
+            return try await get("/api/analytics/network", ["range": range.rawValue])
+        } catch APIError.notFound, APIError.notAllowed {
+            return nil
+        }
+    }
+    func networkNow() async throws -> Insight.NetworkNow { try await get("/api/analytics/network/now", within: 10) }
     /// Asks for the whole volume to be measured again. The worker does it in the background.
     func measureStorage() async throws { try await act("/api/analytics/scan") }
 

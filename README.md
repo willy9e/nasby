@@ -40,7 +40,8 @@ cloud drive or an off-site backup. By itself, Nasby gets only a few things from 
   mail archives.
 - **Analytics**: what's using the space, duplicates, the recycle bin, old files, used space over
   time, and backups it finds on its own (Mac Time Machine, Windows File History, iPhone backups)
-  with an overdue warning.
+  with an overdue warning. It also shows what Nasby itself sends and receives, now and over a day to a
+  year, by reason and at home or outside.
 - **Connections**: Home Assistant sensors, Google Drive / Dropbox / OneDrive copied onto the NAS, and
   speech-to-text.
 - **Notifications** (Settings → Notifications): alerts in your browser and on your iPhone or iPad, and to
