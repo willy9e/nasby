@@ -1062,7 +1062,7 @@ body.playing{overflow:hidden}
 .vpbot{bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.75))}
 .vp .iconbtn{color:#fff;background:transparent;border:0}.vp .iconbtn:hover{background:rgba(255,255,255,.16)}
 .vp select{background:rgba(30,30,34,.85);color:#fff;border:1px solid rgba(255,255,255,.22);max-width:150px}
-.vpbot input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;margin:0 0 6px;cursor:pointer}
+.vpbot input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;margin:0 0 6px;cursor:pointer;border:0;padding:0}
 .vpbot input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:var(--r-xs);background:linear-gradient(to right,#fff var(--at,0%),rgba(255,255,255,.3) var(--at,0%))}
 .vpbot input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:#fff;margin-top:-5px}
 .vpbot input[type=range]::-moz-range-track{height:5px;border-radius:var(--r-xs);background:rgba(255,255,255,.3)}.vpbot input[type=range]::-moz-range-progress{height:5px;border-radius:var(--r-xs);background:#fff}
