@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Fixed
+- Settings → Alerts: picking another service for alerts now shows how to set it up.
+- On a PDF form, “Use my details” now opens the box for your details when you haven't filled them in yet.
+
 ## 0.56.0 - 2027-01-01
 
 ### New
