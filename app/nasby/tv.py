@@ -2,15 +2,18 @@
 
 It shows a short code, the owner or an Admin types it into Nasby, and the TV, which has been asking
 meanwhile, gets a key of its own. Codes, the token a TV waits with and keys are kept only as hashes.
+Accounts are then approved onto the TV one by one. Opening one of them there, with its PIN if it has one,
+gives a sign-in with a cookie of its own.
 All of it is in tables of its own that an older Nasby doesn't know, and nothing here is ever a session:
 after going back to an older version a TV simply can't get in."""
 from __future__ import annotations
 
+import re
 import secrets
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from . import accounts, activity, auth, db
 
@@ -22,6 +25,9 @@ MAX_OPEN_CODES = 5          # waiting at once for new TVs from one address: anyb
 MAX_CODES = 50              # ...and in all: there are more addresses than one
 COLORS = ("#4f7cff", "#1fa971", "#d9822b", "#c2508f", "#7a63d2", "#1c9bb0")          # of an account on "who's watching"
 NOT_APPROVED = "This Apple TV isn't approved"
+GONE = "This account was turned off"
+SHUT = "Approve this account from your iPhone or the web page"
+PIN_TRIES = 5          # wrong ones in a row, and the account on that TV is shut until it's approved again
 
 
 def new_code(conn, kind: str, ip: str | None, tv_id: int | None = None) -> tuple[str, str | None]:
@@ -112,6 +118,25 @@ def live(conn, ta: dict[str, Any]) -> bool:
 def accounts_on(conn, tv_id: int) -> list[dict[str, Any]]:
     """The accounts on a TV that may be used now."""
     return [ta for ta in conn.execute("SELECT * FROM tv_accounts WHERE tv_id = %s ORDER BY id", (tv_id,)).fetchall() if live(conn, ta)]
+
+
+def watcher(conn, token: str) -> dict[str, Any] | None:
+    """Whose sign-in on a TV a cookie is: the account as accounts.by_key has it, with "tv" (the TV's number) and "ta" (the
+    account's number there), or None. Whether the account may still be used is looked at every time."""
+    if not token or len(token) > 200:
+        return None
+    digest = auth._digest(token)
+    ta = conn.execute("SELECT a.*, s.last_seen < now() - interval '5 minutes' AS stale FROM tv_sessions s JOIN tv_accounts a ON a.id = s.ta_id "
+                      "WHERE s.token_hash = %s AND s.expires_at > now()", (digest,)).fetchone()
+    if not ta or not live(conn, ta):
+        return None
+    u = accounts.by_key(conn, "owner" if ta["user_id"] is None else f"user:{ta['user_id']}")
+    if not u:
+        return None
+    if ta["stale"]:      # a write at most every 5 minutes, not on every request
+        conn.execute("UPDATE tv_sessions SET last_seen = now(), expires_at = now() + %s * interval '1 day' WHERE token_hash = %s", (auth.SESSION_DAYS, digest))
+        conn.execute("UPDATE tvs SET last_seen = now() WHERE id = %s", (ta["tv_id"],))
+    return {**u, "tv": ta["tv_id"], "ta": ta["id"]}          # a copy: the owner's is everybody's who asks as the owner
 
 
 def _display(conn, user_id: int | None) -> str:
@@ -289,3 +314,110 @@ def remove_account(tid: int, ta: int, request: Request):
     if not gone:
         raise HTTPException(404, "No such account on this Apple TV" if tv else "No such Apple TV")
     activity.log("security", f'An account was removed from Apple TV "{tv["name"]}"', request)
+
+
+def _open(conn, tv_id: int, number: Any, pin: Any, secure: bool) -> tuple[Response, str]:
+    """The answer to opening an account on a TV, and the line for the activity log if this try shut it. Inside a transaction
+    that holds the TV, so tries sent at once are counted one after another."""
+    ta = None
+    if type(number) is int and 0 < number < 2 ** 63:
+        ta = conn.execute("SELECT * FROM tv_accounts WHERE id = %s AND tv_id = %s", (number, tv_id)).fetchone()
+    if not ta or not live(conn, ta):
+        return JSONResponse({"detail": GONE}, status_code=410), ""
+    if ta["shut"]:
+        return JSONResponse({"detail": SHUT}, status_code=423), ""
+    if ta["pin_hash"]:
+        if pin is None or pin == "":
+            return JSONResponse({"needs_pin": True}, status_code=401), ""
+        if not auth.check_password(pin, ta["pin_hash"]):
+            # Counted on this account alone, not like a wrong password: one person's must not lock the address for all
+            fails = conn.execute("UPDATE tv_accounts SET pin_fails = pin_fails + 1, shut = pin_fails + 1 >= %s WHERE id = %s RETURNING pin_fails",
+                                 (PIN_TRIES, ta["id"])).fetchone()["pin_fails"]
+            if fails < PIN_TRIES:
+                return JSONResponse({"detail": "Wrong PIN", "left": PIN_TRIES - fails}, status_code=403), ""
+            conn.execute("DELETE FROM tv_sessions WHERE ta_id = %s", (ta["id"],))
+            # A line about the owner's starts in a way an Admin isn't shown (activity.py)
+            whose = "The owner's account" if ta["user_id"] is None else "An account"
+            return JSONResponse({"detail": SHUT}, status_code=423), whose + ' on Apple TV "{}" was shut after five wrong PINs'
+        conn.execute("UPDATE tv_accounts SET pin_fails = 0 WHERE id = %s", (ta["id"],))
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO tv_sessions (token_hash, ta_id, expires_at) VALUES (%s, %s, now() + %s * interval '1 day')",
+                 (auth._digest(token), ta["id"], auth.SESSION_DAYS))
+    reply = JSONResponse({"ok": True})
+    reply.set_cookie(auth.TV_COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/")
+    return reply, ""
+
+
+@router.post("/api/tv/open")
+def open_account(request: Request, body: dict = Body(...)):
+    """Somebody picks an account on "who's watching": the sign-in they watch with."""
+    from .setup import _secure
+    with db.connect() as c:
+        tv = _tv_asking(c, request)
+        with c.transaction():
+            held = _hold(c, tv["id"])
+            if not held:          # removed since its key was looked at
+                raise HTTPException(401, NOT_APPROVED)
+            reply, shut = _open(c, tv["id"], body.get("id"), body.get("pin"), _secure(request))
+        # Never waiting for one that somebody else is ending at this moment
+        c.execute("DELETE FROM tv_sessions WHERE token_hash IN (SELECT token_hash FROM tv_sessions WHERE expires_at < now() FOR UPDATE SKIP LOCKED)")
+    if shut:
+        activity.log("security", shut.format(held["name"]), request)
+    return reply
+
+
+def _watching() -> dict[str, Any]:
+    """The account signed in on an Apple TV: nobody else has anything to do here."""
+    u = accounts.current()
+    if not u.get("tv"):
+        raise HTTPException(403, "Only an Apple TV can do that")
+    return u
+
+
+def _signed_out() -> Response:
+    reply = Response(status_code=204)
+    reply.delete_cookie(auth.TV_COOKIE, path="/")
+    return reply
+
+
+@router.post("/api/tv/close", status_code=204)
+def close(request: Request):
+    """Back to "who's watching"."""
+    _watching()
+    with db.connect() as c:
+        c.execute("DELETE FROM tv_sessions WHERE token_hash = %s", (auth._digest(request.cookies[auth.TV_COOKIE]),))
+    return _signed_out()
+
+
+def _keep_pin(ta: int, hashed: str | None) -> None:
+    with db.connect() as c:
+        if not c.execute("UPDATE tv_accounts SET pin_hash = %s, pin_fails = 0 WHERE id = %s RETURNING id", (hashed, ta)).fetchone():
+            raise HTTPException(410, GONE)
+
+
+@router.put("/api/tv/pin", status_code=204)
+def set_pin(body: dict = Body(...)):
+    """A PIN for this account on this TV."""
+    u = _watching()
+    pin = body.get("pin")
+    if not isinstance(pin, str) or not re.fullmatch(r"\d{4,6}", pin, re.ASCII):
+        raise HTTPException(422, "A PIN is 4 to 6 digits")
+    _keep_pin(u["ta"], auth.hash_password(pin))
+
+
+@router.delete("/api/tv/pin", status_code=204)
+def remove_pin():
+    _keep_pin(_watching()["ta"], None)
+
+
+@router.delete("/api/tv/me", status_code=204)
+def leave(request: Request):
+    """This account off this TV, by whoever is watching as it."""
+    u = _watching()
+    with db.connect() as c, c.transaction():
+        tv = _hold(c, u["tv"])
+        gone = tv and c.execute("DELETE FROM tv_accounts WHERE id = %s AND tv_id = %s RETURNING id", (u["ta"], tv["id"])).fetchone()
+    if tv and gone:
+        whose = "The owner's account" if u["role"] == "owner" else "An account"
+        activity.log("security", f'{whose} was removed from Apple TV "{tv["name"]}"', request)
+    return _signed_out()

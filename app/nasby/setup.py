@@ -26,9 +26,13 @@ def _secure(request: Request):
 
 def who(request: Request):
     """The signed-in account (accounts.OWNER or a user), or None. Needs a password set and a
-    valid, unexpired session cookie."""
+    valid, unexpired session cookie, or an Apple TV's sign-in, which then counts alone, good or not."""
     if not auth.has_password():
         return None
+    if auth.TV_COOKIE in request.cookies:
+        from . import tv
+        with db.connect() as c:
+            return tv.watcher(c, request.cookies[auth.TV_COOKIE])
     token = auth.token(request)
     if not token:
         return None

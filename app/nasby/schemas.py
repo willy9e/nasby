@@ -2519,6 +2519,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/tv/accounts"): list[TvWatcher],
     ("POST", "/api/tvs/accounts/approve"): TvAccountApproved,
     ("GET", "/api/tvs"): list[TvListed],
+    ("POST", "/api/tv/open"): Done,
     ("GET", "/api/pictures"): PictureState,
     ("GET", "/api/pictures/chip"): ChipState,
     ("GET", "/api/meaning"): PictureState,

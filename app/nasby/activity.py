@@ -86,9 +86,11 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             # An Admin isn't told that there are any: without the lines about them, by whatever name one had
             names = [r"(?<!\w)" + re.escape(f) + r"(?!\w)" for f in locked.folders(c)]
             w += " AND NOT detail ~* ANY(%s::text[])"
-            # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone
+            # nor which assistants the owner connected (the Assistants add-on): their page is the owner's alone, nor that
+            # the owner's account is on an Apple TV (tv.py)
             params.append([*names, "^Locked .* [(]forgot", "^Stopped locking ", "locked folder", "that folder is locked", "[(]locked[)]$",
-                           "^(Connected|Turned off|Changed what) the assistant "])
+                           "^(Connected|Turned off|Changed what) the assistant ",
+                           "^The owner's account (on|was removed from) Apple TV "])
             # nor whether the owner has an account at the other service one can sign in with (oidc.py), also not by what a new password ended
             w += " AND NOT (who = '' AND detail ~ '^(Connected|Disconnected) .* (for|from) signing in$')"
         said = "detail" if accounts.is_owner() else "CASE WHEN who = '' THEN regexp_replace(detail, '[,;] [^,;]+ disconnected$', '') ELSE detail END"

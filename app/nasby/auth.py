@@ -20,6 +20,7 @@ from starlette.requests import HTTPConnection
 from . import config
 
 COOKIE = "nasby_session"
+TV_COOKIE = "nasby_tv"            # an Apple TV's sign-in (tv.py): where it is, it alone says who is asking
 SESSION_DAYS = 30
 MIN_LEN = 12
 MAX_LEN = 128                     # scrypt cost grows with input; nobody needs more than this
@@ -188,7 +189,10 @@ def end_all_sessions(conn) -> str:
 
 
 def token(request: HTTPConnection) -> str:
-    """The session token a request came with."""
+    """The session token a request came with. None beside an Apple TV's sign-in: then nothing reads, unlocks or ends a
+    session by it."""
+    if TV_COOKIE in request.cookies:
+        return ""
     return request.cookies.get(COOKIE, "")
 
 
