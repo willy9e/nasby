@@ -292,7 +292,8 @@ extension Watching {
 
         /// Ties it to the layer the film is drawn on. Called again only if that layer is replaced.
         func attach(_ layer: AVPlayerLayer) {
-            guard Self.supported, controller?.playerLayer !== layer else { return }
+            // Not while the small window is out: it would go with the controller it came from
+        guard Self.supported, !active, controller?.playerLayer !== layer else { return }
             let made = AVPictureInPictureController(playerLayer: layer)
             made?.delegate = self
             #if os(iOS)      // a Mac's window stays on the screen when another app is in front
@@ -524,9 +525,15 @@ extension Watching {
         @Binding var held: Double?
         /// Let go at a place in the film.
         var drop: (Double) -> Void
+        /// White over the picture; the video bar's is the app's accent.
+        var ink: Color
         /// A finger is on it. Goes back by itself when the system takes the finger away for something
         /// of its own, which ends the drag without a word.
         @GestureState private var touching = false
+
+        init(now: Double, length: Double, held: Binding<Double?>, ink: Color = .white, drop: @escaping (Double) -> Void) {
+            (self.now, self.length, _held, self.ink, self.drop) = (now, length, held, ink, drop)
+        }
 
         var body: some View {
             GeometryReader { box in
@@ -534,9 +541,9 @@ extension Watching {
                 let share = min(1, max(0, (held ?? now) / length))
                 let knob: CGFloat = held == nil ? 12 : 18
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.3)).frame(height: 4)
-                    Capsule().fill(.white).frame(width: max(4, width * share), height: 4)
-                    Circle().fill(.white)
+                    Capsule().fill(ink.opacity(0.3)).frame(height: 4)
+                    Capsule().fill(ink).frame(width: max(4, width * share), height: 4)
+                    Circle().fill(ink)
                         .frame(width: knob, height: knob)
                         .offset(x: max(0, min(width - knob, width * share - knob / 2)))
                 }

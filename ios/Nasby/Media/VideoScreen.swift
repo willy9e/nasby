@@ -48,6 +48,9 @@ struct VideoScreen: View {
     var queue: [Watching.Entry] = []
     /// The player that's on already, for a screen that comes back out of the video bar.
     var existing: Watching.Deck?
+    /// Whether it may shrink into the video bar: not where that would be out of sight, or can't play this.
+    var canShrink = true
+    @Environment(\.coverDepth) private var coverDepth
     @State private var own = Watching.Deck()
     /// The player of this very video that was found in the bar, as the screen opened.
     @State private var found: Watching.Deck?
@@ -115,6 +118,11 @@ struct VideoScreen: View {
             let now = Watching.Now.shared
             found = found ?? now.playing(what)
             now.take(deck, for: what)
+            if let found {
+                // Opened again while it was in the bar: it carries on, unless it was asked for from the start
+                if remembers, startAt == 0 { found.jump(to: 0) }
+                if !found.going { found.toggle() }
+            }
             await deck.start(what, at: startAt, remembers: remembers, queue: queue, in: session)
         }
         // Ended from elsewhere: music was started, or the session is over
@@ -279,6 +287,19 @@ struct VideoScreen: View {
             .buttonStyle(Watching.Glyph())
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("videoDone")
+            // On one cover of its own there's a page right under it, with the bar at its foot
+            if canShrink, coverDepth <= 1, deck.player != nil, !deck.pip.active {
+                Button {
+                    (shrunk, gone) = (true, true)
+                    Watching.Now.shared.shrink()
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(Watching.Glyph())
+                .accessibilityLabel("Keep playing in a bar")
+                .accessibilityIdentifier("videoShrink")
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(deck.title).font(.subheadline.weight(.semibold))
                 if let detail = deck.detail { Text(detail).font(.footnote).foregroundStyle(.white.opacity(0.75)) }

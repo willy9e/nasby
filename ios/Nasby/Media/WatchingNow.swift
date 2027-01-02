@@ -85,6 +85,8 @@ extension Watching {
             what = nil
             deck.close()
             deck.giveSoundBack()
+            // The bar may have been holding the screen on through a wait
+            Awake.stay(false, for: "a film")
         }
     }
 }

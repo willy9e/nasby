@@ -136,4 +136,57 @@ final class VideoBarTests: XCTestCase {
         XCTAssertTrue(deck.closed)
         XCTAssertEqual(now.trouble, "Your Nasby isn't answering.")
     }
+
+    func testTheBarIsWideFromFiveHundredPoints() {
+        XCTAssertFalse(VideoBar.isWide(430))
+        XCTAssertTrue(VideoBar.isWide(500))
+        XCTAssertTrue(VideoBar.isWide(744))
+    }
+
+    #if os(iOS)
+    /// A video opened over another cover has no bar to shrink into: it would be behind that cover.
+    func testACoverKnowsHowManyLieUnderIt() async throws {
+        let seen = Locked<[Int]>([])
+        struct Depth: View {
+            @Environment(\.coverDepth) private var depth
+            var seen: Locked<[Int]>
+            var body: some View { Color.clear.onAppear { seen.value.append(depth) } }
+        }
+        let page = Depth(seen: seen)
+            .bareCover(isPresented: .constant(true)) { Depth(seen: seen).bareSheet(isPresented: .constant(true)) { Depth(seen: seen) } }
+        let window = try show(UIHostingController(rootView: page))
+        defer { window.rootViewController?.dismiss(animated: false); window.isHidden = true }
+        for _ in 0..<500 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(seen.value.sorted(), [0, 1, 2])
+    }
+
+    /// How tall the strips at a page's foot are.
+    private func strips() async throws -> CGFloat {
+        let session = FakeApp(for: self).closed(at: nil, with: nil)
+        let host = UIHostingController(rootView: Strips(foot: .infinity, takes: .constant(0)).environment(session))
+        let window = try show(host)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(200))
+        return host.sizeThatFits(in: CGSize(width: 440, height: 956)).height
+    }
+
+    /// One bar and one sound: the video's stands where Music's does, and Music's is back when it's closed.
+    func testTheVideoBarStandsInMusicsPlace() async throws {
+        let none = try await strips()
+        now.take(Watching.Deck(), for: film)
+        now.shrink()
+        let video = try await strips()
+        XCTAssertEqual(video - none, 56, accuracy: 1, "50 tall, and the gap under it")
+        now.close()
+        MusicPlayer.shared.play([song()], at: 0, from: nas())
+        let music = try await strips()
+        XCTAssertEqual(music - none, 56, accuracy: 1)
+        now.take(Watching.Deck(), for: film)
+        now.shrink()
+        let both = try await strips()
+        XCTAssertEqual(both - none, 56, accuracy: 1, "not one over the other")
+        now.close()
+        XCTAssertNotNil(MusicPlayer.shared.current)
+    }
+    #endif
 }

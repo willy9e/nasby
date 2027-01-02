@@ -590,7 +590,7 @@ struct MiniPlayer: View {
 
 /// A glyph, or a row, that's a button in the player: it dims while it's pressed, and when there's
 /// nothing for it to do.
-private struct GlyphButton: ButtonStyle {
+struct GlyphButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {

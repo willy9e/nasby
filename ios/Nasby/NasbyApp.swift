@@ -466,7 +466,8 @@ struct Strips: View {
             BehindBar()
             UploadBar()
             FilesExtra.BulkKeepBar()
-            MiniPlayer()
+            // One bar, one sound: while a video is in its bar, Music's isn't there
+            if Watching.Now.shared.inBar { VideoBar() } else { MiniPlayer() }
         }
         // Folded away rather than taken out: the open player's sheet hangs on its strip
         .frame(height: typing ? 0 : nil)
