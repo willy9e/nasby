@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.65.0 - 2027-01-02
+
 ### Changed
 - Analytics is laid out in even rows: a wide card with a narrow one beside it, both the same height, instead of boxes of every size. The numbers stand in the card of the space used. File types, folders, extensions and cameras share one card, and so do used space over time and files by age: you choose the chart above it. A chart with nothing to show isn't offered.
 
