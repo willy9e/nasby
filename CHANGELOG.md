@@ -12,10 +12,27 @@ to setup or data, MINOR for new features, PATCH for fixes.
 ### Changed
 - Files that are waiting for the rest of them through a “Get files” link count towards the link's size limit until they're there or given up.
 
-## 0.58.3 - 2027-01-02
+## 0.60.2 - 2027-01-02
 
 ### Fixed
 - An upload that a tunnel or proxy turns away says why: “couldn't upload 1 (film.mkv: )” ended without a reason. A file too big for what's between the browser and the NAS is now said to be that (Cloudflare's tunnel stops at 100 MB), and so is a NAS that didn't answer the tunnel, each with the error's number. The same holds wherever else the page got a no without words, and on the page behind a link for getting files.
+
+## 0.60.1 - 2027-01-02
+
+### Fixed
+- Subtitles kept inside a movie: the first time you pick one, Nasby reads all of the movie's subtitle tracks in one go, so the next language is there at once. Asking twice no longer starts two reads that got in each other's way.
+- The player says what's happening with subtitles, on the web and in the apps: that it's reading them out of the video (a long one takes a few minutes the first time), that a track has no lines, and “No subtitles” when a video has none, where the menu used to be missing.
+- On the web, subtitle and sound tracks are named by their language (“English”, not “eng”), as in the apps.
+
+## 0.60.0 - 2027-01-02
+
+### New
+- Shared links show who used them, on the web and in the iPhone, iPad and Mac apps: each link says how often it was opened and downloaded from and by how many visitors. Press a link for the last 14 days, how much was sent, where the visitors were, where they came from, what they opened it on and the files downloaded most. Only whoever can see the link in the list can see its numbers.
+- Where a visitor is comes from a list of countries inside Nasby, so nothing leaves your network. Settings → Sharing can have the city looked up at ipwho.is instead: it says first that this sends each visitor's internet address there, and switching back to Country stops it at once. An address of your own network or Tailscale is never sent.
+- A link's numbers keep only the front part of a visitor's internet address. What's known of each visit goes after 90 days, or the 30, 180 or 365 you choose in Settings → Sharing; the totals stay. The Activity log is as it was: it notes the whole address when a file is opened through a link, for a year.
+
+### Changed
+- A link's opens are visits: looking around in a shared folder is one open, not one per page, and the little preview a chat app makes of a pasted link isn't an open at all. A link made before this version keeps the count it had and says "opened N times" until it's downloaded from.
 
 ## 0.58.1 - 2027-01-02
 

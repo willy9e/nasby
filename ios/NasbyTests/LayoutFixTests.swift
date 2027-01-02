@@ -135,4 +135,13 @@ final class LayoutFixTests: XCTestCase {
         XCTAssertEqual(ReadableRoom.margin(in: 860, most: 720, inset: 0), 70)
         XCTAssertEqual(ReadableRoom.margin(in: 860, most: 720, inset: 84), 154)
     }
+
+    /// A film with no subtitles has the menu too, and it says so: a missing button looks like one that won't open.
+    func testTheSubtitlesMenuSaysWhenThereAreNone() {
+        XCTAssertEqual(Watching.subtitleChoices([]).map(\.words), ["No subtitles for this video"])
+        XCTAssertEqual(Watching.subtitleChoices([]).map(\.id), [""])
+        let two = Watching.subtitleChoices([PlaySub(id: "f0", label: "en", lang: "en"), PlaySub(id: "s3", label: "Signs", lang: "eng")])
+        XCTAssertEqual(two.map(\.id), ["", "f0", "s3"])
+        XCTAssertEqual(two.map(\.words), ["Subtitles off", "English", "Signs"])
+    }
 }

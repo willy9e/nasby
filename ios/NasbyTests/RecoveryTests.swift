@@ -234,7 +234,8 @@ final class RecoveryTests: XCTestCase {
     func testItIsTurnedOffWithThePassword() async throws {
         let client = nas("/api/reset/email/remove", #"{"ok": true}"#)
         try await client.removeRecoveryEmail(password: "harbor-lantern-7")
-        XCTAssertEqual(Told.asked.value.map(\.path), ["/api/health", "/api/reset/email/remove"])
+        // (the test before this one ends while its question about alerts is still on its way: on a slow Mac that arrives here)
+        XCTAssertEqual(Told.asked.value.map(\.path).filter { $0 != "/api/config" }, ["/api/health", "/api/reset/email/remove"])
         XCTAssertEqual(Told.asked.value.last?.method, "POST")
         XCTAssertEqual(Told.asked.value.last?.fields, ["password": "harbor-lantern-7"])
         XCTAssertEqual(RecoveryEmailView.turnedOff, "Password reset by email is off")

@@ -65,7 +65,7 @@ export interface SettingsState {
 }
 
 
-export interface Share { id: number; url: string | null; path: string; is_dir: boolean; note: string; download: boolean; created_at: ISOTime; created_by: string; expires_at: ISOTime | null; revoked_at: ISOTime | null; views: number; last_used: ISOTime | null; live: boolean; stopped?: string; reach?: Reach }
+export interface Share { id: number; url: string | null; path: string; is_dir: boolean; note: string; download: boolean; created_at: ISOTime; created_by: string; expires_at: ISOTime | null; revoked_at: ISOTime | null; views: number; downloads?: number | null; visitors?: number; opens30?: number; downloads30?: number; last_used: ISOTime | null; live: boolean; stopped?: string; reach?: Reach }
 /** Who can open an address: anyone, or only those on the owner's Tailscale or home network */
 export type Reach = "public" | "private";
 /** The address shared links get, and how trying it went (public.py) */

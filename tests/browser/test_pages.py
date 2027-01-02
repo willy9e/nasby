@@ -8,7 +8,7 @@ import pytest
 from .conftest import PEOPLE, ROOT, only_here
 
 # What goes wrong on a page today, and isn't the move's to repair. One that's repaired is taken off here: the test says so
-KNOWN = {("admin", "setup"): ["403: GET /api/move"]}        # the last step of Set up asks for what's the owner's alone
+KNOWN = {}
 
 
 def _file(nas, name):
