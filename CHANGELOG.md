@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.61.0 - 2027-01-02
+
 ### Fixed
 - The Tasks row at the foot of the sidebar keeps the keyboard's focus while its numbers update.
 - A Trash with thousands of files in it opens faster.
