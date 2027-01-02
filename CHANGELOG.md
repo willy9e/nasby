@@ -5,6 +5,18 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.60.2 - 2027-01-02
+
+### Fixed
+- An upload that a tunnel or proxy turns away says why: “couldn't upload 1 (film.mkv: )” ended without a reason. A file too big for what's between the browser and the NAS is now said to be that (Cloudflare's tunnel stops at 100 MB), and so is a NAS that didn't answer the tunnel, each with the error's number. The same holds wherever else the page got a no without words, and on the page behind a link for getting files.
+
+## 0.60.1 - 2027-01-02
+
+### Fixed
+- Subtitles kept inside a movie: the first time you pick one, Nasby reads all of the movie's subtitle tracks in one go, so the next language is there at once. Asking twice no longer starts two reads that got in each other's way.
+- The player says what's happening with subtitles, on the web and in the apps: that it's reading them out of the video (a long one takes a few minutes the first time), that a track has no lines, and “No subtitles” when a video has none, where the menu used to be missing.
+- On the web, subtitle and sound tracks are named by their language (“English”, not “eng”), as in the apps.
+
 ## 0.60.0 - 2027-01-02
 
 ### New
