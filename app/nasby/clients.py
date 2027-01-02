@@ -43,6 +43,19 @@ def networks(text: str | None):
 NETWORKS = networks(config.env("NASBY_TRUSTED_PROXIES"))
 
 
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")        # also what a phone company puts its own customers behind
+_HOME = (".ts.net", ".local", ".lan", ".home.arpa")
+
+
+def near(host: str) -> bool:
+    """Whether a name or address is on your own network (or your Tailscale), and not out on the internet."""
+    host = host.rstrip(".").lower()
+    a = _ip(host)
+    if a is None:
+        return "." not in host or host.endswith(_HOME)
+    return a.is_private or a.is_loopback or a.is_link_local or (a.version == 4 and a in _TAILSCALE)
+
+
 def stale() -> bool:
     return time.time() - _found[0] > 60
 
