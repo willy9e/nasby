@@ -5,7 +5,7 @@ checked from Immich's preview of each. Marking one by hand (yes or no) always wi
 What each account sees is its own choice in Photos' options (prefs.py: photos.sensitive): shown,
 blurred until tapped, or hidden from Photos, Map, Similar photos, Search and Browse. The owner can
 lock "hidden" on another account; then this enforces it in the API too, thumbnails and files
-included. Until a photo has been checked it counts as not sensitive.
+included. On an Apple TV it's like that for every account, the owner's too, whatever it chose. Until a photo has been checked it counts as not sensitive.
 
 SENSITIVE_CHECK (Settings → AI) turns the checking off. It needs the AI add-on.
 """
@@ -320,7 +320,7 @@ def immich_batch(conn, limit: int) -> int:
 # ---------------------------------------------------------------- what an account may see
 def mode() -> str:
     from . import prefs
-    if accounts.current().get("hides"):          # an assistant's (the Assistants add-on): it's never shown them, nor that there are any
+    if accounts.on_tv() or accounts.current().get("hides"):          # an assistant's (the Assistants add-on): it's never shown them, nor that there are any
         return "hide"
     return prefs.sensitive_mode()
 
@@ -347,9 +347,9 @@ def check_item(conn, item_id: int) -> None:
 
 
 def made_to_hide(conn, who=None) -> bool:
-    """The owner made this account (or `who`) hide them: for it, a sensitive file isn't there."""
+    """The owner made this account (or `who`) hide them, or it's on an Apple TV: for it, a sensitive file isn't there."""
     from . import prefs
-    return prefs.locks_for(conn, who or accounts.current()).get("photos.sensitive") == "hide"
+    return accounts.on_tv(who) or prefs.locks_for(conn, who or accounts.current()).get("photos.sensitive") == "hide"
 
 
 def check_details(conn, item_id: int) -> None:

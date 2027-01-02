@@ -6,11 +6,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException as AnyHTTPException
 
 from . import (
     __version__,
@@ -74,6 +76,7 @@ from . import (
     rename,
     reset,
     responses,
+    rights,
     selfcheck,
     sensitive,
     setup,
@@ -450,9 +453,12 @@ class Guard:
                 msg = "Please sign in" if auth.has_password() else "Create a password first"
                 return JSONResponse({"detail": msg, "needs_password": not auth.has_password()}, status_code=401), None
             return RedirectResponse("/login"), None
+        on_tv = accounts.on_tv(user)
+        if on_tv and not rights.open_to_tvs(request.method, path):         # any address: the pages and the Document editor's too
+            return JSONResponse({"detail": accounts.TV_ONLY}, status_code=403), None
         if path.startswith("/api/") and not accounts.allowed(user, request.method, path):
             return JSONResponse({"detail": "Your account can't do that. Ask the owner."}, status_code=403), None
-        if user["role"] != "owner" and path.startswith("/api/items/") and not await run_in_threadpool(accounts.item_open, user, path):
+        if (user["role"] != "owner" or on_tv) and path.startswith("/api/items/") and not await run_in_threadpool(accounts.item_open, user, path):
             return JSONResponse({"detail": "not found"}, status_code=404), None
         return None, user
 
@@ -538,6 +544,15 @@ async def zero_byte(request: Request, e: psycopg.DataError) -> JSONResponse:
     # should it ever have come from somewhere else (a file, a model's answer), this is what's left to find that by
     log.warning("%s %s: %s", request.method, getattr(request.scope.get("route"), "path", ""), str(e).split("\n")[0])
     return JSONResponse({"detail": "There's a character in it that no text can hold (NUL)"}, status_code=400)
+
+
+@app.exception_handler(AnyHTTPException)
+async def refused(request: Request, e: AnyHTTPException) -> Response:
+    """As ever, but that on an Apple TV "not found" is always the same, to the letter. Some routes write it another way for a file
+    that there is than for a number that's nobody's, and that alone would say that something is hidden."""
+    if e.status_code == 404 and accounts.on_tv() and str(e.detail).lower() == "not found":
+        e = HTTPException(404, "not found")
+    return await http_exception_handler(request, e)
 
 
 @app.get("/api/health")

@@ -6,7 +6,7 @@ kept as what such a version should see (legacy), so that going back to one gives
 import functools
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 RIGHTS = ("add", "organize", "delete", "share", "ask", "addons")
@@ -53,10 +53,17 @@ class Need:
       admin     the owner and Admins
       owner     the owner alone: what somebody could take over the owner's account with
 
-    `limited`: also for accounts that are kept to some folders."""
+    `limited`: also for accounts that are kept to some folders.
+    `tv`: also for a sign-in on an Apple TV, which can only watch (tv.py). Closed unless it's said here, for the owner too."""
     kind: str
     rights: frozenset[str] = frozenset()
     limited: bool = False
+    tv: bool = False
+
+
+def tv(need: Need) -> Need:
+    """The same, and open to an Apple TV."""
+    return replace(need, tv=True)
 
 
 _ALL, _FULL = Need("everyone", limited=True), Need("everyone")
@@ -67,28 +74,36 @@ _ADMIN, _OWNER = Need("admin"), Need("owner")
 
 # (methods, address, need). One that isn't here is refused to everybody but the owner, and tests/test_accounts_table.py
 # fails until it is. The number in an address is \d+, a name in it [^/]+
+# What's in tv() is open to an Apple TV as well: looking, and keeping one's place. tests/test_tv_watch_only.py has the same list,
+# so that none is opened in passing
 TABLE: list[tuple[str, str, Need]] = [
     # looking, for everybody
-    ("GET", r"/api/(config|me|auth/state|search|browse|passkeys|prefs|suggest|folders|people|albums|shared|shares|upload-links|trash|phone)", _ALL),
-    ("GET", r"/api/(file|thumb)/\d+", _ALL),
-    ("GET", r"/api/items/\d+(/versions(/\d+/file)?|/faces|/reminders)?", _ALL),
-    ("GET", r"/api/people/\d+", _ALL),
-    ("GET", r"/api/faces/\d+/thumb", _ALL),
-    ("GET", r"/api/albums/\d+(/(thumb|file)/\d+)?", _ALL),
+    ("GET", r"/api/(me|search|prefs|people|albums)", tv(_ALL)),
+    ("GET", r"/api/(config|auth/state|browse|passkeys|suggest|folders|shared|shares|upload-links|trash|phone)", _ALL),
+    ("GET", r"/api/(file|thumb)/\d+", tv(_ALL)),
+    ("GET", r"/api/items/\d+", tv(_ALL)),
+    ("GET", r"/api/items/\d+/(versions(/\d+/file)?|faces|reminders)", _ALL),
+    ("GET", r"/api/people/\d+", tv(_ALL)),
+    ("GET", r"/api/faces/\d+/thumb", tv(_ALL)),
+    ("GET", r"/api/albums/\d+(/(thumb|file)/\d+)?", tv(_ALL)),
     ("GET", r"/api/pdf/\d+(/page/\d+|/form)?", _ALL),
-    ("GET", r"/api/library(/(movies|shows|books|audiobooks)/(list|one)|/cover/\d+|/(epub|comic)/\d+(/.+)?)?", _ALL),
-    ("GET", r"/api/play/(\d+(/subs/\w+)?|s/.+)", _ALL),
-    ("GET", r"/api/pictures/search", _ALL),
-    ("GET", r"/api/places(/towns|/at)?", _ALL),
+    ("GET", r"/api/library(/(movies|shows|books|audiobooks)/(list|one)|/cover/\d+)?", tv(_ALL)),
+    ("GET", r"/api/library/(epub|comic)/\d+(/.+)?", _ALL),
+    ("GET", r"/api/play/(\d+(/subs/\w+)?|s/.+)", tv(_ALL)),
+    ("GET", r"/api/pictures/search", tv(_ALL)),
+    ("GET", r"/api/places", tv(_ALL)),
+    ("GET", r"/api/places/(towns|at)", _ALL),
     ("GET", r"/api/capture/page/[^/]+", _ALL),           # the paper just photographed, by a number nobody can guess
     ("GET", r"/api/docedit/(status|config/\d+)", _ALL),
     # looking at what works on files from everywhere
-    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|analytics/network|analytics/network/now|intake|addons|changes|photos|photos/timeline(/months)?|photos/nas(/months)?|photos/filters|pictures|places/setup)", _FULL),
+    ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|analytics/network|analytics/network/now|intake|addons|changes|photos|pictures|places/setup)", _FULL),
+    ("GET", r"/api/photos/(timeline(/months)?|nas(/months)?|filters)", tv(_FULL)),
     ("GET", r"/api/(duplicates|duplicates/folders|similar|moves|suggestions|suggestions/groups|suggestions/history|rules|locked-pdfs|saved|review/views|storage/forecast)", _FULL),
     ("GET", r"/api/suggestions/\d+/rule", _FULL),
-    ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
+    ("GET", r"/api/immich/asset/[^/]+", _FULL),
+    ("GET", r"/api/immich/(thumb|video)/[^/]+", tv(_FULL)),
     ("POST", r"/api/photos/marks", _FULL),                 # one's own favorites and archive: nobody else has them (marks.py)
-    ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", _FULL),
+    ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", tv(_FULL)),
     # an account's own things
     ("GET", r"/api/unpack/[^/]+", _ALL),                  # an unpacking it started: to anybody else it isn't there (archives.py)
     ("POST", r"/api/unpack/[^/]+/cancel", _ALL),
@@ -102,13 +117,15 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/me/sessions/[^/]+/end", _ALL),
     ("POST", r"/api/me/2fa/(start|confirm)", _ADMIN),
     ("POST", r"/api/me/2fa/(recovery|disable)", _ALL),       # it goes on being asked for when somebody is no Admin any more
-    ("POST", r"/api/(logout|me/password|library/seen|albums|shared/folders|phone)", _ALL),
+    ("POST", r"/api/(logout|me/password|albums|shared/folders|phone)", _ALL),
+    ("POST", r"/api/library/seen", tv(_ALL)),
     ("POST", r"/api/passkeys/register/(start|finish)", _ALL),
-    ("POST", r"/api/play/(\d+/start|s/[^/]+)", _ALL),
+    ("POST", r"/api/play/(\d+/start|s/[^/]+)", tv(_ALL)),
     ("GET", r"/api/shares/\d+/stats", _ALL),                 # of one's own links, as the list is
     ("POST", r"/api/(shares|upload-links)/\d+/end", _ALL),
-    ("PUT", r"/api/(prefs|albums/\d+(/share)?|library/progress/\d+)", _ALL),
-    ("PUT", r"/api/music/position/\d+", _FULL),
+    ("PUT", r"/api/(prefs|albums/\d+(/share)?)", _ALL),
+    ("PUT", r"/api/library/progress/\d+", tv(_ALL)),
+    ("PUT", r"/api/music/position/\d+", tv(_FULL)),
     ("DELETE", r"/api/(prefs|(albums|passkeys|phone|shared/folders)/\d+)", _ALL),
     # files, asked again where it's known which
     ("POST", r"/api/fs/(folder|upload|replace|rename|move|trash)", _FILE),
@@ -167,9 +184,9 @@ TABLE: list[tuple[str, str, Need]] = [
     ("POST", r"/api/tvs/accounts/approve", _ALL),
     ("DELETE", r"/api/tvs/\d+/accounts/\d+", _ALL),
     # on an Apple TV, what a sign-in there does with itself (tv.py refuses every other caller)
-    ("POST", r"/api/tv/close", _ALL),
-    ("PUT", r"/api/tv/pin", _ALL),
-    ("DELETE", r"/api/tv/(pin|me)", _ALL),
+    ("POST", r"/api/tv/close", tv(_ALL)),
+    ("PUT", r"/api/tv/pin", tv(_ALL)),
+    ("DELETE", r"/api/tv/(pin|me)", tv(_ALL)),
     # without signing in: they never get as far as this (api.py, OPEN_EXACT and OPEN_PREFIX)
     ("GET", r"/api/(health|ha/[^/]+|signin/(go|back|confirm)|tv/(wait|accounts))", _ALL),
     ("POST", r"/api/(login|send|signin/(code|app|confirm)|passkeys/login/(start|finish)|reset/(request|finish)|tv/(hello|accounts/code|open))", _ALL),
@@ -203,3 +220,9 @@ def entries(method: str, path: str) -> list[Need]:
 @functools.lru_cache(maxsize=4096)
 def need_for(method: str, path: str) -> Need | None:
     return next(iter(entries(method, path)), None)
+
+
+def open_to_tvs(method: str, path: str) -> bool:
+    """Whether an Apple TV may call this address at all. An add-on's never is, nor one that isn't listed."""
+    need = need_for(method, path)
+    return need is not None and need.tv

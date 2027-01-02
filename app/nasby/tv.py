@@ -136,7 +136,7 @@ def watcher(conn, token: str) -> dict[str, Any] | None:
     if ta["stale"]:      # a write at most every 5 minutes, not on every request
         conn.execute("UPDATE tv_sessions SET last_seen = now(), expires_at = now() + %s * interval '1 day' WHERE token_hash = %s", (auth.SESSION_DAYS, digest))
         conn.execute("UPDATE tvs SET last_seen = now() WHERE id = %s", (ta["tv_id"],))
-    return {**u, "tv": ta["tv_id"], "ta": ta["id"]}          # a copy: the owner's is everybody's who asks as the owner
+    return accounts.put_on_tv(conn, u, ta["tv_id"], ta["id"])
 
 
 def _display(conn, user_id: int | None) -> str:

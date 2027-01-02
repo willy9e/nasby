@@ -37,6 +37,8 @@ RESTORED = "_restored"          # where folders are put back to from off-site (o
 def allowed(user, method, path):
     """Whether an account may call this address (rights.TABLE). For one that's about files, whether it may at all: which
     files, and with which switch, is asked where they're known (need)."""
+    if on_tv(user) and not rights.open_to_tvs(method, path):          # before all else: this holds for the owner too
+        return False
     if user["role"] == "owner":
         return True
     need = rights.need_for(method, path)
@@ -92,8 +94,26 @@ def reconcile(conn) -> None:
                 conn.execute(f"UPDATE users SET {', '.join(f'{k} = %s' for k in now)} WHERE id = %s", (*now.values(), r["id"]))
 
 
+TV_ONLY = "An Apple TV can only watch"
+
+
+def on_tv(u: dict[str, Any] | None = None) -> bool:
+    """Whether the account is signed in on an Apple TV (tv.py). It can only watch there, and what's locked or marked sensitive
+    isn't there, for the owner either."""
+    return bool((u or CURRENT.get()).get("tv"))
+
+
+def put_on_tv(conn, u: dict[str, Any], tv: int, ta: int) -> dict[str, Any]:
+    """The account as it's signed in on a TV: `tv` is the TV's number, `ta` the account's there. A copy, as the owner's is
+    everybody's who asks as the owner. Every locked folder is shut to it (shut_to), also where something in one is still listed."""
+    from . import locked, scanner
+    return {**u, "tv": tv, "ta": ta, "shut": sorted({*locked.folders(conn), *scanner.locked_roads(conn)})}
+
+
 def is_owner():
-    return CURRENT.get()["role"] == "owner"
+    """The owner, and not on a TV: nothing that's the owner's alone is there."""
+    u = CURRENT.get()
+    return u["role"] == "owner" and not on_tv(u)
 
 
 def runs_it(u: dict[str, Any] | None = None) -> bool:
@@ -429,9 +449,10 @@ def by_key(conn, who: str) -> dict[str, Any] | None:
 @contextlib.contextmanager
 def by_now(conn) -> Iterator[None]:
     """Whoever is signed in, as that account is by now: it can have got another name since it asked for this, and what's its own
-    goes by that."""
+    goes by that. On an Apple TV it stays on that TV."""
     u = CURRENT.get()
-    tok = CURRENT.set(u if u["id"] is None else by_key(conn, f"user:{u['id']}") or u)
+    now = u if u["id"] is None else by_key(conn, f"user:{u['id']}") or u
+    tok = CURRENT.set(put_on_tv(conn, now, u["tv"], u["ta"]) if on_tv(u) else now)
     try:
         yield
     finally:
@@ -488,16 +509,16 @@ def link_stands(conn, made_by: str, path: str, making: str) -> bool:
 
 def shut_to(u) -> list[str]:
     """The other roads to a drive that's locked, where files may still be listed (scanner.locked_roads; loaded with the
-    session). What's locked is the owner's alone, also what was shared with this account, or its own folder, before."""
+    session). On an Apple TV the locked folders too (put_on_tv). What's locked is the owner's alone, also what was shared with this account, or its own folder, before."""
     return u.get("shut") or []
 
 
 def scope_sql(col="path", u=None):
     """SQL (and parameters) that keeps an account to what it may see: its folders if it's limited to
     some, and never another account's home folder, what was put back from off-site, nor a locked drive.
-    Empty for the owner; an Admin sees all but the locked drive."""
+    Empty for the owner; an Admin sees all but the locked drive, as the owner does on an Apple TV."""
     u = u or CURRENT.get()
-    if u["role"] == "owner":
+    if u["role"] == "owner" and not on_tv(u):
         return "", []
     sql, args = "", []
     f = my_folders(u)
@@ -550,6 +571,8 @@ def why_not(right: str, *paths: str, u: dict[str, Any] | None = None) -> str:
     needs no switch, but a link in there may lead out of it (_really). What somebody shared with it from theirs is for looking
     at, whatever its switches."""
     u = u or CURRENT.get()
+    if on_tv(u):
+        return TV_ONLY
     if runs_it(u):
         return ""
     home = home_of(u) or ""
@@ -600,7 +623,7 @@ ITEM = re.compile(r"/api/items/(\d{1,18})(?:/.*)?")
 def item_open(user, path: str) -> bool:
     """Every /api/items/<number>… is checked before it runs (api.py), so none can forget to."""
     m = ITEM.fullmatch(path)
-    if not m or user["role"] == "owner":
+    if not m or user["role"] == "owner" and not on_tv(user):
         return True
     CURRENT.set(user)                       # in this call's own copy of the context (run_in_threadpool)
     with db.connect() as c:
@@ -610,7 +633,7 @@ def item_open(user, path: str) -> bool:
 
 def visible(rows, key="path"):
     """Rows whose file this account may see."""
-    if CURRENT.get()["role"] == "owner":
+    if is_owner():
         return rows
     return [r for r in rows if in_scope(r[key] or "")]
 
@@ -1263,6 +1286,10 @@ def me():
     u = CURRENT.get()
     out = {"id": u["id"] or 0, "role": "editor" if u["role"] == "admin" else u["role"], "folders": u["folders"], "owner": is_owner(), "home": home_of(u),
            "admin": runs_it(), "level": u["level"], "rights": rights.ordered(u["rights"])}
+    if on_tv(u):            # who's watching, and nothing to sign in with
+        with db.connect() as c:
+            name = (owner_profile(c)["name"] or "Owner") if u["role"] == "owner" else u["display"] or u["name"]
+        return {**out, "admin": False, "rights": [], "home": None, "name": name, "login": "", "email": "", "needs_profile": False, "twofa": False}
     if not is_owner():
         with db.connect() as c:
             on = c.execute("SELECT totp_secret <> '' AS y FROM users WHERE id = %s", (u["id"],)).fetchone()
