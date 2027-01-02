@@ -10,7 +10,10 @@ with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8"
     MOVED = re.findall(r'\b(\w+): sveltePage\("(\w+)", ', f.read())
 PAGES = [route for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
-ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks"}
+ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks",
+        "changes": "/api/changes?days=7&kind=&folder="}
+# An answer that no page can be made of is {}. A page that draws that as "nothing there" gets one that it can't
+UNDRAWABLE = {"changes": {"total": 1}}
 
 
 def test_the_moved_pages_are_known_here():
@@ -50,7 +53,7 @@ def test_only_the_component_writes_into_a_moved_page(sign_in, route):
 def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route):
     """An answer that the page can't be made of: nothing half drawn stays, and Try again opens it."""
     tab = sign_in("owner")
-    tab.page.route(tab.base + ASKS[route], lambda r: r.fulfill(json={}))
+    tab.page.route(tab.base + ASKS[route], lambda r: r.fulfill(json=UNDRAWABLE.get(route, {})))
     tab.page.evaluate("hash => { location.hash = hash; }", f"#/{route}")
     tab.page.locator("#view > .sqfail").wait_for()
     assert tab.page.locator("#view > *").count() == 1 and "This page didn't open" in tab.page.locator(".sqfail").inner_text()

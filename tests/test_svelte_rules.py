@@ -149,7 +149,6 @@ LINES = {
     "app/web/src/ask.ts": {"markup": 4, "javascript:": 5},
     "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
     "app/web/src/browse.ts": {"markup": 6, "javascript:": 2},
-    "app/web/src/changes.ts": {"markup": 1, "javascript:": 2},
     "app/web/src/check.ts": {"markup": 3},
     "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},

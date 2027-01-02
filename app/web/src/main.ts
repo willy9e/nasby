@@ -8,7 +8,6 @@ import "./deadlines";
 import "./addons-page";
 import "./cleanup";
 import "./drive";
-import "./changes";
 import "./events";
 import "./home";
 import "./items";

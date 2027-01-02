@@ -12,7 +12,7 @@ import { actions as prefsActions } from "./prefs";
 import { actions as menuActions } from "./menu-settings";
 import { actions as importActions } from "./import";
 import { actions as immichImportActions } from "./immich-import";
-import { actions as changesActions, change as changesChange } from "./changes";
+import { actions as changesActions } from "./changes";
 import { actions as searchActions } from "./search";
 import { actions as browseActions } from "./browse";
 import { actions as fileMenuActions } from "./filemenu";
@@ -134,7 +134,6 @@ document.addEventListener("change", e => {
   if (act === "rvKind") { S.rv.kind = el.value; S.rv.key = null; guard(viewReview); }
   if (act === "rvSrc") { S.rv.src = el.value.trim(); S.rv.key = null; guard(viewReview); }
   if (act === "bsort") { const { rest } = parseHash(); go("browse", { sort: el.value }, rest); }
-  if (act === "chDays" || act === "chKind") changesChange[act](el);
   if (act) addonChange(act, el);
 });
 

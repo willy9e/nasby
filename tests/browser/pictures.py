@@ -57,6 +57,27 @@ APPS = {"online": True, "apps": [_app("nasby-web", "nasby", service="web", healt
                                  _app("madeup-notes", "notes", "exited", exit_code=1, up_seconds=None, cpu=None, mem=None), _app("madeup-sync", "", "restarting", mem="1.5GiB")],
         "checked": "2026-03-14T15:08:00Z", "updates_checked": "2026-03-14T04:00:00Z", "problems": ["madeup-player", "madeup-sync"], "updates": ["madeup-player"]}
 
+
+def _changed(kind, path, n, size=None, to=None):
+    return {"at": f"2026-03-{n:02}T1{n % 10}:05:00Z", "kind": kind, "path": path, "to_path": to, "size": size}
+
+
+def _counts(added=0, changed=0, deleted=0, moved=0, **more):
+    return {"added": added, "changed": changed, "deleted": deleted, "moved": moved, **more}
+
+
+CHANGES = {"days": [_counts(1200, 3, 0, 1, day="2026-03-14"), _counts(0, 0, 2, 0, day="2026-03-13"), _counts(5, 41, 7, 12, day="2026-03-09")],
+           "folders": [_counts(1200, 41, 7, 12, folder="Photos/2026"), _counts(3, 3, 0, 0, folder="Documents/Made-up <b>letters</b> & \"notes\""),
+                       _counts(2, 0, 2, 1, folder="(top level)"), _counts(0, 0, 1, 0, folder="_to_delete/made-up")],
+           "events": [_changed("added", "Photos/2026/Garden/IMG_0001.jpg", 14, 2_345_678), _changed("changed", "Documents/Home/Boiler manual.pdf", 14, 123),
+                      _changed("deleted", "Documents/Home/Scan.pdf", 13, to="_to_delete/Documents/Home/Scan.pdf"), _changed("moved", "Scan 2.pdf", 12, to="Documents/Home/Lease.pdf"),
+                      _changed("added", "Documents/Made-up <b>letters</b> & \"notes\"/A name that goes on and on so that it has to stay in its row however narrow the window is.docx", 9, 0)],
+           "total": 1265, "alert": "61 files changed or disappeared in the last hour (7 gone). If you didn't do this, it could be ransomware or a sync gone wrong.", "hold": None}
+HELD = {**CHANGES, "hold": {"at": "2026-03-14T14:00:00Z", "by": "changes", "text": "61 files changed or disappeared in the last hour (7 gone)."}}
+HELD_MOVE = {"days": [], "folders": [], "events": [], "total": 0, "alert": None,
+             "hold": {"at": "2026-03-14T14:00:00Z", "by": "move", "text": "Nasby was restored, and your files aren't all here yet."}}
+_ASKED = "/api/changes?days=7&kind=&folder="
+
 # Everywhere: the parts of the frame that move by themselves
 FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_000_000_000_000, "total": 8_000_000_000_000, "free": 5_000_000_000_000},
                           "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00"}},
@@ -67,6 +88,10 @@ FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_
 def _menu(page):
     for box in page.locator("#view .it input[type=checkbox]").all()[1:3]:
         box.check()
+    page.locator("#view .pdots").click()
+
+
+def _dots(page):
     page.locator("#view .pdots").click()
 
 
@@ -83,6 +108,10 @@ SHOTS = {
     "tasks": ("tasks", {"/api/tasks": TASKS}, None),
     "apps": ("apps", {"/api/apps": APPS}, None),
     "apps-log": ("apps", {"/api/apps": APPS, "/api/apps/nasby-web/logs": {"ready": True, "text": "\n".join(f"Made-up line {n}" for n in range(30)), "at": None}}, _log),
+    "changes": ("changes", {_ASKED: CHANGES}, None),
+    "changes-menu": ("changes", {_ASKED: CHANGES}, _dots),
+    "changes-hold": ("changes?days=30&kind=deleted&folder=Documents%2FHome", {"/api/changes?days=30&kind=deleted&folder=Documents%2FHome": HELD}, None),
+    "changes-empty": ("changes?folder=Documents", {_ASKED + "Documents": HELD_MOVE}, None),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 

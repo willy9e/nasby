@@ -9,6 +9,7 @@ import re
 import pytest
 
 from conftest import ROOT, TEST_PASSWORD, client, reset_db
+from web_render import render
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -583,10 +584,15 @@ def test_the_trash_is_called_the_trash(cl, tmp_path, monkeypatch):
     assert cl.get("/api/moves").json()[0]["to_path"] == "_to_delete/Downloads/deed (1).pdf"
     assert 'export const pathText = (p: string) => p.replace(/^_to_delete(?=\\/|$)/, "Trash");' in _src("trash.ts")
     assert "for (const m of rows) { m.from_path = pathText(m.from_path); m.to_path = pathText(m.to_path); }" in _part(_src("status.ts"), "export async function viewHistory() {", "\n}\n")
-    page = _part(_src("changes.ts"), "export async function viewChanges(", "\n}\n")
-    for shown in ("folder", "x.folder", "e.path", "e.to_path"):
-        assert f"esc(pathText({shown}))" in page, shown
-    assert 'data-v="${esc(x.folder === "(top level)" ? "" : x.folder)}"' in page      # what is asked for is the folder's real name
+    # What changed, drawn: the folder it's kept to, a row of "By folder", and where a file was and went. What is asked for is the folder's real name
+    bin = "_to_delete/Downloads"
+    page = render("app/web/src/pages/Changes.svelte", {"params": {"folder": bin}, "rest": "", "data": {
+        "days": [], "folders": [{"folder": bin, "added": 0, "changed": 0, "deleted": 1, "moved": 0}], "total": 1, "alert": None, "hold": None,
+        "events": [{"at": "2026-03-09T12:00:00Z", "kind": "deleted", "path": f"{bin}/a.pdf", "to_path": f"{bin}/b.pdf", "size": 1}]}})
+    assert "_to_delete" not in re.sub(r"<[^>]*>", "", page)
+    for shown in ("</svg> Trash/Downloads <a ", '<span class="grow">Trash/Downloads</span>', ">Trash/Downloads/a.pdf → Trash/Downloads/b.pdf · "):
+        assert shown in page, shown
+    assert 'href="#/changes?folder=_to_delete%2FDownloads" class="row chrow"' in page
     assert "The searchable copy goes to the Trash." in _src("preview.ts")
 
 
