@@ -1150,7 +1150,9 @@ table.apps{table-layout:fixed;min-width:860px}table.apps tbody tr:last-child td{
 .acrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);color:inherit;flex-wrap:wrap}
 .acrow .grow{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
 .aclist{padding:2px 16px}.aclist>.acrow:first-child{border-top:0}
-.tvlist>.acrow:first-child{border-top:0}.tvlist .field{margin:0}.tvlist form{align-items:flex-end}.tvchips{margin-top:6px}.tverr:empty{display:none}.tverr{flex-basis:100%}
+.tvrows>.acrow:first-child,.tvrows:empty+.acrow{border-top:0}.tvlist .field{margin:0}.tvlist form{align-items:flex-end;gap:8px}
+/* adding is one line where there's room. The code's box stays wide enough for what's written in it */
+.tvlist form .field.grow{flex:2 1 255px}.tvlist #tvwhobox{flex:1 1 180px}.tvlist #tvnamebox{flex:1 1 110px}.tvchips{margin-top:6px}.tverr:empty{display:none}.tverr{flex-basis:100%}
 @media (pointer:coarse){.tvlist .iconbtn{width:44px;height:44px}.tvlist input,.tvlist select,.tvlist button.primary{min-height:44px}.tvchips{row-gap:16px}.tvchips .chip button{min-width:44px;min-height:44px;margin:-10px -11px -10px -8px}}
 a.acrow:hover b{color:var(--accent)}
 label.acrow{cursor:pointer;flex-wrap:nowrap}label.acrow select,label.acrow input[type=date]{width:190px;max-width:50%}

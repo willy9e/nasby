@@ -259,6 +259,11 @@ export function wirePerson() {
 const change = async (body: Record<string, unknown>, said: string) => { const u = need(person); await api(`/api/accounts/${u.id}`, { method: "PUT", body }); toast(said, 3500); await again(); };
 const again = async () => { await loadPerson(String(need(person).id)); redraw(); };
 
+/** Asks for one more folder that the person being filled in may open */
+const chooseFolder = () => guard(async () => { const d = need(draft), f = await pickFolder("Which folder may they open?"); if (f === null || d !== draft) return;
+  if (!f) { toast("Pick a folder. For all of them, choose Everything."); return; }
+  if (!d.folders.includes(f)) d.folders.push(f); redraw(); });
+
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   meMenu: () => meMenu(),
@@ -299,13 +304,11 @@ export const actions = {
   meEnd: el => guard(async () => { const r = await api<{ ended: number }>(`/api/me/sessions/${el.dataset.id}/end`, { method: "POST" }); toast(`Signed out ${r.ended}`); el.closest(".modal-bg")?.remove(); await mineAgain(); }),
   acLevel: el => { const d = need(draft); d.level = el.dataset.l as Level; d.rights = [...STARTS[d.level]]; if (d.level === "admin") { d.all = true; d.folders = []; } redraw(); },
   acTv: () => { const d = need(draft); d.level = "viewer"; d.rights = [...STARTS.viewer]; d.all = false; redraw();
-    guard(async () => { const f = await pickFolder("Which folder may they open?"); if (!f || d !== draft) return; if (!d.folders.includes(f)) d.folders.push(f); redraw(); }); },
+    chooseFolder(); },
   acAll: () => { need(draft).all = true; redraw(); },
   acSome: () => { need(draft).all = false; redraw(); },
   acDrop: el => { need(draft).folders.splice(Number(el.dataset.i), 1); redraw(); },
-  acPick: () => guard(async () => { const d = need(draft), f = await pickFolder("Which folder may they open?"); if (f === null || d !== draft) return;
-    if (!f) { toast("Pick a folder. For all of them, choose Everything."); return; }
-    if (!d.folders.includes(f)) d.folders.push(f); redraw(); }),
+  acPick: () => chooseFolder(),
   acSave: el => guard(async () => {
     const d = need(draft), say = (m: string) => { $("#acErr").textContent = m; };
     say("");

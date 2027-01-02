@@ -38,6 +38,15 @@ def test_a_code_typed_under_the_wrong_choice_switches_the_choice_and_waits():
     assert page.count("add(f") == 2          # the function itself and the press of Add: a wrong choice sends nothing again
 
 
+def test_a_refresh_leaves_whats_half_typed_and_says_what_to_do_next():
+    page = _src("devices.ts")
+    again = page[page.index("async function again"):page.index("async function appear")]
+    assert "outerHTML" not in again and '$(".tvrows", box).innerHTML' in again
+    assert "It's approved. It shows here once the TV has connected." in page
+    assert "Ask whoever runs Nasby to approve it." in page
+    assert "u.id !== S.cfg.me?.id" in page
+
+
 def test_an_answer_with_nothing_in_it_isnt_read_as_a_failure():
     """Removing a TV answers 204: read as JSON, the page said it had failed when the TV was gone."""
     assert "if (r.status === 204) return undefined as T;" in _src("dom.ts")
@@ -64,4 +73,5 @@ def test_making_an_account_offers_one_for_a_tv():
     page = _src("accounts-page.ts")
     assert 'data-act="acTv"' in page and "For a TV" in page
     chosen = page[page.index("  acTv: "):page.index("  acAll: ")]
-    assert 'd.level = "viewer"' in chosen and "d.all = false" in chosen and "pickFolder" in chosen
+    assert 'd.level = "viewer"' in chosen and "d.all = false" in chosen and "chooseFolder()" in chosen
+    assert "acPick: () => chooseFolder()," in page          # the top folder is explained the same for both
