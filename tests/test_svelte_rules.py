@@ -69,8 +69,8 @@ def test_without_node_its_a_failure_where_tests_count(monkeypatch):
 
 
 # ---------------------------------------------------------------- what a component may hold
-# Everywhere else Svelte writes text as text. These four take markup, each from one place that's known (the plan, "Text into markup")
-RAW = {f"app/web/src/ui/{n}.svelte" for n in ("Icon", "Marked", "ServerSvg", "OldHtml")}
+# Everywhere else Svelte writes text as text. These three take markup, each from one place that's known (the plan, "Text into markup")
+RAW = {f"app/web/src/ui/{n}.svelte" for n in ("Icon", "ServerSvg", "OldHtml")}
 
 
 def _faults(path, text):
@@ -112,6 +112,21 @@ def test_who_is_signed_in_and_the_options_are_written_where_components_are_told(
     assert [p for p, text in WEB.items() if p.endswith(".ts") and '/shared.svelte"' in text] == [state]
 
 
+LISTS = r"\bS\.(?:results|layout|sel|selecting|openItem|bar|atWork) = |\bS\.sel\.(?:add|delete|clear)\("
+# An album and the photos tick their own pictures, which no component follows yet: with the stage that moves them they go through setSel and setSelecting
+LISTS_OLD = {"app/web/src/albums.ts": 10, "app/web/src/timeline.ts": 10}
+
+
+def test_a_list_is_told_of_whats_ticked_open_and_found():
+    """The lists of files (ui/ItemList.svelte) and the bar for what's ticked follow S through the counters alone: what's written past the setters
+    of state.ts isn't shown."""
+    state = "app/web/src/state.ts"
+    assert {p: n for p, text in WEB.items() if p != state and (n := len(re.findall(LISTS, text)))} == LISTS_OLD
+    for name in ("results", "layout", "sel", "selecting", "openItem", "bar", "atWork"):
+        setter = re.search(rf"^export const set\w+ = [^\n]*(?:\n  [^\n]*)*\bS\.{name} = [^\n]*(?:\n  [^\n]*)*", WEB[state], re.M)
+        assert len(re.findall(rf"\bS\.{name} = ", WEB[state])) == 1 and setter and f'changed("{name}")' in setter[0], name
+
+
 # ---------------------------------------------------------------- markup put together by hand: only ever less of it
 KINDS = {
     "markup": r"\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b",
@@ -147,14 +162,14 @@ LINES = {
     "app/web/src/archive.ts": {"markup": 8},
     "app/web/src/ask.ts": {"markup": 4, "javascript:": 5},
     "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
-    "app/web/src/browse.ts": {"markup": 6, "javascript:": 2},
+    "app/web/src/browse.ts": {"markup": 2, "javascript:": 2},
     "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
     "app/web/src/deadlines.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/details.ts": {"markup": 4, "divIcon": 1},
     "app/web/src/devices.ts": {"markup": 2},
     "app/web/src/dom.ts": {"markup": 1},
-    "app/web/src/events.ts": {"markup": 3, "javascript:": 2},
+    "app/web/src/events.ts": {"markup": 1, "javascript:": 2},
     "app/web/src/pages/Drives.svelte": {"javascript:": 1},
     "app/web/src/filemenu.ts": {"markup": 2},
     "app/web/src/filters.ts": {"markup": 2},
@@ -162,7 +177,7 @@ LINES = {
     "app/web/src/home.ts": {"markup": 2, "javascript:": 3},
     "app/web/src/immich-import.ts": {"markup": 2},
     "app/web/src/import.ts": {"markup": 1},
-    "app/web/src/items.ts": {"markup": 4},
+    "app/web/src/items.ts": {"markup": 6},
     "app/web/src/library.ts": {"markup": 4, "inline handler": 3, "javascript:": 5},
     "app/web/src/movein.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/music.ts": {"markup": 11, "javascript:": 4},
@@ -180,11 +195,10 @@ LINES = {
     "app/web/src/profile.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/push.ts": {"markup": 1},
     "app/web/src/reader.ts": {"markup": 1},
-    "app/web/src/rename.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
     "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
     "app/web/src/safety.ts": {"markup": 2, "javascript:": 1},
-    "app/web/src/search.ts": {"markup": 13, "javascript:": 1},
+    "app/web/src/search.ts": {"markup": 4, "javascript:": 1},
     "app/web/src/security.ts": {"markup": 13, "inline handler": 1, "javascript:": 2},
     "app/web/src/settings-search.ts": {"markup": 3},
     "app/web/src/settings.ts": {"markup": 12, "inline handler": 2, "javascript:": 1},
@@ -195,6 +209,7 @@ LINES = {
     "app/web/src/tasks.ts": {"markup": 1},
     "app/web/src/timeline.ts": {"markup": 16, "inline handler": 1, "javascript:": 1},
     "app/web/src/tips.ts": {"markup": 2},
+    "app/web/src/ui/RenameBox.svelte": {"javascript:": 1},
     "app/web/src/updates.ts": {"markup": 4},
     "app/web/src/viewer.ts": {"markup": 13, "inline handler": 1},
 }
@@ -222,10 +237,10 @@ def test_markup_written_by_hand_only_gets_less():
 
 # ---------------------------------------------------------------- every button does something
 # A name that markup gives a button itself, or through one of the small functions that write one
-NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"']
+NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"', r'\bact: "(\w+)"']
 # And where the name comes from a variable: what fills it is read above, or in the test
-BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/filemenu.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
-NAMES = 500        # a little under today's 530; it goes down as pages move
+BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
+NAMES = 485        # a little under today's 492; it goes down as pages move
 
 
 def _handled(text):
@@ -256,7 +271,7 @@ def test_every_button_has_something_that_it_does():
     """A page's old button is pressed by name: where nothing goes by that name any more, it does nothing and says nothing."""
     names, does = _named(), set().union(*map(_handled, WEB.values()))
     assert len(names) >= NAMES and len(does) >= NAMES, (len(names), len(does))
-    assert {"dupResolve", "fmKind", "cuPick", "fsTrashFolder", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
+    assert {"dupResolve", "fmKind", "cuPick", "fsTrashFolder", "bulkAddTag", "fsRenameItem", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
     assert {n: sorted(at) for n, at in names.items() if n not in does} == {}
     filled = Counter(p for p, text in WEB.items() for _ in re.finditer(r'(?<!\[)data-act=(?:"\$|\{)(?!\{[^}"]*\?)', text))
     assert filled == BY_VARIABLE, "a name that comes from a variable: see that NAMED finds what fills it"

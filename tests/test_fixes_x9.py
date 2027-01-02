@@ -171,7 +171,7 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
     asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return')
     views = _views()
-    assert len(views) >= 37, len(views)     # 37 today: a page that moves to Svelte leaves this and gets its own test in a browser
+    assert len(views) >= 34, len(views)     # 34 today: a page that moves to Svelte leaves this and gets its own test in a browser
     for name, (file, lines) in views.items():
         asked = True
         for line in lines:
@@ -189,15 +189,16 @@ def test_a_page_asks_under_the_name_the_menu_opens_it_by():
     table, routes, asks = _part(web, "const pages:", "\n"), {}, {}
     for route, fn in re.findall(r"(\w+): (?:\(p: Params\) => )?(view\w+)", table):
         routes.setdefault(fn, set()).add(route)
-    parts = {"viewAlbum": "viewAlbums", "viewPerson": "viewPeople", "viewOne": "viewLibrary", "viewLocked": "viewBrowse",
-             "viewReviewHistory": "viewReview", "viewSettingsGroup": "viewSettings", "loadResults": "viewSearch",
-             "loadFacets": "viewSearch", "loadPhotoStrip": "viewSearch", "loadPictureStrip": "viewSearch"}
+    parts = {"viewAlbum": "viewAlbums", "viewPerson": "viewPeople", "viewOne": "viewLibrary",
+             "viewReviewHistory": "viewReview", "viewSettingsGroup": "viewSettings", "loadResults": "search",      # Search has moved: its
+             "loadFacets": "search", "loadPhotoStrip": "search", "loadPictureStrip": "search"}                      # parts ask under its name
     for name, (_, lines) in _views().items():
         for names in re.findall(r"onPage\(([^)]*)\)", "\n".join(lines)):
             asks.setdefault(parts.get(name, name), set()).update(re.findall(r'"(\w+)"', names))
     # a page that has moved to Svelte asks in the host, by the name it's given here (host.svelte.ts; tests/browser/test_moved_pages.py opens each)
     moved = re.findall(r'(\w+): sveltePage\("(\w+)"', table)
     assert all(route == name for route, name in moved), moved
+    routes.update({name: {name} for _, name in moved})
     assert "const here = onPage(name)," in _src("host.svelte.ts") and "if (!here()) return;" in _src("host.svelte.ts")
     assert len(asks) + len(moved) > 30
     assert asks == {fn: routes[fn] for fn in asks}
@@ -241,7 +242,7 @@ def test_what_a_button_brings_late_isnt_put_over_the_page_opened_since():
     in_turn(_part(_src("pages/Scan.svelte"), "async function save(", "\n  }\n"), "await savePdf(s);", "kept = null; draw();")
     browse = _src("browse.ts")
     in_turn(_part(browse, "export async function uploadFiles(", "\n}\n"), "here = sameAddress();", "await fetch(", "if (here()) render();")
-    in_turn(_part(browse, "export async function viewLocked(", "\n}\n"), 'here = onPage("browse");', '"/api/locked/open"', "if (here()) viewLocked(path);")
+    # (a locked folder's page that's left while its password is looked at: tests/browser/test_browse.py)
     in_turn(_part(_src("player.ts"), "export async function openPlayer(", "\n}\n"), 'here = sameAddress("over"), info = await api', "if (!here()) return;", "draw();")
     reader = _src("reader.ts")
     for kind in ("epub", "pages"):
@@ -479,7 +480,7 @@ def test_saving_a_search_is_offered_only_to_whoever_the_nas_lets(cl):
     assert who["Lim"].get("/api/saved").status_code == who["Edlim"].get("/api/saved").status_code == 403
     assert "export const canAll = (right: Right) => can(right) && !limited();" in _src("router.ts")
     # the results page's Save
-    assert '${canAll("organize") ? pageRow("saveSearch",' in _src("search.ts")
+    assert '...(now("cfg") && canAll("organize") ? [{ icon: "star", label: "Save", act: "saveSearch" }] : []),' in _src("pages/Search.svelte")
     # the menu's list: run by everyone who can read it, changed by who may
     saved = _part(_src("router.ts"), "export function renderSaved() {", "\n}\n")
     assert 'off = where === "hide" || limited()' in saved and saved.count('classList.toggle("hidden", off)') == 2
@@ -632,7 +633,7 @@ def test_a_files_details_are_boxes_only_for_whoever_may_change_them(cl, tmp_path
     assert "${runsIt() " in line[:line.index('data-act="restoreOrig"')]
     # and the bar over files that were ticked, and an earlier version's Put back
     bar = _part(_src("items.ts"), "export function updateBulk() {", "\n}\n")
-    assert bar.index("...(edit ? [") < min(bar.index(f'data-act="{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
+    assert bar.index("...(edit ? [") < min(bar.index(f'act: "{a}"') for a in ("bulkAddTag", "bulkRmTag", "bulkCat", "bulkRename"))
     assert '${can("organize", S.current?.path) ? `<button class="sm" data-act="verRestore"' in _src("safety.ts")
     # what is read there now can be a long title: it goes on at a word, and only what has no spaces is cut where the line ends
     css = open(os.path.join(ROOT, "app", "nasby", "static", "app.css")).read()

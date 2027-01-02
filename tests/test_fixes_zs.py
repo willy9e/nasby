@@ -298,8 +298,8 @@ def test_small_faults_of_the_web_apps_pages():
     load = load[load.index("export async function actLoad("):]
     assert "n = ++actAsked" in load[:400] and "if (n === actAsked) { act.d = d; actShown = n; }" in load[:600]
     # Rename waits for the names of what's typed
-    names = _src("rename.ts")
-    assert "const refresh = () => { clearTimeout(t); $<HTMLInputElement>(\"#rngo\", bg).disabled = true;" in names and "p !== pat.value" in names
+    names = _src("ui/RenameBox.svelte")
+    assert "const p = pattern; let late = false; ready = false;" in names and 'id="rngo" disabled={!ready || going}' in names and "if (late) return;" in names
     # a guest who drops a folder isn't sent to look at the network
     with open(os.path.join(ROOT, "app", "nasby", "static", "drop.js"), encoding="utf-8") as h:
         drop = h.read()

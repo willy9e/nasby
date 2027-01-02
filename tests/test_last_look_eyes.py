@@ -323,25 +323,6 @@ def test_shipping_says_so_when_its_page_cant_be_read_again():
     assert len(again) == 3 and all(a.endswith(" if (here()) await ") for a in again)
 
 
-# ---------------------------------------------------------------- a file dropped while Browse is still on its way
-def test_a_file_dropped_before_browse_has_come_doesnt_go_into_the_folder_seen_last():
-    """Browse counted as open from the moment it was pressed: until its folder had come, or for good when it couldn't be read, a
-    file dropped on what was still Photos went into the folder that was seen last. (Tried in a browser.)"""
-    js = _src("browse.ts")
-    drop = js[js.index("export function dropUpload("):js.index("/** Why sending a file got no answer")]
-    assert 'const browsing = () => onPage("browse")() && !!$maybe(".crumbs, .lockgate", el);' in drop
-    # which is what every page of Browse starts with, and no other page has
-    pages = js[js.index("export async function viewBrowse("):js.index("// Upload: the Upload button")] + js[js.index("export async function viewLocked("):]
-    drawn = re.findall(r"view\(\)\.innerHTML = `\s*<div class=\"([\w-]+)\"", pages)
-    assert len(drawn) == pages.count("view().innerHTML = ") == 4 and set(drawn) == {"crumbs", "lockgate"}
-    web = os.path.join(ROOT, "app", "web", "src")
-    for path in _code(web, 75) + _addons_code():
-        name = os.path.relpath(path, web)
-        if name != "browse.ts":
-            with open(path, encoding="utf-8") as f:
-                assert not re.search(r"class=\"[^\"]*\b(crumbs|lockgate)\b", f.read()), name
-
-
 # ---------------------------------------------------------------- a folder as the AI writes it
 @pytest.mark.parametrize("said", ["Taxes/2024 /", "Taxes/2024\n/", "Taxes/2024\t//", "/ Taxes/2024", " / Taxes/2024\u00a0/ ", "Taxes/2024", "/Taxes/2024/"])
 def test_a_folder_that_the_ai_ends_with_a_space_and_a_slash_is_the_one_thats_there(cl, monkeypatch, said):

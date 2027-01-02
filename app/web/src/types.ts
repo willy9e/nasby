@@ -117,3 +117,15 @@ export interface CreationOptionsJSON extends Omit<PublicKeyCredentialCreationOpt
 export interface RequestOptionsJSON extends Omit<PublicKeyCredentialRequestOptions, "challenge" | "allowCredentials"> {
   challenge: B64; allowCredentials?: (Omit<PublicKeyCredentialDescriptor, "id"> & { id: B64 })[];
 }
+
+// Here and not in ui/Menu.svelte: plain tsc, which the image is built with, can't take a type from a .svelte file
+/** A line of a menu: a button, or with `href` a link. What it does is its own (`press`), or an action of the old pages by its name (`act`, with what
+ *  that reads of the button in `data`): one of the two */
+export interface MenuRow {
+  icon: string; label: string; press?: () => unknown; danger?: boolean; disabled?: boolean; href?: string; download?: boolean; title?: string;
+  act?: string; data?: Record<`data-${string}`, string | number>;
+  /** The first of its group: a line is drawn above it */
+  first?: boolean;
+  /** Its words, where they're known only a moment after the menu has opened */
+  later?: () => Promise<string | null>;
+}

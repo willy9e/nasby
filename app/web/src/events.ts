@@ -47,7 +47,7 @@ import { actions as pushActions } from "./push";
 import { HEX, pickAccent, themeMenu } from "./appearance";
 import { onTop } from "./boxes";
 import { $, $$, $maybe, api, copyText, esc, guard, icon, ls, tgt, tgtEl, toast, pageSubmit } from "./dom";
-import { itemsHTML, layoutButtons } from "./items";
+import { pickItem } from "./items";
 import { closePalette, openPalette, paletteKey } from "./palette";
 import { applyTileSize } from "./photos";
 import { photoSubmit } from "./timeline";
@@ -55,17 +55,10 @@ import { closePreview } from "./preview";
 import { rvhBar, viewReview } from "./review";
 import { go, moreGroups, parseHash, setParams } from "./router";
 import { XA, addonChange } from "./addons";
-import { closeFacets, closeSuggest, megabytes, usualMode, usualSort } from "./search";
+import { closeFacets, closeSuggest } from "./search";
 import { actReload, cfgPreview, keepVisits, offsiteHTML, rsChoose } from "./security";
 import { S } from "./state";
 import { pref } from "./prefs";
-
-export function rerenderItems() {
-  const r = $("#results"); if (!r) return;
-  const { route } = parseHash();
-  if (route === "search" || route === "browse") { if (S.results.length) r.innerHTML = itemsHTML(S.results); }
-  $$(".toolbar .right").forEach(el => { const keep = [...el.children].filter(c => !c.matches("[data-act=layout],[data-act=selecting],.viewseg")); el.innerHTML = layoutButtons(); keep.forEach(c => el.appendChild(c)); });
-}
 
 /** The ticks and round buttons whose action runs on a click, like a button's. Every other input acts when it changes (below). */
 const TICKS = ["pick", "albumPick", "simPick", "pushSwitch"];
@@ -77,7 +70,8 @@ document.addEventListener("click", e => {
   if ((e.target as Element).closest("button")?.disabled) return;
   const fn: Action | undefined = (A as Actions)[el.dataset.act ?? ""] ?? XA[el.dataset.act ?? ""]; if (!fn) return;
   if (el.tagName === "A" && el.getAttribute("href") === "javascript:void 0") e.preventDefault();
-  if (el.dataset.act === "open" && S.selecting && el.classList.contains("it")) { const ck = $<HTMLInputElement>(".ck", el); ck.checked = !ck.checked; return A.pick(ck, e); }
+  // While files are being ticked, a press anywhere on a file's row ticks it
+  if (el.dataset.act === "open" && S.selecting && el.classList.contains("it")) { e.stopPropagation(); pickItem(Number(el.dataset.id)); return; }
   fn(el, e);
 });
 
@@ -93,15 +87,11 @@ let typedAt = "";
 document.addEventListener("input", () => { typedAt = location.hash; }, true);
 document.addEventListener("change", e => {
   const el = tgt(e);
-  if ((el.type === "search" || el.dataset.act === "fin") && typedAt !== location.hash) e.stopImmediatePropagation();
+  if ((el.type === "search" || el.closest(".facets")) && typedAt !== location.hash) e.stopImmediatePropagation();
 }, true);
 
 document.addEventListener("change", e => {
   const el = tgt(e), act = el.dataset.act;
-  // a choice is kept in the address unless it is what this account's Search options give anyway
-  if (act === "sort") setParams({ sort: el.value === usualSort(S.params) ? "" : el.value });
-  if (act === "mode") setParams({ mode: el.value === usualMode(S.params) ? "" : el.value });
-  if (act === "fin" && el.dataset.k) setParams({ [el.dataset.k]: el.dataset.k.startsWith("size_") ? megabytes(el.value.trim()) : el.value.trim() });
   if (act === "alertKind") alertKind(el.value);
   if (act === "ddays") go("deadlines", { days: el.value });
   if (act === "rvBy") { S.rv = { ...S.rv, by: el.value, key: null }; guard(viewReview); }
@@ -125,7 +115,6 @@ document.addEventListener("change", e => {
   if (act === "rvSure") { const [a, b] = el.value.split("-").map(Number); S.rv.min = a; S.rv.max = b; S.rv.key = null; guard(viewReview); }
   if (act === "rvKind") { S.rv.kind = el.value; S.rv.key = null; guard(viewReview); }
   if (act === "rvSrc") { S.rv.src = el.value.trim(); S.rv.key = null; guard(viewReview); }
-  if (act === "bsort") { const { rest } = parseHash(); go("browse", { sort: el.value }, rest); }
   if (act) addonChange(act, el);
 });
 
