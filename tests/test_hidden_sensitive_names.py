@@ -148,9 +148,9 @@ def test_a_marked_one_is_known_after_its_folder_was_renamed_and_by_a_name_given_
 def test_an_account_made_to_hide_them_gets_no_review_of_one(cl):
     """Review and its History named it to an Editor the owner had made hide such photos."""
     i = _file("Photos/Ochrewhale.jpg", b"a picture", sensitive=True, sensitive_by="you")
-    new = _run("INSERT INTO suggestions (item_id, from_path, to_path, reason) SELECT id, path, 'House/Ochrewhale.jpg', 'x' FROM items WHERE id = %s RETURNING id", i)[0]["id"]
-    _run("""INSERT INTO suggestions (item_id, from_path, to_path, reason, status, decided_at)
-            SELECT id, path, 'Bills/Ochrewhale.jpg', 'x', 'rejected', now() FROM items WHERE id = %s""", i)
+    new = _run("INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence) SELECT id, path, 'House/Ochrewhale.jpg', 'x', 0.9 FROM items WHERE id = %s RETURNING id", i)[0]["id"]
+    _run("""INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence, status, decided_at)
+            SELECT id, path, 'Bills/Ochrewhale.jpg', 'x', 0.9, 'rejected', now() FROM items WHERE id = %s""", i)
     kim = _kept_from(cl)
     for address in ("/api/suggestions", "/api/suggestions/groups", "/api/suggestions/history"):
         assert _named(kim, address) == [], address
