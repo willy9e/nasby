@@ -36,8 +36,9 @@ def test_an_upload_that_gets_no_answer_says_so_and_goes_on():
     nowhere, so the line was never taken away, the other files were never tried and nothing said that anything was wrong."""
     up = _between(_page("browse.ts"), "export async function uploadFiles(", "\n}\n")
     # no answer is an answer of its own kind, with no number to it (Response.error()), not the end of the upload
-    sent = re.search(r"const r = await fetch\(`/api/fs/upload\?[^\n]*\)\.catch\(\(\) => Response\.error\(\)\);\n", up)
-    assert sent, "a request that gets no answer ends the upload without a word"
+    sent = re.search(r"const r = await up\.send\(f, i\);\n", up)
+    assert sent and 'status ? new Response(' in _page("upload.ts") and ": Response.error();" in _page("upload.ts"), \
+        "a request that gets no answer ends the upload without a word"
     # that file wasn't uploaded, for a reason in words, and the next one is tried
     none = re.search(r'if \(r\.ok\) done\+\+; else \{ let m = r\.status \? wordless\(r\) : await unsent\(f\); try \{[^\n]*\} catch \{ \} failed\.push\(`\$\{f\.name\}: \$\{m\}`\); \}', up)
     assert none
@@ -47,13 +48,14 @@ def test_an_upload_that_gets_no_answer_says_so_and_goes_on():
     assert why and why[1] == "The NAS didn't answer. Check the connection and try again." and why[2].startswith("The browser couldn't read it. ")
     # the line goes however the upload ends: also when the sign-in ran out, which still stops it and goes to the sign-in page,
     # and is looked at first (test_fixes_x9: test_a_sign_in_that_ran_out_isnt_an_error_for_every_file)
-    loop = up[up.index("try {"):up.index("} finally { t.remove(); }")]
+    loop = up[up.index("try {"):up.index("} finally { up.end(); }")]
     assert "for (const " in loop and up[sent.end():].lstrip().startswith("if (r.status === 401) { await toSignIn(r); return; }")
     assert sent.end() < none.start()
-    assert up.count("t.remove()") == 1
+    assert up.count("up.end()") == 1
     # each file's line says its place among them: after one that wasn't taken, the next isn't "1 of 2" once more
-    assert "`Uploading ${i + 1} of ${fs.length}: ${f.name}`" in loop and "done + 1" not in up
-    end = up[up.index("} finally { t.remove(); }"):]
+    card = _page("upload.ts")
+    assert "`${this.i + 1} of ${this.files.length}`" in card and "this.i = i; this.name = f.name;" in card and "done + 1" not in up
+    end = up[up.index("} finally { up.end(); }"):]
     assert "couldn't upload ${failed.length} (${failed[0]})" in end and "if (here()) render();" in end
     # Scan reads several photos the same way. What was read before the connection broke is drawn too: unseen, the photos were
     # picked again, and in the PDF twice

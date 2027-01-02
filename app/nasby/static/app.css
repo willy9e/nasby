@@ -317,6 +317,7 @@ html[data-density="compact"] .list.rows .it{padding-block:4px}
   html.pvdock .pv{width:380px;border-width:0 0 0 1px;border-radius:0 var(--r-l) var(--r-l) 0}
   html.pvdock .pv.open{box-shadow:none}
   html.pvdock .bulkbar{left:calc(50% - 190px);max-width:calc(100% - 400px)}
+  html.pvdock .upstack{left:calc(50% - 190px)}
 }
 
 /* bulk bar, toast, modal */
@@ -330,7 +331,19 @@ html[data-density="compact"] .list.rows .it{padding-block:4px}
 .bulkbar .bmore>span{top:auto;bottom:calc(100% + 10px);max-height:60vh;overflow:auto;color:var(--ink)}
 .bulkbar .bmore>span button:disabled{opacity:.4}
 body:has(>.bulkbar) .content{padding-bottom:110px}body:has(>.bulkbar) .toast{bottom:96px}
+body:has(>.bulkbar) .upstack{bottom:96px}body:has(>.bulkbar):has(>.upstack:not([hidden])) .toast{bottom:202px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;background:var(--ink);color:var(--bg);padding:11px 20px;border-radius:var(--r-l);font-weight:500;z-index:80;box-shadow:var(--shadow);max-width:90%}
+/* Uploads on their way (upload.ts): where the line at the bottom is, which then stands over them */
+.upstack{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;z-index:46;width:min(380px,calc(100% - 20px));display:flex;flex-direction:column;gap:8px}.upstack[hidden]{display:none}
+.upcard{padding:10px 14px 11px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow)}
+.uphead{display:flex;align-items:center;gap:8px;font-size:var(--t-m)}.uphead svg{color:var(--accent)}.uphead .upname{flex:1;min-width:0;font-weight:600}.uphead .upof{white-space:nowrap}
+.upx{display:grid;place-items:center;width:32px;height:32px;padding:0;margin:-4px -8px -4px 0;border:0;background:none;color:var(--muted);flex:none}.uphead .upx svg{color:inherit;width:16px;height:16px}
+.upbar{display:block;height:4px;margin:8px 0 6px;border-radius:var(--r-xs);background:var(--line);overflow:hidden}.upbar i{display:block;width:0;height:100%;background:var(--fill)}
+.upfoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;min-height:1.5em;font-size:var(--t-s);font-variant-numeric:tabular-nums}
+.sfcard:has(>.sfup)>.sftask{display:none}.sfcard>.sftask:first-child+.sfup{border-top:0}
+.sfup .sftxt{flex:1}.upttl{display:flex;justify-content:space-between;gap:8px}.upttl .ellip{min-width:0}.upsay{font-size:var(--t-s);font-variant-numeric:tabular-nums}
+body:has(>.upstack:not([hidden])) .content{padding-bottom:200px}body:has(>.upstack:not([hidden])) .toast{bottom:186px}
+@media (pointer:coarse){.upx{width:44px;height:44px;margin:-10px -12px -10px 0}}
 .modal-bg{position:fixed;inset:0;background:rgba(10,10,12,.45);backdrop-filter:blur(2px);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--card);border-radius:var(--r-l);padding:24px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:var(--shadow)}
 .modal h2{margin-top:0}
@@ -373,6 +386,8 @@ body:has(>.bulkbar) .content{padding-bottom:110px}body:has(>.bulkbar) .toast{bot
   body:has(>.bulkbar) .content{padding-bottom:180px}body:has(>.bulkbar) .toast{bottom:170px}
   body:has(>.bulkbar) .tl{padding-bottom:180px}
   .toast{bottom:130px}
+  .upstack{bottom:130px}body:has(>.upstack:not([hidden])) .content{padding-bottom:260px}body:has(>.upstack:not([hidden])) .toast{bottom:236px}
+  body:has(>.bulkbar) .upstack{bottom:170px}body:has(>.bulkbar):has(>.upstack:not([hidden])) .toast{bottom:276px}
   .grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
   .pgrid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:3px}
   .grid2{grid-template-columns:1fr}
@@ -912,7 +927,7 @@ pre.yaml{font:var(--t-s)/1.5 ui-monospace,Menlo,monospace;background:var(--bg);b
 /* Printing (Family records' summary, and any page) */
 .onlyprint { display: none; }
 @media print {
-  .side, .top, .pv, .noprint, .toast, #toast { display: none !important; }
+  .side, .top, .pv, .noprint, .toast, #toast, .upstack { display: none !important; }
   .onlyprint { display: block !important; }
   body, .main, .content { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: 0 !important; }
   .card { border: 1px solid #ccc !important; box-shadow: none !important; break-inside: avoid; }
