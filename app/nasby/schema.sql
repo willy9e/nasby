@@ -1060,15 +1060,20 @@ CREATE INDEX IF NOT EXISTS items_lens_idx ON items (lens_name(meta)) WHERE kind 
 CREATE INDEX IF NOT EXISTS items_rating_idx ON items (star_rating(meta)) WHERE kind IN ('image', 'video') AND star_rating(meta) IS NOT NULL;
 
 -- Of which photo a file is one, by its name: the path without its ending, of the photo that it's the clip, the RAW or the edit of. An
--- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. What with
+-- iPhone calls the edit of IMG_0001 IMG_E0001, others X-edited, and a number for a taken name comes behind either. A clip can be
+-- marked IMG_0001_HEVC.MOV, with the number behind the mark. What with
 -- that name does belong to the photo is told in one place (routes/common.py: _belong, and photo_name for a file not listed yet).
 -- To change what this answers, give its index a new name too: it holds what this said when a file was written. The index is in the
 -- order of the letters' codes, COLLATE "C", and has to be asked so: finding some thousands of photos in it takes a third of the time.
 CREATE OR REPLACE FUNCTION photo_name(path text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-SELECT CASE WHEN $1 LIKE '%IMG\_E%' OR $1 LIKE '%-edited%'
-            THEN regexp_replace(regexp_replace(regexp_replace($1, '\.[^./]*$', ''), '(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)$', '\1IMG_\2'), '-edited((?: \([0-9]+\))?)$', '\1')
+SELECT CASE WHEN $1 LIKE '%IMG\_E%' OR $1 LIKE '%-edited%' OR $1 LIKE '%\_HEVC%'
+            THEN regexp_replace(regexp_replace(regexp_replace(
+                     regexp_replace($1, '_HEVC((?:-[0-9]+)?(?: \([0-9]+\))?)(\.(?:[Mm][Oo][Vv]|[Mm][Pp]4))$', '\1\2'),
+                     '\.[^./]*$', ''), '(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)$', '\1IMG_\2'), '-edited((?: \([0-9]+\))?)$', '\1')
             ELSE regexp_replace($1, '\.[^./]*$', '') END $$;
-CREATE INDEX IF NOT EXISTS items_photo_name_idx ON items (photo_name(path) COLLATE "C") WHERE kind IN ('image', 'video');
+-- (The index from before the clip's mark was read goes: it holds what this said then)
+DROP INDEX IF EXISTS items_photo_name_idx;
+CREATE INDEX IF NOT EXISTS items_photo_clip_idx ON items (photo_name(path) COLLATE "C") WHERE kind IN ('image', 'video');
 
 -- ---- favorites and the archive of Photos, each account's own (marks.py) ----
 CREATE TABLE IF NOT EXISTS photo_marks (
