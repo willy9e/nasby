@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 
-from . import __version__, cloud, config, db, media_text, notify, targets, updates
+from . import __version__, cloud, config, db, media_text, notify, sensitive, targets, updates
 
 router = APIRouter()
 
@@ -59,7 +59,7 @@ def calendar_feed(token: str, request: Request):
     with db.connect() as c:
         _check(c, "calendar_token", token)
         rows = c.execute(
-            "SELECT id, name, path, title, doc_type, correspondent, amount, expires FROM items "
+            f"SELECT id, {sensitive.name_sql('name')} AS name, {sensitive.name_sql('path')} AS path, {sensitive.name_sql('title')} AS title, doc_type, correspondent, amount, expires FROM items "
             "WHERE expires BETWEEN current_date - 60 AND current_date + 730 ORDER BY expires LIMIT 2000").fetchall()
     base, stamp = _base(request), datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nasby//Coming up//EN", "CALSCALE:GREGORIAN",
@@ -80,7 +80,7 @@ def calendar_feed(token: str, request: Request):
 def summary(c):
     inbox = (config.INBOX_FOLDER or "").strip("/")
     one = lambda sql, *a: c.execute(sql, a).fetchone()
-    nxt = one("SELECT coalesce(title, name) AS t, expires FROM items WHERE expires >= current_date ORDER BY expires LIMIT 1")
+    nxt = one(f"SELECT {sensitive.name_sql('coalesce(title, name)')} AS t, expires FROM items WHERE expires >= current_date ORDER BY expires LIMIT 1")
     vol = db.get_state(c, "analytics_volume")
     vol = json.loads(vol) if vol else {}
     disk = vol.get("disk") or {}

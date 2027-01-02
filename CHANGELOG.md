@@ -5,6 +5,13 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.58.1 - 2027-01-02
+
+### Fixed
+- A photo marked as sensitive is no longer named to somebody who hides such photos: not in Settings → Security's activity list, and not in What changed, History, the Trash, shared links, damaged files, the Diagnostics report or the weekly email's preview, nor in reminders, alerts, the calendar feed, rule tests, family records or the binder. “Empty Trash” leaves what it didn't show.
+- An account the owner made hide sensitive photos no longer sees their names in Review.
+- An Admin who opens Set up is now taken to Settings with a note, since only the owner can finish Set up.
+
 ## 0.58.0 - 2027-01-01
 
 ### New

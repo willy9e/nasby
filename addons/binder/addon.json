@@ -1,13 +1,13 @@
 {
   "id": "binder",
-  "version": "0.58.0",
+  "version": "0.58.1",
   "name": "Emergency binder",
   "icon": "shield",
   "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
   "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
   "files": {
     "addon_binder/__init__.py": "5e318014bdecfebcf39b584c6681ba0cb679fb15ce01852310075f2339ec823e",
-    "addon_binder/binder.py": "b1a57f7430eb7dc70575432ef02306b3d3534cb31affe7a94581e85013e4f71c",
+    "addon_binder/binder.py": "75c57d975515c58dcf536d59b584dcf03b04938c857cdbd3d528bbae2cdf229a",
     "addon_binder/schema.sql": "b693e5c99a1d9b20f0117484a59a306630b52f2e3ded67011849e07977316a36",
     "web.js": "90a8fa2896d6b6b4965193a7796720370be567405f0859da24dedbfc20e5096f"
   }

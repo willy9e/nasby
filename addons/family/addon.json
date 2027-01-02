@@ -1,13 +1,13 @@
 {
   "id": "family",
-  "version": "0.58.0",
+  "version": "0.58.1",
   "name": "Family & pets",
   "icon": "people",
   "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
   "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
   "files": {
     "addon_family/__init__.py": "86036c4eb3d2717f0ffcccd6c502890a8ac710b36482072b085cfb699bd8049e",
-    "addon_family/family.py": "69fa3cbf34fb4880af82ec2ec3acd3e5d3bfaee20dcef6def68ba0d572dbf035",
+    "addon_family/family.py": "e21753ba7719e53d3727651e6324b7ef2ef986bab87d4b010421f0a8522bd912",
     "addon_family/schema.sql": "a6aca0b4fb3667058a7832d80934c33d82da2f8d3f2e7ef1bf1f10fb426c7292",
     "web.js": "a5012b2be127f714099a790139c40423402e7eab76482a7caf0a5e15981aebf2"
   }
