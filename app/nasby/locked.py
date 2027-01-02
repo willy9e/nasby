@@ -279,6 +279,8 @@ def _need_password(request, pw):
 
 
 def is_open(conn, request):
+    if accounts.on_tv():                    # never there, whatever else came with the request
+        return False
     row = conn.execute("SELECT unlocked_until FROM sessions WHERE token_hash = %s", (auth._digest(auth.token(request)),)).fetchone()
     return bool(row and row["unlocked_until"] and row["unlocked_until"].timestamp() > time.time())
 

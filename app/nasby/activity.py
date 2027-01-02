@@ -14,7 +14,7 @@ KINDS = ("signin", "signin_failed", "signout", "security", "download", "edit", "
 KEEP_DAYS = 365
 IN_LOCKED = "Something in a locked folder (open the folder to see what)"
 IN_SENSITIVE = "Something about a sensitive photo or video, which your account hides"
-_recent: dict[tuple, float] = {}                       # (kind, detail, ip, who) -> time, so a song played twice isn't two rows
+_recent: dict[tuple, float] = {}                       # (kind, detail, ip, who, owners_tv) -> time, so a song played twice isn't two rows
 
 
 def agent(ua):
@@ -34,15 +34,21 @@ def client(request):
     return ip, agent(request.headers.get("user-agent"))
 
 
-def log(kind, detail="", request=None, conn=None, dedupe=0, who=None):
-    """Record one thing that happened. Never fails the action it records."""
+def log(kind, detail="", request=None, conn=None, dedupe=0, who=None, owners_tv=False):
+    """Record one thing that happened. Never fails the action it records. `owners_tv`: it's about the owner's account and an
+    Apple TV, which goes for all the owner does on one. Only the owner may read that, so it's in a table of its own: a
+    version from before Apple TVs, on the same database, doesn't know it and so can't show it."""
+    from . import accounts
     ip, ag = client(request)
+    u = accounts.current()
+    if accounts.on_tv(u):
+        ag, owners_tv = "Apple TV", owners_tv or u["role"] == "owner"
+    table = "tv_activity" if owners_tv else "activity"
     if who is None:
-        from . import accounts
-        who = accounts.current()["name"]
+        who = u["name"]
     detail = re.sub(r"[\x00-\x1f]", " ", str(detail))[:400]
     if dedupe:
-        key, now = (kind, detail, ip, who), time.time()        # each account by itself: two people can be behind one address
+        key, now = (kind, detail, ip, who, owners_tv), time.time()        # each account by itself: two people can be behind one address
         if now - _recent.get(key, 0) < dedupe:
             return
         _recent[key] = now
@@ -50,9 +56,10 @@ def log(kind, detail="", request=None, conn=None, dedupe=0, who=None):
             _recent.clear()
     try:
         def write(c):
-            c.execute("INSERT INTO activity (kind, detail, ip, agent, who) VALUES (%s, %s, %s, %s, %s)", (kind, detail, ip, ag, who[:40]))
+            c.execute(f"INSERT INTO {table} (kind, detail, ip, agent, who) VALUES (%s, %s, %s, %s, %s)", (kind, detail, ip, ag, who[:40]))
             if random.random() < 0.005:
-                c.execute("DELETE FROM activity WHERE at < now() - make_interval(days => %s)", (KEEP_DAYS,))
+                for t in ("activity", "tv_activity"):
+                    c.execute(f"DELETE FROM {t} WHERE at < now() - make_interval(days => %s)", (KEEP_DAYS,))
         if conn is not None:
             write(conn)
         else:
@@ -92,7 +99,10 @@ def list_activity(request: Request, kind: str = Query("", max_length=40), q: str
             # nor whether the owner has an account at the other service one can sign in with (oidc.py), also not by what a new password ended
             w += " AND NOT (who = '' AND detail ~ '^(Connected|Disconnected) .* (for|from) signing in$')"
         said = "detail" if accounts.is_owner() else "CASE WHEN who = '' THEN regexp_replace(detail, '[,;] [^,;]+ disconnected$', '') ELSE detail END"
-        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s WHEN id = ANY(%s::bigint[]) THEN %s ELSE " + said + " END AS detail, ip, agent, who FROM activity) AS lines"
+        # The owner's lines about Apple TVs are read for the owner alone (log)
+        cols = "id, at, kind, detail, ip, agent, who"
+        kept = f"(SELECT {cols} FROM activity UNION ALL SELECT {cols} FROM tv_activity) AS kept" if accounts.is_owner() else "activity"
+        lines = "(SELECT id, at, kind, CASE WHEN detail LIKE ANY(%s::text[]) THEN %s WHEN id = ANY(%s::bigint[]) THEN %s ELSE " + said + " END AS detail, ip, agent, who FROM " + kept + ") AS lines"
         rows = c.execute(f"SELECT * FROM {lines} WHERE {w} ORDER BY at DESC, id DESC LIMIT %s OFFSET %s",
                          (shut, IN_LOCKED, marked, IN_SENSITIVE, *params, limit, offset)).fetchall()
         total = c.execute(f"SELECT count(*) AS n FROM {lines} WHERE {w}", (shut, IN_LOCKED, marked, IN_SENSITIVE, *params)).fetchone()["n"]

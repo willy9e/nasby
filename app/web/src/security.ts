@@ -142,7 +142,7 @@ export function resetHTML() {
   // The guide is open until Cloudflare is the saved account. Drawn again while somebody's here, it stays as they left it
   const drawn = $maybe<HTMLDetailsElement>("#mailGuide"), guideOpen = drawn?.dataset.saved === String(savedCF) ? drawn.open : !savedCF;
   // While no address is set, the box begins with the owner's own, the one they gave as theirs "for resetting your password"
-  return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
+  return `<div id="rsbox"><p class="small muted">If you forget your password, "Forgot password?" on the sign-in page emails a one-time code to the address below. ${r.twofa ? "Because two-step sign-in is on, a reset also needs your authenticator app or a recovery code." : "Turn on two-step sign-in too: then someone who gets into your email still can't reset it."} Every browser is signed out and every account taken off Apple TVs after a reset, and you're told by email${S.cfg.alerts ? " and on your phone" : ""}.</p>
     <div class="card" style="padding:14px 16px;margin-bottom:12px"><b class="small">Sending email</b>
       <div class="field" style="margin-top:8px"><label>Send with</label><select id="rsVia" data-act="rsVia"><option value="" ${cf ? "" : "selected"}>Any email account</option>
         <option value="cloudflare" ${cf ? "selected" : ""}>Cloudflare, from your own domain</option></select></div>
@@ -556,7 +556,7 @@ export const actions = {
     toast("Settings loaded"); setTimeout(() => location.reload(), 700);
   }),
   sesEnd: el => guard(async () => { await api(`/api/security/sessions/${el.dataset.id}/end`, { method: "POST" }); toast("Signed out"); secReload(); actReload(); }),
-  sesOthers: () => guard(async () => { if (!confirm(`Sign out every other browser and phone?${S.sec?.sessions.some(x => x.who) ? " That signs out the other accounts too." : ""} They'll need the password again, and the browsers forget their offline files.`)) return;
+  sesOthers: () => guard(async () => { if (!confirm(`Sign out every other browser and phone?${S.sec?.sessions.some(x => x.who) ? " That signs out the other accounts too." : ""} Every account is also taken off every Apple TV. They'll need the password again, and the browsers forget their offline files.`)) return;
     const r = await api<{ ended: number }>("/api/security/sessions/others/end", { method: "POST" }); toast(`Signed out ${r.ended}`); secReload(); actReload(); }),
   actMore: () => guard(() => actReload(true)),
   actFails: () => guard(async () => { S.act.kind = "signin_failed"; await actReload(); }),

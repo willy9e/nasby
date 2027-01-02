@@ -1184,9 +1184,11 @@ def _noted(conn, key: str) -> set[str]:
         return set()
 
 
-def unlocked_sql(col: str) -> str:
-    """SQL, without parameters, that leaves out what's known by another road to a locked drive or folder (locked_roads)."""
-    return f""" AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY(SELECT jsonb_array_elements_text(value::jsonb) FROM state WHERE key = 'locked_roads')) r
+def unlocked_sql(col: str, folders: bool = False) -> str:
+    """SQL, without parameters, that leaves out what's known by another road to a locked drive or folder (locked_roads). With
+    `folders` also what's still listed in a locked folder itself."""
+    keys = "'locked_roads', 'locked_folders'" if folders else "'locked_roads'"
+    return f""" AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY(SELECT jsonb_array_elements_text(value::jsonb) FROM state WHERE key IN ({keys}))) r
                                 WHERE starts_with({col}, r || '/'))"""
 
 
