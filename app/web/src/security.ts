@@ -1,7 +1,8 @@
 import type { ShareCount, ShareStats } from "./api-types";
 import type { SettingKey } from "./settings-types";
 import type { ActivityState, OffsiteState, PasskeyState, ResetSetup, SecurityState, ShareTarget } from "./state";
-import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Share, SettingsState, ShareAddress, ShareCheck } from "./types";
+import type { Actions, B64, CfgCount, ConfigPlan, CreationOptionsJSON, Reach, Share, ShareAddress, ShareCheck } from "./types";
+import { askAlways } from "./prefs";
 import { hasAddon } from "./addons";
 import { b64u, unb64u } from "./b64";
 import { $, $maybe, api, errText, esc, fmtBytes, fmtDate, fmtDateTime, fmtTime, guard, icon, need, noAnswer, toast } from "./dom";
@@ -282,9 +283,9 @@ function drawLinks() {
   const now = $maybe<HTMLDetailsElement>("#linkbox .lkold"); if (now && was) now.open = true;
 }
 
-/** Saves one of the two settings under the list, at once. Not through saveSettings, which takes whatever else is typed on the page for saved */
+/** Saves one of the two settings under the list, at once */
 async function saveLinkSetting(body: { share_place: "list" | "online" } | { share_visit_days: number }) {
-  try { S.st = await api<SettingsState>("/api/settings", { method: "PUT", body }); toast("Saved"); }
+  try { await saveSettings(body); toast("Saved"); }
   finally { drawLinks(); }                          // also when refused: the choice goes back to what's saved
 }
 
@@ -493,7 +494,7 @@ export const actions = {
   linkPlace: el => guard(async () => {
     const to = el.dataset.v === "online" ? "online" : "list";
     if ((V("share_place") === "online") === (to === "online")) return;
-    if (to === "online" && !confirm(ONLINE_SENDS)) return;
+    if (to === "online" && !askAlways(ONLINE_SENDS)) return;
     await saveLinkSetting({ share_place: to });
   }),
   pkAdd: () => guard(async () => {
