@@ -58,12 +58,17 @@ The owner picked 1 on 1 January 2027: "Count totals per reason and hour; no file
 
   A shared link wins over the other reasons. An address no pattern knows is "Pages and lists", so a new route
   is never lost.
+  One exception to "the address alone": the players ask for a film or a song by the same address as a download,
+  so a file reply that is audio or video and wasn't asked for as a download counts as Streaming.
+  What an open page asks by itself is counted in the totals but is no part of the speed shown now.
 - The place is "home" or "outside", by the rule `public.reach` already uses for an address (private, loopback,
   link-local and Tailscale are home), applied to the real client behind a proxy as `clients.real` gives it.
 - Counts are kept in memory and written every 30 seconds and when the server stops, with one
   `INSERT … ON CONFLICT … DO UPDATE SET sent = sent + …`. A crash loses at most 30 seconds of counting.
   The write runs off the request, so no request waits for the database.
 - Cloud drives: the worker adds what each rclone run transferred, as "received", place "outside".
+  rclone reports its totals once a minute, so a copy that's cut off can count up to a minute short, and
+  cloud drives never show in the speed now (another process).
 
 ### Kept
 
