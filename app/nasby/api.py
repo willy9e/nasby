@@ -88,6 +88,7 @@ from . import (
     tv,
     updates,
     uploads,
+    upload_pieces,
     versions,
     visits,
 )
@@ -204,7 +205,7 @@ app.include_router(photo_details.router)
 app.include_router(photo_backup.router)
 app.include_router(tasks.router)
 app.include_router(tv.router)
-for _m in (selfcheck, diagnostics, compact, pictures, places, meaning, uploads, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
+for _m in (selfcheck, diagnostics, compact, pictures, places, meaning, uploads, upload_pieces, phone, automations, movein, pdf_tools, pdf_forms, pdf_password, archives, library, player):      # 0.20
     app.include_router(_m.router)
 addons.attach(app)          # add-ons' routes join as they're loaded
 

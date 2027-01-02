@@ -18,7 +18,8 @@ from starlette.websockets import WebSocketDisconnect
 from conftest import ROOT, client, reset_db
 
 OPENS = {("GET", "/s/{token}"), ("GET", "/s/{token}/f/{item_id:int}"), ("GET", "/s/{token}/t/{item_id}"), ("GET", "/s/check/{code}"),
-         ("GET", "/u/{token}"), ("PUT", "/u/{token}/file")}
+         ("GET", "/u/{token}"), ("PUT", "/u/{token}/file"),
+         ("POST", "/u/{token}/pieces"), ("PUT", "/u/{token}/pieces/{send}/{n}"), ("DELETE", "/u/{token}/pieces/{send}")}
 
 
 @pytest.fixture(scope="module")

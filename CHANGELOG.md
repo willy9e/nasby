@@ -18,6 +18,15 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - Asking for a file by its number no longer tells whether one you may not see is there: a hidden file is answered
   exactly like one that doesn't exist.
 
+## 0.66.0 - 2027-01-02
+
+### New
+- A big file uploads in pieces. A file over 64 MB goes up in pieces of 64 MB, in Browse and on the page behind a “Get files” link, so it gets through a tunnel that takes 100 MB a request (Cloudflare's), up to 20 GB as before. A piece that didn't arrive is sent again by itself, and a file dropped into the same folder again within a week goes on where it stopped instead of starting over.
+- An upload shows how far it is: how much has gone, the speed and the time left, with a button to stop it. On Browse it's a card at the bottom, on other pages a line in the sidebar where “Nothing running” stands, and on a phone the card stays. With no connection it says “Waiting for the connection…” and goes on when it's back, and closing the tab in the middle asks first.
+
+### Changed
+- Files that are waiting for the rest of them through a “Get files” link count towards the link's size limit until they're there or given up.
+
 ## 0.65.0 - 2027-01-02
 
 ### Changed
