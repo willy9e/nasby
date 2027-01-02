@@ -11,6 +11,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
 - In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
 
+## 0.68.1 - 2027-01-02
+
+### Changed
+- On Home, the cards in a row are the same height, and each keeps its place whether it has something to show or not. “Needs you” is a card like the others, with your color on its count and on the one button that leads, instead of a block of color.
+
 ## 0.66.1 - 2027-01-02
 
 ### Fixed
