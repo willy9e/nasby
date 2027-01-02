@@ -529,10 +529,11 @@ def security(request: Request):
 # "others" was read as a session's id and refused as a bad one, so nobody was ever signed out.
 @router.post("/api/security/sessions/others/end")
 def end_others(request: Request):
-    from . import oidc
+    from . import oidc, tv
     with db.connect() as c:
         with c.transaction():
             oidc.end_waiting(c, everybody=True)
+            tv.end_everybody(c)
             gone = c.execute("DELETE FROM sessions WHERE token_hash <> %s RETURNING expires_at > now() AS live",
                              (auth._digest(auth.token(request)),)).fetchall()
         n = sum(r["live"] for r in gone)       # one that had run out wasn't signed in any more, nor on the list

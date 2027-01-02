@@ -88,7 +88,8 @@ def pw_mark(conn, user_id: int | None) -> str:
     return auth._digest(stored or "")
 
 
-def _usable(conn, user_id: int) -> bool:
+def usable(conn, user_id: int) -> bool:
+    """Whether an account is there and may be used now."""
     return bool(conn.execute(f"SELECT 1 FROM users WHERE id = %s AND {accounts.live_sql()}", (user_id,)).fetchone())
 
 
@@ -99,17 +100,39 @@ def _hold(conn, tv_id: int) -> dict[str, Any] | None:
 
 
 def add_account(conn, tv_id: int, user_id: int | None) -> int:
-    """An account approved onto a TV: its number there. One that's on it already starts over, without its PIN."""
-    return conn.execute("INSERT INTO tv_accounts (tv_id, user_id, pw_mark) VALUES (%s, %s, %s) ON CONFLICT (tv_id, (COALESCE(user_id, 0))) "
-                        "DO UPDATE SET pin_hash = NULL, pin_fails = 0, shut = false, pw_mark = excluded.pw_mark RETURNING id",
-                        (tv_id, user_id, pw_mark(conn, user_id))).fetchone()["id"]
+    """An account approved onto a TV: its number there. One that's on it already starts over, without its PIN and
+    without the sign-ins from before."""
+    ta = conn.execute("INSERT INTO tv_accounts (tv_id, user_id, pw_mark) VALUES (%s, %s, %s) ON CONFLICT (tv_id, (COALESCE(user_id, 0))) "
+                      "DO UPDATE SET pin_hash = NULL, pin_fails = 0, shut = false, pw_mark = excluded.pw_mark RETURNING id",
+                      (tv_id, user_id, pw_mark(conn, user_id))).fetchone()["id"]
+    conn.execute("DELETE FROM tv_sessions WHERE ta_id = %s", (ta,))
+    return ta
+
+
+def _end(conn, which: str, *args) -> int:
+    with conn.transaction():
+        # Every TV is held before anybody on it is touched (_hold): an account being added to one right now is waited
+        # for, and goes with the rest. Always in one order, and not those still waiting for their key, which nobody is on
+        conn.execute("SELECT 1 FROM tvs WHERE key_hash IS NOT NULL ORDER BY id FOR UPDATE")
+        return conn.execute(f"DELETE FROM tv_accounts WHERE {which}", args).rowcount
+
+
+def end_account(conn, user_id: int | None) -> int:
+    """An account (None: the owner) off every TV, with its sign-ins there: whether it was on any. Inside the transaction
+    that ends what else it has, after that has taken the account's row (auth.hold)."""
+    return _end(conn, "user_id IS NOT DISTINCT FROM %s", user_id)
+
+
+def end_everybody(conn) -> None:
+    """The same for every account: the TVs stay, with nobody on them."""
+    _end(conn, "TRUE")
 
 
 def live(conn, ta: dict[str, Any]) -> bool:
     """Whether an account on a TV may still be used: it's there, not turned off or past its last day, and has the
     password it was approved with, also when an older Nasby changed that. One that may not is taken off the TV."""
     uid = ta["user_id"]
-    if (uid is None or _usable(conn, uid)) and pw_mark(conn, uid) == ta["pw_mark"]:
+    if (uid is None or usable(conn, uid)) and pw_mark(conn, uid) == ta["pw_mark"]:
         return True
     conn.execute("DELETE FROM tv_accounts WHERE id = %s AND pw_mark = %s", (ta["id"], ta["pw_mark"]))       # not one approved again meanwhile
     return False
@@ -216,6 +239,11 @@ def account_code(request: Request):
     return {"code": code, "expires_in": CODE_SECONDS}
 
 
+def _whose(user_id: int | None) -> str:
+    """How a line of the activity log begins. One about the owner's starts in a way an Admin isn't shown (activity.py)."""
+    return "The owner's account" if user_id is None else "An account"
+
+
 def _account_to_add(conn, u: dict[str, Any], body: dict[str, Any]) -> int | None:
     """Whose account an approval adds: one's own, and for who runs Nasby another's too (never the owner's for an Admin)."""
     wanted = body.get("account")
@@ -227,7 +255,7 @@ def _account_to_add(conn, u: dict[str, Any], body: dict[str, Any]) -> int | None
         return None
     if type(wanted) is not int:
         raise HTTPException(422, "Which account?")
-    if not 0 < wanted < 2 ** 63 or not _usable(conn, wanted):
+    if not 0 < wanted < 2 ** 63 or not usable(conn, wanted):
         raise HTTPException(404, "No such account")
     return wanted
 
@@ -241,6 +269,8 @@ def approve_account(request: Request, body: dict = Body(...)):
         code = str(body.get("code") or "")
         asked = c.execute("SELECT tv_id FROM tv_codes WHERE code_hash = %s AND kind = 'account'", (_code_hash(code),)).fetchone()
         tv = _hold(c, asked["tv_id"]) if asked else None
+        if tv and uid is not None and not usable(c, uid):          # turned off or deleted while this waited for the TV
+            raise HTTPException(404, "No such account")
         row = use_code(c, code, "account") if tv else None          # None also when a newer one took its place meanwhile
         if tv and row:
             add_account(c, tv["id"], uid)
@@ -248,7 +278,7 @@ def approve_account(request: Request, body: dict = Body(...)):
     if not tv or not row:
         auth.failed(_address(request) or "?")
         raise HTTPException(404, "No such code")
-    activity.log("security", f'An account was added to Apple TV "{tv["name"]}"', request)
+    activity.log("security", f'{_whose(uid)} was added to Apple TV "{tv["name"]}"', request)
     return {"tv": tv, "account": {"display": display}}
 
 
@@ -309,43 +339,44 @@ def remove_account(tid: int, ta: int, request: Request):
             if ta != mine["id"]:
                 raise HTTPException(403, "You can only remove your own account")
         # To an Admin the owner's isn't there, as in the list
-        gone = tv and c.execute("DELETE FROM tv_accounts WHERE id = %s AND tv_id = %s AND (user_id IS NOT NULL OR %s) RETURNING id",
+        gone = tv and c.execute("DELETE FROM tv_accounts WHERE id = %s AND tv_id = %s AND (user_id IS NOT NULL OR %s) RETURNING user_id",
                                 (ta, tid, u["role"] != "admin")).fetchone()
     if not gone:
         raise HTTPException(404, "No such account on this Apple TV" if tv else "No such Apple TV")
-    activity.log("security", f'An account was removed from Apple TV "{tv["name"]}"', request)
+    activity.log("security", f'{_whose(gone["user_id"])} was removed from Apple TV "{tv["name"]}"', request)
 
 
-def _open(conn, tv_id: int, number: Any, pin: Any, secure: bool) -> tuple[Response, str]:
-    """The answer to opening an account on a TV, and the line for the activity log if this try shut it. Inside a transaction
-    that holds the TV, so tries sent at once are counted one after another."""
+def _open(conn, tv_id: int, number: Any, pin: Any, secure: bool) -> tuple[Response, tuple[str, str] | None]:
+    """The answer to opening an account on a TV, and for the activity log, if this try shut it: the line, and whom it's
+    about (nobody is signed in here to say it of). Inside a transaction that holds the TV, so tries sent at once are
+    counted one after another."""
     ta = None
     if type(number) is int and 0 < number < 2 ** 63:
         ta = conn.execute("SELECT * FROM tv_accounts WHERE id = %s AND tv_id = %s", (number, tv_id)).fetchone()
     if not ta or not live(conn, ta):
-        return JSONResponse({"detail": GONE}, status_code=410), ""
+        return JSONResponse({"detail": GONE}, status_code=410), None
     if ta["shut"]:
-        return JSONResponse({"detail": SHUT}, status_code=423), ""
+        return JSONResponse({"detail": SHUT}, status_code=423), None
     if ta["pin_hash"]:
         if pin is None or pin == "":
-            return JSONResponse({"needs_pin": True}, status_code=401), ""
+            return JSONResponse({"needs_pin": True}, status_code=401), None
         if not auth.check_password(pin, ta["pin_hash"]):
             # Counted on this account alone, not like a wrong password: one person's must not lock the address for all
             fails = conn.execute("UPDATE tv_accounts SET pin_fails = pin_fails + 1, shut = pin_fails + 1 >= %s WHERE id = %s RETURNING pin_fails",
                                  (PIN_TRIES, ta["id"])).fetchone()["pin_fails"]
             if fails < PIN_TRIES:
-                return JSONResponse({"detail": "Wrong PIN", "left": PIN_TRIES - fails}, status_code=403), ""
+                return JSONResponse({"detail": "Wrong PIN", "left": PIN_TRIES - fails}, status_code=403), None
             conn.execute("DELETE FROM tv_sessions WHERE ta_id = %s", (ta["id"],))
-            # A line about the owner's starts in a way an Admin isn't shown (activity.py)
-            whose = "The owner's account" if ta["user_id"] is None else "An account"
-            return JSONResponse({"detail": SHUT}, status_code=423), whose + ' on Apple TV "{}" was shut after five wrong PINs'
+            uid = ta["user_id"]
+            who = "" if uid is None else conn.execute("SELECT name FROM users WHERE id = %s", (uid,)).fetchone()["name"]
+            return JSONResponse({"detail": SHUT}, status_code=423), (_whose(uid) + ' on Apple TV "{}" was shut after five wrong PINs', who)
         conn.execute("UPDATE tv_accounts SET pin_fails = 0 WHERE id = %s", (ta["id"],))
     token = secrets.token_urlsafe(32)
     conn.execute("INSERT INTO tv_sessions (token_hash, ta_id, expires_at) VALUES (%s, %s, now() + %s * interval '1 day')",
                  (auth._digest(token), ta["id"], auth.SESSION_DAYS))
     reply = JSONResponse({"ok": True})
     reply.set_cookie(auth.TV_COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/")
-    return reply, ""
+    return reply, None
 
 
 @router.post("/api/tv/open")
@@ -362,7 +393,7 @@ def open_account(request: Request, body: dict = Body(...)):
         # Never waiting for one that somebody else is ending at this moment
         c.execute("DELETE FROM tv_sessions WHERE token_hash IN (SELECT token_hash FROM tv_sessions WHERE expires_at < now() FOR UPDATE SKIP LOCKED)")
     if shut:
-        activity.log("security", shut.format(held["name"]), request)
+        activity.log("security", shut[0].format(held["name"]), request, who=shut[1])
     return reply
 
 
@@ -418,6 +449,5 @@ def leave(request: Request):
         tv = _hold(c, u["tv"])
         gone = tv and c.execute("DELETE FROM tv_accounts WHERE id = %s AND tv_id = %s RETURNING id", (u["ta"], tv["id"])).fetchone()
     if tv and gone:
-        whose = "The owner's account" if u["role"] == "owner" else "An account"
-        activity.log("security", f'{whose} was removed from Apple TV "{tv["name"]}"', request)
+        activity.log("security", f'{_whose(u["id"])} was removed from Apple TV "{tv["name"]}"', request)
     return _signed_out()

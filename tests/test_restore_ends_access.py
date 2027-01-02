@@ -40,6 +40,18 @@ def _upload(nas, token):
     nas.sql(f"INSERT INTO upload_links (token, folder, title, max_bytes, expires_at) VALUES ('{token}', 'Inbox', 'Send here', 1000, now() + interval '30 days')")
 
 
+def _tv(nas, n):
+    """An Apple TV with an account on it, signed in, and a code waiting."""
+    nas.sql(f"INSERT INTO tvs (id, name, key_hash) VALUES ({n}, 'Living room', 'k{n}')")
+    nas.sql(f"INSERT INTO tv_accounts (id, tv_id, pw_mark) VALUES ({n}, {n}, 'x')")
+    nas.sql(f"INSERT INTO tv_sessions (token_hash, ta_id, expires_at) VALUES ('t{n}', {n}, now() + interval '30 days')")
+    nas.sql(f"INSERT INTO tv_codes (code_hash, kind, tv_id, expires_at) VALUES ('c{n}', 'account', {n}, now() + interval '10 minutes')")
+
+
+def _tvs(nas):
+    return tuple(_count(nas, t) for t in ("tvs", "tv_accounts", "tv_sessions", "tv_codes"))
+
+
 def _turn_off(nas, table, token):
     nas.sql(f"UPDATE {table} SET revoked_at = now() WHERE token = '{token}'")
 
@@ -84,6 +96,7 @@ def full(nas):
     for token in UPLOADS:
         _upload(nas, f"u-{token}")
     _phone(nas, "phone")
+    _tv(nas, 1)
     nas.sql("INSERT INTO signin_links (iss, sub) VALUES ('https://auth.invalid', '1')")
     for key in ("signin_service", "signin_draft"):
         nas.sql(f"INSERT INTO settings (key, value) VALUES ('{key}', '{{\"secret\": \"made up\"}}')")
@@ -102,12 +115,14 @@ def test_what_ended_since_the_backup_stays_ended(full):
     _turn_off(nas, "upload_links", "u-off")
     nas.sql("DELETE FROM device_keys")                                   # the phone is removed
     nas.sql("DELETE FROM signin_links")                                  # and the other service turned off
+    nas.sql("DELETE FROM tvs")                                           # the Apple TV too
     nas.sql("DELETE FROM settings WHERE key LIKE 'signin%'")
     when = nas.sql("SELECT revoked_at FROM shares WHERE token = 's-off'")
     said, _ = nas.script(nas.backup)
     assert said["state"] == "swapped", said
     assert (_count(nas, "sessions"), _count(nas, "push_devices"), _count(nas, "device_keys")) == (0, 0, 0)
     assert _count(nas, "signin_links") == 0
+    assert _tvs(nas) == (0, 0, 0, 0)
     assert nas.sql("SELECT string_agg(key, ',') FROM settings") == "password_hash"         # it doesn't come back with its secret
     assert nas.sql("SELECT count(*) FROM state WHERE key LIKE 'signin:%'") == "0"
     assert _later(nas, made)
@@ -122,6 +137,7 @@ def test_going_back_and_back_again_end_access_too(full):
     assert nas.script(nas.backup)[0]["state"] == "swapped"
     _session(nas, "after")
     _phone(nas, "after")
+    _tv(nas, 2)
     _turn_off(nas, "shares", "s-live")                  # turned off after the restore
     _turn_off(nas, "upload_links", "u-live")
     for _ in ("undo", "undo of the undo"):
@@ -131,8 +147,10 @@ def test_going_back_and_back_again_end_access_too(full):
         assert (_count(nas, "sessions"), _count(nas, "push_devices"), _count(nas, "device_keys")) == (0, 0, 0)
         assert _later(nas, was)
         assert (_off(nas, "shares"), _off(nas, "upload_links")) == ("s-live", "u-live")
+        assert _tvs(nas) == (0, 0, 0, 0)
         _session(nas, "again")
         _phone(nas, "again")
+        _tv(nas, 3)
 
 
 def test_a_link_stays_off_by_way_of_a_backup_that_didnt_have_it_yet(full):

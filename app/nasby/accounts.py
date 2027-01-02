@@ -1166,6 +1166,9 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
         not_an_admin(old and old["level"])               # it can have become one since
         what, v = [k for k in v if not old or v[k] != old[k]], {**v, **_in_step({**(old or had), **v})}
         r: dict[str, Any] = {}
+        from . import tv
+        could = bool(old) and tv.usable(c, uid)
+        off_tvs = 0
         ended = was = now = ""
         if old and "name" in v and home_name(old["name"]) != home_name(v["name"]):
             # Its home folder will have another name: in its turn, and before anything is changed. What's being put back
@@ -1197,6 +1200,7 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                     c.execute("DELETE FROM sessions WHERE user_id = %s", (uid,))
 
         def save():
+            nonlocal off_tvs
             with c.transaction():
                 try:
                     it = c.execute(f"UPDATE users SET {sets} WHERE id = %s RETURNING {COLS}", (*v.values(), uid)).fetchone()
@@ -1209,6 +1213,9 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                 if old and it["name"] != old["name"]:          # the links it made are known by its name
                     for t in ("shares", "upload_links"):
                         links[t] = [x["id"] for x in c.execute(f"UPDATE {t} SET created_by = %s WHERE created_by = %s RETURNING id", (it["name"], old["name"]))]
+                # Apple TVs: off them with a new password, and when it may not be used now or couldn't until now
+                if "pw_hash" in v or not could or not tv.usable(c, uid):
+                    off_tvs = tv.end_account(c, uid)
             r.update(it)
         if was:                                                # the home folder follows the name
             a, b, *others = (os.path.join(config.DATA_ROOT, config.HOMES_FOLDER, home_name(n))
@@ -1234,7 +1241,8 @@ def edit_account(uid: int, request: Request, body: dict = Body(...)):
                             c.execute(f"UPDATE users SET {sets} WHERE id = %s", (*(old[k] for k in v), uid))
                             for t, ids in links.items():
                                 c.execute(f"UPDATE {t} SET created_by = %s WHERE id = ANY(%s)", (old["name"], ids))
-                        raise HTTPException(409, f"The folder {was} couldn't be renamed on the NAS ({why}), so nothing was changed.") from None
+                        kept = "so nothing was changed." if not off_tvs else "so the account wasn't changed. It was taken off its Apple TVs, though: approve it there again."
+                        raise HTTPException(409, f"The folder {was} couldn't be renamed on the NAS ({why}), {kept}") from None
                     left = f"The account is {v['name']} now, but its folder {was} couldn't be renamed on the NAS yet ({why}). Nasby goes on trying."
         if not r:
             with c.transaction():
@@ -1264,7 +1272,10 @@ def delete_account(uid: int, request: Request):
     _owner_only()
     with db.connect() as c:
         not_an_admin((c.execute("SELECT level FROM users WHERE id = %s", (uid,)).fetchone() or {}).get("level"))
-        r = c.execute("DELETE FROM users WHERE id = %s RETURNING name", (uid,)).fetchone()
+        from . import tv
+        with c.transaction():
+            r = c.execute("DELETE FROM users WHERE id = %s RETURNING name", (uid,)).fetchone()
+            tv.end_account(c, uid)
         for t in ("photo_marks", "immich_assets", "immich_albums", "immich_people", "immich_folders"):
             c.execute(f"DELETE FROM {t} WHERE who = %s", (f"user:{uid}",))
         for t in ("shares", "upload_links") if r else ():      # they end with it
@@ -1336,11 +1347,12 @@ def end_my_session(sid: str, request: Request):
     """Sign out one of one's own browsers, or with "others" all but this one."""
     if sid != "others" and not re.fullmatch("[0-9a-f]{16}", sid):
         raise HTTPException(400, "bad session")
-    from . import oidc
+    from . import oidc, tv
     with db.connect() as c:
         with c.transaction():
             if sid == "others":
                 oidc.end_waiting(c, CURRENT.get()["id"])
+                tv.end_account(c, CURRENT.get()["id"])
             n = sum(r["live"] for r in c.execute("""DELETE FROM sessions WHERE user_id IS NOT DISTINCT FROM %s AND token_hash <> %s AND (%s = 'others' OR left(token_hash, 16) = %s)
                                                     RETURNING expires_at > now() AS live""", (CURRENT.get()["id"], auth._digest(auth.token(request)), sid, sid)))
         if n:
@@ -1367,12 +1379,13 @@ def account_sessions(uid: int, request: Request):
 @router.post("/api/accounts/{uid}/signout")
 def sign_out(uid: int, request: Request):
     """Sign an account out of every browser. It can sign in again."""
-    from . import oidc
+    from . import oidc, tv
     _owner_only()
     with db.connect() as c:
         who = _theirs(c, uid)["name"]
         with c.transaction():
             oidc.end_waiting(c, uid)
+            tv.end_account(c, uid)
             n = sum(r["live"] for r in c.execute("DELETE FROM sessions WHERE user_id = %s RETURNING expires_at > now() AS live", (uid,)))
         activity.log("security", f"Signed {who} out everywhere", request, conn=c)
     return {"ended": n}
@@ -1380,7 +1393,7 @@ def sign_out(uid: int, request: Request):
 
 @router.post("/api/me/password", dependencies=[Depends(auth.one_try)])
 def my_password(request: Request, body: dict = Body(...)):
-    from . import oidc
+    from . import oidc, tv
     u = CURRENT.get()
     if u["role"] == "owner":
         raise HTTPException(400, "Change the owner's password in Settings → Accounts")
@@ -1399,6 +1412,7 @@ def my_password(request: Request, body: dict = Body(...)):
         with c.transaction():
             c.execute("UPDATE users SET pw_hash = %s WHERE id = %s", (auth.hash_password(body["password"]), u["id"]))
             was = oidc.end_connection(c, u["id"])
+            tv.end_account(c, u["id"])
             c.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s", (u["id"], auth._digest(auth.token(request))))
     activity.log("security", "Changed their password" + (f"; {was} disconnected" if was else ""), request)
     return {"ok": True, "disconnected": was}
