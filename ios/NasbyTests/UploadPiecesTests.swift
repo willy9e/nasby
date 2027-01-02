@@ -288,8 +288,8 @@ final class UploadPiecesTests: XCTestCase {
 
     func testStoppingLeavesWhatArrivedAndSendsNoMore() async throws {
         let session = Session(signedInTo: nas { what in
-            if what == "GET /api/health" { return (200, #"{"ok": true, "version": "0.62.0"}"#) }
-            if what == "GET /api/config" { return (200, #"{"version": "0.62.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#) }
+            if what == "GET /api/health" { return (200, #"{"ok": true, "version": "0.66.0"}"#) }
+            if what == "GET /api/config" { return (200, #"{"version": "0.66.0", "me": {"owner": true, "name": "Owner", "role": "owner"}, "immich": false, "inbox": "Scans", "categories": [], "thumb_exts": []}"#) }
             return nil                  // the file is on its way
         })
         let root = try file("").deletingLastPathComponent()

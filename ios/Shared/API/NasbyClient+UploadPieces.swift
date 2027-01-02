@@ -5,7 +5,7 @@ import Foundation
 
 enum UploadPieces {
     /// The first Nasby that takes a file in pieces.
-    static let since = "0.62.0"
+    static let since = "0.66.0"
     /// A file over this many bytes goes in pieces. How big each is, the NAS says.
     static let over: Int64 = 64 * 1024 * 1024
     /// A piece that the connection or the NAS broke is tried again this many times, a few seconds apart.
