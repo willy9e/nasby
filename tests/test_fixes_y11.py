@@ -1,5 +1,6 @@
 """Locked folders: what still took one along, went by another name for it, or told what's in it. And what a refusal gives
 away. Each test here failed before its fix."""
+import pathlib
 import json
 import os
 import threading
@@ -518,12 +519,9 @@ def test_a_locked_folders_page_goes_by_what_the_nas_says_now_and_takes_no_files(
     """A tab kept a list of the locked folders from when it was opened. For one that wasn't locked any more since, or that
     isn't there, it asked for the password again each time it was given. And a file dropped on a locked folder's page went into
     the folder seen before that one, without a word, where everybody finds it. (Tried in a browser.)"""
-    web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "web", "src")
-    src = {}
-    for name in os.listdir(web):
-        if name.endswith(".ts"):
-            with open(os.path.join(web, name), encoding="utf-8") as f:
-                src[name] = f.read()
+    web = pathlib.Path(__file__).resolve().parent.parent / "app" / "web" / "src"
+    src = {f.relative_to(web).as_posix(): f.read_text(encoding="utf-8") for x in ("*.ts", "*.svelte") for f in web.rglob(x)}
+    assert len(src) >= 75, f"only {len(src)} files under {web}: the sweep looks in the wrong place"
     assert [name for name, text in src.items() if "S.locked" in text] == [] and "if (d.locked) return viewLocked(path);" in src["browse.ts"]
     page = src["browse.ts"].partition("export async function viewLocked(")[2].partition("\n}\n")[0]
     at = [page.index(x) for x in ("dropUpload(view(), () => path);", '/api/locked/list?path=', '"/api/locked")', "if (open) {", "${GONE}", 'class="lockgate"', '"/api/locked/open"')]

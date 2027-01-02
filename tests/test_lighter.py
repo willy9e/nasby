@@ -1,5 +1,6 @@
 """0.23.5: a scan that only writes what changed, big removals in batches, the AI looked for every minute
 while it's away, ceilings and a size for the database and the document reader, and Download diagnostics."""
+import glob
 import json
 import logging
 import os
@@ -772,11 +773,14 @@ def test_the_chip_driver_download_is_pinned_and_checked():
 def test_save_only_sends_what_can_hold_a_value():
     """Save turned Search by meaning and Photo search off: their Turn off buttons carried data-k."""
     import re
-    for f in ("settings.ts", "security.ts", "connections.ts"):
-        p = os.path.join(ROOT, "app", "web", "src", f)
-        if os.path.exists(p):
-            src = open(p).read()
-            assert not re.search(r'<(button|a)\b[^>]*data-k=', src), f
+    web = os.path.join(ROOT, "app", "web", "src")
+    named = ("settings.ts", "security.ts", "connections.ts")
+    for f in named:
+        with open(os.path.join(web, f), encoding="utf-8") as h:         # gone: this fails, and is pointed at where the boxes went
+            assert "data-k=" in h.read(), f"{f} draws no box of Settings any more: point this test at where they went"
+    for f in [os.path.join(web, f) for f in named] + glob.glob(os.path.join(web, "**", "*.svelte"), recursive=True):
+        with open(f, encoding="utf-8") as h:
+            assert not re.search(r'<(button|a)\b[^>]*data-k=', h.read()), f
     s = open(os.path.join(ROOT, "app", "web", "src", "settings.ts")).read()
     assert 'if (!el.matches("input, select, textarea, [data-list]")) return;' in s and 'data-act="smartOff" data-key=' in s
 

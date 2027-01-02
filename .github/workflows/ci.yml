@@ -20,10 +20,14 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --no-audit --no-fund
-      - name: Type check (strict)
-        run: npx tsc --noEmit -p .
+      - name: svelte-check (kept apart in app/web/check, so that a NAS never downloads it)
+        working-directory: app/web/check
+        run: npm ci --no-audit --no-fund
+      - name: Type check (strict; .ts and .svelte)
+        run: check/node_modules/.bin/svelte-check --tsconfig ./tsconfig.json
       - name: Type check the add-ons (addons/*/web)
-        run: npx tsc --noEmit -p tsconfig.addons.json
+        run: check/node_modules/.bin/svelte-check --tsconfig ./tsconfig.addons.json
+      # -r takes the .svelte files in these folders as well as the .ts ones
       - name: No any, no ts-nocheck
         run: "! grep -rnE ':\\s*any\\b|as any\\b|<any>|@ts-nocheck|@ts-ignore' src/ ../../addons/*/web/"
       - name: Build
@@ -55,6 +59,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: "22"
+      - name: The page's packages (tests run its code in Node and draw its components)
+        working-directory: app/web
+        run: npm ci --no-audit --no-fund
       - name: System packages
         # a slow mirror once held this for 18 minutes: give each try 4, and try up to 3 times
         # (timeout runs as root, or it can't stop apt-get, which then keeps the lock). The mirror also
@@ -91,7 +101,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby
           NASBY_TESTS: "1"            # yes, this database may be wiped
-        run: pytest -q tests --part=${{ matrix.part }}/4
+        run: pytest -q tests --ignore=tests/browser --part=${{ matrix.part }}/4     # tests/browser is the job "browser"
       - name: Speed check (the busiest pages with 20,000 files; fails a page that got far slower)
         if: matrix.part == 1
         env:
@@ -108,6 +118,52 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.tests.result }}" = success
+
+  browser:
+    # The page in real browsers (tests/browser), against a trial NAS with made-up files that the tests start themselves
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: nasby
+          POSTGRES_PASSWORD: nasby
+          POSTGRES_DB: nasby_test      # the trial NAS wipes only a database with test in its name
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nasby" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: "22"
+      - name: Build the page
+        working-directory: app/web
+        run: npm ci --no-audit --no-fund && node build.mjs
+      - name: System packages
+        # a slow mirror once held this for 18 minutes: give each try 4, and try up to 3 times
+        # (timeout runs as root, or it can't stop apt-get, which then keeps the lock). The mirror also
+        # stalls in the middle of a file, which failed two releases' checks in a day: a download with
+        # nothing arriving for 20 seconds is dropped and asked for again, instead of waiting out the try.
+        run: |
+          for i in 1 2 3; do
+            sudo timeout -k 15 240 sh -c 'apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=6 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y poppler-utils tesseract-ocr tesseract-ocr-eng ghostscript pngquant ffmpeg librsvg2-bin rclone 7zip 7zip-rar' && exit 0
+            echo "try $i didn't finish"; sleep 5; sudo dpkg --configure -a || true
+          done
+          exit 1
+      - name: Python packages and the browsers
+        run: |
+          pip install -r app/requirements.txt -c app/constraints.txt pytest httpx2 reportlab playwright
+          playwright install --with-deps chromium firefox webkit
+      - name: Browser tests
+        env:
+          DATABASE_URL: postgresql://nasby:nasby@localhost:5432/nasby_test
+          NASBY_TESTS: "1"            # yes, this database may be wiped
+        run: pytest -q tests/browser
 
   docker:
     runs-on: ubuntu-latest
@@ -145,6 +201,17 @@ jobs:
         run: docker run --rm -e DATABASE_URL=postgresql://x -e NASBY_CHECK_CONTROL=1 nasby:ci python -m nasby.imagecheck
       - name: The updater works with older Dockers too
         run: timeout 900 bash tests/updater_dockers.sh nasby-updater:ci 20.10 24 27 29
+      - name: The built image starts, and sends its sign-in page and the page's script
+        run: |
+          docker network create start
+          docker run -d --name start-db --network start -e POSTGRES_USER=nasby -e POSTGRES_PASSWORD=nasby -e POSTGRES_DB=nasby pgvector/pgvector:pg16
+          for i in $(seq 1 60); do docker exec start-db pg_isready -q -h 127.0.0.1 -U nasby && break; sleep 2; done
+          docker run -d --name start-app --network start -p 127.0.0.1:8080:8080 --tmpfs /data -e DATABASE_URL=postgresql://nasby:nasby@start-db:5432/nasby nasby:ci
+          for i in $(seq 1 60); do curl -sf --max-time 5 -o /dev/null http://127.0.0.1:8080/login && break; sleep 2; done
+          curl -sSf --max-time 30 -o /dev/null http://127.0.0.1:8080/login \
+            && curl -sSf --max-time 30 -o start-app.js http://127.0.0.1:8080/static/app.js \
+            && grep -q 'built from app/web/src' start-app.js || { docker logs start-app; exit 1; }
+          docker rm -f start-app start-db && docker network rm start
       - name: A NAS with 2 cores and 4 GB scans, reads and answers, and nothing is killed for memory
         run: timeout 900 bash tests/small_nas_smoke.sh
       - name: Updates and the monthly refresh, for real (Docker)
@@ -190,7 +257,7 @@ jobs:
   tag:
     # Each version gets its tag on main, so a NAS downloads add-ons from exactly its own version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [web, test, docker, remote, upkeep, install-yaml]
+    needs: [web, test, browser, docker, remote, upkeep, install-yaml]
     runs-on: ubuntu-latest
     permissions:
       contents: write

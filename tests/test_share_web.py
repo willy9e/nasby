@@ -1,4 +1,5 @@
 """What the pages say about public addresses for shared links, read from the web app's own code."""
+import glob
 import os
 
 from conftest import ROOT
@@ -9,14 +10,20 @@ def _page(*path):
         return f.read()
 
 
+def _remote():
+    """Remote access's page and its guide, with whatever of them is a component by now."""
+    components = sorted(glob.glob(os.path.join(ROOT, "addons", "remote", "web", "**", "*.svelte"), recursive=True))
+    return _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts") + "".join(_page(p) for p in components)
+
+
 def test_the_guide_sends_a_tunnel_to_the_port_for_shared_links():
-    text = _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts")
+    text = _remote()
     assert 'LINKS_ADDRESS = "http://web:8090"' in text
     assert "8080" not in text       # a tunnel there opens all of Nasby
 
 
 def test_the_old_advice_about_sign_ins_is_gone():
-    text = _page("addons", "remote", "web", "guide.ts") + _page("addons", "remote", "web", "remote.ts")
+    text = _remote()
     assert "under Access" not in text and "Leave that on" not in text
     assert "Turn that off for this one" in text
 

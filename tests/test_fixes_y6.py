@@ -575,7 +575,9 @@ def test_the_map_says_who_asks_for_it():
     """OpenStreetMap answers a page that doesn't say which site it is with "Access blocked" in place of the map. Nasby's pages tell
     other sites nothing about themselves (Referrer-Policy), and that held for the map's pictures too. The policy: https://operations.osmfoundation.org/policies/tiles/"""
     src = pathlib.Path(__file__).resolve().parents[1] / "app/web/src"
-    maps = [m for p in src.glob("*.ts") for m in re.findall(r"L\.tileLayer\((.*?)\)\.addTo", p.read_text(encoding="utf-8"), re.S)]
+    files = [p for x in ("*.ts", "*.svelte") for p in src.rglob(x)]
+    assert len(files) >= 75, f"only {len(files)} files under {src}: the sweep looks in the wrong place"
+    maps = [m for p in files for m in re.findall(r"L\.tileLayer\((.*?)\)\.addTo", p.read_text(encoding="utf-8"), re.S)]
     assert maps, "no map any more"
     for m in maps:
         # OpenStreetMap's own address, and Nasby's sent along with it but never the page. Others' maps want a key.

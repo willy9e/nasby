@@ -1,5 +1,7 @@
 # Not needed inside the image (the web stage installs its own node_modules)
 web/node_modules
+# What only CI needs to check the page
+web/check
 **/__pycache__
 **/*.pyc
 nasby/static/*.js.map

@@ -61,6 +61,7 @@ def test_every_place_builds_its_menu_from_the_one_list():
         assert "fileMenu(" in _part(_src(name), part, "\n  }\n" if name == "timeline.ts" else "\n}\n"), name
     # nobody writes the lines out again
     for name in ("preview.ts", "viewer.ts", "security.ts", "albums.ts", "timeline.ts"):
+        assert "<button" in _src(name), f"{name} draws no buttons any more: point this at where they went"
         assert 'data-act="fsRenameItem"' not in _src(name) and '"Use as cover"' not in _src(name), name
 
 
