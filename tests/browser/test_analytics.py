@@ -78,7 +78,7 @@ def test_a_chart_says_its_number_under_the_pointer_and_with_the_focus(analytics)
     assert tip.is_visible() and tip.inner_text() == "93.0% used"
     page.locator("#view .meter").blur()
     assert tip.is_hidden()
-    for where, said in ((".segbar i.free", "Free: 745.1 GB (10.0%)"), (".net-cols .col >> nth=2", "Mar 10, 2026: 0 B"), (".net-where i.n-home", "At home: 74.5 GB"), ("div.cols:not(.net-cols) .col >> nth=0", "2011: 953.7 MB in 1 files")):
+    for where, said in ((".segbar i.free", "Free: 745.1 GB (10.0%)"), (".net-cols .col >> nth=2", "Mar 10, 2026: 0 B"), (".net-where i.n-home", "At home: 74.5 GB")):
         page.locator("#view " + where).hover()
         assert tip.inner_text() == said, where
     # the line: the day nearest to the pointer gets the cross line and the dot
@@ -93,6 +93,10 @@ def test_a_chart_says_its_number_under_the_pointer_and_with_the_focus(analytics)
     assert tip.inner_text().startswith("2/14/2026: ")
     page.mouse.move(0, 0)
     assert tip.is_hidden() and svg.locator(".xh.hidden, .dot.hidden").count() == 2
+    # the years stand in the line's card, once they're chosen
+    page.locator("#view .vcell", has=page.locator("svg.line")).get_by_role("button", name="Age").click()
+    page.locator("#view div.cols:not(.net-cols) .col").first.hover()
+    assert tip.inner_text() == "2011: 953.7 MB in 1 files"
     page.locator("#view .hbars .hb").first.focus()
     tab.go("rules")
     assert tip.is_hidden() and page.locator("#vtip").count() == 1
@@ -105,9 +109,32 @@ def test_a_table_is_opened_and_shut_by_its_button(analytics):
     assert card.locator(".viz-table").is_hidden()
     button.click()
     assert card.locator(".viz-table").is_visible() and "on" in button.get_attribute("class").split()
-    assert _card(tab.page, "Biggest folders").locator(".viz-table").is_hidden()
     button.click()
     assert card.locator(".viz-table").is_hidden() and "on" not in button.get_attribute("class").split()
+
+
+def test_a_card_shows_the_chart_thats_chosen_above_it(analytics):
+    tab, _ = analytics()
+    page = tab.page
+    space = page.locator("#view .vcell", has=page.locator(".hbars"))
+    chosen = lambda card: card.locator(".seg button.on").inner_text()
+    assert [b.inner_text() for b in space.locator(".seg button").all()] == ["Type", "Folder", "Extension", "Camera"] and chosen(space) == "Type"
+    space.get_by_role("button", name="Table").click()
+    space.get_by_role("button", name="Folder").click()
+    folders = _card(page, "Biggest folders")
+    assert chosen(space) == "Folder" and _card(page, "By file type").count() == 0 and page.locator("#view .hbars").count() == 1
+    assert folders.locator(".hb-l").first.inner_text() == "Videos" and folders.locator(".viz-table").is_hidden()      # a table is its chart's
+    space.get_by_role("button", name="Camera").click()
+    assert _card(page, "Cameras").locator(".hb-t span").first.inner_text() == "12,000"
+    time = page.locator("#view .vcell", has=page.locator("svg.line"))
+    assert chosen(time) == "Used"
+    time.get_by_role("button", name="Age").click()
+    assert _card(page, "By age").locator(".col").count() == 16 and page.locator("#view svg.line").count() == 0
+    page.locator("#view .vcell", has=page.locator(".cols:not(.net-cols)")).get_by_role("button", name="Used").click()
+    assert _card(page, "Used space over time").locator("svg.line").count() == 1
+    # every row is as tall as its two cards
+    boxes = [c.bounding_box() for c in page.locator("#view .vgrid > .vcell").all()]
+    assert len(boxes) == 6 and all(round(a["height"]) == round(b["height"]) and a["y"] == b["y"] and a["width"] > b["width"] for a, b in zip(boxes[::2], boxes[1::2]))
 
 
 def test_measure_again_tells_the_nas_and_asks_for_everything_anew(analytics):
@@ -137,7 +164,7 @@ def test_while_its_measured_it_asks_every_15_seconds_and_the_page_stays(analytic
     tab.quiet()
     page.evaluate("""() => {
       window.was = [...document.querySelectorAll("#view .card")]; window.changes = 0;
-      new MutationObserver(r => { window.changes += r.filter(x => !x.target.parentElement?.closest("#netnow")).length; })
+      new MutationObserver(r => { window.changes += r.filter(x => !(x.target.nodeType === 1 ? x.target : x.target.parentElement)?.closest("#netnow")).length; })
         .observe(document.querySelector("#view"), { childList: true, subtree: true, characterData: true, attributes: true });
     }""")
     same = "() => { const now = [...document.querySelectorAll('#view .card')]; return now.length === window.was.length && now.every((c, i) => c === window.was[i]); }"
