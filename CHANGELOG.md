@@ -5,6 +5,11 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Fixed
+
+- A film that's playing stops at once for anyone who may no longer see it: its folder was locked, it was marked
+  sensitive, or it left the folders their account is kept to.
+
 ## 0.64.0 - 2027-01-02
 
 ### New
