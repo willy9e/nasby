@@ -119,6 +119,7 @@ def test_how_far_the_nas_is_with_a_file_is_said_in_plain_words():
     assert stored == list(said)
     for status, plain in {**said, "made up": "made up"}.items():
         assert f"<div>Status</div><div>{plain}</div>" in drawn(_file(status=status))
+    assert "<div>Status</div><div></div>" in drawn(_file(status=None))                 # not "null"
     assert '<div>Status</div><div>Fully processed · text read by AI vision · <span class="err">Made-up reason</span></div>' in drawn(_file(ocr_source="vision", error="Made-up reason"))
 
 
@@ -126,6 +127,10 @@ def test_the_picture_at_the_top():
     jpg, heic = _file("A.jpg", "image", live_id=8), _file("A.heic", "image")
     assert '<div class="lbmedia islive" data-live-src="/api/file/8"><img src="/api/file/7"' in drawn(jpg, ui={"photos.live": True})
     assert "livebadge" not in drawn(jpg, ui={"photos.live": False}) and "/api/thumb/7?size=large" in drawn(heic)             # Live Photos as stills, here too
+    # the NAS's smaller picture where it makes one, not the whole photo: the file itself only under a Live Photo that's played, and where it makes none
+    for still in (drawn(_file("A.jpg", "image")), drawn(jpg, ui={"photos.live": False})):
+        assert '<img src="/api/thumb/7?size=large"' in still and '<img src="/api/file/7"' not in still
+    assert '<img src="/api/file/7"' in drawn(_file("A.png", "image"))
     assert '<iframe src="/api/file/7"' in drawn(BILL) and "iframe" not in (phone := drawn(BILL, phone=True)) and 'src="/api/thumb/7"' in phone
     assert "<video " in drawn(_file("A.mov", "video")) and "> Play</button>" in (mkv := drawn(_file("A.mkv", "video"))) and "<video" not in mkv
     assert "<audio " in drawn(_file("A.mp3", "audio"))

@@ -38,11 +38,16 @@ export const playsInIt = (it: Item) => PLAYS.includes(extOf(it));
 export type Media = { as: "picture"; src: string; badge?: string; live?: string } | { as: "page" | "sound"; src: string } | { as: "film"; src: string };
 export function mediaOf(it: Item): Media | null {
   const src = `/api/file/${it.id}`, large = `/api/thumb/${it.id}?size=large`, ext = extOf(it), badge = ext.slice(1);
-  if (it.kind === "image") return { as: "picture", ...([".jpg", ".jpeg", ".png", ".gif", ".webp"].includes(ext) ? { src } : { src: large, badge }), ...(it.live_id && pref("photos.live") ? { live: `/api/file/${it.live_id}` } : {}) };
+  const thumbed = (S.cfg.thumb_exts || []).includes(ext);
+  if (it.kind === "image") {
+    // The NAS's smaller picture where it makes one, and a badge when it doesn't come. The file itself for a Live Photo that's played here
+    const whole = (it.live_id && pref("photos.live") || !thumbed) && [".jpg", ".jpeg", ".png", ".gif", ".webp"].includes(ext);
+    return { as: "picture", ...(whole ? { src } : { src: large, badge }), ...(it.live_id && pref("photos.live") ? { live: `/api/file/${it.live_id}` } : {}) };
+  }
   if (it.kind === "pdf") return isPhone() ? { as: "picture", src: `/api/thumb/${it.id}`, badge: "pdf" } : { as: "page", src };
   if (it.kind === "video" && playsInIt(it)) return { as: "film", src };
   if (it.kind === "audio") return { as: "sound", src };
-  return it.kind === "video" || (S.cfg.thumb_exts || []).includes(ext) ? { as: "picture", src: large, badge } : null;
+  return it.kind === "video" || thumbed ? { as: "picture", src: large, badge } : null;
 }
 export const textOf = (it: Item) => `${it.text_preview}${(it.text_len ?? 0) > 8000 ? "\n…" : ""}`;
 
@@ -114,7 +119,8 @@ export function closePreview() {
   const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true");
   setTimeout(() => { if (!pv.classList.contains("open")) empty(); }, 250);
 }
-endsWith(() => { closePreview(); empty(); });
+// (signing out, and then Back in a browser that kept the page, ends it twice: the second time the page is empty already)
+endsWith(() => { if ($maybe("#pv")) closePreview(); empty(); });
 
 // ---------------------------------------------------------------- what's done to the file
 /** Saves edits to a file; reopen redraws its details with what came back. It says whether they were saved. */

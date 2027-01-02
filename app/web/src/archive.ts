@@ -188,7 +188,7 @@ export function unpacking(c: Open) {
   const t = jobs.get(c.id), j = t?.job, on = running(t);
   return {
     percent: on && j?.total ? Math.min(100, 100 * j.written / j.total) : null, cancel: on, job: j,
-    show: j?.state === "done" && j.path !== null ? { name: baseName(j.path), folder: j.is_folder ? j.path : dirOf(j.path) } : null,
+    show: j?.state === "done" && j.path !== null ? { folder: j.is_folder ? j.path : dirOf(j.path) } : null,
   };
 }
 

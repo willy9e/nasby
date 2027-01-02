@@ -19,5 +19,5 @@
   {#if parts.length}<div>Photo's files</div><div>{#each parts as p, i}{i ? ", " : ""}<a href="/api/file/{p.id}" target="_blank" rel="noopener" title={p.title}>{p.label}</a>{/each}</div>{/if}
   <div>Modified</div><div>{it.mtime ? fmtDateTime(it.mtime) : ""}</div>
   <OldHtml html={cameraRows(it.meta) + detailRows(it.meta)} />
-  <div>Status</div><div>{statusOf(it) + (it.ocr_source === "vision" ? " · text read by AI vision" : "") + (it.error ? " · " : "")}{#if it.error}<span class="err">{it.error}</span>{/if}</div>
+  <div>Status</div><div>{(statusOf(it) ?? "") + (it.ocr_source === "vision" ? " · text read by AI vision" : "") + (it.error ? " · " : "")}{#if it.error}<span class="err">{it.error}</span>{/if}</div>
 </div>

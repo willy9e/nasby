@@ -303,10 +303,15 @@ def test_an_answer_that_comes_late_leaves_the_open_pages_bar_alone():
     for name in (os.path.relpath(p, web) for p in _code(web, 75)):
         s = _src(name)
         for m in re.finditer(r'renderNav\("(\w+)"\)', s):
-            # a page draws the menu as its own where it's drawn itself: at once, or once it has seen that it's still the open one
+            # a page draws the menu as its own where it's drawn itself: at once, or once it has seen that it's still the open one. A page that
+            # has moved does it in its load…, inside "if (here()) {"
             fn = s[s.rindex("\nexport ", 0, m.start()) + 1:m.start()]
             waits = fn.rfind("await ")
-            if not re.match(r"export (async )?function view", fn) or waits >= 0 and "if (!here()) return;" not in fn[waits:]:
+            own = re.match(r"export (async )?function view", fn) and (waits < 0 or "if (!here()) return;" in fn[waits:])
+            if re.match(r"export (async )?function load", fn) and "if (here()) {" in fn[max(waits, 0):]:
+                inside = fn[fn.rindex("if (here()) {"):]
+                own = inside.count("{") > inside.count("}")          # the block is still open where the menu is drawn
+            if not own:
                 late.append(f"{name}:{s.count(chr(10), 0, m.start()) + 1}")
     assert late == []
     rv = _src("review.ts")                  # and what's decided in Review counts in the menu at once, on whatever page

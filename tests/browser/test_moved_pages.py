@@ -115,3 +115,12 @@ def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     tab.page.wait_for_timeout(4500)                                              # Tasks asks every four seconds
     asks = ASKS[route]                                   # (one that ends in * stands for whatever follows)
     assert [r.url for r in tab.answers if (asks and (asks[:-1] in r.url if asks.endswith("*") else r.url.endswith(asks))) or r.request.method != "GET"] == []
+
+
+def test_a_page_that_draws_nothing_is_told_also_after_a_page_that_has_moved(sign_in):
+    """A page that has moved puts what it drew back as it's left, for the next one to draw over. That isn't the next one drawing: or the tests
+    and the bench would take a page that never comes for one that did."""
+    tab = sign_in("owner")
+    with tab.hold("/api/trash"), pytest.raises(AssertionError, match="drew nothing"):
+        tab.go("trash")
+    tab.quiet()

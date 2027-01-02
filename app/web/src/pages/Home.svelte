@@ -8,6 +8,7 @@
   import type { PageProps } from "../host.svelte";
   import { rvKeyLabel } from "../review";
   import { found } from "../safety";
+  import { now } from "../shared.svelte";
   import HoldNotice from "../ui/HoldNotice.svelte";
   import HomeCard from "../ui/HomeCard.svelte";
   import Icon from "../ui/Icon.svelte";
@@ -34,6 +35,9 @@
     void spaceByKind().then(bars => { if (live) space = bars; });
     return () => { live = false; };
   });
+
+  /** A file that's been marked as sensitive, or as not, since Home was asked for is shown as it's marked now */
+  const covered = (it: HomeData["recent"][number]) => { const on = now("marked").get(it.id); return on === undefined ? it : { ...it, sensitive: on }; };
 
   const fine = () => guard(async () => { if (!mayCarryOn()) return; await carryOn(); await again(); });
   const skip = () => guard(async () => { await skipLocked(); await again(); });
@@ -111,7 +115,7 @@
   {#if d.wide}
     <section class="hrecent"><a class="hhead" href="#/search?sort=newest"><h3>Recently added</h3><Icon name="arrow" /></a>
       {#if d.recent.length}
-        <div class="hthumbs">{#each d.recent as it}<div class="hfile"><!-- svelte-ignore a11y_invalid_attribute --><a href="javascript:void 0" data-act="open" data-id={it.id} title={it.name}><span class="tn"><Thumb {it} /></span><span class="small">{it.title || it.name}</span></a><button type="button" class="x fmenu" data-act="fileMenu" data-id={it.id} aria-haspopup="menu" aria-label={`More for ${it.name}`}>⋯</button></div>{/each}</div>
+        <div class="hthumbs">{#each d.recent as it}<div class="hfile"><!-- svelte-ignore a11y_invalid_attribute --><a href="javascript:void 0" data-act="open" data-id={it.id} title={it.name}><span class="tn"><Thumb it={covered(it)} /></span><span class="small">{it.title || it.name}</span></a><button type="button" class="x fmenu" data-act="fileMenu" data-id={it.id} aria-haspopup="menu" aria-label={`More for ${it.name}`}>⋯</button></div>{/each}</div>
       {:else if d.lost.recent}
         {@render empty("cloudoff", d.lost.recent)}
       {:else}

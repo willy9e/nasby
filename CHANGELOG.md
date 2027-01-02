@@ -9,6 +9,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps, dragging the video player's time bar shows a row of frames of what's there, with the time and the chapter (on the Mac, when you point at it). It needs a NAS on 0.64.0 or later; with an older one the time bar works as before.
 - In the apps a video can keep playing in a bar while you use the rest of the app: the arrow beside Done shrinks it, the bar shows the picture, its place and the buttons, and a tap brings it back. Starting music or another video ends it and keeps its place.
 
+### Fixed
+- On Home, after “Skip all” or “carry on”, the bars for the space used by each kind of file stay until the new figures come, instead of blinking out.
+- A photo you mark as sensitive in its details is covered on Home at once.
+
 ## 0.65.0 - 2027-01-02
 
 ### Changed

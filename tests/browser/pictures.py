@@ -506,6 +506,7 @@ DRAWERS = {
     "drawer-more": _drawer(BILL, {"/api/file/900003": PAPER}, lambda page: page.locator("#pv .pvmore summary").click()),
     "drawer-scan": _drawer(SCAN, {"/api/file/900001": PAPER}, _end),
     "drawer-photo": _drawer(PHOTO, {"/api/file/900002": THUMBS["/api/thumb/900002"], "/api/items/900002/faces": FACES, **{f"/api/faces/{f['id']}/thumb": THUMBS["/api/thumb/900007"] for f in FACES}}, _tab("File info")),
+    "drawer-photo-plain": _drawer(_facts("Garden.jpg"), {"/api/thumb/900002": THUMBS["/api/thumb/900002"]}),
     "drawer-video": _drawer(_facts("Short film.mp4"), {"/api/file/900010": b"no film"}, lambda page: page.locator("#pv .pvsay button").wait_for()),
     "drawer-archive": _drawer(_facts("Pieces.zip"), {"/api/items/900012/archive": INSIDE}, _button("Look inside"), lambda page: page.locator("#arclist .arctick input").nth(1).check()),
     "drawer-archive-unpacked": _drawer(_facts("Pieces.zip"), {"/api/items/900012/archive": INSIDE, "/api/items/900012/archive/file": THUMBS["/api/thumb/900002"], "/api/items/900012/unpack": UNPACKED}, _button("Look inside"), _button("d.jpg"),

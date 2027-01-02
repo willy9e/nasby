@@ -230,7 +230,9 @@ def browser(engine):
 OPEN = r"""async ([hash, quiet, limit]) => {
   const v = document.querySelector("#view"), t0 = performance.now();
   let first = 0, last = t0, long = 0;
-  const drew = new MutationObserver(r => { if (!first && r.some(x => x.addedNodes.length) && !v.querySelector(":scope > .sqwait:only-child")) first = performance.now(); });
+  // A Svelte page that's left has its old nodes put back into #view (leavePage): those being added again draws nothing
+  const was = new Set(v.childNodes);
+  const drew = new MutationObserver(r => { if (!first && r.some(x => [...x.addedNodes].some(n => !was.has(n))) && !v.querySelector(":scope > .sqwait:only-child")) first = performance.now(); });
   const any = new MutationObserver(() => { last = performance.now(); });
   const tasks = new PerformanceObserver(l => { for (const e of l.getEntries()) long += e.duration; });
   drew.observe(v, { childList: true }); any.observe(v, { childList: true, subtree: true, characterData: true });

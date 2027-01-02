@@ -205,10 +205,15 @@ def test_a_file_pressed_while_the_open_one_is_being_deleted_opens(sign_in, paper
     page.locator(TITLE, has_text="Paper 0").wait_for()
     tab.quiet()
     page.on("dialog", lambda d: d.accept())
-    with tab.hold(f"/api/items/{ids[1]}"):
+    trash = []
+    page.route(tab.base + "/api/fs/trash", trash.append)                    # not answered until the other file has been pressed
+    with tab.hold(f"/api/items/{ids[1]}") as held:
         page.locator("#pv .pvmore summary").click()
         page.locator("#pv").get_by_role("menuitem", name="Move to Trash").click()
-        rows.nth(1).click()
+        page.locator(f'#results [data-act="open"][data-id="{ids[1]}"]').first.click()
+        page.wait_for_timeout(100)
+        assert len(trash) == 1 and len(held) == 1
+        trash.pop().continue_()
         page.locator(".toast", has_text="Trash").wait_for()
         page.wait_for_timeout(300)
     page.locator(TITLE, has_text="Paper 1").wait_for()
@@ -319,6 +324,70 @@ def test_a_tag_that_couldnt_be_saved_is_back_in_its_box(sign_in, papers):
     assert page.locator("#pvtag").input_value() == "made up" and _tags(page) == []
     assert tab.wrong and all("403" in x for x in tab.wrong)
     tab.wrong.clear()
+
+
+def test_what_is_typed_goes_to_the_file_it_was_typed_for_when_another_opens_under_it(sign_in, papers):
+    """Nothing was pressed, so the box wasn't left first: the next file's details take its place, as from a link in an address."""
+    at, ids = papers(2)
+    tab = sign_in("owner", at)
+    page = tab.page
+    page.locator("#results .it .name").nth(0).click()
+    page.locator(TITLE, has_text="Paper 0").wait_for()
+    tab.quiet()
+    page.locator("#pv [data-d=title]").fill("A made-up title")
+    with _write(tab) as sent:
+        _open(tab, ids[1])
+    assert sent.value.url.endswith(f"/api/items/{ids[0]}") and sent.value.request.post_data_json == {"title": "A made-up title"}
+    page.locator(TITLE, has_text="Paper 1").wait_for()
+    tab.quiet()
+
+
+def test_each_opening_listens_for_clicks_once(sign_in, papers):
+    """Each opening is new details, and what they listen for on the panel ends with them: or every file opened would leave one more behind."""
+    at, ids = papers(3)
+    tab = sign_in("owner", at)
+    page = tab.page
+    page.evaluate("""() => {
+      const pv = document.querySelector("#pv"), add = pv.addEventListener, off = pv.removeEventListener;
+      window.listening = new Set();
+      pv.addEventListener = function (type, fn, how) { if (type === "click") window.listening.add(fn); add.call(this, type, fn, how); };
+      pv.removeEventListener = function (type, fn, how) { if (type === "click") window.listening.delete(fn); off.call(this, type, fn, how); };
+    }""")
+    for number in ids * 2:
+        _open(tab, number)
+        assert page.evaluate("() => window.listening.size") == 1
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !document.querySelector('#pv').hasChildNodes() && window.listening.size === 0")
+
+
+def test_back_after_signing_out_loads_the_page_anew(sign_in):
+    """A browser that kept the page shows it again on Back. It was put away empty as it was left, so it has to be asked for anew:
+    what ends the details ran a second time, on a page with nothing in it, and stopped before that."""
+    tab = sign_in("owner")
+    page = tab.page
+    page.evaluate("() => { window.old = true; localStorage.setItem('nasby-signed-out', 'since'); window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); }")
+    assert page.evaluate("() => document.body.childNodes.length") == 0 and tab.wrong == []
+    with page.expect_event("load", timeout=5000):
+        page.evaluate("() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }")
+    page.wait_for_function("() => !window.old && document.querySelector('#view > :not(.sqboot)')")
+    tab.quiet()
+    assert tab.wrong == []
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_photo_is_shown_by_the_nas_smaller_picture(sign_in, refused):
+    """Not by the whole file. Where the NAS refuses it (a sensitive photo, for an account that hides them), its extension stands there."""
+    tab = sign_in("owner", LIST)
+    page = tab.page
+    _made(tab, {**P.PHOTO, "live_id": None})
+    pictures = []
+    page.on("request", lambda r: pictures.append(r.url.removeprefix(tab.base)) if "/900002" in r.url and "/api/items/" not in r.url else None)
+    page.route(tab.base + "/api/thumb/900002?size=large", lambda r: r.fulfill(status=404) if refused else r.fulfill(content_type="image/png", body=P.THUMBS["/api/thumb/900002"]))
+    _open(tab, 900002)
+    page.locator("#pv .media .badge-ext" if refused else "#pv .media img").wait_for()
+    tab.quiet()
+    assert pictures == ["/api/thumb/900002?size=large"]
+    assert page.locator("#pv .media img").count() == (0 if refused else 1) and (not refused or page.locator("#pv .media .badge-ext").inner_text().lower() == "jpg")
 
 
 # ---------------------------------------------------------------- More, and the tabs

@@ -377,7 +377,7 @@ def test_file_details_say_the_status_in_plain_words():
     assert stored == ["new", "extracted", "done", "error"] and list(words) == stored
     assert list(words.values()) == ["Waiting to be read", "Read, waiting for its tags", "Fully processed", "Couldn't be read"]
     assert 'export const statusOf = (it: Item) => STATUS_WORDS[it.status ?? ""] || it.status;' in js      # a word it doesn't know: as stored
-    assert "<div>Status</div><div>{statusOf(it) + " in _page("ui/drawer/Facts.svelte")          # drawn for each of them in test_drawer.py
+    assert '<div>Status</div><div>{(statusOf(it) ?? "") + ' in _page("ui/drawer/Facts.svelte")          # drawn for each of them in test_drawer.py
 
 
 # ---------------------------------------------------------------- signing: "Use my saved one" and the tick

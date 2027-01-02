@@ -5,6 +5,8 @@ import re
 
 import pytest
 
+from . import pictures as P
+
 HOLD = "/api/changes/hold"
 GROUPS = "/api/suggestions/groups?by=to"
 NEW = "/api/search?sort=newest&limit=12"
@@ -94,6 +96,48 @@ def test_skipping_the_pdfs_draws_home_again_with_its_rows_closed(sign_in):
     page.get_by_role("button", name="Skip all").wait_for(state="detached")
     tab.quiet()
     assert told == ["POST"] and len(_needs(page)) == 1 and page.locator("#view .hneed-r[open]").count() == 0 and tab.at() == "home"
+
+
+def test_carry_on_is_asked_first(nas, sign_in):
+    """One press would otherwise let files that somebody else changed or deleted through to the off-site copy."""
+    nas.call("POST", HOLD, {"on": True}, nas.cookies["owner"])
+    tab = sign_in("owner")
+    page = tab.page
+    asked, sent, answer = [], [], [False]
+    page.on("dialog", lambda d: (asked.append(d.message), d.accept() if answer[0] else d.dismiss()))
+    page.on("request", lambda r: sent.append([r.method, r.post_data_json]) if r.url == tab.base + HOLD else None)
+    button = page.get_by_role("button", name="These changes were mine: carry on")
+    button.click()
+    tab.quiet()
+    assert asked == ["Let the off-site copy and clean-ups carry on? Files changed or deleted here will change there too."]
+    assert sent == [] and button.count() == 1
+    answer[0] = True
+    button.click()
+    button.wait_for(state="detached")
+    tab.quiet()
+    assert len(asked) == 2 and sent == [["POST", {"on": False}]]
+
+
+def test_a_photo_marked_as_sensitive_is_covered_on_home_at_once(sign_in):
+    tab = sign_in("owner", "rules")
+    page = tab.page
+    photo = {**P.PHOTO, "live_id": None, "sensitive": False}
+    page.route(tab.base + NEW, lambda r: r.fulfill(json={**P.BROWSE, "results": [photo], "total": 1}))
+    page.route(re.compile(r"/api/(thumb|file)/900002"), lambda r: r.fulfill(content_type="image/png", body=P.THUMBS["/api/thumb/900002"]))
+    page.route(re.compile(r"/api/items/900002(/\w+)?$"), lambda r: r.fulfill(json=photo if r.request.url.endswith("900002") else [] if r.request.method == "GET" else {}))
+    tab.go("home")
+    picture, covered = page.locator("#view .hfile .tn img"), page.locator("#view .hfile .tn .sens")
+    picture.wait_for()
+    _option(page, "photos.sensitive", "blur")
+    page.evaluate("() => window.Nasby.mods.preview.openPreview(900002)")
+    page.locator(TITLE).wait_for()
+    assert covered.count() == 0
+    for name, count in (("Mark as sensitive", 1), ("Not sensitive", 0)):
+        page.locator("#pv .pvmore summary").click()
+        page.locator("#pv").get_by_role("menuitem", name=name).click()
+        covered.nth(0).wait_for(state="attached" if count else "detached", timeout=3000)
+        assert covered.count() == count and picture.count() == 1
+        tab.quiet()
 
 
 @pytest.mark.parametrize("press", ["Skip all", "These changes were mine: carry on"])

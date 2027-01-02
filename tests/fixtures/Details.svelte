@@ -16,7 +16,7 @@
   let { it, me, cfg = {}, ui = {}, phone = false, typed = "", inside = {}, ticked = [], what = "details", faces = [] }: Props = $props();
   globalThis.matchMedia = (() => ({ matches: phone })) as unknown as typeof matchMedia;
   globalThis.location = { hash: "#/home" } as Location;
-  setCfg({ me: me ?? S.cfg.me, categories: ["Home", "Bills"], doc_types: ["bill", "other"], doc_type_groups: [{ label: "Money", types: ["bill"] }], archive_exts: [".zip"], thumb_exts: [".docx"], ...cfg });
+  setCfg({ me: me ?? S.cfg.me, categories: ["Home", "Bills"], doc_types: ["bill", "other"], doc_type_groups: [{ label: "Money", types: ["bill"] }], archive_exts: [".zip"], thumb_exts: [".docx", ".jpg"], ...cfg });
   setOptions(ui as Config["ui"], {});
   const open = { id: it.id, drawn: () => {}, filter: "", busy: false, viewing: 0, stop: new AbortController(), ...inside, picked: new Set(ticked) };
 </script>
