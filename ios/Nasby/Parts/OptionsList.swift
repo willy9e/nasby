@@ -210,7 +210,7 @@ extension Options {
              Choice("pools", "Storage pools"), Choice("drives", "Drives"), Choice("backups", "Backups"), Choice("details", "Key details"),
              Choice("kinds", "Storage by type"), Choice("categories", "Categories"), Choice("errors", "Recent errors")]
         case .analyticsParts:
-            [Choice("forecast", "When it will be full"), Choice("hero", "Space used"), Choice("tiles", "Numbers"), Choice("backups", "Backups"),
+            [Choice("forecast", "When it will be full"), Choice("hero", "Space used"), Choice("tiles", "Numbers"), Choice("network", "Network"), Choice("backups", "Backups"),
              Choice("cleanup", "Where to free space"), Choice("types", "By file type"), Choice("folders", "Biggest folders"), Choice("exts", "By extension"),
              Choice("age", "By age"), Choice("history", "Over time"), Choice("cameras", "Cameras"), Choice("largest", "Largest files")]
         }

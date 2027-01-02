@@ -118,7 +118,12 @@ def delete_person(pid: int, request: Request):
 def _records(c, pid: int) -> list[dict[str, Any]]:
     rows = c.execute("""SELECT r.*, i.path, i.name AS file_name, i.ext, i.kind AS file_kind FROM family_records r LEFT JOIN items i ON i.id = r.item_id
                         WHERE r.person_id = %s ORDER BY r.kind, r.on_date DESC NULLS LAST, r.id DESC""", (pid,)).fetchall()
-    return [r for r in rows if r["path"] is None or accounts.in_scope(r["path"])]
+    rows = [r for r in rows if r["path"] is None or accounts.in_scope(r["path"])]
+    seen = accounts.seen(c, [r["item_id"] for r in rows if r["path"]])
+    for r in rows:              # the record stands; a scan this account hides isn't named (its number stays, to be saved again)
+        if r["path"] and r["item_id"] not in seen:
+            r.update(path=sensitive.A_MARKED_ONE, file_name=sensitive.A_MARKED_ONE)
+    return rows
 
 
 @router.get("/api/family/{pid}")

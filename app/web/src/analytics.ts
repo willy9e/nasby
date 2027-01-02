@@ -1,5 +1,6 @@
+import type { Network, NetworkNow } from "./api-types";
 import type { Actions, Analytics, FoundBackup, SqlNum } from "./types";
-import { $, $maybe, KIND_LABEL, api, dirOf, esc, fmtBytes, fmtDate, guard, icon, toast } from "./dom";
+import { $, $maybe, KIND_LABEL, Refused, UI, api, dirOf, errText, esc, fmtBytes, fmtDate, guard, icon, toast } from "./dom";
 import { parseHash, renderNav } from "./router";
 import { hiddenPart, pref } from "./prefs";
 import { S, onPage, view } from "./state";
@@ -15,11 +16,11 @@ export const ago = (t: number | string | null | undefined) => { if (!t) return "
 
 export const pct = (a: number, b: number) => b ? (a / b * 100) : 0;
 
-/** A chart card; with table rows, a Table button shows the same numbers as a table */
-export function vizCard(title: string, sub: string, body: string, tableRows?: (string | number)[][] | null, cols: string[] = []) {
+/** A chart card; with table rows, a Table button shows the same numbers as a table. `tools` stands before that button */
+export function vizCard(title: string, sub: string, body: string, tableRows?: (string | number)[][] | null, cols: string[] = [], tools = "") {
   const id = "t" + Math.random().toString(36).slice(2, 8);
   return `<div class="card viz"><div class="viz-head"><div><b>${title}</b>${sub ? `<div class="small muted">${sub}</div>` : ""}</div>
-    ${tableRows ? `<button class="sm ghost" data-act="vizTable" data-t="${id}">Table</button>` : ""}</div>${body}
+    ${tools ? `<div class="viz-tools">${tools}` : ""}${tableRows ? `<button class="sm ghost" data-act="vizTable" data-t="${id}">Table</button>` : ""}${tools ? "</div>" : ""}</div>${body}
     ${tableRows ? `<div class="viz-table hidden" id="${id}"><table><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr>${tableRows.map(r => `<tr>${r.map((v, i) => `<td class="${i ? "num" : ""}">${v}</td>`).join("")}</tr>`).join("")}</table></div>` : ""}</div>`;
 }
 
@@ -87,6 +88,122 @@ const again = () => {
 };
 let polling = false, drawn = "";
 
+// ---- Network: what Nasby itself sends and receives (traffic.py). Its numbers are asked for apart from the rest of the page, so that
+// one that can't be had says so on its own card only
+const NET_RANGES = [["day", "Day", "Hour"], ["week", "Week", "Day"], ["month", "Month", "Day"], ["year", "Year", "Month"]] as const;
+let netRange: Network["range"] = "week", net: Network | null = null, netWhy = "", netAsked = 0;
+
+/** A NAS that takes the request and never answers must not leave the card waiting */
+const within = <T>(ms: number, answer: Promise<T>) => new Promise<T>((done, fail) => {
+  const t = setTimeout(() => fail(new Error("The NAS didn't answer. Check the connection and try again.")), ms);
+  answer.then(done, fail).finally(() => clearTimeout(t));
+});
+
+/** What a point is called, by the NAS's clock, wherever it's read ("2027-01-01T14:00:00+01:00"). `full`: for what stands by itself */
+function pointName(t: string, range: Network["range"], full = false) {
+  const day = t.slice(0, 10), at = new Date(t.slice(0, 13) + ":00:00Z"), utc = { timeZone: "UTC" } as const;
+  if (range === "day") return (full ? fmtDate(day) + ", " : "") + at.toLocaleTimeString(undefined, { ...utc, hour: "numeric", ...(full ? { minute: "2-digit" } : {}), ...(UI.clock === "auto" ? {} : { hour12: UI.clock === "12" }) });
+  if (range === "year") return at.toLocaleDateString(undefined, { ...utc, month: "short", ...(full ? { year: "numeric" } : {}) });
+  if (full) return fmtDate(day);
+  return at.toLocaleDateString(undefined, range === "week" ? { ...utc, weekday: "short" } : { ...utc, month: "short", day: "numeric" });
+}
+
+function netBody(n: Network) {
+  if (!n.since) return { body: `<div class="small muted net-foot">Builds up from now: Nasby started counting today.</div>`, rows: null, cols: [] };
+  const total = (r: { sent: number; received: number }) => r.sent + r.received;
+  const drawn = n.reasons.filter(r => total(r) > 0);
+  const sums = n.points.map(p => drawn.reduce((t, r) => t + (p.by[r.key] ?? 0), 0)), max = Math.max(1, ...sums);
+  // Counted back from the latest, so the last label never runs into the one before it
+  const every = Math.ceil(n.points.length / 7);
+  const cols = n.points.map((p, i) => {
+    const parts = drawn.filter(r => (p.by[r.key] ?? 0) > 0), sum = sums[i] ?? 0;
+    const tip = `${pointName(p.t, n.range, true)}: ${fmtBytes(sum)}${parts.length ? " · " + parts.map(r => `${r.label} ${fmtBytes(p.by[r.key])}`).join(", ") : ""}`;
+    return `<div class="col" tabindex="0" data-tip="${esc(tip)}"><div class="col-t">${sum ? `<span class="stk" style="height:${sum / max * 100}%">${parts.map(r => `<i class="n-${esc(r.key)}" style="flex-grow:${(p.by[r.key] ?? 0) / sum}"></i>`).join("")}</span>` : ""}</div>
+      <div class="col-l">${(n.points.length - 1 - i) % every === 0 ? esc(pointName(p.t, n.range)) : ""}</div></div>`;
+  }).join("");
+  const places = [["At home", n.places.home, "home"], ["Outside", n.places.outside, "outside"]] as const;
+  const chart = !drawn.length ? "" : `<div class="seglegend net-legend">${drawn.map(r => `<span><b class="sw n-${esc(r.key)}"></b>${esc(r.label)} <span class="muted">${fmtBytes(total(r))}</span></span>`).join("")}</div>
+    <div class="cols net-cols">${cols}</div>
+    <div class="segbar net-where">${places.filter(p => p[1] > 0).map(([name, bytes, key]) => `<i class="n-${key}" style="flex-grow:${bytes}" tabindex="0" data-tip="${esc(`${name}: ${fmtBytes(bytes)}`)}"></i>`).join("")}</div>
+    <div class="seglegend">${places.map(([name, bytes, key]) => `<span><b class="sw n-${key}"></b>${name} <span class="muted">${fmtBytes(bytes)}</span></span>`).join("")}</div>`;
+  const when = NET_RANGES.find(r => r[0] === n.range)?.[2] ?? "When";
+  return {
+    body: `<div class="net-sums"><div><div class="small muted">Sent</div><div class="net-n">${fmtBytes(n.sent)}</div></div><div><div class="small muted">Received</div><div class="net-n">${fmtBytes(n.received)}</div></div></div>${chart}
+      <div class="small muted net-foot">Counts what Nasby itself sends and receives since ${fmtDate(n.since)}. Updates, and a connected AI or email service, aren't counted.</div>`,
+    rows: drawn.length ? n.points.map((p, i) => [esc(pointName(p.t, n.range, true)), ...drawn.map(r => fmtBytes(p.by[r.key] ?? 0)), fmtBytes(sums[i])]) : null,
+    cols: [when, ...drawn.map(r => esc(r.label)), "Total"],
+  };
+}
+
+function netCard() {
+  const wrap = (card: string) => `<div class="netw" id="netcard">${card}</div>`;
+  if (!net) return wrap(vizCard("Network", "", `<div class="small muted">${netWhy ? esc(netWhy) : "Loading…"}</div>`));
+  const { body, rows, cols } = netBody(net);
+  const ranges = !net.since ? "" : `<div class="seg" role="group" aria-label="Range">${NET_RANGES.map(([k, l]) => `<button data-act="netRange" data-v="${k}" class="${k === netRange ? "on" : ""}" aria-pressed="${k === netRange}">${l}</button>`).join("")}</div>`;
+  return wrap(vizCard("Network", `<div class="net-now" id="netnow">${speedLine()}</div>`, body, rows, cols, ranges));
+}
+
+/** The card drawn again where it stands, with an opened table and the focus as they were */
+function drawNet() {
+  const old = $maybe("#netcard");
+  if (!old || parseHash().route !== "analytics") return;
+  const table = old.querySelector(".viz-table:not(.hidden)"), had = old.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.v : undefined;
+  old.outerHTML = netCard();
+  const card = $("#netcard");
+  if (table) { card.querySelector(".viz-table")?.classList.remove("hidden"); card.querySelector('[data-act="vizTable"]')?.classList.add("on"); }
+  if (had) card.querySelector<HTMLElement>(`[data-v="${had}"]`)?.focus();
+  $maybe("#vtip")?.classList.add("hidden");
+  wireViz();
+  watchNet();
+}
+
+async function loadNet() {
+  const ask = ++netAsked;
+  try {
+    const found = await within(20000, api<Network>(`/api/analytics/network?range=${netRange}`));
+    if (ask !== netAsked) return;
+    net = found; netWhy = "";
+  } catch (e) {
+    if (ask !== netAsked) return;
+    // The numbers that are here stay, and the choice says which range they're of. Not for an account that may no longer have them
+    if (net && !(e instanceof Refused)) { if (net.range !== netRange) toast(errText(e)); netRange = net.range; }
+    else { net = null; netWhy = errText(e); }
+  }
+  drawNet();
+}
+
+// The speed, asked every 5 seconds and only while somebody can see it: the card on screen, the tab in front, the page open
+let speed: NetworkNow | null = null, speedTimer: ReturnType<typeof setTimeout> | undefined, speedAsking = false, netOnScreen = false;
+
+function speedLine() {
+  if (!speed) return "—";
+  if (!speed.sent_per_s && !speed.received_per_s) return "Quiet";
+  const why = net?.reasons.find(r => r.key === speed?.reasons[0])?.label;
+  const rate = (ic: string, bytes: number, said: string) => `<span class="net-rate" title="${said}">${icon(ic)}<b>${fmtBytes(bytes)}/s</b><span class="sr">${said}</span></span>`;
+  return rate("download", speed.received_per_s, "down") + rate("upload", speed.sent_per_s, "up") + (why ? `<span>· ${esc(why)}</span>` : "");
+}
+
+async function askSpeed() {
+  clearTimeout(speedTimer);
+  if (speedAsking || !netOnScreen || document.hidden || parseHash().route !== "analytics" || !$maybe("#netnow")) return;
+  speedAsking = true;
+  try { speed = await within(10000, api<NetworkNow>("/api/analytics/network/now")); }
+  catch { speed = null; }       // shown as "—", and asked again
+  speedAsking = false;
+  const line = $maybe("#netnow");
+  if (line) line.innerHTML = speedLine();
+  clearTimeout(speedTimer);
+  speedTimer = setTimeout(askSpeed, 5000);
+}
+
+const netSeen = new IntersectionObserver(found => { netOnScreen = !!found[found.length - 1]?.isIntersecting; askSpeed(); });
+function watchNet() {
+  netSeen.disconnect();
+  const card = $maybe("#netcard");
+  if (card) netSeen.observe(card);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(speedTimer); speed = null; } else askSpeed(); });
+
 export async function viewAnalytics() {
   const poll = polling; polling = false;
   const here = onPage("analytics");
@@ -94,6 +211,8 @@ export async function viewAnalytics() {
   renderNav("analytics");
   const open = $maybe("#anpage");
   if (!open) view().innerHTML = squidWait();
+  // Beside the rest and not before it: a card that has to wait doesn't hold the page up
+  if (!poll && !hiddenPart("analytics.hidden", "network")) { speed = null; loadNet(); }
   const a = await api<Analytics>("/api/analytics");
   if (!here()) return;
   if (a.running) later(15000);
@@ -159,7 +278,7 @@ export async function viewAnalytics() {
   view().innerHTML = `<div class="toolbar" id="anpage"><h2 style="margin:0">Analytics</h2></div>
     ${H("forecast") ? "" : forecast}
     ${H("hero") ? "" : hero}${H("tiles") ? "" : `<div class="stats two">${tiles}</div>`}
-    <div class="vgrid">${H("backups") ? "" : backups}${H("cleanup") ? "" : cleanupCard}
+    <div class="vgrid">${H("network") ? "" : netCard()}${H("backups") ? "" : backups}${H("cleanup") ? "" : cleanupCard}
       ${H("types") ? "" : vizCard("By file type", "Space used by each kind of file Nasby has indexed", hbars(kinds), kinds.map(k => [esc(k.label), k.text]), ["Type", "Size"])}
       ${H("folders") ? "" : vizCard("Biggest folders", volFolders ? "Across the whole NAS" : "In your Nasby folder", hbars(folders), folders.map(f => [esc(f.label), f.text]), ["Folder", "Size"])}
       ${H("exts") ? "" : vizCard("By file extension", "Top 15 by size", hbars(exts), exts.map(e => [esc(e.label), e.text]), ["Extension", "Size"])}
@@ -171,6 +290,7 @@ export async function viewAnalytics() {
       ${H("largest") ? "" : vizCard("Largest files", "", `<div class="lf">${ix.largest.map(f => `<a href="javascript:void 0" data-act="open" data-id="${f.id}" class="lf-r"><span class="ellip" title="${esc(f.path)}">${esc(f.name)}<span class="muted small"> · ${esc(dirOf(f.path) || "/")}</span></span><b>${fmtBytes(f.size)}</b></a>`).join("")}</div>`)}
     </div>`;
   wireViz();
+  watchNet();
 }
 
 export function wireViz() {
@@ -197,5 +317,6 @@ export function wireViz() {
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   anScan: () => guard(async () => { await api("/api/analytics/scan", { method: "POST" }); toast("Measuring the NAS in the background. This page updates when it's done."); viewAnalytics(); }),
+  netRange: el => { netRange = el.dataset.v as Network["range"]; drawNet(); loadNet(); },
   vizTable: el => { const t = $("#" + el.dataset.t); t.classList.toggle("hidden"); el.classList.toggle("on", !t.classList.contains("hidden")); },
 } satisfies Actions;

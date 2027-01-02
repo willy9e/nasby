@@ -364,12 +364,15 @@ LIVE_STILL = {".heic", ".heif", ".jpg", ".jpeg", ".avif"}
 # IMG_0001.DNG, its edit IMG_E0001.HEIC and the clip of that, IMG_E0001.MOV. What belongs to what is told here (_belong) and
 # nowhere else, by the names, which photo_name in schema.sql reads. Everything that shows photos asks: the photo's own row is
 # the one that's listed, with the edit's picture, and the others are named in its details alone. Browse lists every file.
+# A library copied out of iCloud has the clip as IMG_0001_HEVC.MOV, with a taken name's number behind that mark: IMG_0001_HEVC-2.MOV
+# is the clip of IMG_0001-2.HEIC. The mark is only read in a clip's name, and is no part of the photo's.
+_HEVC = re.compile(r"_HEVC((?:-[0-9]+)?(?: \([0-9]+\))?)(\.(?:[Mm][Oo][Vv]|[Mm][Pp]4))\Z")
 _IMG_E, _EDITED = re.compile(r"(^|/)IMG_E([0-9]+(?: \([0-9]+\))?)\Z"), re.compile(r"-edited((?: \([0-9]+\))?)\Z")
 
 
 def photo_name(path: str) -> tuple[str, bool]:
     """What the database's photo_name says of a file, for one that isn't listed there (yet), and whether by its name it's an edit."""
-    stem = re.sub(r"\.[^./]*\Z", "", path)
+    stem = re.sub(r"\.[^./]*\Z", "", _HEVC.sub(r"\1\2", path))
     photo = _EDITED.sub(r"\1", _IMG_E.sub(r"\1IMG_\2", stem))
     return photo, photo != stem
 
@@ -399,6 +402,9 @@ def _role(alias: str) -> str:
 
 # What can be an edit by its name: photo_name has the last word. For the others it only takes the ending off, which is quicker done here
 EDITED = "(i.path LIKE '%%IMG\\_E%%' OR i.path LIKE '%%-edited%%')"
+# And what can be a clip with its mark in the name (_HEVC above): `plain` is its name without the mark, which an edit's name is told from
+MARKED = "i.path LIKE '%%\\_HEVC%%'"
+PLAIN = r"regexp_replace(regexp_replace(i.path, '_HEVC((?:-[0-9]+)?(?: \([0-9]+\))?)(\.(?:[Mm][Oo][Vv]|[Mm][Pp]4))$', '\1\2'), '\.[^./]*$', '')"
 
 
 def _belong(which: str = "true") -> str:
@@ -416,9 +422,10 @@ def _belong(which: str = "true") -> str:
     first = "lower(p.path), p.path"            # of two that would do, everywhere the same: the phone's own .mov before an .mp4
     return f"""
         WITH f AS MATERIALIZED (
-            SELECT i.id, i.path, n.photo COLLATE "C" AS photo, n.photo <> left(i.path, -length(i.ext)) AS edited, {_role('i.')} AS role,
+            SELECT i.id, i.path, n.photo COLLATE "C" AS photo, n.photo <> n.plain AS edited, {_role('i.')} AS role,
                    coalesce(g.marked, i.sensitive, false) AS marked
-            FROM items i CROSS JOIN LATERAL (SELECT CASE WHEN {EDITED} THEN photo_name(i.path) ELSE left(i.path, -length(i.ext)) END AS photo OFFSET 0) n
+            FROM items i CROSS JOIN LATERAL (SELECT CASE WHEN {EDITED} OR {MARKED} THEN photo_name(i.path) ELSE left(i.path, -length(i.ext)) END AS photo,
+                                             CASE WHEN {MARKED} THEN {PLAIN} ELSE left(i.path, -length(i.ext)) END AS plain OFFSET 0) n
                  LEFT JOIN unnest(%s::text[], %s::bool[]) AS g(path, marked) ON g.path = i.path WHERE i.{MEDIA} AND {which}),
         e AS MATERIALIZED (SELECT * FROM f WHERE edited AND role <> 'raw'),
         stills AS MATERIALIZED (SELECT photo, bool_or(NOT edited) AS own FROM f WHERE role IN ('live', 'still') AND photo IN (SELECT photo FROM e) GROUP BY 1)
@@ -565,6 +572,15 @@ def _photo_map(c) -> dict[int, int]:
 def _every_part(c) -> list[int]:
     """The ids of all files that are only a part of a photo."""
     return list(_photo_map(c))
+
+
+def _no_clips(c) -> tuple[str, list[Any]]:
+    """SQL for a list or a count of videos: " AND it isn't the few seconds of a Live Photo", its own or its edit's. Asked for by its
+    name or its ending, such a clip is a file like any other. (Kept as _photo_map is.)"""
+    from .. import memo
+    ids = memo.get(c, "photo-clips", lambda: [r["part"] for r in c.execute(
+        f"SELECT DISTINCT part FROM ({_belong('true')}) b WHERE kind = 'motion'", ([], [])).fetchall()], stale=20, own=True)
+    return (" AND id <> ALL(%s::bigint[])", [ids]) if ids else ("", [])
 
 
 def _no_raw_beside(c) -> tuple[str, list[Any]]:

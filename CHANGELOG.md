@@ -5,6 +5,29 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.58.1 - 2027-01-02
+
+### Fixed
+- A photo marked as sensitive is no longer named to somebody who hides such photos: not in Settings → Security's activity list, and not in What changed, History, the Trash, shared links, damaged files, the Diagnostics report or the weekly email's preview, nor in reminders, alerts, the calendar feed, rule tests, family records or the binder. “Empty Trash” leaves what it didn't show.
+- An account the owner made hide sensitive photos no longer sees their names in Review.
+- An Admin who opens Set up is now taken to Settings with a note, since only the owner can finish Set up.
+
+## 0.58.0 - 2027-01-01
+
+### New
+- Analytics shows what Nasby itself sends and receives, on the web and in the iPhone, iPad and Mac apps: the speed just now, and totals over a day, week, month or year by reason (streaming, downloads, uploads, shared links and more), at home or outside. Only totals are kept, never which file or who, and counting starts with this version.
+
+## 0.56.3 - 2027-01-01
+
+### Fixed
+- A Live Photo whose moving half is named like `IMG_0001_HEVC.MOV`, as a library copied out of iCloud has it, is one photo: the clip was listed as a video of its own, in Photos and everywhere else that shows photos.
+- Search's count of videos, and its filter for them, leave out the few seconds that belong to a Live Photo. Asked for by its name or its ending, such a clip is still found.
+
+## 0.56.2 - 2027-01-01
+
+### Fixed
+- A shared movie's page shows the player at its full size with the movie's picture, also while the movie loads or when the browser can't play it: its buttons were piled up in a small box. For a kind of movie that not every browser plays, such as .mkv, the page says so.
+
 ## 0.56.1 - 2027-01-01
 
 ### Fixed
