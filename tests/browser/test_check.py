@@ -336,10 +336,21 @@ def test_another_check_gives_the_compact_button_back(check):
         tab.go("rules")
 
 
-def test_the_three_dots_copy_the_report_and_download_diagnostics(nas, check):
+def _clipboard(page, engine):
+    """What's on the clipboard. Only Chromium lets a test allow the page to read it: in the others it's pasted into a box, as
+    somebody would"""
+    if engine in ("chrome", "chromium"):
+        return page.evaluate("() => navigator.clipboard.readText()")
+    page.evaluate("() => { const box = document.createElement('textarea'); box.id = 'pasted'; document.body.appendChild(box); box.focus(); }")
+    page.keyboard.press("ControlOrMeta+V")
+    return page.locator("#pasted").input_value()
+
+
+def test_the_three_dots_copy_the_report_and_download_diagnostics(nas, check, engine):
     tab, said = check
     page = tab.page
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=nas.base)
+    if engine in ("chrome", "chromium"):          # the others don't know these permissions, and write on a press without them
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=nas.base)
     _button(page, "one").click()
     _item(page, "one").get_by_text("First thing is fine").wait_for()
     page.locator("#view .pdots").click()
@@ -351,5 +362,5 @@ def test_the_three_dots_copy_the_report_and_download_diagnostics(nas, check):
     rows.nth(1).click()
     page.locator(".toast", has_text="Copied. It has no passwords or keys in it").wait_for()
     assert page.locator(".popmenu").count() == 0
-    text = page.evaluate("() => navigator.clipboard.readText()").split("\n")
+    text = _clipboard(page, engine).split("\n")
     assert text[0] == "Nasby 0.0.0 system check" and text[2:] == ["Works         First thing: First thing is fine (1.5s)", "Not checked   Database: ", "Not checked   Third thing: "]

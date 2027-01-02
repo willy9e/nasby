@@ -5,11 +5,18 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.61.0 - 2027-01-02
+
 ### Fixed
 - The Tasks row at the foot of the sidebar keeps the keyboard's focus while its numbers update.
 - A Trash with thousands of files in it opens faster.
 - On Analytics, Recycle bin and the other pages that refresh by themselves, a table you opened stays open and the keyboard stays where it was when new numbers come.
 - What changed no longer jumps to the top after you press “Put on hold” or “carry on”.
+
+## 0.60.2 - 2027-01-02
+
+### Fixed
+- An upload that a tunnel or proxy turns away says why: “couldn't upload 1 (film.mkv: )” ended without a reason. A file too big for what's between the browser and the NAS is now said to be that (Cloudflare's tunnel stops at 100 MB), and so is a NAS that didn't answer the tunnel, each with the error's number. The same holds wherever else the page got a no without words, and on the page behind a link for getting files.
 
 ## 0.60.1 - 2027-01-02
 

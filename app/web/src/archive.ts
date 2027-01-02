@@ -1,7 +1,7 @@
 // What a compressed file's details can do: look inside it, show or save one file out of it, and unpack it beside itself.
 // Every name in an archive is untrusted: it goes through esc(), and nothing out of one is ever opened as a page.
 import type { ArchiveInside, UnpackJob } from "./api-types";
-import { $, $$, $maybe, api, dirOf, errText, esc, fmtBytes, guard, icon, isPhone, noAnswer, refusal, toast } from "./dom";
+import { $, $$, $maybe, api, dirOf, errText, esc, fmtBytes, guard, icon, isPhone, noAnswer, refusal, toast, wordless } from "./dom";
 import { stillOpen } from "./preview";
 import { can, parseHash, render } from "./router";
 import { toSignIn } from "./signed-out";
@@ -138,7 +138,7 @@ const unanswered = (signal: AbortSignal) => (e: unknown): never => { if (signal.
 async function fileBytes(id: number, path: string, password: string | undefined, signal: AbortSignal): Promise<Blob> {
   const r = await fetch(`/api/items/${id}/archive/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, password }), signal }).catch(unanswered(signal));
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
-  if (!r.ok) { let m = r.statusText; try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new Error(m); }
+  if (!r.ok) { let m = wordless(r); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new Error(m); }
   return await r.blob().catch(unanswered(signal));
 }
 

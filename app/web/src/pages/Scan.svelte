@@ -94,7 +94,8 @@
         <span class="right row"><button class="sm" onclick={() => cam.click()}><Icon name="camera" /> Add a page</button></span></div>
       <div class="scanstrip">{#each sc.pages as q, i (q.id)}<button class={i === sc.cur ? "on" : ""} onclick={() => go(i)}><img src="/api/capture/page/{q.id}" alt="" style="transform:rotate({q.rotate || 0}deg)"><span>{i + 1}</span></button>{/each}</div>
       <!-- svelte-ignore a11y_label_has_associated_control -->
-      <div class="card scansave"><div class="grid2"><div class="field"><label>Name</label><input id="scanName" value={sc.name ?? scanName()} placeholder="Scan {fmtDate(Date.now())}" onchange={e => { held().name = e.currentTarget.value; }}></div>
+      <!-- The name is kept as it's typed: Firefox and Safari send no `change` from a box that's taken off the page while it has the focus -->
+      <div class="card scansave"><div class="grid2"><div class="field"><label>Name</label><input id="scanName" value={sc.name ?? scanName()} placeholder="Scan {fmtDate(Date.now())}" oninput={e => { held().name = e.currentTarget.value; }}></div>
           <div class="field"><label>Look</label><select id="scanColor" value={lookOf(sc)} onchange={e => { held().look = e.currentTarget.value; }}>{#each LOOKS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
         <div class="row"><span class="muted small">{sc.pages.length} page{sc.pages.length === 1 ? "" : "s"}</span><button class="primary right" disabled={saving} onclick={press}>{saving ? "Saving…" : "Save PDF"}</button></div></div>
     {/if}
