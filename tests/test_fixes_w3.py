@@ -156,7 +156,7 @@ def test_links_to_search_ask_for_an_order_it_knows():
     names = sorted(p.relative_to(src).as_posix() for x in ("*.ts", "*.svelte") for p in src.rglob(x))
     assert len(names) >= 75, f"only {len(names)} files under {src}: the sweep looks in the wrong place"
     asked = {(name, m[1]) for name in names for m in re.finditer(r'#/search\?[^"`\s]*?\bsort=(\w+)', _page(name))}
-    assert ("home.ts", "newest") in asked                                # it does find them
+    assert ("pages/Home.svelte", "newest") in asked                                # it does find them
     assert not {a for a in asked if a[1] not in (*SORTS, "relevance")}
 
 
@@ -367,7 +367,7 @@ def test_automation_form_says_it_of_one_file():
 # ---------------------------------------------------------------- a file's details: how far the NAS is with it
 def test_file_details_say_the_status_in_plain_words():
     js = _page("preview.ts")
-    assert "esc(it.status)" not in js                                   # the NAS's own word, as it's stored
+    assert "{it.status}" not in _page("ui/drawer/Facts.svelte")         # the NAS's own word, as it's stored
     table = re.search(r"const STATUS_WORDS: Record<string, string> = \{([^}]*)\}", js)
     assert table, "the page has no words of its own for a file's status"
     words = dict(re.findall(r'(\w+): "([^"]*)"', table.group(1)))
@@ -376,7 +376,8 @@ def test_file_details_say_the_status_in_plain_words():
     # every state a file can be in has its words, and they're the ones the iPhone app uses for it
     assert stored == ["new", "extracted", "done", "error"] and list(words) == stored
     assert list(words.values()) == ["Waiting to be read", "Read, waiting for its tags", "Fully processed", "Couldn't be read"]
-    assert '<div>Status</div><div>${esc(STATUS_WORDS[it.status ?? ""] || it.status)}' in js     # a word it doesn't know: as stored
+    assert 'export const statusOf = (it: Item) => STATUS_WORDS[it.status ?? ""] || it.status;' in js      # a word it doesn't know: as stored
+    assert '<div>Status</div><div>{(statusOf(it) ?? "") + ' in _page("ui/drawer/Facts.svelte")          # drawn for each of them in test_drawer.py
 
 
 # ---------------------------------------------------------------- signing: "Use my saved one" and the tick

@@ -1,5 +1,5 @@
 """What changed as it's drawn (app/web/src/pages/Changes.svelte), and the notice that things are on hold (ui/HoldNotice.svelte), which
-Home still draws from a string (holdRowHTML, changes.ts). What its buttons and boxes do is in tests/browser/test_changes.py."""
+is a row of Home's "Needs you" too. What its buttons and boxes do is in tests/browser/test_changes.py."""
 import os
 import re
 
@@ -84,17 +84,19 @@ def test_who_runs_nasby_can_put_it_on_hold_and_the_alert_gives_way_to_the_hold()
     assert "on hold.</b> 12 files got odd names." in held and "Lots changed at once" not in held and button not in held
 
 
-def _row(by, text):
-    """Home's row, as the string the old page draws"""
-    return render("tests/fixtures/HoldRow.svelte", {"hold": _hold(by, text)})
+WHY = "So good copies aren't replaced by damaged ones. If these changes were yours, carry on. If not, turn off the computer that made them first."
 
 
 @pytest.mark.parametrize("by", BY)
 def test_the_notice_as_homes_row_is_what_home_draws(by):
+    """The markup that stood in Home's "Needs you" as long as it was a string there"""
     text = "12 files <i>odd</i> & more."
-    part, string = render(NOTICE, {"hold": _hold(by, text), "row": True}), _row(by, text)
-    assert string.count('data-act="chFine"') == (0 if by == "move" else 1) and "data-act" not in part
-    _same(_plain(part), _plain(string))
+    part = render(NOTICE, {"hold": _hold(by, text), "row": True})
+    why = "" if by == "move" else "So good copies aren't cleared out for an empty folder." if by == "main" else WHY
+    buttons = ('<a class="btn sm" href="#/settings/move">Finish the move</a>' if by == "move" else
+               f'<button class="primary sm">{"I took them out" if by == "main" else "These changes were mine"}: carry on</button><a class="btn sm" href="#/changes?days=1">See what changed</a>')
+    icon = render("app/web/src/ui/Icon.svelte", {"name": "shield"})
+    _same(_plain(part), _plain(f'<div class="hneed-r hold">{icon}<div class="grow"><b>Off-site copies and clean-ups are on hold.</b> 12 files &lt;i>odd&lt;/i> &amp; more.<div class="small">{why}</div></div><div class="row wrap">{buttons}</div></div>'))
     assert "&lt;i>odd" in part
 
 

@@ -213,7 +213,7 @@ def test_the_open_files_row_is_marked_and_says_what_was_changed(sign_in, folder)
         page.locator("#pv [data-d=title]").press("Tab")
     page.locator(f"{ROW} .name", has_text="A made-up title").wait_for()
     assert page.locator(f"{ROW} .name").all_text_contents() == ["File 000.txt", "A made-up title", "File 002.txt"] and on() == ids[1:2]
-    page.locator("#pv [data-act=closePv]").click()
+    page.locator("#pv header button").click()
     assert on() == []
 
 
@@ -288,7 +288,7 @@ def test_nothing_old_writes_into_a_list_of_parts(sign_in, folder):
     page.evaluate("() => scrollTo(0, 0)")
     page.locator(f"{ROW} .name").nth(0).click()
     page.locator("#pv.open .pvtitle").wait_for()
-    page.evaluate("async id => { const p = window.Nasby.mods.preview; await p.saveItem({ title: 'Made up' }); p.showMarked(id, true); p.showMarked(id, false); p.closePreview(); }",
+    page.evaluate("async id => { const p = window.Nasby.mods.preview; await p.saveItem(id, { title: 'Made up' }); p.showMarked(id, true); p.showMarked(id, false); p.closePreview(); }",
                   int(page.locator(ROW).nth(0).get_attribute("data-id")))
     page.locator(f"{ROW} > .fmenu").nth(0).click()
     page.locator(".popmenu").get_by_role("menuitem", name="Select").click()

@@ -15,13 +15,13 @@ PAGES = [ADDRESS.get(route, route) for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
 ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "browse": "/api/browse?path=&sort=name", "search": "/api/search?*", "analytics": "/api/analytics",
         "recycle": "/api/analytics/recycle", "check": "/api/selfcheck", f"drives/{made_up_drive.KEY}": f"/api/drives/{made_up_drive.KEY}",
-        "changes": "/api/changes?days=7&kind=&folder=",
+        "changes": "/api/changes?days=7&kind=&folder=", "home": "/api/suggestions/groups?by=to",
         "scan": None, "offline": None}      # (Scan and Offline ask for nothing: see test_scan.py and test_offline.py)
 # A page that's there before its answer has come says where the answer would be that it can't be shown (tests/browser/test_search.py)
 SAYS_INSIDE = {"search"}
 ASKED = [p for p in PAGES if ASKS.get(p, p)]
 # An answer that no page can be made of is {}. A page that draws that as "nothing there" gets one that it can't
-UNDRAWABLE = {"changes": {"total": 1}}
+UNDRAWABLE = {"changes": {"total": 1}, "home": {"total": 1}}
 
 
 @pytest.fixture(autouse=True)
@@ -65,14 +65,14 @@ def test_only_the_component_writes_into_a_moved_page(sign_in, route):
 @pytest.mark.parametrize("route", [r for r in ASKED if r not in SAYS_INSIDE])
 def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route):
     """An answer that the page can't be made of: nothing half drawn stays, and Try again opens it."""
-    tab = sign_in("owner")
+    tab = sign_in("owner", "rules")                 # not on the page that's tried: its address wouldn't change
     tab.page.route(tab.base + ASKS[route], lambda r: r.fulfill(json=UNDRAWABLE.get(route, {})))
     tab.page.evaluate("hash => { location.hash = hash; }", f"#/{route}")
     tab.page.locator("#view > .sqfail").wait_for()
     assert tab.page.locator("#view > *").count() == 1 and "This page didn't open" in tab.page.locator(".sqfail").inner_text()
     tab.page.unroute(tab.base + ASKS[route])
     tab.page.get_by_role("button", name="Try again").click()
-    tab.page.locator("#view > .toolbar").first.wait_for()          # a page may have two such lines
+    tab.page.locator("#view > .toolbar, #view > .home").first.wait_for()          # a page may have two such lines; Home has none
     tab.quiet()
     assert tab.page.locator(".sqfail, .sqpage").count() == 0
 
@@ -94,7 +94,8 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
     tab.quiet()
 
 
-@pytest.mark.parametrize("route", [p for p in PAGES if p != "offline"])     # an empty Offline page has no button: test_offline.py has one
+# an empty Offline page has no button, and Home has one only while something needs the person: test_offline.py and test_home.py have one
+@pytest.mark.parametrize("route", [p for p in PAGES if p not in ("offline", "home")])
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)
@@ -114,3 +115,12 @@ def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     tab.page.wait_for_timeout(4500)                                              # Tasks asks every four seconds
     asks = ASKS[route]                                   # (one that ends in * stands for whatever follows)
     assert [r.url for r in tab.answers if (asks and (asks[:-1] in r.url if asks.endswith("*") else r.url.endswith(asks))) or r.request.method != "GET"] == []
+
+
+def test_a_page_that_draws_nothing_is_told_also_after_a_page_that_has_moved(sign_in):
+    """A page that has moved puts what it drew back as it's left, for the next one to draw over. That isn't the next one drawing: or the tests
+    and the bench would take a page that never comes for one that did."""
+    tab = sign_in("owner")
+    with tab.hold("/api/trash"), pytest.raises(AssertionError, match="drew nothing"):
+        tab.go("trash")
+    tab.quiet()

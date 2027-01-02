@@ -68,14 +68,11 @@ Six rules in `static/app.css` picked elements by `data-act`. Each now names a cl
 - hard: redraw only when the reply changed, so open tables and the chart under the pointer stay; pointer handlers set on nodes after drawing.
 
 ### app/web/src/changes.ts
-- stage: 2 (holdRowHTML (home, 4) needs the string form until 4)
-- what: page #/changes, plus the "on hold" banner and Home row. 51 lines.
-- needs: pathText (trash, 1; plain .ts by then); emptyHTML/pageDots/pageLink/icon (dom); render (router, 9; redraw).
-- gives: viewChanges (router, 9); holdRowHTML (home, 4); holdHTML (exported, used only here).
-- actions: chFine chHold chFolder; change chDays chKind (called from events.ts change chain). chFine is emitted inside Home's card via holdRowHTML. Emits pageMenu.
-- keeps: no storage; writes S.cfg.hold. No live regions.
-- apps: .toolbar, .card.
-- hard: chFine is pressed on Home (4) and on this page; S.cfg.hold needs the `cfg` counter.
+- stage: 2, moved; the Home row of the hold moved at 4
+- what: what pages/Changes.svelte asks and says, and the hold: holdWhy, mayCarryOn, carryOn, putOnHold. ui/HoldNotice.svelte draws the notice, on that page and on Home.
+- needs: pathText (trash), dom.
+- writes outside: none. No actions.
+- keeps: writes S.cfg.hold.
 
 ### app/web/src/check.ts
 - stage: 2
@@ -194,14 +191,12 @@ Six rules in `static/app.css` picked elements by `data-act`. Each now names a cl
 ## Stage 4
 
 ### app/web/src/archive.ts
-- stage: 4
-- what: shared part of the details drawer (look inside / unpack). 274 lines.
-- needs: dom.icon (1); preview.stillOpen (4, logic); router.render (call).
-- gives: archiveButtons, archiveDrawn, archiveClosed, isArchive -> preview (4). isArchive is logic.
-- writes outside: fills `#pvarc` drawn by preview.ts:101 and sets box.onchange/oninput/onsubmit on it; holdUnpack disables `#pv [data-act=arcUnpack]` (button inside preview's action row); appends a download `<a>` to body (line 148).
-- actions: arcLook arcUnpack arcFile arcSave arcCloseView arcCancel; all in its own markup (arcLook/arcUnpack placed in preview's row by archiveButtons). Emits core `cd`.
-- keeps: `cur` (open archive, password only here), `jobs` (unpackings polled after the drawer or page is left; toast/redraw when done). Live: `#arcjobtext` aria-live=polite; `#arcpwerr` role=alert; "Looking inside…" role=status is created with its text (not a standing region).
-- hard: job polling outlives the component, so it stays in plain .ts; password lifetime tied to the drawer.
+- stage: 4, moved
+- what: logic of look inside and unpack (211 lines). ui/drawer/Archive.svelte draws it in a file's details.
+- needs: preview.stillOpen, router.render, dom.
+- gives: archiveDrawn, atWork, look, unpackPicked and what Archive.svelte presses; archiveClosed -> preview; isArchive -> ui/drawer/Media.
+- writes outside: appends a download `<a>` to body. No actions.
+- keeps: `cur` (the open archive; its password is only here) and `jobs` (unpackings are asked after once the details or the page are left). Each change is told by `Open.drawn()`.
 
 ### app/web/src/details.ts
 - stage: 4 (takenOf spotOf starsOf coords ageAt placeName editable change setStars are logic for plain .ts)
@@ -227,37 +222,28 @@ Six rules in `static/app.css` picked elements by `data-act`. Each now names a cl
 - hard: redraw keeps focus by dataset (53, 65).
 
 ### app/web/src/home.ts
-- stage: 4 (homeCard's string form stays exported (add-ons))
-- what: page #/home. 116 lines.
-- needs: dom.icon (1); changes.holdRowHTML (2); items.thumbHTML/dueChip (3); safety.integrityHomeRow (4); deadlines.dueAct (plain logic before 4); addons.addonHome (10) LATER (ui/OldHtml); router.render (call).
-- gives: homeCard -> add-ons business, rentals, shipping, subscriptions, vehicles (10); viewHome -> router.
-- writes outside: `#hello`/menu through renderNav (line 78); S.byId filled for the drawer.
-- actions: homeSkipLocked homeGroup; own markup only. Emits `open`, `fileMenu` (filemenu, 3), `pageOpts` (prefs, 9).
-- keeps: writes S.pending, S.rv. `.segbar` role=img. No storage.
-- apps: `#view>*` only.
-- hard: mixes strings from five modules, two from later stages. homeCard keeps its string form until 10.
+- stage: 4, moved (homeCard's string form stays for the add-ons, until 10)
+- what: what pages/Home.svelte asks of the NAS (loadHome, spaceByKind, skipLocked, pickGroup), and homeCard.
+- needs: dom, router.renderNav and sidebarData, items.dueOf, addons.addonHome (10; shown through ui/OldHtml).
+- gives: loadHome -> router; homeCard -> add-ons. The page takes changes.mayCarryOn/carryOn, safety.found, deadlines.dueData.
+- writes outside: the menu and greeting through renderNav, once Home is still the open page; S.byId for the file menu and details. No actions.
+- keeps: writes S.pending, S.rv. A file marked as sensitive since Home was asked for is covered by S.marked (`now("marked")`).
 
 ### app/web/src/preview.ts
-- stage: 4
-- what: overlay: the file details drawer in #pv (?open=). 283 lines.
-- needs: fileMenu, fileRows, menuKeys (filemenu, 3); dueChip, extBadge, itemHTML, money, updateBulk (items, 3); keptButton (offline, 2); archiveButtons, archiveDrawn, archiveClosed (archive, 4); versionsHTML, damagedHTML (safety, 4); partsHTML (shots, 4); LATER: facesInPhoto (people, 5, HTML), remindersHTML (automations, 5, HTML), cameraRows, detailRows (photos, 5, HTML), markInChat (ask, 5, data), inPlace, openPlayer (player, 6, UI), addonDrawer (addons, 10, HTML), rerenderItems (events, 9).
-- gives: openPreview (form 6, palette 9, router 9, safety); closePreview (browse, events, main, pdf, add-on household 10); stillOpen (archive, automations, browse, safety, household); showMarked (viewer, 5); saveItem (own).
-- writes outside: #pv innerHTML, class open, aria-hidden, onclick (index.html aside; 93, 142, 151, 257); .pgrid a in Photos/albums remove and classes (224-226); #results .it outerHTML (227, 241); .it.on in #results and class pvdock on <html> (249-254). Own slots filled late: #pvrem, #pvform, #pvfaces (156-160).
-- actions: pvTab, pvPlay, pdfSkip, searchable, restoreOrig, markSensitive, open, rmTag. Emitted by others: searchable, markSensitive (filemenu), open (nearly every list, page and add-on). It emits closePv, arcLook/arcUnpack (via archive), shareItem, pdOpen.
-- keeps: module asked, coming, video, lastTab (tab survives closing); S.current. No storage. Live: .pvsay role=status (69), in the markup before its text.
-- apps: .pv (#pv; ".pv:not(.open)").
-- hard: most LATER needs of any module here; typed tag kept by hand (59, 171); video driven by player. Five slots are filled by later stages, each through ui/OldHtml until then: faces and camera rows (5), reminders (5), the video player (6), add-ons' parts (10). From 4, people.ts, automations.ts and showMarked stop writing into the drawer or into others' tiles and call instead. closePreview and stillOpen stay exported.
+- stage: 4, moved
+- what: opening and closing a file's details (#pv), what they ask of the NAS and what's done from them (197 lines). ui/drawer/ draws them, mounted anew for each opening.
+- needs: filemenu (the menu's lines), items.patchItem, player (inPlace, openPlayer), archive.archiveClosed, ask.markInChat, signed-out.endsWith.
+- gives: openPreview, closePreview, stillOpen, detailsChanged, showMarked, saveItem, changeTags and the other things done to a file.
+- writes outside: #pv's `open` class and aria-hidden; `.on` on old rows and `pvdock` on <html>; Photos' and albums' tiles in showMarked (until 5).
+- actions: searchable, markSensitive, open.
+- keeps: module asked, coming, drawer, video; S.current, S.openItem. Others say what changed with detailsChanged, and don't write into #pv.
+- left for later: faces and camera rows (5), reminders (5), add-ons' parts (10) through ui/OldHtml.
 
 ### app/web/src/safety.ts
-- stage: 4 (three things: earlier versions in the drawer 4 (and integrityHomeRow with Home), the card on Status 5, the part of Settings 8)
-- what: shared parts: bit-rot card (Status), Home row, versions and damage notes (drawer), a Settings -> Backups part. 89 lines.
-- needs: V, yesNo HTML (settings, 8, LATER, only safetyHTML); openPreview, stillOpen (preview, 4); ago (analytics, 2, text).
-- gives: integrityCard (status, 5); integrityHomeRow (home, 4); versionsHTML, damagedHTML (preview, 4); safetyHTML (settings, 8).
-- writes outside: #pvver innerHTML (preview's, 66); #intgcard outerHTML on Status (88).
-- actions: verShow, verRestore, intgRestore, intgAccept (none elsewhere). Emits open.
-- keeps: nothing. No live region.
-- apps: .card.
-- hard: one file serves three stages.
+- stage: 4 for the drawer and Home (moved); the Status card 5, the Settings part 8
+- what: integrityCard (Status), found (the words for Home's Storage card), safetyHTML (Settings). A file's earlier versions are ui/drawer/Versions.svelte.
+- writes outside: #intgcard outerHTML on Status.
+- actions: intgRestore, intgAccept. Emits open.
 
 ## Stage 5
 
@@ -297,16 +283,13 @@ Six rules in `static/app.css` picked elements by `data-act`. Each now names a cl
 - hard: drawer moves before this page; the rule form's live match count guards against stale answers. Its write into the drawer (#pvrem) ends in stage 4, by a call; the reminders block is a drawer slot until 5.
 
 ### app/web/src/deadlines.ts
-- stage: 5 (dueAct and dlRow keep string forms (home 4, add-on rentals 10))
-- what: #/deadlines page (list + calendar). 104 lines.
-- needs: thumbHTML, dueChip (items, 3, HTML); money (3, text).
-- gives: dueAct (home.ts, 4: EARLIER than this move, fine), dlRow (add-on rentals/properties.ts, 10), calendarHTML (own), viewDeadlines (router, 9).
-- at import: document change on input[data-lead] (82).
-- writes outside: none (#calbox own, 102).
-- actions: calNav (none elsewhere). Emits open, goto, ddays (events), calSub (handled by connections.ts:138, stage 8: the data-act stays until then).
-- keeps: S.cal (month survives leaving), S.calEvents, S.byId. No live region.
-- apps: none of mine.
-- hard: dlRow must exist as a string until stage 10. dueAct becomes plain logic; dlRow keeps its string form until 10.
+- stage: 5
+- what: #/deadlines page (list and calendar).
+- needs: thumbHTML, dueChip, money (items).
+- gives: dueData (Home's Coming up rows, as attributes); dueAct (the same as text) and dlRow (add-on rentals, until 10); calendarHTML, viewDeadlines.
+- at import: document change on input[data-lead].
+- actions: calNav. Emits open, goto, ddays, calSub (handled by connections.ts until 8).
+- keeps: S.cal, S.calEvents, S.byId.
 
 ### app/web/src/people.ts
 - stage: 5 (facesInPhoto is needed at 4 (preview))
@@ -1030,10 +1013,9 @@ Six rules in `static/app.css` picked elements by `data-act`. Each now names a cl
 - keeps: `busy` set.
 
 ### app/web/src/shots.ts
-- stage: stays ((plan lists it in 4). partsHTML needs a component twin at 4)
-- what: logic only (Shot model) plus partsHTML. 83 lines.
-- needs: pref logic.
-- gives: partsHTML (preview 4, viewer 5). Rest is data: asShown, nasShot, immichShot, thumbAt, thumbOf, takenAt, veiled.
+- stage: stays
+- what: logic only (the Shot model). partsOf -> ui/drawer/Facts.svelte; partsHTML is its text form, for the viewer (5).
+- needs: pref, dom.
 
 ### app/web/src/signed-out.ts
 - stage: stays

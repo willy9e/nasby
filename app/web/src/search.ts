@@ -203,7 +203,12 @@ export async function loadPhotoStrip(q: string) {
 export async function loadPictureStrip(q: string) {
   const here = onPage("search"), r = await api<PictureHits>(`/api/pictures/search?limit=12&q=${encodeURIComponent(q)}`).catch(() => null);
   if (!here()) return undefined;
-  return r?.items.length ? r.items.map(nasTile).join("") : undefined;
+  return r?.items.length ? r.items : undefined;
+}
+
+/** Its tile, as photos.ts puts it together. Marked as sensitive since the NAS answered, it's covered, or not there for who hides those */
+export function pictureTile(p: PictureHits["items"][number], marked = p.sensitive) {
+  return marked && p.sensitive !== marked && pref("photos.sensitive") === "hide" ? "" : nasTile({ ...p, sensitive: marked });
 }
 
 export async function ensureFolderList() {

@@ -53,11 +53,22 @@ The Trash is the example: `app/web/src/pages/Trash.svelte`, `trash.ts`, `tests/t
 - **A box over the page**: a component around `<Dialog {title} {close}>`, opened by `openDialog(Box, { ids })` from `dialog.ts`. Focus, Tab, Escape, a press beside it, Back and sign-out
   are seen to. What's typed first gets its `focus()` in the box's own `onMount`. Put no `autofocus` and no Escape of your own in it.
 - **While pages of both kinds are there**: `rerenderItems`, `patchItem`, `pickItem` write into `#results` only where `isComponent()` says no. An old module that writes into a row asks the same.
-  `thumbHTML`, `itemsHTML`, `growingHTML`, `layoutButtons` and `fileRowsHTML` go with the last page that calls them, and their test in `test_file_list_parts.py` too.
+  `thumbHTML`, `itemsHTML`, `growingHTML` and `layoutButtons` go with the last page that calls them, and their test in `test_file_list_parts.py` too.
 - **Files and `data`**: in `load` the page is told of `setResults` a moment before it gets its new `data`, so `now("results")` alone draws the next folder's files twice. Browse keeps
   the files in its `data` and takes `S.results` only while they're the same list's (`filesOf` in `browse.ts`), with `{#key d}`: another order begins at its top too.
 - **Tests**: `tests/browser/test_file_lists.py` tries all of this on Browse.
 - **Traps**: a handler and `data-act` on one element count twice, so a row has none of its own. The mark at a list's end carries `data-w`, or `items.ts` watches it too.
+
+## Opening the drawer from a page
+- A file's details (`#pv`) open by `data-act="open" data-id={f.id}`, by `openPreview(id)` (it throws when the file is gone or may not be seen, so inside `guard`), or by
+  `?open=ID` in an address. Your page does nothing else: another page closes them, Escape and their own button too.
+- The row of the open file follows `now("openItem")` (`ItemRow` and `ItemCard` do it). What's saved in the details comes to the list through `patchItem`.
+- After something was done to a file: `if (stillOpen(id)) closePreview()` when it's gone or has another name. Ask `stillOpen` only once the NAS has answered.
+- Each opening is a new component (`ui/drawer/Drawer.svelte`), the same file's too: nothing in it outlives that but the tab and what's typed as a tag.
+- **Never write into `#pv`.** Whoever changes something that's shown there says so: `detailsChanged(id, { reminders: true })`. Another thing to tell is a field of `Told`
+  (`preview.ts`) and a line in the drawer's `changed()`. It's only heard by that file's details, so it can be said always.
+- A picture marked as sensitive: `now("marked").get(id)`, which says it for files marked since the page was opened, over what the NAS said (Search's strip).
+- Of an add-on, of `people.ts`, `automations.ts` and `photos.ts` the drawer shows strings through `ui/OldHtml`. Moving one of them: give the drawer a component and take its `OldHtml` out.
 
 ## Tests
 - Find the old ones: `grep` the ledger (`tests/web_ledger.json`) for your file. Each keeps guarding the same thing in one of three ways:

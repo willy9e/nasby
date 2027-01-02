@@ -166,7 +166,7 @@ const caches = { async has(n) { return kept.has(n); }, async delete(n) { return 
 const [t, other] = [tab(browser), tab(browser)];
 for (const x of [t, other]) { x.globals.caches = x.window.caches = caches; x.window.isSecureContext = true; x.globals.navigator = { serviceWorker: {} }; }
 const offline = load("offline", t.globals, modules(t, { state: { onPage: () => () => true },
-  dom: { $: () => null, toast() {}, noAnswer() { throw new Error("no answer"); } } }));
+  dom: { $: () => null, toast() {}, noAnswer() { throw new Error("no answer"); } }, preview: { detailsChanged() {} } }));
 const b = await page(other, { id: 0 });
 const names = async () => ((await (await (await caches.open("nasby-offline")).match("/offline/list.json"))?.json()) ?? []).map(f => f.name);
 const files = [{ id: 1, name: "Lease.pdf" }, { id: 2, name: "Deed.pdf" }];

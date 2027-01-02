@@ -64,6 +64,8 @@ export interface State {
   bar: Bar | null;
   /** How many things are being done to the ticked files right now (atWork in items.ts) */
   atWork: number;
+  /** The pictures that were marked as sensitive, or as not, since this page was opened: it may have them from before */
+  marked: Map<number, boolean>;
   cleanup?: (() => void) | null;
   /** While Photos is open: it takes its own trashed and moved files off the page, without drawing the page again */
   photosTrashed?: (ids: number[], r: import("./types").FsResult) => unknown;
@@ -121,7 +123,7 @@ export interface State {
 }
 
 export const S: State = {
-  cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list", openItem: null, bar: null, atWork: 0,
+  cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list", openItem: null, bar: null, atWork: 0, marked: new Map(),
   saved: [], pending: 0, folders: null, byId: new Map(), photoList: [],
   chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [],
   rulesList: [], dupes: {}, rules: {},
@@ -148,6 +150,7 @@ export const setSel = (ids: Iterable<number>) => { S.sel = new Set(ids); changed
 export const setSelecting = (on: boolean) => { S.selecting = on; changed("selecting"); };
 export const setOpenItem = (id: number | null) => { S.openItem = id; changed("openItem"); };
 export const setBar = (bar: Bar | null) => { S.bar = bar; changed("bar"); };
+export const setMarked = (id: number, on: boolean) => { S.marked = new Map(S.marked).set(id, on); changed("marked"); };
 export const setAtWork = (n: number) => { S.atWork = n; changed("atWork"); };
 
 export const view = () => $("#view");
@@ -159,7 +162,7 @@ const stillBefore = () => before !== null && view().firstElementChild === before
 /** render() says which page it opens (router.ts), and when that one has come */
 export const opening = (name: string) => {
   before = { address: before && stillBefore() ? before.address : address, first: view().firstElementChild };
-  address = location.hash; page = name; opened++;
+  address = location.hash; page = name; opened++; S.marked.clear();
 };
 export const arrived = () => { before = null; };
 /** For a page that asks the NAS for something before it draws. Called first, with the page's own name; what comes back says,

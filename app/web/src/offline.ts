@@ -2,7 +2,8 @@
 // serves them then). The list of kept files lives in the browser's own storage, next to them.
 // What was kept is cleared when nobody is signed in any more (signed-out.ts). Its page is pages/Offline.svelte.
 import type { Actions, Item } from "./types";
-import { $, guard, noAnswer, toast } from "./dom";
+import { guard, noAnswer, toast } from "./dom";
+import { detailsChanged } from "./preview";
 import { sinceNow, toSignIn } from "./signed-out";
 import { S } from "./state";
 
@@ -60,10 +61,6 @@ export async function keep(items: { id: number; name: string; kind?: string | nu
 /** "Keep offline" in a file's menu, for one that's kept on this device already: pressed again, it fetches the file as it is on the NAS by now,
  *  and that's what it says */
 export const keptWords = async (id: number) => (await list()).some(k => k.id === id) ? "Update the offline copy" : null;
-/** The same for a button that was written as text */
-export async function keptButton(b: HTMLElement) {
-  const words = await keptWords(Number(b.dataset.id)); if (words) $("span", b).textContent = words;
-}
 
 /** Takes one file off this device */
 export async function forget(id: number) {
@@ -82,7 +79,7 @@ export async function loadOffline() {
 export type OfflinePage = Awaited<ReturnType<typeof loadOffline>>;
 
 export const actions = {
-  keepOffline: el => guard(async () => { const id = Number(el.dataset.id), it = S.current?.id === id ? S.current : S.byId.get(id); await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: it?.kind, size: it?.size }]); await keptButton(el); }),
+  keepOffline: el => guard(async () => { const id = Number(el.dataset.id), it = S.current?.id === id ? S.current : S.byId.get(id); await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: it?.kind, size: it?.size }]); detailsChanged(id, { offline: true }); }),
   keepOfflineSel: () => guard(async () => {
     const ids = [...S.sel], items = ids.map(id => S.results.find(r => r.id === id) ?? S.byId.get(id)).filter((x): x is Item => !!x);
     await keep(items.length ? items : ids.map(id => ({ id, name: `file ${id}` })));

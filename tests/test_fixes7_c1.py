@@ -118,23 +118,23 @@ def test_two_tags_typed_one_right_after_the_other_both_stay():
     details are drawn again with the new tag."""
     web = _src("preview.ts")
     assert re.search(r"^import \{[^}]*\binTurn\b[^}]*\} from \"./prefs\";$", web, re.M)
-    change = _part(web, "const changeTags = ", "\n\n")
+    change = _part(web, "export const changeTags = ", "\n\n")
     assert "guard(() => inTurn(async () =>" in change
     # read again, changed, sent to that file: in that order, inside the one turn
-    assert re.search(r"saveItem\(\{ tags: how\(\(await api<Item>\(\"/api/items/\" \+ id\)\)\.tags \?\? \[\]\) \}, true, id\)", change)
-    save = _part(web, "export async function saveItem(", "\n}\n")
-    assert 'await api<Item>("/api/items/" + (id ?? need(S.current).id), { method: "PATCH", body: patch });' in save
-    opened = _part(web, "export async function openPreview(", "\n}\n")
-    box = _part(opened, '$("#pvtag").onkeydown = e => {', "\n  };")
+    assert 'saveItem(id, { tags: how((await api<Item>("/api/items/" + id)).tags ?? []) }, true)' in change
+    save = _part(web, "export const saveItem = ", "\n});\n")
+    assert 'await api<Item>("/api/items/" + id, { method: "PATCH", body: patch });' in save
+    fields, opened = _src("ui/drawer/Fields.svelte"), _part(web, "export async function openPreview(", "\n}\n")
+    box = _part(fields, "const addTag = ", "\n  };")
     # the file whose details these are, not whichever is open when the NAS gets to it
-    assert "changeTags(it.id, now => [...now, v])" in box and "S.current" not in box
+    assert "changeTags(it.id, now => [...now, tag])" in box and "S.current" not in fields
     assert box.index('box.value = "";') < box.index("changeTags(")
-    assert "if (!ok && box.isConnected && !box.value) box.value = v;" in box          # it wasn't saved: the word is back, to try again
-    assert "rmTag: el => { const id = S.current?.id; if (id) changeTags(id, now => now.filter(t => t !== el.dataset.v)); }," in web
-    # the same file's details drawn again: the tag that's being typed is in the new box
-    typing = 'const typing = stillOpen(id) ? $maybe<HTMLInputElement>("#pvtag")?.value : "";'
-    assert opened.index("if (n !== asked) return;") < opened.index(typing) < opened.index("S.current = it;") < opened.index("pv.innerHTML = `")
-    assert opened.index('$("#pvtag").onkeydown = e => {') < opened.index('if (typing) $<HTMLInputElement>("#pvtag").value = typing;')
+    assert "if (!ok && box.isConnected && !box.value) box.value = tag;" in box        # it wasn't saved: the word is back, to try again
+    assert "onclick={() => void changeTags(it.id, now => now.filter(x => x !== t))}" in fields
+    # the same file's details drawn again: the tag that's being typed is in the new box (typed in a browser: tests/browser/test_drawer.py)
+    typed = 'const typed = stillOpen(id) ? $maybe<HTMLInputElement>("#pvtag")?.value : "";'
+    assert opened.index("if (n !== asked) return;") < opened.index(typed) < opened.index("S.current = it;") < opened.index('drawer = draw(it, typed ?? "");')
+    assert '<input id="pvtag"' in fields and "value={typed} onkeydown={addTag}" in fields
 
 
 def test_a_file_pressed_while_the_open_one_is_being_deleted_opens():
@@ -150,11 +150,11 @@ def test_a_file_pressed_while_the_open_one_is_being_deleted_opens():
     assert ask < opened.index("const n = ++asked, it = await api<Item>(\"/api/items/\" + id).finally(() => { if (n === asked) coming = null; });")
     assert 'export const stillOpen = (id: number) => $("#pv").classList.contains("open") && S.current?.id === id && (coming ?? id) === id;' in web
     # closed by hand, or with the page: nothing is on its way any more
-    assert "export function closePreview() { asked++; coming = null;" in web
+    assert "export function closePreview() {\n  asked++; coming = null;" in web
     # what closes the details of a file that's gone, and what draws them again, asks first
     for button, after in (("fsRenameItem", "fsRenameFolder"), ("fsTrashItem", "fsTrashSel")):
         assert "if (stillOpen(id)) closePreview();" in _part(_src("browse.ts"), f"  {button}:", f"  {after}:")
-    assert "if (reopen && stillOpen(it.id)) { await openPreview(it.id);" in _part(web, "export async function saveItem(", "\n}\n")
+    assert "if (reopen && stillOpen(it.id)) { await openPreview(it.id);" in _part(web, "export const saveItem = ", "\n});\n")
 
 
 # ---------------------------------------------------------------- the search box
@@ -422,16 +422,15 @@ def test_an_empty_history_says_what_it_lists_and_how_far_back():
 def test_a_file_thats_kept_offline_isnt_offered_as_if_it_werent():
     """“Keep offline” in a file's details said the same once the file was kept on this device, so nobody could tell there. Pressed again it
     fetches the file as it is on the NAS by now, and that's what it says then: as the details open, and right after it was kept."""
-    off, details = _src("offline.ts"), _src("preview.ts")
-    kept = _part(off, "export async function keptButton(b: HTMLElement) {", "\n}\n")
+    off, details = _src("offline.ts"), _src("ui/drawer/Drawer.svelte")
     assert 'keptWords = async (id: number) => (await list()).some(k => k.id === id) ? "Update the offline copy" : null;' in off
-    assert "const words = await keptWords(Number(b.dataset.id)); if (words)" in kept and '$("span", b).textContent = words;' in kept
     press = _part(off, "  keepOffline: el =>", "\n")
-    assert press.index("await keep([{ id: Number(el.dataset.id)") < press.index("await keptButton(el);")
-    # the line is the file menu's, and its words stand in a span of their own
-    assert 'offline: { act: "keepOffline", data: named, later: () => keptWords(f.id) }' in _src("filemenu.ts") and "`${icon(r.icon)}<span>${esc(r.label)}</span>`" in _src("filemenu.ts")
-    assert details.index("pv.innerHTML = `<header>") < details.index("void keptButton(kept);")
-    # in the menu over a list it's ui/Menu.svelte that says it, when it's known (tests/browser/test_file_lists.py opens one)
+    assert press.index("await keep([{ id: Number(el.dataset.id)") < press.index("detailsChanged(id, { offline: true });")
+    # the line is the file menu's
+    assert 'offline: { act: "keepOffline", data: named, later: () => keptWords(f.id) }' in _src("filemenu.ts")
+    # told that it's kept, the details put their menu together again
+    assert "if (what.offline) kept++;" in details and "const rows = $derived((void kept, fileRows(" in details and "<Menu {rows} />" in details
+    # and ui/Menu.svelte says it, there and over a list, when it's known (test_file_lists.py and test_drawer.py in tests/browser open one)
     assert "r.later?.().then(" in _src("ui/Menu.svelte") and "<span>{words[i] ?? r.label}</span>" in _src("ui/Menu.svelte")
 
 
@@ -580,8 +579,8 @@ def test_an_admin_cannot_switch_what_names_a_locked_folder(nas):
 
 # ---------------------------------------------------------------- a button's answer draws the page it was pressed on, no other
 def test_a_page_opened_meanwhile_is_left_as_it_is():
-    library, changes, albums = _src("library.ts"), _src("changes.ts"), _src("albums.ts")
-    for js, start in ((library, "const seen = "), (library, "libForget: "), (changes, "chFine: ")):
+    library, albums = _src("library.ts"), _src("albums.ts")
+    for js, start in ((library, "const seen = "), (library, "libForget: ")):
         line = js[js.index(start):].split("\n")[0]
         assert "here = sameAddress()" in line and "if (here()) render()" in line, start
     take = albums[albums.index("albumRemove: el"):albums.index("albumMore: el")]

@@ -2,6 +2,8 @@
 import pathlib
 import re
 
+from test_home_page import home as draw
+
 APP = pathlib.Path(__file__).resolve().parent.parent / "app"
 
 
@@ -77,6 +79,8 @@ def test_home_says_when_it_could_not_be_loaded():
     home = (APP / "web/src/home.ts").read_text()
     for card, empty in (("review", "All caught up."), ("due", "Nothing in the next"), ("recent", "Nothing indexed yet.")):
         assert re.search(rf'\.catch\(or<[^(]+>\("{card}", ', home), card
-        assert re.search(rf': lost\.{card} \? missing\("{card}"\) : `<div class="hempty">[^`]*{empty}', home), card
-    assert '.catch(or<DriveHealth | null>("storage", null))' in home and 'lost.storage && !side ? missing("storage")' in home
+        drawn, missed = draw(), draw(lost={card: "Made-up <reason>"})
+        assert empty in drawn and empty not in missed and "<span>Made-up &lt;reason></span>" in missed, card
+    assert '.catch(or<DriveHealth | null>("storage", null))' in home
+    assert "<span>Made-up &lt;reason></span>" in draw(lost={"storage": "Made-up <reason>"})
     assert 'if (!hide.has("review") && mine("review") && !lost.review) S.pending = g.total;' in home          # and the menu keeps the count it had

@@ -2,7 +2,7 @@
 // order: a line that doesn't apply, or that this account may not use, is left out and the rest stay where they are. Drawn by ui/Menu.svelte.
 import { mount, unmount } from "svelte";
 import type { Actions, Item, MenuRow } from "./types";
-import { $$, $maybe, dirOf, esc, icon } from "./dom";
+import { $$, $maybe, dirOf, icon } from "./dom";
 import { startPicking } from "./items";
 import { keptWords } from "./offline";
 import { can, isOwner, mayOpen, parseHash } from "./router";
@@ -96,15 +96,6 @@ export function fileRows(groups: Entry[][], f: Named, own: Own = {}): MenuRow[] 
   };
   return drawn(groups, act => own[act] ? { press: own[act] } : acts[act]);
 }
-/** The same lines as text, for what still puts a file's details together that way (preview.ts). One that the page does itself goes by data-menu there */
-export const fileRowsHTML = (groups: Entry[][], f: Named, own: Own = {}) => {
-  const acts = groups.flat().map(e => e[0]);
-  return fileRows(groups, f, own).map((r, i) => {
-    const attrs = [...(r.press ? [["data-menu", acts[i]]] : r.act ? [["data-act", r.act], ...Object.entries(r.data ?? {})] : []), ...(r.title ? [["title", r.title]] : [])].map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
-    const inside = `${icon(r.icon)}<span>${esc(r.label)}</span>`;
-    return (r.first ? SEPARATOR : "") + (r.href ? `<a role="menuitem" href="${esc(r.href)}" download>${inside}</a>` : `<button type="button" role="menuitem"${r.danger ? ' class="danger"' : ""}${attrs}>${inside}</button>`);
-  }).join("");
-};
 
 export function folderRows(groups: Entry[][], path: string) {
   const acts: Partial<Record<MenuAct, string>> = { share: "shareFolder", people: "shareFolderHere", rename: "fsRenameFolder", move: "fsMoveFolder", lock: "lockFolder", unlock: "unlockFolder", ask: "askHere", trash: "fsTrashFolder" };

@@ -38,4 +38,4 @@ def test_the_tiles_of_photos_are_as_photos_ts_writes_them():
     """Photos hasn't moved (Stage 5): the tiles in the two strips above the files are its own text, shown through ui/OldHtml."""
     assert render("app/web/src/ui/OldHtml.svelte", {"html": '<a class="x" data-id="1">a &amp; b</a><i></i>'}) == '<a class="x" data-id="1">a &amp; b</a><i></i>'
     with open(os.path.join(ROOT, "app", "web", "src", "pages", "Search.svelte"), encoding="utf-8") as f:
-        assert re.findall(r"<OldHtml html=\{got\.(\w+)\} />", f.read()) == ["photos", "pictures"]
+        assert re.findall(r"<OldHtml html=\{(.+?)\} />", f.read()) == ["got.photos", 'pictureTile(p, now("marked").get(p.id))']

@@ -230,7 +230,9 @@ def browser(engine):
 OPEN = r"""async ([hash, quiet, limit]) => {
   const v = document.querySelector("#view"), t0 = performance.now();
   let first = 0, last = t0, long = 0;
-  const drew = new MutationObserver(r => { if (!first && r.some(x => x.addedNodes.length) && !v.querySelector(":scope > .sqwait:only-child")) first = performance.now(); });
+  // A Svelte page that's left has its old nodes put back into #view (leavePage): those being added again draws nothing
+  const was = new Set(v.childNodes);
+  const drew = new MutationObserver(r => { if (!first && r.some(x => [...x.addedNodes].some(n => !was.has(n))) && !v.querySelector(":scope > .sqwait:only-child")) first = performance.now(); });
   const any = new MutationObserver(() => { last = performance.now(); });
   const tasks = new PerformanceObserver(l => { for (const e of l.getEntries()) long += e.duration; });
   drew.observe(v, { childList: true }); any.observe(v, { childList: true, subtree: true, characterData: true });
@@ -258,6 +260,9 @@ KNOWN_WARNINGS = [
     # The page's own files aren't named, so the same said of one of them still fails
     r'\[JavaScript Warning: "Layout was forced before the page was fully loaded\. If stylesheets are not yet loaded this may cause a flash of '
     r'unstyled content\." \{{file: "chrome://juggler/content/content/main\.js" line: \d+\}}\]',
+    # Firefox, as the details frame a PDF: the NAS says who may frame it both ways, for old browsers too (api.py), and Firefox goes by the
+    # newer one. It names no file
+    r'\[JavaScript Warning: "Content-Security-Policy: Ignoring ‘x-frame-options’ because of ‘frame-ancestors’ directive\."\]',
 ]
 
 
@@ -266,6 +271,7 @@ class Tab:
 
     def __init__(self, page, base):
         self.page, self.base, self.wrong, self.answers, self.open, self.held = page, base, [], [], set(), []
+        self.pdfs = set()
         page.on("console", self._told)
         page.on("pageerror", lambda e: self.wrong.append(f"error: {e}"))
         page.on("request", lambda r: self.open.add(r))
@@ -291,11 +297,18 @@ class Tab:
         # WebKit stop fetching by themselves once they have what they need (WebKit calls such a request "other", not "media")
         film = (r.resource_type in ("media", "other") and r.url.startswith(self.base + "/api/file/")
                 and r.failure in ("NS_ERROR_PARSED_DATA_CACHED", "Load request cancelled"))
-        if not (film or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
+        # nor are the parts of Chrome's own PDF viewer, when a document is closed while that's still coming
+        viewer = r.url.startswith("chrome-extension://")
+        # Playwright's own Chromium and WebKit have nothing to show a PDF with: in the details' frame it turns into a download, and the
+        # frame's request is called failed. Only for an address that did answer with a PDF
+        unshown = r.resource_type == "document" and r.url in self.pdfs and r.failure in ("net::ERR_ABORTED", "Frame load interrupted")
+        if not (film or viewer or unshown or r.resource_type in ("image", "media") and re.search(r"abort|cancel", r.failure or "", re.I)):
             self.wrong.append(f"failed: {r.method} {r.url.removeprefix(self.base)} {r.failure}")
 
     def _answered(self, r):
         self.answers.append(r)
+        if r.url.startswith(self.base + "/api/file/") and r.headers.get("content-type", "").startswith("application/pdf"):
+            self.pdfs.add(r.url)
         if r.status >= 400 and not (r.status == 404 and self._no_picture(r.url)):
             self.wrong.append(f"{r.status}: {r.request.method} {r.url.removeprefix(self.base)}")
 

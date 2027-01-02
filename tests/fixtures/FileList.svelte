@@ -1,8 +1,8 @@
 <script module lang="ts">
-  // For tests/test_file_list_parts.py only: a list of files, a file's menu and the bar for what's ticked, from the parts or (`text`) as the pages that
-  // haven't moved put them together, with this account's options and what's ticked and open
+  // For tests/test_file_list_parts.py only: a list of files, a file's menu and the bar for what's ticked, from the parts or (`text`, not the menu or the bar) as the pages
+  // that haven't moved put them together, with this account's options and what's ticked and open
   import { dueChip, extBadge, itemsHTML, layoutButtons, thumbHTML, type Bar } from "@core/items";
-  import { fileMenu, fileRows, fileRowsHTML, folderMenu, folderRows } from "@core/filemenu";
+  import { fileMenu, fileRows, folderMenu, folderRows } from "@core/filemenu";
   import { S, setBar, setLayout, setMe, setOpenItem, setOptions, setResults, setSel, setSelecting } from "@core/state";
   import type { Config, Item } from "@core/types";
 </script>
@@ -23,8 +23,7 @@
   setOptions(ui as Config["ui"], {}); S.cfg.thumb_exts = [".mp4"];
   setLayout(layout); setResults(files); setSel(ticked); setSelecting(picking); setOpenItem(open ?? null); setBar(bar ?? null);
   const rows = () => fileRows(fileMenu(files[0]!, here), files[0]!, { select: () => 1 });
-  const old = () => what === "list" ? itemsHTML(S.results) : what === "views" ? layoutButtons() : what === "thumb" ? thumbHTML(files[0]!) + extBadge(files[0]!) + dueChip(files[0]!.expires)
-    : fileRowsHTML(fileMenu(files[0]!, here), files[0]!, { select: () => 1 });
+  const old = () => what === "list" ? itemsHTML(S.results) : what === "views" ? layoutButtons() : thumbHTML(files[0]!) + extBadge(files[0]!) + dueChip(files[0]!.expires);
 </script>
 
 {#if text}{@html old()}

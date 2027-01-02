@@ -1,11 +1,8 @@
-// Keeping files safe: the bit-rot check and earlier versions of documents
-import type { Actions, FileVersion, Integrity, Item, VersionsSummary } from "./types";
-import { $, $maybe, api, esc, fmtBytes, fmtDate, fmtDateTime, guard, icon, toast, stateChip } from "./dom";
+// Keeping files safe: the bit-rot check, and the settings for earlier versions of documents. A file's own versions are in its details (ui/drawer/Versions.svelte)
+import type { Actions, Integrity, VersionsSummary } from "./types";
+import { $maybe, api, esc, fmtBytes, fmtDate, guard, toast, stateChip } from "./dom";
 import { ago } from "./analytics";
-import { openPreview, stillOpen } from "./preview";
-import { can, mayOpen } from "./router";
 import { V, yesNo } from "./settings";
-import { S } from "./state";
 
 /** Status: how far the bit-rot check has got, and any file it found changed by itself */
 export function integrityCard(g: Integrity) {
@@ -23,23 +20,13 @@ export function integrityCard(g: Integrity) {
       <p class="small muted" style="margin-top:8px">More than one or two of these, or new ones every month, usually means a disk or memory is failing: check Drives below and the NAS's own disk health.</p>` : ""}</div>`;
 }
 
-/** What the check found: drives that give nothing back, and files that changed without being saved or that the disk doesn't give back */
-function found(g: Integrity) {
+/** What the check found: drives that give nothing back, and files that changed without being saved or that the disk doesn't give back.
+    Home's Storage & backups says it too (pages/Home.svelte) */
+export function found(g: Integrity) {
   const files = g.issues.filter(x => !x.drive), drives = g.issues.length - files.length, n = files.filter(x => x.unreadable).length;
   return [drives ? `${drives === 1 ? "A whole drive" : `${drives} whole drives`} can't be read` : "", files.length
     ? `${files.length} file${files.length === 1 ? "" : "s"} ${!n ? "changed by itself" : n === files.length ? "can't be read" : "changed by itself or can't be read"}` : ""].filter(Boolean).join(", ");
 }
-
-/** Home: a line in Storage & backups when the check found something */
-export const integrityHomeRow = (g: Integrity | null) => g && g.issues.length
-  ? `<div class="hrow">${icon("shield")}<span class="grow"><b class="warnt">${found(g)}</b></span><a class="small" href="#/status">See</a></div>` : "";
-
-/** A file's details: its kept versions */
-export const versionsHTML = (it: Item) => (it.versions ?? 0) > 1
-  ? `<h3>Earlier versions <span class="muted small">${(it.versions ?? 1) - 1}</span></h3><div id="pvver"><button class="sm" data-act="verShow" data-id="${it.id}">Show them</button></div>` : "";
-
-export const damagedHTML = (it: Item) => it.damaged
-  ? `<div class="note small err">${icon("shield")} The bit-rot check found this file changed without being saved, or couldn't read it: a sign of damage.${mayOpen("status") ? ' <a href="#/status">See Status</a>.' : ""}</div>` : "";
 
 /** Settings → Backups: the bit-rot check and versions */
 export function safetyHTML(vs: VersionsSummary | null) {
@@ -60,19 +47,6 @@ export function safetyHTML(vs: VersionsSummary | null) {
 
 // What these buttons and links do (see events.ts)
 export const actions = {
-  verShow: el => guard(async () => {
-    const id = Number(el.dataset.id), vs = await api<FileVersion[]>(`/api/items/${id}/versions`);
-    if (!stillOpen(id)) return;             // another file's details are open by now: its versions aren't these, and Put back is for this one
-    $("#pvver").innerHTML = `<div class="list verlist">${vs.map(v => `<div class="it"><div class="grow"><div class="name small">${v.current ? "<b>Now</b>" : `Saved ${fmtDateTime(v.saved_at)}`}</div>
-        <div class="path">${fmtBytes(v.size)}${v.mtime ? ` · dated ${fmtDateTime(v.mtime)}` : ""}</div></div>
-        ${v.current ? "" : `<a class="btn sm" href="/api/items/${id}/versions/${v.id}/file" target="_blank" rel="noopener">${icon("eye")} Open</a>${can("organize", S.current?.path) ? `<button class="sm" data-act="verRestore" data-id="${id}" data-v="${v.id}">Put back</button>` : ""}`}</div>`).join("")}</div>`;
-  }),
-  verRestore: el => guard(async () => {
-    if (!confirm("Put this version back? The file as it is now is kept as a version too, so you can undo it.")) return;
-    const id = Number(el.dataset.id);
-    await api(`/api/items/${id}/versions/${el.dataset.v}/restore`, { method: "POST" });
-    toast("Put back"); if (stillOpen(id)) await openPreview(id);
-  }),
   intgRestore: el => guard(async () => {
     if (!confirm("Put back the good copy Nasby kept? The damaged file is replaced.")) return;
     await api(`/api/integrity/${el.dataset.id}/restore`, { method: "POST" }); toast("Good copy put back"); refreshIntegrity();

@@ -51,6 +51,13 @@ def _picture(n):
     return out.getvalue()
 
 
+def _paper():
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (600, 800), "white").save(out, "PDF")
+    return out.getvalue()
+
+
 @pytest.fixture(scope="session")
 def full_nas(nas):
     import psycopg
@@ -94,3 +101,39 @@ def test_how_fast_the_busiest_pages_are(full_nas, sign_in, engine):
     if out := os.environ.get("BENCH"):
         with open(out, "w", encoding="utf-8") as f:
             json.dump({"browser": f"{engine} {tab.page.context.browser.version}", "runs": RUNS, "pages": got}, f, indent=1)
+
+
+# A file pressed in a list, until its name stands in its details (drawn) and until nothing in them changes any more (settle). `answer`: what the
+# NAS says of the file is there already, so that what's left is the page's own work
+PRESS = """([id, name, answer]) => new Promise(done => {
+  const pv = document.querySelector("#pv"), send = window.fetch;
+  if (answer) window.fetch = (at, how) => at === `/api/items/${id}` ? Promise.resolve(new Response(answer, { headers: { "Content-Type": "application/json" } })) : send(at, how);
+  let drawn = 0, last = 0, t0 = 0;
+  const seen = new MutationObserver(() => { last = performance.now(); if (!drawn && pv.querySelector(".pvtitle")?.textContent === name) { pv.offsetHeight; drawn = performance.now(); } });
+  seen.observe(pv, { childList: true, subtree: true, characterData: true, attributes: true });
+  t0 = performance.now();
+  document.querySelector(`#results [data-act="open"][data-id="${id}"]`).click();
+  const over = setInterval(() => {
+    if (!drawn || performance.now() - last < 250) return;
+    clearInterval(over); seen.disconnect(); window.fetch = send;
+    done({ drawn: drawn - t0, settle: last - t0 });
+  }, 20);
+})"""
+
+
+@pytest.mark.bench
+def test_how_fast_a_files_details_open(nas, sign_in):
+    names = ("Bench garden.jpg", "Bench paper.pdf")
+    ids = nas.add({"Bench/Details/Bench garden.jpg": _picture(1), "Bench/Details/Bench paper.pdf": _paper(), **{f"Bench/Details/Note {i:03}.txt": b"Made-up note %d" % i for i in range(150)}})
+    tab = sign_in("owner", "browse/Bench/Details")
+    for file, name in zip(ids, names, strict=False):
+        said = tab.page.evaluate("id => fetch(`/api/items/${id}`).then(r => r.text())", file)
+        for what, answer in (("with the NAS", None), ("the page alone", said)):
+            runs = []
+            for _ in range(15):
+                runs.append(tab.page.evaluate(PRESS, [file, name, answer]))
+                tab.quiet()
+                tab.page.locator("#pv header button").click()           # not Escape: the browser's PDF viewer has the keys by now
+                tab.page.wait_for_function("() => !document.querySelector('#pv').firstElementChild")
+            print(f"\n{name:17} {what:14} " + "  ".join(f"{k} {statistics.median(r[k] for r in runs):.1f} ms ({min(r[k] for r in runs):.1f} to {max(r[k] for r in runs):.1f})" for k in ("drawn", "settle")), end="", flush=True)
+    tab.wrong = [x for x in tab.wrong if "chrome-extension://" not in x]          # the PDF viewer, closed while it was still loading
