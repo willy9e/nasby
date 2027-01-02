@@ -5,7 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.56.0 - 2027-01-01
+
 ### New
+- Bring your library over from Immich, on the web and in the iPhone, iPad and Mac apps: on the Import page beside Google and iCloud, or from Settings → Photos & media → Immich. Nasby counts first what's there, what you have already and what won't come, and then copies each original into your own folders, checked against Immich's checksum, a Live Photo with its moving half and an edit beside its photo. Stop it and go on whenever you like; after a restart it goes on by itself. Run it again later for what's new. Immich is only read, never changed.
 - The iPhone, iPad and Mac apps have the web's menu: hold a file or folder (right-click on the Mac) for the same list in the same order everywhere, with Move to Trash last, and choosing several files shows the same bar on every page.
 - Mac app: the account button opens the web's menu (Settings, Your account, Appearance, Sign out) and is always the last thing in the top bar, with the search field beside it on every page. Open, Quick Look, Rename… and Move to Trash in the menu bar work wherever one file is chosen or open, not only in Browse. The extra Videos row is gone: Photos has the Photos and Videos switch instead.
 

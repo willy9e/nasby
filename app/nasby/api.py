@@ -41,6 +41,7 @@ from . import (
     faces,
     files,
     health,
+    immich_import,
     importer,
     integrity,
     keeplog,
@@ -112,6 +113,7 @@ async def lifespan(app):
         accounts.ensure_homes()              # a private folder for each account
         storage.start()                      # empty folders where a removed drive was mounted
         importer.at_start()                  # an import that was cut off when Nasby last stopped
+        immich_import.at_start()
         versions.start()                     # keep earlier versions of documents
         movein.start()                       # finish a restore: bring its database up to date
     yield
@@ -142,6 +144,7 @@ app.include_router(configbackup.router)
 app.include_router(accounts.router)
 app.include_router(apps.router)
 app.include_router(importer.router)
+app.include_router(immich_import.router)
 app.include_router(storage.router)
 app.include_router(passkeys.router)
 app.include_router(oidc.router)

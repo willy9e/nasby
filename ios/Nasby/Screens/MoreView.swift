@@ -193,7 +193,7 @@ struct PageView: View {
         case .analytics: AnalyticsView()
         case .pools: StoragePoolsView()
         case .apps: NasAppsView()
-        case .importing: ImportView()
+        case .importing: ImportPage()
         case .ask: AskView()
         case .addons: AddonPagesView()
         case .shared: SharedView()
