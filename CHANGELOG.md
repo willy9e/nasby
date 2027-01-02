@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.68.0 - 2027-01-02
+
 ### Changed
 - Photos from a connected Immich are the owner's alone now. After this update Admins and other accounts no longer see
   them, in Photos, its search or on the Map, until the owner turns on “Other accounts see Immich's photos” under
