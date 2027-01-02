@@ -236,7 +236,8 @@ def test_what_a_button_brings_late_isnt_put_over_the_page_opened_since():
     in_turn(_part(pdf, "  pdSave:", "  pdReplace:"), 'here = onPage("pdf")', "await saved(", "if (here()) { changed = false; redraw(); }")
     in_turn(_part(pdf, "  pdReplace:", "  pdSplit:"), "here = sameAddress()", "await saved(", "if (here()) { changed = false; await viewPdf({}, String(id)); }")
     # the pages just saved are gone from Scan, also when it was left and opened again meanwhile
-    in_turn(_part(_src("scan.ts"), "async function saveScan(", "\n}\n"), '"/api/capture/save"', "S.scan = null;", 'if (onPage("scan")()) viewScan();')
+    # (the component lets the scan go once it's saved, and draws the Scan page that's open then, if one is: tests/browser/test_scan.py)
+    in_turn(_part(_src("pages/Scan.svelte"), "async function save(", "\n  }\n"), "await savePdf(s);", "kept = null; draw();")
     browse = _src("browse.ts")
     in_turn(_part(browse, "export async function uploadFiles(", "\n}\n"), "here = sameAddress();", "await fetch(", "if (here()) render();")
     in_turn(_part(browse, "export async function viewLocked(", "\n}\n"), 'here = onPage("browse");', '"/api/locked/open"', "if (here()) viewLocked(path);")
@@ -653,11 +654,12 @@ def test_a_scan_has_the_look_the_options_say_now(cl):
     page is opened. Changed after that, it only counted for the scan after the next."""
     assert cl.put("/api/prefs", json={"scan.color": "bw"}).json()["prefs"]["scan.color"] == "bw"
     scan = _src("scan.ts")
-    start = next(x for x in scan.splitlines() if x.startswith("export const scanState"))
-    assert start.endswith("S.scan ??= { pages: [], cur: -1, color: false };")
-    assert 'const look = (sc: ScanState) => sc.look ?? pref("scan.color");' in scan           # one chosen by hand stays, until the scan is saved
-    assert '${look(sc) === v ? "selected" : ""}' in scan and '("#scanColor")?.value ?? look(sc),' in scan
-    assert 'if (el.id === "scanColor" && S.scan) S.scan.look = el.value;' in _src("events.ts")
+    start = next(x for x in scan.splitlines() if x.startswith("export const noScan"))
+    assert start.endswith("({ pages: [], cur: -1 });")
+    assert 'export const lookOf = (sc: ScanState) => sc.look ?? pref("scan.color");' in scan   # one chosen by hand stays, until the scan is saved
+    page = _src("pages/Scan.svelte")
+    assert '<select id="scanColor" value={lookOf(sc)}' in page and '("#scanColor")?.value ?? lookOf(sc),' in scan
+    assert 'onchange={e => { held().look = e.currentTarget.value; }}' in page
 
 
 # ---------------------------------------------------------------- "in Settings", said to whom

@@ -19,7 +19,6 @@ import "./rename";
 import "./safety";
 import "./squid";
 import "./review";
-import "./scan";
 import "./search";
 import "./security";
 import "./settings";

@@ -75,6 +75,43 @@ def _log(page):
     page.locator("#applog pre", has_text="Made-up line").wait_for()
 
 
+def _photos(page):
+    """Two made-up photos picked for Scan: a sheet on a dark table. The NAS finds the first one's edges and not the second one's"""
+    import io
+
+    from PIL import Image, ImageDraw
+    sheet = Image.new("RGB", (600, 800), (52, 46, 40))
+    on = ImageDraw.Draw(sheet)
+    on.polygon([(60, 64), (540, 80), (528, 736), (72, 720)], fill=(236, 234, 228))
+    for y in range(160, 640, 40):
+        on.line([(130, y), (470, y + 4)], fill=(90, 90, 96), width=6)
+    jpg = io.BytesIO()
+    sheet.save(jpg, "JPEG", quality=90)
+    said = [{"id": f"made-up-page-00000{n}", "width": 600, "height": 800, "corners": corners, "found": found} for n, corners, found in
+            ((1, [[0.1, 0.08], [0.9, 0.1], [0.88, 0.92], [0.12, 0.9]], True), (2, [[0, 0], [1, 0], [1, 1], [0, 1]], False))]
+
+    def nas(route):
+        if route.request.method == "POST":
+            route.fulfill(json=said.pop(0))
+        else:
+            route.fulfill(content_type="image/jpeg", body=jpg.getvalue())
+    page.route("**/api/capture/page**", nas)
+    page.locator("#scanPick").set_input_files([{"name": f"photo-{n}.jpg", "mimeType": "image/jpeg", "buffer": jpg.getvalue()} for n in (1, 2)])
+    page.locator("#view .scanstrip button").nth(1).wait_for()
+    page.locator(".toast").first.wait_for(state="detached")
+
+
+def _turned(page):
+    _photos(page)
+    page.locator("#view .scanstrip button").first.click()
+    page.locator("#view button", has_text="Turn").click()
+    page.locator("#scanName").fill("Made-up letter")
+    page.locator("#scanColor").select_option("gray")
+    page.locator("#view .scanstage circle").nth(2).focus()
+    page.keyboard.press("Shift+ArrowLeft")
+    page.locator(".toast").first.wait_for(state="detached")
+
+
 # name: the page's address, what the NAS says there, and what's pressed before the picture is taken
 SHOTS = {
     "trash": ("trash", {"/api/trash": TRASH}, None),
@@ -83,6 +120,10 @@ SHOTS = {
     "tasks": ("tasks", {"/api/tasks": TASKS}, None),
     "apps": ("apps", {"/api/apps": APPS}, None),
     "apps-log": ("apps", {"/api/apps": APPS, "/api/apps/nasby-web/logs": {"ready": True, "text": "\n".join(f"Made-up line {n}" for n in range(30)), "at": None}}, _log),
+    "scan": ("scan", {}, None),
+    "scan-pages": ("scan", {}, _photos),
+    "scan-turned": ("scan", {}, _turned),
+    "scan-menu": ("scan", {}, lambda page: page.locator("#view .pdots").click()),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 
