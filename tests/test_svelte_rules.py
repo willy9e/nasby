@@ -189,6 +189,7 @@ LINES = {
     "app/web/src/people.ts": {"markup": 3, "javascript:": 1},
     "app/web/src/phone.ts": {"markup": 6},
     "app/web/src/photos.ts": {"markup": 7, "inline handler": 5, "javascript:": 2, "bindPopup": 3, "divIcon": 2},
+    "app/web/src/player-strip.ts": {"markup": 1},
     "app/web/src/player.ts": {"markup": 6},
     "app/web/src/prefs.ts": {"markup": 2},
     "app/web/src/preview.ts": {"markup": 8, "inline handler": 1, "javascript:": 1},
