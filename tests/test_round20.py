@@ -630,6 +630,7 @@ def test_one_read_of_a_movie_gets_every_subtitle_track(cl, monkeypatch):
     assert "Bonjour" in cl.get(f"/api/play/{i}/subs/{fre}").text and len(runs) == 1           # no second read of the movie
     assert not [n for n in os.listdir(player.SUBS) if n.endswith(".tmp")]
     assert cl.get(f"/api/play/{i}/subs/s0").status_code == 500 and "Hello" in cl.get(f"/api/play/{i}/subs/{eng}").text       # the picture isn't subtitles
+    shutil.rmtree(player.SUBS, ignore_errors=True)          # kept by file number and time: the next test's first file has both
 
 
 @pytest.mark.skipif(not FF, reason="no ffmpeg here")
