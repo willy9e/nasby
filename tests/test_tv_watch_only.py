@@ -26,8 +26,7 @@ OPEN = {
     ("GET", r"/api/play/(\d+(/subs/\w+)?|s/.+)"),
     ("GET", r"/api/pictures/search"),
     ("GET", r"/api/places"),
-    ("GET", r"/api/photos/(timeline(/months)?|nas(/months)?|filters)"),
-    ("GET", r"/api/immich/(thumb|video)/[^/]+"),
+    ("GET", r"/api/photos/(nas(/months)?|filters)"),
     ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)"),
     ("POST", r"/api/library/seen"),
     ("POST", r"/api/play/(\d+/start|s/[^/]+)"),
@@ -40,7 +39,7 @@ OPEN = {
 # What a TV reads its screens from
 LISTS = ("/api/library", "/api/library/movies/list", "/api/library/movies/list?q=film", "/api/library/shows/list", "/api/albums", "/api/albums/{album}", "/api/albums/{smart}", "/api/albums/{all}",
          "/api/people", "/api/people?all=1&hidden=1", "/api/places", "/api/places?lately=true", "/api/photos/nas", "/api/photos/nas?month=undated", "/api/photos/nas/months",
-         "/api/photos/filters", "/api/photos/nas?place=Zaros", "/api/photos/timeline", "/api/photos/timeline/months", "/api/search", "/api/search?q=quokka", "/api/search?q=.jpg",
+         "/api/photos/filters", "/api/photos/nas?place=Zaros", "/api/search", "/api/search?q=quokka", "/api/search?q=.jpg",
          "/api/search?folder=Vault", "/api/search?folder=Mirror", "/api/search?sensitive=only", "/api/search?place=Zaros", "/api/search?person={anna}", "/api/pictures/search?q=Zaros",
          "/api/pictures/search?q=.jpg", "/api/music/albums", "/api/music/artists", "/api/music/tracks", "/api/music/recent", "/api/music/playlists", "/api/music/playlists/{playlist}",
          "/api/music/continue", "/api/me", "/api/prefs", "/api/items/{beach}", "/api/library/movies/one?id={film}")
@@ -204,7 +203,7 @@ def test_everything_else_is_refused_for_the_owner_too(owner, name):
 def test_what_is_open_answers(owner):
     cl = _watch(owner)
     for url in (*LISTS, "/api/file/{film}", "/api/thumb/{beach}", "/api/play/{film}", "/api/play/{film}/subs/f0", "/api/library/cover/{beach}", "/api/albums/{album}/thumb/{beach}",
-                "/api/albums/{album}/file/{beach}", "/api/people/{anna}", "/api/faces/{face_beach}/thumb", "/api/music/position/{song}", f"/api/immich/video/{VID}"):
+                "/api/albums/{album}/file/{beach}", "/api/people/{anna}", "/api/faces/{face_beach}/thumb", "/api/music/position/{song}"):
         assert cl.get(_at(url)).status_code == 200, url
 
 
@@ -241,7 +240,7 @@ def test_the_document_editors_live_connection_is_shut(owner):
 def test_an_ordinary_session_of_the_owner_sees_them(owner):
     """So that the tests after this one prove something: what a TV isn't told is there to be told."""
     told = _names(owner)
-    for url in ("/api/library", "/api/library/movies/list", "/api/albums/{album}", "/api/albums/{smart}", "/api/people", "/api/photos/nas", "/api/photos/timeline", "/api/search?q=quokka",
+    for url in ("/api/library", "/api/library/movies/list", "/api/albums/{album}", "/api/albums/{smart}", "/api/people", "/api/photos/nas", "/api/search?q=quokka",
                 "/api/search?q=.jpg", "/api/search?sensitive=only", "/api/search?place=Zaros", "/api/pictures/search?q=Zaros", "/api/music/tracks", "/api/music/continue", "/api/prefs"):
         assert url in told, url
 
@@ -325,14 +324,28 @@ def test_people_who_are_only_there(owner):
     assert [p["id"] for p in cl.get(f"/api/people/{ID['anna']}").json()["photos"]] == [ID["kids_photo"], ID["beach"]]
 
 
-def test_immichs_marked_photo(owner):
-    cl, never = _watch(owner), "dead-0000"
-    assert owner.get(f"/api/immich/thumb/{PIC}").status_code == 200
-    a, b = cl.get(f"/api/immich/thumb/{PIC}"), cl.get(f"/api/immich/thumb/{never}")
-    assert (a.status_code, a.content) == (b.status_code, b.content) and a.status_code == 404
-    a, b = cl.get(f"/api/immich/video/{PIC}"), cl.get(f"/api/immich/thumb/{never}")
-    assert (a.status_code, a.content) == (b.status_code, b.content)
-    assert LIVE not in cl.get("/api/photos/timeline").text and VID in cl.get("/api/photos/timeline").text
+@pytest.mark.parametrize("name", ["Owner", "Ada"])
+def test_immichs_own_photos_arent_there(owner, name):
+    """Immich knows nothing of the folders that are locked here, so a photo of one could be among its own. The same account has
+    them in an ordinary session, as ever."""
+    _run("INSERT INTO photo_captions (asset_id, caption, type) VALUES (%s, 'a wombat', 'VIDEO') ON CONFLICT DO NOTHING", VID)
+    cl, phone = _watch(owner, name), owner if name == "Owner" else _signed_in(name)
+    lists = ("/api/photos/timeline", "/api/photos/timeline/months", "/api/photos?q=wombat")
+    for url in lists:
+        assert phone.get(url).json()["enabled"] is True, url
+    for url in (lists[0], lists[2]):
+        assert VID in phone.get(url).text, url
+    assert phone.get(lists[1]).json()["months"]
+    files = [f"/api/immich/{what}/{i}" for i in (PIC, VID, LIVE) for what in ("thumb", "video", "asset")]
+    assert [phone.get(f"/api/immich/{what}/{VID}").status_code for what in ("thumb", "video")] == [200, 200]
+    for url in (*lists, *files, f"{files[0]}?size=preview", "/api/photos/timeline?month=2026-07", f"/api/immich/thumb/{NOBODYS}"):
+        r = cl.get(url)
+        assert (r.status_code, r.json()) == (403, ONLY), url
+    for url in (*LISTS, "/api/search?q=wombat", "/api/pictures/search?q=wombat", "/api/photos/nas?kind=videos"):          # nor in what it may ask for
+        r = cl.get(_at(url))
+        assert r.status_code == 200 and not re.search("|".join((PIC, VID, LIVE, "wombat")), r.text.replace('"q":"wombat"', "")), url
+    for i in (PIC, VID, LIVE):
+        assert cl.get(f"/api/thumb/{i}").status_code == cl.get(f"/api/file/{i}").status_code == 403
 
 
 def test_locked_folders_cant_be_opened_from_a_tv(owner):
@@ -384,10 +397,11 @@ def test_a_viewer_kept_to_one_folder(owner):
     for q in ("Openfilm", "beach", "quokka"):
         assert cl.get("/api/search", params={"q": q}).json()["total"] == 0
     assert [p["name"] for p in cl.get("/api/people?all=1").json()["people"]] == ["Anna"]
-    for url in ("/api/photos/timeline", "/api/photos/timeline/months", "/api/photos/nas", "/api/photos/nas/months", "/api/photos/filters", "/api/music/albums", "/api/music/tracks",
-                f"/api/immich/thumb/{VID}"):
+    for url in ("/api/photos/nas", "/api/photos/nas/months", "/api/photos/filters", "/api/music/albums", "/api/music/tracks"):
         a, b = cl.get(url), phone.get(url)
         assert (a.status_code, a.content) == (b.status_code, b.content) and a.status_code == 403 and a.json() != ONLY, url
+    for url in ("/api/photos/timeline", f"/api/immich/thumb/{VID}"):
+        assert cl.get(url).json() == ONLY and phone.get(url).status_code == 403
 
 
 def test_a_shared_album_lends_nothing_hidden(owner):

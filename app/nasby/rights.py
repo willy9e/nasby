@@ -97,11 +97,12 @@ TABLE: list[tuple[str, str, Need]] = [
     ("GET", r"/api/docedit/(status|config/\d+)", _ALL),
     # looking at what works on files from everywhere
     ("GET", r"/api/(stats|sidebar|facets|deadlines|map/points|analytics|analytics/network|analytics/network/now|intake|addons|changes|photos|pictures|places/setup)", _FULL),
-    ("GET", r"/api/photos/(timeline(/months)?|nas(/months)?|filters)", tv(_FULL)),
+    # Immich's own photos (photos/timeline, immich/) stay off a TV: Immich knows nothing of the folders that are locked here
+    ("GET", r"/api/photos/timeline(/months)?", _FULL),
+    ("GET", r"/api/photos/(nas(/months)?|filters)", tv(_FULL)),
     ("GET", r"/api/(duplicates|duplicates/folders|similar|moves|suggestions|suggestions/groups|suggestions/history|rules|locked-pdfs|saved|review/views|storage/forecast)", _FULL),
     ("GET", r"/api/suggestions/\d+/rule", _FULL),
-    ("GET", r"/api/immich/asset/[^/]+", _FULL),
-    ("GET", r"/api/immich/(thumb|video)/[^/]+", tv(_FULL)),
+    ("GET", r"/api/immich/(asset|thumb|video)/[^/]+", _FULL),
     ("POST", r"/api/photos/marks", _FULL),                 # one's own favorites and archive: nobody else has them (marks.py)
     ("GET", r"/api/music/(albums|artists|continue|recent|tracks|playlists(/\d+)?|position/\d+)", tv(_FULL)),
     # an account's own things
