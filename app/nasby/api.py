@@ -546,11 +546,15 @@ async def zero_byte(request: Request, e: psycopg.DataError) -> JSONResponse:
     return JSONResponse({"detail": "There's a character in it that no text can hold (NUL)"}, status_code=400)
 
 
+# What routes (and FastAPI itself) say of a file that isn't there. A file that's hidden from whoever asks is "not found".
+NO_SUCH = {"not found", "no such file", "no such document"}
+
+
 @app.exception_handler(AnyHTTPException)
 async def refused(request: Request, e: AnyHTTPException) -> Response:
-    """As ever, but that on an Apple TV "not found" is always the same, to the letter. Some routes write it another way for a file
-    that there is than for a number that's nobody's, and that alone would say that something is hidden."""
-    if e.status_code == 404 and accounts.on_tv() and str(e.detail).lower() == "not found":
+    """As ever, but that "not found" is always the same, to the letter. Some routes write it another way for a file that there
+    is than for a number that's nobody's, and that alone would say that something is hidden."""
+    if e.status_code == 404 and str(e.detail).lower() in NO_SUCH:
         e = HTTPException(404, "not found")
     return await http_exception_handler(request, e)
 

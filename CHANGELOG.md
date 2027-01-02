@@ -11,6 +11,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
   sensitive, or it left the folders their account is kept to.
 - An account that hides sensitive files no longer finds a marked song named or counted in Music, or a marked PDF
   among those waiting for a password.
+- Asking for a file by its number no longer tells whether one you may not see is there: a hidden file is answered
+  exactly like one that doesn't exist.
 
 ## 0.64.0 - 2027-01-02
 
