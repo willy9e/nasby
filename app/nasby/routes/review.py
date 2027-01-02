@@ -568,7 +568,7 @@ def undo_decisions(request: Request, body: dict = Body(...)):
             if len(ids) > BULK_UNDO_MAX or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
                 raise HTTPException(400, f"ids must be up to {BULK_UNDO_MAX} numbers")
             sc, sp = accounts.view_sql(c, "s.from_path", "s.to_path")
-            where, params = "s.id = ANY(%s) AND s.status <> 'pending'" + sc, [ids, *sp]
+            where, params = "s.id = ANY(%s) AND s.status <> 'pending'" + sc + sensitive.ids_sql(c, "s.item_id"), [ids, *sp]
         elif isinstance(flt, dict) and not ids:
             where, params = _history_where(c, request, str(flt.get("status") or ""), str(flt.get("q") or "")[:300])
         else:

@@ -262,7 +262,8 @@ def perform(conn, a: dict[str, Any], it: dict[str, Any]) -> str:
     if act.get("notify"):
         from . import notify
         if notify.enabled():
-            why = notify.tell(a["name"], f"{it['title'] or it['name']}" + (f": {note}" if note else "") + (f" ({'; '.join(said)})" if said else ""),
+            what = conn.execute(f"SELECT {sensitive.name_sql('coalesce(nullif(title, %s), name)')} AS n FROM items WHERE id = %s", ("", it["id"])).fetchone()
+            why = notify.tell(a["name"], f"{what['n'] if what else sensitive.A_MARKED_ONE}" + (f": {note}" if note else "") + (f" ({'; '.join(said)})" if said else ""),
                               f"#/search?open={it['id']}", "automation")
             said.append(f"the alert didn't go out yet ({why})" if why else "an alert")
     text = "; ".join(said) or "nothing left to do"
@@ -311,10 +312,10 @@ def coming_up(conn, days: int, past: int) -> list[dict[str, Any]]:
 
 def alerts(conn) -> list[tuple[str, str, str, str, str]]:
     out = []
-    for r in conn.execute(f"""SELECT r.id, r.text, r.before_days, i.id AS item, i.name, i.title, i.expires FROM reminders r JOIN items i ON i.id = r.item_id
+    for r in conn.execute(f"""SELECT r.id, r.text, r.before_days, i.id AS item, {sensitive.name_sql("coalesce(nullif(i.title, ''), i.name)", "i.")} AS what, i.expires FROM reminders r JOIN items i ON i.id = r.item_id
                               WHERE r.sent_at IS NULL AND NOT r.dismissed AND {DUE} <= current_date""").fetchall():
         conn.execute("UPDATE reminders SET sent_at = now() WHERE id = %s", (r["id"],))
-        what = r["title"] or r["name"]
+        what = r["what"]
         tail = f" It ends {r['expires']:%b %-d, %Y}." if r["before_days"] is not None and r["expires"] else ""
         out.append((r["text"] or f"Reminder: {what}", (what + "." if r["text"] else "You asked to be reminded about this.") + tail,
                     f"#/search?open={r['item']}", "due", "default"))
@@ -465,6 +466,7 @@ def test(body: dict = Body(...)):
         with db.connect() as c:
             _not_into_locked(c, target)
     w, p = _where(match)
+    w = f"({w}){sensitive.sql()}"
     with db.connect() as c:
         try:
             with c.transaction():

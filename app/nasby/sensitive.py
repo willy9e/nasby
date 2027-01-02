@@ -391,6 +391,11 @@ def places(conn) -> set[str]:
     return found
 
 
+def name_sql(expr: str, alias: str = "") -> str:
+    """What a message or a list calls a file: `expr`, but not which one it is when it's sensitive and this account hides those."""
+    return f"CASE WHEN coalesce({alias}sensitive, false) THEN '{A_MARKED_ONE}' ELSE {expr} END" if hiding() else expr
+
+
 def unnamed(text: str, marked: set[str]) -> str:
     """`text` without the names of what's in `marked` (places): each is replaced where it stands as a whole."""
     if not text or not marked:
@@ -445,10 +450,10 @@ def moves_sql(conn, listed: bool = False) -> str:
                                   OR EXISTS (SELECT 1 FROM gone_files g WHERE g.item_id = f.id AND g.sensitive AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = g.item_id)))"""
 
 
-def events_sql(conn, listed: bool = False) -> str:
+def events_sql(conn) -> str:
     """The same for the rows of "file_events" (What changed), which know a file by its place alone: not those of a place where a
     marked file is, or was before it was moved or went."""
-    if not _left_out(conn, listed):
+    if not made_to_hide(conn):
         return ""
     return """ AND path NOT IN (WITH marked AS (SELECT id, path FROM items WHERE sensitive
                                              UNION ALL SELECT item_id, item->>'path' FROM trash_kept WHERE (item->>'sensitive')::boolean

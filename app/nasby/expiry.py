@@ -141,6 +141,13 @@ def upcoming(conn, days=120, past=60):
     from . import automations
     out += automations.coming_up(conn, days, past)
     out = [x for x in out if x["expires"] and (x["expires"] - today).days >= -past]
+    from . import sensitive
+    if sensitive.hiding():          # coming up all the same, and told of, without saying which photo it is
+        marked = {r["id"] for r in conn.execute("SELECT id FROM items WHERE sensitive AND id = ANY(%s)",
+                                                ([x["id"] for x in out if x.get("source") == "document"],))}
+        for x in out:
+            if x.get("source") == "document" and x["id"] in marked:
+                x.update(title=sensitive.A_MARKED_ONE, name=sensitive.A_MARKED_ONE, path=sensitive.A_MARKED_ONE)
     from . import prefs
     leads = prefs.owner_prefs(conn)["due.leads"]          # the owner's own warning times (Coming up's options)
     for x in out:

@@ -23,7 +23,7 @@
       "icon": "shield",
       "summary": "What someone would need if something happened to you: who to call, where things are, and the key documents.",
       "description": "Write down who to call, where things are kept, which accounts exist and where their sign-ins are kept (never the passwords themselves), insurance and wishes, and link the key documents: the will, policies, deeds, titles. It pulls in your family's records from Family & pets and what you own from Household, if you have them. Print it, or save it into an \u201cEmergency binder\u201d folder with copies of the documents, ready to share with someone you trust through a share link.",
-      "sha256": "c108fff54a5cea07335339cb2dd3789c7ccfdb8cacd11c1558eab8c046046616"
+      "sha256": "2bbbf7e5e7ae48e6fb9ddc567b1c7426bcca20fdc56e09e6ddd1ab26bbc129f0"
     },
     {
       "id": "business",
@@ -47,7 +47,7 @@
       "icon": "people",
       "summary": "Vaccines, school papers, IDs and medical documents for each person, and each pet's vet records, with a one-page summary.",
       "description": "A page for each person in the family with their documents sorted into IDs, medical, vaccines, school and insurance, and one for each pet with vaccines, vet visits, medicines, microchip and insurance. Nasby suggests documents that mention them. IDs and passports that end, and vaccines due again, show in Coming up, and each has a printable one-page summary for a new doctor, a school, a trip or a pet sitter.",
-      "sha256": "b03c7fbd1f62874f4dd54fcf014b0d049f691c6c2e27318cb79caad8197e894b"
+      "sha256": "23a02b6ac9e1a7d259a0c726b8a90d766da5a7dfb506bef53ca4cd0445f8c291"
     },
     {
       "id": "household",

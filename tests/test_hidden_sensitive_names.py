@@ -193,3 +193,66 @@ def test_set_up_is_only_for_the_owner():
     view = settings[settings.index("export async function viewSettings("):]
     assert view.index("if (!isOwner()) {") < view.index('api<SettingsState>("/api/settings")') < view.index("loadMove()")
     assert "setup_done === false && router.isOwner()" in page("main.ts")
+
+
+def _hidden_owner(cl):
+    """The owner marks a photo that has a date, and hides such photos themself."""
+    i = _file("Albumx/Ochrewhale.jpg", b"a picture")
+    _run("UPDATE items SET expires = current_date + 3 WHERE id = %s", i)
+    assert cl.post("/api/fs/rename", json={"path": "Albumx", "name": "Albumy"}).status_code == 200
+    _mark(cl, i)
+    assert cl.put("/api/prefs", json={"photos.sensitive": "hide"}).status_code == 200
+    return i
+
+
+def test_what_changed_doesnt_name_it_where_it_was_before_its_folder_was_renamed(cl):
+    _run("INSERT INTO file_events (kind, path, size) VALUES ('added', 'Albumx/Ochrewhale.jpg', 1)")
+    _hidden_owner(cl)
+    assert _named(cl, "/api/changes") == []
+
+
+def test_trying_a_rule_or_an_automation_doesnt_find_it(cl):
+    _hidden_owner(cl)
+    match = {"field": "name", "match_type": "contains", "pattern": "ochre"}
+    for address, body in (("/api/rules/test", {"name": "n", "target_folder": "House", **match}), ("/api/automations/test", {"match": match})):
+        r = cl.post(address, json=body)
+        assert r.status_code == 200 and r.json() == {"matched": 0, "sample": []}, (address, r.text)
+
+
+def test_messages_about_dates_dont_name_it(cl):
+    """The daily summary, the alerts, the calendar feed and what Home Assistant reads."""
+    from nasby import config, connections, db, expiry, notify
+    i = _hidden_owner(cl)
+    assert cl.post(f"/api/items/{i}/reminders", json={"on_date": "2000-01-01"}).status_code == 200
+    config.NOTIFY_EVENTS, before = ["due"], config.NOTIFY_EVENTS
+    try:
+        with db.connect() as c:
+            from nasby import automations
+            said = [str(notify.digest(c)), str(automations.alerts(c)), str(connections.summary(c)), str(expiry.upcoming(c))]
+    finally:
+        config.NOTIFY_EVENTS = before
+    assert not [s for s in said if "ochrewhale" in s.lower()] and "a sensitive photo or video" in said[0]
+    assert _named(cl, "/api/weekly/preview") == []
+    _run("INSERT INTO settings (key, value) VALUES ('calendar_token', to_jsonb('tok'::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+    assert _named(cl, "/calendar/tok.ics") == []
+
+
+def test_a_locked_account_cant_undo_a_review_decision_about_one(cl):
+    i = _file("Photos/Ochrewhale.jpg", b"a picture", sensitive=True, sensitive_by="you")
+    old = _run("""INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence, status, decided_at)
+                  SELECT id, path, 'Bills/Ochrewhale.jpg', 'x', 0.9, 'rejected', now() FROM items WHERE id = %s RETURNING id""", i)[0]["id"]
+    kim = _kept_from(cl)
+    r = kim.post("/api/suggestions/undo", json={"ids": [old]})
+    assert "ochrewhale" not in r.text.lower() and _run("SELECT status FROM suggestions WHERE id = %s", old)[0]["status"] == "rejected"
+
+
+def test_the_family_records_and_the_binder_dont_name_its_scan(cl):
+    cl = client(addons=("family", "binder"))
+    i = _file("Photos/Ochrewhale.jpg", b"a picture")
+    pid = cl.post("/api/family", json={"name": "Robin"}).json()["id"]
+    assert cl.post(f"/api/family/{pid}/records", json={"kind": "id", "title": "Passport", "item_id": i}).status_code == 200
+    assert cl.post("/api/binder", json={"section": "places", "title": "Passports", "item_id": i}).status_code == 200
+    assert _named(cl, f"/api/family/{pid}") and _named(cl, "/api/binder")
+    _mark(cl, i)
+    assert cl.put("/api/prefs", json={"photos.sensitive": "hide"}).status_code == 200
+    assert _named(cl, f"/api/family/{pid}") == [] and _named(cl, "/api/binder") == []

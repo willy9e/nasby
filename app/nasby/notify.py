@@ -19,7 +19,7 @@ from typing import Any
 
 import requests
 
-from . import analytics, config, db
+from . import analytics, config, db, sensitive
 
 log = logging.getLogger("nasby.notify")
 
@@ -457,7 +457,7 @@ def watch_alerts(conn):
                 new = conn.execute(f"""WITH told AS (INSERT INTO watch_told (search_id, item_id)
                                                      SELECT %s, id FROM items WHERE id > %s AND added_at > now() - make_interval(days => %s) {where}
                                                      ON CONFLICT DO NOTHING RETURNING item_id)
-                                       SELECT coalesce(nullif(title, ''), name) AS name, count(*) OVER () AS n
+                                       SELECT {sensitive.name_sql("coalesce(nullif(title, ''), name)")} AS name, count(*) OVER () AS n
                                        FROM items JOIN told ON item_id = id ORDER BY id DESC LIMIT 3""", (s["id"], last, WATCH_DAYS, *params)).fetchall()
         except Exception as e:
             log.info("watched search %s failed: %s", s["id"], e)
@@ -476,7 +476,7 @@ def digest(conn):
     lines = []
     if "due" in ev:
         rows = conn.execute(
-            "SELECT coalesce(title, name) AS t, expires FROM items WHERE expires BETWEEN current_date AND current_date + %s "
+            f"SELECT {sensitive.name_sql('coalesce(title, name)')} AS t, expires FROM items WHERE expires BETWEEN current_date AND current_date + %s "
             "ORDER BY expires LIMIT 6", (config.NOTIFY_DUE_DAYS,)).fetchall()
         n = conn.execute("SELECT count(*) AS n FROM items WHERE expires BETWEEN current_date AND current_date + %s",
                          (config.NOTIFY_DUE_DAYS,)).fetchone()["n"]
@@ -623,7 +623,7 @@ def _size(n):
 def weekly_text(conn):
     """The week in Nasby, as plain text: new files, what got filed, what's waiting, coming up,
     backups and drives."""
-    from . import backups, expiry, offsite, offsite_files, sensitive
+    from . import backups, expiry, offsite, offsite_files
     L = []
     new = conn.execute("SELECT count(*) AS n, coalesce(sum(size), 0) AS b FROM items WHERE added_at > now() - interval '7 days'").fetchone()
     tops = conn.execute("""SELECT split_part(path, '/', 1) AS f, count(*) AS n FROM items WHERE added_at > now() - interval '7 days'
@@ -636,8 +636,7 @@ def weekly_text(conn):
     soon = [x for x in expiry.upcoming(conn, days=14, past=0)]
     if soon:
         L += ["", "Coming up in the next two weeks:"]
-        marked = sensitive.places(conn)             # coming up all the same, without the name for whoever hides such photos
-        L += [f"  {x['expires']:%a %b %-d}  {x['label']}: {sensitive.A_MARKED_ONE if x.get('path') in marked else x['title'] or x['name']}" + (f" (${float(x['amount']):,.2f})" if x.get("amount") else "") for x in soon[:10]]
+        L += [f"  {x['expires']:%a %b %-d}  {x['label']}: {x['title'] or x['name']}" + (f" (${float(x['amount']):,.2f})" if x.get("amount") else "") for x in soon[:10]]
         if len(soon) > 10:
             L.append(f"  …and {len(soon) - 10} more")
     L.append("")
