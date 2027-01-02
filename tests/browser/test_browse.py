@@ -374,12 +374,27 @@ def _by_name(path):
     return f"/api/browse?path={quote(path, safe='')}&sort=name"
 
 
+# Leaves for another folder and, 0.15 s later, ticks the first file of the one that's still seen. All of it in the page: from 0.3 s on the folder
+# before is hidden (pageload.ts), and three clicks sent from here, one after another, took longer than that in Firefox and WebKit on CI
+TICK = """async ([hash, row]) => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const press = async find => {
+    const el = find();
+    if (!el || getComputedStyle(el).visibility !== "visible") throw new Error(`not there to be pressed: ${find}`);
+    el.click();
+    await wait(0);
+  };
+  location.hash = hash;
+  await wait(150);
+  await press(() => document.querySelector("#view .pdots"));
+  await press(() => [...document.querySelectorAll(".popmenu [role=menuitem]")].find(x => x.textContent.trim() === "Select"));
+  await press(() => document.querySelector(`${row} .ck`));
+}"""
+
+
 def _tick_while_on_its_way(page, path):
     """The folder that's seen can still be ticked"""
-    page.evaluate("h => { location.hash = h; }", "#/browse/" + path)
-    page.wait_for_timeout(150)
-    _menu(page).filter(has_text="Select").click()
-    page.locator(f"{ROW} .ck").first.click()
+    page.evaluate(TICK, ["#/browse/" + path, ROW])
     assert page.locator(".bulkbar [role=status]").inner_text() == "1 selected"
 
 

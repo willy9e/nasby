@@ -219,7 +219,7 @@ def finish(request: Request, response: Response, body: dict = Body(...)):
         with c.transaction():
             _save(c, "password_hash", auth.hash_password(pw))
             db.set_state(c, "reset_code", "")                 # used
-            was = auth.end_all_sessions(c)
+            was = auth.end_all_sessions(c, request)
             ip, ag = activity.client(request)
             token = auth.new_session(c, ip, ag)
         _reload(c)                               # not before the database has it: it may yet refuse

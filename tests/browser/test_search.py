@@ -112,6 +112,18 @@ def test_the_boxes_of_the_filters_are_searched_by(sign_in):
     assert page.locator("#folderlist option").count() > 0
 
 
+def test_enter_in_the_folder_box_searches_where_the_browser_reports_no_change(sign_in):
+    """WebKit keeps that Enter for the box's list of folders and reports no change. Here every browser is made to behave so."""
+    tab = sign_in("owner")
+    page, asked = tab.page, _made(tab)
+    tab.go("search?q=keep")
+    page.evaluate("() => addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); }, true)")
+    page.get_by_label("Folder").fill(" Documents ")
+    page.get_by_label("Folder").press("Enter")
+    _wait(tab, q="keep", folder="Documents")
+    assert asked[-1]["folder"] == "Documents"
+
+
 def test_back_goes_back_once_with_something_typed_in_a_box_of_the_filters(sign_in):
     """A browser reports what's typed in a box as the box is taken off the page: that must not lead back to the search that was just left."""
     tab = sign_in("owner")

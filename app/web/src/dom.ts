@@ -86,6 +86,7 @@ export async function api<T>(path: string, opts: ApiOpts = {}): Promise<T> {
   const r = await fetch(path, { method: opts.method ?? "GET", headers: { "Content-Type": "application/json", ...opts.headers }, ...(body === undefined ? {} : { body }) }).catch(noAnswer);
   if (r.status === 401) { await toSignIn(r); throw new Error("Please sign in"); }
   if (!r.ok) { let m = wordless(r); try { m = refusal(((await r.json()) as { detail?: unknown }).detail, m); } catch { /* not JSON */ } throw new (r.status === 403 ? Refused : Error)(m); }
+  if (r.status === 204) return undefined as T;
   return (await r.json()) as T;
 }
 

@@ -4,8 +4,8 @@
   import type { Snippet } from "svelte";
   import { PAGE_SECTION } from "../prefs";
   import Dots from "./Dots.svelte";
-  import type { Row } from "./Menu.svelte";
-  let { title, note, route, rows = [], wide = false, rightStyle, children }: { title: string; note?: string; route: string; rows?: Row[]; wide?: boolean; rightStyle?: string; children?: Snippet } = $props();
+  import type { MenuRow } from "../types";
+  let { title, note, route, rows = [], wide = false, rightStyle, children }: { title: string; note?: string; route: string; rows?: MenuRow[]; wide?: boolean; rightStyle?: string; children?: Snippet } = $props();
   const dots = $derived(rows.length > 0 || route in PAGE_SECTION);
 </script>
 

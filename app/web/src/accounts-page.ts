@@ -5,6 +5,7 @@ import type { PasskeyState, ResetSetup, SecurityState } from "./state";
 import type { Actions } from "./types";
 import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
+import { devicesHTML, loadDevices } from "./devices";
 import { $, $$, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, localDay, need, toast } from "./dom";
 import { wireDrag } from "./menu-settings";
 import { signedInAnew } from "./push";
@@ -81,11 +82,12 @@ export async function viewMe() {
   // With what the other service came back with, which that page says
   if (runsIt() && location.hash.includes("?signin=")) { location.replace(`#/settings/accounts${location.hash.slice(location.hash.indexOf("?"))}`); return; }
   if (runsIt()) { location.replace("#/settings/accounts"); return; }
-  const here = onPage("me"); await loadMine();
+  const here = onPage("me"); await Promise.all([loadMine(), loadDevices()]);
   if (!here()) return;
   S.prefTarget = null;
   const part = (p: string, inner: string) => `<section class="card" style="padding:18px;margin-bottom:16px"><h3 class="wsech">${STEP_LABEL[p]}</h3><p class="muted small wsecsub">${SET_SUB[p]}</p>${inner}</section>`;
   view().innerHTML = `<div style="max-width:640px"><h2>Your account</h2>${youHTML()}${mayHTML(need(mine).me)}
+    ${part("devices", devicesHTML())}
     ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<div class="row"><button data-act="signOut">Sign out</button><span class="small muted right">${PRIVACY}</span></div></div>`;
   wireDrag();
   signinArrived();
@@ -197,7 +199,8 @@ export function personHTML(): string {
   if (!d) return `<div id="person">${back}<div class="empty">That account isn't there any more.</div></div>`;
   const who = u ? shown(u) : d.display.trim() || "they", shut = u?.level === "admin" && !isOwner();
   const head = u ? `<div class="row" style="margin:10px 0 18px">${face(who, true)}<div class="grow"><h2 style="margin:0">${esc(who)}${stateChip(u)}</h2><div class="small muted">Signs in as ${esc(u.name)} · ${u.last_login ? `last on ${fmtDateTime(u.last_login)}` : "hasn't signed in yet"}</div></div>${shut ? "" : `<button class="sm" data-act="acName">Edit</button>`}</div>`
-    : `<h2 style="margin:10px 0 0">Add someone</h2><p class="muted small">They sign in on the same page as you, with their own name and password.</p>`;
+    : `<h2 style="margin:10px 0 0">Add someone</h2><p class="muted small">They sign in on the same page as you, with their own name and password.</p>
+      <p class="row wrap"><button type="button" class="sm" data-act="acTv">For a TV</button><span class="small muted">A Viewer who sees only the folders you choose.</span></p>`;
   if (shut) return `<div id="person">${back}${head}<div class="note">${esc(who)} is an Admin. Only the owner can change an Admin's account.</div></div>`;
   const admin = d.level === "admin", levels = LEVELS.filter(([l]) => l !== "admin" || isOwner());
   return `<div id="person">${back}${head}
@@ -256,6 +259,11 @@ export function wirePerson() {
 const change = async (body: Record<string, unknown>, said: string) => { const u = need(person); await api(`/api/accounts/${u.id}`, { method: "PUT", body }); toast(said, 3500); await again(); };
 const again = async () => { await loadPerson(String(need(person).id)); redraw(); };
 
+/** Asks for one more folder that the person being filled in may open */
+const chooseFolder = () => guard(async () => { const d = need(draft), f = await pickFolder("Which folder may they open?"); if (f === null || d !== draft) return;
+  if (!f) { toast("Pick a folder. For all of them, choose Everything."); return; }
+  if (!d.folders.includes(f)) d.folders.push(f); redraw(); });
+
 // What this page's buttons and links do (see events.ts)
 export const actions = {
   meMenu: () => meMenu(),
@@ -267,10 +275,10 @@ export const actions = {
       : `<p class="small muted">You sign in as <b>${esc(me.login)}</b>. Whoever runs Nasby can change that.</p>`}`, "Save", async f => {
       await api("/api/me", { method: "PUT", body: me.owner ? { name: val(f, "name"), login: val(f, "login"), email: val(f, "email") } : { name: val(f, "name") } }); toast("Saved"); await mineAgain(); });
   },
-  mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too." : "Your other browsers are signed out."}</p>`, "Change password", async f => {
+  mePw: () => { ask("Change your password", `<div class="field"><label>Current password</label><input name="p0" type="password" autocomplete="current-password"></div>${newPw}<p class="small muted">${need(mine).me.owner ? "Every other browser is signed out, other people's too, and all accounts come off Apple TVs." : "Your other browsers are signed out, and your account comes off Apple TVs."}</p>`, "Change password", async f => {
     const pw = twice(f), owner = need(mine).me.owner;
     const { disconnected } = await api<PasswordChanged>(owner ? "/api/settings/password" : "/api/me/password", { method: "POST", body: { current_password: val(f, "p0"), password: pw, confirm: pw } });
-    const said = owner ? "Password changed. Every other browser is signed out." : "Password changed. Your other browsers are signed out.";
+    const said = owner ? "Password changed. Every other browser is signed out, and Apple TVs are emptied." : "Password changed. Your other browsers are signed out, and you're off Apple TVs.";
     toast(disconnected ? `${said} ${disconnected} is disconnected; connect it again if you want to.` : said, disconnected ? 7000 : 4000); void signedInAnew();
     await (disconnected ? signinAgain() : mineAgain()); }); },
   me2fa: () => guard(async () => {
@@ -292,15 +300,15 @@ export const actions = {
     toast(`Signing in with ${name} is off. The button is gone, and who came in with it is signed out.`, 5000); await signinAgain(); }),
   svcRetry: () => guard(signinAgain),
   meKeys: () => { ask("Passkeys", passkeysHTML(), "", async () => {}); },
-  meSignins: () => { const l = need(mine).signins; ask("Where you're signed in", signinsHTML(l, "meEnd") + (l.length > 1 ? `<button type="button" class="sm" data-act="meEnd" data-id="others" style="margin-top:12px">Sign out everywhere else</button>` : ""), "", async () => {}); },
+  meSignins: () => { const l = need(mine).signins; ask("Where you're signed in", signinsHTML(l, "meEnd") + (l.length > 1 ? `<button type="button" class="sm" data-act="meEnd" data-id="others" style="margin-top:12px">Sign out everywhere else</button><p class="small muted">This also takes your account off Apple TVs.</p>` : ""), "", async () => {}); },
   meEnd: el => guard(async () => { const r = await api<{ ended: number }>(`/api/me/sessions/${el.dataset.id}/end`, { method: "POST" }); toast(`Signed out ${r.ended}`); el.closest(".modal-bg")?.remove(); await mineAgain(); }),
   acLevel: el => { const d = need(draft); d.level = el.dataset.l as Level; d.rights = [...STARTS[d.level]]; if (d.level === "admin") { d.all = true; d.folders = []; } redraw(); },
+  acTv: () => { const d = need(draft); d.level = "viewer"; d.rights = [...STARTS.viewer]; d.all = false; redraw();
+    chooseFolder(); },
   acAll: () => { need(draft).all = true; redraw(); },
   acSome: () => { need(draft).all = false; redraw(); },
   acDrop: el => { need(draft).folders.splice(Number(el.dataset.i), 1); redraw(); },
-  acPick: () => guard(async () => { const d = need(draft), f = await pickFolder("Which folder may they open?"); if (f === null || d !== draft) return;
-    if (!f) { toast("Pick a folder. For all of them, choose Everything."); return; }
-    if (!d.folders.includes(f)) d.folders.push(f); redraw(); }),
+  acPick: () => chooseFolder(),
   acSave: el => guard(async () => {
     const d = need(draft), say = (m: string) => { $("#acErr").textContent = m; };
     say("");
@@ -323,12 +331,12 @@ export const actions = {
   acName: () => { const u = need(person); ask(`${esc(shown(u))}'s names`, `<div class="field"><label>Name shown</label><input name="display" maxlength="60" autocomplete="off" value="${esc(shown(u))}"></div>
     <div class="field"><label>Name they sign in with</label><input name="name" maxlength="40" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(u.name)}"><div class="small muted" style="margin-top:4px">Their private folder gets this name too.</div></div>`, "Save", async f => {
     const name = val(f, "name").trim(), display = val(f, "display").trim(); await change({ name, display: display === name ? "" : display }, "Saved"); }); },
-  acPw: () => { const u = need(person); ask(`A new password for ${esc(shown(u))}`, `${newPw}<p class="small muted">They're signed out everywhere, and sign in with the new one.</p>`, "Set password", async f => { await change({ password: twice(f) }, "Password set"); }); },
-  acOut: () => guard(async () => { const u = need(person); if (!confirm(`Sign ${shown(u)} out everywhere? They can sign in again.`)) return; await api(`/api/accounts/${u.id}/signout`, { method: "POST" }); toast("Signed out"); await again(); }),
+  acPw: () => { const u = need(person); ask(`A new password for ${esc(shown(u))}`, `${newPw}<p class="small muted">They're signed out everywhere, Apple TVs too, and sign in with the new one.</p>`, "Set password", async f => { await change({ password: twice(f) }, "Password set"); }); },
+  acOut: () => guard(async () => { const u = need(person); if (!confirm(`Sign ${shown(u)} out everywhere? That takes them off Apple TVs too. They can sign in again.`)) return; await api(`/api/accounts/${u.id}/signout`, { method: "POST" }); toast("Signed out"); await again(); }),
   // Asked also where only deleting is: nobody but they can turn it on again
   ac2fa: () => guard(async () => { if (!askAnyway("Turn off their two-step sign-in? Do this when they lost their phone and their recovery codes. They then sign in with just the password.")) return; await change({ twofa: false }, "Two-step sign-in is off for them"); }),
-  acOff: () => guard(async () => { const u = need(person); if (!u.disabled && !confirm(`Turn off ${shown(u)}'s account? They're signed out, and links they made stop working until you turn it on again. Nothing is deleted.`)) return;
+  acOff: () => guard(async () => { const u = need(person); if (!u.disabled && !confirm(`Turn off ${shown(u)}'s account? They're signed out and taken off Apple TVs, and links they made stop working until you turn it on again. Nothing is deleted.`)) return;
     await change({ disabled: !u.disabled }, u.disabled ? "Turned on" : "Turned off"); }),
-  acDelete: () => guard(async () => { const u = need(person); if (!confirm(`Delete ${shown(u)}'s account? They're signed out everywhere, and the links they made stop working. Their files stay on the NAS.`)) return;
+  acDelete: () => guard(async () => { const u = need(person); if (!confirm(`Delete ${shown(u)}'s account? They're signed out everywhere, Apple TVs too, and the links they made stop working. Their files stay on the NAS.`)) return;
     const here = sameAddress(); await api(`/api/accounts/${u.id}`, { method: "DELETE" }); toast("Account deleted"); if (here()) go("settings", {}, "accounts"); }),
 } satisfies Actions;

@@ -221,11 +221,12 @@ def build() -> str:
         part("files that couldn't be read, by reason", failures)
 
         def database() -> list[str]:
-            size = c.execute("SELECT pg_size_pretty(pg_database_size(current_database())) AS s").fetchone()["s"]
+            size = c.execute("SELECT pg_size_pretty(%s::bigint) AS s", (compact.size(c),)).fetchone()["s"]
             room = compact.look(c)
             lines = [f"size: {size}", f"empty room that compacting would give back: about {room['free'] / 1e6:,.0f} MB ({', '.join(str(x['name']) + ' ' + format(x['free'] / 1e6, ',.0f') for x in room['tables'])}); last compacted: {room['last'] or 'never'}", f"connections: {c.execute('SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database()').fetchone()['n']}"]
             for r in c.execute("""SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS size, n_live_tup, n_dead_tup, last_autovacuum
-                                  FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 8"""):
+                                  FROM pg_stat_user_tables WHERE relname <> ALL(%s)
+                                  ORDER BY pg_total_relation_size(relid) DESC LIMIT 8""", (list(compact.TV_TABLES),)):
                 lines.append(f"{r['relname']}: {r['size']}, {r['n_live_tup']:,} rows, {r['n_dead_tup']:,} to tidy, tidied {r['last_autovacuum'].isoformat(timespec='minutes') if r['last_autovacuum'] else 'never'}")
             return lines
         part("database", database)

@@ -179,7 +179,8 @@ SQL
 # phones' keys and assistants' keys (by access_ended_at, as after a new password) go with that. A phone's key
 # that's been removed leaves no trace, so none of them stays. Nor does the service one can also sign in with (Google,
 # say), who is connected to it, and its secret: it may have been turned off since. Everybody gets in with their
-# password, and the owner can set it up again.
+# password, and the owner can set it up again. Apple TVs, and who's on them, may have been removed since: none
+# stays, and each is approved again.
 # Share and upload links that are off in the database that's there now are turned off in $1 as well. Their
 # names are kept in it too: the next backup put back may have one that this one has never heard of. When what's
 # there now can't be read (which can be why somebody restores), every link is turned off.
@@ -207,7 +208,8 @@ SQL
 DO $end$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['push_devices', 'sessions', 'device_keys', 'signin_links'] LOOP
+  FOREACH t IN ARRAY ARRAY['push_devices', 'sessions', 'device_keys', 'signin_links',
+                           'tv_sessions', 'tv_codes', 'tv_accounts', 'tvs'] LOOP
     IF to_regclass(t) IS NOT NULL THEN EXECUTE format('DELETE FROM %I', t); END IF;
   END LOOP;
   IF to_regclass('settings') IS NOT NULL THEN DELETE FROM settings WHERE key IN ('signin_service', 'signin_draft'); END IF;
