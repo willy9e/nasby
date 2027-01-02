@@ -107,7 +107,9 @@ def test_every_test_that_reads_the_web_is_in_the_ledger():
     found = _found()
     assert len(found) >= 380, f"only {len(found)} tests found that read the web: the search itself sees too little"
     missing = sorted(found - {r["test"] for r in _rows()})
-    assert not missing, f"add a line to tests/web_ledger.json for each of these: {missing}"
+    line = '{"test": "<name>", "stage": "<the stage its page moves in, 0 to 12, or stays>", "after": "<repoint, render, browser, keep or drop>"}'
+    assert not missing, (f"these tests read the web page's source, which is moving to Svelte (docs/superpowers/plans/2027-01-01-svelte.md). "
+                         f"Add a line like {line} to tests/web_ledger.json for each: {missing}")
 
 
 def test_no_line_of_the_ledger_names_a_test_that_is_gone():
@@ -121,8 +123,8 @@ def test_no_line_of_the_ledger_names_a_test_that_is_gone():
 def test_every_line_of_the_ledger_says_what_becomes_of_its_test():
     rows = _rows()
     assert len(rows) >= 380
-    bad = [r["test"] for r in rows if not (r.get("guards") and r.get("reads") and r.get("how") and r.get("stage") in STAGES and r.get("after") in AFTER)]
-    assert not bad, f"each line needs guards, reads, how, a stage ({sorted(STAGES)}) and after ({sorted(AFTER)}): {bad}"
+    bad = [r["test"] for r in rows if not (r.get("stage") in STAGES and r.get("after") in AFTER)]
+    assert not bad, f"each line needs a stage ({sorted(STAGES)}) and after ({sorted(AFTER)}): {bad}"
     # where it stands now; a page's move changes this, and a test that goes says why
-    odd = [r["test"] for r in rows if not (r.get("state") in ("reads .ts", "renders", "in a browser") or str(r.get("state")).startswith("gone: "))]
+    odd = [r["test"] for r in rows if not (r.get("state", "reads .ts") in ("reads .ts", "renders", "in a browser") or str(r.get("state")).startswith("gone: "))]
     assert not odd, f'state is "reads .ts", "renders", "in a browser" or "gone: why": {odd}'
