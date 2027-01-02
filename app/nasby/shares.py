@@ -137,6 +137,7 @@ main{max-width:980px;margin:0 auto;padding:28px 20px 60px}header{display:flex;al
 h1{font-size:22px;margin:0 0 4px;word-break:break-word}.sub{color:#6b6b6f;font-size:13px;margin-bottom:18px}
 .card{background:#fff;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 24px rgba(0,0,0,.05);overflow:hidden}
 .media{display:flex;justify-content:center;background:#111}.media img,.media video{max-width:100%;max-height:78vh;display:block}
+.media video{width:100%;aspect-ratio:16/9;background:#000}.bar .why{flex:0 0 100%}
 .media iframe{width:100%;height:78vh;border:0;background:#fff}.bar{display:flex;gap:10px;padding:14px 16px;align-items:center;flex-wrap:wrap}
 .turn a:last-child{margin-left:auto}@media(max-width:760px){.turn .grow{order:-1;flex:0 0 100%}.turn a.btn{padding:11px 16px}}
 a.btn{display:inline-block;padding:8px 16px;border-radius:9px;background:#4b4bc8;color:#fff;text-decoration:none;font-weight:500}
@@ -146,6 +147,8 @@ li:first-child a{border-top:0}li a:hover{background:#fafafa}.tn{width:44px;heigh
 .grow{flex:1;min-width:0}.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crumbs a{color:#4b4bc8;text-decoration:none}
 @media (prefers-color-scheme:dark){body{background:#151517;color:#ececf0}.card{background:#1e1e21;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 li a{border-color:#2a2a2e}li a:hover{background:#232326}a.btn.ghost{background:#1e1e21;color:#ececf0;box-shadow:0 0 0 1px rgba(255,255,255,.15)}.tn{background:#2a2a2e}}"""
+# What browsers play as it is (as player.ts has it). The page runs no scripts, so it can't ask the browser: for the rest it says so.
+PLAYS = {".mp4", ".m4v", ".mov", ".webm"}
 GONE = "<h1>This link has ended</h1><p class='muted'>It expired or was turned off. Ask whoever sent it for a new one.</p>"
 
 
@@ -197,7 +200,10 @@ def _media(t, row, share):
     if k == "image":
         return f'<div class="media"><img src="/s/{t}/t/{row["id"]}?size=large" alt=""></div>'
     if k == "video":
-        return f'<div class="media"><video src="{src}" controls playsinline preload="metadata"></video></div>'
+        # Until a browser has read the movie, and for good when it can't, a <video> is 300 by 150 and its buttons pile up:
+        # the room comes from the stylesheet, and the picture from the movie's own
+        poster = f' poster="/s/{t}/t/{row["id"]}?size=large"' if thumbs.can_thumb(row) else ""
+        return f'<div class="media"><video src="{src}" controls playsinline preload="metadata"{poster}></video></div>'
     if k == "audio":
         return f'<div class="bar"><audio src="{src}" controls preload="metadata" style="width:100%"></audio></div>'
     if k == "pdf":
@@ -225,8 +231,12 @@ def view(token: str, request: Request, p: str = Query("", max_length=4000), i: i
             back = f'<a class="btn ghost" href="/s/{t}?p={quote(posixpath.dirname(row["path"])[len(s["path"]) + 1:])}">‹ Back</a>' if s["is_dir"] else ""
             dl = f'<a class="btn" href="/s/{t}/f/{row["id"]}?download=1">Download</a>' if s["download"] else ""
             note = f'<div class="sub">{html.escape(s["note"])}</div>' if s["note"] else ""
+            why = ""
+            if row["kind"] == "video" and (row["ext"] or "").lower() not in PLAYS:
+                kind = html.escape(row["ext"] or "such")
+                why = f'<span class="muted why">Not every browser plays {kind} movies{". Download it to watch." if s["download"] else ", so it may not play here."}</span>'
             body = f"""<h1>{html.escape(row['name'])}</h1>{note}<div class="sub">{_size(row['size'] or 0)}</div>
-              <div class="card">{_media(t, row, s)}<div class="bar">{back}{dl}<span class="muted">{_ends(s)}</span></div></div>"""
+              <div class="card">{_media(t, row, s)}<div class="bar">{back}{dl}<span class="muted">{_ends(s)}</span>{why}</div></div>"""
             return _page(row["name"], body)
         folder = _sub(s, p)
         pre = folder + "/"
