@@ -166,8 +166,9 @@ that version or later.
 
 Today such an account is refused the photo timeline, the map and all of Music, because those work on files
 from everywhere (`rights.py`, `accounts.py`). Movies and shows, albums, people and places work for it.
-**Open, the owner's to decide:** whether "Streaming" starts with those, or whether Photos and Music are first
-opened to folder-kept accounts, filtered to their folders.
+**Decided by the owner, 2 January 2027:** "Streaming" starts with those. Opening the photo timeline and Music
+to folder-kept accounts, filtered to their folders, is a later piece of its own. On the TV such an account
+sees Movies, and under Photos its albums, people and places; Music and the timeline aren't offered to it.
 
 ## Calls made while writing (not the owner's words)
 
