@@ -68,6 +68,9 @@ let coming: number | null = null;       // the file whose details are on their w
 let drawer: ReturnType<typeof draw> | null = null;
 const draw = (it: Item, typed: string) => mount(Drawer, { target: $("#pv"), props: { it, typed } });
 const empty = () => { if (drawer) void unmount(drawer); drawer = null; };
+// A box that's being typed in is left before its details go, so that it's saved. Chrome does that itself as the box is taken away; Firefox
+// and Safari don't, and what was typed was lost
+const leaveBox = () => { const at = document.activeElement; if (at instanceof HTMLElement && at.matches("#pv :is(input, textarea, select)")) at.blur(); };
 
 let video: InPlace | null = null;
 /** A video in the details: as it is, or converted by the NAS where this browser can't play it (player.ts) */
@@ -80,6 +83,7 @@ export async function openPreview(id: number) {
   const n = ++asked, it = await api<Item>("/api/items/" + id).finally(() => { if (n === asked) coming = null; });
   if (n !== asked) return;         // another file was opened since, or another page: this one's details would lie over it
   const typed = stillOpen(id) ? $maybe<HTMLInputElement>("#pvtag")?.value : "";        // the same file's details, drawn again: a tag that's being typed stays
+  leaveBox();
   S.current = it;
   stopVideo(); archiveClosed(id); empty();
   const pv = $("#pv");
@@ -115,6 +119,7 @@ function markOpen(id: number | null) {
 
 /** They slide away, and are emptied once they're out of sight */
 export function closePreview() {
+  leaveBox();
   asked++; coming = null; stopVideo(); archiveClosed(); markOpen(null);
   const pv = $("#pv"); pv.classList.remove("open"); pv.setAttribute("aria-hidden", "true");
   setTimeout(() => { if (!pv.classList.contains("open")) empty(); }, 250);

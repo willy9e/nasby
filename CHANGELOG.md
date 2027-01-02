@@ -11,6 +11,12 @@ to setup or data, MINOR for new features, PATCH for fixes.
 - In the iPhone, iPad and Mac apps a file over 64 MB uploads in pieces when the NAS has 0.66.0 or later, so a tunnel that takes only 100 MB a request lets it through, and a file sent again goes on where it stopped. Sharing to Nasby from another app still sends a file whole.
 - In the apps an upload shows how far it is, its speed and the time left, and can be stopped. On the Mac it's a card on Browse and a line in the sidebar's status card elsewhere, as on the web.
 
+### Fixed
+
+- In Firefox and Safari, what was typed in a box of a file's details is no longer lost when the details close, or another file's take their place, before you've left the box.
+- On Home, after “Skip all” or “carry on”, the bars for the space used by each kind of file stay until the new figures come, instead of blinking out.
+- A photo you mark as sensitive in its details is covered on Home at once.
+
 ## 0.66.1 - 2027-01-02
 
 ### Fixed
@@ -21,10 +27,6 @@ to setup or data, MINOR for new features, PATCH for fixes.
   among those waiting for a password.
 - Asking for a file by its number no longer tells whether one you may not see is there: a hidden file is answered
   exactly like one that doesn't exist.
-
-### Fixed
-- On Home, after “Skip all” or “carry on”, the bars for the space used by each kind of file stay until the new figures come, instead of blinking out.
-- A photo you mark as sensitive in its details is covered on Home at once.
 
 ## 0.66.0 - 2027-01-02
 

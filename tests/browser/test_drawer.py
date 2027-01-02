@@ -54,7 +54,8 @@ def _made(tab, *files, **also):
         elif isinstance(said, bytes):
             r.fulfill(content_type="image/png", body=said)
         elif said is None:
-            r.fulfill(content_type="text/html", body="<p>made up")
+            # (a whole page: of one without these Firefox warns, that it's in quirks mode and names no encoding)
+            r.fulfill(content_type="text/html; charset=utf-8", body="<!DOCTYPE html><p>made up")
         else:
             r.fulfill(json=said)
     tab.page.route(re.compile(r"/api/(items|file|thumb|pdf)/9000\d\d|/api/(reminders|faces|conversions)/|/api/unpack/|/api/browse\?"), say)
@@ -335,10 +336,33 @@ def test_what_is_typed_goes_to_the_file_it_was_typed_for_when_another_opens_unde
     page.locator(TITLE, has_text="Paper 0").wait_for()
     tab.quiet()
     page.locator("#pv [data-d=title]").fill("A made-up title")
+    writes = []
+    page.on("request", lambda r: writes.append(r) if r.method == "PATCH" else None)
     with _write(tab) as sent:
         _open(tab, ids[1])
     assert sent.value.url.endswith(f"/api/items/{ids[0]}") and sent.value.request.post_data_json == {"title": "A made-up title"}
     page.locator(TITLE, has_text="Paper 1").wait_for()
+    tab.quiet()
+    assert len(writes) == 1
+
+
+def test_a_box_thats_typed_in_is_left_before_its_details_are_closed(sign_in, papers):
+    """Chrome says that a box has changed as it's taken away, Firefox and Safari don't: so it's left first, while it's still there."""
+    at, ids = papers(1)
+    tab = sign_in("owner", at)
+    page = tab.page
+    page.locator("#results .it .name").click()
+    page.locator(TITLE).wait_for()
+    tab.quiet()
+    page.locator("#pv [data-d=title]").fill("A made-up title")
+    with _write(tab) as sent:
+        left = page.evaluate("""() => {
+          let changed = 0; addEventListener("change", () => changed++, true);
+          window.Nasby.mods.preview.closePreview();
+          return [changed, document.querySelector("#pv").contains(document.activeElement)];   // at once: they're emptied only once out of sight
+        }""")
+    assert left == [1, False]
+    assert sent.value.url.endswith(f"/api/items/{ids[0]}") and sent.value.request.post_data_json == {"title": "A made-up title"}
     tab.quiet()
 
 
