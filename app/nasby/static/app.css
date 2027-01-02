@@ -10,6 +10,9 @@
    --r-l popovers, dialogs, the canvas; --r-pill buttons and chips. */
 :root{--t-xs:10.5px;--t-s:11.5px;--t-m:12.5px;--t:14px;--t-l:16px;--t-xl:18px;--t-2xl:22px;--r-xs:4px;--r-s:8px;--r-m:12px;--r-l:20px;--r-pill:99px;--r:var(--r-m);--side:248px;--accent:#4f5ca7;--fill:var(--accent);--accent-ink:#ffffff;--side-accent:#a2b2fd;--side-fill:#a2b2fd;--side-ink:#0d0d0f}
 :root,html[data-mode="light"]{--bg:#ecebee;--canvas:#ffffff;--card:#ffffff;--ink:#18171c;--muted:#68666f;--line:#e6e4e9;--field:#f4f3f6;--nav:#17161c;--mark:#fbe6a2;--warn:#b4432a;--ring:0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);--shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px rgba(0,0,0,.09);color-scheme:light}
+/* One color for each reason on Analytics' Network card, the same in the apps. The first five are the chart colors (--s1 to --s5) */
+:root{--n-stream:var(--s1);--n-download:var(--s2);--n-upload:var(--s3);--n-share:var(--s4);--n-picture:var(--s5);--n-page:#8a8f9c;--n-cloud:#6a55c8}
+html[data-mode="dark"]{--n-page:#7d828f;--n-cloud:#9085e9}
 html[data-mode="dark"]{--bg:#09090b;--canvas:#131216;--card:#19181d;--ink:#eeedf1;--muted:#94929c;--line:#2a282f;--field:#222126;--nav:#0f0e12;--mark:#5a4a12;--warn:#f08a6c;--ring:0 0 0 1px rgba(255,255,255,.07);--shadow:0 12px 32px rgba(0,0,0,.55);color-scheme:dark}
 /* The squid's three arms (the logo): each fades from the squid's own color into a color made from the
    accent: the accent's hue for the middle arm and the hues 55 degrees to either side of it for the
@@ -728,6 +731,25 @@ svg.line .dot{fill:var(--fill);stroke:var(--card);stroke-width:2}
 .vtip{position:fixed;z-index:80;background:var(--ink);color:var(--card);font-size:var(--t-m);padding:6px 9px;border-radius:var(--r-s);pointer-events:none;max-width:320px;box-shadow:var(--shadow)}
 .viz-table{margin-top:10px;max-height:300px;overflow:auto}
 .viz-table table{width:100%;font-size:var(--t-m)}.viz-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+/* The Network card: as wide as the page, its chart is over time */
+.netw{grid-column:1/-1;min-width:0}.netw>.card{margin:0}
+.netw .viz-head{flex-wrap:wrap}
+.viz-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.viz-tools .seg{grid-template-columns:repeat(4,auto);margin:0}.viz-tools .seg button{padding:5px 12px;min-width:44px}
+.net-now{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:20px;font-variant-numeric:tabular-nums}
+.netw .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.net-rate{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.net-rate svg.i{width:14px;height:14px}.net-rate b{color:var(--ink);font-weight:600}
+.net-sums{display:flex;gap:32px;margin-bottom:10px}.net-n{font-size:var(--t-2xl);font-weight:650;line-height:1.25;white-space:nowrap}
+.net-legend{margin:0 0 10px}
+.cols.net-cols{height:160px}
+.col-t .stk{display:flex;flex-direction:column-reverse;width:100%;max-width:24px;min-height:2px;border-radius:var(--r-xs) var(--r-xs) 0 0;overflow:hidden}
+.col-t .stk i{display:block;max-width:none;width:100%;flex-basis:0;border-radius:0;background:var(--fill)}
+.col:hover .stk{filter:brightness(1.12)}
+.segbar.net-where{height:12px;margin-top:14px;background:var(--line)}.net-where i.n-home{background:var(--fill)}
+.net-foot{margin-top:12px}
+.n-stream,.col-t .stk i.n-stream{background:var(--n-stream)}.n-download,.col-t .stk i.n-download{background:var(--n-download)}.n-upload,.col-t .stk i.n-upload{background:var(--n-upload)}
+.n-share,.col-t .stk i.n-share{background:var(--n-share)}.n-picture,.col-t .stk i.n-picture{background:var(--n-picture)}.n-page,.col-t .stk i.n-page{background:var(--n-page)}
+.n-cloud,.col-t .stk i.n-cloud{background:var(--n-cloud)}.sw.n-home{background:var(--fill)}.sw.n-outside,.net-where i.n-outside{background:color-mix(in srgb,var(--muted) 55%,var(--card))}
 .bk{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .bk:first-of-type{border-top:0}
 .bk-i{font-size:var(--t-2xl);width:30px;text-align:center}

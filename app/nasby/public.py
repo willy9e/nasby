@@ -3,7 +3,6 @@
 A link somebody is sent opens only when they can reach its address. The one the owner opens Nasby at is often
 Tailscale's or the home network's, which nobody else can open: so links have an address of their own when there is one,
 the typed one or one a way in from outside has (the Remote access add-on). Alerts, phones and the calendar keep theirs."""
-import ipaddress
 import json
 import secrets
 from datetime import datetime, timezone
@@ -13,12 +12,10 @@ from urllib.parse import urlsplit
 import requests
 from fastapi import APIRouter, HTTPException, Request
 
-from . import accounts, addons, config, db, shares
+from . import accounts, addons, clients, config, db, shares
 
 router = APIRouter()
 
-_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")        # also what a phone company puts its own customers behind
-_HOME = (".ts.net", ".local", ".lan", ".home.arpa")
 KEPT = 8                                                  # results of the test, one an address
 
 # What each result of the test means for whoever set the address up, and what to do about it
@@ -35,13 +32,7 @@ CHALLENGE = "Cloudflare checks visitors there before it lets them in (\"Just a m
 
 def reach(url: str) -> str:
     """"private": only your own network (or your Tailscale) can open it. "public": anyone can."""
-    host = (urlsplit(url).hostname or "").rstrip(".").lower()
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return "private" if "." not in host or host.endswith(_HOME) else "public"
-    near = ip.is_private or ip.is_loopback or ip.is_link_local or (ip.version == 4 and ip in _TAILSCALE)
-    return "private" if near else "public"
+    return "private" if clients.near(urlsplit(url).hostname or "") else "public"
 
 
 def address(conn) -> dict[str, str]:
