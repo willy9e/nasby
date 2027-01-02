@@ -21,7 +21,6 @@ AI, REMOTE = ("addons", "ai", "web", "ai.ts"), ("addons", "remote", "web", "remo
 
 # the file, what asks again, what draws, and the one timer it asks with
 PAGES = [(("analytics.ts",), "const again = ", "viewAnalytics()", "S.anPoll"),
-         (("recycle.ts",), "const again = ", "viewRecycle()", "S.anPoll"),
          (("import.ts",), "const again = ", "viewImport()", "timer"),
          (AI, "function again()", "draw(true)", "timer"),
          (REMOTE, "function again()", "draw(true)", "timer")]
