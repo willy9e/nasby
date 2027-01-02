@@ -169,6 +169,32 @@ FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_
          "/api/stats": None}
 
 
+def _checked(key, name, state, said="", fix="", link="", at="2026-03-14T14:10:00Z"):
+    return {"key": key, "name": name, "icon": "file", "state": state, "said": said, "fix": fix, "link": link, "at": at if state else None, "seconds": 1.2 if state else None}
+
+
+CHECKS = {"version": "0.0.0", "checks": [
+    _checked("files", "Your files", "ok", "Can read and write your files. 5,000 GB free (62%).", at="2026-03-14T15:02:00Z"),
+    _checked("database", "Database", "ok", "12,345 files in the index, 800 MB. About 1.3 GB of that is empty room.", link="act:dbCompact"),
+    _checked("workers", "Background services", "warn", "Not answering: intake.", "Restart it on the Apps page.", "#/apps"),
+    _checked("drives", "Drives", "fail", "A made-up drive <b>says</b> & \"warns\", in a sentence that goes on and on so that it has to wrap however wide the window is, and then some more of the same until it surely does.", "Look at the drive on the Status page.", "#/status"),
+    _checked("offsite", "Off-site copy", "off", "No off-site copy is set up.", "Choose where the copy goes, in Settings.", "#/settings/backups"),
+    _checked("alerts", "Alerts", "ok", "A test alert was sent.", link="#/settings/alerts"),
+    _checked("video", "Playing videos", None)]}
+UNCHECKED = {"version": "0.0.0", "checks": [_checked(c["key"], c["name"], None) for c in CHECKS["checks"]]}
+
+
+def _checks_menu(page):
+    page.locator("#view .pdots").click()
+
+
+def _checking(page):
+    # the first check is never answered, and it's no request that would be waited for
+    page.evaluate("() => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith('/api/selfcheck/') ? new Promise(() => {}) : f(u, o); }")
+    page.locator("#ckall").click()
+    page.locator(".ckrow.busy").wait_for()
+
+
 def _menu(page):
     for box in page.locator("#view .it input[type=checkbox]").all()[1:3]:
         box.check()
@@ -224,6 +250,10 @@ SHOTS = {
     "trash-menu": ("trash", {"/api/trash": TRASH}, _menu),
     "tasks": ("tasks", {"/api/tasks": TASKS}, None),
     "apps": ("apps", {"/api/apps": APPS}, None),
+    "check": ("check", {"/api/selfcheck": CHECKS}, None),
+    "check-new": ("check", {"/api/selfcheck": UNCHECKED}, None),
+    "check-menu": ("check", {"/api/selfcheck": CHECKS}, _checks_menu),
+    "check-running": ("check", {"/api/selfcheck": CHECKS}, _checking),
     "apps-log": ("apps", {"/api/apps": APPS, "/api/apps/nasby-web/logs": {"ready": True, "text": "\n".join(f"Made-up line {n}" for n in range(30)), "at": None}}, _log),
     "analytics": ("analytics", _analytics(), None),
     "analytics-tables": ("analytics", _analytics(), _tables),

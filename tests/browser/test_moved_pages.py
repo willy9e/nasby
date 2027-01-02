@@ -11,7 +11,8 @@ with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8"
 PAGES = [route for route, _ in MOVED]
 # What each asks the NAS for before it's drawn
 ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "analytics": "/api/analytics",
-        "recycle": "/api/analytics/recycle", "scan": None}      # (Scan asks for nothing: what it saves late is in test_scan.py)
+        "recycle": "/api/analytics/recycle", "check": "/api/selfcheck",
+        "scan": None}      # (Scan asks for nothing: what it saves late is in test_scan.py)
 
 
 def test_the_moved_pages_are_known_here():

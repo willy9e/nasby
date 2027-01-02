@@ -5,7 +5,7 @@
   import { popMenu } from "../filemenu";
   import { PAGE_SECTION } from "../prefs";
   import Menu, { type Row } from "./Menu.svelte";
-  let { title, note, route, rows = [], wide = false, children }: { title: string; note: string; route: string; rows?: Row[]; wide?: boolean; children?: Snippet } = $props();
+  let { title, note, route, rows = [], wide = false, rightStyle, children }: { title: string; note?: string; route: string; rows?: Row[]; wide?: boolean; rightStyle?: string; children?: Snippet } = $props();
   const dots = $derived(rows.length > 0 || route in PAGE_SECTION);
 
   let shut: (() => void) | undefined;
@@ -15,7 +15,7 @@
   $effect(() => () => shut?.());
 </script>
 
-<div class={wide ? "toolbar phead" : "toolbar"}><h2 style={wide ? undefined : "margin:0"}>{title}</h2><span class="muted {wide ? "count" : "small"}">{note}</span>
+<div class={wide ? "toolbar phead" : "toolbar"}><h2 style={wide ? undefined : "margin:0"}>{title}</h2>{#if note !== undefined}<span class="muted {wide ? "count" : "small"}">{note}</span>{/if}
   {#if dots || children}
-    <span class="right row">{#if dots}<button type="button" class="pdots" aria-haspopup="menu" title="More" aria-label="More" onclick={e => open(e.currentTarget)}>⋯</button>{/if}{@render children?.()}</span>
+    <span class="right row" style={rightStyle}>{#if dots}<button type="button" class="pdots" aria-haspopup="menu" title="More" aria-label="More" onclick={e => open(e.currentTarget)}>⋯</button>{/if}{@render children?.()}</span>
   {/if}</div>

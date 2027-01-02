@@ -149,7 +149,6 @@ LINES = {
     "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
     "app/web/src/browse.ts": {"markup": 6, "javascript:": 2},
     "app/web/src/changes.ts": {"markup": 1, "javascript:": 2},
-    "app/web/src/check.ts": {"markup": 3},
     "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
     "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
     "app/web/src/deadlines.ts": {"markup": 2, "javascript:": 1},
@@ -226,7 +225,7 @@ def test_markup_written_by_hand_only_gets_less():
 # A name that markup gives a button itself, or through one of the small functions that write one
 NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"']
 # And where the name comes from a variable: what fills it is read above, or in the test
-BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/check.ts": 1, "app/web/src/dom.ts": 1, "app/web/src/filemenu.ts": 1, "app/web/src/immich-import.ts": 1}
+BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/filemenu.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
 NAMES = 500        # a little under today's 530; it goes down as pages move
 
 
