@@ -25,11 +25,13 @@ KEPT = """async () => {
 }"""
 
 
-def _walk(tab):
-    """{a name that's hidden: the pages where it turned up}, how many answers were looked through, and how many the browser keeps (None: it
-    has no place for them at an address without https)"""
+def _walk(tab, engine):
+    """{a name that's hidden: the pages where it turned up}, what was looked at, and how many answers the browser keeps (None: it has no
+    place for them at an address without https). What was looked at: the pages walked, those of them where an answer of the API was read,
+    how many answers were read, and the addresses of those that couldn't be"""
+    from playwright.sync_api import Error
     words = [w for ws in HIDDEN.values() for w in ws]
-    found, looked = {w: set() for w in words}, 0
+    found, looked, heard, unread = {w: set() for w in words}, 0, set(), []
     routes = tab.routes()
     if "settings" in routes:
         routes += _parts(tab)
@@ -41,21 +43,36 @@ def _walk(tab):
         for r in tab.answers:
             sent.append(f"{r.url} {r.headers}".encode())
             if r.request.resource_type not in ("image", "media", "font") and not 300 <= r.status < 400:
-                sent.append(r.body())
-                looked += 1
+                try:
+                    sent.append(r.body())
+                except Error as e:
+                    # Firefox now and then can't hand over an answer's body again. Only there, and only for these two reasons
+                    if engine != "firefox" or not any(x in str(e) for x in ("NS_ERROR_INVALID_CONTENT_ENCODING", "navigated away from")):
+                        raise
+                    unread.append(r.url.removeprefix(tab.base))
+                    if r.request.method == "GET":       # so that the names are still looked for in what the NAS says at that address
+                        sent.append(tab.page.request.get(r.url).body())
+                else:
+                    looked += 1
+                    if r.url.startswith(tab.base + "/api/"):
+                        heard.add(route)
         tab.answers.clear()
         for w in words:
             if any(w.encode() in s.lower() for s in sent):
                 found[w].add(route)
     tab.wrong.clear()               # an address that isn't for this account says no, as it should
-    return found, looked, here["kept"]
+    return found, (len(routes + MORE), len(heard), looked, unread), here["kept"]
 
 
 @pytest.mark.parametrize("who", PEOPLE)
 def test_a_hidden_name_is_nowhere(sign_in, who, engine):
     tab = sign_in(who, workers="allow")         # with the service worker, which keeps some answers in the browser
-    found, looked, kept = _walk(tab)
-    assert looked >= 60 and (kept is None and engine in ("firefox", "webkit") or kept >= 1), "hardly anything was looked at"
+    found, (walked, heard, looked, unread), kept = _walk(tab, engine)
+    # How many answers come differs between browsers (a headless one asks for no favicon, say), so what counts is on how many of the pages
+    # an answer of the API was read. A walk that sees no further than the first page it loaded has one. 19: the fewest that anybody has
+    assert walked >= 19 and heard * 2 >= walked, f"hardly anything was looked at: {heard} of {walked} pages"
+    assert len(unread) * 10 <= looked, f"too much couldn't be read, beside {looked} that could: {unread}"
+    assert kept is None and engine in ("firefox", "webkit") or kept >= 1, "the browser keeps nothing"
     if who == "owner":
         # the owner comes across all of them, so these walks go where the names are. But for what's inside the locked folder: that
         # isn't named to the owner either, until the password opened it
