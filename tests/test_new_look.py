@@ -7,11 +7,22 @@ import re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _looked_at():
+    """The page's and the add-ons' code, also in folders below, and what's served as it is. With too few of any of them a
+    sweep is looking in the wrong place and would find nothing wrong."""
+    files = []
+    for folder, kinds, least in (("app/web/src", ("**/*.ts", "**/*.svelte"), 75), ("addons/*/web", ("**/*.ts", "**/*.svelte"), 40),
+                                 ("app/nasby/static", ("*.css",), 1), ("app/nasby/static", ("*.html",), 3)):
+        found = [f for kind in kinds for f in glob.glob(os.path.join(ROOT, folder, kind), recursive=True)]
+        assert len(found) >= least, f"only {len(found)} of {kinds} under {folder}"
+        files += sorted(found)
+    return files
+
+
 def test_nothing_is_filled_with_the_shade_for_words():
     """A chosen tag among Search's filters still was. With a color of one's own that's another one than --accent-ink is
     for: with yellow, black on dark olive."""
-    files = [f for at in ("app/web/src/*.ts", "addons/*/web/*.ts", "app/nasby/static/*.css", "app/nasby/static/*.html") for f in glob.glob(os.path.join(ROOT, at))]
-    assert len(files) > 60
+    files = _looked_at()
     wrong = []
     for f in files:
         with open(f, encoding="utf-8") as h:
@@ -36,10 +47,9 @@ def test_every_color_and_size_a_page_asks_for_by_name_is_set():
     """What isn't set anywhere takes the whole line of style with it: the line above "Net" in a property's year asked for
     --text, which has never been there, and so it had no line at all, not even the thin one above the other sums."""
     text = ""
-    for at in ("app/web/src/*.ts", "addons/*/web/*.ts", "app/nasby/static/*.css", "app/nasby/static/*.html"):
-        for f in sorted(glob.glob(os.path.join(ROOT, at))):
-            with open(f, encoding="utf-8") as h:
-                text += h.read()
+    for f in _looked_at():
+        with open(f, encoding="utf-8") as h:
+            text += h.read()
     here = set(re.findall(r"(--[\w-]+)\s*:", text)) | set(re.findall(r"""setProperty\(["'](--[\w-]+)""", text))
     assert {"--fill", "--accent", "--accent-ink", "--ink", "--line"} <= here
     asked = set(re.findall(r"var\((--[\w-]+)\s*\)", text))             # those with something to fall back on are named with a comma

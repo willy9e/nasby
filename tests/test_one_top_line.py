@@ -16,7 +16,14 @@ def _read(*parts):
 
 
 def _pages():
-    return {os.path.relpath(p, ROOT): _read(p) for p in glob.glob(os.path.join(WEB, "*.ts")) + glob.glob(os.path.join(ADDONS, "*", "web", "*.ts"))}
+    """Every .ts and .svelte file of the page and of the add-ons, also in folders below. With too few of either a sweep is
+    looking in the wrong place and would find nothing wrong."""
+    found = []
+    for at, least in ((WEB, 75), (os.path.join(ADDONS, "*", "web"), 40)):
+        files = [p for x in ("*.ts", "*.svelte") for p in glob.glob(os.path.join(at, "**", x), recursive=True)]
+        assert len(files) >= least, f"only {len(files)} files under {at}"
+        found += files
+    return {os.path.relpath(p, ROOT): _read(p) for p in found}
 
 
 def test_no_page_has_a_search_box_of_its_own():

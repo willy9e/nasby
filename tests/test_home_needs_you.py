@@ -60,4 +60,6 @@ def test_the_card_has_the_heros_color_and_the_hero_is_gone():
     assert re.search(r"\.hneed\{[^}]*background:var\(--fill\);color:var\(--accent-ink\)", css)
     assert re.search(r"\.hneed-r\.hold\{[^}]*background:var\(--card\);color:var\(--ink\)", css)       # the warning on a panel of its own
     assert re.search(r"\.hneed-r\.hold>svg\.i,\.hneed-r\.hold b\{color:var\(--warn\)\}", css)
-    assert "hhero" not in css and "hhero" not in _read("web/src/home.ts")
+    home = _read("web/src/home.ts")
+    assert "export async function viewHome()" in home              # Home is still drawn there: "hhero" missing says something
+    assert "hhero" not in css and "hhero" not in home

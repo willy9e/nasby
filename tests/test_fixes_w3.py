@@ -1,6 +1,7 @@
 """Faults found by reading and using the web app's pages: Analytics, Review, Duplicates, moving in,
 importing, automations, a file's details, Music, the Map and the PDF tools. Where the fault is in the
 page itself (app/web/src, which has no tests of its own) the test reads the page's source."""
+import pathlib
 import json
 import os
 import posixpath
@@ -150,9 +151,10 @@ def test_show_them_lists_only_the_large_videos_largest_first(cl):
 def test_links_to_search_ask_for_an_order_it_knows():
     """An order the search doesn't know isn't refused: it lists the newest first, which is how "sort=size" went unseen."""
     from nasby.routes.common import SORTS
-    src = os.path.join(ROOT, "app", "web", "src")
-    asked = {(name, m[1]) for name in sorted(os.listdir(src)) if name.endswith(".ts")
-             for m in re.finditer(r'#/search\?[^"`\s]*?\bsort=(\w+)', _page(name))}
+    src = pathlib.Path(ROOT, "app", "web", "src")
+    names = sorted(p.relative_to(src).as_posix() for x in ("*.ts", "*.svelte") for p in src.rglob(x))
+    assert len(names) >= 75, f"only {len(names)} files under {src}: the sweep looks in the wrong place"
+    asked = {(name, m[1]) for name in names for m in re.finditer(r'#/search\?[^"`\s]*?\bsort=(\w+)', _page(name))}
     assert ("home.ts", "newest") in asked                                # it does find them
     assert not {a for a in asked if a[1] not in (*SORTS, "relevance")}
 

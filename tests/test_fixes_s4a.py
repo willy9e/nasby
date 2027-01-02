@@ -364,10 +364,11 @@ def test_a_tick_on_a_page_reaches_its_action():
     """The page's click handler passes over inputs, which act when they change, but for the ticks it names. One with
     an action of its own that isn't named does nothing: in Similar photos another photo could be picked, and the
     first one was kept all the same, with the picked one in the Trash."""
-    import glob
+    import pathlib
     import re
-    src = {os.path.basename(f): open(f, encoding="utf-8").read()
-           for f in glob.glob(os.path.join(os.path.dirname(__file__), "..", "app", "web", "src", "*.ts"))}
+    web = pathlib.Path(__file__).resolve().parent.parent / "app" / "web" / "src"
+    src = {f.relative_to(web).as_posix(): f.read_text(encoding="utf-8") for x in ("*.ts", "*.svelte") for f in web.rglob(x)}
+    assert len(src) >= 75, f"only {len(src)} files under {web}: the sweep looks in the wrong place"
     named = re.search(r"const TICKS = \[(.*?)\];", src["events.ts"])
     ticks = {a for s in src.values() for a in re.findall(r'<input type="(?:checkbox|radio)"[^>]* data-act="(\w+)"', s)}
     acting = {a for a in ticks if any(re.search(rf"^  {a}: ", s, re.M) for s in src.values())}

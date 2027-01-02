@@ -1,5 +1,6 @@
 """A last look at the web app before 0.27.0, as the people at home use it. The web app has no tests of its own, so what only a
 browser runs is pinned here by reading its source (as test_fixes_w2.py does), and whatever it leans on at the NAS is run for real."""
+import glob
 import os
 import re
 
@@ -87,7 +88,10 @@ def test_read_pressed_twice_opens_one_reader():
 def test_the_weekly_email_is_sent_to_whoever_ticked_it():
     """Save sends what every box on the page holds, and a box to tick holds “on”, ticked or not: any Save under Connections, and the
     setup's step with the alerts, turned the weekly email on, and taking the tick out and saving never turned it off."""
-    boxes = [t for name in ("connections.ts", "settings.ts", "security.ts", "storage.ts", "offfiles.ts", "people.ts")
+    web = os.path.join(ROOT, "app", "web", "src")
+    # and every component there is by then: a box may have moved into one
+    components = sorted(os.path.relpath(p, web) for p in glob.glob(os.path.join(web, "**", "*.svelte"), recursive=True))
+    boxes = [t for name in ("connections.ts", "settings.ts", "security.ts", "storage.ts", "offfiles.ts", "people.ts", *components)
              for t in re.findall(r"<input[^>]*>", _src(name)) if 'type="checkbox"' in t and "data-k=" in t]
     assert ["weekly_email" in b for b in boxes] == [True]                        # the only one that Save sends
     collect = _part(_src("settings.ts"), "export function wzCollect()", "\n}\n")

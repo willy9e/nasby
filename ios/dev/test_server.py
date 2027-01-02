@@ -11,7 +11,8 @@ With NO_PASSWORD=1 it's a Nasby nobody has set up yet: it asks for its owner and
 it, it has the password below and an owner without a name, who's asked for one once.
 With PEOPLE=1 the owner is Sam (sam), and there are four more accounts, all with the second password below: Alex
 (alex), an Admin; Kim (kim), an Editor who can't open add-on pages; Mira (mira), a Contributor who's kept to Photos
-and House; and Tax helper (tax), a Viewer who's kept to Documents until January 31 of next year.
+and House; and Tax helper (tax), a Viewer who's kept to Documents until January 31 of next year. There's also something that others
+may not learn of (HIDDEN): a locked folder in Documents, a folder in Alex's private one, and a sensitive photo for whoever hides those.
 
 With KEEP=1 it wipes, makes and indexes nothing and serves what's in that database and WORK already: for a NAS that's updated, or goes back a version,
 under an app that stays. CODE names the checkout whose server is run, where that isn't this one.
@@ -39,6 +40,13 @@ WORK = os.environ.get("WORK", "/tmp/nasby-ios")
 NAS = f"{WORK}/nas"
 PASSWORD = "Correct-Horse-42-Battery"
 PEOPLES_PASSWORD = "Paper-Lantern-58-Harbor"
+# Names that no other file, page or message has, so that one of them in the wrong place can't be anything else (tests/browser/ looks for
+# them). "keepsake" is in all the files' names, to search by
+HIDDEN = {
+    "locked": ["Documents/Zebrafinch Vault", "Quartzfern keepsake.pdf"],        # only the owner may know of it
+    "private": ["Users/alex/Umbrafox Letters", "Velvetcrag keepsake.txt"],      # Alex, and whoever runs Nasby
+    "sensitive": ["Photos/2026", "Ochrewhale keepsake.jpg"],                    # whoever doesn't hide such photos
+}
 PORT = int(os.environ.get("PORT", "8484"))
 LISTEN = os.environ.get("LISTEN", "127.0.0.1")
 IMMICH = os.environ.get("NO_IMMICH") != "1"
@@ -350,6 +358,24 @@ def add_people(c):
         accounts.add_account(None, {"name": name, "password": PEOPLES_PASSWORD, **who})
 
 
+def make_hidden():
+    """The files of HIDDEN. Once the accounts are there: Alex's private folder is made with Alex."""
+    place = {what: f"{NAS}/{folder}" for what, (folder, _) in HIDDEN.items()}
+    for folder in place.values():
+        os.makedirs(folder, exist_ok=True)
+    pdf(f"{place['locked']}/{HIDDEN['locked'][1]}", "Keepsake", ["Kept in the locked folder"])
+    with open(f"{place['private']}/{HIDDEN['private'][1]}", "w") as f:
+        f.write("A keepsake, and nobody else's business.\n")
+    scene(77).save(f"{place['sensitive']}/{HIDDEN['sensitive'][1]}", quality=86)
+
+
+def hide(c):
+    """Locks the folder and marks the photo: what the owner would press, after all was indexed."""
+    from nasby import locked, sensitive
+    locked.lock(None, {"path": HIDDEN["locked"][0]})
+    sensitive.mark(c.execute("SELECT id FROM items WHERE path = %s", ("/".join(HIDDEN["sensitive"]),)).fetchone()["id"], None, {"on": True})
+
+
 def index():
     import psycopg
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as pc:
@@ -366,11 +392,14 @@ def index():
     config.refresh(c, max_age=0)
     if PEOPLE:
         add_people(c)
+        make_hidden()
     scanner.scan(c)
     while extract.process_batch(c):
         pass
     while library.next_batch(c):
         pass
+    if PEOPLE:
+        hide(c)
     soon = date.today()
     for name, sets in {
         "Northwind Electric March 2026.pdf": dict(title="Northwind Electric bill", doc_type="bill", correspondent="Northwind Electric", amount=128.40, summary="Electric bill for March, $128.40.", category="Home", tags=["bill", "electric"], expires=soon + timedelta(days=4)),
@@ -384,6 +413,11 @@ def index():
     c.execute("INSERT INTO suggestions (item_id, from_path, to_path, reason, confidence) VALUES (%s, %s, %s, %s, 0.93)",
               (s["id"], s["path"], "Documents/Health/Lakeside Dental invoice.pdf", "An invoice from a dentist"))
     db.set_state(c, "analytics_volume", json.dumps({"disk": {"used": 7_400_000_000_000, "total": 16_000_000_000_000}}))
+    if PEOPLE:                                  # really measured, so that Analytics opens, with a drive of that size
+        from nasby import analytics
+        disk = json.loads(db.get_state(c, "analytics_volume"))["disk"]
+        analytics.scan_volume(c)
+        db.set_state(c, "analytics_volume", json.dumps({**json.loads(db.get_state(c, "analytics_volume")), "disk": {**disk, "free": disk["total"] - disk["used"]}}))
     # albums: two made by hand and one that fills itself from a search
     photos = [r["id"] for r in c.execute("SELECT id FROM items WHERE path LIKE 'Photos/%%' AND kind = 'image' ORDER BY path LIMIT 9")]
     for name, ids, smart in (("Summer hikes", photos[:6], None), ("Sunsets", photos[6:9], None), ("Home paperwork", [], {"category": "Home", "kind": "pdf"})):

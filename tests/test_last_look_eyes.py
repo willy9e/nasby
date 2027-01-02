@@ -280,13 +280,27 @@ def _src(name):
         return f.read()
 
 
+def _code(at, least):
+    """Every .ts and .svelte file under a folder, also in folders below it. Fewer than `least`, and a sweep is looking in the
+    wrong place and would find nothing wrong."""
+    files = sorted(os.path.join(d, n) for d, _, names in os.walk(at) for n in names if n.endswith((".ts", ".svelte")))
+    assert len(files) >= least, f"only {len(files)} files under {at}"
+    return files
+
+
+def _addons_code():
+    addons = os.path.join(ROOT, "addons")
+    files = [p for x in sorted(os.listdir(addons)) if os.path.isdir(os.path.join(addons, x, "web")) for p in _code(os.path.join(addons, x, "web"), 2)]
+    assert len(files) >= 40, f"only {len(files)} files of add-ons"
+    return files
+
+
 def test_an_answer_that_comes_late_leaves_the_open_pages_bar_alone():
     """Approve in Review, for a file whose move takes a while, and then Home: when the answer came the menu was drawn as Review's,
     which was lit, and Home's greeting went, whatever page was open."""
     late = []
-    for name in sorted(os.listdir(os.path.join(ROOT, "app", "web", "src"))):
-        if not name.endswith(".ts"):
-            continue
+    web = os.path.join(ROOT, "app", "web", "src")
+    for name in (os.path.relpath(p, web) for p in _code(web, 75)):
         s = _src(name)
         for m in re.finditer(r'renderNav\("(\w+)"\)', s):
             # a page draws the menu as its own where it's drawn itself: at once, or once it has seen that it's still the open one
@@ -320,12 +334,12 @@ def test_a_file_dropped_before_browse_has_come_doesnt_go_into_the_folder_seen_la
     pages = js[js.index("export async function viewBrowse("):js.index("// Upload: the Upload button")] + js[js.index("export async function viewLocked("):]
     drawn = re.findall(r"view\(\)\.innerHTML = `\s*<div class=\"([\w-]+)\"", pages)
     assert len(drawn) == pages.count("view().innerHTML = ") == 4 and set(drawn) == {"crumbs", "lockgate"}
-    webs = [os.path.join(ROOT, "app", "web", "src")] + [os.path.join(ROOT, "addons", x, "web") for x in os.listdir(os.path.join(ROOT, "addons")) if os.path.isdir(os.path.join(ROOT, "addons", x, "web"))]
-    for web in webs:
-        for name in os.listdir(web):
-            if name.endswith(".ts") and name != "browse.ts":
-                with open(os.path.join(web, name), encoding="utf-8") as f:
-                    assert not re.search(r"class=\"[^\"]*\b(crumbs|lockgate)\b", f.read()), name
+    web = os.path.join(ROOT, "app", "web", "src")
+    for path in _code(web, 75) + _addons_code():
+        name = os.path.relpath(path, web)
+        if name != "browse.ts":
+            with open(path, encoding="utf-8") as f:
+                assert not re.search(r"class=\"[^\"]*\b(crumbs|lockgate)\b", f.read()), name
 
 
 # ---------------------------------------------------------------- a folder as the AI writes it
@@ -418,9 +432,7 @@ def _text(src, i):
 def _asks():
     """Every question of the web app's and the add-ons' pages: the page, how it's asked, and its words (or the name of what holds them)."""
     out, web = [], os.path.join(ROOT, "app", "web", "src")
-    pages = [os.path.join(web, f) for f in os.listdir(web)]
-    pages += [os.path.join(at, f) for at, _, files in os.walk(os.path.join(ROOT, "addons")) if os.path.basename(at) == "web" for f in files]
-    for page in sorted(p for p in pages if p.endswith(".ts")):
+    for page in sorted(_code(web, 75) + _addons_code()):
         with open(page, encoding="utf-8") as f:
             src = f.read()
         for m in re.finditer(r"(?<![\w.])(?:window\.)?(confirm|askAnyway)\(", src):

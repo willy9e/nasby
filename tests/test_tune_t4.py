@@ -54,6 +54,7 @@ def test_home_asks_everything_at_once_and_nothing_for_a_hidden_card():
 def test_homes_bars_come_from_the_quick_counts():
     home = _read("web", "src", "home.ts")
     bars = _part(home, "async function spaceBars()", "\n}\n")
+    assert "export async function viewHome()" in home           # Home is still drawn there: the address missing says something
     assert 'api<Stats>("/api/stats")' in bars and "/api/analytics" not in home
 
 
