@@ -5,6 +5,9 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Added
+- Settings has Devices: approve an Apple TV with a code, choose which accounts may be used on it, and remove it again. (The Apple TV app itself follows.)
+
 ## 0.60.2 - 2027-01-02
 
 ### Fixed

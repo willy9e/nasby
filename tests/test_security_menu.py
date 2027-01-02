@@ -17,7 +17,7 @@ def test_the_menu_has_security_as_a_heading_and_connections_under_system():
     for label, heading in re.findall(r'\["\w+", "([^"]+)", \[[^\]]*\], "([^"]+)"\]', menu):
         under.setdefault(heading, []).append(label)
     assert list(under) == ["You", "Files", "Security", "System"]
-    assert under["Security"] == ["Accounts", "Sharing", "Activity"] and under["System"] == ["Connections", "Backups", "Updates"]
+    assert under["Security"] == ["Accounts", "Sharing", "Devices", "Activity"] and under["System"] == ["Connections", "Backups", "Updates"]
 
 
 def test_each_way_to_sign_in_is_set_in_one_place_and_old_addresses_lead_there():

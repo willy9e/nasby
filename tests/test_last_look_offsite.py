@@ -92,7 +92,7 @@ def test_sentences_name_the_parts_of_settings_as_they_are_called():
     assert len(web) >= 75, f"only {len(web)} files of the page: the sweep looks in the wrong place"
     page = src("app/web/src/settings.ts")
     parts = re.findall(r'\["\w+", "([^"]+)", \[', page[page.index("export const SET_GROUPS"):page.index("const OLD_GROUPS")])
-    assert len(parts) == 12 and {"Accounts", "Sharing"} <= set(parts)
+    assert len(parts) == 13 and {"Accounts", "Sharing"} <= set(parts)
     others = ("API Keys", "Calendar", "General", "Developer settings")          # Immich's, an iPhone's, a Mac's and GitHub's own
     for name in ("README.md", ".env.example", *web):
         said = " ".join(line for line in src(name).split("\n") if not line.lstrip().startswith(("//", "/*", "*")))

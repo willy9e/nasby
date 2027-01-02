@@ -5,6 +5,7 @@ import type { PasskeyState, ResetSetup, SecurityState } from "./state";
 import type { Actions } from "./types";
 import { hasAddon } from "./addons";
 import { pickFolder } from "./browse";
+import { devicesHTML, loadDevices } from "./devices";
 import { $, $$, $maybe, api, errText, esc, fmtDate, fmtDateTime, guard, icon, localDay, need, toast } from "./dom";
 import { wireDrag } from "./menu-settings";
 import { signedInAnew } from "./push";
@@ -81,11 +82,12 @@ export async function viewMe() {
   // With what the other service came back with, which that page says
   if (runsIt() && location.hash.includes("?signin=")) { location.replace(`#/settings/accounts${location.hash.slice(location.hash.indexOf("?"))}`); return; }
   if (runsIt()) { location.replace("#/settings/accounts"); return; }
-  const here = onPage("me"); await loadMine();
+  const here = onPage("me"); await Promise.all([loadMine(), loadDevices()]);
   if (!here()) return;
   S.prefTarget = null;
   const part = (p: string, inner: string) => `<section class="card" style="padding:18px;margin-bottom:16px"><h3 class="wsech">${STEP_LABEL[p]}</h3><p class="muted small wsecsub">${SET_SUB[p]}</p>${inner}</section>`;
   view().innerHTML = `<div style="max-width:640px"><h2>Your account</h2>${youHTML()}${mayHTML(need(mine).me)}
+    ${part("devices", devicesHTML())}
     ${part("menu", `<div id="ws-menu">${need(WZ["menu"])()}</div>`)}${part("uiopts", need(WZ["uiopts"])())}<div class="row"><button data-act="signOut">Sign out</button><span class="small muted right">${PRIVACY}</span></div></div>`;
   wireDrag();
   signinArrived();
@@ -197,7 +199,8 @@ export function personHTML(): string {
   if (!d) return `<div id="person">${back}<div class="empty">That account isn't there any more.</div></div>`;
   const who = u ? shown(u) : d.display.trim() || "they", shut = u?.level === "admin" && !isOwner();
   const head = u ? `<div class="row" style="margin:10px 0 18px">${face(who, true)}<div class="grow"><h2 style="margin:0">${esc(who)}${stateChip(u)}</h2><div class="small muted">Signs in as ${esc(u.name)} · ${u.last_login ? `last on ${fmtDateTime(u.last_login)}` : "hasn't signed in yet"}</div></div>${shut ? "" : `<button class="sm" data-act="acName">Edit</button>`}</div>`
-    : `<h2 style="margin:10px 0 0">Add someone</h2><p class="muted small">They sign in on the same page as you, with their own name and password.</p>`;
+    : `<h2 style="margin:10px 0 0">Add someone</h2><p class="muted small">They sign in on the same page as you, with their own name and password.</p>
+      <p class="row wrap"><button type="button" class="sm" data-act="acTv">For a TV</button><span class="small muted">A Viewer who sees only the folders you choose.</span></p>`;
   if (shut) return `<div id="person">${back}${head}<div class="note">${esc(who)} is an Admin. Only the owner can change an Admin's account.</div></div>`;
   const admin = d.level === "admin", levels = LEVELS.filter(([l]) => l !== "admin" || isOwner());
   return `<div id="person">${back}${head}
@@ -295,6 +298,8 @@ export const actions = {
   meSignins: () => { const l = need(mine).signins; ask("Where you're signed in", signinsHTML(l, "meEnd") + (l.length > 1 ? `<button type="button" class="sm" data-act="meEnd" data-id="others" style="margin-top:12px">Sign out everywhere else</button>` : ""), "", async () => {}); },
   meEnd: el => guard(async () => { const r = await api<{ ended: number }>(`/api/me/sessions/${el.dataset.id}/end`, { method: "POST" }); toast(`Signed out ${r.ended}`); el.closest(".modal-bg")?.remove(); await mineAgain(); }),
   acLevel: el => { const d = need(draft); d.level = el.dataset.l as Level; d.rights = [...STARTS[d.level]]; if (d.level === "admin") { d.all = true; d.folders = []; } redraw(); },
+  acTv: () => { const d = need(draft); d.level = "viewer"; d.rights = [...STARTS.viewer]; d.all = false; redraw();
+    guard(async () => { const f = await pickFolder("Which folder may they open?"); if (!f || d !== draft) return; if (!d.folders.includes(f)) d.folders.push(f); redraw(); }); },
   acAll: () => { need(draft).all = true; redraw(); },
   acSome: () => { need(draft).all = false; redraw(); },
   acDrop: el => { need(draft).folders.splice(Number(el.dataset.i), 1); redraw(); },
