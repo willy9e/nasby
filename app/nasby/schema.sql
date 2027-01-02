@@ -1265,6 +1265,26 @@ CREATE TABLE IF NOT EXISTS immich_sums (
 );
 CREATE INDEX IF NOT EXISTS items_size_idx ON items (size);
 
+-- ---- files that come in pieces (upload_pieces.py) ----
+-- One that's on its way waits in a hidden file in the folder it's for. No row here points to a file's row: an older version
+-- knows nothing of them, and needn't
+CREATE TABLE IF NOT EXISTS upload_sends (
+    id        TEXT PRIMARY KEY,                 -- a random one, in the address its pieces go to
+    who       TEXT NOT NULL,                    -- owner | user:<id> | link:<id>
+    link_id   BIGINT,
+    sender    TEXT NOT NULL DEFAULT '',         -- the name typed on a link's page
+    folder    TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    size      BIGINT NOT NULL,
+    modified  BIGINT NOT NULL,                  -- the sender's own stamp for the file, in ms: another stamp is another file
+    tmp       TEXT,                             -- the hidden file it waits in
+    got       INTEGER[] NOT NULL DEFAULT '{}',  -- the pieces that are written
+    state     TEXT NOT NULL DEFAULT 'open',     -- open, done
+    path      TEXT,                             -- done: where it is, and its file in the index
+    item_id   BIGINT,
+    at        TIMESTAMPTZ NOT NULL DEFAULT now()        -- when the last piece came
+);
+CREATE INDEX IF NOT EXISTS upload_sends_who_idx ON upload_sends (who, name);
 -- Apple TVs (tv.py). Tables of their own, which an older Nasby doesn't know: after going back, no TV gets in.
 -- Codes, waiting tokens, keys and sign-ins are kept only as hashes
 CREATE TABLE IF NOT EXISTS tvs (
