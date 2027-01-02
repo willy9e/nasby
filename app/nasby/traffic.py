@@ -7,7 +7,7 @@ import logging
 import re
 import threading
 import time
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any
 
 from . import clients, db
@@ -141,3 +141,61 @@ def roll_up(conn: Any, tz: tzinfo | None = None) -> None:
                                    ON CONFLICT (day, reason, place) DO UPDATE SET sent = traffic_days.sent + EXCLUDED.sent,
                                      received = traffic_days.received + EXCLUDED.received""",
                                 [(*key, *v) for key, v in sorted(days.items())])
+
+
+# How far back each range goes: 24 hours, 7 or 30 days, 12 months, each ending with the one that's now
+RANGES = {"day": 24, "week": 7, "month": 30, "year": 12}
+
+
+def report(conn: Any, span: str, tz: tzinfo | None = None) -> dict[str, Any]:
+    """The totals of a range, by reason and place, and a point for each of its hours, days or months, also the quiet ones."""
+    n = RANGES[span]
+    if span == "day":
+        this = int(time.time() // 3600) * 3600
+        starts = [_local(datetime.fromtimestamp(this - 3600 * i, timezone.utc), tz) for i in reversed(range(n))]
+        keys: list[Any] = [int(s.timestamp()) for s in starts]
+        since, days = starts[0], []
+
+        def key(at: datetime) -> Any:
+            return int(at.timestamp())
+    else:
+        today = _local(datetime.now(timezone.utc), tz).date()
+        if span == "year":
+            months = today.year * 12 + today.month - 1
+            keys = [date((months - i) // 12, (months - i) % 12 + 1, 1) for i in reversed(range(n))]
+        else:
+            keys = [today - timedelta(days=i) for i in reversed(range(n))]
+        starts = [_midnight(d, tz) for d in keys]
+        since = starts[0]
+        days = conn.execute("SELECT day, reason, place, sent, received FROM traffic_days WHERE day >= %s", (keys[0],)).fetchall()
+
+        def key(at: datetime) -> Any:
+            d = _local(at, tz).date()
+            return d.replace(day=1) if span == "year" else d
+
+    points = {k: dict.fromkeys(REASONS, 0) for k in keys}
+    reasons = {why: [0, 0] for why in REASONS}
+    places = dict.fromkeys(PLACES, 0)
+    hours = conn.execute("SELECT hour, reason, place, sent, received FROM traffic_hours WHERE hour >= %s", (since,)).fetchall()
+    rows = [(key(r["hour"]), r) for r in hours]
+    rows += [(r["day"].replace(day=1) if span == "year" else r["day"], r) for r in days]
+    for k, r in rows:
+        why, where = r["reason"], r["place"]
+        if k not in points or why not in reasons or where not in places:
+            continue
+        points[k][why] += r["sent"] + r["received"]
+        reasons[why][0] += r["sent"]
+        reasons[why][1] += r["received"]
+        places[where] += r["sent"] + r["received"]
+    return {"range": span, "since": _since(conn, tz),
+            "sent": sum(v[0] for v in reasons.values()), "received": sum(v[1] for v in reasons.values()),
+            "reasons": [{"key": why, "label": REASONS[why], "sent": v[0], "received": v[1]} for why, v in reasons.items()],
+            "places": places,
+            "points": [{"t": at.isoformat(), "by": points[k]} for at, k in zip(starts, keys)]}
+
+
+def _since(conn: Any, tz: tzinfo | None) -> str | None:
+    """The first day there's a reading of, or None."""
+    r = conn.execute("SELECT (SELECT min(hour) FROM traffic_hours) AS hour, (SELECT min(day) FROM traffic_days) AS day").fetchone()
+    found = [d for d in (r["day"], r["hour"] and _local(r["hour"], tz).date()) if d]
+    return min(found).isoformat() if found else None
