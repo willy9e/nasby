@@ -16,11 +16,13 @@ from .common import (
     MEDIA,
     SORTS,
     _by_words,
+    _csv,
     _endings,
     _filters,
     _like_prefix,
     _like_within,
     _live_pairs,
+    _no_clips,
     _no_nul,
     _span,
     _spellfix,
@@ -95,6 +97,9 @@ def _search(q: str = "", mode: str = "hybrid", kind: str = "", category: str = "
                  doc_type=doc_type, correspondent=correspondent, not_kind=not_kind, not_category=not_category, sensitive=sensitive,
                  person=person, ending=ending, place=place)
     where, params = build_where(f)
+    if not only and "video" in _csv(kind):          # Videos: without the clip of a Live Photo, as the number beside it is (facets)
+        with conn() as c:
+            only = _no_clips(c)
     if only:
         where, params = where + only[0], [*params, *only[1]]
     order = SORTS.get(sort)
@@ -223,19 +228,21 @@ def facets(q: str = "", kind: str = "", category: str = "", tag: str = "",
         mw, mp = build_where({**{k: v for k, v in f.items() if k not in own}, "_kw_filter": True})
         later = {k: v for k, v in f.items() if k in own}
         src = "m"
-        pre = ("WITH m AS MATERIALIZED (SELECT path, kind, category, tags, doc_type, correspondent, sensitive, "
+        pre = ("WITH m AS MATERIALIZED (SELECT id, path, kind, category, tags, doc_type, correspondent, sensitive, "
                f"CASE WHEN mtime IS NOT NULL THEN {year} END AS year FROM items WHERE true {mw}) ")
         pre_p = mp
     parts, params = [], list(pre_p)
 
-    def add(facet: str, col: str, skip: tuple[str, ...], cond: str = "true", frm: str = "") -> None:
+    def add(facet: str, col: str, skip: tuple[str, ...], cond: str = "true", frm: str = "", more: tuple[str, list[Any]] = ("", [])) -> None:
         w, p = build_where({k: v for k, v in later.items() if k != "q"}, skip=skip)
-        parts.append(f"SELECT '{facet}' AS f, ({col})::text AS v, count(*) AS n FROM {src}{frm} WHERE {cond} {w} GROUP BY 2")
-        params.extend(p)
+        parts.append(f"SELECT '{facet}' AS f, ({col})::text AS v, count(*) AS n FROM {src}{frm} WHERE {cond} {w}{more[0]} GROUP BY 2")
+        params.extend([*p, *more[1]])
 
     # Picking a kind or a category lifts the search's "never show these" for it (both apps stop sending it then),
     # so these two lists count without theirs: every kind stays on offer, with the number a click on it gives.
-    add("kind", "kind", ("kind", "not_kind"))
+    # A Live Photo's clip is no video there: the search for videos leaves it out (_search), and a clip is of no other kind
+    with conn() as c:
+        add("kind", "kind", ("kind", "not_kind"), more=_no_clips(c))
     add("category", "coalesce(category, '__none__')", ("category", "not_category"))
     add("doc_type", "doc_type", ("doc_type",), "doc_type IS NOT NULL")
     add("correspondent", "correspondent", ("correspondent",), "correspondent IS NOT NULL")
