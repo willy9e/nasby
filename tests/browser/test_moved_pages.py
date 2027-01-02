@@ -9,8 +9,9 @@ from .conftest import ROOT
 with open(os.path.join(ROOT, "app", "web", "src", "router.ts"), encoding="utf-8") as f:
     MOVED = re.findall(r'\b(\w+): sveltePage\("(\w+)", ', f.read())
 PAGES = [route for route, _ in MOVED]
-# What each asks the NAS for before it's drawn
-ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks"}
+# What each asks the NAS for before it's drawn. None: nothing, as what Offline shows is in the browser (test_offline.py)
+ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "offline": None}
+ASKED = [p for p in PAGES if ASKS.get(p, p)]
 
 
 def test_the_moved_pages_are_known_here():
@@ -46,7 +47,7 @@ def test_only_the_component_writes_into_a_moved_page(sign_in, route):
     assert tab.page.evaluate("() => window.writes") == []
 
 
-@pytest.mark.parametrize("route", PAGES)
+@pytest.mark.parametrize("route", ASKED)
 def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route):
     """An answer that the page can't be made of: nothing half drawn stays, and Try again opens it."""
     tab = sign_in("owner")
@@ -78,7 +79,7 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
     tab.quiet()
 
 
-@pytest.mark.parametrize("route", PAGES)
+@pytest.mark.parametrize("route", ASKED)
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)

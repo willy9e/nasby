@@ -1,10 +1,10 @@
 // Offline: files kept on this phone or computer for when there's no connection (static/sw.js
 // serves them then). The list of kept files lives in the browser's own storage, next to them.
-// What was kept is cleared when nobody is signed in any more (signed-out.ts).
+// What was kept is cleared when nobody is signed in any more (signed-out.ts). Its page is pages/Offline.svelte.
 import type { Actions, Item } from "./types";
-import { $, esc, emptyHTML, fmtBytes, fmtDateTime, guard, icon, noAnswer, toast } from "./dom";
+import { $, guard, noAnswer, toast } from "./dom";
 import { sinceNow, toSignIn } from "./signed-out";
-import { S, onPage, view } from "./state";
+import { S } from "./state";
 
 const FILES = "nasby-offline";
 const LIST = "/offline/list.json";
@@ -63,25 +63,21 @@ export async function keptButton(b: HTMLElement) {
   if ((await list()).some(k => k.id === Number(b.dataset.id))) $("span", b).textContent = "Update the offline copy";
 }
 
-async function forget(id: number) {
+/** Takes one file off this device */
+export async function forget(id: number) {
   const c = await caches.open(FILES);
   await c.delete(`/api/file/${id}`); await c.delete(`/api/thumb/${id}`);
   await saveList((await list()).filter(k => k.id !== id));
 }
 
-export async function viewOffline() {
-  const here = onPage("offline"), k = await list(), online = navigator.onLine;
-  let used = "";
-  try { const e = await navigator.storage?.estimate(); if (e?.usage) used = ` · ${fmtBytes(e.usage)} used on this device`; } catch { /* not told */ }
-  if (!here()) return;
-  view().innerHTML = `<div class="toolbar"><h2 style="margin:0">Offline</h2><span class="muted small">${online ? "Connected" : "No connection right now"}${used}</span></div>
-    ${!offlineReady() ? `<div class="card" style="padding:14px">This browser can only keep files when Nasby is opened over HTTPS (the Remote access add-on sets that up), or added to the home screen from there.</div>` : ""}
-    <p class="muted small">Files kept here open without a connection, on this device only (each phone or computer keeps its own). Choose Keep offline in a file's details, or select several. The emergency binder (if you use it) is kept too, as it was the last time you opened it.</p>
-    ${k.length ? `<div class="list">${k.map(x => `<div class="it row"><span class="tn">${icon(x.kind === "image" ? "photo" : "file")}</span>
-        <a class="grow" href="/api/file/${x.id}" target="_blank" rel="noopener">${esc(x.name)}</a><span class="muted small">${x.size ? fmtBytes(x.size) + " · " : ""}kept ${fmtDateTime(x.at)}</span>
-        <button class="sm ghost" data-act="offlineForget" data-id="${x.id}">Remove</button></div>`).join("")}</div>`
-      : emptyHTML("offline", "Nothing kept offline on this device yet")}`;
+/** What the Offline page shows, all of it from this browser: nothing is asked of the NAS */
+export async function loadOffline() {
+  const kept = await list(), online = navigator.onLine;
+  let used = 0;
+  try { used = (await navigator.storage?.estimate())?.usage ?? 0; } catch { /* not told */ }
+  return { kept, online, used, ready: offlineReady() };
 }
+export type OfflinePage = Awaited<ReturnType<typeof loadOffline>>;
 
 export const actions = {
   keepOffline: el => guard(async () => { const id = Number(el.dataset.id), it = S.current?.id === id ? S.current : S.byId.get(id); await keep([{ id: Number(el.dataset.id), name: el.dataset.name ?? "file", kind: it?.kind, size: it?.size }]); await keptButton(el); }),
@@ -89,5 +85,4 @@ export const actions = {
     const ids = [...S.sel], items = ids.map(id => S.results.find(r => r.id === id) ?? S.byId.get(id)).filter((x): x is Item => !!x);
     await keep(items.length ? items : ids.map(id => ({ id, name: `file ${id}` })));
   }),
-  offlineForget: el => guard(async () => { await forget(Number(el.dataset.id)); viewOffline(); }),
 } satisfies Actions;
