@@ -2,6 +2,7 @@
   // The Trash: what was deleted, to be put back or to go for good. What it asks of the NAS is in trash.ts
   import { fmtBytes, fmtDate, guard } from "../dom";
   import type { PageProps } from "../host.svelte";
+  import { keyed } from "../keyed";
   import { pref } from "../prefs";
   import { runsIt } from "../router";
   import { now } from "../shared.svelte";
@@ -17,11 +18,8 @@
   let picked: ReadonlySet<string> = $derived.by(() => { void d; return new Set<string>(); });
   const tick = (path: string, on: boolean) => { const all = new Set(picked); on ? all.add(path) : all.delete(path); picked = all; };
   const n = $derived(picked.size);
-  // A path can be listed twice, and a key that comes twice stops the page: the second one gets a key of its own
-  const listed = $derived.by(() => {
-    const times = new Map<string, number>();
-    return d.items.map(e => { const nth = times.get(e.path) ?? 0; times.set(e.path, nth + 1); return { e, key: nth ? `${nth}\n${e.path}` : e.path }; });
-  });
+  // A path can be listed twice, and a key that comes twice stops the page
+  const listed = $derived(keyed(d.items, e => e.path));
 
   const items = (x: number) => `${x.toLocaleString()} item${x === 1 ? "" : "s"}`;
   const back = (put: () => Promise<void>) => guard(async () => { await put(); await again(); });
@@ -41,7 +39,7 @@
 {#if d.more}<p class="muted small">Showing the newest {d.items.length.toLocaleString()}; {d.more.toLocaleString()} more {d.more === 1 ? "is" : "are"} in the Trash too.</p>{/if}
 {#if d.items.length}
   <div class="list">
-    {#each listed as { e, key } (key)}
+    {#each listed as { x: e, key } (key)}
       <label class="it trit"><input type="checkbox" checked={picked.has(e.path)} onchange={x => tick(e.path, x.currentTarget.checked)}><div class="tn"><span class="tnicon"><Icon name={e.folder ? "folder" : "file"} /></span></div>
         <div class="grow"><div class="name">{e.from.split("/").pop() + (e.folder ? " " : "")}{#if e.folder}<span class="muted small">· folder, {e.files} file{e.files === 1 ? "" : "s"}</span>{/if}</div>
           <div class="path">was in {e.from.split("/").slice(0, -1).join("/") || "the top folder"} · {fmtBytes(e.bytes)} · {fmtDate(e.at)}{e.empties ? ` · deleted ${fmtDate(e.empties)}` : ""}</div></div>

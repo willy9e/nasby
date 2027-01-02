@@ -309,3 +309,92 @@ def test_the_three_dots_open_its_options_and_go_with_the_page(sign_in):
     dots.click()
     page.locator(".popmenu [role=menuitem]").click()
     assert page.locator(".optpop b").inner_text() == "Scan options"
+
+
+def _second_read_waits(nas, tab, after):
+    """From now on the first `after` photos are read, and the one after them waits in tab.held"""
+    sent = []
+
+    def told(route):
+        sent.append(route)
+        if len(sent) > after:
+            tab.held.append(route)
+        else:
+            route.continue_()
+    tab.page.route(nas.base + "/api/capture/page", told)
+    return sent
+
+
+def _outline(page):
+    return page.locator("#scansvg polygon").get_attribute("points")
+
+
+def _grab(page):
+    """The pointer, pressed on corner 1"""
+    box = page.locator("#scansvg circle").first.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    return x, y
+
+
+def test_while_more_photos_are_read_a_corner_is_set_on_the_page_thats_shown(nas, sign_in):
+    tab = sign_in("owner", "scan")
+    page = tab.page
+    _pick(page, _files(1))
+    page.locator("#scansvg circle").first.wait_for()
+    tab.quiet()
+    sent = _second_read_waits(nas, tab, 1)
+    _pick(page, _files(2))
+    while len(sent) < 2:
+        page.wait_for_timeout(25)
+    page.wait_for_timeout(200)
+    was = _outline(page)
+    x, y = _grab(page)
+    page.mouse.move(x + 40, y + 30, steps=4)
+    page.mouse.up()
+    dragged = _outline(page)
+    assert dragged != was and _shown(page) == "Page 1"
+    page.locator("#scansvg circle").first.focus()
+    page.keyboard.press("Shift+ArrowRight")
+    nudged = _outline(page)
+    assert nudged != dragged
+    tab.held.pop().continue_()
+    _thumbs(page).nth(2).wait_for()
+    tab.quiet()
+    page.unroute(nas.base + "/api/capture/page")
+    with page.expect_request("**/api/capture/save") as saved:
+        _button(page, "Save PDF").click()
+    one, two, three = [p["corners"] for p in saved.value.post_data_json["pages"]]
+    x1, y1 = (float(n) for n in nudged.split()[0].split(","))
+    assert one[0] == pytest.approx([x1 / 600, y1 / 800]) and two == three and one != two
+    _empty(page)
+
+
+def test_a_page_that_arrives_in_the_middle_of_a_drag_isnt_dragged_along(nas, sign_in):
+    tab = sign_in("owner", "scan")
+    page = tab.page
+    _pick(page, _files(1))
+    page.locator("#scansvg circle").first.wait_for()
+    tab.quiet()
+    was = _outline(page)
+    sent = _second_read_waits(nas, tab, 0)
+    _pick(page, _files(1))
+    while not sent:
+        page.wait_for_timeout(25)
+    x, y = _grab(page)
+    page.mouse.move(x + 40, y + 30, steps=4)
+    assert _outline(page) != was
+    tab.held.pop().continue_()
+    _thumbs(page).nth(1).wait_for()
+    tab.quiet()
+    assert _shown(page) == "Page 2" and _outline(page) == was
+    page.mouse.move(x + 70, y + 60, steps=4)
+    assert _outline(page) == was
+    page.mouse.up()
+    page.mouse.move(x, y, steps=4)
+    assert _outline(page) == was
+    page.unroute(nas.base + "/api/capture/page")
+    for _ in range(2):
+        _button(page, "Remove page").click()
+    _empty(page)

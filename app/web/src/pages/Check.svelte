@@ -1,6 +1,6 @@
 <script lang="ts">
   // System check: each part of Nasby tried for real, what it says and how to fix it. The run and what's asked of the NAS are in check.ts
-  import { SAY, askToCompact, awaitCompacted, busy, checkAll, checkOne, copyReport, follow, summary } from "../check";
+  import { SAY, askToCompact, awaitCompacted, busy, checkAll, checkOne, copyReport, follow, runOn, summary } from "../check";
   import { guard } from "../dom";
   import type { PageProps } from "../host.svelte";
   import type { SelfCheck } from "../types";
@@ -14,6 +14,7 @@
   let said = $state(0);
   /** Compact was pressed and its button waits, until the database's row is drawn anew, or all of them */
   let compacting = $state(false);
+  $effect.pre(() => runOn(d));
   $effect(() => follow(key => { said++; if (!key || key === "database") compacting = false; }));
 
   const checks = $derived.by(() => { void said; return d.checks; });

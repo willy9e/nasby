@@ -208,6 +208,41 @@ def test_a_page_drawn_while_a_run_is_under_way_goes_on_with_it(check, how):
     assert _posts(said) == ["POST one", "POST database", "POST three"]
 
 
+def test_an_answer_that_comes_after_a_newer_one_doesnt_take_over_the_run(check):
+    tab, said = check
+    page = tab.page
+    tab.go("rules")
+    said.holding = {"GET selfcheck"}
+    page.evaluate("() => { location.hash = '#/check'; }")
+    _held(page, said, "GET selfcheck")
+    page.evaluate("() => { location.hash = '#/rules'; }")
+    page.locator("#view h2", has_text="Rules").wait_for()
+    said.holding = set()
+    tab.held.append(said.held["GET selfcheck"])     # so that tab.go doesn't wait for it
+    tab.go("check")
+    tab.held.clear()
+    said.let_go("GET selfcheck")                    # the first visit's answer, last
+    page.wait_for_timeout(300)
+    tab.quiet()
+    _all(page).click()
+    page.locator("#ckhead", has_text="3 working").wait_for()
+    assert _item(page, "three").locator(".state").inner_text() == "Works"
+
+
+def test_two_presses_before_the_buttons_are_greyed_run_one_check(check):
+    tab, said = check
+    page = tab.page
+    said.holding = {"POST one"}
+    page.evaluate("() => { const all = document.querySelectorAll('#view .ckrow button.ghost'); all[0].click(); all[0].click(); all[1].click(); }")
+    _held(page, said, "POST one")
+    page.wait_for_timeout(300)
+    assert _posts(said) == ["POST one"]
+    said.let_go("POST one")
+    page.locator("#ckall", has_text="Check everything").wait_for()
+    tab.quiet()
+    assert _posts(said) == ["POST one"]
+
+
 def _dialogs(page, *answers):
     asked, answers = [], list(answers)
 

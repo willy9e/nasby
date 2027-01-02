@@ -19,8 +19,10 @@ export function follow(tell: (key?: string) => void) {
   return () => { if (shows === tell) shows = () => {}; };
 }
 
-/** The checks with what the last run of each found. A check that ends is written into what came last */
-export async function loadCheck() { return d = await api<SelfCheck>("/api/selfcheck"); }
+/** The checks with what the last run of each found */
+export const loadCheck = () => api<SelfCheck>("/api/selfcheck");
+/** What the page shows, handed over by it: a check that ends is written into this. Not by loadCheck, as an answer can come too late to be shown */
+export const runOn = (shown: SelfCheck) => { d = shown; };
 
 async function one(key: string) {
   if (!d) return;

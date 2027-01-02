@@ -61,12 +61,13 @@ def test_a_kept_file_is_listed_without_a_connection_and_removed_alone(sign_in, f
     tab.wrong.clear()                                   # what the frame asked for meanwhile got no answer
     tab.go("home")
     tab.go("offline")
-    _row(page, first).get_by_role("button", name="Remove").click()
-    _row(page, first).wait_for(state="detached")
-    tab.quiet()
-    assert _row(page, second).count() == 1
-    assert page.evaluate(HELD) == {"list": [b], "files": [f"/api/file/{b}"]}
+    # the second row first: a button that takes the first of the list would pass the other way round
     _row(page, second).get_by_role("button", name="Remove").click()
+    _row(page, second).wait_for(state="detached")
+    tab.quiet()
+    assert _row(page, first).count() == 1
+    assert page.evaluate(HELD) == {"list": [a], "files": [f"/api/file/{a}"]}
+    _row(page, first).get_by_role("button", name="Remove").click()
     page.get_by_role("heading", name=EMPTY).wait_for()
     assert page.evaluate(HELD) == {"list": [], "files": []}
 
@@ -76,9 +77,12 @@ def test_a_file_thats_on_the_list_twice_doesnt_keep_the_page_from_opening(sign_i
     tab.page.evaluate(PLANT, [_listed(900001, "Twice.txt"), _listed(900001, "Twice.txt"), _listed(900002, "Once.txt")])
     tab.go("offline")
     assert tab.page.locator("#view .it").count() == 3
+    _row(tab.page, "Once.txt").get_by_role("button", name="Remove").click()      # not the first row, and only its own file goes
+    _row(tab.page, "Once.txt").wait_for(state="detached")
+    assert _row(tab.page, "Twice.txt").count() == 2
     _row(tab.page, "Twice.txt").first.get_by_role("button", name="Remove").click()
     _row(tab.page, "Twice.txt").first.wait_for(state="detached")
-    assert _row(tab.page, "Twice.txt").count() == 0 and _row(tab.page, "Once.txt").count() == 1
+    assert tab.page.locator("#view .it").count() == 0
 
 
 def test_a_list_that_cant_be_drawn_says_so_and_tries_again(sign_in):

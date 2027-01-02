@@ -109,7 +109,6 @@ export interface State {
   cfgFile?: ConfigFileState | null;
   cal?: { y: number; m: number };
   calEvents: Due[];
-  anPoll?: ReturnType<typeof setTimeout>;
   sim: SimilarGroup[];
   [k: `_${string}`]: unknown;
 }

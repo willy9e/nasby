@@ -42,7 +42,7 @@
   const measure = () => guard(async () => { await measureAgain(); await again(); });
 </script>
 
-<PageHead title="Analytics" note="" route="analytics" />
+<PageHead title="Analytics" route="analytics" />
 {#if !hidden("forecast") && forecast}
   <div class="card forecast"><div class="row"><Icon name="chart" /><b class="grow">{forecast.head}</b></div>
     <div class="small muted">{forecast.more}</div></div>

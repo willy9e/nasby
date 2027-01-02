@@ -53,7 +53,11 @@
   const remove = () => { removePage(held()); draw(); };
 
   // A corner is dragged, or moved with the arrow keys. Only the outline and the corners move along
+  // Always of the page that's drawn: while more photos are read, the scan has moved on to one that isn't shown yet. Its corners are the
+  // scan's own, so what's set here is what's saved
   let drag: number | null = null;
+  const shown = $derived(p?.id);
+  $effect.pre(() => { void shown; drag = null; });      // one that came in the middle of a drag isn't dragged along
   const corner = (e: Event) => (e.target as Element).closest<SVGCircleElement>("circle");
   const moved = () => { moves++; };
   function down(e: PointerEvent & { currentTarget: SVGSVGElement }) {
@@ -61,11 +65,11 @@
     drag = Number(c.dataset.i); e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault();
   }
   function move(e: PointerEvent & { currentTarget: SVGSVGElement }) {
-    const s = held(), page = s.pages[s.cur]; if (drag === null || !page) return;
-    page.corners[drag] = pointOn(e.currentTarget, page, e); moved();
+    if (drag === null || !p) return;
+    p.corners[drag] = pointOn(e.currentTarget, p, e); moved();
   }
   function key(e: KeyboardEvent) {
-    const c = corner(e), s = held(), page = s.pages[s.cur]; if (!c || !page || !nudge(page, Number(c.dataset.i), e.key, e.shiftKey)) return;
+    const c = corner(e); if (!c || !p || !nudge(p, Number(c.dataset.i), e.key, e.shiftKey)) return;
     e.preventDefault(); moved();
   }
 </script>

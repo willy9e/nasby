@@ -308,3 +308,9 @@ def test_one_of_the_largest_files_opens(sign_in):
     tab.page.locator("#pv.open", has_text=name).wait_for()
     tab.quiet()
     assert tab.at() == "analytics"
+
+
+def test_the_top_line_has_its_title_and_no_empty_note(analytics):
+    tab, _ = analytics()
+    assert tab.page.locator("#view .toolbar h2").first.inner_text() == "Analytics"
+    assert tab.page.locator("#view .toolbar h2 + span.muted").count() == 0

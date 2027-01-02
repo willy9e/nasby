@@ -74,6 +74,44 @@ def test_the_boxes_and_folders_choose_what_is_shown(sign_in):
     assert period.input_value() == "1" and asked[-1] == "days=5&kind=&folder="
 
 
+def test_a_choice_made_while_another_loads_keeps_it(sign_in):
+    tab = sign_in("owner")
+    page = tab.page
+    _answers(tab)
+    tab.go("changes")
+    period, kind = page.get_by_label("Period"), page.get_by_label("Kind")
+    with tab.hold("/api/changes?*") as held:
+        period.select_option("30")
+        page.wait_for_function("() => location.hash === '#/changes?days=30'")
+        # the folders are links: they lead on from the address as it is, too
+        assert page.locator("#view a.chrow").first.get_attribute("href") == "#/changes?days=30&folder=Documents%2FMade+up+%26+kept"
+        kind.select_option("added", force=True)
+        page.wait_for_function("() => location.hash === '#/changes?days=30&kind=added'")
+        page.wait_for_timeout(200)
+        questions = [r.request.url.split("/api/changes?")[1] for r in held]
+    tab.quiet()
+    assert questions == ["days=30&kind=&folder=", "days=30&kind=added&folder="]
+    assert (period.input_value(), kind.input_value()) == ("30", "added")
+
+
+def test_a_choice_after_one_that_didnt_load_keeps_it(sign_in):
+    tab = sign_in("owner")
+    page = tab.page
+    asked = _answers(tab)
+    tab.go("changes")
+    refuse = lambda r: r.fulfill(status=409, json={"detail": "Made-up refusal"})
+    page.route(tab.base + "/api/changes?*", refuse)
+    page.get_by_label("Period").select_option("30")
+    page.locator("#view > .sqfail").wait_for()
+    page.unroute(tab.base + "/api/changes?*", refuse)
+    page.get_by_role("button", name="Try again").click()
+    page.get_by_label("Kind").select_option("added")
+    page.wait_for_function("() => location.hash === '#/changes?days=30&kind=added'")
+    tab.quiet()
+    assert asked[-1] == "days=30&kind=added&folder=" and tab.wrong and all("409" in w for w in tab.wrong), tab.wrong
+    tab.wrong.clear()
+
+
 def test_the_dots_lead_to_moves_and_approvals(sign_in):
     tab = sign_in("owner", "changes")
     page = tab.page
