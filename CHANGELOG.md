@@ -5,6 +5,8 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+## 0.57.0 - 2027-01-01
+
 ### New
 - Shared links show who used them, on the web and in the iPhone, iPad and Mac apps: each link says how often it was opened and downloaded from and by how many visitors. Press a link for the last 14 days, how much was sent, where the visitors were, where they came from, what they opened it on and the files downloaded most. Only whoever can see the link in the list can see its numbers.
 - Where a visitor is comes from a list of countries inside Nasby, so nothing leaves your network. Settings → Sharing can have the city looked up at ipwho.is instead: it says first that this sends each visitor's internet address there, and switching back to Country stops it at once. An address of your own network or Tailscale is never sent.
