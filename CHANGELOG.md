@@ -5,6 +5,10 @@ to setup or data, MINOR for new features, PATCH for fixes.
 
 ## Unreleased
 
+### Fixed
+- A Live Photo whose moving half is named like `IMG_0001_HEVC.MOV`, as a library copied out of iCloud has it, is one photo: the clip was listed as a video of its own, in Photos and everywhere else that shows photos.
+- Search's count of videos, and its filter for them, leave out the few seconds that belong to a Live Photo. Asked for by its name or its ending, such a clip is still found.
+
 ## 0.56.2 - 2027-01-01
 
 ### Fixed
