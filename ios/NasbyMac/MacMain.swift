@@ -92,6 +92,9 @@ struct MainView: View {
         .environment(\.verticalSizeClass, .regular)
         .background { ViewFinder(spot: spot).accessibilityHidden(true) }
         .problem($session.optionTrouble)
+        // A video grown out of the bar: one place for it, whatever page is open
+        .bareCover(item: Bindable(Watching.Now.shared).grown) { VideoScreen(what: $0.what, existing: $0.deck) }
+        .problem(Bindable(Watching.Now.shared).trouble)
         .problem(Bindable(MacDrop.shared).problem)
         .problem($menu.problem)
         .said($menu.said)

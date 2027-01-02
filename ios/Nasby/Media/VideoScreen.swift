@@ -46,7 +46,16 @@ struct VideoScreen: View {
     /// What the file is one of: its show's episodes in order, from `Watching.queue`. Left out, a
     /// file opened from the Library has its show looked up, as the web's player does.
     var queue: [Watching.Entry] = []
-    @State private var deck = Watching.Deck()
+    /// The player that's on already, for a screen that comes back out of the video bar.
+    var existing: Watching.Deck?
+    @State private var own = Watching.Deck()
+    /// The player of this very video that was found in the bar, as the screen opened.
+    @State private var found: Watching.Deck?
+    private var deck: Watching.Deck { existing ?? found ?? own }
+    /// It went into the bar, so its going ends nothing.
+    @State private var shrunk = false
+    /// It's on its way already.
+    @State private var gone = false
     /// Where the thumb is while the film's line is being dragged.
     @State private var held: Double?
     @State private var shown = true
@@ -101,9 +110,15 @@ struct VideoScreen: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(!shown)
         .persistentSystemOverlays(shown ? .automatic : .hidden)
-        .task { await deck.start(what, at: startAt, remembers: remembers, queue: queue, in: session) }
-        .task { await deck.keepAlive() }
-        .task { await deck.rememberNowAndThen() }
+        .task {
+            guard existing == nil, !shrunk else { return }
+            let now = Watching.Now.shared
+            found = found ?? now.playing(what)
+            now.take(deck, for: what)
+            await deck.start(what, at: startAt, remembers: remembers, queue: queue, in: session)
+        }
+        // Ended from elsewhere: music was started, or the session is over
+        .onChange(of: deck.closed) { if deck.closed, !gone { dismiss() } }
         .task(id: Attention(shown: shown, stays: stays, touched: touched)) {
             guard shown, !stays else { return }
             try? await Task.sleep(for: .seconds(4))
@@ -127,9 +142,9 @@ struct VideoScreen: View {
         // keep the iPhone from locking, which would cut that off
         .onChange(of: deck.starting, initial: true) { Awake.stay(deck.starting, for: "a film") }
         .onDisappear {
-            deck.close()
-            deck.giveSoundBack()
-            Awake.stay(false, for: "a film")
+            // In the bar the wait, if there's one, is the bar's to see to
+            if !shrunk { Awake.stay(false, for: "a film") }
+            Watching.Now.shared.left(deck, shrunk: shrunk)
         }
     }
 
@@ -166,7 +181,8 @@ struct VideoScreen: View {
     private func leave() {
         // Before the screen starts to go, so the Library behind it, which asks how far the film
         // got as soon as it's back, hears of it
-        deck.close()
+        gone = true
+        Watching.Now.shared.left(deck, shrunk: false)
         dismiss()
     }
 
@@ -479,7 +495,9 @@ extension Watching {
 
         @ObservationIgnored private var session: Session?
         @ObservationIgnored private var remembers = false
-        @ObservationIgnored private var closed = false
+        private(set) var closed = false
+        /// Told when it's over for good, or has stopped and says why. The bar has no room for either.
+        @ObservationIgnored var whenDone: ((String?) -> Void)?
         /// Counts what's been started: a film opened, a place moved to. An answer that comes back
         /// for an earlier one is out of date, and dropped.
         @ObservationIgnored private var turn = 0
@@ -637,6 +655,7 @@ extension Watching {
                 problem = words
                 tell()
                 rest()
+                whenDone?(words)
             }
         }
 
@@ -940,7 +959,9 @@ extension Watching {
                     guard seen else {
                         starting = why == nil
                         problem = why
-                        return tell()
+                        tell()
+                        if let why { whenDone?(why) }
+                        return
                     }
                     // Couldn't move: carry on from where it was
                     if let why { say(why) }
@@ -1155,6 +1176,7 @@ extension Watching {
             if seen { say(words) } else { problem = words }
             tell()
             rest()
+            whenDone?(words)
         }
 
         /// Whether it was the way to the NAS that failed, and not the film.
@@ -1186,7 +1208,12 @@ extension Watching {
             said = ""
             tell()
             if remembers, !isOlder, let client, case .file(let file) = what { Task { try? await client.videoFinished(file.id) } }
-            if next != nil, option("library.next", unset: true) { countDown() } else if remembers { over = true }
+            if next != nil, option("library.next", unset: true) {
+                countDown()
+            } else if remembers {
+                over = true
+                whenDone?(nil)
+            }
         }
 
         private func findTV() {
@@ -1316,6 +1343,9 @@ extension Watching {
             guard let client, let reached else { return }
             Task { try? await client.progress(reached.id, position: reached.position, duration: reached.length) }
         }
+
+        /// The same, for whoever puts the player's screen away while it plays on.
+        func keepPlace() { save() }
 
         /// While it plays. A pause tells the Library at once.
         func rememberNowAndThen() async {

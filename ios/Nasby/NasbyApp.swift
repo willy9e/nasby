@@ -116,6 +116,9 @@ struct MainView: View {
             (Space.shared.isTight, Space.shared.isAcross, Space.shared.bar) = (now.isSlim, now.isAcross, now.bar)
         }
         .problem($session.optionTrouble)
+        // A video grown out of the bar: one place for it, whatever page is open
+        .bareCover(item: Bindable(Watching.Now.shared).grown) { VideoScreen(what: $0.what, existing: $0.deck) }
+        .problem(Bindable(Watching.Now.shared).trouble)
         // After sign-in, when the app comes to the front, and once the NAS has said it sends notifications
         .task(id: PushCue(token: session.client?.token, offered: session.config?.push == true, isActive: scenePhase == .active)) {
             await session.pushes.follow(session)

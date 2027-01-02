@@ -155,6 +155,8 @@ final class MusicPlayer {
 
     func resume() {
         guard current != nil else { return }
+        // One sound: whatever starts the music ends the video in the bar
+        Watching.Now.shared.close()
         (held, cutOff) = (false, false)
         // A song that failed never plays again as it is: it's asked for afresh, from where it had got to
         if problem != nil { return load(index, at: position) }
