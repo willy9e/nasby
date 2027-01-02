@@ -171,7 +171,7 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
     asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return')
     views = _views()
-    assert len(views) >= 40, len(views)     # 48 today: a page that moves to Svelte leaves this and gets its own test in a browser
+    assert len(views) >= 37, len(views)     # 37 today: a page that moves to Svelte leaves this and gets its own test in a browser
     for name, (file, lines) in views.items():
         asked = True
         for line in lines:

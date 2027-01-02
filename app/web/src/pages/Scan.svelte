@@ -12,15 +12,13 @@
 
 <script lang="ts">
   // Scan: photograph paper, set each page's corners, and save them as one PDF. What it asks of the NAS is in scan.ts
-  import { mount, unmount } from "svelte";
   import { fmtDate, guard } from "../dom";
-  import { popMenu } from "../filemenu";
   import type { PageProps } from "../host.svelte";
   import { pref, scanName } from "../prefs";
   import { cornersOf, lookOf, nudge, pointOn, readPhotos, removePage, savePdf, turnPage } from "../scan";
   import { now } from "../shared.svelte";
+  import Dots from "../ui/Dots.svelte";
   import Icon from "../ui/Icon.svelte";
-  import Menu from "../ui/Menu.svelte";
 
   let {}: PageProps<null> = $props();
   const cfg = $derived(now("cfg"));
@@ -70,16 +68,9 @@
     const c = corner(e), s = held(), page = s.pages[s.cur]; if (!c || !page || !nudge(page, Number(c.dataset.i), e.key, e.shiftKey)) return;
     e.preventDefault(); moved();
   }
-
-  // The three dots, as PageHead has them: Scan's top line says more than PageHead's can
-  let shut: (() => void) | undefined;
-  const more = (by: HTMLElement) => {
-    shut = popMenu(into => { const menu = mount(Menu, { target: into, props: { rows: [], route: "scan" } }); return () => void unmount(menu); }, "More", by, by);
-  };
-  $effect(() => () => shut?.());
 </script>
 
-<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small below">Pages go into <code>{cfg.inbox || "Scans"}</code> as one PDF{cfg.inbox_off ? "" : ", made searchable and filed like anything else there"}.</span><span class="right"><button type="button" class="pdots" aria-haspopup="menu" title="More" aria-label="More" onclick={e => more(e.currentTarget)}>⋯</button></span></div>
+<div class="scanwrap"><div class="toolbar"><h2 style="margin:0">Scan</h2><span class="muted small below">Pages go into <code>{cfg.inbox || "Scans"}</code> as one PDF{cfg.inbox_off ? "" : ", made searchable and filed like anything else there"}.</span><span class="right"><Dots route="scan" /></span></div>
   <div id="scanbody">
     {#if !p}
       <div class="scanempty"><div class="scanico"><Icon name="camera" /></div><p>Lay the page on a darker surface, fill the screen with it, and take the photo straight on. Nasby finds the edges and flattens it.</p>

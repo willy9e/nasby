@@ -35,7 +35,7 @@ def test_each_folder_says_what_it_holds_and_the_first_is_open():
     files = [_file("Docs/a <b>&.txt"), _file("top.zip", changed=0), _file("caf\ufffd.txt")]
     html = page(_bin([_folder(largest=files, oldest=files[:1]), _folder("/volume1/Films/#recycle", files=1, opens=False, largest=files[:1])]))
     assert '<h2 style="margin:0">Recycle bin</h2><span class="muted">8.0 KB in 3 files</span>' in html
-    assert 'data-act="pageMenu"' in html and '<a role="menuitem" href="#/analytics">' in html
+    assert 'class="pdots"' in html          # the row behind them is drawn on the press: tests/browser/test_recycle.py
     assert re.findall(r'<details class="card bin" data-bin="([^"]+)"( open="")?>', html) == [(TOP, ' open=""'), ("/volume1/Films/#recycle", "")]
     assert "2 files · " in _words(html) and "1 file · " in _words(html)
     assert "a &lt;b>&amp;.txt" in html and "<b>&" not in html                       # a file's name is text

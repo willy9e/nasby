@@ -4,8 +4,10 @@
   import { BACKUP_ICON, BACKUP_SAID, ago, askNet, byItself, chartsOf, diskParts, forecastSaid, freeable, measureAgain, net, pct, tiles, type AnalyticsPage, type NetShown, type Range } from "../analytics";
   import { dirOf, fmtBytes, guard } from "../dom";
   import type { PageProps } from "../host.svelte";
+  import { keyed } from "../keyed";
+  import { askAgain } from "../poll";
   import { hiddenPart } from "../prefs";
-  import { hideTip, keyed, tipped } from "../ui/charts/chart";
+  import { hideTip, tipped } from "../ui/charts/chart";
   import Columns from "../ui/charts/Columns.svelte";
   import HBars from "../ui/charts/HBars.svelte";
   import LineChart from "../ui/charts/LineChart.svelte";
@@ -24,21 +26,8 @@
   /** The address of a file's row: events.ts opens the file and stops the link by these very words */
   const nowhere = "javascript:void 0";
 
-  // While the NAS is being measured it's asked again by itself. A tab that's out of sight asks nothing until it's shown, and after a
-  // missed answer the page stays as it is
-  $effect(() => {
-    if (!d.a.running) return;
-    let timer: ReturnType<typeof setTimeout>, over = false;
-    // Asked for again whatever came of it: when the page was drawn anew meanwhile, the answer is dropped and no new numbers come.
-    // New numbers end this timer's run before it gets here (`over`)
-    const later = (ms: number) => { if (!over) timer = setTimeout(look, ms); };
-    const look = () => {
-      if (document.hidden) { later(4000); return; }
-      byItself(again).then(() => later(15000), () => later(15000));
-    };
-    later(15000);
-    return () => { over = true; clearTimeout(timer); };
-  });
+  // While the NAS is being measured it's asked again by itself, and not for the network's numbers, which have their own way
+  $effect(() => d.a.running ? askAgain(() => byItself(again)) : undefined);
 
   // The network card's numbers come by themselves, before or after the page's
   let shown: NetShown = $state.raw({ ...net });

@@ -22,6 +22,10 @@ SIZES = {"wide": WIDE, "phone": PHONE}
 NOW = "2026-03-14T15:09:00Z"
 
 
+def _dots(page):
+    page.locator("#view .pdots").click()
+
+
 def _trashed(path, n, **more):
     return {"path": f"_to_delete/made-up/{path}", "from": path, "folder": False, "bytes": 1234567 * n, "at": f"2026-03-{n:02}T12:00:00Z", **more}
 
@@ -154,10 +158,6 @@ def _second_bin(page):
     page.locator("#view .bin summary").nth(1).click()
 
 
-def _bin_dots(page):
-    page.locator("#view .pdots").click()
-
-
 def _inside(listing):
     def press(page):
         page.route("**/api/recycle/list**", lambda r: r.fulfill(content_type="application/json", body=json.dumps(listing)))
@@ -270,10 +270,6 @@ def _menu(page):
     page.locator("#view .pdots").click()
 
 
-def _dots(page):
-    page.locator("#view .pdots").click()
-
-
 def _log(page):
     page.locator("#view button", has_text="Log").first.click()
     page.locator("#applog pre", has_text="Made-up line").wait_for()
@@ -353,7 +349,7 @@ SHOTS = {
     "analytics-bare": ("analytics", _analytics(NO_ANALYTICS, NO_NETWORK, {"sent_per_s": 0, "received_per_s": 0, "reasons": []}), None),
     "recycle": ("recycle", {"/api/analytics/recycle": RECYCLE}, None),
     "recycle-shut": ("recycle", {"/api/analytics/recycle": RECYCLE}, _second_bin),
-    "recycle-menu": ("recycle", {"/api/analytics/recycle": RECYCLE}, _bin_dots),
+    "recycle-menu": ("recycle", {"/api/analytics/recycle": RECYCLE}, _dots),
     "recycle-again": ("recycle", {"/api/analytics/recycle": {**RECYCLE, "running": True}}, None),
     "recycle-none": ("recycle", {"/api/analytics/recycle": {"bin": {**RECYCLE["bin"], "folders": [], "count": 0, "locked": 0, "truncated": False, "root": ""}, "running": False}}, None),
     "recycle-never": ("recycle", {"/api/analytics/recycle": {"bin": None, "running": False}}, None),
@@ -363,7 +359,7 @@ SHOTS = {
     "scan": ("scan", {}, None),
     "scan-pages": ("scan", {}, _photos),
     "scan-turned": ("scan", {}, _turned),
-    "scan-menu": ("scan", {}, lambda page: page.locator("#view .pdots").click()),
+    "scan-menu": ("scan", {}, _dots),
     "drives": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, None),
     "drives-readings": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, _every_reading),
     "drives-quiet": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": QUIET_DRIVE}, _every_reading),

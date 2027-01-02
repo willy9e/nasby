@@ -1,10 +1,11 @@
 """What changed as it's drawn (app/web/src/pages/Changes.svelte), and the notice that things are on hold (ui/HoldNotice.svelte), which
 Home still draws from a string (holdRowHTML, changes.ts). What its buttons and boxes do is in tests/browser/test_changes.py."""
+import os
 import re
 
 import pytest
 from test_web_parts import _plain, _same
-from web_render import render
+from web_render import ROOT, render
 
 OWNER, ADMIN, EDITOR = {"owner": True, "admin": True}, {"owner": False, "admin": True}, {"owner": False, "admin": False, "level": "editor"}
 PAGE, NOTICE = "app/web/src/pages/Changes.svelte", "app/web/src/ui/HoldNotice.svelte"
@@ -61,9 +62,10 @@ def test_the_trash_is_the_trash_and_the_folder_asked_for_keeps_its_name():
     assert '<span class="grow">(top level)</span>' in html
 
 
-def test_the_dots_are_the_old_ones_with_the_way_to_moves_and_approvals():
-    dots = re.search(r'<button type="button" class="pdots" data-act="pageMenu"[^>]*>⋯</button><template>(.*?)</template>', page(), re.S)
-    assert dots and re.fullmatch(r'<a role="menuitem" href="#/history"><svg.*</svg><span>Moves and approvals</span></a>', dots[1], re.S)
+def test_the_dots_have_the_way_to_moves_and_approvals():
+    """Their rows are drawn once they're pressed: tests/browser/test_changes.py does that."""
+    assert re.search(r'<button type="button" class="pdots" aria-haspopup="menu" title="More" aria-label="More">⋯</button>', page())
+    assert '{ icon: "history", label: "Moves and approvals", href: "#/history" }' in open(os.path.join(ROOT, PAGE), encoding="utf-8").read()
 
 
 def test_nothing_in_this_period_says_so():

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Ranked bars, the longest of them full width
-  import { keyed, tipped, type BarRow } from "./chart";
+  import { keyed } from "../../keyed";
+  import { tipped, type BarRow } from "./chart";
   let { rows }: { rows: BarRow[] } = $props();
   const max = $derived(Math.max(1, ...rows.map(r => r.value)));
 </script>

@@ -70,12 +70,13 @@ def test_a_pages_options_are_one_three_dots_button_and_one_menu():
     assert [p for p, text in pages.items() if '<details class="bmore">' in text] == ["app/web/src/items.ts"]
     assert sorted(p for p, text in pages.items() if 'data-act="pageOpts"' in text) == ["app/web/src/home.ts", "app/web/src/ui/Menu.svelte"]
     # on a page that has moved they're PageHead's and Menu's, which look the same (test_web_parts.py), in the same one menu
-    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == ["app/web/src/dom.ts", "app/web/src/pages/Scan.svelte", "app/web/src/ui/PageHead.svelte"]
-    head = pages["app/web/src/ui/PageHead.svelte"]
-    assert head.count("<button") == 1 and head.count("popMenu(into =>") == 1 and '"More", by, by);' in head
-    # Scan's top line says more than PageHead's can, so the page has the same one button, with the same menu
-    scan = pages["app/web/src/pages/Scan.svelte"]
-    assert scan.count('class="pdots"') == 1 and scan.count("popMenu(into =>") == 1 and "mount(Menu," in scan and '"More", by, by);' in scan
+    assert sorted(p for p, text in pages.items() if 'class="pdots"' in text) == ["app/web/src/dom.ts", "app/web/src/ui/Dots.svelte"]
+    dots = pages["app/web/src/ui/Dots.svelte"]
+    assert dots.count("<button") == 1 and dots.count("popMenu(into =>") == 1 and "mount(Menu," in dots and '"More", by, by);' in dots
+    # PageHead has them, and the pages whose top line says more than its can: none of them has a button or a menu of its own
+    for name in ("ui/PageHead", "pages/Scan", "pages/Recycle", "pages/Changes"):
+        text = pages[f"app/web/src/{name}.svelte"]
+        assert text.count("<Dots ") == 1 and "popMenu(" not in text, name
 
 
 def test_less_used_buttons_are_rows_of_the_dots_not_buttons_in_the_line():

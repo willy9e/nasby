@@ -1,13 +1,7 @@
-// What the charts share: their rows, keys that a list can be drawn by, and the one tooltip they have
+// What the charts share: their rows, and the one tooltip they have
 
 /** One ranked bar (HBars) */
 export interface BarRow { label: string; value: number; text: string; tip?: string; href?: string }
-
-/** Each with a key that comes once, as a key that comes twice stops the page: the second of a name gets one of its own */
-export function keyed<T>(list: T[], of: (x: T) => string) {
-  const times = new Map<string, number>();
-  return list.map(x => { const name = of(x), nth = times.get(name) ?? 0; times.set(name, nth + 1); return { x, key: nth ? `${nth}\n${name}` : name }; });
-}
 
 // The tooltip hangs on the body, outside the page: main.ts hides it there when another page opens
 const tip = () => {

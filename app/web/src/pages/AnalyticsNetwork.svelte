@@ -3,7 +3,8 @@
   import { NET_RANGES, netChart, watchSpeed, type NetShown, type Range } from "../analytics";
   import type { NetworkNow } from "../api-types";
   import { fmtBytes, fmtDate } from "../dom";
-  import { keyed, tipped } from "../ui/charts/chart";
+  import { keyed } from "../keyed";
+  import { tipped } from "../ui/charts/chart";
   import VizCard from "../ui/charts/VizCard.svelte";
   import Icon from "../ui/Icon.svelte";
 

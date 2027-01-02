@@ -92,7 +92,7 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
     tab.quiet()
 
 
-@pytest.mark.parametrize("route", ASKED)
+@pytest.mark.parametrize("route", [p for p in PAGES if p != "offline"])     # an empty Offline page has no button: test_offline.py has one
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)

@@ -2,37 +2,27 @@
   // The Recycle bin: the NAS's own recycle folders as last measured, and what's inside them. Look and open only. What it asks of the
   // NAS is in recycle.ts
   import { ago } from "../analytics";
-  import { dirOf, fmtBytes, fmtDate, guard, pageDots, pageLink } from "../dom";
+  import { dirOf, fmtBytes, fmtDate, guard } from "../dom";
   import type { PageProps } from "../host.svelte";
-  import { count, fileAddress, inside, keyed, measure, type Bin } from "../recycle";
+  import { keyed } from "../keyed";
+  import { askAgain } from "../poll";
+  import { count, fileAddress, inside, measure, type Bin } from "../recycle";
   import type { BinFile, BinFolder } from "../types";
+  import Dots from "../ui/Dots.svelte";
   import Empty from "../ui/Empty.svelte";
   import Icon from "../ui/Icon.svelte";
-  import OldHtml from "../ui/OldHtml.svelte";
 
   let { data: d, again }: PageProps<Bin> = $props();
 
-  /** While the NAS is being measured, what's shown is asked for again every 15 s, and not while nobody looks. A NAS that's away for a
-   *  moment isn't said: the page stays as it is, and it's asked again later */
-  $effect(() => {
-    if (d.at !== "all" || !d.page.running) return undefined;
-    let timer: ReturnType<typeof setTimeout>, over = false;
-    const look = () => {
-      if (document.hidden) { timer = setTimeout(look, 4000); return; }
-      // Asked for again whatever came of it, as on Tasks: a new answer ends this timer's run before it gets here (`over`)
-      const later = () => { if (!over) timer = setTimeout(look, 15000); };
-      again().then(later, later);
-    };
-    timer = setTimeout(look, 15000);
-    return () => { over = true; clearTimeout(timer); };
-  });
+  // While the NAS is being measured, what's shown is asked for again
+  $effect(() => d.at === "all" && d.page.running ? askAgain(again) : undefined);
 
   /** What follows the folder's name in the line about the measurement */
   const about = (cutShort: boolean) => `. Other volumes and drives aren't included. Dates are when a file was last changed, not when it was deleted.${cutShort ? " The measurement stopped early because there is so much to go through, so some files may be missing." : ""}`;
 
   const measureAgain = () => guard(async () => { await measure(); await again(); });
-  /** The three dots as dom.ts writes them: their one row is a link, which PageHead has no row for */
-  const dots = pageDots(pageLink("#/analytics", "chart", "Analytics"));
+  // Not PageHead: its note is another kind than the one beside this title
+  const rows = [{ icon: "chart", label: "Analytics", href: "#/analytics" }];
 </script>
 
 {#snippet file(f: BinFile, sub: string)}
@@ -80,7 +70,7 @@
 {:else}
   {const b = $derived(d.at === "all" ? d.page.bin : null)}
   <div class="toolbar"><h2 style="margin:0">Recycle bin</h2>{#if b !== null}<span class="muted">{`${fmtBytes(b.bytes)} in ${count(b.files)}`}</span>{/if}
-    <span class="right row"><OldHtml html={dots} /><button class="sm" disabled={d.page.running} onclick={measureAgain}><Icon name="repeat" /> <span class="lword">{d.page.running ? "Measuring…" : "Measure again"}</span></button></span></div>
+    <span class="right row"><Dots route="recycle" {rows} /><button class="sm" disabled={d.page.running} onclick={measureAgain}><Icon name="repeat" /> <span class="lword">{d.page.running ? "Measuring…" : "Measure again"}</span></button></span></div>
   <p class="muted small">Files deleted outside Nasby, over the network or in your NAS's own file app, can wait in a recycle folder and still take space.
     Nothing can be changed here: to put files back or empty a recycle folder, use your NAS's file app. Things deleted in Nasby are in <a href="#/trash">its own Trash</a>.</p>
   {#if b !== null}
@@ -88,7 +78,7 @@
     <p class="muted small">{#if b.root}Measured {ago(b.at)}, in <b>{b.root}</b>{about(b.truncated)}{:else}{`Measured ${ago(b.at)}, in your Nasby folder${about(b.truncated)}`}{/if}</p>
     {#if b.locked}<p class="muted small">Recycle folders inside your locked folders hold <b>{fmtBytes(b.locked)}</b>, which isn't counted here. Open a locked folder in <a href="#/browse">Browse</a> with your password, and this page says where they are.</p>{/if}
     <!-- What's open stays open when new numbers come; drawn for the first time, the largest one is -->
-    {#each keyed(b.folders) as { f, key }, i (key)}
+    {#each keyed(b.folders, f => f.path) as { x: f, key }, i (key)}
       <details class="card bin" data-bin={f.path} open={d.open ? d.open.has(f.path) : i === 0}><summary class="row"><b class="grow binp">{f.path}</b>
           <span class="muted small">{count(f.files)} · <b>{fmtBytes(f.bytes)}</b></span></summary>
         {#if f.opens}

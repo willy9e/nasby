@@ -316,7 +316,7 @@ def test_history_offers_what_changed_only_to_who_can_open_it():
     assert '${mayOpen("changes") ? `<span class="right">' + button + '</span>` : ""}' in hist, "the button is there for everybody"
     assert re.search(r'^import \{ [^}]*\bmayOpen\b[^}]* \} from "\./router";$', _page("status.ts"), re.M)
     # the page that's opened from there has its own way back, for whoever got there
-    assert 'pageLink("#/history", "history", "Moves and approvals")' in _page("pages/Changes.svelte")
+    assert '{ icon: "history", label: "Moves and approvals", href: "#/history" }' in _page("pages/Changes.svelte")
 
 
 def test_an_editor_isnt_led_to_the_rules_page_or_to_the_updates():

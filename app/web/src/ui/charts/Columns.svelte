@@ -1,6 +1,7 @@
 <script lang="ts">
   // Columns side by side, with a label under about a dozen of them and under the last
-  import { keyed, tipped } from "./chart";
+  import { keyed } from "../../keyed";
+  import { tipped } from "./chart";
   let { rows }: { rows: { label: string; value: number; tip: string }[] } = $props();
   const max = $derived(Math.max(1, ...rows.map(r => r.value)));
   const every = $derived(Math.ceil(rows.length / 12));
