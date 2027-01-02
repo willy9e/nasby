@@ -9,10 +9,12 @@ import { addonNav, addonPages, addonRoles, hasAddon } from "./addons";
 import { viewAddons } from "./addons-page";
 import { viewChanges } from "./changes";
 import { viewCleanup } from "./cleanup";
-import { viewApps } from "./apps";
+import { loadApps } from "./apps";
+import Apps from "./pages/Apps.svelte";
 import { viewImport } from "./import";
 import { viewDrive } from "./drive";
 import { viewHome } from "./home";
+import { isComponent, leavePage, sveltePage } from "./host.svelte";
 import { updateBulk } from "./items";
 import { leaveTarget } from "./menu-settings";
 import { viewMusic } from "./music";
@@ -21,7 +23,8 @@ import { photoBox } from "./timeline";
 import { viewPeople } from "./people";
 import { viewAlbums, viewShared } from "./albums";
 import { viewOffline } from "./offline";
-import { tasksRowHTML, viewTasks } from "./tasks";
+import { loadTasks, tasksRowHTML } from "./tasks";
+import Tasks from "./pages/Tasks.svelte";
 import { viewAutomations } from "./automations";
 import { viewLibrary } from "./library";
 import { asksProfile, viewProfile } from "./profile";
@@ -41,7 +44,8 @@ import { viewSimilar } from "./similar";
 import { S, arrived, onPage, opening } from "./state";
 import { PAGE_SECTION, onPrefsChange, optsButton, pref } from "./prefs";
 import { viewHistory, viewStatus } from "./status";
-import { viewTrash } from "./trash";
+import { loadTrash } from "./trash";
+import Trash from "./pages/Trash.svelte";
 import { refreshUpdatePill } from "./updates";
 
 export const NAV = [
@@ -367,6 +371,7 @@ const nasBack = () => S.cfg.version === undefined ? location.reload() : renderAg
 
 export async function render() {
   optsFor = "";
+  leavePage(asksProfile() ? "" : parseHash().route);
   const load = loadPage(render, retrying); retrying = false;
   if (asksProfile()) { viewProfile(render); load.done(); return; }
   const { route, rest, params } = parseHash();
@@ -385,7 +390,7 @@ export async function render() {
   if (!(theirs && ["notifications", "pushme", "alerts"].includes(rest ?? ""))) {
     if (!["me", "search"].includes(route) && !mayOpen(route)) { location.hash = limited() ? "#/browse" : "#/home"; return; }
   }
-  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: viewTrash, similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: viewTasks, automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: viewApps, import: viewImport, settings: viewSettings, setup: viewSettings };
+  const pages: Record<string, (params: Params, rest?: string) => unknown> = { ...addonPages(), me: viewMe, scan: viewScan, trash: sveltePage("trash", Trash, loadTrash), similar: viewSimilar, home: viewHome, music: viewMusic, search: viewSearch, ask: viewAsk, browse: viewBrowse, photos: viewPhotos, videos: (p: Params) => viewPhotos({ ...p, kind: "videos" }), map: viewMap, people: viewPeople, albums: viewAlbums, shared: viewShared, offline: viewOffline, tasks: sveltePage("tasks", Tasks, loadTasks), automations: viewAutomations, library: viewLibrary, pdf: viewPdf, form: viewForm, check: viewCheck, analytics: viewAnalytics, deadlines: viewDeadlines, review: viewReview, dupes: viewDupes, rules: viewRules, history: viewHistory, status: viewStatus, drives: viewDrive, addons: viewAddons, cleanup: viewCleanup, recycle: viewRecycle, changes: viewChanges, apps: sveltePage("apps", Apps, loadApps), import: viewImport, settings: viewSettings, setup: viewSettings };
   const name = pages[route] ? route : "search", draw = pages[name];
   opening(name); nameWindow(name);
   const here = onPage(name);
@@ -401,9 +406,9 @@ export async function render() {
   if (!here()) return;
   arrived();
   load.done();
-  if (failed) { pageFailed(failed.why, nasBack, renderAgain); return; }
+  if (failed) { leavePage(); pageFailed(failed.why, nasBack, renderAgain); return; }
   load.drawn();
   $maybe("#view > .sqfail")?.remove();                                           // tried again, and the page drew nothing
-  addOptsButton(route); optsFor = route;
+  if (!isComponent()) { addOptsButton(route); optsFor = route; }
   if (Number(params.open)) guard(() => openPreview(Number(params.open)));        // an alert's link to one file
 }

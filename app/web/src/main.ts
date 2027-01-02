@@ -25,7 +25,6 @@ import "./security";
 import "./settings";
 import "./similar";
 import "./status";
-import "./trash";
 import "./updates";
 
 import * as browse from "./browse";
@@ -52,7 +51,7 @@ import { closePreview } from "./preview";
 import { closeMe } from "./accounts-page";
 import { keptHere } from "./settings";
 import { limited, parseHash, render, renderNav, renderSaved, renderSideFoot, runsIt } from "./router";
-import { S } from "./state";
+import { S, setCfg } from "./state";
 
 // Saved searches, and what waits in Review and comes due, are about everybody's files: the NAS gives neither to an account that's kept to some folders
 export async function loadSaved() { S.saved = limited() ? [] : await api<SavedSearch[]>("/api/saved").catch((): SavedSearch[] => []); renderSaved(); }
@@ -75,7 +74,7 @@ window.addEventListener("hashchange", e => { if (keptHere(e.oldURL)) return; clo
 (async () => {
   applyTheme();   // also moves an older saved theme to the new accent colors
   startOffline();  // the service worker, for files kept offline (offline.ts)
-  S.cfg = await api<Config>("/api/config").catch(() => S.cfg);
+  setCfg(await api<Config>("/api/config").catch(() => S.cfg));
   restoreChat();    // the Ask conversation this tab kept, if it's this account's (ask.ts)
   if (!navigator.onLine && !location.hash.startsWith("#/offline")) location.hash = "#/offline";
   applyUi();      // density, text size, date style… (prefs.ts)

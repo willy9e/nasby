@@ -80,6 +80,10 @@ def _faults(path, text):
         out.append("a <style>: its rules go in static/app.css")
     if re.search(r"\{\s*@html\b", text) and path not in RAW:
         out.append("{@html}: only " + ", ".join(sorted(os.path.basename(p) for p in RAW)) + " may")
+    # (the words of one tag, where "=>" doesn't end it)
+    for tag in re.findall(r"<[a-z](?:=>|[^<>])*>", text):
+        if "data-act" in tag and re.search(r"\son[a-z]+=|\{on[a-z]+\}", tag):
+            out.append(f"data-act and a handler on one element, so a press counts twice: {tag}")
     return out
 
 
@@ -87,7 +91,25 @@ def test_a_component_has_no_style_of_its_own_and_no_raw_markup():
     assert {p: f for p, text in WEB.items() if p.endswith(".svelte") and (f := _faults(p, text))} == {}
     # there were none when this was written, so that it can tell is shown on made-up ones
     assert _faults("app/web/src/pages/A.svelte", "<p>x</p>\n<style>\np { color: red }</style>") and _faults("addons/a/web/A.svelte", "<p>{@html name}</p>")
+    assert _faults("app/web/src/pages/A.svelte", '<button data-act="a" onclick={() => b()}>x</button>') and not _faults("app/web/src/pages/A.svelte", '<a data-act="a">x</a><b onclick={b}>y</b>')
     assert _faults("app/web/src/ui/Icon.svelte", "<svg>{@html path}</svg>") == [] and _faults("app/web/src/pages/A.svelte", _read("tests/fixtures/Rendered.svelte")) == []
+
+
+WRITES = r"\bS\.cfg(?:\.(?:me|ui|ui_locked))? = "                          # the whole of it
+PARTS = r"\bS\.cfg(?:\.(?:me|ui))?(?:\[[^\]]*\]|\.(?!me\b|ui\b|ui_locked\b)\w+) = "      # one field. No component reads any of these yet
+WRITES_A_PART = {"app/web/src/main.ts": 2, "app/web/src/tips.ts": 2, "app/web/src/changes.ts": 2, "app/web/src/photos.ts": 1, "app/web/src/profile.ts": 1}
+
+
+def test_who_is_signed_in_and_the_options_are_written_where_components_are_told():
+    """S is a plain object: a component isn't told when it changes, and would go on showing what an account may do no longer. So it's
+    written in state.ts alone, whose setters tell (shared.svelte.ts). A field on its own gets a setter with the first component that reads it."""
+    state = "app/web/src/state.ts"
+    assert [p for p, text in WEB.items() if re.search(WRITES, text)] == [state]
+    assert len(re.findall(WRITES, WEB[state])) == 4 and WEB[state].count('; changed("cfg"); };') == 3
+    assert {p: n for p, text in WEB.items() if (n := len(re.findall(PARTS, text)))} == WRITES_A_PART, "through a setter in state.ts, if a component reads it"
+    assert re.search(WRITES, "S.cfg.me = m;") and not re.search(WRITES, "if (S.cfg === c) x = S.cfg.me;")
+    # old modules reach the counters through state.ts alone: tests run them in Node, where a *.svelte.ts can't be loaded
+    assert [p for p, text in WEB.items() if p.endswith(".ts") and '/shared.svelte"' in text] == [state]
 
 
 # ---------------------------------------------------------------- markup put together by hand: only ever less of it
@@ -116,7 +138,7 @@ LINES = {
     "addons/taxes/web": {"markup": 1, "javascript:": 1},
     "addons/travel/web": {"markup": 8, "javascript:": 2},
     "addons/vehicles/web": {"markup": 9, "javascript:": 3},
-    "app/web/src": {"markup": 291, "inline handler": 17, "javascript:": 60, "bindPopup": 3, "divIcon": 3},
+    "app/web/src": {"markup": 284, "inline handler": 17, "javascript:": 60, "bindPopup": 3, "divIcon": 3},
 }
 
 
@@ -176,7 +198,7 @@ def test_every_button_has_something_that_it_does():
     """A page's old button is pressed by name: where nothing goes by that name any more, it does nothing and says nothing."""
     names, does = _named(), set().union(*map(_handled, WEB.values()))
     assert len(names) >= NAMES and len(does) >= NAMES, (len(names), len(does))
-    assert {"trEmpty", "fmKind", "cuPick", "fsTrashFolder", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
+    assert {"dupResolve", "fmKind", "cuPick", "fsTrashFolder", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
     assert {n: sorted(at) for n, at in names.items() if n not in does} == {}
     filled = Counter(p for p, text in WEB.items() for _ in re.finditer(r'(?<!\[)data-act=(?:"\$|\{)(?!\{[^}"]*\?)', text))
     assert filled == BY_VARIABLE, "a name that comes from a variable: see that NAMED finds what fills it"

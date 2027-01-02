@@ -1,8 +1,9 @@
 import type { Due } from "./api-types";
 import { $, ls } from "./dom";
 import type { PrefValues } from "./prefs-types";
+import { changed } from "./shared.svelte";
 import type { Apps, Addons, FilesOffsite, ImportState, Storage } from "./api-types";
-import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow, TrashEntry } from "./types";
+import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow } from "./types";
 
 // Everything the page remembers between clicks. Fields the app fills in as it goes are optional.
 
@@ -114,19 +115,22 @@ export interface State {
   calEvents: Due[];
   anPoll?: ReturnType<typeof setTimeout>;
   sim: SimilarGroup[];
-  trash: TrashEntry[];
-  trashSel: Set<number>;
   [k: `_${string}`]: unknown;
 }
 
 export const S: State = {
   cfg: { categories: [] }, params: {}, results: [], total: 0, sel: new Set(), selecting: false, layout: ls("layout") || "list",
   saved: [], pending: 0, folders: null, byId: new Map(), photoList: [],
-  chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [], trash: [], trashSel: new Set(),
+  chat: [], muList: [], muCont: [], plPending: [], links: [], accts: [], calEvents: [],  sim: [],
   rulesList: [], dupes: {}, rules: {},
   act: { kind: "", q: "", offset: 0 },
   rv: { by: "to", min: 0, max: 1, kind: "", src: "", q: "", key: null, tab: "queue" },
 };
+
+/** Who is signed in, and the options: written through these alone, as components are told of it (shared.svelte.ts) */
+export const setCfg = (cfg: Config) => { S.cfg = cfg; changed("cfg"); };
+export const setMe = (me: Config["me"]) => { S.cfg.me = me; changed("cfg"); };
+export const setOptions = (ui: Config["ui"], locked: Config["ui_locked"]) => { S.cfg.ui = ui; S.cfg.ui_locked = locked; changed("cfg"); };
 
 export const view = () => $("#view");
 

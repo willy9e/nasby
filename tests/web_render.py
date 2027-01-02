@@ -50,11 +50,11 @@ def node() -> tuple[list[str], dict[str, str]]:
     return argv, {**os.environ, **env}
 
 
-def render(component: str, props: dict | None = None) -> str:
-    """The HTML that a component draws. `component`: its path, from the top of the repository. Without the comments that
-    Svelte leaves between its parts."""
+def render(component: str, props: dict | None = None, me: dict | None = None) -> str:
+    """The HTML that a component draws. `component`: its path, from the top of the repository. `me`: who is signed in,
+    as /api/config says it. Without the comments that Svelte leaves between its parts."""
     argv, env = node()
-    r = subprocess.run([*argv, "--no-warnings", os.path.join(WEB, "tools", "render.mjs"), os.path.join(ROOT, component)], cwd=WEB, text=True, encoding="utf-8",
+    r = subprocess.run([*argv, "--no-warnings", os.path.join(WEB, "tools", "render.mjs"), os.path.join(ROOT, component), *([json.dumps(me)] if me else [])], cwd=WEB, text=True, encoding="utf-8",
                        input=json.dumps(props or {}), capture_output=True, timeout=60, env={**env, "TZ": "UTC"})
     if "ERR_MODULE_NOT_FOUND" in r.stderr and re.search(r"Cannot find package '(svelte|esbuild)'", r.stderr):
         _cannot("Svelte and esbuild aren't installed: run npm ci in app/web")

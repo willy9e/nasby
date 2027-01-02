@@ -286,7 +286,10 @@ def test_duplicates_tells_only_the_owner_to_empty_the_trash():
     from nasby import files
     import inspect
     assert 'raise HTTPException(403, "Only the owner can empty the Trash")' in inspect.getsource(files.delete_forever)
-    assert 'd.items.length && runsIt() ? `${pageRow("trDelSel", "trash", "Delete for good", \' disabled class="danger"\')}${pageRow("trEmpty", "trash", "Empty Trash", \' class="danger"\')}` : ""' in _page("trash.ts")
+    # the Trash itself has the rows for it only where the account can (tests/browser/test_trash.py opens its menu as an Editor and as the owner)
+    trash = _page("pages/Trash.svelte")
+    assert 'const admin = $derived(now("cfg") && runsIt());' in trash and "const rows = $derived(d.items.length && admin ? [" in trash
+    assert trash.count("forGood(") == 1 and trash.count("void gone(") == 2 == _between(trash, "const rows = ", "] : []);").count("void gone(")
     top = _between(_page("review.ts"), "export async function viewDupes() {", "<div id=\"dgroups\">")
     # asked first: a Trash that's never emptied by itself, and somebody who can't empty it
     said = re.search(r'\$\{!d\.trash_days && !runsIt\(\) \? "Nothing is deleted until the owner empties the Trash\." : d\.trash_days \? `', top)

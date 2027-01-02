@@ -256,7 +256,9 @@ def test_what_lies_over_the_page_says_so_and_takes_the_focus_and_gives_it_back()
     assert "was.at !== location.hash || (document.activeElement && document.activeElement !== document.body)" in gone
     # the page behind an options box is drawn again with every change: its button is another one by the time the box closes
     assert "(was.el.isConnected ? was.el : twin(was.el))?.focus({ preventScroll: true });" in gone
-    assert re.search(r'const twin = \(b: HTMLElement\) => b\.dataset\.act \? .*Object\.entries\(b\.dataset\)\.every\(\(\[k, v\]\) => x\.dataset\[k\] === v\)\) : undefined;', boxes)
+    assert re.search(r'const twin = \(b: HTMLElement\) => b\.dataset\.act \? .*Object\.entries\(b\.dataset\)\.every\(\(\[k, v\]\) => x\.dataset\[k\] === v\)\) : ', boxes)
+    # three dots that a component draws have no name to go by, and there's one of them on a page (tests/browser/test_trash.py changes an option)
+    assert ': b.matches(".pdots") ? $$("#view .pdots")[0] : undefined;' in boxes
     # the two that have no heading, or one that isn't theirs
     assert 'pop.setAttribute("aria-label", "Appearance");' in _src("appearance.ts") and '<div class="modal moremenu" aria-label="More">' in _src("events.ts")
     # Tab stays in the one that has to be closed first, and "/" doesn't lead out of it into the search box behind

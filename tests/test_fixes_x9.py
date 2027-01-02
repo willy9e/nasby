@@ -168,7 +168,7 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     opened since, and stayed there: Home under the Map's address, one folder under another's name (where files dropped
     on it then went), an earlier search's files under the words of the next. Hardly any page asked whether it was still the one open."""
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
-    asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return|parseHash\(\)\.route !== "tasks"\) return')
+    asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return')
     views = _views()
     assert len(views) >= 40, len(views)     # 48 today: a page that moves to Svelte leaves this and gets its own test in a browser
     for name, (file, lines) in views.items():
@@ -194,7 +194,11 @@ def test_a_page_asks_under_the_name_the_menu_opens_it_by():
     for name, (_, lines) in _views().items():
         for names in re.findall(r"onPage\(([^)]*)\)", "\n".join(lines)):
             asks.setdefault(parts.get(name, name), set()).update(re.findall(r'"(\w+)"', names))
-    assert len(asks) > 30
+    # a page that has moved to Svelte asks in the host, by the name it's given here (host.svelte.ts; tests/browser/test_moved_pages.py opens each)
+    moved = re.findall(r'(\w+): sveltePage\("(\w+)"', table)
+    assert all(route == name for route, name in moved), moved
+    assert "const here = onPage(name)," in _src("host.svelte.ts") and "if (!here()) return;" in _src("host.svelte.ts")
+    assert len(asks) + len(moved) > 30
     assert asks == {fn: routes[fn] for fn in asks}
     # render() says which page it opens before that page starts to load, and does nothing more for one that was left
     draw = _part(web, "export async function render() {", "\n}\n")
@@ -665,17 +669,21 @@ def test_only_the_owner_is_sent_to_settings(cl):
         assert who[name].get("/api/settings").status_code == 403
     assert who["Ed"].get("/api/trash").status_code == who["Ed"].get("/api/duplicates").status_code == 200          # the pages are theirs all the same
     # Settings itself, and the pages that are only in the owner's menu
-    owners = {"analytics.ts", "apps.ts", "changes.ts", "connections.ts", "menu-settings.ts", "movein.ts", "offfiles.ts", "palette.ts", "recycle.ts",
+    owners = {"analytics.ts", "pages/Apps.svelte", "changes.ts", "connections.ts", "menu-settings.ts", "movein.ts", "offfiles.ts", "palette.ts", "recycle.ts",
               "safety.ts", "settings.ts", "settings-search.ts", "status.ts", "storage.ts", "updates.ts"}
     asks = re.compile(r'runsIt\(\)|isOwner\(\)|accounts_owner\(\)|\.owner\b|ownerHelp: |OWNER_TIPS|The owner')
     said = []
+    # a component keeps the answer as `admin`, so that it's drawn again when that changes
+    kept = re.compile(r"\badmin \? ")
     for name in _pages():
         if name in owners:
             continue
+        if admin := name.endswith(".svelte") and bool(kept.search(_src(name))):
+            assert 'const admin = $derived(now("cfg") && runsIt());' in _src(name), name
         for n, line in enumerate(_src(name).splitlines(), 1):
             if line.strip().startswith(("//", "/*", "*")):
                 continue
-            said += [f"{name}:{n}" for m in re.finditer("Settings → ", line) if not asks.search(line[:m.start()])]
+            said += [f"{name}:{n}" for m in re.finditer("Settings → ", line) if not (asks.search(line[:m.start()]) or (admin and kept.search(line[:m.start()])))]
     assert said == []
     # a damaged file's "See Status" is a link for whoever can open Status, and a tip is about what the account can do
     assert """${mayOpen("status") ? ' <a href="#/status">See Status</a>.' : ""}""" in _src("safety.ts")
