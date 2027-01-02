@@ -78,7 +78,7 @@ def test_a_chart_says_its_number_under_the_pointer_and_with_the_focus(analytics)
     assert tip.is_visible() and tip.inner_text() == "93.0% used"
     page.locator("#view .meter").blur()
     assert tip.is_hidden()
-    for where, said in ((".segbar i.free", "Free: 745.1 GB (10.0%)"), (".net-cols .col >> nth=2", "Mar 10, 2026: 0 B"), (".net-where i.n-home", "At home: 74.5 GB"), ("div.cols:not(.net-cols) .col >> nth=0", "2011: 953.7 MB in 1 files")):
+    for where, said in ((".segbar i.free", "Free: 745.1 GB (10.0%)"), (".net-cols .col >> nth=2", "Mar 10, 2026: 0 B"), (".net-where i.n-home", "At home: 74.5 GB")):
         page.locator("#view " + where).hover()
         assert tip.inner_text() == said, where
     # the line: the day nearest to the pointer gets the cross line and the dot
@@ -93,6 +93,10 @@ def test_a_chart_says_its_number_under_the_pointer_and_with_the_focus(analytics)
     assert tip.inner_text().startswith("2/14/2026: ")
     page.mouse.move(0, 0)
     assert tip.is_hidden() and svg.locator(".xh.hidden, .dot.hidden").count() == 2
+    # the years stand in the line's card, once they're chosen
+    page.locator("#view .vcell", has=page.locator("svg.line")).get_by_role("button", name="Age").click()
+    page.locator("#view div.cols:not(.net-cols) .col").first.hover()
+    assert tip.inner_text() == "2011: 953.7 MB in 1 files"
     page.locator("#view .hbars .hb").first.focus()
     tab.go("rules")
     assert tip.is_hidden() and page.locator("#vtip").count() == 1
@@ -160,7 +164,7 @@ def test_while_its_measured_it_asks_every_15_seconds_and_the_page_stays(analytic
     tab.quiet()
     page.evaluate("""() => {
       window.was = [...document.querySelectorAll("#view .card")]; window.changes = 0;
-      new MutationObserver(r => { window.changes += r.filter(x => !x.target.parentElement?.closest("#netnow")).length; })
+      new MutationObserver(r => { window.changes += r.filter(x => !(x.target.nodeType === 1 ? x.target : x.target.parentElement)?.closest("#netnow")).length; })
         .observe(document.querySelector("#view"), { childList: true, subtree: true, characterData: true, attributes: true });
     }""")
     same = "() => { const now = [...document.querySelectorAll('#view .card')]; return now.length === window.was.length && now.every((c, i) => c === window.was[i]); }"
