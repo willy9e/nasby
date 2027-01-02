@@ -81,6 +81,7 @@ export function loadPage(open: () => unknown, again: boolean) {
      *  again over itself counts as there.) */
     nothing: () => {
       if (watch.takeRecords().some(x => x.addedNodes.length)) drew = true;
+      if (!v.firstElementChild) return true;              // a component that failed as it was drawn (host.svelte.ts)
       if (v.firstElementChild?.classList.contains("sqwait") && v.children.length === 1) return true;
       return !drew && from !== drawnAt;
     },

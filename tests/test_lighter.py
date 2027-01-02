@@ -429,9 +429,12 @@ def test_compact_database(cl, monkeypatch):
     monkeypatch.setattr(compact, "look", lambda conn: {"size": 5_170_000_000, "tables": [], "free": 20_000_000, "worth": False, "running": False, "last": None})
     r = cl.post("/api/selfcheck/database").json()
     assert r["state"] == "ok" and "empty room" not in r["said"] and not r["link"]
-    js = open(os.path.join(ROOT, "app", "web", "src", "check.ts")).read()
-    assert 'c.state !== "ok" || c.link.startsWith("act:")' in js
-    assert 'dbCompact: "Compact"' in js and "/api/database/compact" in js
+    # the System check's page draws that button, also where the check works (pages/Check.svelte; pressed in tests/browser/test_check.py)
+    from web_render import render
+    row = {"key": "database", "name": "Database", "icon": "status", "state": "ok", "said": "Fine", "fix": "", "link": "act:dbCompact", "at": None, "seconds": None}
+    html = render("app/web/src/pages/Check.svelte", {"params": {}, "rest": "", "data": {"version": "0.0.0", "checks": [row]}})
+    assert '<button class="sm">Compact</button>' in html
+    assert "/api/database/compact" in open(os.path.join(ROOT, "app", "web", "src", "check.ts")).read()
     w = open(os.path.join(ROOT, "app", "nasby", "worker.py")).read()
     assert "compact.run(conn)" in w and 'if ai_ok is None and db.get_state(conn, "ai_ok") == "0":' in w
 

@@ -1,0 +1,445 @@
+"""Pictures of the pages that move to Svelte, before and after: the look may not change by a point.
+
+    python tests/browser/pictures.py take <folder> [trash tasks ...]       the page as it's built now; all of SHOTS, or the ones named
+    python tests/browser/pictures.py compare <before> <after>              how much differs in each, and where
+
+Only when it's asked for, as the bench. What's on them is made up here and is the same every time, and so is the clock: on a page of
+numbers that move, no two pictures would be alike otherwise. The rest (the menu, the bar at the top) comes from the trial NAS."""
+import json
+import os
+import sys
+from urllib.parse import quote
+
+import pytest
+
+try:
+    from . import made_up_drive
+except ImportError:                              # run by itself to take pictures, it's a module of no package
+    import made_up_drive
+
+WIDE, PHONE = {"viewport": {"width": 1440, "height": 900}}, {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}
+SIZES = {"wide": WIDE, "phone": PHONE}
+NOW = "2026-03-14T15:09:00Z"
+
+
+def _dots(page):
+    page.locator("#view .pdots").click()
+
+
+def _trashed(path, n, **more):
+    return {"path": f"_to_delete/made-up/{path}", "from": path, "folder": False, "bytes": 1234567 * n, "at": f"2026-03-{n:02}T12:00:00Z", **more}
+
+
+TRASH = {"items": [_trashed("Documents/Home/Boiler manual.pdf", 9, empties="2026-04-08T12:00:00Z"), _trashed("Scan.pdf", 8),
+                   _trashed("Photos/2026/Garden", 7, folder=True, files=12, empties="2026-04-06T12:00:00Z"), _trashed("Projects/Empty", 6, folder=True, files=1),
+                   _trashed("Documents/Made-up <b>letters</b> & \"notes\"/A name that goes on and on so that it has to stay in its row however narrow the window is.docx", 5),
+                   *(_trashed(f"Music/Made-up album/Track {n:02}.mp3", n) for n in (4, 3, 2, 1))],
+         "bytes": 98765432, "days": 30, "total": 5012, "more": 5003}
+NO_TRASH = {"items": [], "bytes": 0, "days": 0, "total": 0, "more": 0}
+
+
+def _task(key, name, icon, state, **more):
+    return {"key": key, "name": name, "icon": icon, "what": f"What {name.lower()} is for", "state": state, "why": "", "detail": "", "left": None, "hour": 0,
+            "day": 0, "last": None, "eta": None, "progress": None, "mode": None, **more}
+
+
+TASKS = {"tasks": [_task("read", "Reading new files", "file", "running", detail="Documents/Home/Boiler manual.pdf", left=1234, hour=321, eta=7200, progress=[766, 2000], mode="auto"),
+                   _task("scan", "Looking for new files", "search", "waiting", why="Starts again within the hour", last="2026-03-14T14:10:00Z"),
+                   _task("faces", "Finding faces", "users", "paused", why="Paused until tonight", left=40, mode="night"),
+                   _task("offsite", "Copy away from home", "cloud", "failed", why="The other place didn't answer", last="2026-03-13T03:00:00Z"),
+                   _task("backup", "Backup", "shield", "idle", last="2026-03-14T03:00:00Z"),
+                   _task("video", "Small copies of videos", "film", "off")],
+         "errors": 3, "ai_ok": False, "in_use": False, "worker_ok": False,
+         "control": {"paused": False, "paused_until": None, "night_all": False, "night": [1, 6], "is_night": False, "jobs": {}, "cpu": 50, "cpu_auto": False, "cpu_fit": 75, "files": 2},
+         "containers": [{"name": n, "cpu": c, "mem": m, "live": True} for n, c, m in
+                        (("Worker", 61.2, 900_000_000), ("Database", 4.5, 620_000_000), ("Web", 1.1, 210_000_000), ("Document reader", 0.2, 180_000_000),
+                         ("Intake", 0.1, 90_000_000), ("Updater", 0.0, 20_000_000), ("Backup", None, None))],
+         "cpu": 67.1, "mem": 2_020_000_000, "mem_total": 8_000_000_000, "cores": 4}
+
+
+def _app(name, project, state="running", **more):
+    return {"name": name, "image": f"example/{name}:1", "state": state, "health": None, "up_since": None, "up_seconds": 90_000, "restarts": 0, "exit_code": None, "project": project,
+            "service": "", "ports": [], "cpu": 1.25, "mem": "312.4MiB", "mem_pct": 4.0, "update": False, "built_here": False, "can_restart": True, **more}
+
+
+APPS = {"online": True, "apps": [_app("nasby-web", "nasby", service="web", health="healthy", ports=["8080→8080"], built_here=True), _app("nasby-db", "nasby", service="db", can_restart=False),
+                                 _app("madeup-player", "player", health="unhealthy", restarts=7, up_seconds=240, ports=["8096→8096", "8920→8920"], update=True),
+                                 _app("madeup-notes", "notes", "exited", exit_code=1, up_seconds=None, cpu=None, mem=None), _app("madeup-sync", "", "restarting", mem="1.5GiB")],
+        "checked": "2026-03-14T15:08:00Z", "updates_checked": "2026-03-14T04:00:00Z", "problems": ["madeup-player", "madeup-sync"], "updates": ["madeup-player"]}
+
+def _of(bytes_, files, **more):
+    return {"files": files, "bytes": bytes_, **more}
+
+
+def _day(n):
+    return f"2026-{'02' if n < 15 else '03'}-{(n + 14) if n < 15 else (n - 14):02}"
+
+
+GB = 1_000_000_000
+ANALYTICS = {
+    "index": {
+        "totals": _of(3100 * GB, 48210),
+        "kinds": [_of(1900 * GB, 812, kind="video"), _of(800 * GB, 30111, kind="image"), _of(40 * GB, 9000, kind="document"), _of(22 * GB, 1, kind="audio"), _of(GB, 12, kind=""), _of(0, 3, kind="archive")],
+        "exts": [_of(900 * GB, 500, ext=".mkv"), _of(400 * GB, 300, ext=".mp4"), _of(300 * GB, 20000, ext=".jpg"), _of(9 * GB, 70, ext=".<b>&")],
+        "folders": [_of(1200 * GB, 900, path="Videos")],
+        "subfolders": [_of(1200 * GB, 900, path="Videos/Made-up holiday"), _of(600 * GB, 12000, path="Photos/2025")],
+        "years": [_of((n % 5 + 1) * GB, 10 * n + 1, year=2011 + n) for n in range(16)],
+        "largest": [{"id": 1, "path": "Videos/Made-up holiday/Clip 01.mkv", "name": "Clip 01.mkv", "kind": "video", "size": 42 * GB},
+                    {"id": 2, "path": "Documents/Made-up <b>letters</b> & \"notes\"/A name that goes on and on so that it has to stay in its row however narrow the window is.iso", "name": "A name that goes on and on so that it has to stay in its row however narrow the window is.iso", "kind": "other", "size": 9 * GB},
+                    {"id": 3, "path": "big.bin", "name": "big.bin", "kind": "other", "size": 3 * GB}],
+        "categories": [],
+        "cameras": [_of(500 * GB, 12000, camera="Madeup Cam 5", raw=3000), _of(90 * GB, 800, camera="Madeup Phone", raw=0)],
+        "cleanup": {"duplicates": _of(31 * GB, 1), "installers": _of(12 * GB, 41), "big_videos": _of(700 * GB, 220), "old": _of(90 * GB, 5100)},
+        "history": [{"day": _day(n), "used": (6000 + 60 * n) * GB, "total": 8000 * GB} for n in range(1, 25)],
+    },
+    "volume": {"at": "2026-03-14T12:09:00Z", "seconds": 250, "whole_volume": False, "truncated": True, "disk": {"total": 8000 * GB, "free": 800 * GB, "used": 7440 * GB},
+               "groups": [{"name": n, "bytes": b * GB} for n, b in (("Your files", 3100), ("Photo library", 900), ("Backups", 1500), ("Apps (Docker)", 300), ("Recycle bin", 20), ("System & other", 0))],
+               "folders": [_of(1900 * GB, 812, path="Videos"), _of(800 * GB, 30111, path="Photos/Made-up <year>"), _of(40 * GB, 1, path="Documents")],
+               "backups": [{"kind": k, "name": n, "path": f"/volume1/Made-up/{n}", "bytes": b * GB, "files": 10, "last": last, "status": st, **more} for k, n, b, last, st, more in
+                           (("Time Machine", "Made-up laptop", 700, 1773490000.0, "good", {"snapshots": 31}), ("iPhone / iPad", "Made-up phone", 500, 1772600000.0, "warning", {}),
+                            ("Windows File History", "Made-up PC", 200, 1769000000.0, "serious", {}), ("Folder backup", "Old <b>backup</b>", 100, None, None, {}))],
+               "recycle": 20 * GB, "thumb_cache": 3 * GB, "files": 60000},
+    "running": False, "backup_warn_days": 7, "groups": ["Your files", "Photo library", "Backups", "Apps (Docker)", "Recycle bin", "System & other"],
+    "forecast": {"used": 7440 * GB, "total": 8000 * GB, "per_day": 3 * GB, "days_left": 41, "full_on": "2026-04-24", "days": 24, "points": []},
+}
+# Nothing measured yet, and nothing counted
+NO_ANALYTICS = {
+    "index": {"totals": _of(0, 0), "kinds": [], "exts": [], "folders": [], "subfolders": [], "years": [], "largest": [], "categories": [], "cameras": [],
+              "cleanup": {k: _of(0, 0) for k in ("duplicates", "installers", "big_videos", "old")}, "history": []},
+    "volume": None, "running": False, "backup_warn_days": 7, "groups": [],
+    "forecast": {"used": 5 * GB, "total": 8000 * GB, "per_day": None, "days_left": None, "full_on": None, "days": 1, "points": []},
+}
+_REASONS = (("stream", "Videos and music"), ("download", "Downloads"), ("upload", "Uploads"), ("share", "Shared links"), ("picture", "Pictures"), ("page", "The page"), ("cloud", "Cloud copies"))
+NETWORK = {
+    "range": "week", "since": "2026-01-02", "sent": 91 * GB, "received": 12 * GB,
+    "reasons": [{"key": k, "label": label, "sent": (7 - n) * 3 * GB if n != 6 else 0, "received": 5 * GB if k == "upload" else 0} for n, (k, label) in enumerate(_REASONS)],
+    "places": {"home": 80 * GB, "outside": 23 * GB},
+    "points": [{"t": f"2026-03-{8 + d:02}T00:00:00-05:00", "by": {k: (d + 1) * (6 - n) * GB // 4 for n, (k, _) in enumerate(_REASONS[:6])} if d != 2 else {}} for d in range(7)],
+}
+NO_NETWORK = {"range": "week", "since": None, "sent": 0, "received": 0, "reasons": [], "places": {"home": 0, "outside": 0}, "points": []}
+SPEED = {"sent_per_s": 2_500_000, "received_per_s": 12_000, "reasons": ["stream"]}
+
+
+def _analytics(more=None, network=None, speed=None):
+    return {"/api/analytics": more or ANALYTICS, "/api/analytics/network?range=week": network or NETWORK, "/api/analytics/network/now": speed or SPEED}
+
+
+def _tables(page):
+    for button in page.locator("#view button", has_text="Table").all():
+        button.click()
+
+
+def _tip(page):
+    page.locator("#netcard .col").nth(4).focus()
+    page.locator(".vtip:not(.hidden)").wait_for()
+
+
+def _binned(path, n, **more):
+    return {"path": path, "bytes": 2_345_678 * n, "changed": 1_700_000_000 + 86400 * n, **more}
+
+
+BIN_TOP = "/volume1/@home/made-up/#recycle"
+_BIG = [_binned("Films/Made-up film.mkv", 900), _binned("Photos/2019/Garden/IMG_0001.JPG", 40), _binned("at-the-top.zip", 7),
+        _binned("A folder with a name that goes on and on/and a file in it with a name that goes on so that it is cut off however wide the window is.iso", 5),
+        _binned("Scans/caf\ufffd <b> & \"notes\".pdf", 2, changed=0)]
+RECYCLE = {"bin": {"at": "2026-03-14T12:09:00Z", "root": "/volume1", "truncated": True, "bytes": 5_000_000_000, "files": 12345, "count": 27, "locked": 7_000_000,
+                   "folders": [{"path": BIN_TOP, "bytes": 4_000_000_000, "files": 12000, "largest": _BIG, "oldest": _BIG[::-1], "opens": True},
+                               {"path": "/volume1/Made-up share with a name that goes on so that it takes a second line on a phone/#recycle", "bytes": 900_000_000, "files": 344,
+                                "largest": _BIG[:2], "oldest": [], "opens": False},
+                               {"path": "/volume2/Films/#recycle", "bytes": 100_000_000, "files": 1, "largest": _BIG[:1], "oldest": _BIG[:1], "opens": True}]},
+           "running": False}
+BIN_LIST = {"folder": BIN_TOP, "path": "Photos/2019", "folders": [{"name": "Garden", "path": "Photos/2019/Garden", "bytes": 0, "changed": 0, "opens": True},
+                                                                  {"name": "caf\ufffd", "path": "Photos/2019/caf\ufffd", "bytes": 0, "changed": 0, "opens": False}],
+            "files": [{"name": f.split("/")[-1], "path": f"Photos/2019/{f.split('/')[-1]}", "bytes": 3_456_789 * n, "changed": 1_700_000_000 + 86400 * n, "opens": True}
+                      for f, n in (("Made-up photo <i>.JPG", 5), ("Made-up scan.pdf", 3), ("caf\ufffd.txt", 1))], "more": 1234}
+
+
+def _second_bin(page):
+    page.locator("#view .bin summary").nth(1).click()
+
+
+def _inside(listing):
+    def press(page):
+        page.route("**/api/recycle/list**", lambda r: r.fulfill(content_type="application/json", body=json.dumps(listing)))
+        page.evaluate("hash => { location.hash = hash; }", "#/recycle?folder=" + quote(BIN_TOP, safe="") + "&path=" + quote(listing["path"], safe=""))
+        page.locator("#view p.binp").wait_for()
+        page.mouse.move(0, 0)
+    return press
+
+
+# One drive in full: one with something to look at, and one that's fine and says little
+MADE_UP = made_up_drive.KEY
+
+
+def _drive_day(day, temp, reallocated, pending=0, wear=None):
+    return {"day": day, "temp": temp, "hours": 8000, "reallocated": reallocated, "pending": pending, "uncorrectable": 3, "wear": wear, "written": None}
+
+
+def _attr(i, name, raw, **more):
+    return {"id": i, "name": name, "value": 100, "worst": 98, "thresh": 50, "raw": raw, "failing": False, "watch": False, **more}
+
+
+_READ = {"temp": 35, "hours": 8736, "reallocated": 64, "pending": 2, "uncorrectable": 3, "crc": 0, "wear": None, "media_errors": None, "written": 1_024_000_000_000}
+DRIVE = {"name": "Made-up <Disk> 1000", "device": "/dev/sda", "type": "ATA", "key": MADE_UP, "serial": "UP-1", "size": 1000204886016, "temp": 35, "hours": 8736, "status": "warn",
+         "notes": ["64 reallocated sectors", "2 sectors waiting to be reallocated"], "usb": False, "advice": "Make sure what's on this drive is backed up. Watch whether the numbers below grow.",
+         "facts": [{"label": k, "value": v} for k, v in (("Model", "Made-up <Disk> 1000"), ("Serial number", MADE_UP), ("Kind", "Hard drive (5,400 rpm)"), ("Where", "Inside the NAS"), ("Device", "/dev/sda"))],
+         "readings": _READ, "previous": None, "temp_min": 15, "temp_max": 52, "power_cycles": 1210, "unsafe_shutdowns": None, "errors_logged": 2,
+         "issues": [{"name": "Reallocated sectors", "value": "64", "what": "Spots on the disk that went bad and were swapped for spare ones.", "was": "60"},
+                    {"name": "Sectors waiting to be reallocated", "value": "2", "what": "Often the first sign of trouble.", "was": None},
+                    {"name": "Cable errors (CRC)", "value": "7", "what": "Almost always the cable or the connector, not the disk.", "was": None}],
+         "attributes": [_attr(1, "Raw Read Error Rate", "0"), _attr(5, "Reallocated Sector Ct", "64", watch=True), _attr(197, "Current Pending Sector", "2", failing=True),
+                        _attr(None, "Unnamed", "1", value=None, worst=None, thresh=None)],
+         "nvme": [], "tests": [{"kind": "Short offline", "result": "Completed without error", "passed": True, "hours": 8700},
+                               {"kind": "Extended offline", "result": "Completed: read failure", "passed": False, "hours": 100},
+                               {"kind": "Short offline", "result": "Aborted by host", "passed": None, "hours": None}],
+         "can_test": True, "history": [_drive_day("2026-02-01", 31, 40), _drive_day("2026-02-10", 33, 40), _drive_day("2026-02-20", 38, 52, 2, 1), _drive_day("2026-03-01", 36, 60, 2, 2), _drive_day("2026-03-14", 35, 64, 2, 3)],
+         "checked": "2026-03-14T15:00:00Z", "test_running": False}
+QUIET_DRIVE = {**DRIVE, "name": "Made-up SSD 128", "device": "/dev/nvme0", "type": "NVMe", "serial": "", "size": None, "status": "ok", "notes": [], "advice": "Nothing to do.",
+               "readings": {**_READ, "temp": None, "hours": 72, "written": None, "wear": 0}, "temp_min": None, "temp_max": None, "power_cycles": None, "unsafe_shutdowns": 2, "errors_logged": None,
+               "issues": [], "attributes": [], "nvme": [{"name": "Data units written", "raw": "2000"}, {"name": "Available spare", "raw": "100"}], "tests": [], "can_test": False,
+               "history": [], "checked": None}
+
+
+@pytest.fixture(autouse=True)
+def _a_drive_to_ask_about(nas):
+    made_up_drive.put(nas)
+
+
+def _every_reading(page):
+    page.locator("#view summary").click()
+
+
+
+
+def _changed(kind, path, n, size=None, to=None):
+    return {"at": f"2026-03-{n:02}T1{n % 10}:05:00Z", "kind": kind, "path": path, "to_path": to, "size": size}
+
+
+def _counts(added=0, changed=0, deleted=0, moved=0, **more):
+    return {"added": added, "changed": changed, "deleted": deleted, "moved": moved, **more}
+
+
+CHANGES = {"days": [_counts(1200, 3, 0, 1, day="2026-03-14"), _counts(0, 0, 2, 0, day="2026-03-13"), _counts(5, 41, 7, 12, day="2026-03-09")],
+           "folders": [_counts(1200, 41, 7, 12, folder="Photos/2026"), _counts(3, 3, 0, 0, folder="Documents/Made-up <b>letters</b> & \"notes\""),
+                       _counts(2, 0, 2, 1, folder="(top level)"), _counts(0, 0, 1, 0, folder="_to_delete/made-up")],
+           "events": [_changed("added", "Photos/2026/Garden/IMG_0001.jpg", 14, 2_345_678), _changed("changed", "Documents/Home/Boiler manual.pdf", 14, 123),
+                      _changed("deleted", "Documents/Home/Scan.pdf", 13, to="_to_delete/Documents/Home/Scan.pdf"), _changed("moved", "Scan 2.pdf", 12, to="Documents/Home/Lease.pdf"),
+                      _changed("added", "Documents/Made-up <b>letters</b> & \"notes\"/A name that goes on and on so that it has to stay in its row however narrow the window is.docx", 9, 0)],
+           "total": 1265, "alert": "61 files changed or disappeared in the last hour (7 gone). If you didn't do this, it could be ransomware or a sync gone wrong.", "hold": None}
+HELD = {**CHANGES, "hold": {"at": "2026-03-14T14:00:00Z", "by": "changes", "text": "61 files changed or disappeared in the last hour (7 gone)."}}
+HELD_MOVE = {"days": [], "folders": [], "events": [], "total": 0, "alert": None,
+             "hold": {"at": "2026-03-14T14:00:00Z", "by": "move", "text": "Nasby was restored, and your files aren't all here yet."}}
+_ASKED = "/api/changes?days=7&kind=&folder="
+
+# Everywhere: the parts of the frame that move by themselves
+FRAME = {"/api/sidebar": {"ai_ok": True, "version": "0.0.0", "disk": {"used": 3_000_000_000_000, "total": 8_000_000_000_000, "free": 5_000_000_000_000},
+                          "backup": {"state": "ok", "label": "Backed up", "day": "2026-03-14", "time": "03:00"}},
+         "/api/tasks/now": {"jobs": [], "cpu": 12.5, "mem": 2_020_000_000, "mem_total": 8_000_000_000, "cores": 4},
+         "/api/stats": None}
+
+
+def _checked(key, name, state, said="", fix="", link="", at="2026-03-14T14:10:00Z"):
+    return {"key": key, "name": name, "icon": "file", "state": state, "said": said, "fix": fix, "link": link, "at": at if state else None, "seconds": 1.2 if state else None}
+
+
+CHECKS = {"version": "0.0.0", "checks": [
+    _checked("files", "Your files", "ok", "Can read and write your files. 5,000 GB free (62%).", at="2026-03-14T15:02:00Z"),
+    _checked("database", "Database", "ok", "12,345 files in the index, 800 MB. About 1.3 GB of that is empty room.", link="act:dbCompact"),
+    _checked("workers", "Background services", "warn", "Not answering: intake.", "Restart it on the Apps page.", "#/apps"),
+    _checked("drives", "Drives", "fail", "A made-up drive <b>says</b> & \"warns\", in a sentence that goes on and on so that it has to wrap however wide the window is, and then some more of the same until it surely does.", "Look at the drive on the Status page.", "#/status"),
+    _checked("offsite", "Off-site copy", "off", "No off-site copy is set up.", "Choose where the copy goes, in Settings.", "#/settings/backups"),
+    _checked("alerts", "Alerts", "ok", "A test alert was sent.", link="#/settings/alerts"),
+    _checked("video", "Playing videos", None)]}
+UNCHECKED = {"version": "0.0.0", "checks": [_checked(c["key"], c["name"], None) for c in CHECKS["checks"]]}
+
+
+def _checks_menu(page):
+    page.locator("#view .pdots").click()
+
+
+def _checking(page):
+    # the first check is never answered, and it's no request that would be waited for
+    page.evaluate("() => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith('/api/selfcheck/') ? new Promise(() => {}) : f(u, o); }")
+    page.locator("#ckall").click()
+    page.locator(".ckrow.busy").wait_for()
+
+
+def _menu(page):
+    for box in page.locator("#view .it input[type=checkbox]").all()[1:3]:
+        box.check()
+    page.locator("#view .pdots").click()
+
+
+def _log(page):
+    page.locator("#view button", has_text="Log").first.click()
+    page.locator("#applog pre", has_text="Made-up line").wait_for()
+
+
+def _photos(page):
+    """Two made-up photos picked for Scan: a sheet on a dark table. The NAS finds the first one's edges and not the second one's"""
+    import io
+
+    from PIL import Image, ImageDraw
+    sheet = Image.new("RGB", (600, 800), (52, 46, 40))
+    on = ImageDraw.Draw(sheet)
+    on.polygon([(60, 64), (540, 80), (528, 736), (72, 720)], fill=(236, 234, 228))
+    for y in range(160, 640, 40):
+        on.line([(130, y), (470, y + 4)], fill=(90, 90, 96), width=6)
+    jpg = io.BytesIO()
+    sheet.save(jpg, "JPEG", quality=90)
+    said = [{"id": f"made-up-page-00000{n}", "width": 600, "height": 800, "corners": corners, "found": found} for n, corners, found in
+            ((1, [[0.1, 0.08], [0.9, 0.1], [0.88, 0.92], [0.12, 0.9]], True), (2, [[0, 0], [1, 0], [1, 1], [0, 1]], False))]
+
+    def nas(route):
+        if route.request.method == "POST":
+            route.fulfill(json=said.pop(0))
+        else:
+            route.fulfill(content_type="image/jpeg", body=jpg.getvalue())
+    page.route("**/api/capture/page**", nas)
+    page.locator("#scanPick").set_input_files([{"name": f"photo-{n}.jpg", "mimeType": "image/jpeg", "buffer": jpg.getvalue()} for n in (1, 2)])
+    page.locator("#view .scanstrip button").nth(1).wait_for()
+    page.locator(".toast").first.wait_for(state="detached")
+
+
+def _turned(page):
+    _photos(page)
+    page.locator("#view .scanstrip button").first.click()
+    page.locator("#view button", has_text="Turn").click()
+    page.locator("#scanName").fill("Made-up letter")
+    page.locator("#scanColor").select_option("gray")
+    page.locator("#view .scanstage circle").nth(2).focus()
+    page.keyboard.press("Shift+ArrowLeft")
+    page.locator(".toast").first.wait_for(state="detached")
+
+
+KEPT = [{"id": 900001, "name": "Made-up boiler manual.pdf", "kind": "pdf", "size": 2_345_678, "at": "2026-03-09T12:00:00Z"},
+        {"id": 900002, "name": "Made-up garden.jpg", "kind": "image", "size": 4_000, "at": "2026-03-08T07:30:00Z"},
+        {"id": 900003, "name": "Made-up <b>letters</b> & \"notes\" with a name that goes on and on so that it has to stay in its row however narrow the window is.docx",
+         "kind": None, "size": None, "at": "2026-02-01T23:59:00Z"}]
+
+
+def _offline(kept, secure=True):
+    """The Offline page shows what this browser keeps, not what the NAS says: it's put there, and the page drawn again. How much of the
+    device is used is made up too, as the browser's own figure moves."""
+    def press(page):
+        page.evaluate("""async ([kept, secure]) => {
+          navigator.storage.estimate = async () => ({ usage: 12345678 });
+          if (!secure) Object.defineProperty(window, "isSecureContext", { value: false });
+          await (await caches.open("nasby-offline")).put("/offline/list.json", new Response(JSON.stringify(kept)));
+          await window.Nasby.mods.router.render();
+        }""", [kept, secure])
+    return press
+
+
+# name: the page's address, what the NAS says there, and what's pressed before the picture is taken
+SHOTS = {
+    "trash": ("trash", {"/api/trash": TRASH}, None),
+    "trash-empty": ("trash", {"/api/trash": NO_TRASH}, None),
+    "trash-menu": ("trash", {"/api/trash": TRASH}, _menu),
+    "tasks": ("tasks", {"/api/tasks": TASKS}, None),
+    "apps": ("apps", {"/api/apps": APPS}, None),
+    "check": ("check", {"/api/selfcheck": CHECKS}, None),
+    "check-new": ("check", {"/api/selfcheck": UNCHECKED}, None),
+    "check-menu": ("check", {"/api/selfcheck": CHECKS}, _checks_menu),
+    "check-running": ("check", {"/api/selfcheck": CHECKS}, _checking),
+    "apps-log": ("apps", {"/api/apps": APPS, "/api/apps/nasby-web/logs": {"ready": True, "text": "\n".join(f"Made-up line {n}" for n in range(30)), "at": None}}, _log),
+    "analytics": ("analytics", _analytics(), None),
+    "analytics-tables": ("analytics", _analytics(), _tables),
+    "analytics-tip": ("analytics", _analytics(), _tip),
+    "analytics-bare": ("analytics", _analytics(NO_ANALYTICS, NO_NETWORK, {"sent_per_s": 0, "received_per_s": 0, "reasons": []}), None),
+    "recycle": ("recycle", {"/api/analytics/recycle": RECYCLE}, None),
+    "recycle-shut": ("recycle", {"/api/analytics/recycle": RECYCLE}, _second_bin),
+    "recycle-menu": ("recycle", {"/api/analytics/recycle": RECYCLE}, _dots),
+    "recycle-again": ("recycle", {"/api/analytics/recycle": {**RECYCLE, "running": True}}, None),
+    "recycle-none": ("recycle", {"/api/analytics/recycle": {"bin": {**RECYCLE["bin"], "folders": [], "count": 0, "locked": 0, "truncated": False, "root": ""}, "running": False}}, None),
+    "recycle-never": ("recycle", {"/api/analytics/recycle": {"bin": None, "running": False}}, None),
+    "recycle-measuring": ("recycle", {"/api/analytics/recycle": {"bin": None, "running": True}}, None),
+    "recycle-inside": ("recycle", {"/api/analytics/recycle": RECYCLE}, _inside(BIN_LIST)),
+    "recycle-inside-empty": ("recycle", {"/api/analytics/recycle": RECYCLE}, _inside({**BIN_LIST, "path": "", "folders": [], "files": [], "more": 0})),
+    "scan": ("scan", {}, None),
+    "scan-pages": ("scan", {}, _photos),
+    "scan-turned": ("scan", {}, _turned),
+    "scan-menu": ("scan", {}, _dots),
+    "drives": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, None),
+    "drives-readings": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": DRIVE}, _every_reading),
+    "drives-quiet": (f"drives/{MADE_UP}", {f"/api/drives/{MADE_UP}": QUIET_DRIVE}, _every_reading),
+    "changes": ("changes", {_ASKED: CHANGES}, None),
+    "changes-menu": ("changes", {_ASKED: CHANGES}, _dots),
+    "changes-hold": ("changes?days=30&kind=deleted&folder=Documents%2FHome", {"/api/changes?days=30&kind=deleted&folder=Documents%2FHome": HELD}, None),
+    "changes-empty": ("changes?folder=Documents", {_ASKED + "Documents": HELD_MOVE}, None),
+    "offline-empty": ("offline", {}, _offline([])),
+    "offline": ("offline", {}, _offline(KEPT)),
+    "offline-plain": ("offline", {}, _offline(KEPT[:1], secure=False)),
+}
+WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
+
+
+@pytest.mark.parametrize("light", ["light", "dark"])
+@pytest.mark.parametrize("size", SIZES)
+def test_pictures(nas, sign_in, size, light):
+    out = os.environ["PICTURES"]
+    tab = sign_in("owner", color_scheme=light, **SIZES[size])
+    page = tab.page
+
+    def answer(path, made):
+        real = nas.call("GET", path, cookie=nas.cookies["owner"])[0] if path.count("/") < 4 else made
+        if made is None:
+            made = {k: 0 if isinstance(v, int) else v for k, v in real.items()}
+        assert made.keys() <= real.keys() and (made is NO_TRASH or real.keys() - made.keys() <= {"verified"}), f"the NAS answers {path} otherwise by now: {sorted(real)}"
+        page.route(nas.base + path, lambda r: r.fulfill(content_type="application/json", body=json.dumps(made)))
+
+    page.clock.set_fixed_time(NOW)
+    for path, made in FRAME.items():
+        answer(path, made)
+    for name in WANTED:
+        route, answers, press = SHOTS[name]
+        for path, made in answers.items():
+            answer(path, made)
+        page.goto("about:blank")                     # Nasby anew, and nothing of the page before
+        tab.start(route)
+        if press:
+            press(page)
+            page.mouse.move(0, 0)
+            tab.quiet(600)
+        page.evaluate("() => document.fonts.ready")
+        page.screenshot(path=os.path.join(out, f"{name}-{size}-{light}.png"), full_page=True, animations="disabled", caret="hide")
+        for path in answers:
+            page.unroute(nas.base + path)
+
+
+# Two runs of the very same page differ at up to some twenty points, by so much of 255: it's how the browser rounds the corners of boxes
+ROUNDING = 8
+
+
+def compare(before, after):
+    """Prints for each picture how many points differ, and the smallest box around all of them. Gives how many pictures differ by more than ROUNDING."""
+    from PIL import Image, ImageChops
+    names, differ = sorted(n for n in os.listdir(after) if n.endswith(".png")), 0
+    assert names, f"no pictures in {after}"
+    for name in names:
+        if not os.path.exists(os.path.join(before, name)):
+            print(f"{name:32} there's none from before")
+            differ += 1
+            continue
+        a, b = (Image.open(os.path.join(x, name)).convert("RGB") for x in (before, after))
+        if a.size != b.size:
+            print(f"{name:32} {a.size} before, {b.size} now")
+            differ += 1
+            continue
+        d = ImageChops.difference(a, b)
+        most = ImageChops.lighter(ImageChops.lighter(*d.split()[:2]), d.split()[2])
+        n = a.width * a.height - most.histogram()[0]
+        differ += most.getextrema()[1] > ROUNDING
+        print(f"{name:32} {a.width}x{a.height}  {n} points differ" + (f", in {d.getbbox()}, by up to {most.getextrema()[1]} of 255" if n else ""))
+    return differ
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["compare"] and len(sys.argv) == 4:
+        sys.exit(1 if compare(*sys.argv[2:]) else 0)
+    if sys.argv[1:2] != ["take"] or len(sys.argv) < 3 or set(sys.argv[3:]) - SHOTS.keys():
+        sys.exit(__doc__)
+    folder = os.path.abspath(sys.argv[2])
+    os.makedirs(folder, exist_ok=True)
+    os.environ |= {"PICTURES": folder, "SHOTS": " ".join(sys.argv[3:])}
+    sys.exit(pytest.main(["-q", "-p", "no:cacheprovider", os.path.abspath(__file__)]))

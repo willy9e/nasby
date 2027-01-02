@@ -474,7 +474,7 @@ UNSEEN = {
     ("accounts-page.ts", "Sign … out everywhere?"): "they sign in again with the password they have",
     ("ai.ts", "Turn off the AI on this NAS?"): "it's turned on again right there; what it read and its model stay",
     ("ai.ts", "Use the AI on this NAS instead of …?"): "turning it off puts the address from before back",
-    ("apps.ts", "Restart …?"): "the app is back in a few seconds",
+    ("Apps.svelte", "Restart …?"): "the app is back in a few seconds",
     ("automations.ts", "Do this for the … matching file"): "each move can be undone in History",
     ("menu-settings.ts", "Put the menu back the way it comes"): "how the menu looks, no file",
     ("pdf.ts", "Replace …? The one before is kept under its Earlier versions."): "it's put back from there; with something blacked out it's asked",

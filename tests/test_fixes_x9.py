@@ -9,6 +9,7 @@ import re
 import pytest
 
 from conftest import ROOT, TEST_PASSWORD, client, reset_db
+from web_render import render
 
 OTHER = "Another-Strong-Pass-88"
 
@@ -168,9 +169,9 @@ def test_a_page_left_while_it_loads_isnt_drawn_over_the_next_one():
     opened since, and stayed there: Home under the Map's address, one folder under another's name (where files dropped
     on it then went), an earlier search's files under the words of the next. Hardly any page asked whether it was still the one open."""
     draws, late = re.compile(r'(?:view\(\)|\$\("#\w+"\))\.innerHTML =|^\s+draw\(\)'), []
-    asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return|parseHash\(\)\.route !== "tasks"\) return')
+    asks = re.compile(r'if \(!here\(\)\) return|if \(here\(\)\)|if \(!await addFile\(id\)\) return')
     views = _views()
-    assert len(views) >= 40, len(views)     # 48 today: a page that moves to Svelte leaves this and gets its own test in a browser
+    assert len(views) >= 37, len(views)     # 37 today: a page that moves to Svelte leaves this and gets its own test in a browser
     for name, (file, lines) in views.items():
         asked = True
         for line in lines:
@@ -194,7 +195,11 @@ def test_a_page_asks_under_the_name_the_menu_opens_it_by():
     for name, (_, lines) in _views().items():
         for names in re.findall(r"onPage\(([^)]*)\)", "\n".join(lines)):
             asks.setdefault(parts.get(name, name), set()).update(re.findall(r'"(\w+)"', names))
-    assert len(asks) > 30
+    # a page that has moved to Svelte asks in the host, by the name it's given here (host.svelte.ts; tests/browser/test_moved_pages.py opens each)
+    moved = re.findall(r'(\w+): sveltePage\("(\w+)"', table)
+    assert all(route == name for route, name in moved), moved
+    assert "const here = onPage(name)," in _src("host.svelte.ts") and "if (!here()) return;" in _src("host.svelte.ts")
+    assert len(asks) + len(moved) > 30
     assert asks == {fn: routes[fn] for fn in asks}
     # render() says which page it opens before that page starts to load, and does nothing more for one that was left
     draw = _part(web, "export async function render() {", "\n}\n")
@@ -232,7 +237,8 @@ def test_what_a_button_brings_late_isnt_put_over_the_page_opened_since():
     in_turn(_part(pdf, "  pdSave:", "  pdReplace:"), 'here = onPage("pdf")', "await saved(", "if (here()) { changed = false; redraw(); }")
     in_turn(_part(pdf, "  pdReplace:", "  pdSplit:"), "here = sameAddress()", "await saved(", "if (here()) { changed = false; await viewPdf({}, String(id)); }")
     # the pages just saved are gone from Scan, also when it was left and opened again meanwhile
-    in_turn(_part(_src("scan.ts"), "async function saveScan(", "\n}\n"), '"/api/capture/save"', "S.scan = null;", 'if (onPage("scan")()) viewScan();')
+    # (the component lets the scan go once it's saved, and draws the Scan page that's open then, if one is: tests/browser/test_scan.py)
+    in_turn(_part(_src("pages/Scan.svelte"), "async function save(", "\n  }\n"), "await savePdf(s);", "kept = null; draw();")
     browse = _src("browse.ts")
     in_turn(_part(browse, "export async function uploadFiles(", "\n}\n"), "here = sameAddress();", "await fetch(", "if (here()) render();")
     in_turn(_part(browse, "export async function viewLocked(", "\n}\n"), 'here = onPage("browse");', '"/api/locked/open"', "if (here()) viewLocked(path);")
@@ -579,10 +585,15 @@ def test_the_trash_is_called_the_trash(cl, tmp_path, monkeypatch):
     assert cl.get("/api/moves").json()[0]["to_path"] == "_to_delete/Downloads/deed (1).pdf"
     assert 'export const pathText = (p: string) => p.replace(/^_to_delete(?=\\/|$)/, "Trash");' in _src("trash.ts")
     assert "for (const m of rows) { m.from_path = pathText(m.from_path); m.to_path = pathText(m.to_path); }" in _part(_src("status.ts"), "export async function viewHistory() {", "\n}\n")
-    page = _part(_src("changes.ts"), "export async function viewChanges(", "\n}\n")
-    for shown in ("folder", "x.folder", "e.path", "e.to_path"):
-        assert f"esc(pathText({shown}))" in page, shown
-    assert 'data-v="${esc(x.folder === "(top level)" ? "" : x.folder)}"' in page      # what is asked for is the folder's real name
+    # What changed, drawn: the folder it's kept to, a row of "By folder", and where a file was and went. What is asked for is the folder's real name
+    bin = "_to_delete/Downloads"
+    page = render("app/web/src/pages/Changes.svelte", {"params": {"folder": bin}, "rest": "", "data": {
+        "days": [], "folders": [{"folder": bin, "added": 0, "changed": 0, "deleted": 1, "moved": 0}], "total": 1, "alert": None, "hold": None,
+        "events": [{"at": "2026-03-09T12:00:00Z", "kind": "deleted", "path": f"{bin}/a.pdf", "to_path": f"{bin}/b.pdf", "size": 1}]}})
+    assert "_to_delete" not in re.sub(r"<[^>]*>", "", page)
+    for shown in ("</svg> Trash/Downloads <a ", '<span class="grow">Trash/Downloads</span>', ">Trash/Downloads/a.pdf → Trash/Downloads/b.pdf · "):
+        assert shown in page, shown
+    assert 'href="#/changes?folder=_to_delete%2FDownloads" class="row chrow"' in page
     assert "The searchable copy goes to the Trash." in _src("preview.ts")
 
 
@@ -649,11 +660,12 @@ def test_a_scan_has_the_look_the_options_say_now(cl):
     page is opened. Changed after that, it only counted for the scan after the next."""
     assert cl.put("/api/prefs", json={"scan.color": "bw"}).json()["prefs"]["scan.color"] == "bw"
     scan = _src("scan.ts")
-    start = next(x for x in scan.splitlines() if x.startswith("export const scanState"))
-    assert start.endswith("S.scan ??= { pages: [], cur: -1, color: false };")
-    assert 'const look = (sc: ScanState) => sc.look ?? pref("scan.color");' in scan           # one chosen by hand stays, until the scan is saved
-    assert '${look(sc) === v ? "selected" : ""}' in scan and '("#scanColor")?.value ?? look(sc),' in scan
-    assert 'if (el.id === "scanColor" && S.scan) S.scan.look = el.value;' in _src("events.ts")
+    start = next(x for x in scan.splitlines() if x.startswith("export const noScan"))
+    assert start.endswith("({ pages: [], cur: -1 });")
+    assert 'export const lookOf = (sc: ScanState) => sc.look ?? pref("scan.color");' in scan   # one chosen by hand stays, until the scan is saved
+    page = _src("pages/Scan.svelte")
+    assert '<select id="scanColor" value={lookOf(sc)}' in page and '("#scanColor")?.value ?? lookOf(sc),' in scan
+    assert 'onchange={e => { held().look = e.currentTarget.value; }}' in page
 
 
 # ---------------------------------------------------------------- "in Settings", said to whom
@@ -665,17 +677,21 @@ def test_only_the_owner_is_sent_to_settings(cl):
         assert who[name].get("/api/settings").status_code == 403
     assert who["Ed"].get("/api/trash").status_code == who["Ed"].get("/api/duplicates").status_code == 200          # the pages are theirs all the same
     # Settings itself, and the pages that are only in the owner's menu
-    owners = {"analytics.ts", "apps.ts", "changes.ts", "connections.ts", "menu-settings.ts", "movein.ts", "offfiles.ts", "palette.ts", "recycle.ts",
+    owners = {"pages/Analytics.svelte", "pages/Apps.svelte", "changes.ts", "connections.ts", "menu-settings.ts", "movein.ts", "offfiles.ts", "palette.ts", "pages/Recycle.svelte",
               "safety.ts", "settings.ts", "settings-search.ts", "status.ts", "storage.ts", "updates.ts"}
     asks = re.compile(r'runsIt\(\)|isOwner\(\)|accounts_owner\(\)|\.owner\b|ownerHelp: |OWNER_TIPS|The owner')
     said = []
+    # a component keeps the answer as `admin`, so that it's drawn again when that changes
+    kept = re.compile(r"\badmin \? ")
     for name in _pages():
         if name in owners:
             continue
+        if admin := name.endswith(".svelte") and bool(kept.search(_src(name))):
+            assert 'const admin = $derived(now("cfg") && runsIt());' in _src(name), name
         for n, line in enumerate(_src(name).splitlines(), 1):
             if line.strip().startswith(("//", "/*", "*")):
                 continue
-            said += [f"{name}:{n}" for m in re.finditer("Settings → ", line) if not asks.search(line[:m.start()])]
+            said += [f"{name}:{n}" for m in re.finditer("Settings → ", line) if not (asks.search(line[:m.start()]) or (admin and kept.search(line[:m.start()])))]
     assert said == []
     # a damaged file's "See Status" is a link for whoever can open Status, and a tip is about what the account can do
     assert """${mayOpen("status") ? ' <a href="#/status">See Status</a>.' : ""}""" in _src("safety.ts")

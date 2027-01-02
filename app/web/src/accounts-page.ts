@@ -16,7 +16,7 @@ import { PRIVACY, SET_SUB, STEP_LABEL, WZ } from "./settings";
 import { nameFor } from "./signin-name";
 import { cameBack, connectBox, disconnect, mayDisconnect, loadSignin, setupBox, signinRow, signinSection, turnOff } from "./signin-service";
 import type { Signin } from "./signin-service";
-import { S, onPage, sameAddress, view } from "./state";
+import { S, onPage, sameAddress, setMe, view } from "./state";
 
 type Right = Me["rights"][number];
 type Level = Account["level"];
@@ -112,7 +112,7 @@ const signinTurnedOn = async () => { toast(`Turned on. The button is on the sign
 
 /** After a change of one's own details: the card, and the letter at the top */
 async function mineAgain() {
-  await loadMine(); if (S.cfg.me && mine) S.cfg.me = mine.me;
+  await loadMine(); if (S.cfg.me && mine) setMe(mine.me);
   const b = $maybe("#youbox"); if (b) b.outerHTML = youHTML();
   drawMe();
 }

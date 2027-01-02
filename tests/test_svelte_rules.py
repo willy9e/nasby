@@ -80,6 +80,10 @@ def _faults(path, text):
         out.append("a <style>: its rules go in static/app.css")
     if re.search(r"\{\s*@html\b", text) and path not in RAW:
         out.append("{@html}: only " + ", ".join(sorted(os.path.basename(p) for p in RAW)) + " may")
+    # (the words of one tag, where "=>" doesn't end it)
+    for tag in re.findall(r"<[a-z](?:=>|[^<>])*>", text):
+        if "data-act" in tag and re.search(r"\son[a-z]+=|\{on[a-z]+\}", tag):
+            out.append(f"data-act and a handler on one element, so a press counts twice: {tag}")
     return out
 
 
@@ -87,7 +91,25 @@ def test_a_component_has_no_style_of_its_own_and_no_raw_markup():
     assert {p: f for p, text in WEB.items() if p.endswith(".svelte") and (f := _faults(p, text))} == {}
     # there were none when this was written, so that it can tell is shown on made-up ones
     assert _faults("app/web/src/pages/A.svelte", "<p>x</p>\n<style>\np { color: red }</style>") and _faults("addons/a/web/A.svelte", "<p>{@html name}</p>")
+    assert _faults("app/web/src/pages/A.svelte", '<button data-act="a" onclick={() => b()}>x</button>') and not _faults("app/web/src/pages/A.svelte", '<a data-act="a">x</a><b onclick={b}>y</b>')
     assert _faults("app/web/src/ui/Icon.svelte", "<svg>{@html path}</svg>") == [] and _faults("app/web/src/pages/A.svelte", _read("tests/fixtures/Rendered.svelte")) == []
+
+
+WRITES = r"\bS\.cfg(?:\.(?:me|ui|ui_locked))? = "                          # the whole of it
+PARTS = r"\bS\.cfg(?:\.(?:me|ui))?(?:\[[^\]]*\]|\.(?!me\b|ui\b|ui_locked\b)\w+) = "      # one field. No component reads any of these yet
+WRITES_A_PART = {"app/web/src/main.ts": 2, "app/web/src/tips.ts": 2, "app/web/src/changes.ts": 2, "app/web/src/photos.ts": 1, "app/web/src/profile.ts": 1}
+
+
+def test_who_is_signed_in_and_the_options_are_written_where_components_are_told():
+    """S is a plain object: a component isn't told when it changes, and would go on showing what an account may do no longer. So it's
+    written in state.ts alone, whose setters tell (shared.svelte.ts). A field on its own gets a setter with the first component that reads it."""
+    state = "app/web/src/state.ts"
+    assert [p for p, text in WEB.items() if re.search(WRITES, text)] == [state]
+    assert len(re.findall(WRITES, WEB[state])) == 4 and WEB[state].count('; changed("cfg"); };') == 3
+    assert {p: n for p, text in WEB.items() if (n := len(re.findall(PARTS, text)))} == WRITES_A_PART, "through a setter in state.ts, if a component reads it"
+    assert re.search(WRITES, "S.cfg.me = m;") and not re.search(WRITES, "if (S.cfg === c) x = S.cfg.me;")
+    # old modules reach the counters through state.ts alone: tests run them in Node, where a *.svelte.ts can't be loaded
+    assert [p for p, text in WEB.items() if p.endswith(".ts") and '/shared.svelte"' in text] == [state]
 
 
 # ---------------------------------------------------------------- markup put together by hand: only ever less of it
@@ -98,25 +120,83 @@ KINDS = {
     "bindPopup": r"\bbindPopup\(",
     "divIcon": r"\bdivIcon\(\{\s*html\b",
 }
-# How many lines there are of each, in each folder, at the last stage of the move
+# How many lines there are of each, in each file, at the last stage of the move (a line per file, so that two changes at once don't meet)
 LINES = {
-    "addons/ai/web": {"markup": 11},
-    "addons/assistants/web": {"markup": 4, "inline handler": 1, "javascript:": 2},
-    "addons/binder/web": {"markup": 7, "javascript:": 4},
-    "addons/business/web": {"markup": 6, "javascript:": 3},
-    "addons/docedit/web": {"markup": 2, "inline handler": 1},
-    "addons/family/web": {"markup": 9, "javascript:": 2},
-    "addons/household/web": {"markup": 12, "javascript:": 4},
-    "addons/recipes/web": {"markup": 5},
-    "addons/remote/web": {"markup": 1},
-    "addons/rentals/web": {"markup": 13, "javascript:": 6},
-    "addons/resumes/web": {"markup": 10, "javascript:": 1},
-    "addons/shipping/web": {"markup": 3, "javascript:": 1},
-    "addons/subscriptions/web": {"markup": 2, "javascript:": 1},
-    "addons/taxes/web": {"markup": 1, "javascript:": 1},
-    "addons/travel/web": {"markup": 8, "javascript:": 2},
-    "addons/vehicles/web": {"markup": 9, "javascript:": 3},
-    "app/web/src": {"markup": 296, "inline handler": 17, "javascript:": 60, "bindPopup": 3, "divIcon": 3},
+    "addons/ai/web/ai.ts": {"markup": 11},
+    "addons/assistants/web/assistants.ts": {"markup": 4, "inline handler": 1, "javascript:": 2},
+    "addons/binder/web/binder.ts": {"markup": 7, "javascript:": 4},
+    "addons/business/web/business.ts": {"markup": 6, "javascript:": 3},
+    "addons/docedit/web/docedit.ts": {"markup": 2, "inline handler": 1},
+    "addons/family/web/family.ts": {"markup": 9, "javascript:": 2},
+    "addons/household/web/inventory.ts": {"markup": 5, "javascript:": 3},
+    "addons/household/web/upkeep.ts": {"markup": 7, "javascript:": 1},
+    "addons/recipes/web/recipes.ts": {"markup": 5},
+    "addons/remote/web/remote.ts": {"markup": 1},
+    "addons/rentals/web/bank.ts": {"markup": 4, "javascript:": 5},
+    "addons/rentals/web/properties.ts": {"markup": 9, "javascript:": 1},
+    "addons/resumes/web/resumes.ts": {"markup": 10, "javascript:": 1},
+    "addons/shipping/web/shipping.ts": {"markup": 3, "javascript:": 1},
+    "addons/subscriptions/web/subscriptions.ts": {"markup": 2, "javascript:": 1},
+    "addons/taxes/web/taxes.ts": {"markup": 1, "javascript:": 1},
+    "addons/travel/web/travel.ts": {"markup": 8, "javascript:": 2},
+    "addons/vehicles/web/vehicles.ts": {"markup": 9, "javascript:": 3},
+    "app/web/src/accounts-page.ts": {"markup": 8},
+    "app/web/src/addons-page.ts": {"markup": 4, "javascript:": 1},
+    "app/web/src/albums.ts": {"markup": 6, "inline handler": 2, "javascript:": 1},
+    "app/web/src/appearance.ts": {"markup": 4},
+    "app/web/src/archive.ts": {"markup": 8},
+    "app/web/src/ask.ts": {"markup": 4, "javascript:": 5},
+    "app/web/src/automations.ts": {"markup": 6, "javascript:": 1},
+    "app/web/src/browse.ts": {"markup": 6, "javascript:": 2},
+    "app/web/src/cleanup.ts": {"markup": 1, "javascript:": 1},
+    "app/web/src/connections.ts": {"markup": 7, "inline handler": 1},
+    "app/web/src/deadlines.ts": {"markup": 2, "javascript:": 1},
+    "app/web/src/details.ts": {"markup": 4, "divIcon": 1},
+    "app/web/src/devices.ts": {"markup": 2},
+    "app/web/src/dom.ts": {"markup": 1},
+    "app/web/src/events.ts": {"markup": 3, "javascript:": 2},
+    "app/web/src/pages/Drives.svelte": {"javascript:": 1},
+    "app/web/src/filemenu.ts": {"markup": 2},
+    "app/web/src/filters.ts": {"markup": 2},
+    "app/web/src/form.ts": {"markup": 3},
+    "app/web/src/home.ts": {"markup": 2, "javascript:": 3},
+    "app/web/src/immich-import.ts": {"markup": 2},
+    "app/web/src/import.ts": {"markup": 1},
+    "app/web/src/items.ts": {"markup": 4},
+    "app/web/src/library.ts": {"markup": 4, "inline handler": 3, "javascript:": 5},
+    "app/web/src/movein.ts": {"markup": 2, "javascript:": 1},
+    "app/web/src/music.ts": {"markup": 11, "javascript:": 4},
+    "app/web/src/offfiles.ts": {"markup": 3},
+    "app/web/src/pageload.ts": {"markup": 3},
+    "app/web/src/pages/Analytics.svelte": {"javascript:": 1},
+    "app/web/src/palette.ts": {"markup": 2},
+    "app/web/src/pdf.ts": {"markup": 9, "javascript:": 2},
+    "app/web/src/people.ts": {"markup": 3, "javascript:": 1},
+    "app/web/src/phone.ts": {"markup": 6},
+    "app/web/src/photos.ts": {"markup": 7, "inline handler": 5, "javascript:": 2, "bindPopup": 3, "divIcon": 2},
+    "app/web/src/player.ts": {"markup": 6},
+    "app/web/src/prefs.ts": {"markup": 2},
+    "app/web/src/preview.ts": {"markup": 8, "inline handler": 1, "javascript:": 1},
+    "app/web/src/profile.ts": {"markup": 1, "javascript:": 1},
+    "app/web/src/push.ts": {"markup": 1},
+    "app/web/src/reader.ts": {"markup": 1},
+    "app/web/src/rename.ts": {"markup": 4, "javascript:": 1},
+    "app/web/src/review.ts": {"markup": 15, "javascript:": 9},
+    "app/web/src/router.ts": {"markup": 17, "javascript:": 3},
+    "app/web/src/safety.ts": {"markup": 2, "javascript:": 1},
+    "app/web/src/search.ts": {"markup": 13, "javascript:": 1},
+    "app/web/src/security.ts": {"markup": 13, "inline handler": 1, "javascript:": 2},
+    "app/web/src/settings-search.ts": {"markup": 3},
+    "app/web/src/settings.ts": {"markup": 12, "inline handler": 2, "javascript:": 1},
+    "app/web/src/signin-service.ts": {"markup": 2},
+    "app/web/src/similar.ts": {"markup": 2, "javascript:": 1},
+    "app/web/src/squid.ts": {"markup": 2},
+    "app/web/src/status.ts": {"markup": 2, "javascript:": 2},
+    "app/web/src/tasks.ts": {"markup": 1},
+    "app/web/src/timeline.ts": {"markup": 16, "inline handler": 1, "javascript:": 1},
+    "app/web/src/tips.ts": {"markup": 2},
+    "app/web/src/updates.ts": {"markup": 4},
+    "app/web/src/viewer.ts": {"markup": 13, "inline handler": 1},
 }
 
 
@@ -125,7 +205,7 @@ def _lines():
     for path, text in WEB.items():
         for kind, sign in KINDS.items():
             if n := sum(1 for line in text.splitlines() if re.search(sign, line)):
-                mine = have.setdefault(_folder(path), {})
+                mine = have.setdefault(path, {})
                 mine[kind] = mine.get(kind, 0) + n
     return have
 
@@ -144,7 +224,7 @@ def test_markup_written_by_hand_only_gets_less():
 # A name that markup gives a button itself, or through one of the small functions that write one
 NAMED = [r"""data-act=\{?\\?["']?(\w+)""", r"""data-act="\$\{[^}"]*\?\s*"(\w+)"\s*:\s*"(\w+)"\}""", r'\bpageRow\("(\w+)"', r'\bbutton\([^"]{0,40}"(imm\w+)"', r'\bpick\([^,]+, "(ac\w+)"']
 # And where the name comes from a variable: what fills it is read above, or in the test
-BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/check.ts": 1, "app/web/src/dom.ts": 1, "app/web/src/filemenu.ts": 1, "app/web/src/immich-import.ts": 1}
+BY_VARIABLE = {"app/web/src/accounts-page.ts": 2, "app/web/src/dom.ts": 1, "app/web/src/filemenu.ts": 1, "app/web/src/immich-import.ts": 1, "app/web/src/pages/Check.svelte": 1}
 NAMES = 500        # a little under today's 530; it goes down as pages move
 
 
@@ -176,7 +256,7 @@ def test_every_button_has_something_that_it_does():
     """A page's old button is pressed by name: where nothing goes by that name any more, it does nothing and says nothing."""
     names, does = _named(), set().union(*map(_handled, WEB.values()))
     assert len(names) >= NAMES and len(does) >= NAMES, (len(names), len(does))
-    assert {"trEmpty", "fmKind", "cuPick", "fsTrashFolder", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
+    assert {"dupResolve", "fmKind", "cuPick", "fsTrashFolder", "immCopy", "dbCompact", "acAll", "albumNewSmart"} <= set(names), "a way of naming one isn't seen any more"
     assert {n: sorted(at) for n, at in names.items() if n not in does} == {}
     filled = Counter(p for p, text in WEB.items() for _ in re.finditer(r'(?<!\[)data-act=(?:"\$|\{)(?!\{[^}"]*\?)', text))
     assert filled == BY_VARIABLE, "a name that comes from a variable: see that NAMED finds what fills it"
