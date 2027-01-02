@@ -1,7 +1,7 @@
 import type { ConnectionsState } from "./state";
 import type { Actions, TestResult } from "./types";
 import { ago } from "./analytics";
-import { $, $maybe, api, errText, esc, guard, need, toast } from "./dom";
+import { $, $$, $maybe, api, errText, esc, guard, need, toast } from "./dom";
 import { A } from "./events";
 import { isOwner } from "./router";
 import { V } from "./settings";
@@ -17,10 +17,16 @@ export const NOTIFY_HELP: Record<string, string> = {
 
 export const EVENTS = [["due", "Things coming due"], ["review", "Files waiting in Review or the inbox"], ["backup", "Trouble with backups: one is overdue, didn't go off-site, or can't be restored"], ["disk", "Trouble with the disks: almost full, a drive that's failing, damaged files, or many files changed at once"], ["update", "A Nasby update is out"], ["signin", "Someone signs in from a new browser, or keeps typing a wrong password"]];
 
+/** Another kind of alert is picked: its boxes, and how it's set up */
+export function alertKind(kind: string) {
+  $$("[data-for]").forEach(e => e.classList.toggle("hidden", !(e.dataset.for ?? "").split(" ").includes(kind)));
+  $("#nhelp").innerHTML = NOTIFY_HELP[kind] ?? "";
+}
+
 export function alertsHTML() {
   const p = V("notify_provider") || "off", tok = V("notify_token").set, ev = V("notify_events") || [];
   return `<p class="muted small">Alerts go to ${isOwner() ? "your" : "the owner's"} browsers and phones that have notifications on, and to what's filled in here, with one short summary a day. Nothing is sent when there's nothing to say.</p>
-    <div class="field"><label>Another service for alerts</label><select data-k="notify_provider" onchange="document.querySelectorAll('[data-for]').forEach(e=>e.classList.toggle('hidden',!e.dataset.for.split(' ').includes(this.value)));document.getElementById('nhelp').innerHTML=NOTIFY_HELP[this.value]">
+    <div class="field"><label>Another service for alerts</label><select data-k="notify_provider" data-act="alertKind">
       ${[["off", "Off"], ["ntfy", "ntfy (free phone app)"], ["pushover", "Pushover"], ["telegram", "Telegram"], ["webhook", "Webhook (Home Assistant, Discord, …)"]].map(([v, l]) => `<option value="${v}" ${p === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="small muted" id="nhelp" style="margin-top:6px">${NOTIFY_HELP[p]}</div></div>
     <div class="grid2">
