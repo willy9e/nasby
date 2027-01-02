@@ -316,6 +316,25 @@ def _turned(page):
     page.locator(".toast").first.wait_for(state="detached")
 
 
+KEPT = [{"id": 900001, "name": "Made-up boiler manual.pdf", "kind": "pdf", "size": 2_345_678, "at": "2026-03-09T12:00:00Z"},
+        {"id": 900002, "name": "Made-up garden.jpg", "kind": "image", "size": 4_000, "at": "2026-03-08T07:30:00Z"},
+        {"id": 900003, "name": "Made-up <b>letters</b> & \"notes\" with a name that goes on and on so that it has to stay in its row however narrow the window is.docx",
+         "kind": None, "size": None, "at": "2026-02-01T23:59:00Z"}]
+
+
+def _offline(kept, secure=True):
+    """The Offline page shows what this browser keeps, not what the NAS says: it's put there, and the page drawn again. How much of the
+    device is used is made up too, as the browser's own figure moves."""
+    def press(page):
+        page.evaluate("""async ([kept, secure]) => {
+          navigator.storage.estimate = async () => ({ usage: 12345678 });
+          if (!secure) Object.defineProperty(window, "isSecureContext", { value: false });
+          await (await caches.open("nasby-offline")).put("/offline/list.json", new Response(JSON.stringify(kept)));
+          await window.Nasby.mods.router.render();
+        }""", [kept, secure])
+    return press
+
+
 # name: the page's address, what the NAS says there, and what's pressed before the picture is taken
 SHOTS = {
     "trash": ("trash", {"/api/trash": TRASH}, None),
@@ -352,6 +371,9 @@ SHOTS = {
     "changes-menu": ("changes", {_ASKED: CHANGES}, _dots),
     "changes-hold": ("changes?days=30&kind=deleted&folder=Documents%2FHome", {"/api/changes?days=30&kind=deleted&folder=Documents%2FHome": HELD}, None),
     "changes-empty": ("changes?folder=Documents", {_ASKED + "Documents": HELD_MOVE}, None),
+    "offline-empty": ("offline", {}, _offline([])),
+    "offline": ("offline", {}, _offline(KEPT)),
+    "offline-plain": ("offline", {}, _offline(KEPT[:1], secure=False)),
 }
 WANTED = [s for s in SHOTS if s in os.environ.get("SHOTS", "").split()] or list(SHOTS)
 

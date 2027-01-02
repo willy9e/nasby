@@ -166,7 +166,6 @@ LINES = {
     "app/web/src/movein.ts": {"markup": 2, "javascript:": 1},
     "app/web/src/music.ts": {"markup": 11, "javascript:": 4},
     "app/web/src/offfiles.ts": {"markup": 3},
-    "app/web/src/offline.ts": {"markup": 1},
     "app/web/src/pageload.ts": {"markup": 3},
     "app/web/src/pages/Analytics.svelte": {"javascript:": 1},
     "app/web/src/palette.ts": {"markup": 2},

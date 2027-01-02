@@ -16,7 +16,8 @@ PAGES = [ADDRESS.get(route, route) for route, _ in MOVED]
 ASKS = {"trash": "/api/trash", "apps": "/api/apps", "tasks": "/api/tasks", "analytics": "/api/analytics",
         "recycle": "/api/analytics/recycle", "check": "/api/selfcheck", f"drives/{made_up_drive.KEY}": f"/api/drives/{made_up_drive.KEY}",
         "changes": "/api/changes?days=7&kind=&folder=",
-        "scan": None}      # (Scan asks for nothing: what it saves late is in test_scan.py)
+        "scan": None, "offline": None}      # (Scan and Offline ask for nothing: see test_scan.py and test_offline.py)
+ASKED = [p for p in PAGES if ASKS.get(p, p)]
 # An answer that no page can be made of is {}. A page that draws that as "nothing there" gets one that it can't
 UNDRAWABLE = {"changes": {"total": 1}}
 
@@ -59,7 +60,7 @@ def test_only_the_component_writes_into_a_moved_page(sign_in, route):
     assert tab.page.evaluate("() => window.writes") == []
 
 
-@pytest.mark.parametrize("route", [p for p in PAGES if ASKS.get(p)])
+@pytest.mark.parametrize("route", ASKED)
 def test_a_moved_page_that_cant_be_drawn_says_so_and_tries_again(sign_in, route):
     """An answer that the page can't be made of: nothing half drawn stays, and Try again opens it."""
     tab = sign_in("owner")
@@ -91,7 +92,7 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
     tab.quiet()
 
 
-@pytest.mark.parametrize("route", PAGES)
+@pytest.mark.parametrize("route", ASKED)
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)
