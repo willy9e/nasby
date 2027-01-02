@@ -100,6 +100,19 @@ def test_a_page_thats_been_left_isnt_read_again(apps):
     assert docker.times("GET") == 1 and tab.page.locator("#view h2").inner_text() == "Rules"
 
 
+def test_a_page_left_and_opened_again_isnt_read_by_the_one_before(apps):
+    tab, docker = apps()
+    page = tab.page
+    page.get_by_role("button", name="Refresh").click()
+    page.locator(".toast", has_text="Refreshing…").wait_for()
+    _row(page, "madeup-web").locator("button").nth(1).click()
+    page.locator(".toast", has_text="Restarting madeup-web…").wait_for()
+    tab.go("rules")
+    tab.go("apps")
+    page.wait_for_timeout(6500)                                                     # past the four seconds, and the six
+    assert docker.times("GET") == 2                                                 # one for each time it was opened
+
+
 def test_restart_asks_first_and_says_that_its_asking(apps):
     tab, docker = apps(ui__confirm="always")
     page, asked, answers = tab.page, [], [False, True]

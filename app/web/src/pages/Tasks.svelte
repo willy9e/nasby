@@ -23,7 +23,10 @@
     let timer: ReturnType<typeof setTimeout>, over = false;
     const look = () => {
       if (document.hidden || document.activeElement?.tagName === "SELECT") { timer = setTimeout(look, 4000); return; }
-      again().catch(() => { if (!over) timer = setTimeout(look, 15000); });
+      // Asked for again whatever came of it: when the page was drawn anew meanwhile, the answer is dropped and no new numbers come.
+      // New numbers end this timer's run before it gets here (`over`)
+      const later = (ms: number) => { if (!over) timer = setTimeout(look, ms); };
+      again().then(() => later(4000), () => later(15000));
     };
     timer = setTimeout(look, 4000);
     return () => { over = true; clearTimeout(timer); };

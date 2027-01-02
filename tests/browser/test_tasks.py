@@ -127,6 +127,59 @@ def test_a_nas_thats_away_for_a_moment_isnt_said(sign_in):
     tab.wrong.clear()
 
 
+def test_after_choices_the_numbers_are_asked_for_once_and_not_once_for_each(sign_in):
+    """Every answer starts the four seconds anew, and the ones that were running end."""
+    made = [_made()]
+    tab, asked = _open(sign_in, made)
+    page = tab.page
+    page.route(tab.base + "/api/tasks/control", lambda r: r.fulfill(json={}))
+    for name in ("Pause for an hour", "Until morning"):
+        with page.expect_response("**/api/tasks", timeout=3000):
+            page.get_by_role("button", name=name).click()
+        page.wait_for_timeout(300)
+    n = len(asked)
+    page.wait_for_timeout(9000)
+    assert len(asked) - n == 2                                                   # four and eight seconds after the last one
+
+
+def test_the_numbers_go_on_after_the_page_was_drawn_again_and_that_failed(sign_in):
+    """Drawn again while its own question is out: that answer is dropped, and when the new drawing fails too, no numbers have
+    come that would start the next four seconds."""
+    made = [_made()]
+    tab = sign_in("owner")
+    page = tab.page
+    page.clock.install()
+    tab.start("rules")
+    _answers(tab, made)
+    tab.go("tasks")
+    how, held, asked = ["hold"], [], []
+
+    def say(route):
+        asked.append(route.request.url)
+        if how[0] == "hold":
+            held.append(route)
+        elif how[0] == "fail":
+            route.fulfill(status=409, json={"detail": "Made-up refusal"})
+        else:
+            route.fulfill(content_type="application/json", body=json.dumps(made[0]))
+    page.route(tab.base + "/api/tasks", say)
+    page.clock.run_for(4100)
+    page.wait_for_timeout(200)
+    assert len(held) == 1
+    how[0] = "fail"
+    page.evaluate("() => window.Nasby.mods.router.render()")
+    page.locator(".toast", has_text="Made-up refusal").wait_for()
+    how[0] = "answer"
+    held[0].fulfill(content_type="application/json", body=json.dumps(made[0]))
+    page.wait_for_timeout(200)
+    made[0] = _made() | {"cpu": 33.0}
+    page.clock.run_for(4100)
+    page.locator("#view .stat .v", has_text="33%").wait_for(timeout=3000)
+    assert len(asked) == 3
+    assert [w for w in tab.wrong if "409" not in w] == []
+    tab.wrong.clear()
+
+
 # ---------------------------------------------------------------- what's chosen, told to the real trial NAS
 @pytest.fixture
 def control(nas):
@@ -141,12 +194,29 @@ def control(nas):
 
 @contextlib.contextmanager
 def _told(page, body):
-    """What's done inside sends this to the NAS, and then the page asks anew"""
-    with page.expect_response("**/api/tasks") as again, page.expect_request("**/api/tasks/control") as put:
-        yield
-    assert (put.value.method, put.value.post_data_json) == ("PUT", body)
-    again.value.finished()
-    page.wait_for_timeout(100)
+    """What's done inside sends this to the NAS, and then the page asks anew. The numbers that are asked for by the clock may be
+    on their way as it's pressed: only what's asked once the NAS has answered counts"""
+    answered, after = [], []
+
+    def got(r):
+        if r.url.endswith("/api/tasks/control"):
+            answered.append(r)
+
+    def asked(r):
+        if answered and r.url.endswith("/api/tasks"):
+            after.append(r)
+    page.on("response", got)
+    page.on("request", asked)
+    try:
+        with page.expect_response(lambda r: r.request in after) as again:
+            yield
+        put = answered[0].request
+        assert (put.method, put.post_data_json) == ("PUT", body)
+        again.value.finished()
+        page.wait_for_timeout(100)
+    finally:
+        page.remove_listener("response", got)
+        page.remove_listener("request", asked)
 
 
 def test_what_is_chosen_is_told_and_shown(sign_in, control):

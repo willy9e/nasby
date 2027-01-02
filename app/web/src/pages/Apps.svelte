@@ -20,10 +20,11 @@
   let log: Log | null = $derived.by((): Log | null => { void d; return null; });
   let logBox: HTMLElement;
   let left = false;
-  $effect(() => () => { left = true; });
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  $effect(() => () => { left = true; timers.forEach(clearTimeout); });
 
-  // again() does nothing once the page was left
-  const later = (ms: number) => { setTimeout(() => guard(again), ms); };
+  // Not once the page was left: opened again within those seconds, it would be read once more by the timer of the one before
+  const later = (ms: number) => { if (!left) timers.push(setTimeout(() => guard(again), ms)); };
   const refresh = () => guard(async () => { await refreshApps(); toast("Refreshing…"); later(4000); });
   const restart = (name: string) => guard(async () => {
     if (!confirm(`Restart ${name}? It stops for a few seconds.`)) return;

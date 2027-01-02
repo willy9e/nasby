@@ -82,8 +82,18 @@ def test_a_moved_page_stays_to_be_seen_until_the_next_one_comes_but_has_ended(si
 def test_a_moved_page_has_ended_before_the_window_is_emptied(sign_in, route):
     """Somebody signed out in another tab: this one is put away at once, and nothing of the page goes on in it."""
     tab = sign_in("owner", route)
-    tab.page.evaluate("() => window.dispatchEvent(new StorageEvent('storage', { key: 'nasby-signed-out' }))")
+    assert tab.page.locator("#view button:not([data-act])").count() > 0
+    # what it drew is kept hold of: it follows nothing any more, also not who is signed in, and its buttons do nothing
+    was, now = tab.page.evaluate("""() => {
+      window.was = document.querySelector("#view"); const s = window.Nasby.mods.state, was = window.was.textContent;
+      window.dispatchEvent(new StorageEvent("storage", { key: "nasby-signed-out" }));
+      s.setMe({ ...s.S.cfg.me, owner: false, admin: false });
+      return new Promise(done => setTimeout(() => done([was, window.was.textContent]), 50));
+    }""")
+    assert now == was
     assert tab.page.evaluate("() => document.body.childNodes.length") == 0
     tab.answers.clear()
+    tab.page.evaluate("() => window.was.querySelectorAll('button:not([data-act])').forEach(b => b.click())")
+    assert tab.page.evaluate("() => document.body.childNodes.length") == 0, "a button of it still opens a menu, or says something"
     tab.page.wait_for_timeout(4500)                                              # Tasks asks every four seconds
-    assert [r.url for r in tab.answers if r.url.endswith(ASKS[route])] == []
+    assert [r.url for r in tab.answers if r.url.endswith(ASKS[route]) or r.request.method != "GET"] == []

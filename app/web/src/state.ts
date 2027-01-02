@@ -2,7 +2,7 @@ import type { Due } from "./api-types";
 import { $, ls } from "./dom";
 import type { PrefValues } from "./prefs-types";
 import { changed } from "./shared.svelte";
-import type { Apps, Addons, FilesOffsite, ImportState, Storage } from "./api-types";
+import type { Addons, FilesOffsite, ImportState, Storage } from "./api-types";
 import type { Account, ActivityRow, Backups, ChatMsg, VersionsSummary, Config, ConfigPlan, DriveHealth, DupeGroup, Item, Passkey, Photo, PlaylistDetail, ReviewView, Rule, SavedSearch, Session, SettingsState, Share, SimilarGroup, HistoryRow } from "./types";
 
 // Everything the page remembers between clicks. Fields the app fills in as it goes are optional.
@@ -88,7 +88,6 @@ export interface State {
   stor?: Storage | null;
   /** Settings → Personalize when the owner is editing another account's */
   prefTarget?: { id: number; name: string; prefs: PrefValues; locked: Record<string, unknown> } | null;
-  apps?: Apps | null;
   imp?: ImportState | null;
   photoList: Photo[];
   chat: ChatMsg[];

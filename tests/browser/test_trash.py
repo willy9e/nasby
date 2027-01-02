@@ -196,6 +196,43 @@ def test_only_who_runs_nasby_can_delete_for_good(nas, sign_in, thrown):
     assert _menu(tab.page).get_by_role("menuitem").all_inner_texts() == ["Options"]
 
 
+def test_the_same_path_listed_twice_is_two_rows(sign_in):
+    tab = sign_in("owner")
+    one = {"path": "_to_delete/made-up/Twice.txt", "from": "Documents/Twice.txt", "folder": False, "bytes": 5, "at": "2026-03-09T12:00:00Z"}
+    tab.page.route(tab.base + "/api/trash", lambda r: r.fulfill(json={"items": [one, one], "bytes": 10, "days": 30, "total": 2, "more": 0}))
+    tab.go("trash")
+    assert _row(tab.page, "Twice.txt").count() == 2
+
+
+def test_a_closed_menu_follows_nothing_any_more(nas, sign_in, thrown):
+    """Its rows come from the page, which changes them as files are ticked."""
+    names = thrown(1)
+    tab = sign_in("owner", "trash")
+    page = tab.page
+    _menu(page)
+    page.evaluate("() => { window.menu = document.querySelector('.popmenu'); }")
+    assert page.evaluate("() => window.menu.querySelectorAll('[role=menuitem]').length") == 3
+    page.keyboard.press("Escape")
+    _row(page, names[0]).locator("input").check()
+    # its component has ended and taken its rows along: one that still ran would have them here, renamed for the tick
+    assert page.evaluate("() => [window.menu.isConnected, window.menu.querySelectorAll('[role=menuitem]').length]") == [False, 0]
+
+
+def test_a_menu_ends_with_the_page_it_came_from(nas, sign_in, thrown):
+    """Opened while the same page is being drawn again: it's the old page's menu, and goes when that does."""
+    thrown(1)
+    tab = sign_in("owner", "trash")
+    page = tab.page
+    with tab.hold("/api/trash") as held:
+        page.evaluate("() => { window.Nasby.mods.router.render(); }")
+        page.wait_for_timeout(200)
+        assert len(held) == 1
+        _menu(page)
+        assert page.locator(".popmenu").count() == 1
+    tab.quiet()
+    assert page.locator(".popmenu").count() == 0
+
+
 def test_it_ends_when_somebody_signed_out_in_another_tab(nas, sign_in, thrown):
     """The window is emptied then, and the page with it: it follows nothing any more (signed-out.ts)."""
     thrown(1)
